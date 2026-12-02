@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25701,
+    "revision": 25709,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T21:08:27.553Z",
-      "expiresAt": "2026-12-02T21:38:27.553Z",
+      "heartbeatAt": "2026-12-02T21:21:22.486Z",
+      "expiresAt": "2026-12-02T21:51:22.486Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274052,7 +274052,8 @@
           "cutover.files.shared-project-content-project-cutover",
           "cutover.files.specialized-link-content-transport",
           "ports.files.minio-original-reader",
-          "ports.files.supplier-bill-source-witness"
+          "ports.files.supplier-bill-source-witness",
+          "ports.files.supplier-bill-history-guard"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274086,7 +274087,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Bind the verified Holding-scoped MinIO/local reader to the signed Generic Files mount. Use the native payable point image and original Commerce Purchase receipt IDs on the same SERIALIZABLE connection. Implement Finance history fallback for the actual linked capabilities, pre-snapshot source/settlement/IAM fences and complete cross-owner images, and commit access/denial audits only after state rechecks. Prove signed public parity, then remove the Supplier Bill TS dispatch branch and four exclusive Finance/Commerce witness files. Continue remaining Generic owners before deleting the shared family of 18 Next routes.",
+        "nextAction": "In the signed Generic Files read, bind the exact Holding store with Supplier Bill owner assignment and the native history/source guard. Capture and recheck the full Commerce and Inventory fulfillment images and Files scan/link/denial state around the bounded original/preview read. Commit audit on proven denial and success. Verify public parity, then delete four exclusive TS witness files and their dispatch branch. Finish remaining Generic owners before deleting all 18 route files.",
         "blocker": null,
         "handoff": null
       },
@@ -276427,6 +276428,73 @@
           "lane:files-supplier-bill-source-witness"
         ],
         "nextAction": "Under cutover.files.link-content, compose the two SQLx ports with Finance history purchase and pre-snapshot locks. Prove signed access and denial audit with native local/MinIO bytes before deleting the TS Supplier Bill branch and four exclusive source files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [
+          "ports.files.supplier-bill-source-witness"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "fd9d9d984ecf567986ca0f6a5ff27058d39f6f1b",
+        "implementedCommit": "0402594c481d93ada8105f31a4c87fea90dbdb8d",
+        "lastPushedSha": "0402594c481d93ada8105f31a4c87fea90dbdb8d",
+        "checks": [
+          {
+            "command": "Leased Supplier Bill PostgreSQL exact history, source leases and correlated images",
+            "note": "Enforced accounting and retained Supply history require the actual payable/Purchase link; source label and unpurchased case denied, Shadow and Disabled preserve historical behavior. Real Finance table lock contention produced PRE_SNAPSHOT_LOCK_CONTENDED; setup acquired verified regular and scheduled relation modes before a later committed unrelated row became the first snapshot. Correlated document/journal image ignores duplicate selected input keys and changes on real Finance party mutation.",
+            "sourceSha": "0402594c481d93ada8105f31a4c87fea90dbdb8d",
+            "result": "passed"
+          },
+          {
+            "command": "cargo check --locked for erpx-finance-server and erpx-platform-composition private-development-api; architecture and documentation",
+            "note": "Finance and private development composition compile. Structure, architecture, docs and Git diff checks passed.",
+            "sourceSha": "0402594c481d93ada8105f31a4c87fea90dbdb8d",
+            "result": "passed"
+          },
+          {
+            "command": "Development availability smoke",
+            "note": "Three health endpoints 200, retired Console 404, public Finance login redirect 307. Detached development listener and PostgreSQL are available. Route scope still 1020 and no TypeScript owner paths removed in this prerequisite.",
+            "sourceSha": "0402594c481d93ada8105f31a4c87fea90dbdb8d",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+            "symbol": "withSupplierBillAttachmentContentRead and exclusive Finance/Commerce witness files",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Signed Axum by-link parity includes scoped owner read, full Commerce/Inventory source rechecks, MinIO/local selection and committed denial/success audit."
+          }
+        ],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:22:16.650Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Port exact purchase/history grant selection, same-unit source fences and PostgreSQL regression before mounting the signed download."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.supplier-bill-history-guard",
+        "title": "Port Supplier Bill private attachment purchase selection and source settlement fences",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/supplier_bill_attachment_history.rs",
+          "platform/composition/src/supplier_bill_attachment_leases.rs",
+          "platform/composition/src/lib.rs",
+          "tests/integration/finance/rust-supplier-bill-postgres.test.rs",
+          "modules/finance/server/src/adapters/supplier_bill_attachment_source.rs",
+          "modules/finance/server/src/public/supplier_bill_attachment_source.rs"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-history-guard"
+        ],
+        "nextAction": "Complete the same-unit Commerce/Inventory fulfillment image and Files source/denial audit parity in cutover.files.link-content. Mount signed Supplier Bill download with trusted per-Holding store, then delete exclusive TS entrypoints and check Git delta."
       }
     ],
     "migrationProgress": {
@@ -276449,7 +276517,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:20:31.251Z",
+    "updatedAt": "2026-12-02T21:27:01.448Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
