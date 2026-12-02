@@ -121,12 +121,12 @@ pub fn router(
 pub fn router_for_holdings(
     targets: Vec<(LaneTarget, Arc<dyn NativeRouteBackend>)>,
 ) -> Result<Router, BusinessError> {
-    router_for_holdings_with_company_selection(targets, true)
+    router_for_holdings_with_browser_selection(targets, true)
 }
 
-pub fn router_for_holdings_with_company_selection(
+pub fn router_for_holdings_with_browser_selection(
     targets: Vec<(LaneTarget, Arc<dyn NativeRouteBackend>)>,
-    company_selection: bool,
+    browser_selection: bool,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for (target, backend) in targets {
@@ -154,16 +154,17 @@ pub fn router_for_holdings_with_company_selection(
         .route(
             "/api/v1/holdings/{holding_slug}/iam/{*path}",
             get(iam).post(iam),
-        )
-        .route(
-            "/api/v1/holdings/{holding_slug}/assignments/active",
-            get(assignments_active).post(assignments_active),
         );
-    let router = if company_selection {
-        router.route(
-            "/api/v1/holdings/{holding_slug}/companies/active",
-            post(companies_active),
-        )
+    let router = if browser_selection {
+        router
+            .route(
+                "/api/v1/holdings/{holding_slug}/assignments/active",
+                get(assignments_active).post(assignments_active),
+            )
+            .route(
+                "/api/v1/holdings/{holding_slug}/companies/active",
+                post(companies_active),
+            )
     } else {
         router
     };

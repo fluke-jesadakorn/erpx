@@ -715,4 +715,10 @@ it('cuts over only the exact Holding Company selection POST', async () => {
   expect(respondToCompanySelectionMethod(response, 'OPTIONS')).toBe(true);
   expect(respondToCompanySelectionMethod(response, 'GET')).toBe(true);
   expect(seen).toEqual([[204, 'POST, OPTIONS'], [405, 'POST, OPTIONS']]);
+  const assignments = '/api/v1/holdings/acme/assignments/active';
+  for (const method of ['GET', 'HEAD', 'POST']) {
+    expect(holdingNativeCutoverPath(assignments, 'acme', method)).toBe('assignment-selection');
+  }
+  expect(holdingNativeCutoverPath(assignments, 'northstar', 'POST')).toBeUndefined();
+  expect(holdingNativeCutoverPath(assignments, 'acme', 'PATCH')).toBeUndefined();
 });

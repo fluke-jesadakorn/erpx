@@ -5,7 +5,7 @@ import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { nativeApiError, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingNativeCutoverPath, isHoldingCompanySelectionPath, isHoldingQualityPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToCompanySelectionMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingQualityPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToCompanySelectionMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -242,7 +242,8 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
       }
     }
     if (target.native) {
-      if (holdingSlug && scoped && isHoldingQualityPath(scoped.url, holdingSlug) && respondToHoldingQualityMethod(res, req.method)) return;
+      if (holdingSlug && scoped && (isHoldingQualityPath(scoped.url, holdingSlug) ||
+          isHoldingAssignmentSelectionPath(scoped.url, holdingSlug)) && respondToHoldingQualityMethod(res, req.method)) return;
       const cutover = holdingSlug && scoped && holdingNativeCutoverPath(scoped.url, holdingSlug, req.method);
       if (cutover === 'native-private-read') {
         res.writeHead(404, {'Cache-Control':'private, no-store'});

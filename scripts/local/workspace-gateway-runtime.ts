@@ -15,7 +15,7 @@ import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
 import { nativeApiBase, nativeApiError, nativeApiPath, nativeQualityUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingNativeCutoverPath, isHoldingCompanySelectionPath, isHoldingQualityPath, normalizeHoldingNativePath, respondToCompanySelectionMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingQualityPath, normalizeHoldingNativePath, respondToCompanySelectionMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -292,7 +292,8 @@ const server = createServer(async (req, res) => {
   }
   const appUrl = transport && holding ? transport[2]! : requestUrl;
   const scoped = holding && normalizeHoldingNativePath(appUrl, holding.holdingSlug);
-  if (holding && scoped && isHoldingQualityPath(scoped.url, holding.holdingSlug) &&
+  if (holding && scoped && (isHoldingQualityPath(scoped.url, holding.holdingSlug) ||
+      isHoldingAssignmentSelectionPath(scoped.url, holding.holdingSlug)) &&
       !["GET", "HEAD", "POST"].includes(req.method ?? "")) {
     try {
       if ((appUrl === requestUrl || target(req) === transport?.[1]) &&
@@ -318,6 +319,7 @@ const server = createServer(async (req, res) => {
       if (!nativeBase) {
         if (cutover === "routine-templates" || cutover === "routine-schedules") nativeApiError(res, 503, "NATIVE_ROUTINES_UNAVAILABLE", "The native Operations routine read is unavailable.");
         else if (cutover === "routine-command") nativeApiError(res, 503, "NATIVE_ROUTINES_UNAVAILABLE", "The native Operations routine command is unavailable.");
+        else if (cutover === "assignment-selection") nativeApiError(res, 503, "NATIVE_ASSIGNMENTS_UNAVAILABLE", "The native assignment selection service is unavailable.");
         else if (cutover === "company-selection") nativeApiError(res, 503, "NATIVE_COMPANY_SELECTION_UNAVAILABLE", "The native Company selection service is unavailable.");
         else if (cutover === "plugins") nativeApiError(res, 503, "PLUGINS_UNAVAILABLE", "The native plugin catalogue is unavailable.");
         else if (cutover === "social") nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");

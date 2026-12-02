@@ -174,14 +174,56 @@ fn option_href(option: &native_work_roles::NativeWorkRoleOption) -> String {
     }
 }
 
-fn active_assignments(state: native_work_roles::NativeWorkRoleState) -> RoleResult<serde_json::Value> {
+
+fn holding_option_href(
+    holding_slug: &str,
+    option: &native_work_roles::NativeWorkRoleOption,
+) -> Result<String, BusinessError> {
+    let mut url = url::Url::parse("https://routes.invalid/holdings")
+        .map_err(|_| input())?;
+    {
+        let mut segments = url.path_segments_mut().map_err(|_| input())?;
+        segments.push(holding_slug);
+        match option.scope_kind {
+            "holding" => {}
+            "branch" => {
+                segments.push("branches").push(option.branch_slug.as_deref().ok_or_else(input)?);
+            }
+            "department" => {
+                if let Some(branch) = option.branch_slug.as_deref() {
+                    segments.push("branches").push(branch);
+                }
+                segments.push("departments").push(option.department_slug.as_deref().ok_or_else(input)?);
+            }
+            _ => return Err(input()),
+        }
+        segments.push("home");
+    }
+    Ok(url.path().to_owned())
+}
+
+fn assignment_option_href(
+    holding_slug: &str,
+    option: &native_work_roles::NativeWorkRoleOption,
+) -> Result<String, BusinessError> {
+    if holding_slug == "oasis-demo" {
+        Ok(option_href(option))
+    } else {
+        holding_option_href(holding_slug, option)
+    }
+}
+
+fn active_assignments(
+    state: native_work_roles::NativeWorkRoleState,
+    holding_slug: &str,
+) -> RoleResult<serde_json::Value> {
     let options = state.options.iter().map(|option| {
         let mut data = serde_json::to_value(option).map_err(|_| input())?;
-        data["href"] = serde_json::Value::String(option_href(option));
+        data["href"] = serde_json::Value::String(assignment_option_href(holding_slug, option)?);
         Ok(data)
     }).collect::<Result<Vec<_>, BusinessError>>()?;
     let revision = state.selection.as_ref().map_or(0, |selection| selection.revision);
-    let selected = state.selection.as_ref().filter(|_| state.valid);
+    let selected = state.selection.as_ref().filter(|_| holding_slug != "oasis-demo" || state.valid);
     Ok(serde_json::json!({
         "valid": state.valid,
         "options": options,
@@ -192,7 +234,10 @@ fn active_assignments(state: native_work_roles::NativeWorkRoleState) -> RoleResu
         "userId": state.user_id,
     }))
 }
-fn selected_assignment(state: native_work_roles::NativeWorkRoleState) -> RoleResult<(serde_json::Value, String)> {
+fn selected_assignment(
+    state: native_work_roles::NativeWorkRoleState,
+    holding_slug: &str,
+) -> RoleResult<(serde_json::Value, String)> {
     let selected = state.selection.as_ref().ok_or_else(input)?;
     let option = state.options.iter()
         .find(|option| Some(option.id.as_str()) == selected.assignment_id.as_deref())
@@ -200,7 +245,7 @@ fn selected_assignment(state: native_work_roles::NativeWorkRoleState) -> RoleRes
     Ok((serde_json::json!({
         "assignmentId": option.id,
         "revision": selected.revision,
-        "href": option_href(option),
+        "href": assignment_option_href(holding_slug, option)?,
         "companyId": state.company_id,
         "userId": state.user_id,
         "appliesToWorkspace": state.valid,
@@ -601,7 +646,12 @@ async fn read_active<C: Clock + Send + Sync + 'static>(
     Path(slug): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    run(s, slug, headers, Ok(WorkRoleAction::Inspect), false, RoleResponse::ActiveAssignments).await
+    let action = if slug == "oasis-demo" {
+        WorkRoleAction::Inspect
+    } else {
+        WorkRoleAction::Restore
+    };
+    run(s, slug, headers, Ok(action), false, RoleResponse::ActiveAssignments).await
 }
 async fn select_active<C: Clock + Send + Sync + 'static>(
     State(s): State<Arc<RoleState<C>>>,
@@ -648,6 +698,14 @@ async fn write_role<C: Clock + Send + Sync + 'static>(
             .and_then(|v| v.as_i64())
             .filter(|n| (0..9_007_199_254_740_991).contains(n))
             .ok_or_else(input)?;
+        if matches!(response_kind, RoleResponse::SelectedAssignment) && slug != "oasis-demo" {
+            return Ok(WorkRoleAction::Select {
+                assignment: AssignmentId::new(assignment)?,
+                expected_version: None,
+                revision,
+                remember: true,
+            });
+        }
         let remember = match raw.get("remember") {
             None => true,
             Some(v) => v.as_bool().ok_or_else(input)?,
@@ -678,6 +736,7 @@ async fn run<C: Clock + Send + Sync + 'static>(
     mutation: bool,
     response_kind: RoleResponse,
 ) -> Response {
+    let holding_slug = slug.clone();
     let result: Result<_, PgTransactionError<BusinessError>> = async {
         let host = unique_request_header(&headers, "host")?.ok_or_else(missing)?;
         let target = s.targets.get(&(host.into(), slug)).ok_or_else(missing)?;
@@ -741,8 +800,8 @@ async fn run<C: Clock + Send + Sync + 'static>(
     .await;
     match response_kind {
         RoleResponse::Internal => respond(result),
-        RoleResponse::ActiveAssignments => respond(result.and_then(active_assignments)),
-        RoleResponse::SelectedAssignment => match result.and_then(selected_assignment) {
+        RoleResponse::ActiveAssignments => respond(result.and_then(|state| active_assignments(state, &holding_slug))),
+        RoleResponse::SelectedAssignment => match result.and_then(|state| selected_assignment(state, &holding_slug)) {
             Ok((data, holding)) => {
                 let mut response = respond(Ok(data));
                 for prefix in ["erpx_assignment_", "erpx_role_preference_"] {

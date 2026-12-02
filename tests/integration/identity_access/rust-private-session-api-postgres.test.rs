@@ -702,6 +702,78 @@ async fn signed_holding_company_selection_persists_only_authorized_company() {
         .await
         .unwrap();
         assert_eq!(selected, "company");
+
+        let path = "/api/v1/holdings/acme/assignments/active";
+        let get = || Request::builder()
+            .uri(path)
+            .header("host", "acme.example.test")
+            .header("cookie", credential.as_str())
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(get()).await.unwrap();
+        let status = response.status();
+        let payload: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
+        assert_eq!(status, StatusCode::OK, "{payload}");
+        let data = &payload["data"];
+        assert_eq!(data["companyId"], "company");
+        assert_eq!(data["valid"], true);
+        let id = data["assignmentId"].as_str().unwrap();
+        let revision = data["revision"].as_i64().unwrap();
+        let option = data["options"].as_array().unwrap().iter()
+            .find(|option| option["id"] == id).unwrap();
+        assert_eq!(option["href"], "/holdings/acme/home");
+
+        let select = |revision| {
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header("host", "acme.example.test")
+                .header("origin", origin)
+                .header("cookie", credential.as_str())
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"assignmentId": id, "revision": revision}).to_string()))
+                .unwrap()
+        };
+        let stale = router.clone().oneshot(select(revision - 1)).await.unwrap();
+        assert_eq!(stale.status(), StatusCode::CONFLICT);
+        assert_eq!(stale.headers().get_all("set-cookie").iter().count(), 0);
+        let response = router.clone().oneshot(select(revision)).await.unwrap();
+        let status = response.status();
+        let cookies = response.headers().get_all("set-cookie").iter()
+            .map(|cookie| cookie.to_str().unwrap().to_owned()).collect::<Vec<_>>();
+        let payload: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
+        assert_eq!(status, StatusCode::OK, "{payload}");
+        assert_eq!(payload["data"]["assignmentId"], id);
+        assert_eq!(payload["data"]["href"], "/holdings/acme/home");
+        assert_eq!(payload["data"]["appliesToWorkspace"], true);
+        assert_eq!(cookies.len(), 2);
+        for prefix in ["erpx_assignment_h001=;", "erpx_role_preference_h001=;"] {
+            assert!(cookies.iter().any(|cookie| cookie.starts_with(prefix) && cookie.contains("Max-Age=0")));
+        }
+
+        let holding = system.holdings[0].raw();
+        sqlx::query(
+            "INSERT INTO work_role_preferences(user_id,company_id,assignment_id,assignment_version,updated_at)
+             VALUES('fixture-a','company',$1,$2,0) ON CONFLICT (user_id,company_id) DO NOTHING",
+        )
+        .bind(id)
+        .bind(option["version"].as_i64().unwrap())
+        .execute(holding)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM active_work_contexts WHERE user_id='fixture-a' AND company_id='company'")
+            .execute(holding)
+            .await
+            .unwrap();
+        let restored = router.clone().oneshot(get()).await.unwrap();
+        let status = restored.status();
+        let data: serde_json::Value =
+            serde_json::from_slice(&to_bytes(restored.into_body(), 32768).await.unwrap()).unwrap();
+        assert_eq!(status, StatusCode::OK, "{data}");
+        assert_eq!(data["data"]["valid"], true);
+        assert_eq!(data["data"]["assignmentId"], id);
     })
     .await;
 }
