@@ -642,3 +642,89 @@ async fn native_stripe_unknown_checkout_reauthorization_keeps_exact_original_pos
  let count:i64=sqlx::query_scalar("SELECT count(*) FROM pos_payments WHERE company_id='company'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(count,1);
 }).await;
 }
+
+
+#[tokio::test]
+async fn native_completion_waits_for_the_full_payment_without_recording_a_failure() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        prepare(&p).await;
+        let app = router(&p);
+        let w = worker(&p, Arc::new(ProviderFixture::default()));
+        let sale = command(
+            &p,
+            &app,
+            "sale.create",
+            json!({"shiftId":"shift","guests":1,"serviceMode":"retail","currency":"USD"}),
+            "partial-native-sale",
+            false,
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        command(
+            &p,
+            &app,
+            "sale.add",
+            json!({"id":sale,"expectedVersion":1,"productId":"product","quantityMilli":1000,"modifierIds":[]}),
+            "partial-native-add",
+            false,
+        )
+        .await;
+        command(
+            &p,
+            &app,
+            "payment.create",
+            json!({"id":sale,"expectedVersion":2,"method":"cash","amountMinor":100,"tenderedMinor":100,"reference":""}),
+            "partial-native-tender",
+            false,
+        )
+        .await;
+        let pool = p.system.holdings[0].raw();
+        let (total, paid): (i64, i64) = sqlx::query_as(
+            "SELECT s.total_minor,COALESCE((SELECT SUM(p.amount_minor)::bigint
+             FROM pos_payments p WHERE p.sale_id=s.id AND p.state='succeeded'),0)
+             FROM pos_sales s WHERE s.id=$1",
+        )
+        .bind(&sale)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(0 < paid && paid < total);
+        let now = p.system.scenario.clock.now().get();
+        sqlx::query(
+            "INSERT INTO pos_jobs(id,company_id,kind,record_id,state,payload_json,created_at)
+             VALUES('partial-native-completion','company','complete_sale',$1,'pending','{}',$2)",
+        )
+        .bind(&sale)
+        .bind(now)
+        .execute(pool)
+        .await
+        .unwrap();
+
+        let cycle = w.run_once(1).await.unwrap();
+        assert!(cycle.errors.is_empty(), "{:?}", cycle.errors);
+        let (state, retry_at, attempts, last_error): (String, i64, i64, Option<String>) =
+            sqlx::query_as(
+                "SELECT state,next_attempt_at,attempts,last_error FROM pos_jobs
+                 WHERE id='partial-native-completion'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            (state.as_str(), retry_at, attempts, last_error),
+            ("pending", now + 15_000, 0, None)
+        );
+        let (sale_state, invoice): (String, Option<String>) =
+            sqlx::query_as("SELECT state,invoice_id FROM pos_sales WHERE id=$1")
+                .bind(sale)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_ne!(sale_state, "completed");
+        assert!(invoice.is_none());
+    })
+    .await;
+}

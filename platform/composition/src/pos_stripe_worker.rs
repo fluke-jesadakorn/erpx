@@ -276,6 +276,13 @@ async fn process_one(
     if sale.state == "completed" {
         return Ok(false);
     }
+    let paid = repository
+        .sale_paid_total(&sale.id)
+        .await
+        .map_err(|_| "POS_STRIPE_PAYMENT_TOTAL_UNAVAILABLE")?;
+    if paid != sale.total_minor {
+        return Ok(true);
+    }
     let business_date = sale.business_date.clone();
     drop(repository);
     let period_open = read_open_period_for_date(connection, company.as_str(), &business_date)
