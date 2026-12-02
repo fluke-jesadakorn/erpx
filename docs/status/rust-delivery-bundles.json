@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25109,
+    "revision": 25140,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-g5-axum",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T11:04:26.476Z",
-      "heartbeatAt": "2026-12-02T15:15:01.826Z",
-      "expiresAt": "2026-12-02T15:45:01.826Z",
+      "heartbeatAt": "2026-12-02T15:29:15.298Z",
+      "expiresAt": "2026-12-02T15:59:15.298Z",
       "generation": 264,
       "tokenHash": "d091fb1f763f0c764f3d8423623d8aaab2925c63594fa8c3f4a5b52e4917b978"
     },
@@ -269585,6 +269585,429 @@
           "retire.finance.root-downstream-reads"
         ],
         "nextAction": "Migrate the independent nested Finance payments and statements API branches to signed Axum. Preserve their query and purchase distinction, remove the corresponding TypeScript consumers and then measure exclusive retired SQL."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Signed composed Agent root and native evidence PostgreSQL",
+            "result": "passed",
+            "note": "Composed 1/1 with alternate Company, stale selection, unsupported entity, successful replay and exact one persisted record; owner evidence 3/3 on serializable signed-scope behavior."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Native HTTP, evidence dispatch and registered Agent workspace/gateway units",
+            "result": "passed",
+            "note": "Owner HTTP 4/4, composition evidence dispatch 1/1, Agent workspace 4/4, dev/release supervisor 17/17."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.agent.agents-native-router",
+        "title": "verify.agent.agents-native-router",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/agent/server/src/public/agents_public_read.rs",
+          "platform/composition/src/agent_governance.rs",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "verify.agent.agents-native-router"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Native HTTP, evidence dispatch and registered Agent workspace/gateway units",
+            "result": "passed",
+            "note": "Owner HTTP 4/4, composition evidence dispatch 1/1, Agent workspace 4/4, dev/release supervisor 17/17."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.agent.agents-gateway",
+        "title": "verify.agent.agents-gateway",
+        "kind": "coordination",
+        "allowedPaths": [
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/compiled-workspace-gateway.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts"
+        ],
+        "resources": [
+          "verify.agent.agents-gateway"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Exact Git inventory 1062 to 1059; 3 route files plus an obsolete TypeScript command bridge removed. Static SQL unchanged at 4407.",
+            "before": 1062,
+            "after": 1059,
+            "removedPaths": [
+              "apps/admin/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
+              "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/agents/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Signed composed Agent root and native evidence PostgreSQL",
+            "result": "passed",
+            "note": "Composed 1/1 with alternate Company, stale selection, unsupported entity, successful replay and exact one persisted record; owner evidence 3/3 on serializable signed-scope behavior."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Native HTTP, evidence dispatch and registered Agent workspace/gateway units",
+            "result": "passed",
+            "note": "Owner HTTP 4/4, composition evidence dispatch 1/1, Agent workspace 4/4, dev/release supervisor 17/17."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Scoped workspace graph and exact generated inputs",
+            "result": "passed",
+            "note": "21 apps and 35420 sources. Retired bridge and routes removed from CSS and Turbo without other changes."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Public development Admin and required health checks",
+            "result": "passed",
+            "note": "Admin page 307; Agent GET unsigned 401, wrong Holding 404, OPTIONS 204 with GET, HEAD, OPTIONS, POST; dev and private production health 200, retired Console 404."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.agent.agents-root",
+        "title": "cutover.agent.agents-root",
+        "kind": "migration",
+        "allowedPaths": [
+          "apps/admin/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
+          "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/agents/route.ts",
+          "products/admin/ui/package.json"
+        ],
+        "resources": [
+          "cutover.agent.agents-root"
+        ],
+        "nextAction": "Agent GET/HEAD/POST routes retired.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Signed composed Agent root and native evidence PostgreSQL",
+            "result": "passed",
+            "note": "Composed 1/1 with alternate Company, stale selection, unsupported entity, successful replay and exact one persisted record; owner evidence 3/3 on serializable signed-scope behavior."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Native HTTP, evidence dispatch and registered Agent workspace/gateway units",
+            "result": "passed",
+            "note": "Owner HTTP 4/4, composition evidence dispatch 1/1, Agent workspace 4/4, dev/release supervisor 17/17."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.agent.agents-native-command-and-evidence",
+        "title": "verify.agent.agents-native-command-and-evidence",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/agent/server/src/adapters/governance_http.rs",
+          "modules/agent/server/src/application/workspace_read.rs"
+        ],
+        "resources": [
+          "verify.agent.agents-native-command-and-evidence"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Signed composed Agent root and native evidence PostgreSQL",
+            "result": "passed",
+            "note": "Composed 1/1 with alternate Company, stale selection, unsupported entity, successful replay and exact one persisted record; owner evidence 3/3 on serializable signed-scope behavior."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Native HTTP, evidence dispatch and registered Agent workspace/gateway units",
+            "result": "passed",
+            "note": "Owner HTTP 4/4, composition evidence dispatch 1/1, Agent workspace 4/4, dev/release supervisor 17/17."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.agent.agents-composed-proof",
+        "title": "verify.agent.agents-composed-proof",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.agent.agents-composed-proof"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Scoped workspace graph and exact generated inputs",
+            "result": "passed",
+            "note": "21 apps and 35420 sources. Retired bridge and routes removed from CSS and Turbo without other changes."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.agent.agents-orphan-bridge",
+        "title": "verify.agent.agents-orphan-bridge",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/agent/server/src/public/native-agent-governance.ts",
+          "modules/agent/server/package.json"
+        ],
+        "resources": [
+          "verify.agent.agents-orphan-bridge"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Scoped workspace graph and exact generated inputs",
+            "result": "passed",
+            "note": "21 apps and 35420 sources. Retired bridge and routes removed from CSS and Turbo without other changes."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.agents-root-build-inputs",
+        "title": "verify.integration.agents-root-build-inputs",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/admin/src/app/globals.css",
+          "apps/compat/src/app/globals.css",
+          "apps/admin/turbo.json"
+        ],
+        "resources": [
+          "verify.integration.agents-root-build-inputs"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Signed composed Agent root and native evidence PostgreSQL",
+            "result": "passed",
+            "note": "Composed 1/1 with alternate Company, stale selection, unsupported entity, successful replay and exact one persisted record; owner evidence 3/3 on serializable signed-scope behavior."
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Native HTTP, evidence dispatch and registered Agent workspace/gateway units",
+            "result": "passed",
+            "note": "Owner HTTP 4/4, composition evidence dispatch 1/1, Agent workspace 4/4, dev/release supervisor 17/17."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.agent.agents-evidence-native-binding",
+        "title": "verify.agent.agents-evidence-native-binding",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/platform_administration.rs"
+        ],
+        "resources": [
+          "verify.agent.agents-evidence-native-binding"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "agent",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2bfa92ca1170f27cedb7f2b8708a0d4ca6158709",
+        "implementedCommit": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "lastPushedSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+        "checks": [
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Exact Git inventory 1062 to 1059; 3 route files plus an obsolete TypeScript command bridge removed. Static SQL unchanged at 4407.",
+            "before": 1062,
+            "after": 1059,
+            "removedPaths": [
+              "apps/admin/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
+              "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/agents/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+            "command": "Public development Admin and required health checks",
+            "result": "passed",
+            "note": "Admin page 307; Agent GET unsigned 401, wrong Holding 404, OPTIONS 204 with GET, HEAD, OPTIONS, POST; dev and private production health 200, retired Console 404."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.agents-root-pushed-inventory",
+        "title": "verify.integration.agents-root-pushed-inventory",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/status/next-api-route-retirement.json",
+          "docs/status/ts-backend-cutover-evidence.md"
+        ],
+        "resources": [
+          "verify.integration.agents-root-pushed-inventory"
+        ],
+        "nextAction": "Verified in exact pushed Agent root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "id": "cutover.files.attachment-link-withdraw",
+        "title": "Cut attachment-link withdrawal over to native owner dispatch",
+        "kind": "migration",
+        "allowedPaths": [
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+          "platform/composition/src/files.rs",
+          "platform/composition/src/private_development_api.rs",
+          "modules/files/server/src/adapters/attachment_command_postgres.rs"
+        ],
+        "resources": [
+          "cutover.files.attachment-link-withdraw"
+        ],
+        "nextAction": "Next high-delta candidate: 18 tracked route files. Build exact signed Rust dispatcher for existing Finance Journal, Finance Payment, Field and Files handlers; retain Workflow → Finance → Inventory → Files scope witnesses, foreign/mixed lineage denials, owner locks, authored envelope and per-owner gates. Prove dispatch and replay on leased PostgreSQL before removing all aliases."
       }
     ],
     "migrationProgress": {
@@ -269593,21 +270016,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2565,
-      "migratedPackets": 1892,
+      "totalPackets": 2567,
+      "migratedPackets": 1893,
       "statusCounts": {
-        "pending": 12,
+        "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1892,
+        "migrated": 1893,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T15:28:03.450Z",
+    "updatedAt": "2026-12-02T15:37:24.719Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",

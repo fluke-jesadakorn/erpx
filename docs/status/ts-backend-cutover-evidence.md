@@ -1,6 +1,6 @@
 # TypeScript backend API cutover evidence
 
-Source: `00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a` (last code commit before this evidence record).
+Source: `e0ad342d7797c1388619a00cf61586e676d02a84` (last code commit before this evidence record).
 Evidence ledger: this file is committed on `origin/codex/rust-backend-migration`.
 
 This record separates **Next API route retirement** from **TypeScript SQL execution retirement**. Both are required for G5; neither substitutes for the other.
@@ -11,18 +11,18 @@ Counted from Git trees, not the working tree:
 
 | Surface | `90c79de52` baseline | current | delta |
 | --- | ---: | ---: | ---: |
-| `apps/*/src/app/api/**/route.ts` | 1,044 | 927 | **-117** |
+| `apps/*/src/app/api/**/route.ts` | 1,044 | 925 | **-119** |
 | `platform/workplace/src/routes/api/**/route.ts` | 72 | 65 | **-7** |
-| `products/*/ui/src/routes/api/**/route.ts` | 78 | 70 | **-8** |
-| **Total** | **1,194** | **1,062** | **-132** |
+| `products/*/ui/src/routes/api/**/route.ts` | 78 | 69 | **-9** |
+| **Total** | **1,194** | **1,059** | **-135** |
 
 All 19 app surfaces with API routes reduced:
 
 | App | baseline | current | delta |
 | --- | ---: | ---: | ---: |
-| compat | 176 | 161 | -15 |
+| compat | 176 | 160 | -16 |
 | launcher | 78 | 68 | -10 |
-| admin | 70 | 64 | -6 |
+| admin | 70 | 63 | -7 |
 | people | 64 | 57 | -7 |
 | sales | 56 | 49 | -7 |
 | supply | 56 | 49 | -7 |
@@ -46,11 +46,11 @@ All 19 app surfaces with API routes reduced:
 
 | Class | Count |
 | --- | ---: |
-| retired | 54 |
-| remaining | 196 |
+| retired | 55 |
+| remaining | 195 |
 | R1-native | 3 |
 | R2-native-exec | 7 |
-| R3-ts-read | 162 |
+| R3-ts-read | 161 |
 | R4-transport | 1 |
 | R5-provider | 23 |
 | deleteReady | 0 |
@@ -71,6 +71,7 @@ The register was reconciled at `440f4ad65`: 13 additional handlers whose shared 
 | `440f4ad65` Finance Stock Transit oracle | 0 | native Stock Transit owner reads | TypeScript Finance SQL used only by the oracle removed |
 | `e080a0c2f` Sales customer review counts | 1 | Sale review counts selected Company, branch and department from signed authority | Full composed PostgreSQL 1/1; registered gateway and transport 38/38 |
 | `00eeb0468` Finance root GET | 2 | Signed Finance root aggregate with legacy report wire shape; one shared UI route also removed | Leased PostgreSQL 4/4; registered gateway and Finance unit tests 148/148 |
+| `e0ad342d7` Agent governance root | 3 | Signed Agent workspace, dedicated evidence owner, idempotent commands; obsolete command bridge also removed | Composed and owner PostgreSQL 4/4; registered gateway 17/17 |
 | `3b663bc77` + `113dff0f6` Finance reporting reads | 0 | `finance_rd_report_chart`, `_chart_exists`, `_existing_closing`, `_period` | Finance owner SQL 1075 -> 1071 |
 
 The deleted paths are absent at HEAD; for example:
@@ -95,7 +96,7 @@ bun scripts/testing/ts-sql-execution-audit.ts --check
 TS_SQL_EXECUTION_AUDIT:4407
 ```
 
-So route retirement is **132 files lower**, and the strict SQL audit has also fallen from 4,448 (2 Dec baseline) to **4,407**. **4,407 static TypeScript SQL call sites remain**. `audit.runtime` and `integration.final` stay blocked until the strict audit passes at 0.
+So route retirement is **135 files lower**, and the strict SQL audit has also fallen from 4,448 (2 Dec baseline) to **4,407**. **4,407 static TypeScript SQL call sites remain**. `audit.runtime` and `integration.final` stay blocked until the strict audit passes at 0.
 
 ## Commands used
 

@@ -1,16 +1,16 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
- "generatedAt": "2026-12-02T15:27:59.935698Z",
+ "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
+ "generatedAt": "2026-12-02T15:37:20.297403Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 54,
-  "remaining": 196,
+  "retired": 55,
+  "remaining": 195,
   "deleteReady": 0,
   "catchAlls": 47,
-  "R3-ts-read": 162,
+  "R3-ts-read": 161,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 1,
@@ -54,10 +54,10 @@
   },
   {
    "lane": "L05",
-   "handlers": 22,
+   "handlers": 21,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 16,
+    "R3-ts-read": 15,
     "R5-provider": 3,
     "R1-native": 3
    }
@@ -3935,15 +3935,8 @@
      "path": "/api/v1/holdings/{holding_slug}/agents",
      "methods": [
       "GET",
+      "HEAD",
       "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/agents/evidence",
-     "methods": [
-      "GET"
      ],
      "executesSql": true,
      "planOnly": false
@@ -3953,17 +3946,15 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts",
     "apps/admin/src/app/api/v1/holdings/[holdingSlug]/agents/route.ts"
    ],
-   "blockers": [
-    "R3: GET still calls TS agentWorkspace and overlays native evidence onto a TS-computed payload",
-    "POST is native-only but the file cannot be deleted while GET retains TS business",
-    "No configured gateway entry"
+   "blockers": [],
+   "gatewayEntries": [
+    "acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/agents",
+    "acme.jesadakorn.com|HEAD|/api/v1/holdings/{holdingSlug}/agents",
+    "acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/agents"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Make native agents read cover the full workspace payload, remove TS overlay, then delete handler"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L05",
@@ -12929,16 +12920,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1092,
-  "app": 927,
-  "handlers": 165,
+  "current": 1089,
+  "app": 925,
+  "handlers": 164,
   "baseline": {
    "app": 1044,
    "handlers": 181,
    "total": 1225
   },
-  "retired": 133,
-  "retiredApp": 117,
-  "retiredHandlers": 16
+  "retired": 136,
+  "retiredApp": 119,
+  "retiredHandlers": 17
  }
 }
