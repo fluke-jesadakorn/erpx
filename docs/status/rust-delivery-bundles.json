@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25954,
+    "revision": 25987,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T22:52:50.598Z",
-      "expiresAt": "2026-12-02T23:22:50.598Z",
+      "heartbeatAt": "2026-12-02T23:10:12.232Z",
+      "expiresAt": "2026-12-02T23:40:12.232Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -111891,17 +111891,17 @@
       },
       {
         "allowedPaths": [
-          "packages/feature-apps/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
-          "packages/server-collaboration/src/adapters/presentation-queries.ts",
-          "packages/server-collaboration/src/adapters/messaging_http.rs",
-          "packages/server-collaboration/Cargo.toml",
-          "tests/unit/collaboration/rust-messaging-http.test.rs",
-          "packages/workplace/src/routes/holdings/[holdingSlug]/_presenters/collaboration/",
-          "packages/workplace/src/routes/holdings/[holdingSlug]/inbox/messages/_screen.tsx",
-          "packages/workplace/src/routes/holdings/[holdingSlug]/inbox/teams/_screen.tsx"
+          "modules/collaboration/server/src/adapters/presentation-queries.ts",
+          "modules/collaboration/server/src/public/native-messaging-page.ts",
+          "modules/collaboration/server/src/adapters/messaging.ts",
+          "modules/collaboration/server/src/application/messaging.ts",
+          "modules/collaboration/server/src/public/messaging.ts",
+          "tests/integration/collaboration/messaging.test.ts",
+          "tests/integration/organization/organization-channels.test.ts",
+          "tests/integration/commercial/provider-legacy-grants.test.ts"
         ],
         "baseSha": "d50ab9fe9592cc7354cf2b9a469fe037b0f55e85",
-        "blocker": "released with work preserved",
+        "blocker": null,
         "checks": [
           {
             "command": "cargo check -p erpx-service",
@@ -111988,7 +111988,14 @@
             "note": "Proved at 0a95a7f2 over real loopback HTTP: paywall both ways, ensure-on-read (auto-provisioned org-channel), org/member/team branches, RoomView parity, sender-excluded unread. Native files (composition wiring, messaging_native.rs) unchanged since; this commit touches only the TS route fallback."
           }
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:10:22.405Z",
+          "heartbeatAt": "2026-12-02T23:10:22.405Z",
+          "expiresAt": "2026-12-02T23:40:22.405Z",
+          "generation": 265
+        },
         "dependsOn": [],
         "deliverables": [
           "Purchase-gating parity decision implemented (native gate or explicit product exemption)",
@@ -112009,7 +112016,7 @@
         "implementedCommit": null,
         "kind": "migration",
         "lastPushedSha": null,
-        "nextAction": "In container workspace, switch messagingWorkspace SSR consumers to native HTTP client, delete TS messagingOverview, record delta, reconcile with inbox-screen-native.",
+        "nextAction": "Switch Messaging workspace SSR to mounted Axum Overview/History with exact selected session scope. Remove TS overview execution and port affected test assertions to an existing native fixture. Keep unrelated Messaging commands and retire History too if all current assertions are equivalently covered.",
         "owner": "collaboration",
         "planRef": "docs/production-plan.md#rust-migration-current",
         "requiredPorts": [],
@@ -112032,7 +112039,7 @@
         ],
         "scope": "Transport cutover for messaging overview: native read_overview is now a functional superset (member/team/org branches, RoomView fields). The feature-apps messaging route still prefers native only when ERPX_NATIVE_COLLABORATION_CONFIG is set and falls back to TS messagingOverview, which additionally does (1) purchase gating returning empty+puchase when history unpurchased, (2) ensureOrganizationChannels provisioning side effect, (3) direct-room display-name decoration. None may be silently dropped. Unread sender-exclusion also still differs (TS excludes own messages) and needs consumer sign-off before alignment.",
         "scopeRefinementRequired": false,
-        "status": "blocked",
+        "status": "in_progress",
         "title": "Cut messaging overview route to native-only",
         "workflowIds": [],
         "workstream": "S01"
@@ -274060,7 +274067,9 @@
           "cutover.files.supplier-bill-retire-reader",
           "cutover.files.messaging-attachment-readers",
           "cutover.files.incident-attachment-readers",
-          "cutover.files.support-ticket-readers"
+          "cutover.files.support-ticket-readers",
+          "retire.files.brand-private-reader",
+          "retire.files.brand-private-wire-sql"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274094,7 +274103,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Inventory mounted owner reads that still enter TS; verify and retire the next reachable TS reader in the same candidate. Ticket, Incident, Messaging and Supplier Bill content retirements are recorded as dependencies.",
+        "nextAction": "Continue remaining Generic Files owners with mounted reads and reachable TS first. Brand private bytes now use signed Axum; remove its residual unused statement wire plans after the overlapping Collaboration claim.",
         "blocker": null,
         "handoff": null
       },
@@ -279317,6 +279326,543 @@
           "lane:ticket-retire-build-inputs"
         ],
         "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
+      },
+      {
+        "id": "ports.files.brand-private-read-witness",
+        "goalId": "G4",
+        "owner": "brand",
+        "title": "Expose typed same-connection source image and legacy lease for Rust Brand attachment reads.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/brand/server/src/adapters/brand_attachment_read_witness.rs",
+          "modules/brand/server/src/adapters/mod.rs",
+          "modules/brand/server/src/public/branding.rs"
+        ],
+        "resources": [
+          "lane:ports.files.brand-private-read-witness"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "checks": [
+          {
+            "command": "cargo check --locked -p erpx-brand-server",
+            "result": "passed",
+            "note": "Passed; eight isolated PostgreSQL witness projections matched; exact leased same-connection API owned by Brand.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed Brand fixture for private bytes. Delete the two now-unused generic Collaboration wire plans through retire.files.brand-private-wire-sql after its overlapping Messaging claim is released.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.brand-private-read",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Add signed PostgreSQL probe for Brand attachment shared and expected-ID routes with real original and preview bytes and authority drift.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.files.brand-private-read"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "checks": [
+          {
+            "command": "mounted_shared_brand_content_reads_verified_bytes_and_audits",
+            "result": "passed",
+            "note": "Signed PostgreSQL + ClamAV/local store: Disabled 1/1 13.51s, Apps Enforced 1/1 13.07s; by-link shared and canonical expected-ID for Holding/Branch/Storefront; original/preview bytes, public/anonymous/foreign, disabled, exact denial audit, rollback of deferred Brand/IAM changes. Workspace includes unrelated uncommitted changes; only Brand source committed. Shadow, MinIO and browser signed reads not exercised.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed Brand fixture for private bytes. Delete the two now-unused generic Collaboration wire plans through retire.files.brand-private-wire-sql after its overlapping Messaging claim is released.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.messaging-overview-ssr",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Cover the retired Messaging overview through mounted Axum and signed SSR transport.",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/collaboration/rust-messaging-postgres.test.rs",
+          "tests/unit/collaboration/native-messaging-transport.test.ts"
+        ],
+        "resources": [
+          "lane:verify.collaboration.messaging-overview-ssr"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:11:22.979Z",
+          "heartbeatAt": "2026-12-02T23:11:22.979Z",
+          "expiresAt": "2026-12-02T23:41:22.979Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Cover the retired Messaging overview through mounted Axum and signed SSR transport.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.files.brand-private-content",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Mount and dispatch the selected, same-connection Brand private Files byte reader before retiring TS.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/brand_attachment_content.rs",
+          "platform/composition/src/files.rs",
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/shared_link_content.rs",
+          "modules/files/server/src/adapters/attachment_http.rs"
+        ],
+        "resources": [
+          "lane:cutover.files.brand-private-content"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "checks": [
+          {
+            "command": "mounted_shared_brand_content_reads_verified_bytes_and_audits",
+            "result": "passed",
+            "note": "Signed PostgreSQL + ClamAV/local store: Disabled 1/1 13.51s, Apps Enforced 1/1 13.07s; by-link shared and canonical expected-ID for Holding/Branch/Storefront; original/preview bytes, public/anonymous/foreign, disabled, exact denial audit, rollback of deferred Brand/IAM changes. Workspace includes unrelated uncommitted changes; only Brand source committed. Shadow, MinIO and browser signed reads not exercised.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          },
+          {
+            "command": "dev native Files 3169 smoke",
+            "result": "passed",
+            "note": "Private shared-brand-content 401 without session; public transport marker 404. Detached gateway 3100 health 200.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed Brand fixture for private bytes. Delete the two now-unused generic Collaboration wire plans through retire.files.brand-private-wire-sql after its overlapping Messaging claim is released.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.collaboration.messaging-ssr-parity",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Preserve native Messaging History and Overview purchase and selected authority parity",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.messaging-ssr-parity"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:12:06.462Z",
+          "heartbeatAt": "2026-12-02T23:12:06.462Z",
+          "expiresAt": "2026-12-02T23:42:06.462Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Apply the selected role gate and package history rules to mounted Overview and History before switching SSR.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.files.brand-private-read-transport",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Forward shared and canonical by-ID Brand private bytes through Axum",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts"
+        ],
+        "resources": [
+          "lane:ports.files.brand-private-read-transport"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "checks": [
+          {
+            "command": "Brand shared and canonical Next transport fixtures",
+            "result": "passed",
+            "note": "Registered 27/27; focused 7/7 including all three target types, preview, owner-denial no-fallback, expected-ID and disabled flag. Full repo typecheck exited 0.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed Brand fixture for private bytes. Delete the two now-unused generic Collaboration wire plans through retire.files.brand-private-wire-sql after its overlapping Messaging claim is released.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.files.brand-private-reader",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Remove seven obsolete private Brand TS reader files and replace their oracle with mounted Axum proofs, preserving existing unrelated WIP.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/brand/server/package.json",
+          "modules/organization/server/package.json",
+          "modules/brand/server/src/adapters/attachment-read.ts",
+          "modules/brand/server/src/adapters/attachment-read-sources.ts",
+          "modules/brand/server/src/adapters/attachment-scope-head.ts",
+          "modules/brand/server/src/adapters/native-brand-attachment-statement.ts",
+          "modules/brand/server/src/public/attachment-read.ts",
+          "modules/organization/server/src/adapters/brand-attachment-read-sources.ts",
+          "modules/organization/server/src/public/brand-attachment-read-sources.ts",
+          "modules/brand/server/src/adapters/attachment_scope_head.rs",
+          "tests/unit/brand/brand-application.test.ts",
+          "tests/unit/brand/read-tail-r1-dedupe.test.ts",
+          "tests/unit/brand/attachment-probe-verification.test.ts",
+          "tests/integration/shared.workplace-journeys/engineering-workplace-platform-attachments.test.ts"
+        ],
+        "resources": [
+          "lane:retire.files.brand-private-reader"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "note": "Seven runtime files and 153 physical lines removed; five package exports and two dispatch/import lines removed. Next transport and unrelated Files operations still run. Legacy Brand snapshot wire kinds move to retire.files.brand-private-wire-sql.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+            "before": 7,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/brand/server/src/adapters/attachment-read.ts#withBrandAttachmentContentRead",
+              "modules/brand/server/src/adapters/attachment-read-sources.ts#brandAttachmentReadSourceImage",
+              "modules/brand/server/src/adapters/attachment-scope-head.ts#brandAttachmentScopeProbeSql",
+              "modules/brand/server/src/adapters/native-brand-attachment-statement.ts#nativeBrandAttachmentImage,nativeBrandOrganizationImage",
+              "modules/brand/server/src/public/attachment-read.ts#withBrandAttachmentContentRead,isBrandAttachmentReadTarget",
+              "modules/organization/server/src/adapters/brand-attachment-read-sources.ts#brandAttachmentOrganizationSourceLocks",
+              "modules/organization/server/src/public/brand-attachment-read-sources.ts#brandAttachmentOrganizationSourceLocks"
+            ]
+          },
+          {
+            "command": "Brand source and transport checks",
+            "result": "passed",
+            "note": "Brand Vitest 26/26; Rust scope renderer 2/2; signed both modes passed. Broad Workplace suite blocked at earlier native Brand management / other test provider setup; no pass asserted.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed Brand fixture for private bytes. Delete the two now-unused generic Collaboration wire plans through retire.files.brand-private-wire-sql after its overlapping Messaging claim is released.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.collaboration.messaging-overview-payload",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Bring mounted Axum Overview DTO and selected scope up to legacy Messaging contract.",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/messaging_http.rs",
+          "modules/collaboration/server/src/adapters/messaging_native.rs",
+          "modules/collaboration/server/src/adapters/messaging_teams.rs",
+          "modules/collaboration/server/src/domain/messaging_teams.rs",
+          "tests/unit/collaboration/rust-messaging-http.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.messaging-overview-payload"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:13:57.659Z",
+          "heartbeatAt": "2026-12-02T23:13:57.659Z",
+          "expiresAt": "2026-12-02T23:43:57.659Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Bring mounted Axum Overview DTO and selected scope up to legacy Messaging contract.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.brand-private-retire-build-inputs",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Remove deleted Brand reader references from tracked build inputs",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/account/src/app/globals.css",
+          "apps/account/turbo.json",
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/assets/src/app/globals.css",
+          "apps/assets/turbo.json",
+          "apps/booking/src/app/globals.css",
+          "apps/booking/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/finance/turbo.json",
+          "apps/forms/src/app/globals.css",
+          "apps/forms/turbo.json",
+          "apps/launcher/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/learn/src/app/globals.css",
+          "apps/learn/turbo.json",
+          "apps/legal-portal/src/app/globals.css",
+          "apps/legal-portal/turbo.json",
+          "apps/legal/src/app/globals.css",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/manufacturing/turbo.json",
+          "apps/people/src/app/globals.css",
+          "apps/people/turbo.json",
+          "apps/pms/src/app/globals.css",
+          "apps/pms/turbo.json",
+          "apps/portal/src/app/globals.css",
+          "apps/portal/turbo.json",
+          "apps/pos/src/app/globals.css",
+          "apps/pos/turbo.json",
+          "apps/projects/src/app/globals.css",
+          "apps/projects/turbo.json",
+          "apps/recruit/src/app/globals.css",
+          "apps/recruit/turbo.json",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "apps/service/src/app/globals.css",
+          "apps/service/turbo.json",
+          "apps/supply/src/app/globals.css",
+          "apps/supply/turbo.json",
+          "apps/support/src/app/globals.css",
+          "apps/support/turbo.json",
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "lane:coordination.g4.brand-private-retire-build-inputs"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "checks": [
+          {
+            "command": "bun run structure:check; git diff --cached --check",
+            "result": "passed",
+            "note": "Passed; exact removed source refs from 44 tracked generated files while preserving external WIP.",
+            "sourceSha": "754842e8f0ff1889067d453daf6fe94eb27c0f69"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed Brand fixture for private bytes. Delete the two now-unused generic Collaboration wire plans through retire.files.brand-private-wire-sql after its overlapping Messaging claim is released.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.files.brand-private-wire-sql",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Retire obsolete Brand snapshot statement wire kinds",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [
+          "retire.files.brand-private-reader"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "modules/collaboration/server/src/public/mod.rs",
+          "tests/integration/collaboration/rust-collaboration-work-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:retire.files.brand-private-wire-sql"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Remove now-unreachable Brand attachment image wire kinds, move their projection assertions onto the same-connection Brand witness, then prove both old kinds reject and record 2→0.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.messaging-overview-mounted",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Test signed mounted Messaging SSR purchase and selected Team contract",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.collaboration.messaging-overview-mounted"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:20:18.240Z",
+          "heartbeatAt": "2026-12-02T23:20:18.240Z",
+          "expiresAt": "2026-12-02T23:50:18.240Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Exercise mounted overview and history before the production TS entrypoint removal. Use explicit granted/no-purchase/draining contexts and verify no org provisioning during draining.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.messaging-overview-retirement-oracles",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Replace retired Messaging Overview source oracles",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/read-tail-sql.ts",
+          "tests/unit/collaboration/native-agent-read.test.ts",
+          "tests/unit/collaboration/native-audience-witness.test.ts",
+          "tests/unit/collaboration/native-handover-read.test.ts",
+          "tests/unit/collaboration/native-image-projection.test.ts",
+          "tests/unit/collaboration/native-inbox-read.test.ts",
+          "tests/unit/collaboration/native-messaging-attachment-projection.test.ts",
+          "tests/unit/collaboration/native-messaging-attachment-purchase.test.ts",
+          "tests/unit/collaboration/native-queued-reply-guard.test.ts",
+          "tests/unit/collaboration/native-social-activity-read.test.ts",
+          "tests/unit/collaboration/native-social-feed-read.test.ts",
+          "tests/unit/collaboration/native-web-push-read.test.ts",
+          "tests/unit/collaboration/native-witness-projection.test.ts",
+          "tests/unit/collaboration/native-work-obligation-facts.test.ts",
+          "tests/unit/collaboration/native-work-social-guard-read.test.ts",
+          "tests/unit/collaboration/read-tail-r32-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r33-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r34-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r35-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r37-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r38-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r39-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r40-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r41-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r42-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r43-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r44-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r45-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r46-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r47-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r48-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r49-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r50-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r51-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r52-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r53-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r54-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r55-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.messaging-overview-retirement-oracles"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:20:19.084Z",
+          "heartbeatAt": "2026-12-02T23:20:19.084Z",
+          "expiresAt": "2026-12-02T23:50:19.084Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Update exact aggregate SQL counts and remove obsolete static assertions matching deleted code. Preserve unrelated SQL fingerprints and shared helper tests.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -279329,17 +279875,17 @@
       "migratedPackets": 1925,
       "statusCounts": {
         "pending": 18,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 25,
         "integrating": 0,
         "migrated": 1925,
-        "blocked": 629,
+        "blocked": 628,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:08:32.928Z",
+    "updatedAt": "2026-12-02T23:20:19.090Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
