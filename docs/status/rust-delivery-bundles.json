@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25709,
+    "revision": 25717,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274053,7 +274053,8 @@
           "cutover.files.specialized-link-content-transport",
           "ports.files.minio-original-reader",
           "ports.files.supplier-bill-source-witness",
-          "ports.files.supplier-bill-history-guard"
+          "ports.files.supplier-bill-history-guard",
+          "ports.files.supplier-bill-fulfillment-image"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274087,7 +274088,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "In the signed Generic Files read, bind the exact Holding store with Supplier Bill owner assignment and the native history/source guard. Capture and recheck the full Commerce and Inventory fulfillment images and Files scan/link/denial state around the bounded original/preview read. Commit audit on proven denial and success. Verify public parity, then delete four exclusive TS witness files and their dispatch branch. Finish remaining Generic owners before deleting all 18 route files.",
+        "nextAction": "Mount the signed Supplier Bill branch with registered Holding storage, selected Finance/IAM and native source and durable denial checks. Validate both by-link content and ordinary attachment-ID compatibility reads, including candidate iteration, Legal parent precedence, preview and headers. Retire the Supplier Bill dispatcher and four exclusive TS files after both native caller paths pass. Continue Generic owners then retire 18 shared link routes.",
         "blocker": null,
         "handoff": null
       },
@@ -276495,6 +276496,79 @@
           "lane:files-supplier-bill-history-guard"
         ],
         "nextAction": "Complete the same-unit Commerce/Inventory fulfillment image and Files source/denial audit parity in cutover.files.link-content. Mount signed Supplier Bill download with trusted per-Holding store, then delete exclusive TS entrypoints and check Git delta."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [
+          "ports.files.supplier-bill-source-witness",
+          "ports.files.supplier-bill-history-guard"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "b2de369574e05037925e41633f12437dcfdbe103",
+        "implementedCommit": "52fdfe7672cd8ecbb9249e6deffc36c41b5c444e",
+        "lastPushedSha": "52fdfe7672cd8ecbb9249e6deffc36c41b5c444e",
+        "checks": [
+          {
+            "command": "Leased Supplier Bill PostgreSQL exact Commerce and Files witness selectors",
+            "note": "2/2 using current sources. Actual Commerce Purchase fulfillment line, Inventory lot and reservation changes and final receipt unlink modify combined witness; company, other origin and label-only records do not. Files source changes after Legal hold; audit reader filters to matching Company/link/actor plus denied original and preview.",
+            "sourceSha": "52fdfe7672cd8ecbb9249e6deffc36c41b5c444e",
+            "result": "passed"
+          },
+          {
+            "command": "Locked private-development-api composition, Commerce check, Inventory SQL parity, architecture and docs",
+            "note": "Composition/Commerce cargo check passed, exact retained Inventory SQL test 1/1, architecture, structure and docs passed. TypeScript route and reader still serve by-link and compatibility until live mounted parity.",
+            "sourceSha": "52fdfe7672cd8ecbb9249e6deffc36c41b5c444e",
+            "result": "passed"
+          },
+          {
+            "command": "Development availability smoke",
+            "note": "Local 3100, public Console dev and private 3101 health 200. Retired Console 404 and Finance app 307 login redirect. PostgreSQL and detached dev listener available. 1020 Next route files; no TS paths deleted in this prerequisite.",
+            "sourceSha": "52fdfe7672cd8ecbb9249e6deffc36c41b5c444e",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+            "symbol": "Supplier Bill TS reader, shared dispatcher and exclusive Finance and Commerce witnesses",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Both signed by-link and ordinary attachment-ID compatibility reads use native owner policy, verified bytes and committed audit; preserve Legal internal caller precedence."
+          }
+        ],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:28:46.688Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Port complete linked Order/Fulfillment and Inventory images, combine with Finance witness on the same connection, and verify real PostgreSQL change detection."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.supplier-bill-fulfillment-image",
+        "title": "Port fulfillment and Inventory source images for Supplier Bill private bytes",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/supplier_bill_fulfillment_source.rs",
+          "modules/commerce/server/src/public/supplier_bill_fulfillment_source.rs",
+          "modules/commerce/server/src/adapters/mod.rs",
+          "modules/commerce/server/src/public/mod.rs",
+          "modules/inventory/server/src/adapters/native_command_sql.rs",
+          "modules/inventory/server/src/public/native_command.rs",
+          "platform/composition/src/supplier_bill_attachment_sources.rs",
+          "platform/composition/src/lib.rs",
+          "tests/integration/finance/rust-supplier-bill-postgres.test.rs",
+          "modules/files/server/src/adapters/attachment_content_postgres.rs",
+          "modules/files/server/src/public/attachment_content.rs"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-fulfillment-image"
+        ],
+        "nextAction": "Mount signed Supplier Bill native reads under cutover.files.link-content. Verify both public link and attachment-ID compatibility callers with legal owner precedence, source and IAM rechecks, local/MinIO and access/denial audit, then remove exclusive TS."
       }
     ],
     "migrationProgress": {
@@ -276517,7 +276591,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:27:01.448Z",
+    "updatedAt": "2026-12-02T21:34:21.491Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
