@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25419,
+    "revision": 25429,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -271142,7 +271142,7 @@
         "resources": [
           "cutover.files.attachment-set-bind"
         ],
-        "nextAction": "Use one authenticated selected transaction for Journal > Payment refusal > Field > Project > Generic classification. Require foreign-marker denial, body/origin/idempotency/shape parity, runtime gateway proof and deletion of every tracked Next route."
+        "nextAction": "Port the sole compatibilitySet SQL fallback into the typed selected bind classifier witness, then compose Journal > Payment refusal > Field > Project > Generic transaction and wire supported native owners. Retain each uncovered owner route until its native transaction passes parity."
       },
       {
         "id": "migrate.files.bind-set-routing",
@@ -271654,7 +271654,8 @@
         "kind": "migration",
         "status": "pending",
         "dependsOn": [
-          "migrate.files.canonical-content-candidates"
+          "migrate.files.canonical-content-candidates",
+          "coordination.g4.files-ordinary-content-browser-wire"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271691,7 +271692,7 @@
         "resources": [
           "cutover.files.ordinary-attachment-content"
         ],
-        "nextAction": "Wire the actual per-target read grant, signed in-unit deny audit, local verified original/preview store, legacy rollback/leave/admission/header rules and gateway parity. Then delete all eighteen tracked Next route files."
+        "nextAction": "Compose Brand first using the signed selected Holding unit, native Brand read authorization, verified Holding local store, and commit typed denial audits; then complete remaining owner ports and rollback/leave/quarantine parity. Route gateway traffic and delete all 18 Next files once exact signed per-target and byte-store parity passes."
       },
       {
         "id": "migrate.files.bind-generic-workflow",
@@ -272707,6 +272708,81 @@
         "handoff": null,
         "scopeRefinementRequired": true,
         "nextAction": "Continue cutover.operations.staff-work-browser-routes. Signed rendered Company and revision read now pass in Axum; browser command replay, shape and gateway parity remain."
+      },
+      {
+        "id": "retire.legal.unused-portal-read-witness",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Remove the unused Legal portal TypeScript read witness",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/portal-purchases.ts"
+        ],
+        "resources": [
+          "lane:legal-unused-portal-read-witness"
+        ],
+        "claim": null,
+        "baseSha": "2dc0174c244648f8953f52a6e37e14eaad6a260e",
+        "implementedCommit": "0721703ea85f5cbcd8f6fb5382c71a7a9a1890e6",
+        "lastPushedSha": "0721703ea85f5cbcd8f6fb5382c71a7a9a1890e6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:legal.unused-portal-read-witness",
+            "result": "passed",
+            "sourceSha": "0721703ea85f5cbcd8f6fb5382c71a7a9a1890e6",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/legal/server/src/adapters/portal-purchases.ts#legalPortalReadWitness"
+            ],
+            "note": "Git source search found only the unused export before and zero references after. Exact Git-tree strict audit 4399 to 4398, scoped file 9 to 8. No live share helper changed."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Unused witness retired. Keep live Legal share checks in the owner audit.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.files-ordinary-content-browser-wire",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Preserve ordinary attachment content browser transport in Axum",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.files.canonical-content-candidates"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachment_http.rs"
+        ],
+        "resources": [
+          "lane:files-ordinary-content-wire"
+        ],
+        "claim": null,
+        "baseSha": "0721703ea85f5cbcd8f6fb5382c71a7a9a1890e6",
+        "implementedCommit": "186a707671c445a5fe78dae245425659bf7264a4",
+        "lastPushedSha": "186a707671c445a5fe78dae245425659bf7264a4",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-files-server --lib attachment_http::tests",
+            "result": "passed",
+            "sourceSha": "186a707671c445a5fe78dae245425659bf7264a4",
+            "note": "4/4, real Axum loopback exercises ordinary compatibility query and preserved private wire behavior; direct header and checksum rejection checks pass."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.files.ordinary-attachment-content. Browser wire is verified; real native target authority and storage still required.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -272715,21 +272791,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2580,
-      "migratedPackets": 1903,
+      "totalPackets": 2581,
+      "migratedPackets": 1904,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1903,
+        "migrated": 1904,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:12:55.892Z",
+    "updatedAt": "2026-12-02T18:17:17.230Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
