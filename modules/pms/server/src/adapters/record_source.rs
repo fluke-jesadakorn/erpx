@@ -2,7 +2,9 @@
 //! Organization branch proofs are retained by the outer selected transaction.
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::record_source_contract::SourceRecord;
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CompanyId, FailureKind, RecordId, UserId,
+};
 use sqlx::{Connection, PgConnection, Row};
 type Error = PgTransactionError<BusinessError>;
 type Unit = (String, i32, String, String);
@@ -133,6 +135,122 @@ pub async fn read_record_source(
             image,
         }))
 }
+
+/// Checks the selected work scope for a typed PMS origin without loading a display record.
+/// The caller applies the PMS purchase history and supplies selected context permissions.
+pub async fn pms_record_source_visible(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    id: &RecordId,
+    branch: Option<&str>,
+    department: Option<&str>,
+    user: &UserId,
+    assignment: Option<&AssignmentId>,
+    can: impl Fn(&str) -> bool,
+) -> Result<bool, Error> {
+    if !c.is_in_transaction() {
+        return Err(PersistenceError::new("PMS_SOURCE_TRANSACTION_REQUIRED").into());
+    }
+    let row: Option<(String, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as(PMS_SOURCE_VISIBLE_SQL)
+            .bind(id.as_str())
+            .bind(company.as_str())
+            .bind(branch)
+            .bind(department)
+            .bind(user.as_str())
+            .bind(assignment.map(AssignmentId::as_str))
+            .fetch_optional(c)
+            .await?;
+    Ok(
+        row.is_some_and(|(kind, requested_by, recorded_by, user_id)| {
+            can("pms.read")
+                && crate::domain::record_source::source_allowed(
+                    &kind,
+                    user.as_str(),
+                    requested_by.as_deref(),
+                    recorded_by.as_deref(),
+                    user_id.as_deref(),
+                    can,
+                )
+        }),
+    )
+}
+
+const PMS_SOURCE_VISIBLE_SQL: &str = r#"
+    SELECT source.kind,
+        CASE WHEN jsonb_typeof(source.data->'requestedBy')='string' THEN source.data->>'requestedBy' END,
+        CASE WHEN jsonb_typeof(source.data->'recordedBy')='string' THEN source.data->>'recordedBy' END,
+        CASE WHEN jsonb_typeof(source.data->'userId')='string' THEN source.data->>'userId' END
+    FROM (
+        SELECT p.company_id, p.branch_id, r.kind, r.data_json::jsonb AS data, 1 AS precedence
+        FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+        WHERE r.id=$1 AND p.company_id=$2
+        UNION ALL
+        SELECT p.company_id, p.branch_id, 'transfer',
+            jsonb_build_object('recordedBy',t.recorded_by), 2
+        FROM pms_transfer_requests t
+        JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+        WHERE t.id=$1 AND p.company_id=$2
+        UNION ALL
+        SELECT p.company_id, p.branch_id, 'correction',
+            jsonb_build_object('requestedBy',c.requested_by), 3
+        FROM pms_charge_corrections c
+        JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id
+        WHERE c.id=$1 AND p.company_id=$2
+    ) source
+    WHERE ($3::text IS NULL OR source.branch_id=$3) AND $4::text IS NULL
+      AND EXISTS (
+        SELECT 1
+        FROM organization_nodes node
+        WHERE node.id=source.branch_id AND node.company_id=source.company_id AND node.status='active'
+      )
+      AND EXISTS (
+        SELECT 1
+        FROM assignments pa
+        WHERE pa.user_id=$5 AND pa.company_id=source.company_id
+          AND ($6::text IS NULL OR pa.id=$6)
+          AND pa.revoked_at IS NULL
+          AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+          AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+          AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+          AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
+          AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=source.branch_id))
+          AND (
+            iam_role_allows(pa.role,pa.company_id,'pms.read')
+            OR (source.kind IN ('guest_account','transfer') AND iam_role_allows(pa.role,pa.company_id,'finance.read'))
+          )
+          AND CASE
+            WHEN source.kind IN ('room','task','block') THEN
+              iam_role_allows(pa.role,pa.company_id,'pms.housekeeping')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.inspect')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.maintenance')
+            WHEN source.kind IN ('stay','reservation') THEN
+              iam_role_allows(pa.role,pa.company_id,'pms.frontdesk')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.reservations')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.cashier')
+            WHEN source.kind='guest_account' THEN
+              iam_role_allows(pa.role,pa.company_id,'pms.cashier')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.reports')
+            WHEN source.kind IN ('refund','correction') THEN
+              iam_role_allows(pa.role,pa.company_id,'pms.approve')
+              OR (source.data->>'requestedBy'=pa.user_id AND iam_role_allows(pa.role,pa.company_id,'pms.cashier'))
+            WHEN source.kind='transfer' THEN
+              iam_role_allows(pa.role,pa.company_id,'finance.approve')
+              OR (source.data->>'recordedBy'=pa.user_id AND iam_role_allows(pa.role,pa.company_id,'pms.cashier'))
+            WHEN source.kind='shift' THEN
+              iam_role_allows(pa.role,pa.company_id,'pms.approve')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.audit')
+              OR (source.data->>'userId'=pa.user_id AND iam_role_allows(pa.role,pa.company_id,'pms.cashier'))
+            WHEN source.kind='night' THEN
+              iam_role_allows(pa.role,pa.company_id,'pms.audit')
+              OR iam_role_allows(pa.role,pa.company_id,'pms.reports')
+            ELSE FALSE
+          END
+      )
+    ORDER BY source.precedence
+    LIMIT 1
+"#;
+
 pub async fn lock_record_sources(c: &mut PgConnection) -> Result<(), Error> {
     if !c.is_in_transaction() {
         return Err(PersistenceError::new("PMS_SOURCE_TRANSACTION_REQUIRED").into());
