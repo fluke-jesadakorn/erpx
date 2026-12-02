@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25659,
+    "revision": 25677,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274049,7 +274049,8 @@
           "verify.files.project-link-local-bytes",
           "migrate.files.project-mounted-read-authority",
           "ports.files.scoped-project-link-target",
-          "cutover.files.shared-project-content-project-cutover"
+          "cutover.files.shared-project-content-project-cutover",
+          "cutover.files.specialized-link-content-transport"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274083,7 +274084,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Project shared byte path has native parity and two TypeScript entrypoints are removed. Next compose the existing private Field/Finance Journal/Finance Payment prepare/local-store/fresh-finish readers under shared Axum and remove their TypeScript dispatch. In parallel, bind current Holding MinIO/local generic storage and group exact per-target authorities, beginning with supplier_bill and its standalone engineering fixture. Preserve draft leave exception, suppression, scan, status codes, bytes/headers and audit before retiring all 18 files.",
+        "nextAction": "Project, Field, Finance Journal and Finance Payment use the same signed Rust ingress. The remaining path is Generic attachment bytes. First bind the exact Holding MinIO/local store using native verification and scoped owner authorization, beginning with supplier_bill after auditing callers. Preserve draft leave exception, suppression, scan codes, headers and access audit. Then prove generic and specialized parity through the public gateway and delete all 18 retained routes.",
         "blocker": null,
         "handoff": null
       },
@@ -275839,6 +275840,324 @@
           "lane:named-ts-entrypoint-retirement"
         ],
         "nextAction": "Continue retained Generic provider and authorization or specialized Field/Finance owner transport under cutover.files.link-content."
+      },
+      {
+        "id": "verify.files.specialized-link-content-dispatch",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Field and Finance link bytes dispatch",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.shared-project-content-project-cutover"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/shared_link_content.rs"
+        ],
+        "resources": [
+          "lane:files-specialized-link-content-dispatch"
+        ],
+        "claim": null,
+        "baseSha": "ce1e2a79b79a215abd2327956245703e39a3a6e1",
+        "implementedCommit": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "lastPushedSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "checks": [
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.contentOwner",
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.sharedProjectContent"
+            ],
+            "note": "Removed all three old Field/Finance dispatch branches and content-specific branch in native-field-family.ts. All four native owner paths share one signed TS-to-Rust request. Generic TS still serves an unmarked 204."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Mounted signed PostgreSQL, native scanner and local original store",
+            "result": "passed",
+            "note": "Mounted Files withdrawal owner fixture 1/1 includes Field and Finance Journal original PNG and WebP previews. Focused Finance Payment withdrawal fixture 1/1 includes Finance Payment original and preview. Exact signed status, headers, checksums, bytes, audit, stale context and public marker negative. Longer legacy no-charge fixture fails on duplicate Finance targets before shared ingress; longer Payment confirmation has separate stale assertion failure, avoided by preexisting withdrawal checkpoint."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Shared router unit, TypeScript transport, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Native Axum unit 2/2 and TS 34/34 passed, both typecheck targets passed, architecture/structure and diff check passed."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Native dev build and detached gateway smoke",
+            "result": "passed",
+            "note": "Development Files native config cloned to 3169, preserving Holdings and disabled/missing provider profile. Local 3100 and Console dev health and private 3101 respond 200; retired Console 404; Projects auth redirect 307; shared route anonymously 401; internal alias publicly 404. Real local provider bytes validated in isolated leased PG."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue the remaining Generic provider and per-target authority under cutover.files.link-content, starting with native Supplier Bill parity.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.specialized-link-content-composition",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Field and Finance link bytes composition",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.shared-project-content-project-cutover"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/Cargo.toml",
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:files-specialized-link-content-composition"
+        ],
+        "claim": null,
+        "baseSha": "ce1e2a79b79a215abd2327956245703e39a3a6e1",
+        "implementedCommit": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "lastPushedSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "checks": [
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.contentOwner",
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.sharedProjectContent"
+            ],
+            "note": "Removed all three old Field/Finance dispatch branches and content-specific branch in native-field-family.ts. All four native owner paths share one signed TS-to-Rust request. Generic TS still serves an unmarked 204."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Mounted signed PostgreSQL, native scanner and local original store",
+            "result": "passed",
+            "note": "Mounted Files withdrawal owner fixture 1/1 includes Field and Finance Journal original PNG and WebP previews. Focused Finance Payment withdrawal fixture 1/1 includes Finance Payment original and preview. Exact signed status, headers, checksums, bytes, audit, stale context and public marker negative. Longer legacy no-charge fixture fails on duplicate Finance targets before shared ingress; longer Payment confirmation has separate stale assertion failure, avoided by preexisting withdrawal checkpoint."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Shared router unit, TypeScript transport, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Native Axum unit 2/2 and TS 34/34 passed, both typecheck targets passed, architecture/structure and diff check passed."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Native dev build and detached gateway smoke",
+            "result": "passed",
+            "note": "Development Files native config cloned to 3169, preserving Holdings and disabled/missing provider profile. Local 3100 and Console dev health and private 3101 respond 200; retired Console 404; Projects auth redirect 307; shared route anonymously 401; internal alias publicly 404. Real local provider bytes validated in isolated leased PG."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue the remaining Generic provider and per-target authority under cutover.files.link-content, starting with native Supplier Bill parity.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.specialized-link-content-postgres",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Field and Finance link bytes postgres",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.shared-project-content-project-cutover"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/collaboration/rust-field-collaboration-selected-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-specialized-link-content-postgres"
+        ],
+        "claim": null,
+        "baseSha": "ce1e2a79b79a215abd2327956245703e39a3a6e1",
+        "implementedCommit": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "lastPushedSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "checks": [
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.contentOwner",
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.sharedProjectContent"
+            ],
+            "note": "Removed all three old Field/Finance dispatch branches and content-specific branch in native-field-family.ts. All four native owner paths share one signed TS-to-Rust request. Generic TS still serves an unmarked 204."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Mounted signed PostgreSQL, native scanner and local original store",
+            "result": "passed",
+            "note": "Mounted Files withdrawal owner fixture 1/1 includes Field and Finance Journal original PNG and WebP previews. Focused Finance Payment withdrawal fixture 1/1 includes Finance Payment original and preview. Exact signed status, headers, checksums, bytes, audit, stale context and public marker negative. Longer legacy no-charge fixture fails on duplicate Finance targets before shared ingress; longer Payment confirmation has separate stale assertion failure, avoided by preexisting withdrawal checkpoint."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Shared router unit, TypeScript transport, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Native Axum unit 2/2 and TS 34/34 passed, both typecheck targets passed, architecture/structure and diff check passed."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Native dev build and detached gateway smoke",
+            "result": "passed",
+            "note": "Development Files native config cloned to 3169, preserving Holdings and disabled/missing provider profile. Local 3100 and Console dev health and private 3101 respond 200; retired Console 404; Projects auth redirect 307; shared route anonymously 401; internal alias publicly 404. Real local provider bytes validated in isolated leased PG."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue the remaining Generic provider and per-target authority under cutover.files.link-content, starting with native Supplier Bill parity.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.files.specialized-link-content-transport",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Field and Finance link bytes transport",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.files.shared-project-content-project-cutover"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "tests/unit/files/native-attachment-read-transport.test.ts",
+          "platform/workplace/src/lib/native-field-family.ts",
+          "tests/unit/shared.attachments/field-family-bridge.test.ts"
+        ],
+        "resources": [
+          "lane:files-specialized-link-content-transport"
+        ],
+        "claim": null,
+        "baseSha": "ce1e2a79b79a215abd2327956245703e39a3a6e1",
+        "implementedCommit": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "lastPushedSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "checks": [
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.contentOwner",
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.sharedProjectContent"
+            ],
+            "note": "Removed all three old Field/Finance dispatch branches and content-specific branch in native-field-family.ts. All four native owner paths share one signed TS-to-Rust request. Generic TS still serves an unmarked 204."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Mounted signed PostgreSQL, native scanner and local original store",
+            "result": "passed",
+            "note": "Mounted Files withdrawal owner fixture 1/1 includes Field and Finance Journal original PNG and WebP previews. Focused Finance Payment withdrawal fixture 1/1 includes Finance Payment original and preview. Exact signed status, headers, checksums, bytes, audit, stale context and public marker negative. Longer legacy no-charge fixture fails on duplicate Finance targets before shared ingress; longer Payment confirmation has separate stale assertion failure, avoided by preexisting withdrawal checkpoint."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Shared router unit, TypeScript transport, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Native Axum unit 2/2 and TS 34/34 passed, both typecheck targets passed, architecture/structure and diff check passed."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Native dev build and detached gateway smoke",
+            "result": "passed",
+            "note": "Development Files native config cloned to 3169, preserving Holdings and disabled/missing provider profile. Local 3100 and Console dev health and private 3101 respond 200; retired Console 404; Projects auth redirect 307; shared route anonymously 401; internal alias publicly 404. Real local provider bytes validated in isolated leased PG."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+            "symbol": "attachmentContent Generic owner fallback",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Native Generic target owners, private MinIO/local object storage, denial/audit and headers pass signed gateway parity, then delete 18 Next routes."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue the remaining Generic provider and per-target authority under cutover.files.link-content.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.files.specialized-link-content-mounted-owner-fixture",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Prove shared Files link bytes with the single-company mounted owner fixture",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.shared-project-content-project-cutover"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-specialized-link-content-owner-fixture"
+        ],
+        "claim": null,
+        "baseSha": "ce1e2a79b79a215abd2327956245703e39a3a6e1",
+        "implementedCommit": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "lastPushedSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+        "checks": [
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.contentOwner",
+              "modules/files/server/src/public/native-attachments.ts#createNativeAttachmentReadClient.sharedProjectContent"
+            ],
+            "note": "Removed all three old Field/Finance dispatch branches and content-specific branch in native-field-family.ts. All four native owner paths share one signed TS-to-Rust request. Generic TS still serves an unmarked 204."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Mounted signed PostgreSQL, native scanner and local original store",
+            "result": "passed",
+            "note": "Mounted Files withdrawal owner fixture 1/1 includes Field and Finance Journal original PNG and WebP previews. Focused Finance Payment withdrawal fixture 1/1 includes Finance Payment original and preview. Exact signed status, headers, checksums, bytes, audit, stale context and public marker negative. Longer legacy no-charge fixture fails on duplicate Finance targets before shared ingress; longer Payment confirmation has separate stale assertion failure, avoided by preexisting withdrawal checkpoint."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Shared router unit, TypeScript transport, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Native Axum unit 2/2 and TS 34/34 passed, both typecheck targets passed, architecture/structure and diff check passed."
+          },
+          {
+            "sourceSha": "2d3f01ebd28d91067231c4d8ab7eed70ed394813",
+            "command": "Native dev build and detached gateway smoke",
+            "result": "passed",
+            "note": "Development Files native config cloned to 3169, preserving Holdings and disabled/missing provider profile. Local 3100 and Console dev health and private 3101 respond 200; retired Console 404; Projects auth redirect 307; shared route anonymously 401; internal alias publicly 404. Real local provider bytes validated in isolated leased PG."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue the remaining Generic provider and per-target authority under cutover.files.link-content, starting with native Supplier Bill parity.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -275847,21 +276166,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2600,
-      "migratedPackets": 1921,
+      "totalPackets": 2601,
+      "migratedPackets": 1922,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1921,
+        "migrated": 1922,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:43:45.960Z",
+    "updatedAt": "2026-12-02T20:57:02.972Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
