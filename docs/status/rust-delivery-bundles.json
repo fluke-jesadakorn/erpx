@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25783,
+    "revision": 25804,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -277177,7 +277177,7 @@
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "ports.files.messaging-attachment-history",
           "ports.files.messaging-attachment-content",
@@ -277187,10 +277187,29 @@
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/collaboration/server/src/adapters/messaging-attachment-read.ts#withMessagingAttachmentContentRead",
+              "modules/collaboration/server/src/public/messaging-attachment-read.ts#withMessagingAttachmentContentRead"
+            ],
+            "note": "Physically deleted both tracked TS files, 41 lines and two package exports. Three old caller branches now route to native; shared Next route files retained.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          },
+          {
+            "command": "Messaging cutover checks",
+            "result": "passed",
+            "note": "Signed shared native fixture 2/2 and Next transport 23/23. Apps focused handler harness 2/2. Historical r43/r48 tests have two unchanged staff-notifications SHA pins failing at same base hash. Broader shared integration suites and authenticated public browser were not run.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -277201,10 +277220,6 @@
         "allowedPaths": [
           "platform/composition/src/shared_link_content.rs",
           "platform/composition/src/files.rs",
-          "modules/files/server/src/public/native-attachments.ts",
-          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
-          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
-          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
           "modules/files/server/src/adapters/attachments/service.ts",
           "modules/collaboration/server/src/adapters/messaging-attachment-read.ts",
           "modules/collaboration/server/src/public/messaging-attachment-read.ts",
@@ -277217,7 +277232,258 @@
         "resources": [
           "lane:files-messaging-attachment-cutover"
         ],
-        "nextAction": "Claim and switch by-link and canonical attachment-ID to the new signed Messaging owner plus remove Apps file-ID TS fallback. Preserve exact body/status/headers, reconcile external Quality WIP in the shared Files service without staging it, then delete the two owner TS files and exports and record exact Git delta."
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "Next transport Vitest, injected Messaging transport smoke and Bun typecheck",
+            "result": "passed",
+            "note": "23/23 and marked 423, 503, 204 and header assertions. The shared by-ID branch preserves candidate status handling.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-cutover-transport",
+        "title": "Prepare Messaging transport cutover transport",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts"
+        ],
+        "resources": [
+          "lane:messaging-cutover-transport"
+        ],
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "Apps file-content handler harness",
+            "result": "passed",
+            "note": "2/2, 13 assertions. Existing standalone targeted typecheck hits unrelated missing POS image fixture. Other Apps Messaging operations unchanged.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-cutover-apps",
+        "title": "Prepare Messaging apps cutover transport",
+        "kind": "coordination",
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts"
+        ],
+        "resources": [
+          "lane:messaging-cutover-apps"
+        ],
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "Private signed shared Messaging PostgreSQL/ClamAV fixture",
+            "result": "passed",
+            "note": "Enforced and Disabled 1/1 each, shared owner markers, 404/409/423/503, real bytes, draining legal hold, committed withdrawal and audit rollback.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.messaging-shared-cutover",
+        "title": "Verify signed shared Messaging content and retained audits",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:messaging-shared-verification"
+        ],
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "Messaging retirement static test and signed fixture",
+            "result": "passed",
+            "note": "Two legacy HTTP SQL plan fragments removed; direct native SQLx source witness remains.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "retire.files.messaging-attachment-sql-plan",
+        "title": "Remove obsolete Messaging attachment plan fragments and redundant owner selector",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "platform/composition/src/supplier_bill_attachment_content.rs"
+        ],
+        "resources": [
+          "lane:retire-messaging-attachment-plan"
+        ],
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "Exact Git index comparison",
+            "result": "passed",
+            "note": "Remove both deleted paths from 44 tracked generated metadata files. Existing unrelated local WIP retained.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.messaging-retire-build-inputs",
+        "title": "Remove retired Messaging TS paths from build inputs",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/account/src/app/globals.css",
+          "apps/account/turbo.json",
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/assets/src/app/globals.css",
+          "apps/assets/turbo.json",
+          "apps/booking/src/app/globals.css",
+          "apps/booking/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/finance/turbo.json",
+          "apps/forms/src/app/globals.css",
+          "apps/forms/turbo.json",
+          "apps/launcher/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/learn/src/app/globals.css",
+          "apps/learn/turbo.json",
+          "apps/legal-portal/src/app/globals.css",
+          "apps/legal-portal/turbo.json",
+          "apps/legal/src/app/globals.css",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/manufacturing/turbo.json",
+          "apps/people/src/app/globals.css",
+          "apps/people/turbo.json",
+          "apps/pms/src/app/globals.css",
+          "apps/pms/turbo.json",
+          "apps/portal/src/app/globals.css",
+          "apps/portal/turbo.json",
+          "apps/pos/src/app/globals.css",
+          "apps/pos/turbo.json",
+          "apps/projects/src/app/globals.css",
+          "apps/projects/turbo.json",
+          "apps/recruit/src/app/globals.css",
+          "apps/recruit/turbo.json",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "apps/service/src/app/globals.css",
+          "apps/service/turbo.json",
+          "apps/supply/src/app/globals.css",
+          "apps/supply/turbo.json",
+          "apps/support/src/app/globals.css",
+          "apps/support/turbo.json",
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "lane:messaging-retire-build-inputs"
+        ],
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "06e1d2df41f0b1a37418919075191b210c2b8e70",
+        "implementedCommit": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "lastPushedSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794",
+        "checks": [
+          {
+            "command": "Signed native Messaging byte/denial replacement proof",
+            "result": "passed",
+            "note": "Real signed mount supersedes direct TS byte cases; shared TS intake/bind/revoke assertions preserved. Full shared TS integration not run.",
+            "sourceSha": "825dafd100ebdf8cb9a4ce96c7f9f43e51b19794"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.messaging-retire-shared-oracles",
+        "title": "Retire direct Messaging TypeScript read calls in shared test suites",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/shared.attachments/specialized-attachment-adapters.test.ts",
+          "tests/integration/shared.workplace-journeys/engineering-workplace-platform-attachments.test.ts"
+        ],
+        "resources": [
+          "lane:messaging-retire-shared-test-calls"
+        ],
+        "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
       }
     ],
     "migrationProgress": {
@@ -277240,7 +277506,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:14:57.354Z",
+    "updatedAt": "2026-12-02T22:21:09.462Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
