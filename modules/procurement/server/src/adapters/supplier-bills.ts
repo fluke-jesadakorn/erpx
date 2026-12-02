@@ -4,7 +4,6 @@ import {supplierBillDecisionSchema} from "@erpx/procurement-server/domain/suppli
 import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
 import { platformOwnerProjectionSources as financePlatformSources } from "@erpx/finance-server/public/platform-owner-projection-sources";
 import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -25,16 +24,14 @@ import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeProcurementCommit} from "./native-procurement-commit";
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {authorityGuard,companyAuthority} from "@erpx/operations-server/public/staff-policy";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createSupplierBillApplication,type BillPorts,type BillMutation} from "@erpx/procurement-server/application/supplier-bills";
 import type {BillRow as Row} from "@erpx/procurement-server/domain/supplier-bills";
-import {branchDepartmentScope,orderedRead} from './read-tail-sql';
+import {branchDepartmentScope} from './read-tail-sql';
 import {sourceImage} from './read-tail-r31';
 import {receiptCount,expenseAccountBy} from './read-tail-r20';
 import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';
 import {fulfillmentLinesBy} from './read-tail-r26';
-import {policyVersionGuard} from './read-tail-r29';
 import {settingsRead} from './read-tail-r27';
 import {versionStatusScopeGuard} from './read-tail-r30';
 import {supplierBillPointGuard} from './read-tail-r34';
@@ -128,13 +125,7 @@ ${billMatchProjection(`
     ? await (await import("@erpx/workflow-server/public/flow-routing")).resolveFlow(write, actor, "order", String(bill.order_id))
     : null;
 return {lines:lines.results,receipts:receipts.results,events:events.results,accounts:accounts.results,invoicingUserId:flow?.steps.find(step=>step.key==='invoicing')?.primary?.userId??null};
-},companyAuthority:async()=>companyAuthority(await database(),actor,'finance.approve'),
- policy:async()=>(await database()).prepare(sourceImage(
-    "p.*,COALESCE(person.legal_name,p.updated_by) updated_by_name",
-    `procurement_invoice_policies p LEFT JOIN (${people_payrollPlatformSources.hr_people}) person ON person.company_id=p.company_id AND person.user_id=p.updated_by AND person.merged_into_id IS NULL`,
-    "p.company_id=?",
-  )).bind(actor.companyId).first<Row>(),
- policyEvents:async()=>(await (await database()).prepare(orderedRead('e.*,COALESCE(person.legal_name,e.actor_id) actor_name',`procurement_invoice_policy_events e LEFT JOIN (${people_payrollPlatformSources.hr_people}) person ON person.company_id=e.company_id AND person.user_id=e.actor_id AND person.merged_into_id IS NULL`,'e.company_id=?','e.version DESC')).bind(actor.companyId).all<Row>()).results,
+},
  receipt:async(id)=>(await database()).prepare(sourceImage(
     "f.*,j.status journal_status,j.currency journal_currency,j.chart_id journal_chart_id",
     `(${commercePlatformSources.commerce_fulfillments}) f LEFT JOIN (${financePlatformSources.finance_journals}) j ON j.id=f.journal_id`,
@@ -186,12 +177,6 @@ async function commit<Result>(write:SqlDatabase,actor:WorkContext,m:BillMutation
   steps.push(event(write, actor, id, key, 1, "capture", input.evidence,now), await nativeSupplierBillNotification(write, actor, id, key));
   return nativeProcurementCommit(write, actor, key, operation, input, id, 1, result, steps, { companyId: actor.companyId, branchId: String(order.branch_id), departmentId: order.department_id ? String(order.department_id) : null });
  }
- if(m.kind==='policy'){const input=m.input;return nativeProcurementCommit(write,actor,key,operation,input,id,m.version,result,[
- authorityGuard(write,key,actor,'finance.approve'),
- assertion(write,key,'policy-version',policyVersionGuard(input.expectedVersion===0),input.expectedVersion===0?[actor.companyId]:[actor.companyId,input.expectedVersion]),
- nativeProcurementStatement('procurement_stmt_7', { now: Date.now() }).bind(actor.companyId,input.matchingMode,m.version,actor.userId,now),
- nativeProcurementStatement('procurement_stmt_8', { now: Date.now() }).bind(`supplier-policy-${key}`,actor.companyId,m.version,m.previous,input.matchingMode,actor.userId,input.reason,now),
- ],{companyId:actor.companyId,branchId:null,departmentId:null});}
  const {input,bill,returnDraft,variance,status}=m;
  const steps:SqlStatement[]=[assertion(write,key,'bill-review',versionStatusScopeGuard("procurement_bill_matches","m",scope),[id,input.expectedVersion,bill.status,...args(actor)])];
  if(input.action==='approve'&&variance)steps.push(assertion(write,key,'variance-account',`EXISTS(${expenseAccountBy(financePlatformSources.finance_accounts,financePlatformSources.finance_charts,"1")})`,[input.varianceAccountId!,actor.companyId,bill.chart_id]));
@@ -205,7 +190,6 @@ export const getSupplierBill=(a:WorkContext,id:string,provided?:SqlDatabase)=>wi
 export const supplierBillWorkspace=(a:WorkContext)=>withSupplierBillPurchasedRead(a,db=>invoke(()=>application(a,db).workspace()));
 export const supplierBillCaptureOptions=(a:WorkContext)=>withSupplierBillPurchasedRead(a,db=>invoke(()=>application(a,db).captureOptions()));
 export {nativeSupplierBillPolicy,nativeSupplierBillPolicy as supplierInvoicePolicy} from "./native-supplier-bill-policy-read";
-export const saveSupplierInvoicePolicy=(a:WorkContext,raw:unknown,key:string)=>withSupplierBillPurchasedCommand(a,{key,operation:"procurement.invoice-policy.update",id:a.companyId,policy:true,purpose:"new-work",permissions:["finance.approve"]},db=>invoke(()=>application(a,db).savePolicy(raw,key)));
 export const supplierBillDetail=(a:WorkContext,id:string)=>withSupplierBillPurchasedRead(a,async(db,purchase)=>({...await invoke(()=>application(a,db).detail(id)),purchase}),undefined,id);
 export const captureSupplierBill=(a:WorkContext,raw:unknown,key:string)=>withSupplierBillPurchasedCommand(a,{key,operation:"procurement.bill.capture",id:`bill-match-${key}`,capture:raw,purpose:"settle-existing",permissions:["finance.write","commerce.read"]},db=>invoke(()=>application(a,db).capture(raw,key)));
 export const decideSupplierBill=(a:WorkContext,id:string,raw:unknown,key:string)=>{const input=supplierBillDecisionSchema.parse(raw);return withSupplierBillPurchasedCommand(a,{key,operation:`procurement.bill.${input.action}`,id,purpose:"settle-existing",permissions:["finance.read","finance.write","finance.approve"]},db=>invoke(()=>application(a,db).decide(id,raw,key)));};

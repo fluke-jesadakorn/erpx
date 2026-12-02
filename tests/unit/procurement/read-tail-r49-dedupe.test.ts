@@ -62,15 +62,15 @@ describe('Procurement read-tail r49 supplier read-head dedupe', () => {
     const p = src('supplier-promises.ts');
     expect(b).toContain("import {sourceImage} from './read-tail-r31';");
     expect(p).toContain("import {sourceImage} from './read-tail-r31';");
-    expect(count(b, '.prepare(sourceImage(')).toBe(2);
+    expect(count(b, '.prepare(sourceImage(')).toBe(1);
     expect(count(p, '.prepare(sourceImage(')).toBe(1);
-    expect(b).toContain(')).bind(actor.companyId).first<Row>()');
     expect(b).toContain(')).bind(id).first<Row>()');
     expect(p).toContain(')).bind(id,...scopeArgs(a)).first<Row>()');
     expect(b).not.toContain('SELECT p.*,COALESCE(person.legal_name');
     expect(b).not.toContain('SELECT f.*,j.status journal_status');
     expect(p).not.toContain('SELECT o.*,p.name supplier_name');
-    for (const { image } of ORACLES) expect(b + p).toContain(image);
+    expect(b).not.toContain('procurement_invoice_policies');
+    for (const { image } of ORACLES.slice(1)) expect(b + p).toContain(image);
   });
 
   test('witnesses, locks, r47/r48 helpers and LOCK TABLE stay untouched', () => {

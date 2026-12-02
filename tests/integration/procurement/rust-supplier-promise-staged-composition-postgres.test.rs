@@ -359,7 +359,20 @@ async fn public_supplier_bill_policy_uses_signed_work_and_legacy_receipts() {
 
         let (status, _) = dispatch(make(public_path, Some(p.reviewer_token.expose()), "finance-fixture-b", Some("supplier-policy-no-commerce"), input)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        let key = Some("supplier-policy-signed");
+        let first_key = "supplier-policy-signed";
+        let second_key = "supplier-policy-public-competitor";
+        let (first, second) = tokio::join!(
+            dispatch(make(private_path, maker, "finance-fixture-a", Some(first_key), input)),
+            dispatch(make(public_path, maker, "finance-fixture-a", Some(second_key), input)),
+        );
+        let (winner_key, winner, loser) = if first.0 == StatusCode::OK {
+            (first_key, first, second)
+        } else {
+            (second_key, second, first)
+        };
+        assert_eq!(winner.0, StatusCode::OK, "{}", winner.1);
+        assert_eq!(loser.0, StatusCode::CONFLICT, "{}", loser.1);
+        let key = Some(winner_key);
         let (status, private) = dispatch(make(private_path, maker, "finance-fixture-a", key, input)).await;
         assert_eq!(status, StatusCode::OK, "{private}");
         assert!(private["context"].is_object());
@@ -369,9 +382,12 @@ async fn public_supplier_bill_policy_uses_signed_work_and_legacy_receipts() {
         assert_eq!(private["data"], public["data"]);
 
         let fresh = r#"{"matchingMode":"optional","expectedVersion":1,"reason":"Matching policy is optional"}"#;
-        let (status, public) = dispatch(make(public_path, maker, "finance-fixture-a", Some("supplier-policy-public-fresh"), fresh)).await;
-        assert_eq!(status, StatusCode::OK, "{public}");
-        assert_eq!(public, json!({"data": {"id": "company", "version": 2, "receiptCount": null, "status": null, "matchingMode": "optional"}}));
+        let fresh_key = "supplier-policy-public-fresh";
+        let saved = dispatch(make(public_path, maker, "finance-fixture-a", Some(fresh_key), fresh)).await;
+        assert_eq!(saved.0, StatusCode::OK, "{}", saved.1);
+        assert_eq!(saved.1, json!({"data": {"id": "company", "version": 2, "receiptCount": null, "status": null, "matchingMode": "optional"}}));
+        let replay = dispatch(make(public_path, maker, "finance-fixture-a", Some(fresh_key), fresh)).await;
+        assert_eq!(replay, saved);
 
         let get = Request::get(public_path)
             .header("host", host)
@@ -382,8 +398,23 @@ async fn public_supplier_bill_policy_uses_signed_work_and_legacy_receipts() {
         assert_eq!(status, StatusCode::OK, "{policy}");
         assert_eq!(policy["data"]["matchingMode"], "optional");
 
-        let receipt_count: i64 = sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE operation='procurement.invoice-policy.update'")
-            .fetch_one(pool.raw()).await.unwrap();
-        assert_eq!(receipt_count, 2);
+        let history: Vec<(String, i64, String, String, String)> = sqlx::query_as(
+            "SELECT id,version,previous_mode,matching_mode,reason FROM procurement_invoice_policy_events WHERE company_id='company' ORDER BY version",
+        ).fetch_all(pool.raw()).await.unwrap();
+        assert_eq!(history, vec![
+            (format!("supplier-policy-{winner_key}"), 1, "optional".into(), "required".into(), "Matching policy is required".into()),
+            (format!("supplier-policy-{fresh_key}"), 2, "required".into(), "optional".into(), "Matching policy is optional".into()),
+        ]);
+        let rewrite = sqlx::query("UPDATE procurement_invoice_policy_events SET reason='erase' WHERE company_id='company'")
+            .execute(pool.raw()).await.unwrap_err();
+        assert_eq!(rewrite.as_database_error().unwrap().message(), "PROCUREMENT_POLICY_HISTORY_IMMUTABLE");
+
+        let effects: (i64, i64, i64) = sqlx::query_as(
+            "SELECT
+                (SELECT count(*) FROM command_receipts WHERE command_id=ANY($1) AND operation='procurement.invoice-policy.update'),
+                (SELECT count(*) FROM audit_events WHERE command_id=ANY($1)),
+                (SELECT count(*) FROM outbox_events WHERE command_id=ANY($1))",
+        ).bind(vec![first_key, second_key, fresh_key]).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(effects, (2, 2, 2));
     }).await;
 }

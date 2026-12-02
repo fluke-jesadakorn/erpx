@@ -23,7 +23,7 @@ export async function seedHospitalityBrowserDemo(input:{db:SqlDatabase;control:S
   const {pmsCommand,loadPms}=await import("../../../modules/pms/server/src/public/pms");
   const {posCommand}=await import("@erpx/pos-server/public/pos-core");
   const {saveMaster}=await import("@erpx/commerce-server/public/commerce");
-  const {saveSupplierInvoicePolicy}=await import("@erpx/procurement-server/testing/supplier-bill-oracle");
+  const {seedRequiredSupplierBillPolicy}=await import("../../procurement/supplier-bill-policy");
   const f=await seedExpenseCompany(input.db,input.files);
   await input.db.prepare("UPDATE organization_nodes SET display_name=? WHERE id=?").bind(fixture.legalEntity,f.company).run();
   await input.db.prepare("UPDATE organization_nodes SET display_name=? WHERE id=?").bind("Riverside Lantern Bangkok",f.branch).run();
@@ -98,7 +98,10 @@ export async function seedHospitalityBrowserDemo(input:{db:SqlDatabase;control:S
     db.prepare("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES(?,?,?,?)").bind(f.company,serviceTeamId,actors.purchasingReviewer.userId,"member"),
     db.prepare("INSERT INTO service_team_coverage(company_id,team_id,category,scope_kind,scope_node_id) VALUES(?,?,?,?,?)").bind(f.company,serviceTeamId,"purchasing","holding",f.company),
   ]);
-  await saveSupplierInvoicePolicy(admin,{matchingMode:"required",expectedVersion:0,reason:"Fictional Riverside scenario requires independent matching of supplier invoices to receipts."},crypto.randomUUID());
+  await seedRequiredSupplierBillPolicy(db,{
+    companyId:f.company,actorId:admin.userId,key:crypto.randomUUID(),now:Date.now(),
+    reason:"Fictional Riverside scenario requires independent matching of supplier invoices to receipts.",
+  });
   const supplierOne=await saveMaster(admin,"parties",null,{kind:"supplier",code:"RIVERSIDE-FOOD-01",name:"Fictional Riverside Food Supply",paymentTermsDays:30},crypto.randomUUID());
   const supplierTwo=await saveMaster(admin,"parties",null,{kind:"supplier",code:"RIVERSIDE-FOOD-02",name:"Fictional Lantern Produce Co",paymentTermsDays:30},crypto.randomUUID());
   const requestKey=crypto.randomUUID(),purchaseRequest={id:`request-${requestKey}`},seedNow=Date.now();

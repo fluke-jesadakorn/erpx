@@ -16,10 +16,10 @@ describe('Procurement read-tail r29 parameterized family dedupe', () => {
     );
   });
 
-  test('supplier-bills policy-version guard uses the helper with no inline statements', () => {
+  test('supplier bills no longer executes a TypeScript policy-version guard', () => {
     const s = src('supplier-bills.ts');
-    expect(s).toContain("import {policyVersionGuard} from './read-tail-r29';");
-    expect(s).toContain("assertion(write,key,'policy-version',policyVersionGuard(input.expectedVersion===0),input.expectedVersion===0?[actor.companyId]:[actor.companyId,input.expectedVersion])");
+    expect(s).not.toContain('policyVersionGuard');
+    expect(s).not.toContain('procurement.invoice-policy.update');
     expect(s).not.toContain("'NOT EXISTS(SELECT 1 FROM procurement_invoice_policies WHERE company_id=?)'");
     expect(s).not.toContain("'EXISTS(SELECT 1 FROM procurement_invoice_policies WHERE company_id=? AND version=?)'");
   });

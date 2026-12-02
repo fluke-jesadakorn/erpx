@@ -355,8 +355,11 @@ if(mode==='prepare'||diagnostic){
     env.H001_DB.prepare("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES(?,?,?,?)").bind(f.company,serviceTeamId,f.tie.userId,'member'),
     env.H001_DB.prepare("INSERT INTO service_team_coverage(company_id,team_id,category,scope_kind,scope_node_id) VALUES(?,?,?,?,?)").bind(f.company,serviceTeamId,'purchasing','holding',f.company),
   ]);
-  const {saveSupplierInvoicePolicy}=await import("@erpx/procurement-server/testing/supplier-bill-oracle");
-  await saveSupplierInvoicePolicy(f.owner,{matchingMode:'required',expectedVersion:0,reason:'Demo Company requires independent receipt and supplier invoice matching before AP'},crypto.randomUUID());
+  const {seedRequiredSupplierBillPolicy}=await import("../../fixtures/procurement/supplier-bill-policy");
+  await seedRequiredSupplierBillPolicy(env.H001_DB,{
+    companyId:f.company,actorId:f.owner.userId,key:crypto.randomUUID(),now:Date.now(),
+    reason:'Demo Company requires independent receipt and supplier invoice matching before AP',
+  });
   const requestKey=crypto.randomUUID(),purchaseRequest={id:`request-${requestKey}`};
   await env.H001_DB.prepare("INSERT INTO employee_requests(id,company_id,branch_id,department_id,category,title,description,location,impact,needed_date,items_json,currency,kind,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES(?,?,?,?,'purchasing',?,?,?,?,'2026-10-15',?,'THB','purchase',?,?,1,1,?,?)")
     .bind(purchaseRequest.id,f.company,f.branch,f.department,'Laptop 10 เครื่องสำหรับทีมบริการลูกค้า','เปลี่ยนเครื่องที่หมดอายุและเพิ่มเครื่องสำหรับพนักงานใหม่ ใช้ข้อมูลจำลองเท่านั้น','สำนักงานใหญ่ ชั้น 4','normal',JSON.stringify([{description:'Business laptop พร้อมประกัน 3 ปี',quantity:'10',unit:'each',estimatedCost:'25000'}]),employeeActor.userId,employeeActor.userId,now,now).run();

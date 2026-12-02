@@ -7,8 +7,9 @@ import {postInvoice} from '@erpx/finance-server/public/finance';
 import {markFinanceJournalPosted} from '../../support/helpers/finance-journal-seed';
 import {completeCommerceReturn,decideCommerceReturn,invoiceFulfillment,orderSchema,requestCommerceReturn,saveMaster,saveOrder,transitionOrder} from '@erpx/commerce-server/public/commerce';
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
-import {getSupplierBill, supplierBillCaptureOptions, supplierBillWork, supplierInvoicePolicy} from "@erpx/procurement-server/public/supplier-bill-matching";
-import {captureSupplierBill, decideSupplierBill, saveSupplierInvoicePolicy} from "@erpx/procurement-server/testing/supplier-bill-oracle";
+import {getSupplierBill, supplierBillCaptureOptions, supplierBillWork} from "@erpx/procurement-server/public/supplier-bill-matching";
+import {captureSupplierBill, decideSupplierBill} from "@erpx/procurement-server/testing/supplier-bill-oracle";
+import {seedRequiredSupplierBillPolicy} from "../../../fixtures/procurement/supplier-bill-policy";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 let f:Awaited<ReturnType<typeof expenseFixture>>;
 afterEach(()=>vi.unstubAllEnvs());
@@ -122,21 +123,35 @@ it('captures one supplier invoice across two purchase orders and posts one AP do
  expect((await getSupplierBill(f.owner,id)).status).toBe('posted');
  expect(await db.prepare("SELECT count(*) n FROM finance_journals WHERE source_type='invoice' AND source_id=?").bind(draft.invoiceId).first('n')).toBe(1);
 });
-it('enforces the versioned company matching policy and preserves its immutable change history',async()=>{
- const r=await receipt(),required={matchingMode:'required' as const,expectedVersion:0,reason:'Company requires independent three-way matching before every supplier AP'};
- await expect(saveSupplierInvoicePolicy(f.claimant,required,key())).rejects.toMatchObject({status:403});
- const attempts=await Promise.allSettled([saveSupplierInvoicePolicy(f.owner,required,key()),saveSupplierInvoicePolicy(f.owner,required,key())]);
- expect(attempts.filter(result=>result.status==='fulfilled')).toHaveLength(1);
- expect(await supplierInvoicePolicy(f.owner)).toMatchObject({matchingMode:'required',version:1,canManage:true});
+it('seeds a required supplier policy and one immutable initial history entry',async()=>{
+ const policyKey=key(),now=Date.now(),reason='Disposable fixture requires independent supplier matching';
+ await seedRequiredSupplierBillPolicy(db,{companyId:f.company,actorId:f.owner.userId,key:policyKey,reason,now});
+ const head=await db.prepare(
+  'SELECT matching_mode,version::int AS version,updated_by,updated_at::text AS updated_at FROM procurement_invoice_policies WHERE company_id=?',
+ ).bind(f.company).first();
+ expect(head).toEqual({matching_mode:'required',version:1,updated_by:f.owner.userId,updated_at:String(now)});
+ const history=await db.prepare(
+  'SELECT id,version::int AS version,previous_mode,matching_mode,actor_id,reason,created_at::text AS created_at FROM procurement_invoice_policy_events WHERE company_id=?',
+ ).bind(f.company).all();
+ expect(history.results).toEqual([{
+  id:`supplier-policy-${policyKey}`,version:1,previous_mode:'optional',matching_mode:'required',
+  actor_id:f.owner.userId,reason,created_at:String(now),
+ }]);
+ await expect(db.prepare("UPDATE procurement_invoice_policy_events SET reason='erase' WHERE id=?")
+  .bind(`supplier-policy-${policyKey}`).run()).rejects.toThrow('PROCUREMENT_POLICY_HISTORY_IMMUTABLE');
+});
+it('requires an independently approved match before creating supplier AP under the required policy',async()=>{
+ const r=await receipt();
+ await seedRequiredSupplierBillPolicy(db,{
+  companyId:f.company,actorId:f.owner.userId,key:key(),now:Date.now(),
+  reason:'Company requires independent three-way matching before every supplier AP',
+ });
  await expect(invoiceFulfillment(f.owner,r.fulfillmentId,{expectedVersion:1,date:'2026-09-02',dueDate:'2026-09-03'},key())).rejects.toMatchObject({code:'SUPPLIER_BILL_MATCH_REQUIRED',message:'Company policy requires an independently approved supplier invoice match before AP can be prepared.'});
- await expect(saveSupplierInvoicePolicy(f.owner,{matchingMode:'optional',expectedVersion:0,reason:'Stale policy change'},key())).rejects.toMatchObject({code:'STALE_POLICY'});
- const optional={matchingMode:'optional' as const,expectedVersion:1,reason:'Controlled exception: direct AP is temporarily permitted during supplier onboarding'},optionalKey=key();
- const saved=await saveSupplierInvoicePolicy(f.manager,optional,optionalKey);expect(await saveSupplierInvoicePolicy(f.manager,optional,optionalKey)).toEqual(saved);
- expect(await supplierInvoicePolicy(f.owner)).toMatchObject({matchingMode:'optional',version:2});
+});
+it('permits direct supplier AP when receipt matching is optional',async()=>{
+ const r=await receipt();
  const invoice=await invoiceFulfillment(f.owner,r.fulfillmentId,{expectedVersion:1,date:'2026-09-02',dueDate:'2026-09-03'},key());
  expect(await db.prepare('SELECT invoice_id FROM commerce_fulfillments WHERE id=?').bind(r.fulfillmentId).first('invoice_id')).toBe(invoice.invoiceId);
- expect((await db.prepare('SELECT previous_mode,matching_mode,reason FROM procurement_invoice_policy_events WHERE company_id=? ORDER BY version').bind(f.company).all()).results).toEqual([{previous_mode:'optional',matching_mode:'required',reason:required.reason},{previous_mode:'required',matching_mode:'optional',reason:optional.reason}]);
- await expect(db.prepare("UPDATE procurement_invoice_policy_events SET reason='erase' WHERE company_id=?").bind(f.company).run()).rejects.toThrow('PROCUREMENT_POLICY_HISTORY_IMMUTABLE');
 });
 it('rolls back AP, every receipt link and match evidence after a late handoff failure, then retries and replays once',async()=>{
  const r=await receipt(),body=input(r),bill=await captureSupplierBill(f.owner,body,key()),id=String(bill.id);await decideSupplierBill(f.manager,id,{action:'approve',expectedVersion:1,reason:'Independent receipt and supplier amount review',varianceAccountId:f.accounts.expense},key());
