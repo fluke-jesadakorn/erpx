@@ -52,6 +52,15 @@ pub trait GenericBindOwner: Send {
         set: &'a FieldBindSet,
         version: i64,
     ) -> PgWorkFuture<'a, (), BusinessError>;
+
+    /// Read authority for the exact retained target under the current actor.
+    /// The owner adapter is constructed from the same selected work context
+    /// as the Workflow authority.
+    fn verify_replay<'a>(
+        &'a mut self,
+        c: &'a mut PgConnection,
+        set: &'a FieldBindSet,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -237,6 +246,10 @@ where
         return Err(changed());
     }
     if outcome.replayed {
+        effects
+            .owner
+            .verify_replay(connection, effects.source.data())
+            .await?;
         effects
             .source
             .verify_replay(

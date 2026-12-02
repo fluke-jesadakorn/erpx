@@ -2464,7 +2464,9 @@ async fn generic_bind_workflow_steps_once_and_recovers_its_receipt() {
             Ok(())
         }
     }
-    struct Owner;
+    struct Owner {
+        deny_replay: bool,
+    }
     impl GenericBindOwner for Owner {
         fn require_sources<'a>(
             &'a mut self,
@@ -2530,6 +2532,23 @@ async fn generic_bind_workflow_steps_once_and_recovers_its_receipt() {
                 Ok(())
             })
         }
+        fn verify_replay<'a>(
+            &'a mut self,
+            _: &'a mut PgConnection,
+            _: &'a erpx_files_server::public::field_visit_bind::FieldBindSet,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                if self.deny_replay {
+                    return Err(BusinessError::new(
+                        FailureKind::NotFound,
+                        "FILES_TEST_OWNER_REPLAY_DENIED",
+                        "The record is no longer visible to the owner.",
+                    )
+                    .into());
+                }
+                Ok(())
+            })
+        }
     }
 
     generic_bind_pg::with_database(2, |pool| async move {
@@ -2569,7 +2588,7 @@ async fn generic_bind_workflow_steps_once_and_recovers_its_receipt() {
             .unwrap();
         let expected = bind_in_unit(
             &mut first, &mut Authority { deny_replay: false }, &TestClock,
-            &mut Ids, &mut Owner, &company, "actor", "set-1", "generic-files-bind", 1,
+            &mut Ids, &mut Owner { deny_replay: false }, &company, "actor", "set-1", "generic-files-bind", 1,
         )
         .await
         .unwrap();
@@ -2583,19 +2602,28 @@ async fn generic_bind_workflow_steps_once_and_recovers_its_receipt() {
             .unwrap();
         let replay = bind_in_unit(
             &mut retry, &mut Authority { deny_replay: false }, &TestClock,
-            &mut Ids, &mut Owner, &company, "actor", "set-1", "generic-files-bind", 1,
+            &mut Ids, &mut Owner { deny_replay: false }, &company, "actor", "set-1", "generic-files-bind", 1,
         )
         .await
         .unwrap();
         assert_eq!(replay, expected);
         let denied = bind_in_unit(
             &mut retry, &mut Authority { deny_replay: true }, &TestClock,
-            &mut Ids, &mut Owner, &company, "actor", "set-1", "generic-files-bind", 1,
+            &mut Ids, &mut Owner { deny_replay: false }, &company, "actor", "set-1", "generic-files-bind", 1,
         )
         .await;
         assert!(matches!(
             denied,
             Err(PgTransactionError::Business(error)) if error.code == "FILES_TEST_READ_DENIED"
+        ));
+        let owner_denied = bind_in_unit(
+            &mut retry, &mut Authority { deny_replay: false }, &TestClock,
+            &mut Ids, &mut Owner { deny_replay: true }, &company, "actor", "set-1", "generic-files-bind", 1,
+        )
+        .await;
+        assert!(matches!(
+            owner_denied,
+            Err(PgTransactionError::Business(error)) if error.code == "FILES_TEST_OWNER_REPLAY_DENIED"
         ));
         let writes: (i64, i64, i64) = sqlx::query_as(
             "SELECT (SELECT version FROM generic_test_records WHERE id='record-1'),
