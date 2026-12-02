@@ -99,6 +99,29 @@ impl<'c> PgCustomerAccess<'c> {
         Self { connection }
     }
 
+    /// Observe the retained portal purchase source under the selected scope.
+    /// Its party and order-kind predicates are stricter than private detail.
+    pub async fn purchase_source_visible(
+        &mut self,
+        actor: &AccessActor,
+        id: &str,
+    ) -> Result<bool, Error> {
+        self.ready().await?;
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM customer_access_bindings b \
+             JOIN commerce_orders o ON o.id=b.order_id AND o.company_id=b.company_id \
+               AND o.party_id=b.customer_id AND o.kind IN ('quote','sales') \
+             WHERE b.id=$1 AND b.company_id=$2 AND ($3::text IS NULL OR o.branch_id=$3) \
+               AND ($4::text IS NULL OR o.department_id=$4))",
+        )
+        .bind(id)
+        .bind(actor.company_id.as_str())
+        .bind(actor.branch_id.as_ref().map(|value| value.as_str()))
+        .bind(actor.department_id.as_ref().map(|value| value.as_str()))
+        .fetch_one(&mut *self.connection)
+        .await?)
+    }
+
     async fn ready(&mut self) -> Result<(), Error> {
         if !self.connection.is_in_transaction() {
             return Err(PersistenceError::new("CUSTOMER_ACCESS_TRANSACTION_REQUIRED").into());

@@ -8,8 +8,8 @@ use erpx_commercial_server::public::purchases::{
 };
 use erpx_customer_authority_server::public::access::PgCustomerAccess;
 use erpx_customer_authority_server::public::access::{
-    AccessActor, AccessChange, AccessRequest, access_detail, access_workspace, change_access,
-    request_access,
+    AccessActor, AccessChange, AccessRequest, access_detail, access_workspace, binding_not_found,
+    change_access, request_access,
 };
 use erpx_customer_authority_server::public::access_sources::{
     AccessSourceRow, AccessSourcesBackend, AccessSourcesQuery, AccessSourcesRequest,
@@ -392,6 +392,94 @@ impl<C: Clock + Send + Sync + 'static> CustomerAuthorityService<C> {
                         let now = clock.now().get();
                         let mut repository = PgCustomerAccess::new(connection);
                         let data = access_detail(&mut repository, &actor, &id, now).await?;
+                        Ok(CustomerAccessHttpResponse {
+                            data,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
+    /// Browser detail and invitations share the selected Holding snapshot.
+    pub async fn public_detail<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        id: String,
+    ) -> Result<CustomerAccessHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::access(),
+                CustomerAuthoritySources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let id = id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        let actor = access_actor(current)?;
+                        let now = clock.now();
+                        actor.require_read(now.get())?;
+                        actor.require_sales(now.get())?;
+                        let mode = public_detail_package_mode()?;
+                        let purchase = if mode == PackageEnforcementMode::Disabled {
+                            None
+                        } else {
+                            require_public_detail_release()?;
+                            if !PgCustomerAccess::new(connection)
+                                .purchase_source_visible(&actor, &id)
+                                .await?
+                            {
+                                return Err(binding_not_found().into());
+                            }
+                            let catalogue = current_package_catalogue()?;
+                            let access = PgCapabilityDecisionReader::new(company, connection, &catalogue)
+                                .access("sales.portal", mode, now)
+                                .await?;
+                            if !access.history {
+                                return Err(BusinessError::new(
+                                    FailureKind::Forbidden,
+                                    access.codes.history.as_code(),
+                                    "This package does not permit the requested work.",
+                                ).into());
+                            }
+                            Some(serde_json::json!({
+                                "newWork": access.new_work,
+                                "settleExisting": access.settle_existing,
+                                "history": access.history,
+                                "revision": access.revision,
+                            }))
+                        };
+                        let mut data = access_detail(
+                            &mut PgCustomerAccess::new(connection), &actor, &id, now.get(),
+                        ).await?;
+                        // The invitation repository accepts an id only. Its
+                        // query is reached after the scoped binding is proven.
+                        let history = invitation_history(&mut PgPortalInvitation::new(connection), &id).await?;
+                        let object = data.as_object_mut().ok_or_else(unavailable)?;
+                        object.insert("invitations".into(), Value::Array(history.invitations));
+                        object.insert("invitationEvents".into(), Value::Array(history.invitation_events));
+                        if let Some(purchase) = purchase {
+                            object.insert("purchase".into(), purchase);
+                        }
+                        erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut data);
                         Ok(CustomerAccessHttpResponse {
                             data,
                             context: context(current),
@@ -1132,6 +1220,34 @@ fn package_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
     }
 }
 
+fn public_detail_package_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    let mode = package_enforcement_mode()?;
+    if mode != PackageEnforcementMode::Disabled
+        && std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local")
+    {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
+fn require_public_detail_release() -> Result<(), BusinessError> {
+    if std::env::var("NODE_ENV").ok().as_deref() == Some("production") {
+        // The production engineering gate also needs a trusted, sealed runtime
+        // configuration and a matching database identity. A DB row alone is
+        // insufficient. This development port has no such configuration.
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "FEATURE_COMING_SOON",
+            "Customer access is not released for this Company.",
+        ));
+    }
+    Ok(())
+}
+
 /// Retained `sales.portal` purchase purpose plus the Customer Authority release
 /// gate. Invite prepares new work; resend settles an existing invitation.
 async fn require_invitation_entitlement(
@@ -1319,6 +1435,15 @@ impl<C: Clock + Send + Sync + 'static> CustomerAccessHttpBackend for CustomerAut
                     .detail(request.host, proof, move || Ok(selection), binding_id)
                     .await
                     .map_err(business),
+                CustomerAccessHttpCommand::PublicDetail { binding_id } => {
+                    let selection = CapturedHoldingMutation::capture(
+                        request.headers, selection.branch_slug, selection.department_slug,
+                    );
+                    self.service
+                        .public_detail(request.host, proof, move || selection.resolve_rendered_read(), binding_id)
+                        .await
+                        .map_err(business)
+                }
                 CustomerAccessHttpCommand::Request {
                     body,
                     idempotency_key,

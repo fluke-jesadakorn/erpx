@@ -41,6 +41,9 @@ impl CustomerAccessHttpBackend for Probe {
                 CustomerAccessHttpCommand::Detail { binding_id } => {
                     format!("detail|{binding_id}")
                 }
+                CustomerAccessHttpCommand::PublicDetail { binding_id } => {
+                    format!("public-detail:{binding_id}")
+                }
                 CustomerAccessHttpCommand::Request {
                     body,
                     idempotency_key,
@@ -81,7 +84,8 @@ impl CustomerAccessHttpBackend for Probe {
                     CustomerAccessHttpCommand::Workspace => {
                         serde_json::json!({"rows": [], "sources": []})
                     }
-                    CustomerAccessHttpCommand::Detail { .. } => serde_json::json!({
+                    CustomerAccessHttpCommand::Detail { .. }
+                    | CustomerAccessHttpCommand::PublicDetail { .. } => serde_json::json!({
                         "binding": {"id": "customer-access-review-1"},
                         "events": [],
                         "reads": []
@@ -493,6 +497,15 @@ async fn actual_router_forwards_access_reads_and_commands() {
     assert!(headers.contains("cache-control: private, no-store"));
     assert!(headers.contains("referrer-policy: no-referrer"));
     assert!(headers.contains("x-content-type-options: nosniff"));
+
+    // The composed command is intentionally internal until the public
+    // gateway owns this ingress. The private workspace keeps its query gate.
+    let (status, _, _) = http(
+        addr,
+        "GET /api/v1/holdings/acme/customer-access?id=customer-access-review-1 HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-api-transport: public\r\nConnection: close\r\n\r\n".to_owned(),
+    )
+    .await;
+    assert_eq!(status, 422);
 
     let (status, body, _) = http(
         addr,

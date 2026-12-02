@@ -1674,6 +1674,136 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
 }
 
 #[tokio::test]
+async fn customer_access_public_detail_owns_history_and_purchase_in_one_unit() {
+    use erpx_platform_composition::customer_authority::{
+        CustomerAuthorityConfiguration, CustomerAuthorityService,
+    };
+    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, HoldingId};
+    use serde_json::json;
+
+    fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
+        match error {
+            PgTransactionError::Business(error) => error,
+            other => panic!("expected typed authority failure, got {other:?}"),
+        }
+    }
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let db = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','customer-detail-writer','Customer authority seller',false,1,'active'),
+                       ('company','customer-detail-reader','Customer authority reader',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','customer-detail-writer',1,'["commerce.read","commerce.sales"]','[]','["holding"]','fixture-a',0),
+                       ('company','customer-detail-reader',1,'["commerce.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='customer-detail-writer',modules_json='["customer_authority"]'
+                 WHERE id='finance-fixture-a';
+               UPDATE assignments SET role='customer-detail-reader',modules_json='["customer_authority"]'
+                 WHERE id='finance-fixture-b';
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('customer-detail-branch','branch','customer-detail-branch','Customer-facing branch','company','company','customer-detail-branch','active'),
+                       ('customer-detail-foreign','company','customer-detail-foreign','Foreign company',NULL,'customer-detail-foreign',NULL,'active');
+               INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at)
+                 VALUES('customer-detail-party','company','customer','LOCAL','Local customer','THB','active',1,0,0),
+                       ('customer-detail-other-party','company','customer','OTHER','Other local customer','THB','active',1,0,0),
+                       ('customer-detail-foreign-party','customer-detail-foreign','customer','FOREIGN','Foreign customer','THB','active',1,0,0);
+               INSERT INTO commerce_orders(id,company_id,branch_id,kind,number,party_id,currency,order_date,due_date,note,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at)
+                 VALUES('customer-detail-order','company','customer-detail-branch','quote','QT-LOCAL','customer-detail-party','THB','2026-01-01','2026-01-01','','confirmed',100,0,3,'fixture-a',0,0),
+                       ('customer-detail-foreign-order','customer-detail-foreign','customer-detail-foreign','quote','QT-FOREIGN','customer-detail-foreign-party','THB','2026-01-01','2026-01-01','','confirmed',100,0,3,'fixture-a',0,0);
+               INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,approved_by,reviewed_at,version,created_at,updated_at)
+                 VALUES('customer-detail-binding','company','customer-detail-order','customer-detail-party','local@example.test',4102444800000,'approved','Local evidence','fixture-a','fixture-b',2,2,1,2),
+                       ('customer-detail-mismatched-party','company','customer-detail-order','customer-detail-other-party','other@example.test',4102444800000,'approved','Mismatched party','fixture-a','fixture-b',2,2,1,2),
+                       ('customer-detail-foreign-binding','customer-detail-foreign','customer-detail-foreign-order','customer-detail-foreign-party','foreign@example.test',4102444800000,'approved','Foreign evidence','fixture-a','fixture-b',2,2,1,2);
+               INSERT INTO customer_access_events(id,binding_id,version,action,actor_id,reason,created_at)
+                 VALUES('customer-detail-request','customer-detail-binding',1,'request','fixture-a','Local request',1),
+                       ('customer-detail-approve','customer-detail-binding',2,'approve','fixture-b','Local approval',2);
+               INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at)
+                 VALUES('customer-detail-invite-receipt','customer.portal.invite','fixture-a','synthetic','customer-detail-binding','{}',3),
+                       ('customer-detail-foreign-invite-receipt','customer.portal.invite','fixture-a','synthetic','customer-detail-foreign-binding','{}',3);
+               INSERT INTO customer_portal_invitations(id,binding_id,holding_slug,generation,email,token_hash,token_expires_at,state,next_attempt_at,created_by,created_at,command_id)
+                 VALUES('customer-detail-invitation','customer-detail-binding','acme',1,'local@example.test',repeat('a',64),4102444800000,'queued',3,'fixture-a',3,'customer-detail-invite-receipt'),
+                       ('customer-detail-foreign-invitation','customer-detail-foreign-binding','acme',1,'foreign@example.test',repeat('b',64),4102444800000,'queued',3,'fixture-a',3,'customer-detail-foreign-invite-receipt');
+               INSERT INTO customer_portal_invitation_events(id,invitation_id,action,actor_id,reason,created_at)
+                 VALUES('customer-detail-invite-event','customer-detail-invitation','issued','fixture-a','Local invitation issued',3),
+                       ('customer-detail-foreign-invite-event','customer-detail-foreign-invitation','issued','fixture-a','Foreign invitation issued',3);"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let service = CustomerAuthorityService::new(
+            prepared.authorizer.clone(),
+            CustomerAuthorityConfiguration::new(HoldingId::new("h001").unwrap(), CompanyId::new("company").unwrap()),
+            prepared.system.scenario.clock.clone(),
+        );
+        let read = |id: &str, seller: bool| {
+            let (proof, selection) = if seller {
+                (prepared.maker.clone(), prepared.maker_selection.clone())
+            } else {
+                (prepared.reviewer.clone(), prepared.reviewer_selection.clone())
+            };
+            service.public_detail("acme.example.test", proof, move || Ok(selection), id.to_owned())
+        };
+        let enforced = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+        if enforced {
+            let error = business(read("customer-detail-binding", true).await.err().unwrap());
+            assert_eq!((error.kind, error.code), (FailureKind::Forbidden, "PACKAGE_REQUIRED"));
+        }
+
+        sqlx::raw_sql(
+            r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                 VALUES('company','sales',1,'active',0,1,'Customer detail fixture','synthetic evidence',0),
+                       ('company','sales-portal',1,'active',0,1,'Customer detail fixture','synthetic evidence',0);
+               INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                 SELECT 'customer-detail-package-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                    jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                 FROM company_package_grants WHERE company_id='company' AND package_id IN ('sales','sales-portal');"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let allowed = read("customer-detail-binding", true).await.unwrap();
+        assert_eq!(allowed.context["assignmentId"], "finance-fixture-a");
+        let data = allowed.data;
+        assert_eq!(data["binding"]["id"], "customer-detail-binding");
+        assert_eq!(data["events"].as_array().unwrap().len(), 2);
+        assert_eq!(data["reads"], json!([]));
+        assert_eq!(data["invitations"].as_array().unwrap().len(), 1);
+        assert_eq!(data["invitations"][0]["id"], "customer-detail-invitation");
+        assert_eq!(data["invitationEvents"].as_array().unwrap().len(), 1);
+        assert_eq!(data["invitationEvents"][0]["action"], "issued");
+        let rendered = data.to_string();
+        assert!(!rendered.contains("token_hash"));
+        assert!(!rendered.contains("tokenHash"));
+        assert!(!rendered.contains("foreign"));
+
+        if enforced {
+            assert_eq!(data["purchase"]["newWork"], true);
+            assert_eq!(data["purchase"]["settleExisting"], true);
+            assert_eq!(data["purchase"]["history"], true);
+            assert_eq!(data["purchase"]["revision"].as_str().unwrap().len(), 64);
+            let error = business(read("customer-detail-mismatched-party", true).await.err().unwrap());
+            assert_eq!((error.kind, error.code), (FailureKind::NotFound, "CUSTOMER_ACCESS_NOT_FOUND"));
+        } else if std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() != Ok("shadow") {
+            assert!(data.get("purchase").is_none());
+        }
+
+        for id in ["customer-detail-foreign-binding", "customer-detail-missing"] {
+            let error = business(read(id, true).await.err().unwrap());
+            assert_eq!((error.kind, error.code), (FailureKind::NotFound, "CUSTOMER_ACCESS_NOT_FOUND"));
+        }
+        let error = business(read("customer-detail-binding", false).await.err().unwrap());
+        assert_eq!(error.kind, FailureKind::Forbidden);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
     use serde_json::{Value, json};
 

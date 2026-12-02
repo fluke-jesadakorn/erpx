@@ -28,6 +28,11 @@ pub enum CustomerAccessHttpCommand {
     Detail {
         binding_id: String,
     },
+    /// The signed browser detail aggregates the existing scoped reads in one
+    /// owner unit. Its ingress is separate from the private workspace reader.
+    PublicDetail {
+        binding_id: String,
+    },
     Request {
         body: Value,
         idempotency_key: String,
