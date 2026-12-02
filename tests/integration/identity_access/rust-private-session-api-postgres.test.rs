@@ -6936,3 +6936,74 @@ async fn mounted_messaging_workspace_preserves_selected_scope_and_purchase() {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn retired_brand_statement_kinds_are_rejected_by_signed_ingress() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES('*','brand-wire-probe','Brand wire probe',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+               VALUES('*','brand-wire-probe',1,'["records.read","module.collaboration.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='brand-wire-probe',modules_json='["collaboration"]'
+               WHERE id='finance-fixture-a';"#,
+        )
+        .execute(system.holdings[0].raw())
+        .await
+        .unwrap();
+
+        let mut config = document(system).await;
+        let target = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = target.clone();
+        config["operationsCompanies"] = target;
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            for kind in [None, Some("brand_attachment_image"), Some("brand_organization_image")] {
+                let request = Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/holdings/acme/collaboration/notification-statement")
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
+                    .body(Body::from(json!({
+                        "companyId": "company",
+                        "userId": "fixture-a",
+                        "recordType": "holding_brand",
+                        "recordId": "h001",
+                        "recordVersion": 1,
+                        "message": "Synthetic statement",
+                        "now": 1,
+                        "idempotencyKey": "retired-brand-wire",
+                        "targetKind": "holding_brand",
+                        "kind": kind,
+                    }).to_string()))
+                    .unwrap();
+                let response = router.clone().oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                let payload: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                    panic!("unexpected response {status}: {}", String::from_utf8_lossy(&bytes))
+                });
+                if kind.is_some() {
+                    assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+                    assert_eq!(payload["error"]["code"], "NOTIFICATION_STATEMENT_INVALID");
+                    assert!(payload.get("data").is_none());
+                } else {
+                    assert_eq!(status, StatusCode::OK, "{payload}");
+                    assert!(payload["data"]["sql"].as_str().unwrap().starts_with("INSERT"));
+                }
+            }
+        }).await;
+    }).await;
+}

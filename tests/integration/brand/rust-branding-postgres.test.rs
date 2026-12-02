@@ -1113,3 +1113,113 @@ async fn files_brand_authority_rechecks_scope_and_distinguishes_bind_from_read_r
     })
     .await;
 }
+
+#[tokio::test]
+async fn private_brand_witness_tracks_only_the_exact_owner_rows() {
+    fixture::with_database(2, |pool| async move {
+        migrate(&pool).await;
+        let mut transaction = pool.raw().begin().await.unwrap();
+        lock_brand_attachment_witness_sources(&mut transaction)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status) VALUES
+             ('company','company','main-co','Main Company',NULL,'company','active'),
+             ('branch','branch','main-branch','Main Branch','company','company','active');
+             INSERT INTO organization_brand_profiles(scope_kind,scope_id,company_id,document_mode,updated_by,updated_at) VALUES
+             ('holding','company',NULL,'holding','fixture',0),
+             ('branch','branch','company','both','fixture',0);
+             INSERT INTO storefront_app_brands(company_id,short_name,accent_color,updated_by,updated_at) VALUES
+             ('company','Store','#3659c9','fixture',0);",
+        )
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+
+        let company = CompanyId::new("company").unwrap();
+        let other = CompanyId::new("other").unwrap();
+        use BrandAttachmentTarget::{Branch, CompanyStorefront, Holding};
+        let holding = read_brand_attachment_witness(&mut transaction, &company, Holding, "company")
+            .await
+            .unwrap();
+        let branch = read_brand_attachment_witness(&mut transaction, &company, Branch, "branch")
+            .await
+            .unwrap();
+        let foreign_branch = read_brand_attachment_witness(&mut transaction, &other, Branch, "branch")
+            .await
+            .unwrap();
+        let storefront =
+            read_brand_attachment_witness(&mut transaction, &company, CompanyStorefront, "branch")
+                .await
+                .unwrap();
+        let foreign_storefront =
+            read_brand_attachment_witness(&mut transaction, &other, CompanyStorefront, "branch")
+                .await
+                .unwrap();
+        assert!(storefront != foreign_storefront);
+        assert!(foreign_storefront == read_brand_attachment_witness(
+            &mut transaction, &other, CompanyStorefront, "missing",
+        ).await.unwrap(), "storefront ignores target id");
+        assert!(read_brand_attachment_witness(&mut transaction, &other, Branch, "").await.unwrap()
+            == foreign_storefront, "both images have null slots for missing rows");
+
+        sqlx::query("UPDATE organization_nodes SET display_name='Changed' WHERE id='branch'")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        assert!(branch != read_brand_attachment_witness(
+            &mut transaction, &company, Branch, "branch",
+        ).await.unwrap());
+        assert!(foreign_branch == read_brand_attachment_witness(
+            &mut transaction, &other, Branch, "branch",
+        ).await.unwrap(), "a foreign branch is absent from the Organization image");
+        assert!(holding == read_brand_attachment_witness(
+            &mut transaction, &company, Holding, "company",
+        ).await.unwrap(), "holding has no branch slot");
+
+        sqlx::query("UPDATE organization_brand_profiles SET updated_at=1 WHERE scope_kind='branch'")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        assert!(foreign_branch != read_brand_attachment_witness(
+            &mut transaction, &other, Branch, "branch",
+        ).await.unwrap(), "profile retains the legacy scope-kind and scope-id lookup");
+        assert!(storefront == read_brand_attachment_witness(
+            &mut transaction, &company, CompanyStorefront, "branch",
+        ).await.unwrap(), "storefront has no profile slot");
+
+        let foreign_holding =
+            read_brand_attachment_witness(&mut transaction, &other, Holding, "company")
+                .await
+                .unwrap();
+        sqlx::raw_sql(
+            "UPDATE organization_brand_profiles SET updated_at=1 WHERE scope_kind='holding';
+             UPDATE storefront_app_brands SET updated_at=1 WHERE company_id='company';",
+        )
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+        assert!(foreign_holding != read_brand_attachment_witness(
+            &mut transaction, &other, Holding, "company",
+        ).await.unwrap(), "holding profile has no Company filter");
+        assert!(storefront != read_brand_attachment_witness(
+            &mut transaction, &company, CompanyStorefront, "branch",
+        ).await.unwrap());
+        assert!(foreign_storefront == read_brand_attachment_witness(
+            &mut transaction, &other, CompanyStorefront, "branch",
+        ).await.unwrap(), "foreign storefront is absent");
+
+        let holding = read_brand_attachment_witness(&mut transaction, &company, Holding, "company")
+            .await
+            .unwrap();
+        sqlx::query("UPDATE organization_nodes SET display_name='Changed Company' WHERE id='company'")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        assert!(holding != read_brand_attachment_witness(
+            &mut transaction, &company, Holding, "company",
+        ).await.unwrap(), "Company row participates in the Organization image");
+        transaction.rollback().await.unwrap();
+    })
+    .await;
+}
