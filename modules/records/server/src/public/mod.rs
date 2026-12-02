@@ -9,6 +9,12 @@ pub mod employee_request_source;
 pub mod employee_request_save;
 pub mod employee_request_attachment;
 
+pub mod legal_request_attachment_source {
+    pub use crate::adapters::native_records_read_sql::{
+        legal_request_attachment_source_image, lock_legal_request_attachment_sources,
+    };
+}
+
 pub mod record_context;
 pub mod record_details;
 

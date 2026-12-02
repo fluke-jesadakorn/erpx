@@ -5,6 +5,7 @@
 //! 1. The command-plan read `records_rd_legal_request_source_image`. The owner
 //!    HTTP router plans the exact allow-listed statement, which is then executed
 //!    on the same freshly opened serializable transaction as the fixture rows.
+//!    The native connection-bound port must return the identical image.
 //!    The returned `image` must contain the request, its time-ordered events,
 //!    company-scoped children and approvals with id-ordered steps and decisions,
 //!    and must exclude foreign-company rows. Nothing commits.
@@ -27,7 +28,10 @@ use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId};
+use erpx_records_server::public::legal_request_attachment_source::{
+    legal_request_attachment_source_image, lock_legal_request_attachment_sources,
+};
 use erpx_records_server::public::native_department_override_read::{
     PendingRequestsTarget, router_for_holdings as pending_router_for_holdings,
 };
@@ -124,7 +128,8 @@ async fn plan() -> serde_json::Value {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -142,10 +147,19 @@ async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
     fixture::with_database(1, |pool| async move {
         setup(&pool).await;
         let mut connection = pool.raw().acquire().await.unwrap();
+        let company = CompanyId::new(COMPANY).unwrap();
+        let request = RecordId::new(ID).unwrap();
+        assert!(
+            legal_request_attachment_source_image(&mut connection, &company, &request)
+                .await
+                .is_err()
+        );
+        assert!(lock_legal_request_attachment_sources(&mut connection).await.is_err());
         let mut tx = connection
             .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
             .await
             .unwrap();
+        lock_legal_request_attachment_sources(&mut tx).await.unwrap();
 
         // Every fixture row lives in this one uncommitted unit; the planned read
         // must observe it all in the same snapshot.
@@ -193,8 +207,22 @@ async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-        let image: serde_json::Value =
-            serde_json::from_str(&row.get::<String, _>("image")).expect("image JSON");
+        let native_image = legal_request_attachment_source_image(&mut tx, &company, &request)
+            .await
+            .unwrap()
+            .expect("uncommitted source image");
+        assert_eq!(native_image, row.get::<String, _>("image"));
+        let image: serde_json::Value = serde_json::from_str(&native_image).expect("image JSON");
+        assert_eq!(
+            legal_request_attachment_source_image(
+                &mut tx,
+                &company,
+                &RecordId::new("req-foreign").unwrap(),
+            )
+            .await
+            .unwrap(),
+            None
+        );
 
         assert_eq!(image["request"]["id"], serde_json::json!(ID));
         assert_eq!(image["request"]["company_id"], serde_json::json!(COMPANY));
@@ -229,6 +257,30 @@ async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
         assert_eq!(decisions[0]["id"], serde_json::json!("dec-1"));
         assert_eq!(decisions[1]["id"], serde_json::json!("dec-2"));
 
+        sqlx::query("UPDATE employee_requests SET title=$1 WHERE id=$2")
+            .bind("Updated in the caller transaction")
+            .bind(ID)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let changed_image = legal_request_attachment_source_image(&mut tx, &company, &request)
+            .await
+            .unwrap()
+            .expect("updated uncommitted source image");
+        assert_ne!(native_image, changed_image);
+
+        tx.rollback().await.unwrap();
+        let mut tx = connection
+            .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+            .await
+            .unwrap();
+        lock_legal_request_attachment_sources(&mut tx).await.unwrap();
+        assert_eq!(
+            legal_request_attachment_source_image(&mut tx, &company, &request)
+                .await
+                .unwrap(),
+            None
+        );
         tx.rollback().await.unwrap();
     })
     .await;
