@@ -7,7 +7,14 @@ use crate::maintenance_parts::{MaintenancePartsSourcePreparation, execute_mainte
 use crate::maintenance_transitions::{
     MaintenanceTransitionsSourcePreparation, execute_maintenance_transition,
 };
-use erpx_commercial_server::public::purchases::PackageEnforcementMode;
+use erpx_commercial_server::public::{
+    asset_package_mode::{ResolvedPackageEnvironment, resolve_assets_package_mode},
+    capability_decision::purchased_accesses,
+    purchases::{
+        CapabilityPurpose, CompanyPurchaseReadPort, PackageEnforcementMode, PgCompanyPurchaseReader,
+        current_package_catalogue, lock_commercial_authority_sources,
+    },
+};
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
     account_inbound_http::{parse_inbound_account_request, unique_request_header},
@@ -36,7 +43,7 @@ use erpx_maintenance_server::public::{
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
-    AssignmentId, BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+    AssignmentId, BusinessError, Clock, CompanyId, FailureKind, HoldingId, TimestampMillis,
 };
 use erpx_platform_shared_server::public::{IdentifierSource, RecordId};
 use serde_json::Value;
@@ -86,6 +93,20 @@ struct MaintenanceSources;
 impl HoldingWorkSourcePreparation for MaintenanceSources {
     fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
         Box::pin(async { Ok(()) })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct MaintenancePresentationSources(bool);
+
+impl HoldingWorkSourcePreparation for MaintenancePresentationSources {
+    fn prepare<'c>(&'c self, connection: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            if self.0 {
+                lock_commercial_authority_sources(connection).await?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -180,6 +201,74 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceService<C> {
             request.mutation = false;
             Ok(request)
         }
+    }
+
+    async fn read_owned(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        kind: MaintenanceHttpReadKind,
+    ) -> Result<MaintenanceHttpResponse, Error> {
+        let raw_mode = std::env::var_os("ERPX_ASSETS_PACKAGE_ENFORCEMENT");
+        let mode = resolve_assets_package_mode(
+            raw_mode.as_deref().map(|value| value.to_str().unwrap_or("")),
+            || Ok(ResolvedPackageEnvironment::from_trusted_runtime(
+                std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
+            )),
+        )?;
+        let enforce_purchase = mode != PackageEnforcementMode::Disabled;
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(move || Ok(selection)),
+                Self::access(),
+                MaintenancePresentationSources(enforce_purchase),
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let kind = kind.clone();
+                    let now = clock.now();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        let list = matches!(kind, MaintenanceHttpReadKind::Plans);
+                        let capability = match kind {
+                            MaintenanceHttpReadKind::Plans | MaintenanceHttpReadKind::PlanDetail(_) =>
+                                "assets.preventive",
+                            _ => "assets.maintenance",
+                        };
+                        let purchases = if enforce_purchase {
+                            read_maintenance_purchase_projection(connection, &holding, &company, capability, list, mode, now).await?
+                        } else {
+                            None
+                        };
+                        let mut data = match kind {
+                            MaintenanceHttpReadKind::Workspace => read_maintenance_workspace(connection, current, now).await?.value(),
+                            MaintenanceHttpReadKind::Detail(id) => read_maintenance_detail(connection, current, &id, now).await?.value(),
+                            MaintenanceHttpReadKind::Plans => Value::Array(read_maintenance_plans(connection, current, now).await?.into_iter().map(|plan| plan.value()).collect()),
+                            MaintenanceHttpReadKind::PlanDetail(id) => read_maintenance_plan_detail(connection, current, &id, now).await?.value(),
+                        };
+                        if !list {
+                            let people = erpx_maintenance_server::public::native_owner_options::read_owner_options_in_unit(connection, company.as_str()).await?;
+                            let object = data.as_object_mut().ok_or_else(unavailable)?;
+                            object.insert("people".into(), serde_json::to_value(people).map_err(|_| unavailable())?);
+                            if let Some(purchases) = purchases {
+                                object.insert("purchases".into(), purchases);
+                            }
+                        }
+                        Ok(MaintenanceHttpResponse { data, context: context(current) })
+                    })
+                },
+            )
+            .await
     }
 
     pub async fn workspace<Input>(
@@ -545,6 +634,47 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceService<C> {
     }
 }
 
+async fn read_maintenance_purchase_projection(
+    connection: &mut PgConnection,
+    holding: &HoldingId,
+    company: &CompanyId,
+    capability: &str,
+    list: bool,
+    mode: PackageEnforcementMode,
+    now: TimestampMillis,
+) -> Result<Option<Value>, Error> {
+    let catalogue = current_package_catalogue()?;
+    let facts = PgCompanyPurchaseReader::new(holding.clone(), company.clone(), connection, &catalogue)
+        .read(company)
+        .await?;
+    let decision = catalogue.purchased_capability(
+        &facts.grants, company.as_str(), capability, CapabilityPurpose::History, now.get(), &facts.history,
+    );
+    if !mode.permits(decision) {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            decision.code.as_code(),
+            "This package does not permit the requested work.",
+        ).into());
+    }
+    if list {
+        return Ok(None);
+    }
+    let capabilities = ["assets.register", "assets.custody", "assets.maintenance", "assets.downtime", "assets.preventive", "assets.parts-costs"]
+        .map(str::to_owned);
+    let accesses = purchased_accesses(&catalogue, &facts, company.as_str(), &capabilities, mode, now)?;
+    let purchases = accesses.into_iter().map(|(capability, access)| (
+        capability,
+        serde_json::json!({
+            "newWork": access.new_work,
+            "settleExisting": access.settle_existing,
+            "history": access.history,
+            "revision": access.revision,
+        }),
+    )).collect();
+    Ok(Some(Value::Object(purchases)))
+}
+
 fn run_maintenance_command<'c, C: Clock + Send + Sync + 'static>(
     connection: &'c mut PgConnection,
     current: &'c AuthorizedWorkContext,
@@ -902,6 +1032,10 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceHttpBackend for MaintenanceBac
     ) -> MaintenanceHttpFuture<'a, MaintenanceHttpResponse> {
         Box::pin(async move {
             let (proof, selection) = self.context(request.headers)?;
+            if unique_request_header(request.headers, "x-erpx-maintenance-presentation")? == Some("owned") {
+                return self.service.read_owned(request.host, proof, selection, request.kind)
+                    .await.map_err(business);
+            }
             match request.kind {
                 MaintenanceHttpReadKind::Workspace => self
                     .service

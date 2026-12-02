@@ -102,6 +102,7 @@ describe('native Maintenance transport',()=>{
   expect(headers.get('x-erpx-context-assignment')).toBe('assignment');
   expect(headers.get('x-erpx-context-revision')).toBe('7');
   expect(headers.get('x-erpx-context-assignment-version')).toBe('3');
+  expect(headers.get('x-erpx-maintenance-presentation')).toBe('owned');
  });
 
  it('reads work detail, plan list and plan detail with branch selectors',async()=>{
@@ -122,6 +123,38 @@ describe('native Maintenance transport',()=>{
   expect(transport.mock.calls[1][1].toString()).toBe('http://127.0.0.1:44992/api/v1/holdings/acme/maintenance/plans');
   expect(transport.mock.calls[2][1].toString()).toBe('http://127.0.0.1:44992/api/v1/holdings/acme/maintenance/plans?id=plan');
   expect(transport.mock.calls[0][2].get('x-erpx-workspace-branch')).toBe('north');
+  expect(transport.mock.calls.map(([, ,headers])=>headers.get('x-erpx-maintenance-presentation')))
+    .toEqual(['owned','owned','owned']);
+ });
+
+ it('returns the Rust-owned people and six exact purchase controls',async()=>{
+  const control={newWork:false,settleExisting:true,history:true,revision:'a'.repeat(64)};
+  const purchases={
+    'assets.register':control,'assets.custody':control,'assets.maintenance':control,
+    'assets.downtime':control,'assets.preventive':control,'assets.parts-costs':control,
+  };
+  const people=[{id:'eligible-record-writer',name:'Native owner'}];
+  const transport=vi.fn()
+   .mockResolvedValueOnce(ok({data:{...workspace,people,purchases},context}))
+   .mockResolvedValueOnce(ok({data:{...detail,people,purchases},context}))
+   .mockResolvedValueOnce(ok({data:{...planDetail,people,purchases},context}))
+   .mockResolvedValueOnce(ok({data:{...workspace,people},context}))
+   .mockResolvedValueOnce(ok({data:{...workspace,purchases:{...purchases,unknown:control}},context}))
+   .mockResolvedValueOnce(ok({data:{...planDetail,purchases:{
+    ...purchases,'assets.preventive':{...control,revision:'invalid'},
+   }},context}));
+  const client=createNativeMaintenanceClient(JSON.parse(config()),transport);
+  const incomingHeaders=incoming({'x-erpx-maintenance-presentation':'forged'});
+  expect(await client.workspace(incomingHeaders,actor,readInput)).toEqual({...workspace,people,purchases});
+  expect(await client.detail(incomingHeaders,actor,{...readInput,id:'work'})).toEqual({...detail,people,purchases});
+  expect(await client.planDetail(incomingHeaders,actor,{...readInput,id:'plan'})).toEqual({...planDetail,people,purchases});
+  expect(await client.workspace(incomingHeaders,actor,readInput)).toEqual({...workspace,people});
+  await expect(client.workspace(incomingHeaders,actor,readInput))
+    .rejects.toMatchObject({code:'NATIVE_MAINTENANCE_RESPONSE_INVALID'});
+  await expect(client.planDetail(incomingHeaders,actor,{...readInput,id:'plan'}))
+    .rejects.toMatchObject({code:'NATIVE_MAINTENANCE_RESPONSE_INVALID'});
+  expect(transport.mock.calls.map(([, ,headers])=>headers.get('x-erpx-maintenance-presentation')))
+    .toEqual(Array(6).fill('owned'));
  });
 
  it('sends one keyed command with origin and returns the owner acknowledgement',async()=>{
@@ -140,6 +173,7 @@ describe('native Maintenance transport',()=>{
   expect(headers.get('origin')).toBe('https://acme.example.com');
   expect(headers.get('idempotency-key')).toBe('maintenance-command-1');
   expect(headers.get('content-type')).toBe('application/json');
+  expect(headers.get('x-erpx-maintenance-presentation')).toBeNull();
   expect(JSON.parse(body)).toMatchObject({id:'work',action:'complete',expectedVersion:1});
  });
 
@@ -218,6 +252,25 @@ const workRequest=(body:Record<string,unknown>,key:string|null='maintenance-comm
   {method:'POST',headers:{origin:'https://acme.example.com','content-type':'application/json',...(key!==null?{'idempotency-key':key}:{})},body:JSON.stringify(body)},
 );
 const routeContext={params:Promise.resolve({holdingSlug:'acme'})};
+
+it('preserves package configuration failures from the owned native reads',async()=>{
+ const page=await import('../../../modules/assets/ui/src/adapters/server/native-maintenance-page');
+ const owned=await vi.importActual<typeof import('../../../modules/assets/ui/src/adapters/server/native-maintenance-owned')>(
+  '../../../modules/assets/ui/src/adapters/server/native-maintenance-owned',
+ );
+ const read=vi.spyOn(page,'nativeMaintenanceWorkspace');
+ const workActor=routeMocks.actor as unknown as WorkContext;
+ try{
+  for(const [code,message] of [
+   ['PACKAGE_ENFORCEMENT_CONFIGURATION','Package enforcement is unavailable.'],
+   ['PACKAGE_ENFORCEMENT_ENVIRONMENT','Package enforcement is unavailable in this environment.'],
+  ]){
+   read.mockRejectedValueOnce(new NativeMaintenanceError(code,503,message));
+   await expect(owned.ownedMaintenanceWorkspace(workActor,'acme'))
+    .rejects.toMatchObject({status:503,code,message});
+  }
+ }finally{vi.restoreAllMocks();}
+});
 
 it('preserves the transition source refusal for enabled package mode without a TS preflight',async()=>{
  const page=await import('../../../modules/assets/ui/src/adapters/server/native-maintenance-page');

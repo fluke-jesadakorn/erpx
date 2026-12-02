@@ -1,12 +1,7 @@
 import 'server-only';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import {
-  assetPurchaseControls,
-  withAssetPurchasedRead,
-} from '@erpx/assets-server/public/purchases';
 import { assetsPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
-import { maintenanceOwnerOptions } from '@erpx/maintenance-server/public/asset-maintenance';
 import type {
   MaintenanceDetailView,
   MaintenanceWorkspaceView,
@@ -25,6 +20,10 @@ import {
 import { NativeMaintenanceError } from './native-maintenance';
 
 function ownedFailure(error: unknown): never {
+  if (error instanceof NativeMaintenanceError && error.status === 503 &&
+      (error.code === 'PACKAGE_ENFORCEMENT_CONFIGURATION' || error.code === 'PACKAGE_ENFORCEMENT_ENVIRONMENT')) {
+    throw new ApiError(error.status, error.code, error.message);
+  }
   const failure = nativeMaintenanceFailure(error);
   if (failure) throw new ApiError(failure.status, failure.code, failure.message);
   throw error;
@@ -38,71 +37,33 @@ function unavailable(): never {
   );
 }
 
-async function purchasedRead(actor: WorkContext, capability: 'assets.maintenance' | 'assets.preventive') {
-  try {
-    await withAssetPurchasedRead(actor, capability, async () => undefined);
-  } catch (error) {
-    ownedFailure(error);
-  }
-}
-
-/** Native work workspace plus retained purchase controls for UI gating only. */
 export async function ownedMaintenanceWorkspace(actor: WorkContext, holdingSlug: string) {
-  if (!nativeMaintenanceAvailable()) return undefined;
-  await purchasedRead(actor, 'assets.maintenance');
-  let data;
   try {
-    data = await nativeMaintenanceWorkspace(actor, holdingSlug);
-  } catch (error) {
-    ownedFailure(error);
-  }
-  if (!data) return undefined;
-  try {
-    return { ...data, people: await maintenanceOwnerOptions(actor), purchases: await assetPurchaseControls(actor) } as MaintenanceWorkspaceView;
+    return await nativeMaintenanceWorkspace(actor, holdingSlug) as MaintenanceWorkspaceView | undefined;
   } catch (error) {
     ownedFailure(error);
   }
 }
 
 export async function ownedMaintenanceDetail(actor: WorkContext, holdingSlug: string, id: string) {
-  if (!nativeMaintenanceAvailable()) return undefined;
-  await purchasedRead(actor, 'assets.maintenance');
-  let data;
   try {
-    data = await nativeMaintenanceDetail(actor, holdingSlug, id);
-  } catch (error) {
-    ownedFailure(error);
-  }
-  if (!data) return undefined;
-  try {
-    return { ...data, people: await maintenanceOwnerOptions(actor), purchases: await assetPurchaseControls(actor) } as MaintenanceDetailView;
+    return await nativeMaintenanceDetail(actor, holdingSlug, id) as MaintenanceDetailView | undefined;
   } catch (error) {
     ownedFailure(error);
   }
 }
 
 export async function ownedMaintenancePlans(actor: WorkContext, holdingSlug: string) {
-  if (!nativeMaintenanceAvailable()) return undefined;
-  await purchasedRead(actor, 'assets.preventive');
   try {
-    return await nativeMaintenancePlans(actor, holdingSlug) as PreventivePlanListView;
+    return await nativeMaintenancePlans(actor, holdingSlug) as PreventivePlanListView | undefined;
   } catch (error) {
     ownedFailure(error);
   }
 }
 
 export async function ownedMaintenancePlanDetail(actor: WorkContext, holdingSlug: string, id: string) {
-  if (!nativeMaintenanceAvailable()) return undefined;
-  await purchasedRead(actor, 'assets.preventive');
-  let data;
   try {
-    data = await nativeMaintenancePlanDetail(actor, holdingSlug, id);
-  } catch (error) {
-    ownedFailure(error);
-  }
-  if (!data) return undefined;
-  try {
-    return { ...data, people: await maintenanceOwnerOptions(actor), purchases: await assetPurchaseControls(actor) } as PreventivePlanDetailView;
+    return await nativeMaintenancePlanDetail(actor, holdingSlug, id) as PreventivePlanDetailView | undefined;
   } catch (error) {
     ownedFailure(error);
   }

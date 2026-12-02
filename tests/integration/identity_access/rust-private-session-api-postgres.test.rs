@@ -1674,6 +1674,205 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
 }
 
 #[tokio::test]
+async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let db = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('*','maintenance-read-role','Maintenance work role',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('*','maintenance-read-role',1,'["records.read","records.write","module.maintenance.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='maintenance-read-role',modules_json='["maintenance"]',
+                    valid_from=0,valid_until=4102444800000 WHERE id='finance-fixture-a';
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('read-branch','branch','read-branch','Maintenance branch','company','company','read-branch','active'),
+                       ('foreign-company','company','foreign-company','Foreign company',NULL,'foreign-company',NULL,'active');
+               INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                 VALUES('foreign-work-assignment','foreign-worker','maintenance-read-role','["maintenance"]','foreign-company',0,4102444800000,1,'holding');
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at)
+                 VALUES('read-worker','fixture-a','company','Maintenance worker','TH','fixture-a',0,0),
+                       ('foreign-person','foreign-worker','foreign-company','Foreign worker','TH','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+                 VALUES('read-engagement','read-worker','company','employee','salaried','active','2026-01-01','Technician','THB','fixture-a',0,0);
+               INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy)
+                 VALUES('company','fixture-a','local:fixture-a','read-worker','active','local');
+               INSERT INTO operational_assets(id,company_id,branch_id,code,name,category,currency,created_by,created_at,updated_at)
+                 VALUES('read-asset','company','read-branch','READ-ASSET','Read asset','equipment','THB','fixture-a',0,0);
+               INSERT INTO maintenance_work_orders(id,company_id,branch_id,asset_id,title,priority,status,owner_id,created_by,created_at,updated_at)
+                 VALUES('read-work','company','read-branch','read-asset','Read work','normal','in_progress','fixture-a','fixture-a',0,0);
+               INSERT INTO maintenance_work_events(id,work_order_id,version,action,actor_id,reason,status,owner_id,created_at)
+                 VALUES('read-work-event','read-work',1,'create','fixture-a','Synthetic work opened','in_progress','fixture-a',0);
+               INSERT INTO maintenance_preventive_plans(id,company_id,branch_id,asset_id,title,priority,owner_id,interval_days,time_zone,first_due_local,next_due_local,next_due_at,lead_days,created_by,edited_by,created_at,updated_at)
+                 VALUES('read-plan','company','read-branch','read-asset','Read plan','normal','fixture-a',1,'Asia/Bangkok','2026-12-07T09:00','2026-12-07T09:00',1796608800000,1,'fixture-a','fixture-a',0,0);
+               INSERT INTO maintenance_preventive_events(id,plan_id,version,action,actor_id,reason,snapshot_json,created_at)
+                 SELECT 'read-plan-event',id,version,'create','fixture-a','Synthetic plan created',to_jsonb(p),0
+                 FROM maintenance_preventive_plans p WHERE id='read-plan';"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["maintenanceCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let send = |suffix: &str, owned: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/maintenance{suffix}"))
+                    .header("host", "acme.example.test")
+                    .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", "3");
+                if owned {
+                    request = request.header("x-erpx-maintenance-presentation", "owned");
+                }
+                router.clone().oneshot(request.body(Body::empty()).unwrap())
+            };
+            async fn wire(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let body = serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap())
+                    .unwrap();
+                (status, body)
+            }
+
+            let mode = std::env::var("ERPX_ASSETS_PACKAGE_ENFORCEMENT").unwrap_or_default();
+            let enforced = mode == "enforced";
+            if enforced {
+                for suffix in ["", "?id=read-work", "/plans", "/plans?id=read-plan"] {
+                    let (status, body) = wire(send(suffix, true).await.unwrap()).await;
+                    assert_eq!(status, StatusCode::FORBIDDEN, "{suffix}: {body}");
+                    assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+                }
+                let (status, body) = wire(send("", false).await.unwrap()).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert!(body["data"].get("purchases").is_none());
+            } else if mode == "shadow" {
+                let (status, body) = wire(send("", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                let controls = body["data"]["purchases"].as_object().unwrap();
+                assert_eq!(controls.len(), 6);
+                for control in controls.values() {
+                    for purpose in ["newWork", "settleExisting", "history"] {
+                        assert_eq!(control[purpose], true);
+                    }
+                    assert_eq!(control["revision"].as_str().unwrap().len(), 64);
+                }
+                let (status, body) = wire(send("/plans", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(body["data"][0]["id"], "read-plan");
+            } else {
+                let (status, body) = wire(send("", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert!(body["data"].get("purchases").is_none());
+            }
+
+            let grant = |package: &'static str| async move {
+                let mut tx = db.raw().begin().await.unwrap();
+                sqlx::query(
+                    "INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                     VALUES('company',$1,1,'active',0,1,'Maintenance read fixture','synthetic evidence',0)",
+                )
+                .bind(package)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+                sqlx::query(
+                    "INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'maintenance-read-grant-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id=$1",
+                )
+                .bind(package)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+                tx.commit().await.unwrap();
+            };
+            grant("assets").await;
+            if enforced {
+                let (status, body) = wire(send("/plans", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
+            grant("assets-preventive").await;
+
+            let mut active_revision = String::new();
+            for suffix in ["", "?id=read-work", "/plans", "/plans?id=read-plan"] {
+                let response = send(suffix, true).await.unwrap();
+                assert_eq!(response.headers()["cache-control"], "private, no-store");
+                let (status, body) = wire(response).await;
+                assert_eq!(status, StatusCode::OK, "{suffix}: {body}");
+                assert_eq!(body["context"]["assignmentId"], "finance-fixture-a");
+                let data = &body["data"];
+                match suffix {
+                    "" => assert_eq!(data["items"][0]["id"], "read-work"),
+                    "?id=read-work" => assert_eq!(data["work"]["id"], "read-work"),
+                    "/plans" => {
+                        assert_eq!(data[0]["id"], "read-plan");
+                        continue;
+                    }
+                    "/plans?id=read-plan" => assert_eq!(data["plan"]["id"], "read-plan"),
+                    _ => unreachable!(),
+                }
+                assert_eq!(data["people"], json!([{"id":"fixture-a","name":"Maintenance worker"}]));
+                if enforced {
+                    let purchase = &data["purchases"]["assets.maintenance"];
+                    assert_eq!(purchase["newWork"], true);
+                    assert_eq!(purchase["settleExisting"], true);
+                    assert_eq!(purchase["history"], true);
+                    active_revision = purchase["revision"].as_str().unwrap().to_owned();
+                    assert_eq!(active_revision.len(), 64);
+                    assert_eq!(data["purchases"].as_object().unwrap().len(), 6);
+                } else if mode != "shadow" {
+                    assert!(data.get("purchases").is_none());
+                }
+            }
+
+            if enforced {
+                sqlx::raw_sql(
+                    r#"UPDATE company_package_grants SET state='draining',version=2
+                         WHERE company_id='company' AND package_id='assets';
+                       INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                         SELECT 'maintenance-read-draining',company_id,package_id,'fixture-a','fixture',
+                           (SELECT after_json FROM company_package_grant_events WHERE id='maintenance-read-grant-assets'),
+                           jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                             'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                         FROM company_package_grants WHERE company_id='company' AND package_id='assets';"#,
+                )
+                .execute(db.raw())
+                .await
+                .unwrap();
+                let (status, body) = wire(send("", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                let purchase = &body["data"]["purchases"]["assets.maintenance"];
+                assert_eq!(purchase["newWork"], false);
+                assert_eq!(purchase["settleExisting"], true);
+                assert_eq!(purchase["history"], true);
+                let revision = purchase["revision"].as_str().unwrap();
+                assert_eq!(revision.len(), 64);
+                assert_ne!(revision, active_revision);
+            }
+        })
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn mounted_public_maintenance_plan_post_preserves_envelope_and_replay() {
     use serde_json::{Value, json};
 

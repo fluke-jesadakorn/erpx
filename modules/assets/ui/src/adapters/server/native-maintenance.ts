@@ -104,6 +104,20 @@ const workStatuses = new Set(['open', 'scheduled', 'in_progress', 'blocked', 'co
 const priorities = new Set(['normal', 'high', 'critical']);
 const conditions = new Set(['good', 'degraded', 'unsafe']);
 const planStatuses = new Set(['draft', 'active', 'paused', 'cancelled']);
+const purchaseCapabilities = [
+  'assets.register', 'assets.custody', 'assets.maintenance',
+  'assets.downtime', 'assets.preventive', 'assets.parts-costs',
+] as const;
+
+function validPurchases(value: unknown): boolean {
+  return value === undefined || (exact(value, purchaseCapabilities) && purchaseCapabilities.every(capability => {
+    const control = value[capability];
+    return exact(control, ['newWork', 'settleExisting', 'history', 'revision']) &&
+      typeof control.newWork === 'boolean' && typeof control.settleExisting === 'boolean' &&
+      typeof control.history === 'boolean' && typeof control.revision === 'string' &&
+      /^[a-f0-9]{64}$/.test(control.revision);
+  }));
+}
 
 const workRow = (row: Row) =>
   exact(row, [
@@ -278,7 +292,8 @@ function workspaceData(value: unknown): NativeMaintenanceWorkspace {
   if (!value.assets.every((row) => record(row) && assetRow(row))) return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
   if (!value.people.every((row) => record(row) && personRow(row))) return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
   if (!value.nodes.every((row) => record(row) && nodeRow(row))) return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
-  if (typeof value.canCreate !== 'boolean') return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
+  if (typeof value.canCreate !== 'boolean' || !validPurchases(value.purchases))
+    return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
   return value as unknown as NativeMaintenanceWorkspace;
 }
 
@@ -322,7 +337,8 @@ function planDetail(value: unknown, actor: NativeMaintenancePageContext, input: 
   context(value.context, actor, input);
   const data = value.data;
   if (!record(data) || !record(data.plan) || !planRow(data.plan)) return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
-  if (!identifier(data.actorId) || typeof data.canWrite !== 'boolean' || typeof data.canReview !== 'boolean')
+  if (!identifier(data.actorId) || typeof data.canWrite !== 'boolean' || typeof data.canReview !== 'boolean' ||
+      !validPurchases(data.purchases))
     return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
   if (data.assetVersion !== null && !integer(data.assetVersion, 1)) return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
   if (!Array.isArray(data.people) || data.people.length > 1_000 || !data.people.every((row) => record(row) && personRow(row)))
@@ -455,6 +471,8 @@ function transportCall(
     if (effectiveOrigin !== originUrl.origin)
       return Promise.reject(new NativeMaintenanceError('NATIVE_MAINTENANCE_REQUEST_INVALID'));
     headers.set('origin', effectiveOrigin);
+  } else {
+    headers.set('x-erpx-maintenance-presentation', 'owned');
   }
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holdingSlug)}${path}`, base);
   if (input.id !== undefined) url.searchParams.set('id', input.id);

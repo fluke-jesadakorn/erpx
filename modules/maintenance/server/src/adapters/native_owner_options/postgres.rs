@@ -6,7 +6,7 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use sqlx::Row;
+use sqlx::{PgConnection, Row};
 
 fn unavailable() -> BusinessError {
     BusinessError::new(
@@ -45,19 +45,7 @@ impl OwnerOptionRead for PgOwnerOptionRead {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let company = company.clone();
                 Box::pin(async move {
-                    let rows = sqlx::query(OWNER_OPTIONS_SQL)
-                        .bind(company.as_str())
-                        .fetch_all(&mut *connection)
-                        .await
-                        .map_err(|_| unavailable())?;
-                    rows.iter()
-                        .map(|row| {
-                            Ok(OwnerOption {
-                                id: row.try_get("id").map_err(|_| invalid())?,
-                                name: row.try_get("name").map_err(|_| invalid())?,
-                            })
-                        })
-                        .collect()
+                    read_owner_options_in_unit(connection, &company).await.map_err(Into::into)
                 })
             })
             .await
@@ -67,6 +55,25 @@ impl OwnerOptionRead for PgOwnerOptionRead {
             })
         })
     }
+}
+
+pub async fn read_owner_options_in_unit(
+    connection: &mut PgConnection,
+    company: &str,
+) -> Result<Vec<OwnerOption>, BusinessError> {
+    let rows = sqlx::query(OWNER_OPTIONS_SQL)
+        .bind(company)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|_| unavailable())?;
+    rows.iter()
+        .map(|row| {
+            Ok(OwnerOption {
+                id: row.try_get("id").map_err(|_| invalid())?,
+                name: row.try_get("name").map_err(|_| invalid())?,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
