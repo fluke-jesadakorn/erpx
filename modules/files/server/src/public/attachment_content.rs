@@ -5,7 +5,8 @@ pub use crate::adapters::attachment_content_postgres::{
     AttachmentContentAuthority, PgContentPorts,
 };
 pub use crate::adapters::attachment_content_use_cases::{
-    AttachmentContentRead, read_attachment_content,
+    AttachmentContentAccess, AttachmentContentPorts, AttachmentContentRead,
+    read_attachment_content, read_canonical_attachment_content,
 };
 pub use crate::domain::attachment_content::{
     ContentFacts, ContentSelection, ContentVariant, MAX_CONTENT_BYTES, select, validate_identifier,

@@ -7,7 +7,7 @@
 //! part of this read.
 use crate::application::canonical_original::OriginalByteStore;
 use crate::domain::attachment_content::{
-    ContentFacts, MAX_CONTENT_BYTES, select, validate_identifier,
+    ContentFacts, ContentVariant, MAX_CONTENT_BYTES, select, validate_identifier,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -25,9 +25,21 @@ pub struct AttachmentContentRead {
     pub checksum_sha256: String,
 }
 
+pub enum AttachmentContentAccess<'a> {
+    Allowed,
+    Denied(&'a str),
+}
+
 /// Composition-owned owner-unit port. `C` is a `PgConnection` in production;
 /// tests use a harmless stand-in so no database is needed for the application.
 pub trait AttachmentContentPorts<C>: Send + Sync {
+    fn canonical_links<'a>(
+        &'a self,
+        c: &'a mut C,
+        company_id: &'a str,
+        attachment_id: &'a str,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError>;
+
     fn authorize<'a>(
         &'a self,
         c: &'a mut C,
@@ -45,7 +57,9 @@ pub trait AttachmentContentPorts<C>: Send + Sync {
         &'a self,
         c: &'a mut C,
         facts: &'a ContentFacts,
+        user_id: &'a str,
         variant: &'static str,
+        outcome: AttachmentContentAccess<'a>,
         now: i64,
     ) -> PgWorkFuture<'a, (), BusinessError>;
 }
@@ -60,7 +74,7 @@ pub async fn read_attachment_content<C, P, S>(
     company_id: &str,
     user_id: &str,
     link_id: &str,
-    variant: crate::domain::attachment_content::ContentVariant,
+    variant: ContentVariant,
     now: i64,
 ) -> Result<AttachmentContentRead, Error>
 where
@@ -83,8 +97,32 @@ where
         )
         .into());
     }
-    ports.authorize(c, &facts).await?;
-    let selection = select(&facts, variant, user_id)?;
+    let result = read_authorized(c, ports, store, &facts, user_id, variant).await;
+    let outcome = match &result {
+        Ok(_) => AttachmentContentAccess::Allowed,
+        Err(PgTransactionError::Business(error)) => AttachmentContentAccess::Denied(error.code),
+        Err(PgTransactionError::Persistence(_)) => return result,
+    };
+    ports
+        .record_access(c, &facts, user_id, variant.as_str(), outcome, now)
+        .await?;
+    result
+}
+
+async fn read_authorized<C, P, S>(
+    c: &mut C,
+    ports: &P,
+    store: &S,
+    facts: &ContentFacts,
+    user_id: &str,
+    variant: ContentVariant,
+) -> Result<AttachmentContentRead, Error>
+where
+    P: AttachmentContentPorts<C>,
+    S: OriginalByteStore,
+{
+    ports.authorize(c, facts).await?;
+    let selection = select(facts, variant, user_id)?;
     let body = store
         .read_verified(
             &selection.object_key,
@@ -103,9 +141,6 @@ where
         )
         .into());
     }
-    ports
-        .record_access(c, &facts, selection.variant, now)
-        .await?;
     Ok(AttachmentContentRead {
         media_type: selection.media_type,
         filename: selection.filename,
@@ -113,6 +148,57 @@ where
         body,
         checksum_sha256: selection.checksum_sha256,
     })
+}
+
+/// Resolve a compatibility attachment identifier through its Company-scoped
+/// canonical links. A denied or missing link can fall through; an unavailable
+/// store or any other owner failure stops the read.
+///
+/// Access events remain in the caller's unit. If every candidate is denied,
+/// composition must commit the audit within its unit before returning the
+/// terminal business denial to the HTTP transport.
+pub async fn read_canonical_attachment_content<C, P, S>(
+    c: &mut C,
+    ports: &P,
+    store: &S,
+    company_id: &str,
+    user_id: &str,
+    attachment_id: &str,
+    variant: ContentVariant,
+    now: i64,
+) -> Result<AttachmentContentRead, Error>
+where
+    P: AttachmentContentPorts<C>,
+    S: OriginalByteStore,
+{
+    validate_identifier(attachment_id, "NOT_FOUND")?;
+    let links = ports.canonical_links(c, company_id, attachment_id).await?;
+    let mut denial = None;
+    for link_id in links {
+        match read_attachment_content(c, ports, store, company_id, user_id, &link_id, variant, now)
+            .await
+        {
+            // Treat the owner-local unavailable-source code as terminal: the
+            // compatibility transport reports quarantine/rejection separately
+            // from a missing link.
+            Err(PgTransactionError::Business(error))
+                if matches!(error.kind, FailureKind::Forbidden | FailureKind::NotFound)
+                    && error.code != "ATTACHMENT_CONTENT_NOT_AVAILABLE" =>
+            {
+                denial = Some(error);
+            }
+            other => return other,
+        }
+    }
+    Err(denial
+        .unwrap_or_else(|| {
+            BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "Attachment not found through an authorized file link.",
+            )
+        })
+        .into())
 }
 
 #[cfg(test)]
@@ -138,6 +224,15 @@ mod tests {
     }
 
     impl AttachmentContentPorts<()> for FakePorts {
+        fn canonical_links<'a>(
+            &'a self,
+            _: &'a mut (),
+            _: &'a str,
+            _: &'a str,
+        ) -> PgWorkFuture<'a, Vec<String>, BusinessError> {
+            future(Ok(vec![self.facts.link_id.clone()]))
+        }
+
         fn authorize<'a>(
             &'a self,
             _: &'a mut (),
@@ -168,12 +263,18 @@ mod tests {
             &'a self,
             _: &'a mut (),
             facts: &'a ContentFacts,
+            user_id: &'a str,
             variant: &'static str,
+            outcome: AttachmentContentAccess<'a>,
             now: i64,
         ) -> PgWorkFuture<'a, (), BusinessError> {
+            let outcome = match outcome {
+                AttachmentContentAccess::Allowed => "allowed",
+                AttachmentContentAccess::Denied(reason) => reason,
+            };
             self.accesses.lock().unwrap().push(format!(
-                "{}|{}|{}|{now}",
-                facts.company_id, facts.link_id, variant
+                "{}|{}|{user_id}|{variant}|{outcome}|{now}",
+                facts.company_id, facts.link_id
             ));
             future(Ok(()))
         }
@@ -243,7 +344,7 @@ mod tests {
             &ports,
             &store,
             "co-1",
-            "actor",
+            "reader",
             "link-1",
             ContentVariant::Original,
             7,
@@ -255,7 +356,10 @@ mod tests {
         assert!(!reply.inline);
         assert_eq!(reply.body, BODY);
         assert_eq!(reply.checksum_sha256, hex::encode(Sha256::digest(BODY)));
-        assert_eq!(*accesses.lock().unwrap(), vec!["co-1|link-1|original|7"]);
+        assert_eq!(
+            *accesses.lock().unwrap(),
+            vec!["co-1|link-1|reader|original|allowed|7"]
+        );
     }
 
     #[tokio::test]

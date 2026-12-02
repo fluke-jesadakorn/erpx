@@ -1431,3 +1431,222 @@ async fn unscoped_global_ancestry_matches_real_ts_for_foreign_related_and_null()
         tx.rollback().await.unwrap();
     }).await;
 }
+
+#[tokio::test]
+async fn canonical_attachment_content_orders_candidates_and_audits_the_actual_reader() {
+    use erpx_files_server::public::attachment_content::{
+        AttachmentContentAuthority, AttachmentContentPorts, ContentFacts, ContentVariant,
+        PgContentPorts, read_canonical_attachment_content,
+    };
+    use erpx_files_server::public::canonical_original::OriginalByteStore;
+    use sha2::{Digest, Sha256};
+
+    const BODY: &[u8] = b"%PDF-content";
+
+    struct CandidateAuthority;
+    impl AttachmentContentAuthority for CandidateAuthority {
+        fn authorize<'a>(
+            &'a self,
+            _: &'a mut PgConnection,
+            facts: &'a ContentFacts,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                if facts.link_id == "canonical-bound-denied" {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "ATTACHMENT_FORBIDDEN",
+                        "The current viewer cannot read this candidate.",
+                    )
+                    .into());
+                }
+                if facts.link_id == "canonical-bound-missing" {
+                    return Err(BusinessError::new(
+                        FailureKind::NotFound,
+                        "ATTACHMENT_TARGET_NOT_FOUND",
+                        "The file owner is unavailable.",
+                    )
+                    .into());
+                }
+                assert_eq!(facts.link_id, "canonical-bound-allowed");
+                Ok(())
+            })
+        }
+    }
+
+    struct Store;
+    impl OriginalByteStore for Store {
+        async fn read_verified(
+            &self,
+            key: &str,
+            size: usize,
+            checksum: &str,
+            limit: usize,
+        ) -> Result<Vec<u8>, BusinessError> {
+            assert_eq!(key, "origin/canonical-shared");
+            assert_eq!(size, BODY.len());
+            assert_eq!(checksum, hex::encode(Sha256::digest(BODY)));
+            assert!(BODY.len() <= limit);
+            Ok(BODY.to_vec())
+        }
+    }
+
+    fixture::with_database(2, |pool| async move {
+        migrate(&pool).await;
+        seed(
+            &pool,
+            "canonical",
+            "company",
+            "target-draft",
+            "manual",
+            "draft",
+            "draft",
+            "creator",
+            "available",
+            100,
+        )
+        .await;
+        seed(
+            &pool,
+            "canonical-denied",
+            "company",
+            "target-denied",
+            "manual",
+            "bound",
+            "bound",
+            "creator",
+            "available",
+            200,
+        )
+        .await;
+        seed(
+            &pool,
+            "canonical-missing",
+            "company",
+            "target-missing",
+            "manual",
+            "bound",
+            "bound",
+            "creator",
+            "available",
+            210,
+        )
+        .await;
+        seed(
+            &pool,
+            "canonical-allowed",
+            "company",
+            "target-allowed",
+            "manual",
+            "bound",
+            "bound",
+            "creator",
+            "available",
+            220,
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,
+                declared_bytes,actual_bytes,checksum_sha256,staging_key,revision,status,created_by,
+                expires_at,created_at,updated_at,company_id)
+             VALUES('canonical-upload','asset','target-draft','manual','evidence.pdf','application/pdf',
+                12,12,$1,'canonical-staging',1,'uploaded','creator',10000,100,100,'company')",
+        )
+            .bind(hex::encode(Sha256::digest(BODY)))
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+               original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,
+               detected_media_type,source_state,scanned_at,scanner_definition_at)
+             VALUES('canonical-source','canonical-upload','asset','target-draft','manual',
+                'origin/canonical-shared',1,'evidence.pdf','application/pdf',12,$1,'creator',100,'company',
+                'application/pdf','available',100,100)",
+        )
+        .bind(hex::encode(Sha256::digest(BODY)))
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,binding_type,binding_id,
+                bound_at,created_by,created_at,expires_at)
+             VALUES ('canonical-draft','set-canonical','canonical-source',
+                'draft',NULL,NULL,NULL,'creator',150,10000),
+                    ('canonical-bound-denied','set-canonical-denied','canonical-source',
+                'bound','record','target-denied',301,'creator',300,10000),
+                    ('canonical-bound-missing','set-canonical-missing','canonical-source',
+                'bound','record','target-missing',351,'creator',350,10000),
+                    ('canonical-bound-allowed','set-canonical-allowed','canonical-source',
+                'bound','record','target-allowed',401,'creator',400,10000)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let ports = PgContentPorts::new(CandidateAuthority);
+        let mut tx = pool.raw().begin().await.unwrap();
+        assert_eq!(
+            ports
+                .canonical_links(&mut tx, "company", "canonical-source")
+                .await
+                .unwrap(),
+            [
+                "canonical-bound-denied",
+                "canonical-bound-missing",
+                "canonical-bound-allowed",
+                "canonical-draft"
+            ]
+        );
+        assert!(
+            ports
+                .canonical_links(&mut tx, "other-company", "canonical-source")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let reply = read_canonical_attachment_content(
+            &mut *tx,
+            &ports,
+            &Store,
+            "company",
+            "current-reader",
+            "canonical-source",
+            ContentVariant::Original,
+            500,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply.body, BODY);
+        tx.commit().await.unwrap();
+        let audits: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT link_id,actor_id,outcome,reason FROM attachment_access_events ORDER BY link_id",
+        )
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(
+            audits,
+            vec![
+                (
+                    "canonical-bound-allowed".into(),
+                    "current-reader".into(),
+                    "allowed".into(),
+                    None
+                ),
+                (
+                    "canonical-bound-denied".into(),
+                    "current-reader".into(),
+                    "denied".into(),
+                    Some("ATTACHMENT_FORBIDDEN".into())
+                ),
+                (
+                    "canonical-bound-missing".into(),
+                    "current-reader".into(),
+                    "denied".into(),
+                    Some("ATTACHMENT_TARGET_NOT_FOUND".into())
+                ),
+            ]
+        );
+    })
+    .await;
+}

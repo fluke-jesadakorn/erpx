@@ -4,7 +4,9 @@
 //! `attachments`) and only the Files-owned access audit is written. The owning
 //! record authority is a composition port; this adapter never grants access and
 //! never opens, commits or retries a transaction.
-use crate::adapters::attachment_content_use_cases::AttachmentContentPorts;
+use crate::adapters::attachment_content_use_cases::{
+    AttachmentContentAccess, AttachmentContentPorts,
+};
 use crate::domain::attachment_content::ContentFacts;
 use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -22,10 +24,18 @@ LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
 WHERE l.id=$1 AND s.company_id=$2
 "#;
 
+const CANONICAL_LINKS_SQL: &str = r#"
+SELECT l.id
+FROM attachment_links l
+JOIN attachment_sets s ON s.id=l.set_id
+WHERE l.attachment_id=$1 AND s.company_id=$2 AND l.state IN ('draft','bound')
+ORDER BY CASE l.state WHEN 'bound' THEN 0 ELSE 1 END,l.created_at
+"#;
+
 const ACCESS_EVENT_SQL: &str = r#"
 INSERT INTO attachment_access_events(
-  id,company_id,attachment_id,link_id,actor_id,variant,outcome,created_at
-) VALUES($1,$2,$3,$4,$5,$6,'allowed',$7)
+  id,company_id,attachment_id,link_id,actor_id,variant,outcome,reason,created_at
+) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
 "#;
 
 fn unavailable() -> BusinessError {
@@ -57,6 +67,21 @@ impl<A: AttachmentContentAuthority> PgContentPorts<A> {
 }
 
 impl<A: AttachmentContentAuthority> AttachmentContentPorts<PgConnection> for PgContentPorts<A> {
+    fn canonical_links<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+        attachment_id: &'a str,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar(CANONICAL_LINKS_SQL)
+                .bind(attachment_id)
+                .bind(company_id)
+                .fetch_all(c)
+                .await?)
+        })
+    }
+
     fn authorize<'a>(
         &'a self,
         c: &'a mut PgConnection,
@@ -114,24 +139,31 @@ impl<A: AttachmentContentAuthority> AttachmentContentPorts<PgConnection> for PgC
         &'a self,
         c: &'a mut PgConnection,
         facts: &'a ContentFacts,
+        user_id: &'a str,
         variant: &'static str,
+        outcome: AttachmentContentAccess<'a>,
         now: i64,
     ) -> PgWorkFuture<'a, (), BusinessError> {
         Box::pin(async move {
             let Some(attachment_id) = facts.source_id.as_deref() else {
                 return Ok(());
             };
+            let (outcome, reason) = match outcome {
+                AttachmentContentAccess::Allowed => ("allowed", None),
+                AttachmentContentAccess::Denied(reason) => ("denied", Some(reason)),
+            };
             sqlx::query(ACCESS_EVENT_SQL)
                 .bind(format!("attachment-access-{}", uuid::Uuid::new_v4()))
                 .bind(facts.company_id.as_str())
                 .bind(attachment_id)
                 .bind(facts.link_id.as_str())
-                .bind(facts.created_by.as_str())
+                .bind(user_id)
                 .bind(variant)
+                .bind(outcome)
+                .bind(reason)
                 .bind(now)
                 .execute(&mut *c)
-                .await
-                .map_err(|_| unavailable())?;
+                .await?;
             Ok(())
         })
     }
