@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25404,
+    "revision": 25414,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -272423,7 +272423,7 @@
         "owner": "operations",
         "title": "Admit signed Staff Work browser traffic to Axum and delete four Next route files",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "coordination.g4.staff-work-private-ingress",
           "coordination.g4.staff-work-selected-company"
@@ -272446,21 +272446,72 @@
           "tests/unit/shared.testing/workspace-supervisor.test.ts",
           "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
           "tests/integration/operations/rust-staff-work-http.test.rs",
-          "docs/production-plan.md"
+          "docs/production-plan.md",
+          "platform/workplace/package.json",
+          "docs/status/next-api-route-retirement.json",
+          "docs/status/ts-backend-cutover-evidence.md",
+          "apps/compat/src/app/globals.css",
+          "apps/launcher/src/app/globals.css",
+          "apps/projects/src/app/globals.css",
+          "scripts/architecture/workspace-app-routes.json"
         ],
         "resources": [
           "lane:staff-work-browser-cutover"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "084ab7409d270872a5d94de1b08d588121b4b76f",
+        "implementedCommit": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5",
+        "lastPushedSha": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5",
+        "checks": [
+          {
+            "command": "private_session_api_postgres: mounted_staff_work_requires_signed_holding_session_and_serves_workspace",
+            "result": "passed",
+            "sourceSha": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5",
+            "note": "Leased PostgreSQL confirmed signed non-default Company, stale revision refusal, browser envelope, create/replay and public refusal of the private reroute."
+          },
+          {
+            "command": "workspace-supervisor Vitest suite with Node 26.11.1",
+            "result": "passed",
+            "sourceSha": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5",
+            "note": "17/17, covers signed Staff Work dev and compiled gateways, public methods, query filtering and private reroute refusal."
+          },
+          {
+            "command": "bun run docs:check; bun run structure:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5"
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5",
+            "before": 1032,
+            "after": 1028,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+              "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+              "apps/projects/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts"
+            ],
+            "note": "Four exact route deletions on migration remote. No owner TypeScript SQL changed in this transport cutover."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T18:02:43.972Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Include the active app route catalogue in the exact retirement scope before deleting routes."
+        },
         "scopeRefinementRequired": false,
-        "nextAction": "Add a signed Staff Work direct resource to the shared development and release gateway. Axum public transport must preserve the old data-only envelope, canonical links, GET query and supported methods. Refuse browser approval reroute; preserve internal command callers. Run signed browser write/replay, stale selection and gateway proof before deleting all four Next routes."
+        "nextAction": "Retirement verified. Advance PMS Front record-attachment bind after legacy receipt and feature/required-count parity.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "coordination.g4.staff-work-private-ingress",
@@ -272618,20 +272669,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2580,
-      "migratedPackets": 1901,
+      "migratedPackets": 1902,
       "statusCounts": {
-        "pending": 17,
+        "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1901,
+        "migrated": 1902,
         "blocked": 630,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:59:28.612Z",
+    "updatedAt": "2026-12-02T18:05:09.891Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",

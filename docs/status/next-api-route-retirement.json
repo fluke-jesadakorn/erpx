@@ -1,16 +1,16 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
- "generatedAt": "2026-12-02T17:22:50.210177Z",
+ "sourceSha": "12469a31413cd128a2c4eb2cd6833d2d03c7efd5",
+ "generatedAt": "2026-12-02T18:05:08.193272Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 59,
-  "remaining": 191,
+  "retired": 60,
+  "remaining": 190,
   "deleteReady": 0,
   "catchAlls": 46,
-  "R3-ts-read": 161,
+  "R3-ts-read": 160,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
@@ -150,10 +150,10 @@
   },
   {
    "lane": "L16",
-   "handlers": 13,
+   "handlers": 12,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 6,
+    "R3-ts-read": 5,
     "R5-provider": 6,
     "R2-native-exec": 1
    }
@@ -12595,20 +12595,13 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
     "apps/projects/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts"
    ],
-   "blockers": [
-    "Catch-all cannot be deleted: nativePath() covers only root, {id}, revise, transition, delegate and delegate/revoke; every other subpath falls back to retained staffHandler TS SQL.",
-    "The native paths are R1 (fetch to Rust routes that execute SQL) but the file as a whole still executes business behavior in TS and fails open to that fallback.",
-    "3 app re-exports and live browser callers; no public gateway entry for the retired path and no gone-route/native-payload test."
+   "blockers": [],
+   "gatewayEntries": [
+    "registered Holding host|GET/HEAD/POST/OPTIONS|/api/v1/holdings/{holdingSlug}/staff-tasks/{...path}"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Enumerate every remaining staff-tasks subpath served by staffHandler and port it to the Rust staff_work owner (including 404 shape and fail-closed behavior).",
-    "Remove the retained fallback and nativePath() branching so all methods delegate to Rust only.",
-    "Add gateway entries for GET/POST on the exact public path and a native parity test for all subpaths.",
-    "Delete the TS handler and its 3 app re-exports and update staff-work-controls.tsx/project-editor-command.ts."
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L16",
@@ -12882,16 +12875,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1062,
-  "app": 902,
-  "handlers": 160,
+  "current": 1028,
+  "app": 899,
+  "handlers": 129,
   "baseline": {
    "app": 1044,
-   "handlers": 181,
-   "total": 1225
+   "handlers": 150,
+   "total": 1194
   },
-  "retired": 163,
-  "retiredApp": 142,
+  "retired": 166,
+  "retiredApp": 145,
   "retiredHandlers": 21
  }
 }
