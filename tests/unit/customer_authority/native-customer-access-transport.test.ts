@@ -7,7 +7,7 @@ import {
   NativeCustomerAccessError,
   type NativeCustomerAccessPageContext,
 } from '../../../modules/sales/ui/src/public/native-customer-access';
-import { nativeCustomerAccessCommand, nativeCustomerAccessFailure, nativeCustomerAccessWorkspace } from '../../../modules/sales/ui/src/public/native-customer-access-page';
+import { nativeCustomerAccessCommand, nativeCustomerAccessDetailHistory, nativeCustomerAccessFailure, nativeCustomerAccessWorkspace } from '../../../modules/sales/ui/src/public/native-customer-access-page';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44993',
@@ -42,6 +42,7 @@ const event={version:1,action:'request',actor_id:'requester',
   reason:'Verified source-bound customer authority',created_at:1_799_999_999_000};
 const read={binding_version:1,user_id:'portal-user',read_at:1_799_999_998_000,
   projection_version:'v1'};
+const detailData={binding:row,events:[event],reads:[read],invitations:[],invitationEvents:[]};
 const input={holdingSlug:'acme',expected:{companyId:'company',assignmentId:'assignment',revision:7,assignmentVersion:3}};
 const ok=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'content-type':'application/json'}});
 
@@ -75,15 +76,15 @@ describe('native Customer Authority customer-access transport',()=>{
   expect(body).toBeUndefined();
  });
 
- it('forwards the selected branch workspace and exact detail path',async()=>{
+ it('forwards the selected branch workspace and exact merged detail path',async()=>{
   const branchActor={...actor,branchId:'branch',scope:{kind:'branch' as const,branchSlug:'north'}};
   const branchContext={...context,branchId:'branch',branchSlug:'north'};
-  const transport=vi.fn().mockResolvedValue(ok({data:{binding:{...row,branch_id:'branch'},events:[event],reads:[read]},context:branchContext}));
+  const transport=vi.fn().mockResolvedValue(ok({data:{...detailData,binding:{...row,branch_id:'branch'}},context:branchContext}));
   const access=createNativeCustomerAccessClient(nativeCustomerAccessConfiguration(config()),transport);
-  await access.detail(incoming(),branchActor,'customer-access-review-1',{...input,branchSlug:'north'});
+  await access.detailHistory(incoming(),branchActor,'customer-access-review-1',{...input,branchSlug:'north'});
   const [method,url,headers]=transport.mock.calls[0];
   expect(method).toBe('GET');
-  expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/customer-access/customer-access-review-1');
+  expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/customer-access/customer-access-review-1/detail-history');
   expect(headers.get('x-erpx-workspace-branch')).toBe('north');
  });
 
@@ -131,9 +132,9 @@ describe('native Customer Authority customer-access transport',()=>{
   await expect(duplicate.workspace(incoming(),actor,input))
     .rejects.toMatchObject({code:'NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID'});
   const extra=createNativeCustomerAccessClient(nativeCustomerAccessConfiguration(config()),vi.fn().mockResolvedValue(
-    ok({data:{binding:{...row,extra:'field'},events:[event],reads:[read]},context}),
+    ok({data:{...detailData,binding:{...row,extra:'field'}},context}),
   ));
-  await expect(extra.detail(incoming(),actor,'customer-access-review-1',input))
+  await expect(extra.detailHistory(incoming(),actor,'customer-access-review-1',input))
     .rejects.toMatchObject({code:'NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID'});
   const changed=createNativeCustomerAccessClient(nativeCustomerAccessConfiguration(config()),vi.fn().mockResolvedValue(
     ok({data:{rows:[],sources:[]},context:{...context,revision:8}}),
@@ -187,24 +188,42 @@ describe('native Customer Authority customer-access transport',()=>{
   await expect(access.invitation(incoming(),actor,'binding-1','{}','customer-access-command-11',input))
     .rejects.toMatchObject({code:'NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID'});
   const historyRow={id:'customer-portal-invitation-1',binding_id:'other',generation:1,holding_slug:'acme',email:'customer@example.test',state:'queued',token_expires_at:1_800_000_000_000,attempts:0,next_attempt_at:1_799_999_999_000,last_error:null,created_by:'requester',created_at:1_799_999_999_000,sent_at:null,accepted_at:null,accepted_user_id:null};
-  const wrongBinding=vi.fn().mockResolvedValue(ok({data:{invitations:[historyRow],invitationEvents:[]},context}));
+  const wrongBinding=vi.fn().mockResolvedValue(ok({data:{...detailData,binding:{...row,id:'binding-1'},invitations:[historyRow]},context}));
   const second=createNativeCustomerAccessClient(nativeCustomerAccessConfiguration(config()),wrongBinding);
-  await expect(second.invitationHistory(incoming(),actor,'binding-1',input))
+  await expect(second.detailHistory(incoming(),actor,'binding-1',input))
     .rejects.toMatchObject({code:'NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID'});
  });
 
- it('reads the immutable invitation history for the exact binding',async()=>{
+ it('reads both immutable histories and purchase controls in one signed request',async()=>{
   const historyRow={id:'customer-portal-invitation-1',binding_id:'binding-1',generation:2,holding_slug:'acme',email:'customer@example.test',state:'queued',token_expires_at:1_800_000_000_000,attempts:0,next_attempt_at:1_799_999_999_000,last_error:null,created_by:'requester',created_at:1_799_999_999_000,sent_at:null,accepted_at:null,accepted_user_id:null};
   const superseded={...historyRow,id:'customer-portal-invitation-0',generation:1,state:'superseded',last_error:'SUPERSEDED'};
   const historyEvent={id:'customer-portal-invite-event-1',invitation_id:'customer-portal-invitation-1',action:'issued',actor_id:'requester',reason:'Invite',created_at:1_799_999_999_000};
-  const transport=vi.fn().mockResolvedValue(ok({data:{invitations:[historyRow,superseded],invitationEvents:[historyEvent]},context}));
+  const purchase={newWork:false,settleExisting:true,history:true,revision:'opaque-purchase-revision'};
+  const merged={...detailData,binding:{...row,id:'binding-1'},invitations:[historyRow,superseded],invitationEvents:[historyEvent],purchase};
+  const transport=vi.fn().mockResolvedValue(ok({data:merged,context}));
   const access=createNativeCustomerAccessClient(nativeCustomerAccessConfiguration(config()),transport);
-  const result=await access.invitationHistory(incoming(),actor,'binding-1',input);
+  const result=await access.detailHistory(incoming(),actor,'binding-1',input);
+  expect(result).toEqual(merged);
+  expect(transport).toHaveBeenCalledTimes(1);
   expect(result.invitations.map(item=>item.generation)).toEqual([2,1]);
   expect(result.invitationEvents).toEqual([historyEvent]);
   const [method,url]=transport.mock.calls[0];
   expect(method).toBe('GET');
-  expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/customer-access/binding-1/invitations');
+  expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/customer-access/binding-1/detail-history');
+  transport.mockResolvedValueOnce(ok({data:{...merged,purchase:{...purchase,newWork:'false'}},context}));
+  await expect(access.detailHistory(incoming(),actor,'binding-1',input))
+    .rejects.toMatchObject({code:'NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID'});
+ });
+
+ it('fails closed before preparing SSR detail when its native selector is absent',async()=>{
+  vi.stubEnv('ERPX_NATIVE_CUSTOMER_ACCESS_CONFIG',undefined);
+  try {
+    await expect(nativeCustomerAccessDetailHistory(actor as never,'binding-1')).rejects.toMatchObject({
+      status:503,code:'NATIVE_CUSTOMER_ACCESS_CONFIGURATION_REQUIRED',
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
  });
 
  it('maps a malformed configured native selector to a bounded 503 without fallback',async()=>{

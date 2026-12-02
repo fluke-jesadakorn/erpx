@@ -4,8 +4,7 @@ import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { requireWorkContext, publicScope } from "@erpx/identity-access-server/public/authorization";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
-import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { nativeCustomerAccessDetail, nativeCustomerAccessInvitationHistory } from "@erpx/sales-ui/public/native-customer-access-page";
+import { nativeCustomerAccessDetailHistory } from "@erpx/sales-ui/public/native-customer-access-page";
 import { CustomerAccessConsole } from "@erpx/records-ui/components/loaders/modules--customer-access-console";
 import { PageContent, Card } from "@erpx/platform-ui/components/foundation";
 
@@ -15,15 +14,9 @@ export default async function Page({ params }: { params: Promise<{ holdingSlug: 
   const { holdingSlug, id } = await params;
   const actor = await requireWorkContext(holdingSlug);
   const base = workspaceBase(publicScope(actor));
-  let data: NonNullable<Awaited<ReturnType<typeof nativeCustomerAccessDetail>>> & Awaited<ReturnType<typeof nativeCustomerAccessInvitationHistory>>;
+  let data: Awaited<ReturnType<typeof nativeCustomerAccessDetailHistory>>;
   try {
-    const [nativeAccess, invitations] = await Promise.all([
-      nativeCustomerAccessDetail(actor, id),
-      nativeCustomerAccessInvitationHistory(actor, id),
-    ]);
-    if (!nativeAccess)
-      throw new ApiError(503, "NATIVE_CUSTOMER_ACCESS_UNAVAILABLE", "The native Customer Access detail is unavailable.");
-    data = { ...nativeAccess, ...invitations };
+    data = await nativeCustomerAccessDetailHistory(actor, id);
   } catch (error) {
     return pageError(error, holdingSlug);
   }

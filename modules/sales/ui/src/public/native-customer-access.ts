@@ -150,6 +150,18 @@ export type NativePortalInvitationHistory = Readonly<{
   invitationEvents: NativePortalInvitationEvent[];
 }>;
 
+type NativeCustomerAccessPurchase = Readonly<{
+  newWork: boolean;
+  settleExisting: boolean;
+  history: boolean;
+  revision: string;
+}>;
+
+export type NativeCustomerAccessDetailHistory =
+  NativeCustomerAccessDetail & NativePortalInvitationHistory & {
+    readonly purchase?: NativeCustomerAccessPurchase;
+  };
+
 export type NativeCustomerAccessCommandInput = Readonly<
   | {
       orderId: string;
@@ -458,6 +470,40 @@ function invitationHistory(
     previous = item.generation;
   }
   return value as unknown as NativePortalInvitationHistory;
+}
+
+function detailHistory(
+  value: unknown,
+  actor: NativeCustomerAccessPageContext,
+  id: string,
+): NativeCustomerAccessDetailHistory {
+  if (!record(value)) return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
+  const keys = ['binding', 'events', 'reads', 'invitations', 'invitationEvents'];
+  if (Object.hasOwn(value, 'purchase')) keys.push('purchase');
+  if (!exact(value, keys)) return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
+
+  const access = detail({ binding: value.binding, events: value.events, reads: value.reads }, actor, id);
+  const history = invitationHistory({ invitations: value.invitations, invitationEvents: value.invitationEvents }, id);
+  if (!keys.includes('purchase')) return { ...access, ...history };
+  const purchase = value.purchase;
+  if (
+    !exact(purchase, ['newWork', 'settleExisting', 'history', 'revision']) ||
+    typeof purchase.newWork !== 'boolean' ||
+    typeof purchase.settleExisting !== 'boolean' ||
+    purchase.history !== true ||
+    !trimmed(purchase.revision, 1, 200)
+  )
+    return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
+  return {
+    ...access,
+    ...history,
+    purchase: {
+      newWork: purchase.newWork,
+      settleExisting: purchase.settleExisting,
+      history: purchase.history,
+      revision: purchase.revision,
+    },
+  };
 }
 
 function context(
@@ -802,7 +848,7 @@ export function createNativeCustomerAccessClient(
       run(incoming, actor, input, 'GET', '', undefined, undefined, signal, (value) =>
         workspace(value, actor),
       ) as Promise<NativeCustomerAccessWorkspace>,
-    detail: (
+    detailHistory: (
       incoming: Pick<Headers, 'get'>,
       actor: NativeCustomerAccessPageContext,
       id: string,
@@ -816,12 +862,12 @@ export function createNativeCustomerAccessClient(
         actor,
         input,
         'GET',
-        `/${encodeURIComponent(id)}`,
+        `/${encodeURIComponent(id)}/detail-history`,
         undefined,
         undefined,
         signal,
-        (value) => detail(value, actor, id),
-      ) as Promise<NativeCustomerAccessDetail>;
+        (value) => detailHistory(value, actor, id),
+      ) as Promise<NativeCustomerAccessDetailHistory>;
     },
     request: (
       incoming: Pick<Headers, 'get'>,
@@ -877,27 +923,6 @@ export function createNativeCustomerAccessClient(
         signal,
         invitationReceipt,
       ) as Promise<NativePortalInvitationReceipt>;
-    },
-    invitationHistory: (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeCustomerAccessPageContext,
-      id: string,
-      input: NativeCustomerAccessReadInput,
-      signal?: AbortSignal,
-    ) => {
-      if (!identifier(id) || id.includes('/') || id.includes('\\'))
-        return Promise.reject(new NativeCustomerAccessError('NATIVE_CUSTOMER_ACCESS_REQUEST_INVALID'));
-      return run(
-        incoming,
-        actor,
-        input,
-        'GET',
-        `/${encodeURIComponent(id)}/invitations`,
-        undefined,
-        undefined,
-        signal,
-        (value) => invitationHistory(value, id),
-      ) as Promise<NativePortalInvitationHistory>;
     },
   };
 }

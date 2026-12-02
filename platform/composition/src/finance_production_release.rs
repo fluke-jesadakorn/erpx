@@ -18,7 +18,7 @@ type Error = PgTransactionError<BusinessError>;
 /// The release artifact identity is generated before a production binary is
 /// compiled; development source compiles `unbuilt`, which can never match an
 /// accepted release.
-fn current_software_version() -> String {
+pub(crate) fn current_software_version() -> String {
     static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     VERSION
         .get_or_init(|| {

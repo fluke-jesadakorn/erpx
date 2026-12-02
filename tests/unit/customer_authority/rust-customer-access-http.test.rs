@@ -42,7 +42,13 @@ impl CustomerAccessHttpBackend for Probe {
                     format!("detail|{binding_id}")
                 }
                 CustomerAccessHttpCommand::PublicDetail { binding_id } => {
-                    format!("public-detail:{binding_id}")
+                    format!(
+                        "public-detail|{binding_id}|{}|{}|{}|{}",
+                        request.headers["x-erpx-context-company"].to_str().unwrap(),
+                        request.headers["x-erpx-context-assignment"].to_str().unwrap(),
+                        request.headers["x-erpx-context-revision"].to_str().unwrap(),
+                        request.headers["x-erpx-context-assignment-version"].to_str().unwrap(),
+                    )
                 }
                 CustomerAccessHttpCommand::Request {
                     body,
@@ -84,11 +90,17 @@ impl CustomerAccessHttpBackend for Probe {
                     CustomerAccessHttpCommand::Workspace => {
                         serde_json::json!({"rows": [], "sources": []})
                     }
-                    CustomerAccessHttpCommand::Detail { .. }
-                    | CustomerAccessHttpCommand::PublicDetail { .. } => serde_json::json!({
+                    CustomerAccessHttpCommand::Detail { .. } => serde_json::json!({
                         "binding": {"id": "customer-access-review-1"},
                         "events": [],
                         "reads": []
+                    }),
+                    CustomerAccessHttpCommand::PublicDetail { .. } => serde_json::json!({
+                        "binding": {"id": "customer-access-review-1"},
+                        "events": [],
+                        "reads": [],
+                        "invitations": [],
+                        "invitationEvents": []
                     }),
                     CustomerAccessHttpCommand::InvitationHistory { .. } => serde_json::json!({
                         "invitations": [],
@@ -453,6 +465,43 @@ async fn command_plan_route_returns_identity_change_events_breakdown_statements(
         assert_eq!(statement["values"].as_array().unwrap().len(), 3);
     }
 
+    server.abort();
+}
+
+#[tokio::test]
+async fn detail_history_is_a_distinct_private_selected_read() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = customer_access_http_router(vec![CustomerAccessHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(Probe { seen: seen.clone(), fail: false }),
+    }]).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { let _ = serve(listener, router).await; });
+    let path = "/api/v1/holdings/acme/customer-access/customer-access-review-1/detail-history";
+    let request = |path, marker| {
+        format!("GET {path} HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company\r\nx-erpx-context-assignment: assignment\r\nx-erpx-context-revision: 7\r\nx-erpx-context-assignment-version: 3\r\n{marker}Connection: close\r\n\r\n")
+    };
+    let (status, body, _) = http(addr, request(path, "x-erpx-api-transport: public\r\n")).await;
+    assert_eq!(status, 404);
+    assert_eq!(body["error"]["code"], "NOT_FOUND");
+    let with_query = format!("{path}?ignored=1");
+    let (status, _, _) = http(addr, request(with_query.as_str(), "")).await;
+    assert_eq!(status, 422);
+    assert!(seen.lock().unwrap().is_empty());
+    let (status, body, headers) = http(addr, request(path, "")).await;
+    assert_eq!(status, 200);
+    assert_eq!(body, serde_json::json!({
+        "data": {
+            "binding": {"id": "customer-access-review-1"},
+            "events": [], "reads": [], "invitations": [], "invitationEvents": []
+        },
+        "context": {"userId": "user"}
+    }));
+    assert!(headers.contains("cache-control: private, no-store"));
+    assert_eq!(&*seen.lock().unwrap(), &["public-detail|customer-access-review-1|company|assignment|7|3"]);
     server.abort();
 }
 

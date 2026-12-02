@@ -442,7 +442,7 @@ impl<C: Clock + Send + Sync + 'static> CustomerAuthorityService<C> {
                         let purchase = if mode == PackageEnforcementMode::Disabled {
                             None
                         } else {
-                            require_public_detail_release()?;
+                            require_public_detail_release(connection, &company).await?;
                             if !PgCustomerAccess::new(connection)
                                 .purchase_source_visible(&actor, &id)
                                 .await?
@@ -1234,18 +1234,89 @@ fn public_detail_package_mode() -> Result<PackageEnforcementMode, BusinessError>
     Ok(mode)
 }
 
-fn require_public_detail_release() -> Result<(), BusinessError> {
-    if std::env::var("NODE_ENV").ok().as_deref() == Some("production") {
-        // The production engineering gate also needs a trusted, sealed runtime
-        // configuration and a matching database identity. A DB row alone is
-        // insufficient. This development port has no such configuration.
-        return Err(BusinessError::new(
-            FailureKind::Forbidden,
-            "FEATURE_COMING_SOON",
-            "Customer access is not released for this Company.",
-        ));
+async fn require_public_detail_release(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+) -> Result<(), Error> {
+    if std::env::var("NODE_ENV").ok().as_deref() != Some("production")
+        || engineering_detail_release(connection, company).await?
+    {
+        return Ok(());
     }
-    Ok(())
+    Err(BusinessError::new(
+        FailureKind::Forbidden,
+        "FEATURE_COMING_SOON",
+        "Customer access is not released for this Company.",
+    ).into())
+}
+
+#[cfg(unix)]
+async fn engineering_detail_release(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+) -> Result<bool, Error> {
+    use erpx_platform_administration_server::public::{
+        legal_release::EngineeringReadConfiguration,
+        native_engineering_database_identity::inspect_native_engineering_identity,
+        native_engineering_verification_read::{
+            ActiveVerificationQuery, PgEngineeringVerificationRead, read_active,
+        },
+        native_roster_snapshot::capture_attested_native_roster_snapshot,
+    };
+    let Some(run) = std::env::var("ERPX_ENGINEERING_VERIFICATION_RUN").ok() else {
+        return Ok(false);
+    };
+    let configuration = EngineeringReadConfiguration {
+        run,
+        environment: std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
+        port: std::env::var("PORT").unwrap_or_default(),
+        browser_simulation_port: std::env::var("ERPX_BROWSER_SIMULATION_PORT").unwrap_or_default(),
+        data_directory: std::env::var_os("ERPX_DATA_DIR").unwrap_or_default().into(),
+    };
+    let artifact = crate::finance_production_release::current_software_version();
+    const MAX_ATTESTATION_BYTES: usize = 16 * 1024 * 1024;
+    let Some((attestation, roster)) =
+        capture_attested_native_roster_snapshot(&configuration, &artifact, MAX_ATTESTATION_BYTES)
+    else {
+        return Ok(false);
+    };
+    let identity = inspect_native_engineering_identity(
+        connection,
+        attestation.run(),
+        roster.as_ref().map(|snapshot| snapshot.roster()),
+    )
+    .await?;
+    if !identity.matches() {
+        return Ok(false);
+    }
+    let active = read_active(
+        &mut PgEngineeringVerificationRead::new(connection),
+        &ActiveVerificationQuery {
+            company_id: company.as_str(),
+            run: attestation.run(),
+            source_fingerprint: attestation.source_fingerprint(),
+            software_version: attestation.software_version(),
+            file_manifest_sha256: attestation.file_manifest_sha256(),
+        },
+    )
+    .await?;
+    if !active {
+        return Ok(false);
+    }
+    identity.require_current(connection).await?;
+    Ok(capture_attested_native_roster_snapshot(
+        &configuration,
+        &artifact,
+        MAX_ATTESTATION_BYTES,
+    ).as_ref() == Some(&(attestation, roster)))
+}
+
+#[cfg(not(unix))]
+async fn engineering_detail_release(
+    _connection: &mut PgConnection,
+    _company: &CompanyId,
+) -> Result<bool, Error> {
+    Ok(false)
 }
 
 /// Retained `sales.portal` purchase purpose plus the Customer Authority release

@@ -8,12 +8,11 @@ import {
   nativeCustomerAccessAvailable,
   nativeCustomerAccessConfiguration,
   NativeCustomerAccessError,
-  type NativeCustomerAccessDetail,
+  type NativeCustomerAccessDetailHistory,
   type NativeCustomerAccessPageContext,
   type NativeCustomerAccessReadInput,
   type NativeCustomerAccessReceipt,
   type NativeCustomerAccessWorkspace,
-  type NativePortalInvitationHistory,
   type NativePortalInvitationReceipt,
 } from './native-customer-access';
 import { createNextNativeCustomerAccessReader } from '../adapters/server/next-native-customer-access';
@@ -128,43 +127,18 @@ export async function nativeCustomerAccessWorkspace(
   }
 }
 
-export async function nativeCustomerAccessDetail(
+/** Read the scoped binding and both histories from one native snapshot. */
+export async function nativeCustomerAccessDetailHistory(
   actor: WorkContext,
   id: string,
-): Promise<NativeCustomerAccessDetail | undefined> {
-  const native = client();
-  if (!native) return undefined;
-  const context = nativeCustomerAccessPageContext(actor);
-  const input = readInput(context);
-  const purchase = await purchasePreflight(actor, id);
-  try {
-    const detail = await createNextNativeCustomerAccessReader()((incoming, signal) =>
-      native.detail(incoming, context, id, input, signal),
-    );
-    return (purchase ? { ...detail, purchase } : detail) as NativeCustomerAccessDetail;
-  } catch (error) {
-    const failure = nativeCustomerAccessFailure(error);
-    if (failure) throw new ApiError(failure.status, failure.code, failure.message);
-    throw error;
-  }
-}
-
-/**
- * Native Portal invitation history for one binding. The retired TypeScript
- * reader has no fallback: an unset native configuration fails closed.
- */
-export async function nativeCustomerAccessInvitationHistory(
-  actor: WorkContext,
-  id: string,
-): Promise<NativePortalInvitationHistory> {
+): Promise<NativeCustomerAccessDetailHistory> {
   const native = client();
   if (!native) throw configurationRequired();
   const context = nativeCustomerAccessPageContext(actor);
   const input = readInput(context);
-  await purchasePreflight(actor, id);
   try {
     return await createNextNativeCustomerAccessReader()((incoming, signal) =>
-      native.invitationHistory(incoming, context, id, input, signal),
+      native.detailHistory(incoming, context, id, input, signal),
     );
   } catch (error) {
     const failure = nativeCustomerAccessFailure(error);

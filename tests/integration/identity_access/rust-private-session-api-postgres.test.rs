@@ -1675,19 +1675,7 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
 
 #[tokio::test]
 async fn customer_access_public_detail_owns_history_and_purchase_in_one_unit() {
-    use erpx_platform_composition::customer_authority::{
-        CustomerAuthorityConfiguration, CustomerAuthorityService,
-    };
-    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-    use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, HoldingId};
-    use serde_json::json;
-
-    fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
-        match error {
-            PgTransactionError::Business(error) => error,
-            other => panic!("expected typed authority failure, got {other:?}"),
-        }
-    }
+    use serde_json::{Value, json};
 
     account::with_system(|system| async move {
         let prepared = finance_facts::setup_without_finance_references(system).await;
@@ -1734,71 +1722,130 @@ async fn customer_access_public_detail_owns_history_and_purchase_in_one_unit() {
         .await
         .unwrap();
 
-        let service = CustomerAuthorityService::new(
-            prepared.authorizer.clone(),
-            CustomerAuthorityConfiguration::new(HoldingId::new("h001").unwrap(), CompanyId::new("company").unwrap()),
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
             prepared.system.scenario.clock.clone(),
-        );
-        let read = |id: &str, seller: bool| {
-            let (proof, selection) = if seller {
-                (prepared.maker.clone(), prepared.maker_selection.clone())
-            } else {
-                (prepared.reviewer.clone(), prepared.reviewer_selection.clone())
-            };
-            service.public_detail("acme.example.test", proof, move || Ok(selection), id.to_owned())
-        };
-        let enforced = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
-        if enforced {
-            let error = business(read("customer-detail-binding", true).await.err().unwrap());
-            assert_eq!((error.kind, error.code), (FailureKind::Forbidden, "PACKAGE_REQUIRED"));
-        }
-
-        sqlx::raw_sql(
-            r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
-                 VALUES('company','sales',1,'active',0,1,'Customer detail fixture','synthetic evidence',0),
-                       ('company','sales-portal',1,'active',0,1,'Customer detail fixture','synthetic evidence',0);
-               INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
-                 SELECT 'customer-detail-package-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
-                    jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
-                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
-                 FROM company_package_grants WHERE company_id='company' AND package_id IN ('sales','sales-portal');"#,
+            Arc::new(SystemAuthenticationSecrets),
         )
-        .execute(db.raw())
         .await
         .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let send = |holding: &str, id: &str, actor: Option<bool>, revision: Option<&str>, public: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/{holding}/customer-access/{id}/detail-history"))
+                    .header("host", "acme.example.test");
+                if let Some(seller) = actor {
+                    let token = if seller { &prepared.maker_token } else { &prepared.reviewer_token };
+                    request = request.header("cookie", format!("__Host-erpx-product={}", token.expose()));
+                }
+                if let Some(revision) = revision {
+                    let assignment = if actor == Some(false) { "finance-fixture-b" } else { "finance-fixture-a" };
+                    request = request
+                        .header("x-erpx-context-company", "company")
+                        .header("x-erpx-context-assignment", assignment)
+                        .header("x-erpx-context-revision", revision)
+                        .header("x-erpx-context-assignment-version", "3");
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                router.clone().oneshot(request.body(Body::empty()).unwrap())
+            };
+            let read = |id, seller| send("acme", id, Some(seller), Some("7"), false);
+            async fn wire(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+                (status, serde_json::from_slice(&bytes).unwrap())
+            }
 
-        let allowed = read("customer-detail-binding", true).await.unwrap();
-        assert_eq!(allowed.context["assignmentId"], "finance-fixture-a");
-        let data = allowed.data;
-        assert_eq!(data["binding"]["id"], "customer-detail-binding");
-        assert_eq!(data["events"].as_array().unwrap().len(), 2);
-        assert_eq!(data["reads"], json!([]));
-        assert_eq!(data["invitations"].as_array().unwrap().len(), 1);
-        assert_eq!(data["invitations"][0]["id"], "customer-detail-invitation");
-        assert_eq!(data["invitationEvents"].as_array().unwrap().len(), 1);
-        assert_eq!(data["invitationEvents"][0]["action"], "issued");
-        let rendered = data.to_string();
-        assert!(!rendered.contains("token_hash"));
-        assert!(!rendered.contains("tokenHash"));
-        assert!(!rendered.contains("foreign"));
+            for (holding, actor, revision, public, expected, code) in [
+                ("acme", None, Some("7"), false, StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
+                ("acme", Some(true), None, false, StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED"),
+                ("acme", Some(true), Some("6"), false, StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED"),
+                ("acme", Some(true), Some("7"), true, StatusCode::NOT_FOUND, "NOT_FOUND"),
+                ("northstar", Some(true), Some("7"), false, StatusCode::NOT_FOUND, "NOT_FOUND"),
+            ] {
+                let (status, body) = wire(
+                    send(holding, "customer-detail-binding", actor, revision, public).await.unwrap(),
+                ).await;
+                assert_eq!(status, expected, "{body}");
+                assert_eq!(body["error"]["code"], code, "{body}");
+                assert!(body.get("data").is_none());
+            }
 
-        if enforced {
-            assert_eq!(data["purchase"]["newWork"], true);
-            assert_eq!(data["purchase"]["settleExisting"], true);
-            assert_eq!(data["purchase"]["history"], true);
-            assert_eq!(data["purchase"]["revision"].as_str().unwrap().len(), 64);
-            let error = business(read("customer-detail-mismatched-party", true).await.err().unwrap());
-            assert_eq!((error.kind, error.code), (FailureKind::NotFound, "CUSTOMER_ACCESS_NOT_FOUND"));
-        } else if std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() != Ok("shadow") {
-            assert!(data.get("purchase").is_none());
-        }
+            let enforced = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforced && std::env::var("NODE_ENV").as_deref() == Ok("production") {
+                let (status, body) = wire(read("customer-detail-binding", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "FEATURE_COMING_SOON");
+                assert!(body.get("data").is_none());
+                return;
+            }
+            if enforced {
+                let (status, body) = wire(read("customer-detail-binding", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
 
-        for id in ["customer-detail-foreign-binding", "customer-detail-missing"] {
-            let error = business(read(id, true).await.err().unwrap());
-            assert_eq!((error.kind, error.code), (FailureKind::NotFound, "CUSTOMER_ACCESS_NOT_FOUND"));
-        }
-        let error = business(read("customer-detail-binding", false).await.err().unwrap());
-        assert_eq!(error.kind, FailureKind::Forbidden);
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                     VALUES('company','sales',1,'active',0,1,'Customer detail fixture','synthetic evidence',0),
+                           ('company','sales-portal',1,'active',0,1,'Customer detail fixture','synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'customer-detail-package-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                        jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                          'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id IN ('sales','sales-portal');"#,
+            )
+            .execute(db.raw())
+            .await
+            .unwrap();
+
+            let allowed = read("customer-detail-binding", true).await.unwrap();
+            assert_eq!(allowed.headers()["cache-control"], "private, no-store");
+            let (status, body) = wire(allowed).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body.as_object().unwrap().len(), 2);
+            assert_eq!(body["context"]["assignmentId"], "finance-fixture-a");
+            let data = &body["data"];
+            assert_eq!(data["binding"]["id"], "customer-detail-binding");
+            assert_eq!(data["events"].as_array().unwrap().len(), 2);
+            assert_eq!(data["reads"], json!([]));
+            assert_eq!(data["invitations"].as_array().unwrap().len(), 1);
+            assert_eq!(data["invitations"][0]["id"], "customer-detail-invitation");
+            assert_eq!(data["invitationEvents"].as_array().unwrap().len(), 1);
+            assert_eq!(data["invitationEvents"][0]["action"], "issued");
+            let rendered = data.to_string();
+            assert!(!rendered.contains("token_hash"));
+            assert!(!rendered.contains("tokenHash"));
+            assert!(!rendered.contains("foreign"));
+
+            if enforced {
+                assert_eq!(data["purchase"]["newWork"], true);
+                assert_eq!(data["purchase"]["settleExisting"], true);
+                assert_eq!(data["purchase"]["history"], true);
+                assert_eq!(data["purchase"]["revision"].as_str().unwrap().len(), 64);
+                let (status, body) = wire(read("customer-detail-mismatched-party", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+                assert_eq!(body["error"]["code"], "CUSTOMER_ACCESS_NOT_FOUND");
+            } else if std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() != Ok("shadow") {
+                assert!(data.get("purchase").is_none());
+            }
+
+            for id in ["customer-detail-foreign-binding", "customer-detail-missing"] {
+                let (status, body) = wire(read(id, true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{id}: {body}");
+                assert_eq!(body["error"]["code"], "CUSTOMER_ACCESS_NOT_FOUND");
+            }
+            let (status, body) = wire(read("customer-detail-binding", false).await.unwrap()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "CUSTOMER_ACCESS_PERMISSION_REQUIRED");
+        })
+        .await;
     })
     .await;
 }

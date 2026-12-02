@@ -349,6 +349,10 @@ pub fn customer_access_http_router(
             get(read_detail).post(change_access),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/customer-access/{binding_id}/detail-history",
+            get(read_detail_history),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/customer-access/{binding_id}/invitations",
             get(read_invitation_history).post(invite),
         )
@@ -393,6 +397,27 @@ async fn read_detail(
     Path((slug, binding_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    read_binding(state, slug, binding_id, request, false).await
+}
+
+async fn read_detail_history(
+    State(state): State<Arc<CustomerAccessHttpState>>,
+    Path((slug, binding_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    if request.headers().contains_key("x-erpx-api-transport") {
+        return error_response(missing());
+    }
+    read_binding(state, slug, binding_id, request, true).await
+}
+
+async fn read_binding(
+    state: Arc<CustomerAccessHttpState>,
+    slug: String,
+    binding_id: String,
+    request: Request,
+    detail_history: bool,
+) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
         ensure_no_query(&request)?;
@@ -407,7 +432,11 @@ async fn read_detail(
                 host: &target.host,
                 holding_slug: &target.holding_slug,
                 headers: &headers,
-                command: CustomerAccessHttpCommand::Detail { binding_id },
+                command: if detail_history {
+                    CustomerAccessHttpCommand::PublicDetail { binding_id }
+                } else {
+                    CustomerAccessHttpCommand::Detail { binding_id }
+                },
             })
             .await
     }
