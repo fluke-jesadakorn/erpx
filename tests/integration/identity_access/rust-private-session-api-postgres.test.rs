@@ -3016,6 +3016,275 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
 
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
+async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
+    use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::{os::unix::fs::DirBuilderExt, path::PathBuf, time::Duration};
+
+    const ORIGINAL: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.input");
+    const PREVIEW: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.webp");
+    const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+    const ORIGINAL_KEY: &str = "mounted-incident-original";
+    const PREVIEW_KEY: &str = "mounted-incident-preview";
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let db = prepared.system.holdings[0].raw();
+        let clock = &prepared.system.scenario.clock;
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        let socket = required("ERPX_CLAMD_SOCKET");
+        let definitions = required("ERPX_CLAMAV_DATABASE_DIR");
+        let scanner = ClamAvScanner::new(ClamAvConfig {
+            socket: PathBuf::from(&socket),
+            database_directory: PathBuf::from(&definitions),
+            maximum_definition_age: Duration::from_secs(7 * 86400),
+            command_timeout: Duration::from_secs(5),
+            scan_timeout: Duration::from_secs(30),
+            concurrent_scans: 1,
+        }).unwrap();
+        let put = |key: &str, bytes: &[u8]| {
+            let directory = objects.join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+            let path = directory.join(VERSION);
+            std::fs::write(&path, bytes).unwrap();
+            std::fs::write(
+                directory.join("current.json"),
+                serde_json::to_vec(&json!({
+                    "key":key, "version":VERSION, "size":bytes.len(),
+                    "etag":hex::encode(Sha256::digest(bytes)),
+                })).unwrap(),
+            ).unwrap();
+            path
+        };
+        let original_scan = scanner.scan(ORIGINAL, clock.as_ref()).await.unwrap();
+        let preview_scan = scanner.scan(PREVIEW, clock.as_ref()).await.unwrap();
+        assert_eq!(original_scan.verdict, MalwareVerdict::Clean);
+        assert_eq!(preview_scan.verdict, MalwareVerdict::Clean);
+        let original_path = put(ORIGINAL_KEY, ORIGINAL);
+        put(PREVIEW_KEY, PREVIEW);
+
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','custom_support_agent','Synthetic Support agent',false,1,'active'),('*','custom_support_manager','Synthetic Support manager',false,1,'active') ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','custom_support_agent',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"commerce.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','custom_support_manager',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"support.manage\",\"commerce.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at)VALUES('person-a','fixture-a','company','Synthetic Agent','TH','active',1,'synthetic-fixture',0,0),('person-b','fixture-b','company','Synthetic Manager','TH','active',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at)VALUES('engagement-a','person-a','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0),('engagement-b','person-b','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-a','local:fixture-a','person-a','active','local',1),('company','fixture-b','local:fixture-b','person-b','active','local',1) ON CONFLICT DO NOTHING;",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                 VALUES('support-fixture-a','fixture-a','custom_support_agent','["support"]','company',0,9007199254740991,3,'holding');
+               UPDATE active_work_contexts SET assignment_id='support-fixture-a',assignment_version=3
+                 WHERE user_id='fixture-a';
+               INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)
+                 VALUES('mounted-incident-customer','company','customer','INC-C','Synthetic customer','THB',0,0);
+               INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,created_by,created_at,updated_at)
+                 VALUES('mounted-incident-order','company','sales','INC-SO','mounted-incident-customer','THB',
+                   '2026-01-02','2026-01-09',100,0,'confirmed','fixture-a',0,0);
+               INSERT INTO support_tickets(id,company_id,branch_id,order_id,customer_id,title,issue,owner_id,
+                 due_date,status,created_by,created_at,updated_at,source_kind)
+                 VALUES('mounted-incident-ticket','company','branch-1','mounted-incident-order',
+                   'mounted-incident-customer','Linked order','Synthetic issue','fixture-a',
+                   '2026-01-10','open','fixture-a',0,0,'sales_order');
+               INSERT INTO support_incidents(id,company_id,branch_id,title,impact,severity,owner_id,
+                 due_date,created_by,created_at,updated_at)
+                 VALUES('mounted-incident','company','branch-1','Original incident','Synthetic impact',
+                   'high','fixture-a','2026-01-10','fixture-a',0,0);
+               INSERT INTO support_incident_tickets(incident_id,ticket_id,linked_version,linked_by,linked_at)
+                 VALUES('mounted-incident','mounted-incident-ticket',1,'fixture-a',0);
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,purpose_key,
+                 expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                 VALUES('mounted-incident-set','company','support_incident','mounted-incident','action','review','incident_evidence',
+                   1,1,'restricted','{}','draft','fixture-a',0,0),
+                   ('mounted-foreign-incident-set','foreign','support_incident','mounted-incident','action','review',
+                   'incident_evidence',1,1,'restricted','{}','draft','fixture-a',0,0);
+               INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at)
+                 VALUES('mounted-foreign-incident-link','mounted-foreign-incident-set','draft','fixture-a',0,4102444800000);"#,
+        ).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+              declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+             VALUES('mounted-incident-upload','company','support_incident','mounted-incident','incident_evidence',
+               'incident proof.png','image/png',$1,'mounted-incident-staging','ready','fixture-a',4102444800000,0,0)",
+        ).bind(ORIGINAL.len() as i64).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+              original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+              source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+             VALUES('mounted-incident-source','mounted-incident-upload','support_incident','mounted-incident','incident_evidence',
+               $1,1,'incident proof.png','image/png',$2,$3,'fixture-a',0,'company','image/png',
+               'available',$4,$5,$6,$7,$8,'image/webp')",
+        )
+        .bind(ORIGINAL_KEY).bind(ORIGINAL.len() as i64).bind(hex::encode(Sha256::digest(ORIGINAL)))
+        .bind(clock.now().get()).bind(original_scan.readiness.definition_updated_at.get())
+        .bind(PREVIEW_KEY).bind(PREVIEW.len() as i64).bind(hex::encode(Sha256::digest(PREVIEW)))
+        .execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+             VALUES('mounted-incident-link','mounted-incident-set','mounted-incident-source','draft','fixture-a',0,4102444800000)",
+        ).execute(db).await.unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects, "temporaryRoot":compute, "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":required("ERPX_HEIF_CONVERT"), "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":socket, "clamavDatabaseDirectory":definitions,
+            "maximumDefinitionAgeMs":604800000, "commandTimeoutMs":5000, "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let request = |link: &str, variant: &str, signed: bool, public: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-incident-content?variant={variant}"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "support-fixture-a")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()));
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let selected = |variant| request("mounted-incident-link", variant, true, false);
+            let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
+                let actual = response.status();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, expected, "{}", String::from_utf8_lossy(&body));
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["error"]["code"], code, "{body}");
+            };
+            for link in ["mounted-foreign-incident-link", "missing"] {
+                let response = router.clone().oneshot(request(link, "original", true, false)).await.unwrap();
+                assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            }
+            for (signed, public, expected) in [
+                (false, false, StatusCode::UNAUTHORIZED),
+                (true, true, StatusCode::NOT_FOUND),
+            ] {
+                let response = router.clone().oneshot(request("mounted-incident-link", "original", signed, public)).await.unwrap();
+                assert_eq!(response.status(), expected);
+            }
+
+            let enforced = std::env::var("ERPX_SUPPORT_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforced {
+                check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                    StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+            }
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','support',1,'active',0,1,'Support history fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'mounted-incident-grant',company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id='support';"#,
+            ).execute(db).await.unwrap();
+
+            let mut drift = selected("original");
+            drift.headers_mut().insert("x-erpx-incident-attachment-id",
+                axum::http::HeaderValue::from_static("different-source"));
+            check_error(router.clone().oneshot(drift).await.unwrap(), StatusCode::CONFLICT,
+                "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
+            for (variant, media, disposition, expected) in [
+                ("original", "image/png", "attachment; filename*=UTF-8''incident%20proof.png", ORIGINAL),
+                ("preview", "image/webp", "inline; filename*=UTF-8''preview-incident%20proof.png", PREVIEW),
+            ] {
+                let mut read = selected(variant);
+                read.headers_mut().insert("x-erpx-incident-attachment-id",
+                    axum::http::HeaderValue::from_static("mounted-incident-source"));
+                let response = router.clone().oneshot(read).await.unwrap();
+                let status = response.status();
+                let headers = response.headers().clone();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                assert_eq!(body.as_ref(), expected);
+                assert_eq!(headers["content-type"], media);
+                assert_eq!(headers["content-disposition"], disposition);
+                assert_eq!(headers["cache-control"], "private, no-store");
+                assert_eq!(headers["x-content-type-options"], "nosniff");
+                assert_eq!(headers["accept-ranges"], "none");
+                assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+            }
+            let audit_count = || sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-incident-link'"
+            ).fetch_one(db);
+            assert_eq!(audit_count().await.unwrap(), 2 + i64::from(enforced));
+            sqlx::query("UPDATE support_incidents SET owner_id='fixture-b' WHERE id='mounted-incident'")
+                .execute(db).await.unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::FORBIDDEN, "INCIDENT_ATTACHMENT_FORBIDDEN").await;
+            sqlx::query("UPDATE support_incidents SET owner_id='fixture-a' WHERE id='mounted-incident'")
+                .execute(db).await.unwrap();
+            std::fs::remove_file(&original_path).unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+            let denials: Vec<String> = sqlx::query_scalar(
+                "SELECT reason FROM attachment_access_events WHERE link_id='mounted-incident-link'
+                 AND outcome='denied' AND actor_id='fixture-a' ORDER BY reason"
+            ).fetch_all(db).await.unwrap();
+            let mut expected_denials = vec!["FILE_UNAVAILABLE", "INCIDENT_ATTACHMENT_FORBIDDEN"];
+            if enforced {
+                expected_denials.push("PACKAGE_REQUIRED");
+            }
+            assert_eq!(denials, expected_denials);
+            let before_fault = 4 + i64::from(enforced);
+            assert_eq!(audit_count().await.unwrap(), before_fault);
+
+            sqlx::raw_sql(
+                "CREATE FUNCTION mutate_mounted_incident_order() RETURNS trigger LANGUAGE plpgsql AS $$
+                 BEGIN UPDATE commerce_orders SET due_date='2026-01-20' WHERE id='mounted-incident-order'; RETURN NEW; END $$;
+                 CREATE CONSTRAINT TRIGGER mutate_mounted_incident_order
+                 AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED
+                 FOR EACH ROW WHEN (NEW.link_id='mounted-incident-link')
+                 EXECUTE FUNCTION mutate_mounted_incident_order();"
+            ).execute(db).await.unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::CONFLICT, "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
+            std::fs::remove_file(&original_path).unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::CONFLICT, "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
+            assert_eq!(audit_count().await.unwrap(), before_fault);
+            let due: String = sqlx::query_scalar("SELECT due_date FROM commerce_orders WHERE id='mounted-incident-order'")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(due, "2026-01-09");
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
 async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
     use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
     use erpx_platform_shared_server::public::Clock;
