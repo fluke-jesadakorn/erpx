@@ -3823,6 +3823,19 @@ async fn assemble_checked(
                         read_only,
                     },
                 );
+                files_service = files_service.with_support_ticket_content(
+                    crate::support_ticket_attachment_content::SupportTicketAttachmentContentConfiguration {
+                        store: store.clone(),
+                        catalogue: catalogue.clone(),
+                        modes: crate::support_ticket_attachment_policy::TicketAttachmentPackageModes::from_environment(
+                            config.environment(),
+                        ),
+                        scheduled_release: std::env::var("NODE_ENV")
+                            .map(|value| value == "production")
+                            .unwrap_or(config.environment != "development"),
+                        read_only,
+                    },
+                );
                 files_service = files_service.with_supplier_bill_content(
                     crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration {
                         store,

@@ -3098,6 +3098,259 @@ async fn support_ticket_attachment_witness_tracks_scoped_order_customer_and_asse
 
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
+async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
+    use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::{os::unix::fs::DirBuilderExt, path::PathBuf, time::Duration};
+
+    const ORIGINAL: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.input");
+    const PREVIEW: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.webp");
+    const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+    const ORIGINAL_KEY: &str = "mounted-ticket-original";
+    const PREVIEW_KEY: &str = "mounted-ticket-preview";
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let db = prepared.system.holdings[0].raw();
+        let clock = &prepared.system.scenario.clock;
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        let socket = required("ERPX_CLAMD_SOCKET");
+        let definitions = required("ERPX_CLAMAV_DATABASE_DIR");
+        let scanner = ClamAvScanner::new(ClamAvConfig {
+            socket: PathBuf::from(&socket),
+            database_directory: PathBuf::from(&definitions),
+            maximum_definition_age: Duration::from_secs(7 * 86400),
+            command_timeout: Duration::from_secs(5),
+            scan_timeout: Duration::from_secs(30),
+            concurrent_scans: 1,
+        }).unwrap();
+        let put = |key: &str, bytes: &[u8]| {
+            let directory = objects.join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+            let path = directory.join(VERSION);
+            std::fs::write(&path, bytes).unwrap();
+            std::fs::write(
+                directory.join("current.json"),
+                serde_json::to_vec(&json!({
+                    "key":key, "version":VERSION, "size":bytes.len(),
+                    "etag":hex::encode(Sha256::digest(bytes)),
+                })).unwrap(),
+            ).unwrap();
+            path
+        };
+        let original_scan = scanner.scan(ORIGINAL, clock.as_ref()).await.unwrap();
+        let preview_scan = scanner.scan(PREVIEW, clock.as_ref()).await.unwrap();
+        assert_eq!(original_scan.verdict, MalwareVerdict::Clean);
+        assert_eq!(preview_scan.verdict, MalwareVerdict::Clean);
+        put(ORIGINAL_KEY, ORIGINAL);
+        put(PREVIEW_KEY, PREVIEW);
+
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','ticket_support_agent','Synthetic Support agent',false,1,'active'),('*','ticket_support_manager','Synthetic Support manager',false,1,'active') ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_agent',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"commerce.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_manager',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"support.manage\",\"commerce.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at)VALUES('person-a','fixture-a','company','Synthetic Agent','TH','active',1,'synthetic-fixture',0,0),('person-b','fixture-b','company','Synthetic Manager','TH','active',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at)VALUES('engagement-a','person-a','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0),('engagement-b','person-b','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-a','local:fixture-a','person-a','active','local',1),('company','fixture-b','local:fixture-b','person-b','active','local',1) ON CONFLICT DO NOTHING;",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('*','ticket_reporter','Ticket reporter',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
+                 grantable_json,scopes_json,created_by,created_at)
+                 VALUES('*','ticket_reporter',1,'["records.read"]','[]','["holding"]','fixture-a',0);
+               INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                 VALUES('ticket-policy-a','fixture-a','ticket_support_agent','["support"]','company',0,9007199254740991,3,'holding'),
+                       ('ticket-policy-b','fixture-b','ticket_support_manager','["support"]','company',0,9007199254740991,3,'holding'),
+                       ('ticket-policy-reporter','fixture-b','ticket_reporter','[]','company',0,9007199254740991,3,'holding');
+               UPDATE active_work_contexts SET assignment_id='ticket-policy-a',assignment_version=3
+                 WHERE user_id='fixture-a';
+               UPDATE active_work_contexts SET assignment_id='ticket-policy-b',assignment_version=3
+                 WHERE user_id='fixture-b';
+               INSERT INTO support_tickets(id,company_id,branch_id,title,issue,owner_id,due_date,
+                 status,created_by,created_at,updated_at,source_kind)
+                 VALUES('ticket-policy','company','branch-1','Original ticket','Synthetic issue','fixture-a',
+                   '2026-01-10','open','fixture-b',0,0,'general'),
+                   ('ticket-policy-unrelated','company','branch-1','Unrelated ticket','Synthetic issue',
+                   'fixture-a','2026-01-10','open','fixture-a',0,0,'general');
+               INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)
+                 VALUES('ticket-policy-customer','company','customer','TICKET-POLICY-C','Synthetic customer','THB',0,0);
+               INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,created_by,created_at,updated_at)
+                 VALUES('ticket-policy-order','company','sales','TICKET-POLICY-SO','ticket-policy-customer','THB',
+                   '2026-01-02','2026-01-09',100,0,'confirmed','fixture-a',0,0);
+               INSERT INTO support_tickets(id,company_id,branch_id,order_id,customer_id,title,issue,owner_id,
+                 due_date,status,created_by,created_at,updated_at,source_kind)
+                 VALUES('ticket-policy-sales','company','branch-1','ticket-policy-order','ticket-policy-customer',
+                   'Linked order','Synthetic issue','fixture-a','2026-01-10','open','fixture-b',0,0,'sales_order');
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,
+                 purpose_key,expected_target_version,policy_version,classification,audience_json,state,
+                 created_by,created_at,updated_at)
+                 VALUES('ticket-set-internal','company','support_ticket','ticket-policy','action','internal',
+                   'internal_evidence',1,1,'restricted','{}','draft','fixture-a',0,0),
+                   ('ticket-set-shared','company','support_ticket','ticket-policy','action','shareable',
+                   'customer_shareable',1,1,'confidential','{}','draft','fixture-a',0,0),
+                   ('ticket-set-unrelated','company','support_ticket','ticket-policy-unrelated','action','general',
+                   'support_evidence',1,1,'confidential','{}','draft','fixture-a',0,0),
+                   ('ticket-set-sales','company','support_ticket','ticket-policy-sales','action','sales',
+                   'support_evidence',1,1,'confidential','{}','draft','fixture-a',0,0);"#,
+        ).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+              declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at,owner_version)
+             VALUES('ticket-policy-upload','company','support_ticket','ticket-policy','internal_evidence',
+               'ticket proof.png','image/png',$1,'ticket-policy-staging','ready','fixture-a',4102444800000,0,0,1)",
+        ).bind(ORIGINAL.len() as i64).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+              original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+              source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+             VALUES('ticket-policy-source','ticket-policy-upload','support_ticket','ticket-policy','internal_evidence',
+               $1,1,'ticket proof.png','image/png',$2,$3,'fixture-a',0,'company','image/png',
+               'available',$4,$5,$6,$7,$8,'image/webp')",
+        )
+        .bind(ORIGINAL_KEY).bind(ORIGINAL.len() as i64).bind(hex::encode(Sha256::digest(ORIGINAL)))
+        .bind(clock.now().get()).bind(original_scan.readiness.definition_updated_at.get())
+        .bind(PREVIEW_KEY).bind(PREVIEW.len() as i64).bind(hex::encode(Sha256::digest(PREVIEW)))
+        .execute(db).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,bound_at,binding_type,binding_id)
+             VALUES('ticket-link-internal','ticket-set-internal','ticket-policy-source','bound','fixture-a',
+                   0,4102444800000,1,'support_action','ticket-policy'),
+                   ('ticket-link-shared','ticket-set-shared','ticket-policy-source','bound','fixture-a',
+                   0,4102444800000,1,'support_action','ticket-policy'),
+                   ('ticket-link-unrelated','ticket-set-unrelated','ticket-policy-source','bound','fixture-a',
+                   0,4102444800000,1,'support_action','ticket-policy-unrelated'),
+                   ('ticket-link-sales','ticket-set-sales','ticket-policy-source','bound','fixture-a',
+                   0,4102444800000,1,'support_action','ticket-policy-sales');"
+        ).execute(db).await.unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects, "temporaryRoot":compute, "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":required("ERPX_HEIF_CONVERT"), "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":socket, "clamavDatabaseDirectory":definitions,
+            "maximumDefinitionAgeMs":604800000, "commandTimeoutMs":5000, "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let request = |link: &str, variant: &str, assignment: &str| {
+                let token = if assignment == "ticket-policy-a" {
+                    &prepared.maker_token
+                } else {
+                    &prepared.reviewer_token
+                };
+                Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-ticket-content?variant={variant}"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", assignment)
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("cookie", format!("__Host-erpx-product={}", token.expose()))
+                    .body(Body::empty()).unwrap()
+            };
+            let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
+                let actual = response.status();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, expected, "{}", String::from_utf8_lossy(&body));
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["error"]["code"], code, "{body}");
+            };
+            let check_bytes = |response: axum::response::Response, expected: &'static [u8]| async move {
+                let status = response.status();
+                let headers = response.headers().clone();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                assert_eq!(body.as_ref(), expected);
+                assert_eq!(headers["cache-control"], "private, no-store");
+            };
+
+            if std::env::var("ERPX_SUPPORT_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                check_error(router.clone().oneshot(request("ticket-link-internal", "original", "ticket-policy-a"))
+                    .await.unwrap(), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+            }
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','support',1,'active',0,1,'Support-only fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'ticket-policy-grant',company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id='support';"#,
+            ).execute(db).await.unwrap();
+            let grants: Vec<String> = sqlx::query_scalar(
+                "SELECT package_id FROM company_package_grants WHERE company_id='company' ORDER BY package_id"
+            ).fetch_all(db).await.unwrap();
+            assert_eq!(grants, ["support"]);
+
+            let mut wrong_attachment = request("ticket-link-internal", "original", "ticket-policy-a");
+            wrong_attachment.headers_mut().insert("x-erpx-ticket-attachment-id",
+                axum::http::HeaderValue::from_static("wrong-source"));
+            check_error(router.clone().oneshot(wrong_attachment).await.unwrap(),
+                StatusCode::CONFLICT, "SUPPORT_FILE_READ_CHANGED").await;
+            for (link, variant, assignment, bytes) in [
+                ("ticket-link-internal", "original", "ticket-policy-a", ORIGINAL),
+                ("ticket-link-internal", "preview", "ticket-policy-b", PREVIEW),
+                ("ticket-link-shared", "original", "ticket-policy-b", ORIGINAL),
+                ("ticket-link-sales", "original", "ticket-policy-a", ORIGINAL),
+            ] {
+                check_bytes(router.clone().oneshot(request(link, variant, assignment)).await.unwrap(), bytes).await;
+            }
+
+            sqlx::query("UPDATE active_work_contexts SET assignment_id='ticket-policy-reporter' WHERE user_id='fixture-b'")
+                .execute(db).await.unwrap();
+            check_bytes(router.clone().oneshot(request("ticket-link-shared", "original", "ticket-policy-reporter"))
+                .await.unwrap(), ORIGINAL).await;
+            check_error(router.clone().oneshot(request("ticket-link-internal", "original", "ticket-policy-reporter"))
+                .await.unwrap(), StatusCode::FORBIDDEN, "ATTACHMENT_FORBIDDEN").await;
+            check_error(router.clone().oneshot(request("ticket-link-unrelated", "original", "ticket-policy-reporter"))
+                .await.unwrap(), StatusCode::FORBIDDEN, "SUPPORT_TICKET_NOT_FOUND").await;
+
+            check_error(router.clone().oneshot(request("ticket-link-sales", "original", "ticket-policy-reporter"))
+                .await.unwrap(), StatusCode::FORBIDDEN, "SUPPORT_TICKET_NOT_FOUND").await;
+
+            sqlx::query("UPDATE active_work_contexts SET assignment_id='finance-fixture-b' WHERE user_id='fixture-b'")
+                .execute(db).await.unwrap();
+            check_error(router.clone().oneshot(request("ticket-link-shared", "original", "finance-fixture-b"))
+                .await.unwrap(), StatusCode::FORBIDDEN, "PERMISSION_REQUIRED").await;
+            let allowed: Vec<(String, String)> = sqlx::query_as(
+                "SELECT actor_id,variant FROM attachment_access_events WHERE link_id='ticket-link-internal'
+                 AND outcome='allowed' ORDER BY actor_id"
+            ).fetch_all(db).await.unwrap();
+            assert_eq!(allowed, [("fixture-a".into(), "original".into()), ("fixture-b".into(), "preview".into())]);
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
 async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
     use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
     use erpx_platform_shared_server::public::Clock;
