@@ -3695,13 +3695,17 @@ async fn assemble_checked(
     let mut pms_record_bind_targets = Vec::new();
     for (index, holding) in config.holdings.iter().enumerate() {
         let holding_id = &holding.registration.holding_id;
-        let Some(company) = config
-            .operations_companies
-            .get(holding_id)
-            .and_then(|companies| companies.first())
-        else {
-            continue;
-        };
+        let operations_company = config.operations_companies.get(holding_id)
+            .and_then(|companies| companies.first());
+        #[cfg(feature = "existing-business")]
+        let files_company = operations_company
+            .or_else(|| config.finance_journal_reads.get(holding_id).and_then(|companies| companies.first()))
+            .or_else(|| config.field_service_reads.get(holding_id).and_then(|companies| companies.first()))
+            .or_else(|| config.field_files_companies.get(holding_id).and_then(|companies| companies.first()));
+        #[cfg(feature = "existing-business")]
+        if files_company.is_none() { continue; }
+        #[cfg(not(feature = "existing-business"))]
+        if operations_company.is_none() { continue; }
         let authorizer = Arc::new(
             HoldingWorkAuthorizer::new(
                 pools[0].clone(),
@@ -3714,24 +3718,27 @@ async fn assemble_checked(
             .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
         );
         #[cfg(feature = "existing-business")]
-        pms_record_bind_targets.push(
-            erpx_files_server::public::attachment_http::AttachmentReadHttpTarget {
-                host: holding.host.clone(),
-                holding_slug: holding.registration.slug.clone(),
-                origin: format!("https://{}", holding.host),
-                backend: Arc::new(crate::files::FilesBackend::new(
-                    config.policy.clone(),
-                    Arc::new(FinanceJournalReadScopeHeaders),
-                    Arc::new(crate::files::FilesService::new(
-                        authorizer.clone(),
-                        crate::files::FilesConfiguration::new(
-                            holding_id.clone(), holding.registration.slug.clone(), company.clone(),
-                        ),
-                        Arc::new(SharedClock(clock.clone())),
+        if let Some(company) = files_company {
+            pms_record_bind_targets.push(
+                erpx_files_server::public::attachment_http::AttachmentReadHttpTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                    backend: Arc::new(crate::files::FilesBackend::new(
+                        config.policy.clone(),
+                        Arc::new(FinanceJournalReadScopeHeaders),
+                        Arc::new(crate::files::FilesService::new(
+                            authorizer.clone(),
+                            crate::files::FilesConfiguration::new(
+                                holding_id.clone(), holding.registration.slug.clone(), company.clone(),
+                            ),
+                            Arc::new(SharedClock(clock.clone())),
+                        )),
                     )),
-                )),
-            },
-        );
+                },
+            );
+        }
+        let Some(company) = operations_company else { continue; };
         let service = crate::operations::StaffWorkService::new(
             authorizer,
             crate::operations::StaffWorkConfiguration::new(holding_id.clone(), company.clone()),

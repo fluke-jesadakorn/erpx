@@ -342,6 +342,33 @@ describe('native Files attachment command transport', () => {
       cookie: '__Host-erpx-product=session',
     });
 
+  it('preserves the exact payment-owner refusal returned by shared bind', async () => {
+    const error = { code: 'NATIVE_SERVICE_PAYMENT_REQUIRED', message: 'Bind this evidence through the current payment confirmation.' };
+    const client = createNativeAttachmentCommandClient(parsed(), async () => Response.json({ error }, { status: 503 }));
+    const rejected = await client.bindShared(commandIncoming(), actor, 'acme', 'set-1', {
+      expectedTargetVersion: 3, key: 'shared-bind-key',
+    }).catch((failure: unknown) => failure);
+    expect(nativeAttachmentCommandFailure(rejected)).toEqual({ status: 503, ...error });
+  });
+
+  it('passes long UTF-8 set IDs to the shared owner selector', async () => {
+    const transport = vi.fn(async () => ok({
+      data: { kind: 'retained', route: 'field', compatibilityAdapter: false }, context,
+    }));
+    const client = createNativeAttachmentCommandClient(parsed(), transport);
+    const setId = `set-${'ช'.repeat(220)}`;
+    const command = { expectedTargetVersion: 3, key: 'shared-bind-key' };
+    await expect(client.bindShared(commandIncoming(), actor, 'acme', setId, command))
+      .resolves.toEqual({ kind: 'retained', route: 'field', compatibilityAdapter: false });
+    expect(transport).toHaveBeenCalledWith(
+      expect.objectContaining({ pathname: `/api/v1/holdings/acme/attachment-sets/${encodeURIComponent(setId)}/shared-bind` }),
+      expect.any(Headers), expect.any(String), expect.any(AbortSignal),
+    );
+    await expect(client.bindShared(commandIncoming(), actor, 'acme', 'set-\0invalid', command))
+      .rejects.toMatchObject({ status: 422 });
+    expect(transport).toHaveBeenCalledOnce();
+  });
+
   it('forwards shared bind, preserves the configured origin and decodes only typed decisions', async () => {
     const retained = { kind: 'retained', route: 'generic', compatibilityAdapter: true };
     const result = {

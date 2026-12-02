@@ -819,7 +819,13 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                         if native_owner.is_none() {
                             let name = match route.route() {
                                 BindSetRoute::FinanceJournal => "financeJournal",
-                                BindSetRoute::FinancePayment => "financePayment",
+                                BindSetRoute::FinancePayment => {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Unavailable,
+                                        "NATIVE_SERVICE_PAYMENT_REQUIRED",
+                                        "Bind this evidence through the current payment confirmation.",
+                                    ).into());
+                                }
                                 BindSetRoute::Field => "field",
                                 BindSetRoute::Project => "project",
                                 BindSetRoute::Generic => "generic",

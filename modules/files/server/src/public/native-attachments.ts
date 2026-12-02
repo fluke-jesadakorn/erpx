@@ -835,7 +835,7 @@ export function nativeAttachmentCommandFailure(
   if (error.status === 404) return { status: 404, code: error.code, message: error.message };
   if (error.status === 409) return { status: 409, code: error.code, message: error.message };
   if (error.status === 422) return { status: 422, code: error.code, message: error.message };
-  if (error.status === 503 && error.code === 'ATTACHMENT_UPLOAD_FREEZE')
+  if (error.status === 503 && ['ATTACHMENT_UPLOAD_FREEZE', 'NATIVE_SERVICE_PAYMENT_REQUIRED'].includes(error.code))
     return { status: 503, code: error.code, message: error.message };
   if (
     error.status === 503 ||
@@ -975,7 +975,7 @@ export function createNativeAttachmentCommandClient(
     ) => {
       if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
         return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
-      if (!identifier(setId) || setId.includes('/') || setId.includes('\\') ||
+      if (!setId || setId.includes('\0') || new TextEncoder().encode(setId).length > 2 * 1024 * 1024 ||
           !integer(input.expectedTargetVersion, 1))
         return failure('NATIVE_ATTACHMENT_COMMAND_REQUEST_INVALID', 422);
       if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(input.key))

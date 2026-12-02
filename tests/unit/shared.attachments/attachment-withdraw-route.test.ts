@@ -1,23 +1,30 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   nativeBind: vi.fn(),
-  writer: vi.fn(),
-  journalOwner:vi.fn(),
-  paymentOwner:vi.fn(),
+  select: vi.fn(),
+  projectNative: vi.fn(),
   journalNative:vi.fn(),
   bind: vi.fn(),
   write: { name: "holding-write", prepare: () => ({ bind: () => ({ first: async () => null }) }) },
 }));
 
-vi.mock("@erpx/files-server/public/field-file-writer-owner",()=>({fieldFileWriterOwner:state.writer,fieldJournalFileOwner:state.journalOwner,servicePaymentFileOwner:state.paymentOwner}));
+vi.mock("@erpx/files-server/public/native-attachments", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@erpx/files-server/public/native-attachments")>(),
+  nativeAttachmentCommandConfiguration: () => ({}),
+  createNativeAttachmentCommandClient: () => ({ bindShared: state.select }),
+}));
 vi.mock("../../../platform/workplace/src/lib/native-field-family",()=>({
  nativeFinanceJournalFiles:state.journalNative,
- nativeFinancePaymentFiles:vi.fn(),
  nativeFieldFamilyCommand:async(request:Request,actor:unknown,_kind:string,id:string,command:unknown)=>Response.json({data:await state.nativeBind(request,actor,id,command)},{headers:{'Cache-Control':'private, no-store'}}),
 }));
-vi.mock("@erpx/files-server/public/project-attachment",()=>({projectAttachmentTarget:async()=>null}));
-vi.mock("@erpx/files-server/public/app-attachment-sources",()=>({appAttachmentSources:()=>({compatibilitySet:async()=>false})}));
+vi.mock("../../../modules/projects/ui/src/public/native-project-attachment", () => ({
+  nativeProjectAttachmentBind: state.projectNative,
+}));
+vi.mock("../../../modules/projects/ui/src/public/native-project-wbs-page", () => ({
+  nativeProjectsPageContext: (actor: unknown) => actor,
+  nativeProjectsFailure: () => undefined,
+}));
 
 vi.mock("@erpx/files-server/public/attachments/service", () => ({
   bindRecordAttachmentSet: state.bind,
@@ -53,19 +60,21 @@ import { POST as bindPost } from "@erpx/platform-workplace/routes/api/v1/holding
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
 beforeEach(() => {
-  state.journalOwner.mockReset().mockResolvedValue(false);
-  state.paymentOwner.mockReset().mockResolvedValue(false);
+  vi.stubEnv("ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG", "configured");
+  state.select.mockReset().mockResolvedValue({ kind: "retained", route: "generic", compatibilityAdapter: true });
+  state.projectNative.mockReset().mockResolvedValue({ setId: "set-1", version: 5, manifest: [] });
   state.journalNative.mockReset().mockImplementation(async()=>Response.json({data:{setId:"set-1",version:5,manifest:[]}}));
-  state.writer.mockReset().mockResolvedValue("legacy");
   state.nativeBind.mockReset().mockResolvedValue(undefined);
   state.bind.mockReset().mockResolvedValue({setId:'set-1',version:5,manifest:[]});
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 it('keeps native bind failure closed and retains the unselected bind route',async()=>{
  const request=()=>new Request('https://dev-erpx.example.test/api/v1/holdings/acme/attachment-sets/set-1/bind',{method:'POST',headers:{origin:'https://dev-erpx.example.test','idempotency-key':'bind-key-001','content-type':'application/json'},body:'{"expectedTargetVersion":4}'}),ctx={params:Promise.resolve({holdingSlug:'acme',setId:'set-1'})};
- state.writer.mockResolvedValueOnce('field');state.nativeBind.mockRejectedValueOnce(new ApiError(503,'NATIVE_ATTACHMENT_UNAVAILABLE','Unavailable'));expect((await bindPost(request(),ctx)).status).toBe(503);expect(state.bind).not.toHaveBeenCalled();
- expect((await bindPost(request(),ctx)).status).toBe(200);expect(state.bind).toHaveBeenCalledOnce();
- state.bind.mockClear();state.writer.mockResolvedValueOnce('field');state.nativeBind.mockResolvedValueOnce({setId:'set-1',version:5,manifest:[]});const selected=await bindPost(request(),ctx);expect(selected.status).toBe(200);expect(state.nativeBind).toHaveBeenLastCalledWith(expect.any(Request),expect.any(Object),'set-1',{key:'bind-key-001',body:'{"expectedTargetVersion":4}',expectedVersion:4});expect(state.bind).not.toHaveBeenCalled();
+ state.select.mockResolvedValueOnce({kind:'retained',route:'field',compatibilityAdapter:false});state.nativeBind.mockRejectedValueOnce(new ApiError(503,'NATIVE_ATTACHMENT_UNAVAILABLE','Unavailable'));expect((await bindPost(request(),ctx)).status).toBe(503);expect(state.bind).not.toHaveBeenCalled();
+ expect((await bindPost(request(),ctx)).status).toBe(200);expect(state.bind).toHaveBeenCalledExactlyOnceWith(state.write, expect.any(Object), "set-1", 4, "bind-key-001", { compatibilityAdapter: true });
+ state.bind.mockClear();state.select.mockResolvedValueOnce({kind:'retained',route:'field',compatibilityAdapter:false});state.nativeBind.mockResolvedValueOnce({setId:'set-1',version:5,manifest:[]});const selected=await bindPost(request(),ctx);expect(selected.status).toBe(200);expect(state.nativeBind).toHaveBeenLastCalledWith(expect.any(Request),expect.any(Object),'set-1',{key:'bind-key-001',body:'{"expectedTargetVersion":4}',expectedVersion:4});expect(state.bind).not.toHaveBeenCalled();
 });
 
 it('selects only a configured link and validates native owner context and full post-withdraw status',async()=>{
@@ -94,7 +103,31 @@ it('selects a native Field bind and validates context and the canonical manifest
 });
 
 it('dispatches a persisted Field journal bind to Rust without invoking shared legacy business code',async()=>{
- state.journalOwner.mockResolvedValue(true);
+ state.select.mockResolvedValue({kind:"retained",route:"financeJournal",compatibilityAdapter:false});
  const response=await bindPost(new Request('https://dev-erpx.example.test/api/v1/holdings/acme/attachment-sets/set-1/bind',{method:'POST',headers:{'content-type':'application/json','idempotency-key':'journal-bind-001',origin:'https://dev-erpx.example.test'},body:'{"expectedTargetVersion":4}'}),{params:Promise.resolve({holdingSlug:'acme',setId:'set-1'})});
- expect(response.status).toBe(200);expect(state.journalNative).toHaveBeenCalledOnce();expect(state.journalNative.mock.calls[0][2]).toMatchObject({route:{kind:'bind',setId:'set-1'},key:'journal-bind-001'});expect(state.bind).not.toHaveBeenCalled();expect(state.writer).not.toHaveBeenCalled();
+ expect(response.status).toBe(200);expect(state.journalNative).toHaveBeenCalledOnce();expect(state.journalNative.mock.calls[0][2]).toMatchObject({route:{kind:'bind',setId:'set-1'},key:'journal-bind-001'});expect(state.bind).not.toHaveBeenCalled();expect(state.select).toHaveBeenCalledOnce();
+});
+
+
+it("uses signed selection for Project, applied results, and Payment refusal", async () => {
+  const request = () => new Request("https://dev-erpx.example.test/api/v1/holdings/acme/attachment-sets/set-1/bind", {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": "bind-key-001" },
+    body: '{"expectedTargetVersion":4}',
+  });
+  const ctx = { params: Promise.resolve({ holdingSlug: "acme", setId: "set-1" }) };
+  const applied = { setId: "set-1", version: 4, manifest: [] };
+  state.select
+    .mockResolvedValueOnce({ kind: "retained", route: "project", compatibilityAdapter: false })
+    .mockResolvedValueOnce({ kind: "applied", result: applied })
+    .mockResolvedValueOnce({ kind: "retained", route: "financePayment", compatibilityAdapter: false });
+  expect((await bindPost(request(), ctx)).status).toBe(200);
+  expect(state.projectNative).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Headers), expect.any(Object), "set-1", { key: "bind-key-001", expectedVersion: 4 },
+  );
+  expect(await (await bindPost(request(), ctx)).json()).toEqual({ data: applied });
+  const payment = await bindPost(request(), ctx);
+  expect(payment.status).toBe(503);
+  expect((await payment.json()).error.code).toBe("NATIVE_SERVICE_PAYMENT_REQUIRED");
+  expect(state.bind).not.toHaveBeenCalled();
 });

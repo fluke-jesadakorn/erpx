@@ -1734,6 +1734,8 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
                 ('http-withdraw-journal-set','company','finance_journal','http-withdraw-journal','record','receipt',1,
                  1,'internal','{}','draft','fixture-a',0,0),
                 ('http-withdraw-payment-set','company','finance_payment','http-withdraw-payment','record','receipt',1,
+                 1,'internal','{}','draft','fixture-a',0,0),
+                ('http-bind-project-set','company','project','shared-project','record','project_document',1,
                  1,'internal','{}','draft','fixture-a',0,0);
              INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at)
                 VALUES
@@ -1827,6 +1829,40 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
             )
         };
         check_and_close(runtime, async {
+            let shared = |set_id: &str| {
+                router.clone().oneshot(Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/holdings/acme/attachment-sets/{set_id}/shared-bind"))
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("content-type", "application/json")
+                    .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
+                    .header("idempotency-key", "files-bind-owner-route")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "files-fixture-a")
+                    .header("x-erpx-context-revision", "9")
+                    .header("x-erpx-context-assignment-version", "3")
+                    .body(Body::from(r#"{"expectedTargetVersion":1}"#)).unwrap())
+            };
+            for (id, route) in [
+                ("http-withdraw-journal-set", "financeJournal"),
+                ("http-withdraw-field-set", "field"),
+                ("http-bind-project-set", "project"),
+                ("http-withdraw-generic-set", "generic"),
+            ] {
+                let response = shared(id).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{id}: {}", String::from_utf8_lossy(&bytes));
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(body["data"], json!({"kind":"retained","route":route,"compatibilityAdapter":false}));
+            }
+            let payment = shared("http-withdraw-payment-set").await.unwrap();
+            assert_eq!(payment.status(), StatusCode::SERVICE_UNAVAILABLE);
+            let body: Value = serde_json::from_slice(&to_bytes(payment.into_body(), 32768).await.unwrap()).unwrap();
+            assert_eq!(body["error"]["code"], "NATIVE_SERVICE_PAYMENT_REQUIRED");
+            assert_eq!(body["error"]["message"], "Bind this evidence through the current payment confirmation.");
+
             let key = Some("files-withdraw:key-001");
             for (holding, link, signed, revision, key, expected) in [
                 ("acme", "http-withdraw-generic", false, "9", key, StatusCode::UNAUTHORIZED),
