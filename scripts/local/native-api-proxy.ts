@@ -1,5 +1,5 @@
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
-import type { DirectHoldingRead, HoldingNativeWorkspace, ShellPreference } from "./native-cutover-routes";
+import type { DirectHoldingResource, HoldingNativeWorkspace, ShellPreference } from "./native-cutover-routes";
 
 /** Development-only direct transport to the native owner service. No business
  * logic: the gateway preserves Host/cookies and streams the request. */
@@ -169,13 +169,15 @@ export function nativePortalTicketUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_CUSTOMER_TICKET_PORTAL_UNAVAILABLE", "The native customer ticket-portal service is unavailable.");
 }
 
-export function nativeHoldingReadUnavailable(res: ServerResponse, resource: DirectHoldingRead): void {
+export function nativeHoldingRouteUnavailable(res: ServerResponse, resource: DirectHoldingResource): void {
   if (resource === 'leave/calendar')
     return nativeApiError(res, 503, "NATIVE_LEAVE_CALENDAR_UNAVAILABLE", "The native People Payroll leave-calendar service is unavailable.");
   if (resource === 'customer-reviews/counts')
     return nativeApiError(res, 503, "CUSTOMER_SALES_REVIEW_COUNTS_UNAVAILABLE", "The native sales customer review counts read is unavailable.");
   if (resource === 'finance')
     return nativeApiError(res, 503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance workspace is unavailable.");
+  if (resource === 'agents')
+    return nativeApiError(res, 503, "NATIVE_AGENT_UNAVAILABLE", "The native Agent service is unavailable.");
   nativeApiError(res, 503, "PEOPLE_PAYROLL_HOLDING_DIRECTORY_UNAVAILABLE", "The native People Payroll directory is unavailable.");
 }
 
@@ -190,7 +192,7 @@ function directReadPreconditions(headers: IncomingHttpHeaders, workspace?: Holdi
   return Object.fromEntries(Object.entries(preconditions).filter(([, value]) => value !== undefined));
 }
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingRead?: DirectHoldingRead }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -209,8 +211,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   };
   const url = options.url ?? req.url ?? "/";
   const queryStart = url.indexOf("?");
-  const directHoldingRead = options.directHoldingRead;
-  const signedDirectRead = directHoldingRead === "customer-reviews/counts" || directHoldingRead === "finance";
+  const directHoldingResource = options.directHoldingResource;
+  const signedDirectRoute = directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
   if (recordAction && (Buffer.byteLength(req.headers.cookie ?? "") > 8192 ||
       recordRequestHeaders.some(name => Buffer.byteLength(String(req.headers[name] ?? "")) > 1024))) {
     return nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry service is unavailable.");
@@ -224,7 +226,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   if ((qualityCommand || memberProfile) && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
   }
-  if (contextGuard === "supplier-bill-policy") {
+  if (contextGuard === "supplier-bill-policy" || (directHoldingResource === "agents" && req.method === "POST")) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
       return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
     if (!req.headers["idempotency-key"])
@@ -245,31 +247,31 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (Buffer.byteLength(req.headers.cookie ?? "") > 8192)
       return nativeApiError(res, 431, "NATIVE_GUIDED_INTAKE_COOKIE_LIMIT", "Use a smaller session cookie.");
   }
-  if ((signedDirectRead || (!options.directHoldingRead && (requiresSession || routineCommand || workspace))) && !req.headers.cookie)
+  if ((signedDirectRoute || (!options.directHoldingResource && (requiresSession || routineCommand || workspace))) && !req.headers.cookie)
     return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
   let context: Record<string, string> = {};
   try {
-    if (signedDirectRead || (!options.shellPreference && !options.portalTicketAcknowledgement && !options.directHoldingRead))
+    if (signedDirectRoute || (!options.shellPreference && !options.portalTicketAcknowledgement && !options.directHoldingResource))
       context = await nativeSessionContext(base, req, url, workspace);
   } catch (error) {
-    if (signedDirectRead || requiresSession || routineCommand || workspace) {
+    if (signedDirectRoute || requiresSession || routineCommand || workspace) {
       if (error instanceof NativeSessionError) {
         res.writeHead(error.status, { "Content-Type": "application/json", "Cache-Control": "private, no-store" });
         res.end(error.body);
         return;
       }
-      if (signedDirectRead) return nativeHoldingReadUnavailable(res, directHoldingRead);
+      if (signedDirectRoute) return nativeHoldingRouteUnavailable(res, directHoldingResource);
       if (quality) return nativeQualityUnavailable(res);
       if (contextGuard) return unavailableContext();
       if (requiresSession || routineCommand) return routineUnavailable();
       return nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry service is unavailable.");
     }
   }
-  if (signedDirectRead) {
+  if (signedDirectRoute) {
     if (renderedSelectionHeaders.some(name => !context[name]))
-      return nativeHoldingReadUnavailable(res, directHoldingRead);
+      return nativeHoldingRouteUnavailable(res, directHoldingResource);
   }
-  if (directHoldingRead === "customer-reviews/counts" && queryStart !== -1
+  if (directHoldingResource === "customer-reviews/counts" && queryStart !== -1
       && new URLSearchParams(url.slice(queryStart + 1)).size !== 0)
     return nativeApiError(res, 422, "CUSTOMER_SALES_REVIEW_COUNTS_REQUEST_INVALID", "Use one bounded sales customer review count read.");
   if (contextGuard === "handover-ack" && (!context["x-erpx-context-company"] || !context["x-erpx-context-user"]))
@@ -279,7 +281,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const missingSelection = requiresRenderedSelection && renderedSelectionHeaders.some(name => !req.headers[name]);
   const guardedCommandMethod = ["POST", "PATCH", "DELETE"].includes(req.method ?? "")
     || (!!contextGuard && req.method === "PUT");
-  const checkContext = signedDirectRead || requiresRenderedSelection || routineCommand || ((recordAction || contextGuard) && guardedCommandMethod);
+  const checkContext = signedDirectRoute || requiresRenderedSelection || routineCommand || ((recordAction || contextGuard) && guardedCommandMethod);
   const staleContext = checkContext && commandContextAssertions.some(name =>
     req.headers[name] !== undefined && req.headers[name] !== context[name]);
   if (missingSelection || staleContext) {
@@ -295,10 +297,10 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingRead || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
-        ...(options.directHoldingRead && !signedDirectRead ? directReadPreconditions(req.headers, workspace) : {}),
+        ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),
         "x-erpx-api-transport": "public" },
     }, response => {
@@ -309,7 +311,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     upstream.once("error", () => {
       if (res.headersSent) res.destroy();
       else if (options.portalTicketAcknowledgement) nativePortalTicketUnavailable(res);
-      else if (options.directHoldingRead) nativeHoldingReadUnavailable(res, options.directHoldingRead);
+      else if (options.directHoldingResource) nativeHoldingRouteUnavailable(res, options.directHoldingResource);
       else if (options.shellPreference) nativeApiError(res, 503, "NATIVE_PREFERENCES_UNAVAILABLE", "The native preference service is unavailable.");
       else if (recordAction) nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry service is unavailable.");
       else if (quality) nativeQualityUnavailable(res);

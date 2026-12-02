@@ -1404,3 +1404,103 @@ async fn mounted_finance_root_preserves_signed_http_read_contract() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn mounted_agents_root_preserves_signed_workspace_and_command_contract() {
+    use serde_json::{Value, json};
+
+    finance_facts::account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        let db = &system.holdings[0];
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+                 VALUES('agent-secondary','company','agent-secondary','Agent Secondary','agent-secondary','active');
+             INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('agent-secondary','agent-fixture-manager','Agent fixture manager',false,1,'active');
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,
+                 scopes_json,created_by,created_at)
+                 VALUES('agent-secondary','agent-fixture-manager',1,'[\"records.read\",\"ai.manage\"]','[]',
+                        '[\"holding\"]','fixture-a',0);
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                 SELECT 'agent-fixture-a',user_id,'agent-fixture-manager','[\"agent\"]','agent-secondary',valid_from,
+                        valid_until,version,scope_kind FROM assignments WHERE id='finance-fixture-a';
+             UPDATE active_work_contexts SET company_id='agent-secondary',assignment_id='agent-fixture-a' WHERE user_id='fixture-a'",
+        )
+        .execute(db.raw()).await.unwrap();
+
+        let mut config = document(system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        const ROOT: &str = "/api/v1/holdings/acme/agents";
+        let send = |method: &str, path: &str, signed: bool, revision: &str, body: Option<Value>| {
+            let mut request = Request::builder()
+                .method(method).uri(path).header("host","acme.example.test")
+                .header("x-erpx-api-transport","public")
+                .header("x-erpx-context-company","agent-secondary")
+                .header("x-erpx-context-assignment","agent-fixture-a")
+                .header("x-erpx-context-revision",revision)
+                .header("x-erpx-context-assignment-version","3");
+            if signed {
+                request = request.header("cookie",format!("__Host-erpx-product={}; erpx_company_h001=agent-secondary",prepared.maker_token.expose()));
+            }
+            let body = match body {
+                Some(value) => {
+                    request = request.header("origin","https://acme.example.test")
+                        .header("content-type","application/json").header("idempotency-key","agent-root-command");
+                    Body::from(value.to_string())
+                }
+                None => Body::empty(),
+            };
+            router.clone().oneshot(request.body(body).unwrap())
+        };
+        check_and_close(runtime, async {
+            let response = send("GET",ROOT,true,"7",None).await.unwrap();
+            let status = response.status();
+            let cache = response.headers().get("cache-control").cloned();
+            let bytes = to_bytes(response.into_body(),65536).await.unwrap();
+            assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));
+            assert_eq!(cache.unwrap(),"private, no-store");
+            let workspace: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(workspace["data"]["invocations"],json!([]));
+            assert_eq!(workspace["data"]["sessions"],json!([]));
+            assert!(workspace["data"]["agents"].is_array());
+            for (method,path,signed,revision,status) in [
+                ("GET","/api/v1/holdings/acme/agents?view=evidence",true,"7",StatusCode::SERVICE_UNAVAILABLE),
+                ("GET",ROOT,false,"7",StatusCode::UNAUTHORIZED),
+                ("GET",ROOT,true,"8",StatusCode::CONFLICT),
+                ("GET","/api/v1/holdings/northstar/agents",true,"7",StatusCode::NOT_FOUND),
+                ("HEAD",ROOT,true,"7",StatusCode::OK),
+            ] {
+                let response = send(method,path,signed,revision,None).await.unwrap();
+                let actual = response.status();
+                let bytes = to_bytes(response.into_body(),65536).await.unwrap();
+                assert_eq!(actual,status,"{method} {path}: {}",String::from_utf8_lossy(&bytes));
+            }
+            let response = send("POST",ROOT,true,"7",Some(json!({"entity":"unknown"}))).await.unwrap();
+            assert_eq!(response.status(),StatusCode::UNPROCESSABLE_ENTITY);
+            let bytes = to_bytes(response.into_body(),65536).await.unwrap();
+            let error: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(error["error"]["code"],"AGENT_ENTITY_REQUIRED");
+            let body = json!({"entity":"agent","name":"Retirement proof agent","purpose":"Signed governance fixture"});
+            let mut receipts = Vec::new();
+            for _ in 0..2 {
+                let response = send("POST",ROOT,true,"7",Some(body.clone())).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(),65536).await.unwrap();
+                assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));
+                receipts.push(serde_json::from_slice::<Value>(&bytes).unwrap());
+            }
+            assert_eq!(receipts[0],receipts[1]);
+            let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM agent_catalog WHERE company_id='agent-secondary' AND name='Retirement proof agent'")
+                .fetch_one(db.raw()).await.unwrap();
+            assert_eq!(rows,1);
+        }).await;
+    }).await;
+}

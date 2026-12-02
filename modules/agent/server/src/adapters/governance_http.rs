@@ -7,7 +7,11 @@
 //! platform-owned Agent evidence audit read.
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::{get, post}, serde_json,
+    StatusCode,
+    body::to_bytes,
+    header,
+    routing::{get, post},
+    serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::collections::BTreeMap;
@@ -166,12 +170,9 @@ fn target<'a>(
 fn require_origin(
     target: &AgentGovernanceHttpTarget,
     headers: &HeaderMap,
-    mutation: bool,
 ) -> Result<(), BusinessError> {
     let origin = unique_header(headers, header::ORIGIN)?;
-    if mutation && origin != Some(target.origin.as_str())
-        || origin.is_some_and(|value| value != target.origin)
-    {
+    if origin.is_some_and(|value| value != target.origin) {
         return Err(origin_forbidden());
     }
     Ok(())
@@ -185,7 +186,7 @@ async fn read(
     let headers = request.headers().clone();
     let result: Result<serde_json::Value, BusinessError> = async move {
         let target = target(&state, &headers, &slug)?;
-        require_origin(target, &headers, false)?;
+        require_origin(target, &headers)?;
         target
             .backend
             .read(AgentGovernanceHttpReadRequest {
@@ -211,16 +212,11 @@ async fn command(
     };
     let result: Result<serde_json::Value, BusinessError> = async move {
         let target = target(&state, &headers, &slug)?;
-        require_origin(target, &headers, true)?;
+        require_origin(target, &headers)?;
         let key = unique_header(&headers, HeaderName::from_static("idempotency-key"))?
             .ok_or_else(key_required)?;
         if key.len() < 8 || key.len() > KEY_LIMIT || key.chars().any(char::is_control) {
             return Err(key_required());
-        }
-        if unique_header(&headers, header::CONTENT_TYPE)?
-            .is_none_or(|value| !value.starts_with("application/json"))
-        {
-            return Err(malformed());
         }
         let value: serde_json::Value = serde_json::from_slice(&body).map_err(|_| malformed())?;
         if !value.is_object() {

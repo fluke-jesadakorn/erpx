@@ -49,7 +49,6 @@
 @source "../../../../modules/agent/server/src/public/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/agent/server/src/public/native-agent-evidence-page.ts";
 @source "../../../../modules/agent/server/src/public/native-agent-evidence.ts";
-@source "../../../../modules/agent/server/src/public/native-agent-governance.ts";
 @source "../../../../modules/agent/server/src/public/native-agent-workspace.ts";
 @source "../../../../modules/agent/server/src/public/social-ai-source-locks.ts";
 @source "../../../../modules/agent/server/src/public/work-cache-deadlines.ts";
@@ -4811,7 +4810,6 @@
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
 @source "../../../../products/admin/ui/src/routes/admin/choose-work-role/page.tsx";
 @source "../../../../products/admin/ui/src/routes/admin/launch/route.ts";
-@source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/agents/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/authority/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/authority/flows/preview/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/beta/[[...path]]/route.ts";

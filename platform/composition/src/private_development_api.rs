@@ -8005,6 +8005,25 @@ async fn assemble_checked(
             );
         }
         #[cfg(feature = "existing-business")]
+        let agents_public_read_targets = agent_workspace_targets
+            .iter()
+            .map(|target| {
+                erpx_agent_server::public::agents_public_read::AgentsPublicReadTarget {
+                    host: target.host.clone(),
+                    holding_slug: target.holding_slug.clone(),
+                    holding_id: target.holding_id.clone(),
+                    origin: target.origin.clone(),
+                    backend: Arc::new(crate::agent_governance::AgentsPublicWorkspace {
+                        workspace: target.backend.clone(),
+                        evidence: agent_evidence_targets
+                            .iter()
+                            .find(|evidence| evidence.host == target.host && evidence.holding_slug == target.holding_slug)
+                            .map(|evidence| evidence.backend.clone()),
+                    }),
+                }
+            })
+            .collect::<Vec<_>>();
+        #[cfg(feature = "existing-business")]
         if !crm_activity_workspace_targets.is_empty() {
             router = router.merge(
                 crate::crm_activity_workspace::crm_activity_workspace_router(
@@ -8038,7 +8057,6 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_AGENT_EVIDENCE_CONFIGURATION_INVALID")?,
             );
         }
-        #[cfg(feature = "existing-business")]
         #[cfg(feature = "existing-business")]
         if !collaboration_work_targets.is_empty() {
             router = router.merge(
@@ -8697,21 +8715,6 @@ async fn assemble_checked(
                     .map_err(|_| "PRIVATE_API_AGENT_CONFIGURATION_INVALID")?,
             );
         }
-        #[cfg(feature = "existing-business")]
-        let agents_public_read_targets = agent_workspace_targets
-            .iter()
-            .map(|target| {
-                erpx_agent_server::public::agents_public_read::AgentsPublicReadTarget {
-                    host: target.host.clone(),
-                    holding_slug: target.holding_slug.clone(),
-                    holding_id: target.holding_id.clone(),
-                    origin: target.origin.clone(),
-                    backend: erpx_agent_server::public::agents_public_read::agents_public_read_backend(
-                        target.backend.clone(),
-                    ),
-                }
-            })
-            .collect::<Vec<_>>();
         #[cfg(feature = "existing-business")]
         if !agents_public_read_targets.is_empty() {
             router = router.merge(
@@ -14123,6 +14126,9 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             ] => state.policy.audience(host).is_some(),
             _ => false,
         };
+    let agents_root = matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::POST)
+        && matches!(state.policy.audience(host), Some(erpx_identity_access_server::public::RequestAudience::Holding { .. }))
+        && matches!(path_segments.as_slice(), ["", "api", "v1", "holdings", slug, "agents"] if !slug.is_empty());
     let customer_access = match request
         .uri()
         .path()
@@ -14281,6 +14287,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || assets
         || payroll
         || holding_people_read
+        || agents_root
         || quality
         || quality_work_context
         || pms

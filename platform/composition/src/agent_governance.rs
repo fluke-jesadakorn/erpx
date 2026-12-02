@@ -5,28 +5,37 @@
 //! owner crate. Provider credentials and quota runtime remain A1-deferred and
 //! are mounted separately.
 use crate::business_http::BusinessScopeSlugs;
+use erpx_agent_server::public::agents_public_read::{
+    AgentsPublicReadBackend, AgentsPublicReadFuture, AgentsPublicReadRequest,
+};
 use erpx_agent_server::public::governance::{
     AgentActor, AgentGovernanceHttpBackend, AgentGovernanceHttpCommandRequest,
     AgentGovernanceHttpFuture, AgentGovernanceHttpReadRequest, AgentGovernanceHttpTarget,
-    AgentGovernancePorts, AgentRecordReadKind, AgentWorkspaceHttpBackend,
-    AgentWorkspaceHttpFuture, AgentWorkspaceHttpKind, AgentWorkspaceHttpReadRequest,
-    AgentWorkspaceHttpTarget, PgAgentGovernance, PgAgentWorkspaceRead, RecordKind,
-    agent_evidence_record_read, agent_workspace_read, change_agent_pool, change_agent_record,
-    change_private_session, create_agent, create_agent_pool, create_agent_version,
+    AgentGovernancePorts, AgentRecordReadKind, AgentWorkspaceHttpBackend, AgentWorkspaceHttpFuture,
+    AgentWorkspaceHttpKind, AgentWorkspaceHttpReadRequest, AgentWorkspaceHttpTarget,
+    PgAgentGovernance, PgAgentWorkspaceRead, RecordKind, agent_evidence_record_read,
+    agent_workspace_read, change_agent_pool, change_agent_record, change_private_session,
+    create_agent, create_agent_pool, create_agent_version,
     router_for_holdings as agent_workspace_router_for_holdings, start_agent_assignment,
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::parse_inbound_account_request,
+    account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
     },
     work_context::HoldingWorkspaceRequest,
 };
+use erpx_platform_administration_server::public::agent_evidence_http::{
+    AgentEvidenceHttpBackend, AgentEvidenceHttpQuery, AgentEvidenceHttpReadRequest,
+};
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
+use erpx_work_projection_server::public::work_navigation_http::canonical_destination_links;
 use serde_json::Value;
 use sqlx::PgConnection;
 use std::sync::Arc;
@@ -142,18 +151,14 @@ impl<C: Clock + Send + Sync + 'static> AgentGovernanceService<C> {
         body: Value,
     ) -> Result<Value, Error> {
         let holding = self.configuration.holding.clone();
-        let company = self.configuration.company.clone();
+        let company = selection.company_id.clone();
         let clock = self.clock.clone();
-        let expected = company.clone();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
                 move || {
                     let mut request = selection;
-                    if request.company_id != expected {
-                        return Err(scope());
-                    }
                     request.mutation = true;
                     Ok(request)
                 },
@@ -220,6 +225,8 @@ impl<C: Clock + Send + Sync + 'static> AgentGovernanceService<C> {
                             }
                         };
                         let _ = ports.actor();
+                        let mut data = data;
+                        canonical_destination_links(&mut data);
                         Ok(data)
                     })
                 },
@@ -248,18 +255,14 @@ impl<C: Clock + Send + Sync + 'static> AgentGovernanceService<C> {
         kind: AgentReadKind,
     ) -> Result<Value, Error> {
         let holding = self.configuration.holding.clone();
-        let company = self.configuration.company.clone();
+        let company = selection.company_id.clone();
         let clock = self.clock.clone();
-        let expected = company.clone();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
                 move || {
                     let mut request = selection;
-                    if request.company_id != expected {
-                        return Err(scope());
-                    }
                     request.mutation = false;
                     Ok(request)
                 },
@@ -330,16 +333,13 @@ impl<C: Clock + Send + Sync + 'static> AgentWorkspaceReadBackend<C> {
             return Err(not_found());
         }
         let (branch, department) = self.scopes.slugs(headers)?;
-        Ok((
-            inbound.into_proof(),
-            HoldingWorkspaceRequest {
-                company_id: self.service.company().clone(),
-                branch_slug: branch,
-                department_slug: department,
-                expected: None,
-                mutation: false,
-            },
-        ))
+        let selection = CapturedHoldingMutation::capture(headers, branch, department);
+        let request = if headers.contains_key("x-erpx-context-company") {
+            selection.resolve_rendered_read()?
+        } else {
+            selection.resolve_read(self.service.company().clone())?
+        };
+        Ok((inbound.into_proof(), request))
     }
 }
 
@@ -363,6 +363,80 @@ impl<C: Clock + Send + Sync + 'static> AgentWorkspaceHttpBackend for AgentWorksp
                 .read(request.host, proof, selection, kind)
                 .await
                 .map_err(business)
+        })
+    }
+}
+
+fn evidence_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "NATIVE_AGENT_UNAVAILABLE",
+        "The native Agent evidence is unavailable.",
+    )
+}
+
+/// Preserve the existing evidence authority and wire projection on the exact browser route.
+pub(crate) struct AgentsPublicWorkspace {
+    pub(crate) workspace: Arc<dyn AgentWorkspaceHttpBackend>,
+    pub(crate) evidence: Option<Arc<dyn AgentEvidenceHttpBackend>>,
+}
+
+impl AgentsPublicReadBackend for AgentsPublicWorkspace {
+    fn read<'a>(
+        &'a self,
+        request: AgentsPublicReadRequest<'a>,
+    ) -> AgentsPublicReadFuture<'a, Value> {
+        Box::pin(async move {
+            let evidence_view = url::form_urlencoded::parse(request.query.unwrap_or("").as_bytes())
+                .find(|(name, _)| name == "view")
+                .is_some_and(|(_, value)| value == "evidence");
+            let evidence = match &self.evidence {
+                Some(backend) => Some(
+                    backend
+                        .read(AgentEvidenceHttpReadRequest {
+                            host: request.host,
+                            holding_slug: request.holding_slug,
+                            headers: request.headers,
+                            query: AgentEvidenceHttpQuery::Workspace,
+                        })
+                        .await
+                        .map_err(|error| {
+                            if error.kind == FailureKind::Unavailable {
+                                evidence_unavailable()
+                            } else {
+                                error
+                            }
+                        })?
+                        .data,
+                ),
+                None => None,
+            };
+            let mut data = if evidence_view && evidence.is_some() {
+                evidence.ok_or_else(evidence_unavailable)?
+            } else {
+                let mut data = self
+                    .workspace
+                    .read(AgentWorkspaceHttpReadRequest {
+                        host: request.host,
+                        holding_slug: request.holding_slug,
+                        holding_id: request.holding_id,
+                        headers: request.headers,
+                        kind: AgentWorkspaceHttpKind::Workspace {
+                            include_evidence: false,
+                        },
+                    })
+                    .await?;
+                if evidence_view {
+                    return Err(evidence_unavailable());
+                }
+                if let Some(evidence) = evidence {
+                    data["invocations"] = evidence["invocations"].clone();
+                    data["sessions"] = evidence["sessions"].clone();
+                }
+                data
+            };
+            canonical_destination_links(&mut data);
+            Ok(data)
         })
     }
 }
@@ -417,16 +491,13 @@ impl<C: Clock + Send + Sync + 'static> AgentGovernanceBackend<C> {
             return Err(not_found());
         }
         let (branch, department) = self.scopes.slugs(headers)?;
-        Ok((
-            inbound.into_proof(),
-            HoldingWorkspaceRequest {
-                company_id: self.service.company().clone(),
-                branch_slug: branch,
-                department_slug: department,
-                expected: None,
-                mutation: false,
-            },
-        ))
+        let selection = CapturedHoldingMutation::capture(headers, branch, department);
+        let request = if headers.contains_key("x-erpx-context-company") {
+            selection.resolve_rendered_read()?
+        } else {
+            selection.resolve_read(self.service.company().clone())?
+        };
+        Ok((inbound.into_proof(), request))
     }
 }
 
@@ -450,6 +521,15 @@ impl<C: Clock + Send + Sync + 'static> AgentGovernanceHttpBackend for AgentGover
     ) -> AgentGovernanceHttpFuture<'a, Value> {
         Box::pin(async move {
             let (proof, selection) = self.context(request.headers)?;
+            if !matches!(
+                request.body.get("entity").and_then(Value::as_str),
+                Some("agent" | "version" | "pool" | "assignment" | "session")
+            ) {
+                return Err(invalid(
+                    "AGENT_ENTITY_REQUIRED",
+                    "Choose an Agent governance command.",
+                ));
+            }
             self.service
                 .command(
                     request.host,
@@ -475,5 +555,95 @@ pub fn agent_target(
         holding_slug,
         origin,
         backend,
+    }
+}
+
+#[cfg(test)]
+mod public_workspace_tests {
+    use super::*;
+    use erpx_platform_administration_server::public::agent_evidence_http::{
+        AgentEvidenceHttpFuture, AgentEvidenceHttpResponse,
+    };
+    use serde_json::json;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct Workspace(AtomicUsize);
+
+    impl AgentWorkspaceHttpBackend for Workspace {
+        fn read<'a>(
+            &'a self,
+            request: AgentWorkspaceHttpReadRequest<'a>,
+        ) -> AgentWorkspaceHttpFuture<'a, Value> {
+            Box::pin(async move {
+                assert!(matches!(
+                    request.kind,
+                    AgentWorkspaceHttpKind::Workspace {
+                        include_evidence: false
+                    }
+                ));
+                self.0.fetch_add(1, Ordering::Relaxed);
+                Ok(json!({"agents": [{"id": "agent"}], "invocations": [], "sessions": []}))
+            })
+        }
+    }
+
+    struct Evidence;
+
+    impl AgentEvidenceHttpBackend for Evidence {
+        fn read<'a>(
+            &'a self,
+            request: AgentEvidenceHttpReadRequest<'a>,
+        ) -> AgentEvidenceHttpFuture<'a, AgentEvidenceHttpResponse> {
+            Box::pin(async move {
+                assert_eq!(request.query, AgentEvidenceHttpQuery::Workspace);
+                Ok(AgentEvidenceHttpResponse {
+                    data: json!({"now": 123, "invocations": [{"id": "invocation"}], "sessions": []}),
+                    context: json!({"notPublic": true}),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn agent_root_selects_registered_evidence_or_combines_it_with_workspace() {
+        let workspace = Arc::new(Workspace::default());
+        let backend = AgentsPublicWorkspace {
+            workspace: workspace.clone(),
+            evidence: Some(Arc::new(Evidence)),
+        };
+        let headers = HeaderMap::new();
+        let request = |query| AgentsPublicReadRequest {
+            host: "holding.example",
+            holding_slug: "holding",
+            holding_id: "holding-id",
+            headers: &headers,
+            query,
+        };
+        let evidence = backend
+            .read(request(Some("view=%65vidence&view=workspace")))
+            .await
+            .unwrap();
+        assert_eq!(
+            evidence,
+            json!({"now": 123, "invocations": [{"id": "invocation"}], "sessions": []})
+        );
+        assert_eq!(workspace.0.load(Ordering::Relaxed), 0);
+        let full = backend
+            .read(request(Some("view=workspace&view=evidence")))
+            .await
+            .unwrap();
+        assert_eq!(
+            full,
+            json!({"agents": [{"id": "agent"}], "invocations": [{"id": "invocation"}], "sessions": []})
+        );
+        let unavailable = AgentsPublicWorkspace {
+            workspace,
+            evidence: None,
+        }
+        .read(request(Some("view=evidence")))
+        .await
+        .unwrap_err();
+        assert_eq!(unavailable.code, "NATIVE_AGENT_UNAVAILABLE");
     }
 }

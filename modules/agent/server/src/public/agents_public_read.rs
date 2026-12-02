@@ -5,12 +5,9 @@
 //! unit stay in composition; the SQL is owned by `agent_workspace_read` and
 //! `PgAgentWorkspaceRead`. This module does not mint a session or open SQL.
 
-use crate::adapters::workspace_read_http::{
-    AgentWorkspaceHttpBackend, AgentWorkspaceHttpKind, AgentWorkspaceHttpReadRequest,
-};
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
-    State, StatusCode, header, routing::get, serde_json,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -25,6 +22,7 @@ pub struct AgentsPublicReadRequest<'a> {
     pub holding_slug: &'a str,
     pub holding_id: &'a str,
     pub headers: &'a HeaderMap,
+    pub query: Option<&'a str>,
 }
 
 pub trait AgentsPublicReadBackend: Send + Sync {
@@ -32,47 +30,6 @@ pub trait AgentsPublicReadBackend: Send + Sync {
         &'a self,
         request: AgentsPublicReadRequest<'a>,
     ) -> AgentsPublicReadFuture<'a, Value>;
-}
-
-/// Composition's existing workspace-read backend already serves the full
-/// workspace (invocations and sessions included) through owner SQL.
-impl<T: AgentWorkspaceHttpBackend + ?Sized> AgentsPublicReadBackend for T {
-    fn read<'a>(
-        &'a self,
-        request: AgentsPublicReadRequest<'a>,
-    ) -> AgentsPublicReadFuture<'a, Value> {
-        Box::pin(async move {
-            AgentWorkspaceHttpBackend::read(
-                self,
-                AgentWorkspaceHttpReadRequest {
-                    host: request.host,
-                    holding_slug: request.holding_slug,
-                    holding_id: request.holding_id,
-                    headers: request.headers,
-                    kind: AgentWorkspaceHttpKind::Workspace {
-                        include_evidence: true,
-                    },
-                },
-            )
-            .await
-        })
-    }
-}
-
-/// Adapt a workspace backend that has already been erased behind its trait.
-pub fn agents_public_read_backend(
-    backend: Arc<dyn AgentWorkspaceHttpBackend>,
-) -> Arc<dyn AgentsPublicReadBackend> {
-    struct WorkspaceBackend(Arc<dyn AgentWorkspaceHttpBackend>);
-    impl AgentsPublicReadBackend for WorkspaceBackend {
-        fn read<'a>(
-            &'a self,
-            request: AgentsPublicReadRequest<'a>,
-        ) -> AgentsPublicReadFuture<'a, Value> {
-            AgentsPublicReadBackend::read(self.0.as_ref(), request)
-        }
-    }
-    Arc::new(WorkspaceBackend(backend))
 }
 
 pub struct AgentsPublicReadTarget {
@@ -177,16 +134,17 @@ async fn read(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
-    let headers = request.headers().clone();
+    let headers = request.headers();
+    let query = request.uri().query();
     let result: Result<Value, BusinessError> = async move {
-        let host = unique_header(&headers, header::HOST)?
+        let host = unique_header(headers, header::HOST)?
             .filter(|value| !value.is_empty())
             .ok_or_else(missing)?;
         let target = state
             .targets
             .get(&(host.to_owned(), slug.clone()))
             .ok_or_else(missing)?;
-        if unique_header(&headers, header::ORIGIN)?.is_some_and(|value| value != target.origin) {
+        if unique_header(headers, header::ORIGIN)?.is_some_and(|value| value != target.origin) {
             return Err(origin_forbidden());
         }
         target
@@ -195,7 +153,8 @@ async fn read(
                 host,
                 holding_slug: &slug,
                 holding_id: &target.holding_id,
-                headers: &headers,
+                headers,
+                query,
             })
             .await
     }
@@ -212,10 +171,7 @@ pub fn agents_public_read_router(
             || !valid_slug(&target.holding_slug)
             || !valid_origin(&target.origin)
             || map
-                .insert(
-                    (target.host.clone(), target.holding_slug.clone()),
-                    target,
-                )
+                .insert((target.host.clone(), target.holding_slug.clone()), target)
                 .is_some()
         {
             return Err(configuration_invalid());
@@ -252,9 +208,12 @@ mod tests {
                         "The native Agent workspace read is unavailable.",
                     ));
                 }
-                seen.lock()
-                    .unwrap()
-                    .push(format!("{}:{}", request.holding_slug, request.holding_id));
+                seen.lock().unwrap().push(format!(
+                    "{}:{}:{}",
+                    request.holding_slug,
+                    request.holding_id,
+                    request.query.unwrap_or("")
+                ));
                 Ok(serde_json::json!({
                     "agents": [], "versions": [], "pools": [], "assignments": [],
                     "invocations": [{"id": "ai-1"}], "people": [], "members": [],
@@ -264,9 +223,7 @@ mod tests {
         }
     }
 
-    fn target(
-        backend: Arc<dyn AgentsPublicReadBackend>,
-    ) -> AgentsPublicReadTarget {
+    fn target(backend: Arc<dyn AgentsPublicReadBackend>) -> AgentsPublicReadTarget {
         AgentsPublicReadTarget {
             host: "acme.example.test".to_owned(),
             holding_slug: "acme".to_owned(),
@@ -296,7 +253,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         (addr, server)
     }
@@ -318,7 +276,20 @@ mod tests {
         assert_eq!(ok.0, 200);
         assert_eq!(ok.1["data"]["invocations"][0]["id"], "ai-1");
         assert_eq!(ok.1["data"]["sessions"][0]["id"], "as-1");
-        assert_eq!(seen.lock().unwrap().as_slice(), &["acme:holding-1".to_owned()]);
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            &["acme:holding-1:".to_owned()]
+        );
+        let selected = exchange(
+            addr,
+            "GET /api/v1/holdings/acme/agents?view=%65vidence&view=other HTTP/1.1\r\nHost: acme.example.test\r\nConnection: close\r\n\r\n".to_owned(),
+        )
+        .await;
+        assert_eq!(selected.0, 200);
+        assert_eq!(
+            seen.lock().unwrap().last().unwrap(),
+            "acme:holding-1:view=%65vidence&view=other"
+        );
 
         let wrong_host = exchange(
             addr,

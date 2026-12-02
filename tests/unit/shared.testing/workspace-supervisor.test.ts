@@ -439,6 +439,10 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const calendarPath = '/api/v1/holdings/acme/leave/calendar';
   const directoryPath = '/api/v1/holdings/acme/people-public-directory';
   const salesReviewsPath = '/api/v1/holdings/acme/customer-reviews/counts';
+  const agentPath = '/api/v1/holdings/acme/agents';
+  const agentCommand = '{"entity":"agent","action":"retire","id":"agent-1"}';
+  const agentBodies: string[] = [];
+  const agentEvidence = '{"data":{"now":1764648000000,"invocations":[],"sessions":[]}}';
   const financeRootPath = '/api/v1/holdings/acme/finance';
   const financeRootResponse = '{"data":{"charts":[],"journals":[],"invoices":[],"payments":[],"report":{}}}';
   const salesReviewsResponse = '{"data":{"reviews":[{"kind":"identity","count":0},{"kind":"duplicates","count":3},{"kind":"access","count":2}]}}';
@@ -488,6 +492,18 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === agentPath) {
+      if (req.method === 'POST') {
+        let body = '';
+        req.setEncoding('utf8');
+        req.on('data', chunk => body += chunk);
+        req.on('end', () => {
+          agentBodies.push(body);
+          res.end('{"data":{"id":"agent-1","state":"retired"}}');
+        });
+      } else res.end(agentEvidence);
       return;
     }
     if (req.url?.split('?', 1)[0] === financeRootPath) {
@@ -735,6 +751,39 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-workspace-department':'finance-ops', 'x-erpx-api-transport':'public'});
     expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
     expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+    seen.length = 0;
+
+    agentBodies.length = 0;
+    const agentQuery = '?view=%65vidence&view=workspace&future=keep';
+    const agentHeaders = { Cookie:cookie, Origin:origin, 'x-erpx-requested-company':'alternate-company' };
+    const scopedAgent = agentPath.replace('/acme/', '/acme/branches/bangkok/departments/admin-ops/');
+    const agentPostHeaders = {...agentHeaders, 'Idempotency-Key':'agent-key-001', 'Content-Type':'application/json'};
+    expect(await call('OPTIONS', agentPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+    expect((await call('DELETE', agentPath, agentHeaders)).status).toBe(405);
+    expect((await call('GET', '/__erpx/sales' + agentPath, agentHeaders)).status).toBe(404);
+    expect((await call('GET', agentPath.replace('/acme/', '/northstar/'), agentHeaders)).status).toBe(404);
+    expect((await call('GET', agentPath + agentQuery)).status).toBe(401);
+    expect((await call('POST', agentPath, {...agentPostHeaders, Origin:'https://unregistered.example'}, agentCommand)).status).toBe(403);
+    expect((await call('POST', agentPath, agentHeaders, agentCommand)).status).toBe(422);
+    expect((await call('POST', agentPath, {...agentPostHeaders, 'x-erpx-context-company':'forged'}, agentCommand)).status).toBe(409);
+    expect(await call('GET', '/__erpx/admin' + scopedAgent + agentQuery, agentHeaders, '')).toEqual({
+      status:200, allow:undefined, body:agentEvidence,
+    });
+    expect((await call('HEAD', '/__erpx/compat' + agentPath + '/' + agentQuery, agentHeaders)).status).toBe(200);
+    expect(await call('POST', agentPath, agentPostHeaders, agentCommand)).toEqual({
+      status:200, allow:undefined, body:'{"data":{"id":"agent-1","state":"retired"}}',
+    });
+    expect(agentBodies).toEqual([agentCommand]);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET', agentPath + agentQuery], ['HEAD', agentPath + agentQuery], ['POST', agentPath],
+    ]);
+    expect(seen[0]?.headers).toMatchObject({host, cookie, origin,
+      'x-erpx-context-company':'alternate-company', 'x-erpx-context-user':'reader',
+      'x-erpx-context-assignment':'assignment', 'x-erpx-context-revision':'3',
+      'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
+      'x-erpx-workspace-department':'admin-ops', 'x-erpx-api-transport':'public'});
+    expect(seen[2]?.headers).toMatchObject({host, cookie, origin, 'idempotency-key':'agent-key-001'});
+    expect(seen[2]?.headers['x-erpx-requested-company']).toBeUndefined();
     seen.length = 0;
 
     const portalCookie = 'erpx_session=portal-fixture';
