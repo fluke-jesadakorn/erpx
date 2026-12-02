@@ -10,11 +10,15 @@ import { TimeText } from "@erpx/people-payroll-ui/components/time/time-preferenc
 import { PreferredDateTimeField } from "@erpx/people-payroll-ui/components/time/preferred-date-time-field";
 import { useRouter } from "@erpx/platform-shared-ui/lib/destination-router";
 import { hubResultHref } from "@erpx/platform-shared-ui/lib/hub-result";
-import type { customerAccessHistory, customerAccessWorkspace } from "@erpx/customer-authority-server/public/customer-access";
+import type { customerAccessWorkspace } from "@erpx/customer-authority-server/public/customer-access";
+import type { NativeCustomerAccessDetail, NativePortalInvitationHistory } from "@erpx/sales-ui/public/native-customer-access-page";
 import { Card } from "@erpx/platform-ui/components/foundation";
-type CustomerAccessDetail = Awaited<ReturnType<typeof customerAccessHistory>> & {
-  invitations?: Record<string, unknown>[];
-  invitationEvents?: Record<string, unknown>[];
+type CustomerAccessWorkspace = Awaited<ReturnType<typeof customerAccessWorkspace>>;
+type CustomerAccessDetail = Pick<CustomerAccessWorkspace, "purchase"> & {
+  binding: Pick<NativeCustomerAccessDetail["binding"],
+    "id" | "email" | "expires_at" | "status" | "version" | "canReview" | "canReject" | "canRevoke" | "canInvite">;
+  invitations?: ReadonlyArray<Pick<NativePortalInvitationHistory["invitations"][number],
+    "id" | "generation" | "state" | "created_at" | "token_expires_at" | "sent_at"> & { isActive?: boolean }>;
 };
 export function CustomerAccessConsole({
   base,
@@ -24,7 +28,7 @@ export function CustomerAccessConsole({
   requestFormInline=false,
 }: {
   base: string;
-  data?: Awaited<ReturnType<typeof customerAccessWorkspace>>;
+  data?: CustomerAccessWorkspace;
   detail?: CustomerAccessDetail;
   selectedOrderId?: string;
   requestFormInline?: boolean;

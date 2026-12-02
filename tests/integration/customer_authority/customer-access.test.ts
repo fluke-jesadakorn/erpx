@@ -7,7 +7,7 @@ import {packageGrantStore,readCompanyPackageGrants} from '@erpx/commercial-serve
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
 import {saveMaster,saveOrder,orderSchema,transitionOrder} from '@erpx/commerce-server/public/commerce';
-import {customerAccessHistory,customerAccessWork,customerAccessWorkspace} from "@erpx/customer-authority-server/public/customer-access";
+import {customerAccessWork,customerAccessWorkspace} from "@erpx/customer-authority-server/public/customer-access";
 /** Retained token encoding, reproduced here only for owner-row seeding; the
  * native owner is the sole issuer/verifier (see the native token vector). */
 const portalInvitationTokenForSeed=(secret:string,facts:{invitationId:string;bindingId:string;holdingSlug:string;generation:number;expiresAt:number;keyVersion:1})=>{
@@ -290,7 +290,7 @@ it('requires the real Portal add-on before projection and permits only retained 
  expect(await customerPortalCommand(db,actor,payload,command)).toEqual(recorded);
  const workspace=await customerAccessWorkspace(requester);expect('purchase' in workspace&&workspace.purchase).toMatchObject({newWork:false,settleExisting:true,history:true});expect('sources' in workspace).toBe(false);expect((await customerAccessWork(reviewer)).find(item=>item.id===pending.id)).toMatchObject({canAct:false,queue:'waiting'});
  expect(await customerPortalCommand(db,actor,{bindingId:id,expectedBindingVersion:2,action:'request_support',note:'Customer requests follow-up on the retained original document'},key())).toMatchObject({action:'request_support'});
- expect(await decideBinding(String(pending.id),'reject','Close this retained pending access request',reviewer.userId)).toMatchObject({status:'rejected'});await decideBinding(id,'revoke','Customer recipient authority was withdrawn');await expect(customerPortalCommand(db,actor,payload,command)).rejects.toMatchObject({code:'CUSTOMER_PORTAL_BINDING_EXPIRED'});expect((await customerPortalProjection(db,actor)).items).toEqual([]);expect((await customerAccessHistory(requester,id)).events).toHaveLength(3);expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['sales','sales-portal']);
+ expect(await decideBinding(String(pending.id),'reject','Close this retained pending access request',reviewer.userId)).toMatchObject({status:'rejected'});await decideBinding(id,'revoke','Customer recipient authority was withdrawn');await expect(customerPortalCommand(db,actor,payload,command)).rejects.toMatchObject({code:'CUSTOMER_PORTAL_BINDING_EXPIRED'});expect((await customerPortalProjection(db,actor)).items).toEqual([]);expect(await db.prepare("SELECT count(*)::int AS count FROM customer_access_events WHERE binding_id=?").bind(id).first()).toEqual({count:3});expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['sales','sales-portal']);
 });
 
 it('composes two Companies real Portal support evidence writers without package fence upgrade deadlocks or retry masking',async()=>{
