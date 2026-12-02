@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25390,
+    "revision": 25399,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -272424,7 +272424,9 @@
         "title": "Admit signed Staff Work browser traffic to Axum and delete four Next route files",
         "kind": "migration",
         "status": "pending",
-        "dependsOn": [],
+        "dependsOn": [
+          "coordination.g4.staff-work-private-ingress"
+        ],
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
@@ -272445,7 +272447,105 @@
         "blocker": null,
         "handoff": null,
         "scopeRefinementRequired": true,
-        "nextAction": "Highest-priority retained native-only Next shim. Refine ingress, gateway and proof files, then test exact Host/Holding and selected Company/branch/department, query and method matrix, canonical data/cache headers, selected command and replay, deny direct approval-reroute transport, and delete all four tracked Next routes on the verified candidate."
+        "nextAction": "Support exact selected Company and signed assignment scope through the browser gateway, then add an explicit browser wire in Rust with canonical links, data-only success, GET query compatibility and method handling. Prove real signed browser command/replay and private approval reroute isolation, then delete the four tracked Next routes."
+      },
+      {
+        "id": "coordination.g4.staff-work-private-ingress",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Prove signed Staff Work reaches the composed Axum owner",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:staff-work-browser-cutover"
+        ],
+        "claim": null,
+        "baseSha": "6c1c4def8b270a765a30194e0b45ba51152ec29c",
+        "implementedCommit": "77cb0f7641f61bb7444e6e29dccb7a617daccdaf",
+        "lastPushedSha": "77cb0f7641f61bb7444e6e29dccb7a617daccdaf",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_staff_work_requires_signed_holding_session_and_serves_workspace",
+            "result": "passed",
+            "sourceSha": "77cb0f7641f61bb7444e6e29dccb7a617daccdaf",
+            "note": "Operations-only leased PostgreSQL runtime now serves valid signed sessions (200), denies unsigned requests (401) and denies the same session on wrong Holding host (404). Earlier unmounted runtime returned 404 for the unsigned probe."
+          },
+          {
+            "command": "bun run structure:check; bun run docs:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "77cb0f7641f61bb7444e6e29dccb7a617daccdaf",
+            "note": "No browser route retired in this mount prerequisite."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+            "removalTaskId": "cutover.operations.staff-work-browser-routes",
+            "removalCondition": "Prove selected Company and legacy browser method, response, link and query parity; delete the shared handler and three re-exports together."
+          }
+        ],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "nextAction": "Private mounted session proof passed. Continue cutover.operations.staff-work-browser-routes for public browser wire and three re-exports plus shared removal."
+      },
+      {
+        "id": "retire.finance.parts-approved-sales-lock",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Delete the unused TypeScript source lock replaced by native Service Parts",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/approved-sales-posting-defaults.ts"
+        ],
+        "resources": [
+          "lane:finance-parts-approved-sales-lock"
+        ],
+        "claim": null,
+        "baseSha": "544d1afadf9af282e2eff8bf504d9d6f4951eca5",
+        "implementedCommit": "6c1c4def8b270a765a30194e0b45ba51152ec29c",
+        "lastPushedSha": "6c1c4def8b270a765a30194e0b45ba51152ec29c",
+        "checks": [
+          {
+            "command": "strict SQL Git inventory comparison",
+            "result": "passed",
+            "sourceSha": "6c1c4def8b270a765a30194e0b45ba51152ec29c",
+            "note": "Global 4400 to 4399. The surviving approved-defaults SELECT is independent and remains under Finance read-tail scope."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test field_service_parts_postgres -- selected_schema_ingress_executes_real_parts_replay_and_retains_late_failures --exact",
+            "result": "passed",
+            "sourceSha": "6c1c4def8b270a765a30194e0b45ba51152ec29c",
+            "note": "Leased PostgreSQL: selected parts reserve and issue, exact replay and atomic rollback passed; local Staff Work working changes are outside this test's path."
+          },
+          {
+            "command": "retirement:ts-statements:finance.parts-approved-sales-lock",
+            "result": "passed",
+            "sourceSha": "6c1c4def8b270a765a30194e0b45ba51152ec29c",
+            "before": 1,
+            "after": 0,
+            "removedPaths": [
+              "modules/finance/server/src/adapters/approved-sales-posting-defaults.ts"
+            ],
+            "note": "Removed approvedSalesPostingDefaultSourceLocks. Git grep found the definition alone. Its former Parts caller was deleted in 9fe6478f4, with the same lock now held by native Finance."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "nextAction": "Retirement verified. Keep the independent approved-defaults SELECT under Finance read-tail audit."
       }
     ],
     "migrationProgress": {
@@ -272454,21 +272554,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2579,
-      "migratedPackets": 1900,
+      "totalPackets": 2580,
+      "migratedPackets": 1901,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1900,
+        "migrated": 1901,
         "blocked": 630,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:46:09.444Z",
+    "updatedAt": "2026-12-02T17:53:03.387Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
