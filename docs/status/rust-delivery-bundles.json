@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25414,
+    "revision": 25419,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -272345,19 +272345,59 @@
         "owner": "pms",
         "title": "Migrate the PMS Front bind call to the selected Rust Files unit",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [
           "migrate.pms.front-record-bind-unit"
         ],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": "handoff",
+        "baseSha": "06b7666c9ad906f0c4f197bcdef2d67f7b5f4e9d",
+        "implementedCommit": "24a087219d5006b65bb22e3a09a5b1e24ab4973b",
+        "lastPushedSha": "24a087219d5006b65bb22e3a09a5b1e24ab4973b",
+        "checks": [
+          {
+            "command": "selected_pms_record_bind_checks_purchase_and_retains_one_version_step (leased PostgreSQL, attachments enabled and disabled)",
+            "result": "passed",
+            "sourceSha": "24a087219d5006b65bb22e3a09a5b1e24ab4973b",
+            "note": "Signed Axum fresh bind and replay, branch-scoped legacy fingerprint, minimum-count and empty-set wire, feature off, origin and unsigned/public denials. Command receipt remains singular."
+          },
+          {
+            "command": "PMS Front focused Vitest and Files native attachment transport unit suite",
+            "result": "passed",
+            "sourceSha": "24a087219d5006b65bb22e3a09a5b1e24ab4973b",
+            "note": "Focused 1/1 and unit 11/11. Full PMS fixture run failed during setup with NATIVE_WORKFLOW_READ_UNAVAILABLE."
+          },
+          {
+            "command": "bun run docs:check; bun run structure:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "24a087219d5006b65bb22e3a09a5b1e24ab4973b"
+          },
+          {
+            "command": "retirement:ts-writes:pms.front-record-attachment-bind",
+            "result": "passed",
+            "sourceSha": "24a087219d5006b65bb22e3a09a5b1e24ab4973b",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/pms/server/src/application/front-attachments.ts#frontPmsAttachmentRequest -> bindRecordAttachmentSet"
+            ],
+            "note": "Removed one PMS Front TS write dispatch plus its repository method and import. The shared route remains for unrelated operations."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/files/server/src/application/attachments/service.ts#bindRecordAttachmentSet",
+            "removalTaskId": "cutover.files.attachment-set-bind",
+            "removalCondition": "Cut over remaining shared bind owners with signed gateway parity and remove the shared TS binder."
+          },
+          {
+            "path": "modules/pms/server/src/application/front-attachments.ts",
+            "removalTaskId": "retire.files.retained-field-link-routing",
+            "removalCondition": "Migrate retained upload, reserve, status and content branches under their Files parity tasks."
+          }
+        ],
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-withdraw-verified",
           "agentId": "codex-lead",
@@ -272376,12 +272416,19 @@
           "modules/files/server/src/public/native-attachments.ts",
           "modules/files/server/src/adapters/attachment_http.rs",
           "modules/files/server/src/public/attachment_http.rs",
-          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "platform/composition/src/generic_attachment_bind.rs",
+          "docs/production-plan.md"
         ],
         "resources": [
           "cutover.pms.front-record-attachment-bind"
         ],
-        "nextAction": "Preserve the existing native set-target preflight and its denial order, then prove legacy-to-Rust receipt replay with HoldCo versus set Branch/Department scope. Add exact fresh-write upload freeze, required-file-count and feature-off parity before switching the one Front TypeScript binder call."
+        "nextAction": "PMS Front bind retired. Advance shared Files owner dispatch or ordinary attachment content based on existing authorization and storage readiness.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "coordination.g4.retirement-first-refresh",
@@ -272669,20 +272716,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2580,
-      "migratedPackets": 1902,
+      "migratedPackets": 1903,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1902,
-        "blocked": 630,
+        "migrated": 1903,
+        "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:05:09.891Z",
+    "updatedAt": "2026-12-02T18:12:55.892Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
