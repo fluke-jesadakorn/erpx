@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25871,
+    "revision": 25901,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -278289,7 +278289,7 @@
       {
         "goalId": "G4",
         "owner": "support",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "ports.files.support-ticket-composed-witness",
           "ports.files.support-ticket-pos-origin-scope",
@@ -278298,10 +278298,17 @@
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "lastPushedSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "checks": [
+          {
+            "sourceSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+            "command": "Support Ticket signed IAM and package tests",
+            "result": "passed",
+            "note": "Enforced and Disabled 1/1 each. General/sales, eligible owner, manager, Records-only reporter and errors. Typed POS/PMS have owner scope providers, but full IAM proof and exact Staff Task dependency remain."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -278316,7 +278323,348 @@
         "resources": [
           "lane:support-ticket-content-policy"
         ],
-        "nextAction": "Port Support history default/shadow/enforced, Records-only ticket access and internal evidence policy; reuse exact POS/PMS scope and mode checks. Preserve non-POS/PMS source visibility and legacy supplied-transaction error semantics before mounting."
+        "nextAction": "Complete Staff Task Project, Work and Social authority in ports.files.support-ticket-staff-task-origin. Prove typed origins using real IAM, then switch both public routes and remove the two Ticket TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "lastPushedSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "checks": [
+          {
+            "sourceSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+            "command": "Composition compiled plus signed PostgreSQL Support-only sales order case",
+            "result": "passed",
+            "note": "Commerce source port built with private mount. Signed legacy sales order case validates no extra Finance or Commerce purchase for an untyped sales-source ticket; explicit typed Commerce origin scope matrix still pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-commerce-origin",
+        "title": "Read exact Commerce order origin authority on Ticket attachment transaction",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/support_ticket_commerce_origin.rs"
+        ],
+        "resources": [
+          "lane:ports.files.support-ticket-commerce-origin"
+        ],
+        "nextAction": "Complete Staff Task Project, Work and Social authority in ports.files.support-ticket-staff-task-origin. Prove typed origins using real IAM, then switch both public routes and remove the two Ticket TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "agent_audit",
+          "at": "2026-12-02T22:43:54.813Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Exact Staff Task authority requires Operations participant predicates and Project/Work purchase, release and selected Social post access. Existing Rust helpers do not enforce all gates. Keep public TS Ticket handler until equivalent."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-staff-task-origin",
+        "title": "Read exact Staff Task origin authority on Ticket attachment transaction",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/support_ticket_staff_task_origin.rs"
+        ],
+        "resources": [
+          "lane:ports.files.support-ticket-staff-task-origin"
+        ],
+        "nextAction": "Exact Staff Task authority requires Operations participant predicates and Project/Work purchase, release and selected Social post access. Existing Rust helpers do not enforce all gates. Keep public TS Ticket handler until equivalent."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "lastPushedSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "checks": [
+          {
+            "sourceSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+            "command": "mounted_shared_ticket_content_enforces_support_policy_and_audience",
+            "result": "passed",
+            "note": "Enforced 1/1 12.63s and Disabled 1/1 12.41s on same binary. Exact base roles and Support package. POS/PMS typed and Staff Task origin excluded."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.support-ticket-content-policy",
+        "title": "Verify exact Support Ticket attachment authority in real Holding PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.files.support-ticket-content-policy"
+        ],
+        "nextAction": "Complete Staff Task Project, Work and Social authority in ports.files.support-ticket-staff-task-origin. Prove typed origins using real IAM, then switch both public routes and remove the two Ticket TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "lastPushedSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "checks": [
+          {
+            "sourceSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+            "command": "Support Ticket signed PostgreSQL and byte provider tests",
+            "result": "passed",
+            "note": "Enforced and Disabled 1/1 each. Actual original and preview, exact expected attachment ID, denial audit and variants. No public dispatch selection."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-private-content",
+        "title": "Implement private Support Ticket verified-byte transaction",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/support_ticket_attachment_content.rs"
+        ],
+        "resources": [
+          "lane:ports.files.support-ticket-private-content"
+        ],
+        "nextAction": "Complete Staff Task Project, Work and Social authority in ports.files.support-ticket-staff-task-origin. Prove typed origins using real IAM, then switch both public routes and remove the two Ticket TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "lastPushedSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+        "checks": [
+          {
+            "sourceSha": "82615ed9c617ba807a075c1c699091ece0be0970",
+            "command": "Support Ticket signed direct route fixture",
+            "result": "passed",
+            "note": "Both modes passed existing route contract, public shared dispatcher remains on TypeScript Ticket authority."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-private-http",
+        "title": "Mount isolated signed private Support Ticket file content",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/files.rs",
+          "platform/composition/src/private_development_api.rs",
+          "modules/files/server/src/adapters/attachment_http.rs"
+        ],
+        "resources": [
+          "lane:ports.files.support-ticket-private-http"
+        ],
+        "nextAction": "Complete Staff Task Project, Work and Social authority in ports.files.support-ticket-staff-task-origin. Prove typed origins using real IAM, then switch both public routes and remove the two Ticket TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "operations",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "66047c7843e462578d06dfe69684ec1ae0593e77",
+        "implementedCommit": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "lastPushedSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "checks": [
+          {
+            "sourceSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+            "command": "Operations Cargo check and isolated PostgreSQL participants probe",
+            "result": "passed",
+            "note": "Cargo check passed. Eighteen PostgreSQL query cases with stub IAM aliases, including latest delegation tie/expiry, approval pools, and direct historical Project membership. Real composed selected IAM and package gates still pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-record-participants",
+        "title": "Read Staff Task Records participants on same Holding connection",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/staff_tasks.rs",
+          "modules/operations/server/src/public/staff_tasks.rs"
+        ],
+        "resources": [
+          "lane:staff-task-record-participants"
+        ],
+        "nextAction": "Join Project and Work purchases, Operations release, and selected Social post visibility; then verify against real IAM and direct Ticket route."
+      },
+      {
+        "goalId": "G4",
+        "owner": "projects",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "8675ee22fa97e9cdfa244042a650114dac01d852",
+        "lastPushedSha": "8675ee22fa97e9cdfa244042a650114dac01d852",
+        "checks": [
+          {
+            "sourceSha": "8675ee22fa97e9cdfa244042a650114dac01d852",
+            "command": "cargo check --locked -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "note": "29.55s. Project actual task point, selected authority, five grouped capability decisions and Enforced row filter compile; real migrated IAM, purchase and origin composition still pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-record-project-gate",
+        "title": "Port Project task history and selected authority checks",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/staff_task_record_project_policy.rs"
+        ],
+        "resources": [
+          "lane:staff-task-record-project-gate"
+        ],
+        "nextAction": "Run ports.files.staff-task-record-work-gate next, then enforce exact Social post audience and work package before wiring the Staff Task origin."
+      },
+      {
+        "goalId": "G4",
+        "owner": "operations",
+        "status": "pending",
+        "dependsOn": [
+          "ports.files.staff-task-record-participants",
+          "ports.files.staff-task-record-project-gate"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-record-work-gate",
+        "title": "Port Work history and Operations release gate for Staff Task origins",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/staff_task_record_work_policy.rs",
+          "platform/composition/src/messaging_attachment_history.rs",
+          "platform/composition/src/lib.rs"
+        ],
+        "resources": [
+          "lane:staff-task-record-work-gate"
+        ],
+        "nextAction": "Apply Apps mode and selected account revalidation, Operations scheduled release, work.actions and advanced-routine history, and exact paid Social classifier. Extract equivalent release helper for Operations if useful. Preserve Project-only and included Social precedence."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "8675ee22fa97e9cdfa244042a650114dac01d852",
+        "implementedCommit": "7646f147c093b82745002ef938cc3fed725e386a",
+        "lastPushedSha": "7646f147c093b82745002ef938cc3fed725e386a",
+        "checks": [
+          {
+            "sourceSha": "7646f147c093b82745002ef938cc3fed725e386a",
+            "command": "Signed Ticket POS origin fixture",
+            "result": "passed",
+            "note": "Support Enforced and Disabled with independent POS Enforced both pass 1/1. Real POS sale, correctly hidden without purchase or pos.read, foreign Company origin hidden and same-Company sale bytes pass after grant. PMS, Staff Task and public route remain pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verification.files.support-ticket-pos-policy",
+        "title": "Verify signed Ticket POS source authorization",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verification.files.support-ticket-pos-policy"
+        ],
+        "nextAction": "Exercise PMS signed origin and finish Staff Task Work/Social policy before shared Ticket cutover. Two TS Ticket files remain."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d2265e9695c2cbe60a0cf4bb8dbafbaadc988bd8",
+        "implementedCommit": "8675ee22fa97e9cdfa244042a650114dac01d852",
+        "lastPushedSha": "8675ee22fa97e9cdfa244042a650114dac01d852",
+        "checks": [
+          {
+            "sourceSha": "8675ee22fa97e9cdfa244042a650114dac01d852",
+            "command": "cargo check --locked -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "note": "29.55s. Project actual task point, selected authority, five grouped capability decisions and Enforced row filter compile; real migrated IAM, purchase and origin composition still pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.staff-task-project-registration",
+        "title": "Register native Staff Task Project policy composition",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/lib.rs"
+        ],
+        "resources": [
+          "lane:coordination.g4.staff-task-project-registration"
+        ],
+        "nextAction": "Run ports.files.staff-task-record-work-gate next, then enforce exact Social post audience and work package before wiring the Staff Task origin."
       }
     ],
     "migrationProgress": {
@@ -278339,7 +278687,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:41:00.472Z",
+    "updatedAt": "2026-12-02T22:52:12.786Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
