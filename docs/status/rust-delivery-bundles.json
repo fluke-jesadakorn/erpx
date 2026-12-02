@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25464,
+    "revision": 25468,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -271106,7 +271106,8 @@
           "migrate.files.bind-project-in-unit",
           "migrate.files.bind-set-routing",
           "coordination.g4.files-bind-compatibility-witness",
-          "coordination.g4.files-bind-owner-dispatch-plan"
+          "coordination.g4.files-bind-owner-dispatch-plan",
+          "coordination.g4.files-bind-native-generic-dispatch"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271144,7 +271145,7 @@
         "resources": [
           "cutover.files.attachment-set-bind"
         ],
-        "nextAction": "Compose signed dispatcher from the typed scoped witness. Keep the historical Journal > Payment refusal > Field > Project precedence and use native Generic branches for Brand publication and PMS record only after proof. Unsupported and compatibility families need their own Rust semantics before deleting shared TS."
+        "nextAction": "Mount the selected shared native generic binder with transport parity. Route retained owners using the explicit outcome and reuse its scoped compatibility flag. Keep native business denials fail closed. Finish Journal > Payment refusal > Field > Project dispatch and remaining generic owners before deleting the 18 shared routes."
       },
       {
         "id": "migrate.files.bind-set-routing",
@@ -273064,6 +273065,55 @@
           "reason": "handoff",
           "nextAction": "Include the active Finance/PMS SQL ownership inventory."
         }
+      },
+      {
+        "id": "coordination.g4.files-bind-native-generic-dispatch",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Execute scoped native generic Files bind handlers in one selected Rust unit",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "coordination.g4.files-bind-owner-dispatch-plan",
+          "cutover.pms.front-record-attachment-bind"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/generic_attachment_bind.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-native-generic-dispatch"
+        ],
+        "claim": null,
+        "baseSha": "362811940fd4d7b2f2e245b09dc0bb5b6c68534b",
+        "implementedCommit": "bad135fe13a2a1175e40e24b5153675cd8d9a35b",
+        "lastPushedSha": "bad135fe13a2a1175e40e24b5153675cd8d9a35b",
+        "checks": [
+          {
+            "command": "leased PostgreSQL selected_pms_record_bind_checks_purchase_and_retains_one_version_step",
+            "result": "passed",
+            "sourceSha": "bad135fe13a2a1175e40e24b5153675cd8d9a35b",
+            "note": "Binder selection, purchased-capability refusal, exact replay and one PMS version step through the shared Rust unit."
+          },
+          {
+            "command": "leased PostgreSQL selected_brand_publication_binds_and_replays_without_bumping_owner",
+            "result": "passed",
+            "sourceSha": "bad135fe13a2a1175e40e24b5153675cd8d9a35b",
+            "note": "Shared Rust selector executes Brand mutation and replay, keeps owner version and writes one receipt/event."
+          },
+          {
+            "command": "bun run structure:check; bun run docs:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "bad135fe13a2a1175e40e24b5153675cd8d9a35b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Mount signed shared transport with native output and explicit retained-owner routing. The shared Next caller and TS compatibility SQL remain.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -273086,7 +273136,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:31:28.615Z",
+    "updatedAt": "2026-12-02T18:35:13.924Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
