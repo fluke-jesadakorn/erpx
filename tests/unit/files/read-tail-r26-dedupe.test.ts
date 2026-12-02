@@ -69,8 +69,6 @@ describe('Files read-tail r26 source/snapshot families', () => {
   test('locks, advisory statements, native writes and r10-r25 helpers stay untouched', () => {
     expect(src('publication-content-read.ts'))
       .toContain("await database.prepare('LOCK TABLE attachment_publications IN SHARE ROW EXCLUSIVE MODE').run()");
-    expect(src('social-upload-cleanup.ts'))
-      .toContain("db.prepare('LOCK TABLE attachments,upload_intents,attachment_links,attachment_sets,attachment_events,attachment_publications,audit_events IN SHARE ROW EXCLUSIVE MODE')");
     const sr = src('attachments/service-repository.ts');
     expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
     expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
@@ -83,7 +81,6 @@ describe('Files read-tail r26 source/snapshot families', () => {
       'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]);
     tail('commerce-delivery-dedupe-sql.ts', ['COMMERCE_DELIVERY_GUARD_SQL']);
-    tail('social-upload-cleanup-rows-sql.ts', ['jsonbRowsSql']);
     tail('social-draft-image-guard-sql.ts', ['socialDraftImageExistsSql']);
   });
 

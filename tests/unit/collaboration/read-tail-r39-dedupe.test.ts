@@ -76,7 +76,7 @@ describe('Collaboration read-tail r39 call sites and binds', () => {
     expect(purchases).toContain('EXISTS(${socialPurchaseActorCte(`' + queuedBody + '`)}SELECT 1 FROM social_purchase_actor WHERE ');
     expect(readPolicy).not.toContain('prefix:`WITH social_purchase_actor AS MATERIALIZED(SELECT');
     expect(purchases).not.toContain('EXISTS(WITH social_purchase_actor AS MATERIALIZED(SELECT');
-    expect(purchases).toContain("import {requestedSourcesJsonb,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPurchaseActorFeature,socialPostByIdPredicate,socialAgentReplyLeaseIdentity,socialPostPublishReceipt,socialPostByIdGuard,socialAiPhaseImageSql,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialPostDraftById,socialTargetImage,commandReceiptById,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';");
+    expect(purchases).toContain("import {requestedSourcesJsonb,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostByIdPredicate,socialAgentReplyLeaseIdentity,socialPostPublishReceipt,socialPostByIdGuard,socialAiPhaseImageSql,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialPostDraftById,socialTargetImage,commandReceiptById,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';");
   });
 
   test('Rank3 both sites pass their original bodies and keep the JSON bind order', () => {
@@ -97,7 +97,7 @@ describe('Collaboration read-tail r39 isolation of protected SQL', () => {
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     expect(purchases).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
-    expect(purchases).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
   });
 
   test('no helper added a lock, write or notification statement', () => {

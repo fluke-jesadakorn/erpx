@@ -29,7 +29,6 @@ const PRIOR_HELPERS = [
   'read-tail-r37-source-sql.ts',
   'commerce-delivery-dedupe-sql.ts',
   'scan-pending-dedupe-sql.ts', 'social-draft-image-guard-sql.ts',
-  'social-upload-cleanup-rows-sql.ts',
 ] as const;
 
 describe('Files read-tail r38 parameterized family', () => {
@@ -93,6 +92,10 @@ describe('Files read-tail r38 parameterized family', () => {
     const changed = git('diff', '--name-only', '--', 'modules/files/server/src').trim().split('\n').filter(Boolean);
     expect(changed.every(p => [...SITES.map(s => rel(s)),
       'modules/files/server/src/adapters/read-tail-r45-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r47-source-sql.ts',
+      'modules/files/server/src/adapters/social-upload-cleanup-rows-sql.ts',
+      'modules/files/server/src/adapters/social-upload-cleanup.ts',
+      'modules/files/server/src/public/social-upload-cleanup.ts',
       'modules/files/server/src/adapters/read-tail-r43-source-sql.ts',
       'modules/files/server/src/adapters/field_owner_head.rs',
       'modules/files/server/src/public/field_owner_head.rs',
@@ -115,8 +118,6 @@ describe('Files read-tail r38 parameterized family', () => {
       'modules/files/server/src/adapters/attachments/service.ts',
       'modules/files/server/src/adapters/attachments/service-repository.ts',
       'modules/files/server/src/adapters/messaging-upload-rollback.ts',
-      // r47 read-tail call site (assigned owner path).
-      'modules/files/server/src/adapters/social-upload-cleanup.ts',
       // r48 read-tail call sites and helper (assigned owner paths).
       'modules/files/server/src/adapters/ecommerce-package-obligation-sources.ts',
       'modules/files/server/src/adapters/marketing-package-obligation-sources.ts',
@@ -164,8 +165,8 @@ describe('Files read-tail r38 parameterized family', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(190);
-    expect(total).toBe(191);
+    expect(literal).toBe(171);
+    expect(total).toBe(172);
     expect(literal).toBeLessThan(255);
     expect(total).toBeLessThan(256);
   });

@@ -58,7 +58,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
     for (const [file, helper, calls] of [
       ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 2],
       ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 1],
-      ['work-social-purchases.ts', 'socialPurchaseActorFeature', 1],
+      ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 1],
       ['work-social-purchases.ts', 'socialPostByIdPredicate', 1],
       ['messaging.ts', 'messagingMemberIds', 2],

@@ -13,27 +13,23 @@ const READS = [
     'SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.command_id)::text image FROM command_receipts receipt WHERE receipt.command_id IN(?,?,?)',
   ],
   [
-    'work_social_draft_read',
-    "SELECT to_jsonb(d)::text draft,(SELECT to_jsonb(c)::text FROM command_receipts c WHERE c.command_id=? AND c.operation=? AND c.record_id=d.id AND c.actor_id=d.author_id AND c.authority_json::jsonb->>'companyId'=d.company_id AND c.result_json::jsonb->>'id'=d.id) creator,EXISTS(SELECT 1 FROM social_comments c WHERE c.comment_upload_draft_id=d.id) consumed FROM social_post_drafts d WHERE d.id=? AND d.company_id=?",
-  ],
-  [
     'work_social_ai_phase_row',
     'SELECT d.actor_id,d.post_id,d.source_hash,d.actor_json,d.state draft_state,u.company_id,u.actor_id usage_actor,u.state usage_state FROM social_ai_drafts d JOIN social_ai_usage u ON u.id=d.id WHERE d.id=?',
   ],
 ] as const;
 
 describe('Work Social guard reads on the native planner', () => {
-  it('planner owns all three retired SQL literals byte for byte', () => {
+  it('planner owns the remaining guard SQL literals byte for byte', () => {
     for (const [kind, sql] of READS) {
       expect(planner).toContain(`"${kind}" => "${sql}"`);
       expect((sql.match(/SELECT /g) ?? []).length).toBeGreaterThanOrEqual(1);
     }
   });
 
-  it('adapter sends only kind + ordered values for the retired reads', () => {
+  it('adapter sends only kind + ordered values for the live guard reads', () => {
     for (const [kind] of READS) expect(purchases).toContain(`ownerRead(database,actor.companyId,'${kind}'`);
     expect(purchases).not.toContain('SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.command_id)');
-    expect(purchases).not.toContain('SELECT to_jsonb(d)::text draft,');
+    expect(purchases).not.toContain('work_social_draft_read');
     expect(purchases).not.toContain('SELECT d.actor_id,d.post_id,d.source_hash');
     expect(purchases).toContain('nativeSystemNotificationStatement(db, company,');
     expect(purchases).toContain('values_json: JSON.stringify(values)');

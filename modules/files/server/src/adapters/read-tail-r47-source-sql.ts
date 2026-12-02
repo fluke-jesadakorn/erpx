@@ -9,16 +9,6 @@
  * predicate and bind; only the repeated read head is lifted here. */
 export const SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL = 'SELECT 1 FROM attachment_links link WHERE link.set_id=set_row.id';
 
-/** Social upload cleanup direct-link projection head. The two CTEs differ
- * only after `l.`; the newline-free head keeps each correlation and bind in
- * place at the call site. */
-export const CLEANUP_LINK_ROWS_HEAD_SQL = 'SELECT * FROM attachment_links l WHERE l.';
-
-/** Social upload cleanup bound-command id subquery head. The receipts and
- * audits witnesses keep their own alias and table; the shared `IN(...)` body
- * renders byte-identically from this constant. */
-export const CLEANUP_BOUND_COMMAND_ID_HEAD_SQL = 'SELECT bound_command_id FROM sets)';
-
 /** Leave-evidence legacy source-id projection head. The canonical and legacy
  * UNION ALL branches differ only after FROM; the embedded newline and indent
  * reproduce the original bytes exactly at both sites. */

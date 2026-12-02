@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   LEDGER_OBJECT_KEY_PROJECTION_HEAD_SQL,
@@ -39,7 +39,7 @@ const PRIOR_HELPERS = [
   'read-tail-r40-source-sql.ts', 'read-tail-r41-source-sql.ts',
   'commerce-delivery-dedupe-sql.ts',
   'scan-pending-dedupe-sql.ts',
-  'social-draft-image-guard-sql.ts', 'social-upload-cleanup-rows-sql.ts',
+  'social-draft-image-guard-sql.ts',
 ] as const;
 
 const helpers = (p: string) => [`modules/files/server/src/adapters/${p}`];
@@ -87,7 +87,14 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
     const needles = ['pg_advisory_xact_lock', 'LOCK TABLE', 'FOR UPDATE', 'nativeWrite('];
     const changed = git('diff', '--name-only', '--', 'modules/files/server/src').trim().split('\n').filter(Boolean);
     for (const p of changed) {
-      const after = readFileSync(resolve(rootDir, p), 'utf8');
+      const file = resolve(rootDir, p);
+      const retiredCleanup = [
+        'modules/files/server/src/adapters/social-upload-cleanup-rows-sql.ts',
+        'modules/files/server/src/adapters/social-upload-cleanup.ts',
+        'modules/files/server/src/public/social-upload-cleanup.ts',
+      ];
+      if (retiredCleanup.includes(p) && !existsSync(file)) continue;
+      const after = readFileSync(file, 'utf8');
       const b = git('show', `HEAD:${p}`);
       for (const needle of needles) expect(count(after, needle)).toBe(count(b, needle));
     }
@@ -108,6 +115,10 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
     }
     expect(changed.every(p => [
       'modules/files/server/src/adapters/read-tail-r45-source-sql.ts',
+      'modules/files/server/src/adapters/read-tail-r47-source-sql.ts',
+      'modules/files/server/src/adapters/social-upload-cleanup-rows-sql.ts',
+      'modules/files/server/src/adapters/social-upload-cleanup.ts',
+      'modules/files/server/src/public/social-upload-cleanup.ts',
       'modules/files/server/src/adapters/read-tail-r43-source-sql.ts',
       'modules/files/server/src/adapters/field_owner_head.rs',
       'modules/files/server/src/public/field_owner_head.rs',
@@ -130,8 +141,6 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
       'modules/files/server/src/adapters/attachments/service.ts',
       'modules/files/server/src/adapters/attachments/service-repository.ts',
       'modules/files/server/src/adapters/messaging-upload-rollback.ts',
-      // r47 read-tail call site (assigned owner path).
-      'modules/files/server/src/adapters/social-upload-cleanup.ts',
       // r48 read-tail call sites and helper (assigned owner paths).
       'modules/files/server/src/adapters/ecommerce-package-obligation-sources.ts',
       'modules/files/server/src/adapters/marketing-package-obligation-sources.ts',
@@ -161,7 +170,7 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
     ].includes(p) || /native_lane_\d+|native-lane-\d+/.test(p))).toBe(true);
   });
 
-  test('retirement:ts-statements is 190, strictly below the r42 BEFORE=248 (248->246->242)', () => {
+  test('retirement:ts-statements is 171, strictly below the r42 BEFORE=248 (248->246->242)', () => {
     let literal = 0, total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -178,8 +187,8 @@ describe('Files read-tail r42 byte-oracle dedupe', () => {
     // r42 left 248; r43 lowers 248->246 (two SELECT-bearing shared heads folded).
     // r44 lowers 246->242 (three more shared heads folded).
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(190);
-    expect(total).toBe(191);
+    expect(literal).toBe(171);
+    expect(total).toBe(172);
     expect(literal).toBeLessThan(248);
     expect(total).toBeLessThan(249);
   });

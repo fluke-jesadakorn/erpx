@@ -60,9 +60,6 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(commandReceiptById("operation,actor_id,record_id,authority_json::jsonb->>'companyId' company_id,result_json,to_jsonb(c)::text image", 'c')).toBe("SELECT operation,actor_id,record_id,authority_json::jsonb->>'companyId' company_id,result_json,to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?");
     expect(shared.match(/export const commandReceiptById=/g) ?? []).toHaveLength(1);
     expect(purchases).toContain("commandReceiptById('operation,actor_id,record_id')");
-    expect(purchases).toContain("commandReceiptById('to_jsonb(c)::text image','c')");
-    expect(purchases).toContain("commandReceiptById('operation,actor_id,record_id,to_jsonb(c)::text image','c')");
-    expect(purchases).toContain("commandReceiptById(\"operation,actor_id,record_id,authority_json::jsonb->>'companyId' company_id,result_json,to_jsonb(c)::text image\",'c')");
     expect(purchases).not.toContain('SELECT operation,actor_id,record_id FROM command_receipts WHERE command_id=?');
     expect(purchases).not.toContain('SELECT to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?');
     expect(purchases).not.toContain('SELECT operation,actor_id,record_id,to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?');
@@ -84,7 +81,7 @@ describe('Collaboration read-tail r33 lock/notification isolation', () => {
       commandReceiptById('to_jsonb(c)::text image', 'c'),
     ]) expect(sql).not.toMatch(lockRe);
     expect(agent).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
-    expect(purchases).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
     expect(src('work-task-purchase-source.ts')).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE');
     expect(src('messaging-purchases.ts')).toContain('LOCK TABLE messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files IN SHARE ROW EXCLUSIVE MODE');
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');

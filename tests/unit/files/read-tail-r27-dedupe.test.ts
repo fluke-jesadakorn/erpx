@@ -99,7 +99,6 @@ describe('Files read-tail r27 byte-identical attachment-id read family', () => {
       'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);
     expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
-    expect(src('social-upload-cleanup-rows-sql.ts')).toContain('export const jsonbRowsSql =');
     expect(src('social-draft-image-guard-sql.ts')).toContain('export const socialDraftImageExistsSql =');
     const r26 = src('read-tail-r26-source-sql.ts');
     for (const name of ['preservedObjectExistsSql', 'imageSnapshotSql', 'orphanReconciliationSql', 'attachmentsByIdCompanySql'])

@@ -102,17 +102,16 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
       residual.H2 += count(text, H2);
       residual.H3 += count(text, H3);
     }
-    // H2 also occurs once in social-upload-cleanup.ts; H3 in the social-draft guard.
-    expect(residual).toEqual({ H1: 0, H2: 1, H3: 1 });
+    // H3 still occurs in the social-draft guard.
+    expect(residual).toEqual({ H1: 0, H2: 0, H3: 1 });
     const contract = src('adapters/events-sets-head-sources.json');
     expect(contract).toContain(H1);
     expect(contract).toContain(H2);
-    expect(src('adapters/social-upload-cleanup.ts')).toContain(H2);
     expect(src('adapters/social-draft-image-guard-sql.ts')).toContain(H3);
     for (const prior of [
       'read-tail-dedupe-sql.ts', 'read-tail-r26-source-sql.ts', 'read-tail-r32-source-sql.ts',
       'read-tail-r38-source-sql.ts', 'read-tail-r40-source-sql.ts', 'read-tail-r42-source-sql.ts',
-      'read-tail-r44-source-sql.ts', 'social-upload-cleanup-rows-sql.ts',
+      'read-tail-r44-source-sql.ts',
     ]) {
       expect(src(`adapters/${prior}`)).not.toContain(H1);
     }
@@ -149,7 +148,7 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     expect(home).toContain("import { socialDraftImageExistsSql } from './social-draft-image-guard-sql';");
   });
 
-  test('retirement:ts-statements is 190, strictly below the r44 BEFORE=242 (242->239)', () => {
+  test('retirement:ts-statements is 171, strictly below the r44 BEFORE=242 (242->239)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -159,8 +158,8 @@ describe('Files read-tail r45 byte-oracle dedupe', () => {
     // Three heads fold two sites into one each (-3): unaliased attachment_events,
     // attachment_sets star and the guardPublishImage EXISTS prefix.
     // r46 folds two closed-union heads (orphan-preservation event, draft/bound count): 239->237.
-    expect(literal).toBe(190);
-    expect(total).toBe(191);
+    expect(literal).toBe(171);
+    expect(total).toBe(172);
     expect(literal).toBeLessThan(242);
     expect(total).toBeLessThan(243);
   });

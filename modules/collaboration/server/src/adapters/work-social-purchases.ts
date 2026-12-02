@@ -1,13 +1,11 @@
 import{current,actualSources,capabilities,requireWorkSocialDraftRead,type Source,type Command}from '@erpx/collaboration-server/adapters/work-social-draft-policy';
 export{current,actualSources,capabilities,requireWorkSocialDraftRead};
 export type{Source,Command};
-import { actorScope, projectRead, purchasedReadWhere, pmsRead, socialOwnerModes, requireWorkSocialRead, actorKey, clock } from '@erpx/collaboration-server/adapters/work-social-read-policy';
+import { projectRead, purchasedReadWhere, pmsRead, socialOwnerModes, requireWorkSocialRead, actorKey, clock } from '@erpx/collaboration-server/adapters/work-social-read-policy';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
 import { nativeOwnerWriteSystem, nativeOwnerWriteSystemUnscoped } from '@erpx/collaboration-server/adapters/native-owner-write';
 import{units,type SocialUnit}from '@erpx/collaboration-server/adapters/work-social-unit-state';
 import 'server-only';
-import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {socialUploadCleanupFileLocks,beginSocialUploadCleanupFiles,assertSocialUploadCleanupFiles} from '@erpx/files-server/public/social-upload-cleanup';
 import { randomUUID } from 'node:crypto';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { nativeSystemNotificationStatement } from './native-system-notification';
@@ -29,9 +27,8 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
-import {requestedSourcesJsonb,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPurchaseActorFeature,socialPostByIdPredicate,socialAgentReplyLeaseIdentity,socialPostPublishReceipt,socialPostByIdGuard,socialAiPhaseImageSql,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialPostDraftById,socialTargetImage,commandReceiptById,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';
+import {requestedSourcesJsonb,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPostByIdPredicate,socialAgentReplyLeaseIdentity,socialPostPublishReceipt,socialPostByIdGuard,socialAiPhaseImageSql,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialPostDraftById,socialTargetImage,commandReceiptById,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';
 
-import {replayCommand} from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import { checkPurchasedCapability, companyPurchaseReadLocks, purchaseCommandBoundary, purchaseCommandFailure } from '@erpx/commercial-server/public/purchase-command-boundary';
@@ -60,9 +57,9 @@ import type {Reply} from '@erpx/collaboration-server/domain/social-agent';
 /** Minimal presentation flags use the same native source classifier. These
  * are advisory controls; every command repeats its original current guards. */
 
-async function locks(database:SqlDatabase,companyId:string,privateImages=false,providerSources=false,uploadCleanup=false){
+async function locks(database:SqlDatabase,companyId:string,privateImages=false,providerSources=false){
  await database.batch([companyPurchaseReadLocks(database,companyId)[0]]);await lockWorkOperationsSettlementSources(database);
- await database.batch([database.prepare('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE'),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);if(providerSources)await socialAiProviderSourceReadLocks(database).run();if(privateImages)await socialAgentImageSourceReadLocks(database).run();if(uploadCleanup)await socialUploadCleanupFileLocks(database).run();await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
+ await database.batch([database.prepare('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE'),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);if(providerSources)await socialAiProviderSourceReadLocks(database).run();if(privateImages)await socialAgentImageSourceReadLocks(database).run();await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
 }
 async function target(database:SqlDatabase,actor:Pick<StaffActor,'companyId'>,command:Command){if(!command.id)return null;const table=command.type==='post'?'social_posts':command.type==='draft'?'social_post_drafts':'social_stories';return database.prepare(socialTargetImage(table,'to_jsonb(row)::text image','row')).bind(command.id,actor.companyId).first<string>('image');}
 
@@ -92,10 +89,10 @@ async function image(database:SqlDatabase,actor:Pick<StaffActor,'companyId'>,com
   const tail=await nativeInboxSqlFragment(actor.companyId,'work_social_image_tail');
   return database.prepare(`${head}${workSocialCommentsAgg('WHERE c.post_id=?')}${sourcesFrag}${socialPostRevisionsAgg('WHERE r.post_id=?')}${tail}`).bind(await target(database,actor,{...command,id:sourceId}),postId,actor.companyId,postId,postId,postId,postId,postId,postId,actor.companyId,postId,postId,postId,postId,postId,postId,postId).first<string>('image');
 }
-async function inSocialUnit<Result>(owner:SqlDatabase,actor:StaffActor,run:(database:SqlDatabase)=>Promise<Result>,privateImages=false,providerSources=false,uploadCleanup=false){
+async function inSocialUnit<Result>(owner:SqlDatabase,actor:StaffActor,run:(database:SqlDatabase)=>Promise<Result>,privateImages=false,providerSources=false){
  const existing=units.get(owner);if(existing){if(existing.companyId!==actor.companyId||existing.actorKey!==actorKey(actor)||privateImages&&!existing.imagesLeased||providerSources&&!existing.providerLeased)throw new ApiError(503,'WORK_SOCIAL_TRANSACTION_REQUIRED','The original same-context Social unit is required.');return run(owner);}
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'WORK_SOCIAL_TRANSACTION_REQUIRED','Social requires its original complete Holding transaction.');
- try{return await owner.transaction(async database=>{const unit:SocialUnit={providerLeased:providerSources,imagesLeased:privateImages,companyId:actor.companyId,actorKey:actorKey(actor),checks:[],images:[]};units.set(database,unit);try{if(uploadCleanup){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE active_work_contexts IN EXCLUSIVE MODE').run();await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();}await locks(database,actor.companyId,privateImages,providerSources,uploadCleanup);const result=await run(database);for(const image of unit.images)image.completed=await image.read();await flushFinanceDeferredEffects(database);for(const check of unit.checks)await check();return result;}finally{units.delete(database);}});}catch(error){throw purchaseCommandFailure(error)??error;}
+ try{return await owner.transaction(async database=>{const unit:SocialUnit={providerLeased:providerSources,imagesLeased:privateImages,companyId:actor.companyId,actorKey:actorKey(actor),checks:[],images:[]};units.set(database,unit);try{await locks(database,actor.companyId,privateImages,providerSources);const result=await run(database);for(const image of unit.images)image.completed=await image.read();await flushFinanceDeferredEffects(database);for(const check of unit.checks)await check();return result;}finally{units.delete(database);}});}catch(error){throw purchaseCommandFailure(error)??error;}
 }
 /** Only complete owner transactions are accepted. Registered composition is
  * private and all final checks follow the complete original outer effect set. */
@@ -224,40 +221,4 @@ export async function workSocialAttachmentSourceImage(database:SqlDatabase,compa
  'revisions',${socialPostRevisionsFileAgg('JOIN posts p ON p.id=revision.post_id')})::text image,
  ${await nativeInboxSqlFragment(companyId,'work_social_witness_sources')}`).bind(id,companyId,id,companyId,type,id,type,companyId,companyId).first<{image:string;sources:string}>();
  if(!row)return null;return JSON.stringify([row.image,await sourceFacts(database,companyId,JSON.parse(row.sources) as Source[])]);
-}
-
-/** Closing only an original creator's still-unconsumed private upload grants
- * no parent read, Project membership, byte access, publication or new work. */
-const receiptImageSql=commandReceiptById('to_jsonb(c)::text image','c');
-export async function withWorkSocialUploadCleanup<Result extends {id:string}>(owner:SqlDatabase,actor:StaffActor,input:{id:string;key:string;kind:'comment'|'edit'},run:(database:SqlDatabase)=>Promise<Result>):Promise<Result>{
- if(units.has(owner))throw new ApiError(503,'WORK_SOCIAL_TRANSACTION_REQUIRED','Upload cleanup requires its fresh complete original owner unit.');
- return inSocialUnit(owner,actor,async database=>{
-  const operation=input.kind==='comment'?'social.comment.upload.cancel':'social.post.edit-upload.cancel',createOperation=input.kind==='comment'?'social.comment.upload.create':'social.post.edit-upload.create',prefix=input.kind==='comment'?'comment-upload-':'post-edit-upload-',key=`social-upload-cleanup:${randomUUID()}`;
-  await current(database,actor,key);
-  const read=async()=>((await ownerRead(database,actor.companyId,'work_social_draft_read',[input.id.slice(prefix.length),createOperation,input.id,actor.companyId]))).first<{draft:string;creator:string|null;consumed:boolean}>();
-  const before=await read();if(!input.id.startsWith(prefix)||!before?.creator)throw new ApiError(404,'UPLOAD_DRAFT_UNAVAILABLE','This original upload draft is unavailable.');
-  type Draft=Record<string,unknown>;const draft=JSON.parse(before.draft) as Draft;
-  if(draft.author_id!==actor.userId)throw new ApiError(403,'DRAFT_LOCKED','Only the original author can clean up this private upload.');
-  if(before.consumed||draft.published_post_id!==null||draft.published_comment_id!==null||draft.edit_saved_version!==null||(input.kind==='comment'?!draft.comment_parent_post_id||draft.edit_post_id!==null:!draft.edit_post_id||draft.comment_parent_post_id!==null))throw new ApiError(409,'UPLOAD_DRAFT_CONSUMED','This upload has already been consumed by its original conversation.');
-  const prior=await database.prepare(commandReceiptById('operation,actor_id,record_id,to_jsonb(c)::text image','c')).bind(input.key).first<{operation:string;actor_id:string;record_id:string;image:string}>();
-  if(prior&&(prior.operation!==operation||prior.actor_id!==actor.userId||prior.record_id!==input.id))throw new ApiError(409,'IDEMPOTENCY_CONFLICT','This command key belongs to another original action.');
-  if(draft.cancelled_at!==null&&!prior)throw new ApiError(404,'UPLOAD_DRAFT_UNAVAILABLE','This upload draft was already cancelled.');
-  const files=await beginSocialUploadCleanupFiles(database,{id:input.id,companyId:actor.companyId,userId:actor.userId,version:Number(draft.version)}),result=await run(database);
-  const exactResult=(value:unknown)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===1&&Reflect.get(value,'id')===input.id;
-  const receiptRow=await database.prepare(commandReceiptById("operation,actor_id,record_id,authority_json::jsonb->>'companyId' company_id,result_json,to_jsonb(c)::text image",'c')).bind(input.key).first<{operation:string;actor_id:string;record_id:string;company_id:string;result_json:string;image:string}>();
-  if(!exactResult(result)||!receiptRow||receiptRow.operation!==operation||receiptRow.actor_id!==actor.userId||receiptRow.record_id!==input.id||receiptRow.company_id!==actor.companyId||!exactResult(JSON.parse(receiptRow.result_json)))throw new ApiError(409,'SOCIAL_UPLOAD_CLEANUP_CHANGED','The original cleanup result or receipt changed.');
-  const receipt=receiptRow.image;
-  // The original Workflow validator owns the request/actor/authority hash.
-  // Its assertion writes, and every remaining cleanup write, precede flush.
-  if(!exactResult(await replayCommand(database,actor,input.key,operation,input.id,{id:input.id})))throw new ApiError(409,'SOCIAL_UPLOAD_CLEANUP_CHANGED','The original cleanup receipt cannot be replayed exactly.');
-  await current(database,actor,key);const completed=await read();if(!completed||receipt!==await database.prepare(receiptImageSql).bind(input.key).first<string>('image'))throw new ApiError(409,'SOCIAL_UPLOAD_CLEANUP_CHANGED','The original cleanup did not complete with its exact receipt.');
-  const after=JSON.parse(completed.draft) as Draft,cancelledAt=Number(after.cancelled_at),expected=prior?draft:{...draft,cancelled_at:cancelledAt,updated_at:cancelledAt,version:Number(draft.version)+1};
-  if(!Number.isSafeInteger(cancelledAt)||cancelledAt<=0||JSON.stringify(expected)!==JSON.stringify(after)||completed.creator!==before.creator||completed.consumed)throw new ApiError(409,'SOCIAL_UPLOAD_CLEANUP_CHANGED','The original draft changed beyond its cancellation.');
-  await assertSocialUploadCleanupFiles(database,files,prior?null:cancelledAt);
-  const unit=units.get(database)!;unit.checks.push(async()=>{
-   const scope=actorScope(actor);if(!await database.prepare(`${scope.prefix}${socialPurchaseActorFeature(scheduledFeaturePredicate('company_id','collaboration'))}`).bind(...scope.args).first())throw new ApiError(403,'WORK_SOCIAL_AUTHORITY_CHANGED','The original current Social account or role changed.');
-   if(JSON.stringify(completed)!==JSON.stringify(await read())||receipt!==await database.prepare(receiptImageSql).bind(input.key).first<string>('image'))throw new ApiError(409,'SOCIAL_UPLOAD_CLEANUP_CHANGED','The original draft or receipt changed during deferred cleanup.');
-   await assertSocialUploadCleanupFiles(database,files,prior?null:cancelledAt);
-  });return result;
- },false,false,true);
 }

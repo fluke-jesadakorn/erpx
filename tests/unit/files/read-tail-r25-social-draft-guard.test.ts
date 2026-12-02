@@ -30,8 +30,6 @@ describe('Files read-tail r25 social-draft image guard dedupe', () => {
       'SF_REVOKE_DRAFT', 'SF_EXPIRE_DRAFT_UPLOADS', 'SF_REVOKE_POST',
       'SF_EXPIRE_POST_UPLOADS', 'SF_REVOKE_COMMENT',
     ]) expect(home).toContain(`nativeWrite('${kind}'`);
-    expect(src('social-upload-cleanup.ts'))
-      .toContain("db.prepare('LOCK TABLE attachments,upload_intents,attachment_links,attachment_sets,attachment_events,attachment_publications,audit_events IN SHARE ROW EXCLUSIVE MODE')");
     const sr = src('attachments/service-repository.ts');
     expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
     expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
@@ -42,7 +40,6 @@ describe('Files read-tail r25 social-draft image guard dedupe', () => {
       'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);
     expect(src('commerce-delivery-dedupe-sql.ts')).toContain('export const COMMERCE_DELIVERY_GUARD_SQL =');
-    expect(src('social-upload-cleanup-rows-sql.ts')).toContain('export const jsonbRowsSql =');
   });
 
   test('retirement:ts-statements stays strictly below the r25 BEFORE=292 baseline', () => {

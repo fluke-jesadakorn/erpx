@@ -16,7 +16,6 @@ const BETA = 'adapters/beta-management-facts.ts';
 const DOC = 'adapters/document-derivatives.ts';
 const LEAVE = 'adapters/leave-review-evidence-facts.ts';
 const SR = 'adapters/attachments/service-repository.ts';
-const CLEANUP = 'adapters/social-upload-cleanup.ts';
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
 const before = (rel: string) => historicalSource(BASE, `modules/files/server/src/${rel}`);
 const count = (text: string, needle: string) => text.split(needle).length - 1;
@@ -35,11 +34,10 @@ const stripImport = (text: string) => text
   .filter(line => !line.includes('read-tail-r49-source-sql') && !line.includes('read-tail-r50-source-sql') && !line.includes('read-tail-r51-source-sql') && !line.includes('read-tail-r53-source-sql'))
   .join('\n')
   .replaceAll('SOURCE_STATE_HEAD_SQL + "', '"SELECT source_state');
-/** Render each of the five sites back to its exact pre-r49 inline literal. */
+/** Render each retained site back to its exact pre-r49 inline literal. */
 const render = (text: string) => stripImport(text)
   .replaceAll('${SUM_BYTES_ATTACHMENT_HEAD_SQL}', B)
   .replaceAll('${LEAVE_COUNT_HEAD_SQL}', D)
-  .replaceAll('${UPLOAD_INTENT_STAR_WHERE_HEAD_SQL}', A)
   .replaceAll('UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "', '"' + A)
   .replaceAll('${DISTINCT_SET_ROW_HEAD_SQL}', 'SELECT DISTINCT set_row.')
   .replaceAll("${LINK_STATE_EXISTS_HEAD_SQL('closed')}", "SELECT 1 FROM attachment_links closed WHERE closed.attachment_id=a.id AND closed.state IN (")
@@ -71,9 +69,8 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     expect(INDENT_1).not.toBe(INDENT_2);
     expect(INDENT_1.length).toBe(12);
     expect(INDENT_2.length).toBe(18);
-    // A is only the head; the WHERE tail completes differently at each site.
+    // A includes the space before the rest of the predicate.
     expect(A.endsWith('WHERE ')).toBe(true);
-    expect('id=? AND attachment_set_id IS NOT NULL').not.toBe("owner_type='social_draft' AND owner_id=?");
     const helper = src(HELPER);
     for (const name of [
       'SUM_BYTES_ATTACHMENT_HEAD_SQL', 'LEAVE_COUNT_HEAD_SQL',
@@ -93,7 +90,7 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     }
     // D is stored escaped in its helper, so its runtime-newline form is nowhere.
     expect(residual).toEqual({ B: 1, D: 0, A: 1 });
-    for (const rel of [BETA, DOC, LEAVE, SR, CLEANUP]) {
+    for (const rel of [BETA, DOC, LEAVE, SR]) {
       const text = src(rel);
       expect(count(text, B)).toBe(0);
       expect(count(text, D)).toBe(0);
@@ -102,7 +99,7 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
   });
 
   test('rendered SQL is byte-identical to BASE; binds, locks and witness recheck unchanged', () => {
-    for (const rel of [BETA, DOC, LEAVE, SR, CLEANUP]) {
+    for (const rel of [BETA, DOC, LEAVE, SR]) {
       const base = before(rel);
       const after = src(rel);
       expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
@@ -118,10 +115,6 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
     expect(sr).toContain('db.prepare(advisoryLockSql)');
     expect(sr).toContain('${uploadIntentForSetSql} FOR UPDATE');
-    const cleanup = src(CLEANUP);
-    expect(cleanup).toContain('LOCK TABLE attachments,upload_intents,attachment_links,attachment_sets,attachment_events,attachment_publications,audit_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(cleanup).toContain('export async function assertSocialUploadCleanupFiles');
-    expect(cleanup).toContain('if(image(await graph(db,state.input))!==');
     // Strict newline + indentation byte oracles on the rendered leave statements.
     const leave = render(src(LEAVE));
     expect(leave).toContain(D + INDENT_1 + 'FROM attachment_sets set_row');
@@ -151,13 +144,9 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
     expect(sr).toContain('${uploadIntentForSetSql} FOR UPDATE');
     expect(sr).toContain('.bind(facts.uploadIntentId, facts.userId, facts.companyId)');
 
-    const cleanup = src(CLEANUP);
-    expect(count(cleanup, '${UPLOAD_INTENT_STAR_WHERE_HEAD_SQL}')).toBe(1);
-    expect(cleanup).toContain('${UPLOAD_INTENT_STAR_WHERE_HEAD_SQL}owner_type=\'social_draft\' AND owner_id=?');
-    expect(cleanup).toContain('.bind(input.id,input.id,input.id,input.companyId,input.id)');
   });
 
-  test('retirement:ts-statements is 190, strictly below the r48 BEFORE=229 (229->225)', () => {
+  test('retirement:ts-statements is 171, strictly below the r48 BEFORE=229 (229->225)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -165,8 +154,8 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
       total += (text.match(/SELECT\s/g) ?? []).length;
     }
     // B, D and A each fold two inline sites into one helper (-3 total).
-    expect(literal).toBe(190);
-    expect(total).toBe(191);
+    expect(literal).toBe(171);
+    expect(total).toBe(172);
     expect(literal).toBeLessThan(229);
     expect(total).toBeLessThan(230);
   });

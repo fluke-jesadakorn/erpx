@@ -102,7 +102,7 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     for (const prior of [
       'read-tail-dedupe-sql.ts', 'read-tail-r27-source-sql.ts', 'read-tail-r29-source-sql.ts',
       'read-tail-r31-source-sql.ts', 'read-tail-r42-source-sql.ts', 'read-tail-r44-source-sql.ts',
-      'read-tail-r45-source-sql.ts', 'social-upload-cleanup.ts',
+      'read-tail-r45-source-sql.ts',
     ]) {
       expect(src(`adapters/${prior}`)).not.toContain(P1);
       expect(src(`adapters/${prior}`)).not.toContain(H2);
@@ -142,7 +142,7 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     expect(sr).toContain("import {SET_DRAFT_BOUND_COUNT_SQL} from \"../read-tail-r46-source-sql\";");
   });
 
-  test('retirement:ts-statements is 190, strictly below the r45 BEFORE=239 (239->237)', () => {
+  test('retirement:ts-statements is 171, strictly below the r45 BEFORE=239 (239->237)', () => {
     let literal = 0, total = 0;
     for (const path of tsFiles(srcRoot)) {
       const text = readFileSync(path, 'utf8');
@@ -151,8 +151,8 @@ describe('Files read-tail r46 byte-oracle dedupe', () => {
     }
     // Two closed-union families fold two sites into one helper each (-2):
     // the orphan-preservation event head and the draft/bound link count head.
-    expect(literal).toBe(190);
-    expect(total).toBe(191);
+    expect(literal).toBe(171);
+    expect(total).toBe(172);
     expect(literal).toBeLessThan(239);
     expect(total).toBeLessThan(240);
   });
