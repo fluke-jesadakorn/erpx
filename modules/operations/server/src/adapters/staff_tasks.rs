@@ -14,7 +14,9 @@ use crate::domain::staff_tasks::{
     StoredTaskReceipt, TaskReceipt, TaskRow, idempotency_conflict, missing_delegation,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, RecordId, UserId,
+};
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, Row};
 
@@ -1001,4 +1003,53 @@ pub async fn read_staff_task(
 ) -> Result<Option<TaskRow>, Error> {
     require_serializable(connection).await?;
     read_task(connection, actor, id, now).await
+}
+
+/// Task and owner references for a current Records participant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaffTaskRecordOrigin {
+    pub project_id: Option<String>,
+    pub template_id: Option<String>,
+    pub post_id: Option<String>,
+}
+
+/// Checks Records' task participant predicate within the caller's Holding transaction.
+/// Selected Records authority, purchased history and post visibility belong to the caller.
+pub async fn read_staff_task_record_origin(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    task: &RecordId,
+    user: &UserId,
+) -> Result<Option<StaffTaskRecordOrigin>, Error> {
+    require_serializable(connection).await?;
+    let now =
+        sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
+            .fetch_one(&mut *connection)
+            .await?;
+    let Some(source) = crate::adapters::record_source::read_social_task_source(
+        connection,
+        company,
+        task.as_str(),
+        user.as_str(),
+        now,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    // Records checks membership against the task's project_id. The Social
+    // predicate checks against the same-Company Project join instead.
+    let participates = source.preview_participant
+        || sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM staff_project_members WHERE project_id=$1 AND user_id=$2)",
+        )
+        .bind(source.project_id.as_deref())
+        .bind(user.as_str())
+        .fetch_one(connection)
+        .await?;
+    Ok(participates.then_some(StaffTaskRecordOrigin {
+        project_id: source.project_id,
+        template_id: source.template_id,
+        post_id: source.origin_post_id,
+    }))
 }
