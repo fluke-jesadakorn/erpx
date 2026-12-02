@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25724,
+    "revision": 25737,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T21:21:22.486Z",
-      "expiresAt": "2026-12-02T21:51:22.486Z",
+      "heartbeatAt": "2026-12-02T21:43:00.375Z",
+      "expiresAt": "2026-12-02T22:13:00.375Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274055,7 +274055,8 @@
           "ports.files.supplier-bill-source-witness",
           "ports.files.supplier-bill-history-guard",
           "ports.files.supplier-bill-fulfillment-image",
-          "ports.files.supplier-bill-native-content"
+          "ports.files.supplier-bill-native-content",
+          "cutover.files.supplier-bill-content-public"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274089,7 +274090,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Switch the signed shared-link-content dispatcher and TypeScript response bridge to the proven Supplier Bill private Axum owner. Preserve feature flags and exact public errors/headers. Route the ordinary attachment-ID compatibility caller through the native owner while preserving candidate iteration, error rules and Legal parent precedence; only then remove the four exclusive Supplier Bill TypeScript files and dispatcher branch. Continue other Generic owners before deleting all 18 shared link routes.",
+        "nextAction": "Retire the Supplier Bill direct TypeScript reader after replacing remaining direct Procurement test calls with equivalent native assertions and proving Legal/PMS/Messaging internal caller constraints. Delete the exclusive Supplier Bill owner TS files, update exports and report Git deletions. Continue remaining Generic owners before retiring 18 route files.",
         "blocker": null,
         "handoff": null
       },
@@ -276640,6 +276641,97 @@
           "lane:files-supplier-bill-native-content"
         ],
         "nextAction": "Switch signed shared public by-link dispatcher and canonical attachment-ID compatibility to the mounted Rust handler, preserving feature flags, exact public status and Legal parent precedence. Retire the supplier TS files immediately after both caller checks pass."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "migrated",
+        "dependsOn": [
+          "ports.files.supplier-bill-native-content"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "4b7816da89d17c20272c3bd7056adc3a28771064",
+        "implementedCommit": "ebed6ed688d3124744f36628983d8f932c699369",
+        "lastPushedSha": "ebed6ed688d3124744f36628983d8f932c699369",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts#GET:Supplier Bill TS owner fallback",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts#GET:Supplier Bill canonical candidate TS read"
+            ],
+            "note": "Two selected public Supplier Bill callers use signed Rust. Generic compatibility handlers and internal TS reader remain; tracked route files 1020 → 1020; zero TS files removed.",
+            "sourceSha": "ebed6ed688d3124744f36628983d8f932c699369",
+            "result": "passed"
+          },
+          {
+            "command": "Signed mounted Supplier Bill, Project and Field/Finance Journal PostgreSQL",
+            "note": "All three exact leased regressions passed. Supplier direct/dispatcher exact bytes, stable marker, preserved 403/423/503 behavior, corruption denial and rollback; direct expected ID mismatch 409 and shared header stripping.",
+            "sourceSha": "ebed6ed688d3124744f36628983d8f932c699369",
+            "result": "passed"
+          },
+          {
+            "command": "Next route and native transport tests, TypeScript checks and workspace checks",
+            "note": "27/27 Vitest route and transport checks, Cargo dispatcher and expected ID tests, both typecheck targets, structure/architecture and catalogue passed. Canonical candidates 403/404 fall through, 503 stops; native filename and policy match.",
+            "sourceSha": "ebed6ed688d3124744f36628983d8f932c699369",
+            "result": "passed"
+          },
+          {
+            "command": "Development native build and public smoke",
+            "note": "Development Files service rebuilt/persistent on loopback 3169. Local 3100, public Console health and private 3101 all 200, retired Console and external native alias 404, public link-ID and attachment-ID anonymous 401, Finance page 307. PostgreSQL remains available.",
+            "sourceSha": "ebed6ed688d3124744f36628983d8f932c699369",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+            "symbol": "Direct internal Supplier Bill TypeScript reader and four exclusive Finance/Commerce files",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Prove remaining internal callers or their incompatible target types, port direct Procurement fixture assertions to native without dropping coverage, preserve connection-bound Legal preservation, then delete the old branch and exclusive files."
+          }
+        ],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:45:52.863Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Activate trusted Supplier Bill owner dispatch for by-link and compatibility ID callers on the mounted Rust reader; preserve feature flags, scoped fallback and Legal preservation."
+        },
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.supplier-bill-content-public",
+        "title": "Cut over Supplier Bill native link and attachment ID content callers",
+        "kind": "migration",
+        "allowedPaths": [
+          "platform/composition/src/shared_link_content.rs",
+          "platform/composition/src/supplier_bill_attachment_content.rs",
+          "platform/composition/src/files.rs",
+          "modules/files/server/src/adapters/attachment_http.rs",
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
+          "tests/unit/files/native-attachment-read-transport.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/files/server/src/adapters/app-attachment-sources.ts",
+          "tests/unit/files/supplier-bill-public-routes.test.ts",
+          "tests/catalogue/suite-manifest.json"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-public"
+        ],
+        "nextAction": "Retire direct Supplier Bill TS dispatch and four exclusive files after the remaining internal caller and Procurement oracle checks. Continue Generic owners before deleting 18 Next shared link routes.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       }
     ],
     "migrationProgress": {
@@ -276648,21 +276740,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2602,
-      "migratedPackets": 1923,
+      "totalPackets": 2603,
+      "migratedPackets": 1924,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1923,
+        "migrated": 1924,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:42:21.345Z",
+    "updatedAt": "2026-12-02T21:50:42.436Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
