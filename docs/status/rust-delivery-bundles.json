@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25031,
+    "revision": 25046,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -258879,7 +258879,7 @@
           "reason": "released with work preserved",
           "nextAction": "DO NOT CUT. Native finance root lacks finance.read and finance.banking/finance.accounting purchased checks and mishandles empty chart. Follow-up task authority.finance-root-read must add composition authority/purchase gates + empty-chart parity and real-session proof before deletion."
         },
-        "nextAction": "BLOCKED BY AUTHORITY/PARITY: do not cut. Re-scope only after the linked authority follow-up task lands and real-session/SSR parity is proven.",
+        "nextAction": "Retirement priority 1 after exact authority proof. Verify the Finance gateway path and SSR callers, then delete both tracked app route files plus the shared Finance UI route module in the same commit. Official Next API file delta is 2; physical TypeScript capability route file delta is 3.",
         "scopeRefinementRequired": true
       },
       {
@@ -259021,7 +259021,7 @@
           "reason": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
           "nextAction": "Transaction-bound seam required. Legacy no-chart returns CHART_REQUIRED (not empty), journal default is independent of the report chart, and authority + reads must share one transaction to avoid TOCTOU. Gateway finance entry is removed for fail-closed TS authority. Hand off the exact composition interface; do not mount/cut."
         },
-        "nextAction": "Transaction-bound seam required. Legacy no-chart returns CHART_REQUIRED (not empty), journal default is independent of the report chart, and authority + reads must share one transaction to avoid TOCTOU. Gateway finance entry is removed for fail-closed TS authority. Hand off the exact composition interface; do not mount/cut."
+        "nextAction": "Retirement priority 1. The native owner service is mounted in private_development_api. Register the existing rust-finance-root-r3-postgres suite and run it on disposable PostgreSQL to verify signed company/assignment, purchased modules, CHART_REQUIRED and report/journal chart authority. Preserve current gateway behavior until parity is proven. Then execute retire.r3.finance-root-route."
       },
       {
         "id": "authority.leave-calendar-read",
@@ -268189,24 +268189,62 @@
       {
         "goalId": "G4",
         "owner": "people_payroll",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [
           "cutover.people_payroll.public-directory"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "pos",
-          "claimedAt": "2026-12-02T14:52:27.277Z",
-          "heartbeatAt": "2026-12-02T14:52:27.277Z",
-          "expiresAt": "2026-12-02T15:22:27.277Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "2797a6bdd6b29ae5d77bd804f8a1ee300b8010ad",
+        "implementedCommit": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "lastPushedSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "checks": [
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "retirement:ssr-entrypoints",
+            "result": "passed",
+            "note": "",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/organization/server/src/public/holding-people-directory.ts#holdingPeopleDirectory",
+              "modules/people-payroll/server/src/public/people/directory-repository.ts#readHoldingPeopleDirectory"
+            ]
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "note": "Strict committed static audit 4417 to 4415. Two full Directory-only execution sites removed; selected and archived read flows have separate contracts.",
+            "before": 2,
+            "after": 0
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Signed native Directory and Leave PostgreSQL",
+            "result": "passed",
+            "note": "2/2 including private fields, archive, company and employee types"
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Directory callers and Organization unit tests",
+            "result": "passed",
+            "note": "100/100 for People transport/callers and 121/121 for Organization"
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Focused PG workspace and move",
+            "result": "passed",
+            "note": "Affected 4/4, retained archive, selection and profile performance separately passed. Broader Identity/Placement fixture failures in unchanged paths were compared to baseline source but baseline suite was not re-run."
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Architecture, structure, catalogue, candidate workspace graph and diff check",
+            "result": "passed",
+            "note": "Catalogue 33 modules and 2473 suites; exact staged source graph resolved with regenerated path deltas."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
@@ -268244,7 +268282,7 @@
         "resources": [
           "lane:directory-ssr-deletions"
         ],
-        "nextAction": "Use signed exact scope for active Workspace and two Move presenters; preserve source/Company guard. Move production and test call sites and benchmark, then delete only Facts2/Facts6, retain archived/selection and shared organization nodes."
+        "nextAction": "Complete. Archived Directory and Explorer selection are independent read contracts and remain in the owner read-tail."
       },
       {
         "goalId": "G4",
@@ -268471,7 +268509,7 @@
         "resources": [
           "prepare:stock-transit-legacy-reads"
         ],
-        "nextAction": "Bind native transit scope, list, lines and caller GET/SSR and preserve stock-loss metadata; remove remaining three prepared read sites."
+        "nextAction": "After the Finance root route, bind Stock Transit GET/SSR against native purchase and IAM-derived scope and preserve stock-loss metadata. Remove three scoped Inventory reads. The retained catch-all also serves POST; verify all methods and scope before any route-file delta. Coordinate the two Finance lookup sites using retire.finance.stock-transit-read-sql."
       },
       {
         "goalId": "G4",
@@ -268530,22 +268568,34 @@
       {
         "goalId": "G4",
         "owner": "people_payroll",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "requirements_researcher",
-          "claimedAt": "2026-12-02T14:48:32.720Z",
-          "heartbeatAt": "2026-12-02T14:48:32.720Z",
-          "expiresAt": "2026-12-02T15:18:32.720Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "2797a6bdd6b29ae5d77bd804f8a1ee300b8010ad",
+        "implementedCommit": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "lastPushedSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "checks": [
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Signed native Directory and Leave PostgreSQL",
+            "result": "passed",
+            "note": "2/2 including private fields, archive, company and employee types"
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Directory callers and Organization unit tests",
+            "result": "passed",
+            "note": "100/100 for People transport/callers and 121/121 for Organization"
+          },
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Focused PG workspace and move",
+            "result": "passed",
+            "note": "Affected 4/4, retained archive, selection and profile performance separately passed. Broader Identity/Placement fixture failures in unchanged paths were compared to baseline source but baseline suite was not re-run."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -268569,7 +268619,7 @@
         "resources": [
           "lane:directory-ssr-callers"
         ],
-        "nextAction": "Switch native transport and production presenters with scoped authority and unit proof."
+        "nextAction": "Verified in exact pushed Directory SSR retirement milestone."
       },
       {
         "goalId": "G4",
@@ -268652,25 +268702,54 @@
       {
         "goalId": "G4",
         "owner": "finance",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [
           "retire.inventory.stock-transit-legacy-mutations"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "quality",
-          "claimedAt": "2026-12-02T14:50:43.758Z",
-          "heartbeatAt": "2026-12-02T14:50:43.758Z",
-          "expiresAt": "2026-12-02T15:20:43.758Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "claim": null,
+        "baseSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "implementedCommit": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+        "lastPushedSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+        "checks": [
+          {
+            "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "note": "Exact committed strict static inventory 4415 to 4411. Four test-only SQL/guard sites removed from the production owner adapter.",
+            "before": 6,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/finance/server/src/adapters/inventory-transit-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.finance.stock-transit-read-sql",
+                "removalCondition": "Move the posting-period and loss-account reads to the native Stock Transit GET/SSR boundary, verify selected Company and chart, then delete both TS prepare sites."
+              }
+            ]
+          },
+          {
+            "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+            "command": "finance.native-finance-read-plan.unit: Direct legacy oracle SQL and ordered parameters",
+            "result": "passed",
+            "note": "141/141. Initial 22 registered suites passed 378/378 before the added four-helper proof."
+          },
+          {
+            "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+            "command": "Retirement caller and targeted fixture proof",
+            "result": "passed",
+            "note": "Production sole consumer uses postingPeriods/lossAccounts only. Existing Rust owns mutations. Broader PostgreSQL suites stop during Commerce setup before the moved Finance oracle (native fixture proxy 3/38); the exact SQL and company/chart/period bindings are covered directly."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/inventory-transit-sources.ts",
+            "writes": 2,
+            "removalTaskId": "retire.finance.stock-transit-read-sql",
+            "removalCondition": "Move the posting-period and loss-account reads to the native Stock Transit GET/SSR boundary, verify selected Company and chart, then delete both TS prepare sites."
+          }
+        ],
         "blocker": null,
         "handoff": null,
         "scopeRefinementRequired": false,
@@ -268705,7 +268784,106 @@
         "resources": [
           "lane:transit-finance-sql-oracle"
         ],
-        "nextAction": "Retain production posting-period/loss-account reads and transfer fixture-only bind/guards into tests; prove no production caller."
+        "nextAction": "Four fixture-only mutation sites removed. Repair the remaining broader Commerce fixture separately; next retirement is in linked native read tasks."
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2797a6bdd6b29ae5d77bd804f8a1ee300b8010ad",
+        "implementedCommit": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "lastPushedSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+        "checks": [
+          {
+            "sourceSha": "39fedb7648547c29ddff4d3d5dca4d4b0accdf3b",
+            "command": "Architecture, structure, catalogue, candidate workspace graph and diff check",
+            "result": "passed",
+            "note": "Catalogue 33 modules and 2473 suites; exact staged source graph resolved with regenerated path deltas."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.directory-ssr-generated-inputs",
+        "title": "Refresh exact style and build inputs after Directory SSR cutover",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/launcher/src/app/globals.css",
+          "apps/people/src/app/globals.css",
+          "apps/compat/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/people/turbo.json"
+        ],
+        "resources": [
+          "lane:directory-ssr-generated-inputs"
+        ],
+        "nextAction": "Verified in exact pushed Directory SSR retirement milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "pending",
+        "dependsOn": [
+          "retire.finance.stock-transit-mutation-sql",
+          "retire.inventory.stock-transit-legacy-reads"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "retire.finance.stock-transit-read-sql",
+        "title": "Retire remaining Finance Stock Transit lookup SQL",
+        "kind": "migration",
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/inventory-transit-sources.ts"
+        ],
+        "resources": [
+          "lane:transit-finance-read-sql"
+        ],
+        "nextAction": "Move the posting-period and loss-account reads to the native Stock Transit GET/SSR boundary, verify selected Company and chart, then delete both TS prepare sites."
+      },
+      {
+        "goalId": "G4",
+        "owner": "sales",
+        "status": "pending",
+        "dependsOn": [
+          "cut.customer_authority.sales-review-counts"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "id": "cutover.sales.customer-review-counts-route",
+        "title": "Route signed Sales customer review counts to Axum and delete the Next GET file",
+        "kind": "migration",
+        "allowedPaths": [
+          "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-reviews/counts/route.ts",
+          "modules/sales/server/src/adapters/customers.ts",
+          "scripts/local/native-cutover-routes.ts"
+        ],
+        "resources": [
+          "lane:sales-customer-review-counts"
+        ],
+        "nextAction": "Retirement priority 2. Refine exact gateway and test files before claiming. Prove signed selected Company and tenant/path parity, reject legacy query keys, forward original session and branch/department authority for Sales SSR, and delete the one tracked Next GET file in the same milestone."
       }
     ],
     "migrationProgress": {
@@ -268714,21 +268892,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2561,
-      "migratedPackets": 1888,
+      "totalPackets": 2563,
+      "migratedPackets": 1890,
       "statusCounts": {
-        "pending": 10,
-        "in_progress": 2,
+        "pending": 12,
+        "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1888,
+        "migrated": 1890,
         "blocked": 630,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T14:54:36.676Z",
+    "updatedAt": "2026-12-02T14:59:53.811Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
