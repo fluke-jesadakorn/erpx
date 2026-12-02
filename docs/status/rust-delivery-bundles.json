@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25717,
+    "revision": 25724,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274054,7 +274054,8 @@
           "ports.files.minio-original-reader",
           "ports.files.supplier-bill-source-witness",
           "ports.files.supplier-bill-history-guard",
-          "ports.files.supplier-bill-fulfillment-image"
+          "ports.files.supplier-bill-fulfillment-image",
+          "ports.files.supplier-bill-native-content"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274088,7 +274089,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Mount the signed Supplier Bill branch with registered Holding storage, selected Finance/IAM and native source and durable denial checks. Validate both by-link content and ordinary attachment-ID compatibility reads, including candidate iteration, Legal parent precedence, preview and headers. Retire the Supplier Bill dispatcher and four exclusive TS files after both native caller paths pass. Continue Generic owners then retire 18 shared link routes.",
+        "nextAction": "Switch the signed shared-link-content dispatcher and TypeScript response bridge to the proven Supplier Bill private Axum owner. Preserve feature flags and exact public errors/headers. Route the ordinary attachment-ID compatibility caller through the native owner while preserving candidate iteration, error rules and Legal parent precedence; only then remove the four exclusive Supplier Bill TypeScript files and dispatcher branch. Continue other Generic owners before deleting all 18 shared link routes.",
         "blocker": null,
         "handoff": null
       },
@@ -276569,6 +276570,76 @@
           "lane:files-supplier-bill-fulfillment-image"
         ],
         "nextAction": "Mount signed Supplier Bill native reads under cutover.files.link-content. Verify both public link and attachment-ID compatibility callers with legal owner precedence, source and IAM rechecks, local/MinIO and access/denial audit, then remove exclusive TS."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [
+          "ports.files.supplier-bill-fulfillment-image"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "a96298e6d88a8e1b13990525d1d4d9caeeb031ee",
+        "implementedCommit": "c668d7f8bc4ffaeeb707527ea7f3917ba25f7890",
+        "lastPushedSha": "c668d7f8bc4ffaeeb707527ea7f3917ba25f7890",
+        "checks": [
+          {
+            "command": "Leased mounted Supplier Bill signed PostgreSQL/ClamAV test with enforced finance package policy",
+            "note": "1/1 exact mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits, real PNG and WebP/read store. Anonymous 401, public marker 404, stale 409, foreign/generic 204, audited package denial, exact granted bytes/headers, corruption 503 with denial, deferred source mutation 409 with both version and audit rollback. Runtime mount tested on local store.",
+            "sourceSha": "c668d7f8bc4ffaeeb707527ea7f3917ba25f7890",
+            "result": "passed"
+          },
+          {
+            "command": "Cargo check private-development-api, Files HTTP units, architecture and documentation",
+            "note": "Cargo check passed; Files HTTP 5/5 including CSV, preview CSP/disposition, 423, no-ownership and invalid checksum. Structure and docs checks passed. No public dispatch changes or TypeScript removal in this private mount.",
+            "sourceSha": "c668d7f8bc4ffaeeb707527ea7f3917ba25f7890",
+            "result": "passed"
+          },
+          {
+            "command": "Development availability smoke",
+            "note": "Required three health endpoints 200, retired Console 404, Finance dev page 307 login redirect. Detached local dev and PostgreSQL available. Before/after Next API route inventory 1020/1020.",
+            "sourceSha": "c668d7f8bc4ffaeeb707527ea7f3917ba25f7890",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+            "symbol": "Supplier Bill TS dispatcher and exclusive Finance and Commerce source files",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Switch and verify both public link and canonical attachment-ID callers, including Legal parent precedence, then prove no reachable legacy caller."
+          }
+        ],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:35:42.096Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Compose signed Supplier Bill owner, source leases, fresh authorization and durable audit with trusted provider. Verify mounted parity before switching legacy callers."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.supplier-bill-native-content",
+        "title": "Mount Supplier Bill signed native content owner with transaction and wire parity",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachment_http.rs",
+          "modules/files/server/src/public/attachment_http.rs",
+          "platform/composition/src/shared_link_content.rs",
+          "platform/composition/src/files.rs",
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/supplier_bill_attachment_content.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "platform/composition/src/files_object_store.rs"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-native-content"
+        ],
+        "nextAction": "Switch signed shared public by-link dispatcher and canonical attachment-ID compatibility to the mounted Rust handler, preserving feature flags, exact public status and Legal parent precedence. Retire the supplier TS files immediately after both caller checks pass."
       }
     ],
     "migrationProgress": {
@@ -276591,7 +276662,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:34:21.491Z",
+    "updatedAt": "2026-12-02T21:42:21.345Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
