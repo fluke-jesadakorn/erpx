@@ -3,12 +3,8 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
-vi.mock('@erpx/operations-server/adapters/routine-source-read', () => ({
-  routineSourceReadScope: async () => ({ where: 't.published=1', args: [] as unknown[] }),
-}));
 import { OPERATIONS_SELECT_1_FROM } from '../../../modules/operations/server/src/adapters/read-tail-r56-sources';
 import { projectSourceProbe } from '../../../modules/operations/server/src/adapters/record-purchases';
-import { requireWorkRoutineRead } from '../../../modules/operations/server/src/adapters/work-routine-purchases';
 import { OPERATIONS_VIEWER_CLOCK_SQL } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
@@ -16,10 +12,7 @@ const src = (name: string) => readFile(new URL(`../../../modules/operations/serv
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
 const binds = (sql: string) => (sql.match(/\?/g) ?? []).length;
 
-/** Independent pre-r60 byte oracles. The routine point-read head was inline in
- *  work-routine-purchases.ts; the routine probe is the r56 family member that
- *  already rendered the same head through OPERATIONS_SELECT_1_FROM. Hashes are
- *  fixed before the routing edit. */
+/** Byte oracles for the shared routine SQL head and the retained project-source probe. */
 const retired = {
   head: 'SELECT 1 FROM routine_templates t WHERE',
   routineRead: 'SELECT 1 FROM routine_templates t WHERE t.id=? AND t.company_id=? AND t.published=1',
@@ -40,7 +33,7 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
     expect(OPERATIONS_SELECT_1_FROM('x')).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM/i);
   });
 
-  it('renders both family members byte-identically through the retired oracles', () => {
+  it('renders the shared routine read and project source probe byte-identically', () => {
     const read = OPERATIONS_SELECT_1_FROM('routine_templates t WHERE t.id=? AND t.company_id=? AND t.published=1');
     const probe = projectSourceProbe('routine_templates', 'SCOPE');
     expect(read).toBe(retired.routineRead);
@@ -56,35 +49,13 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
     expect(binds(probe)).toBe(1);
   });
 
-  it('renders the retired SQL byte-identically through the actual owner read', async () => {
-    const captured: string[] = [];
-    const database = {
-      prepare(sql: string) {
-        captured.push(sql);
-        return { bind: () => ({ first: async () => ({ id: 'tid' }) }) };
-      },
-    } as never;
-    const actor = { companyId: 'c', branchId: 'b', departmentId: 'd', userId: 'u' } as never;
-    await requireWorkRoutineRead(database, actor, 'tid');
-    expect(captured).toHaveLength(1);
-    expect(captured[0]).toBe(retired.routineRead);
-    expect(sha(captured[0])).toBe(oracle.routineRead);
-    expect(binds(captured[0])).toBe(2);
-    expect(captured[0].startsWith(retired.head + ' ')).toBe(true);
-  });
-
-  it('keeps one head definition and routes both family files through it', async () => {
-    const [helper, routine, purchases] = await Promise.all([
-      src('read-tail-r56-sources.ts'), src('work-routine-purchases.ts'), src('record-purchases.ts'),
+  it('keeps one head definition and routes the retained project source probe through it', async () => {
+    const [helper, purchases] = await Promise.all([
+      src('read-tail-r56-sources.ts'), src('record-purchases.ts'),
     ]);
     expect(helper.match(/export const OPERATIONS_SELECT_1_FROM/g)).toHaveLength(1);
     expect(helper).toContain('`SELECT 1 FROM ${source}`');
-    expect(routine.match(/OPERATIONS_SELECT_1_FROM\(/g)).toHaveLength(1);
-    expect(routine).toContain("from './read-tail-r56-sources'");
-    expect(routine).toContain('OPERATIONS_SELECT_1_FROM(`routine_templates t WHERE t.id=?');
-    expect(routine).not.toContain('`SELECT 1 FROM routine_templates t WHERE');
     expect(purchases.match(/OPERATIONS_SELECT_1_FROM\(/g)).toHaveLength(1);
-    expect(routine.match(/SELECT 1 FROM/g) ?? []).toHaveLength(0);
   });
 
   it('leaves viewer clock, native reads, locks and prior r53-r59 helpers untouched', async () => {
@@ -108,7 +79,7 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
     expect(alias).not.toContain('SELECT ');
   });
 
-  it('retirement:ts-statements lowers the operations SELECT KPI from 64 to 63', async () => {
+  it('retains the Operations SELECT count after removing the renderer caller', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
