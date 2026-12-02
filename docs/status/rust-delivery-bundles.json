@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25926,
+    "revision": 25954,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274059,7 +274059,8 @@
           "cutover.files.supplier-bill-content-public",
           "cutover.files.supplier-bill-retire-reader",
           "cutover.files.messaging-attachment-readers",
-          "cutover.files.incident-attachment-readers"
+          "cutover.files.incident-attachment-readers",
+          "cutover.files.support-ticket-readers"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274093,7 +274094,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Continue remaining Generic Files owners after Supplier Bill, Messaging and Support Incident. Next evaluate Support Ticket native source authority, and retain shared route files until all Generic owners pass.",
+        "nextAction": "Inventory mounted owner reads that still enter TS; verify and retire the next reachable TS reader in the same candidate. Ticket, Incident, Messaging and Supplier Bill content retirements are recorded as dependencies.",
         "blocker": null,
         "handoff": null
       },
@@ -278919,7 +278920,7 @@
       {
         "goalId": "G4",
         "owner": "collaboration",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [
           "ports.files.staff-task-social-pms-visibility",
           "ports.files.staff-task-social-audience",
@@ -278933,8 +278934,15 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T23:02:03.914Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Continue this for the separate Staff Task Files owner. Ticket is constrained to typed POS, PMS, Asset and cannot use Staff Task."
+        },
         "scopeRefinementRequired": false,
         "id": "ports.files.staff-task-social-post-authority",
         "title": "Compose exact Staff Task linked Social post authority",
@@ -278947,7 +278955,368 @@
         "resources": [
           "lane:ports.files.staff-task-social-post-authority"
         ],
-        "nextAction": "Port owner package Projects/PMS/Work policies, source handover/Records gates, selected viewer scope and enabled scheduled module rollout. Add pre-snapshot source fences; verify complete Staff Task without weakening unsupported branches."
+        "nextAction": "Continue this for the separate Staff Task Files owner. Ticket is constrained to typed POS, PMS, Asset and cannot use Staff Task."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "at": "2026-12-02T23:02:04.340Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Use this for the separate Staff Task and Social Files owners after Support Ticket cutover."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-social-owner-history",
+        "title": "Port included Project/PMS and Operations handover history for Social posts",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/staff_task_social_owner_history.rs"
+        ],
+        "resources": [
+          "lane:ports.files.staff-task-social-owner-history"
+        ],
+        "nextAction": "Use this for the separate Staff Task and Social Files owners after Support Ticket cutover."
+      },
+      {
+        "goalId": "G4",
+        "owner": "operations",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "agent_audit",
+          "at": "2026-12-02T23:02:03.496Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Staff Task cannot be a persisted Ticket source under Holding constraint 1048. Apply existing native prerequisites to the separate Staff Task Files owner after linked Social authority is complete."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-origin-compose",
+        "title": "Compose Staff Task Records origin and Ticket visibility",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/staff_task_record_origin.rs",
+          "platform/composition/src/support_ticket_attachment_policy.rs"
+        ],
+        "resources": [
+          "lane:ports.files.staff-task-origin-compose"
+        ],
+        "nextAction": "Staff Task cannot be a persisted Ticket source under Holding constraint 1048. Apply existing native prerequisites to the separate Staff Task Files owner after linked Social authority is complete."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "437bb72c3f08c83780c84bf5077f6220ab485e1b",
+        "implementedCommit": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "lastPushedSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "checks": [
+          {
+            "command": "mounted_shared_ticket_content_enforces_support_policy_and_audience",
+            "result": "passed",
+            "note": "Disabled and Enforced 2/2. Schema rejects Staff Task; Asset/Field denials, original/preview bytes, flags and deferred Finance/IAM rollback checked.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.staff-task-ticket-origin",
+        "title": "Verify real IAM and Social Staff Task origin through signed Ticket",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.files.staff-task-ticket-origin"
+        ],
+        "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "437bb72c3f08c83780c84bf5077f6220ab485e1b",
+        "implementedCommit": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "lastPushedSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "note": "Removed two files and 59 lines from Support; both link ID and by-ID enter Axum. Shared Next transport, Legal evidence and destination guards for unrelated owners remain.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/support/server/src/adapters/attachment-read.ts#withSupportAttachmentContentRead",
+              "modules/support/server/src/public/attachment-read.ts#withSupportAttachmentContentRead"
+            ]
+          },
+          {
+            "command": "mounted_shared_ticket_content_enforces_support_policy_and_audience",
+            "result": "passed",
+            "note": "Signed PostgreSQL Disabled and Enforced 2/2 in working checkout; full typecheck and layout passed. Dev private route 401 and public transport marker 404. Exact code SHA verified on remote. Shadow, MinIO and authenticated public browser not exercised.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.support-ticket-readers",
+        "title": "Switch Support Ticket file reads to signed Axum and retire TypeScript",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/files.rs",
+          "platform/composition/src/shared_link_content.rs",
+          "platform/composition/src/support_ticket_attachment_content.rs",
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/support_ticket_commerce_origin.rs",
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/support/server/src/adapters/attachment-read.ts",
+          "modules/support/server/src/public/attachment-read.ts",
+          "modules/support/server/package.json",
+          "platform/composition/src/support_ticket_attachment_policy.rs"
+        ],
+        "resources": [
+          "lane:cutover.files.support-ticket-readers"
+        ],
+        "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "437bb72c3f08c83780c84bf5077f6220ab485e1b",
+        "implementedCommit": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "lastPushedSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "checks": [
+          {
+            "command": "Next native attachment transport fixture",
+            "result": "passed",
+            "note": "Vitest 27/27 plus focused Ticket body/header, expected ID and error mapping probes. Existing transport remains for UI and other owners.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-cutover-transport",
+        "title": "Switch Support Ticket by-link and by-ID transport",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts"
+        ],
+        "resources": [
+          "lane:ports.files.support-ticket-cutover-transport"
+        ],
+        "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "437bb72c3f08c83780c84bf5077f6220ab485e1b",
+        "implementedCommit": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "lastPushedSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-support-server --lib",
+            "result": "passed",
+            "note": "133/133; both retired HTTP wire kinds rejected; SQLx unchanged. Support Vitest 82/82.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d"
+          },
+          {
+            "command": "Support SQL wire registry inventory",
+            "result": "passed",
+            "note": "Two retired attachment plans; remaining registry count 51.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+            "before": 53,
+            "after": 51
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "retire.files.support-ticket-sql-plans",
+        "title": "Retire Ticket and PMS wire-only attachment SQL plans and stale source oracles",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/support/server/src/adapters/native-support-read.ts",
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "modules/support/server/src/public/native_support_read_sql.rs",
+          "modules/support/server/src/adapters/service_teams_http.rs",
+          "tests/unit/support/read-tail-r42-incident-work-native.test.ts",
+          "tests/unit/support/read-tail-r25-actor-scope-cte-family.test.ts",
+          "tests/unit/support/service-team-native-read.test.ts",
+          "tests/unit/support/read-tail-r46-dedupe.test.ts",
+          "tests/unit/support/read-tail-r39-sla-policy-family.test.ts",
+          "tests/unit/support/read-tail-r23-active-assignment-family.test.ts",
+          "tests/unit/support/read-tail-r40-by-id-family.test.ts",
+          "tests/unit/support/read-tail-r24-evidence-projection-family.test.ts",
+          "tests/unit/support/read-tail-r26-policy-read-family.test.ts"
+        ],
+        "resources": [
+          "lane:ticket-plan-retirement"
+        ],
+        "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "437bb72c3f08c83780c84bf5077f6220ab485e1b",
+        "implementedCommit": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "lastPushedSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "checks": [
+          {
+            "command": "bun run typecheck; bun run structure:check",
+            "result": "passed",
+            "note": "Passed. Replaced two obsolete TS reader assertions with signed Axum parity; retained TS intake/binding and other workflow tests.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.support-ticket-retire-oracles",
+        "title": "Replace Support Ticket direct TS tests with signed Rust proof",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/support/support-evidence.test.ts",
+          "tests/integration/shared.workplace-journeys/engineering-workplace-platform-attachments.test.ts",
+          "tests/integration/shared.business-attachments/engineering-business-attachments.test.ts"
+        ],
+        "resources": [
+          "lane:support-ticket-test-retirement"
+        ],
+        "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "437bb72c3f08c83780c84bf5077f6220ab485e1b",
+        "implementedCommit": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "lastPushedSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d",
+        "checks": [
+          {
+            "command": "git diff --cached --check; bun run structure:check",
+            "result": "passed",
+            "note": "Passed. Removed obsolete references to both deleted TS files from 44 tracked build/UX artifacts; external WIP preserved.",
+            "sourceSha": "1b19e388a32b5fdc230f447a03bd6a03abd3fa7d"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.support-ticket-retire-build-inputs",
+        "title": "Remove retired Ticket TS paths from generated build inputs",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/account/src/app/globals.css",
+          "apps/account/turbo.json",
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/assets/src/app/globals.css",
+          "apps/assets/turbo.json",
+          "apps/booking/src/app/globals.css",
+          "apps/booking/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/finance/turbo.json",
+          "apps/forms/src/app/globals.css",
+          "apps/forms/turbo.json",
+          "apps/launcher/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/learn/src/app/globals.css",
+          "apps/learn/turbo.json",
+          "apps/legal-portal/src/app/globals.css",
+          "apps/legal-portal/turbo.json",
+          "apps/legal/src/app/globals.css",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/manufacturing/turbo.json",
+          "apps/people/src/app/globals.css",
+          "apps/people/turbo.json",
+          "apps/pms/src/app/globals.css",
+          "apps/pms/turbo.json",
+          "apps/portal/src/app/globals.css",
+          "apps/portal/turbo.json",
+          "apps/pos/src/app/globals.css",
+          "apps/pos/turbo.json",
+          "apps/projects/src/app/globals.css",
+          "apps/projects/turbo.json",
+          "apps/recruit/src/app/globals.css",
+          "apps/recruit/turbo.json",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "apps/service/src/app/globals.css",
+          "apps/service/turbo.json",
+          "apps/supply/src/app/globals.css",
+          "apps/supply/turbo.json",
+          "apps/support/src/app/globals.css",
+          "apps/support/turbo.json",
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "lane:ticket-retire-build-inputs"
+        ],
+        "nextAction": "Use the Axum regression fixture for Ticket content. Continue cutover.files.link-content with the next mounted owner and retire reachable TS in the same milestone."
       }
     ],
     "migrationProgress": {
@@ -278970,7 +279339,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:59:27.047Z",
+    "updatedAt": "2026-12-02T23:08:32.928Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
