@@ -470,6 +470,8 @@ pub mod field_support_read;
 mod finance_field_journal_history;
 mod finance_generic_history;
 #[cfg(feature = "existing-business")]
+pub mod messaging_attachment_leases;
+#[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_history;
 #[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_leases;

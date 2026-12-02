@@ -39,6 +39,7 @@ pub(crate) mod social_pg;
 pub(crate) mod social_upload_files;
 
 pub(crate) mod messaging_native;
+pub(crate) mod messaging_attachment_source;
 
 pub(crate) mod messaging_file_discard;
 

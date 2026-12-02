@@ -296,6 +296,186 @@ async fn setup(pool: &DatabasePool) {
 }
 
 #[tokio::test]
+async fn messaging_attachment_source_tracks_scoped_link_and_related_message() {
+    use erpx_collaboration_server::public::messaging_attachment_source::{
+        lock_messaging_attachment_owner_sources, read_messaging_attachment_source,
+    };
+    use erpx_platform_shared_server::public::RecordId;
+    use sqlx::Connection;
+
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().acquire().await.unwrap();
+        let mut transaction = connection.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        lock_messaging_attachment_owner_sources(&mut transaction)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision)
+             VALUES ('company','company','company','Company',NULL,'company',NULL,'active',1);
+             INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at)
+             VALUES ('team','company','Team','author',0);
+             INSERT INTO messaging_team_members(team_id,user_id) VALUES ('team','author');
+             INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,private,version,last_seq,created_at)
+             VALUES ('room','company','channel','Channel','author','team',true,5,2,0);
+             INSERT INTO messaging_room_members(room_id,user_id) VALUES ('room','author');
+             INSERT INTO messaging_messages(id,room_id,seq,sender_id,sender_name,body,created_at)
+             VALUES ('selected-message','room',1,'author','Author','Selected',0),
+                    ('unrelated-message','room',2,'author','Author','Unrelated',0);
+             INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+             VALUES ('upload','messaging_room','room','message_attachment','selected.pdf','application/pdf',5,'staging','ready','author',4102444800000,0,0);
+             INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,source_state,scanned_at,scanner_definition_at)
+             VALUES ('source','upload','messaging_room','room','message_attachment','selected-key',1,'selected.pdf','application/pdf',5,repeat('a',64),'author',0,'company','application/pdf','available',1,1);
+             INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
+             VALUES ('set','company','messaging_room','room','message','selected-file','message_attachment',5,1,'confidential','[]',0,10,'draft','author',0,0);
+             INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+             VALUES ('link','set','source','draft','author',0,4102444800000);
+             INSERT INTO messaging_files(id,room_id,message_id,created_by,original_name,media_type,bytes,object_key,checksum,created_at,attachment_set_id,attachment_link_id,attachment_source_id)
+             VALUES ('selected-file','room','selected-message','author','selected.pdf','application/pdf',5,'selected-key',repeat('a',64),0,'set','link','source'),
+                    ('unrelated-file','room','unrelated-message','author','unrelated.pdf','application/pdf',5,'unrelated-key',repeat('b',64),0,NULL,NULL,NULL);",
+        )
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("other").unwrap();
+        let room = RecordId::new("room").unwrap();
+        let link = RecordId::new("link").unwrap();
+        let missing = RecordId::new("missing").unwrap();
+        let original = read_messaging_attachment_source(&mut transaction, &company, &room, &link)
+            .await
+            .unwrap()
+            .expect("selected source");
+        assert!(
+            read_messaging_attachment_source(&mut transaction, &foreign, &room, &link)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            read_messaging_attachment_source(&mut transaction, &company, &missing, &link)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            read_messaging_attachment_source(&mut transaction, &company, &room, &missing)
+                .await
+                .unwrap()
+                .is_some_and(|image| image != original),
+            "the exact room remains observable without the requested link evidence"
+        );
+
+        sqlx::raw_sql(
+            "UPDATE messaging_files SET original_name='changed.pdf' WHERE id='unrelated-file';
+             UPDATE messaging_messages SET body='Changed elsewhere' WHERE id='unrelated-message';",
+        )
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+        assert!(
+            read_messaging_attachment_source(&mut transaction, &company, &room, &link)
+                .await
+                .unwrap()
+                .is_some_and(|image| image == original),
+            "unrelated file and message do not change selected evidence"
+        );
+
+        let mut previous = original;
+        for mutation in [
+            "UPDATE messaging_messages SET body='Changed evidence' WHERE id='selected-message'",
+            "UPDATE messaging_files SET original_name='renamed.pdf' WHERE id='selected-file'",
+            "INSERT INTO messaging_room_members(room_id,user_id) VALUES ('room','person-1')",
+            "INSERT INTO messaging_team_members(team_id,user_id) VALUES ('team','person-2')",
+            "UPDATE messaging_rooms SET version=version+1,last_seq=last_seq+1 WHERE id='room'",
+        ] {
+            sqlx::query(mutation)
+                .execute(&mut *transaction)
+                .await
+                .unwrap();
+            let updated = read_messaging_attachment_source(&mut transaction, &company, &room, &link)
+                .await
+                .unwrap()
+                .expect("updated source");
+            assert!(updated != previous, "source did not observe {mutation}");
+            previous = updated;
+        }
+        transaction.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn messaging_attachment_room_policy_requires_active_assignment_and_room_membership() {
+    use erpx_collaboration_server::public::messaging_attachment_source::may_read_messaging_attachment_room;
+    use erpx_platform_shared_server::public::{RecordId, UserId};
+    use sqlx::Connection;
+
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().acquire().await.unwrap();
+        let mut transaction = connection.begin().await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,revoked_at)
+             VALUES ('assign-both','both','employee','{}','company',0,9999999999999,NULL),
+                    ('assign-room','room-only','employee','{}','company',0,9999999999999,NULL),
+                    ('assign-team','team-only','employee','{}','company',0,9999999999999,NULL),
+                    ('assign-revoked','revoked','employee','{}','company',0,9999999999999,1),
+                    ('assign-foreign','foreign','employee','{}','other',0,9999999999999,NULL);
+             INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at)
+             VALUES ('team','company','Team','both',0);
+             INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,private,created_at)
+             VALUES ('group','company','group','Group','both',NULL,true,0),
+                    ('public-channel','company','channel','Public','both','team',false,0),
+                    ('private-channel','company','channel','Private','both','team',true,0);
+             INSERT INTO messaging_team_members(team_id,user_id)
+             VALUES ('team','both'),('team','team-only'),('team','revoked'),('team','foreign');
+             INSERT INTO messaging_room_members(room_id,user_id)
+             VALUES ('group','both'),('group','room-only'),('group','revoked'),
+                    ('private-channel','both'),('private-channel','room-only'),
+                    ('private-channel','revoked'),('private-channel','foreign');",
+        )
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+
+        let company = CompanyId::new("company").unwrap();
+        for (room, user, expected) in [
+            ("group", "both", true),
+            ("group", "room-only", true),
+            ("group", "team-only", false),
+            ("group", "revoked", false),
+            ("public-channel", "team-only", true),
+            ("public-channel", "room-only", false),
+            ("public-channel", "revoked", false),
+            ("private-channel", "both", true),
+            ("private-channel", "team-only", false),
+            ("private-channel", "room-only", false),
+            ("private-channel", "foreign", false),
+            ("private-channel", "revoked", false),
+            ("missing", "both", false),
+        ] {
+            let room_id = RecordId::new(room).unwrap();
+            let user_id = UserId::new(user).unwrap();
+            assert_eq!(
+                may_read_messaging_attachment_room(&mut transaction, &company, &room_id, &user_id)
+                    .await
+                    .unwrap(),
+                expected,
+                "room {room}, user {user}"
+            );
+        }
+        transaction.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn direct_thread_messages_reads_replay_and_company_isolation() {
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
