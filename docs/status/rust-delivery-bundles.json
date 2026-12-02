@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25766,
+    "revision": 25783,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T21:51:22.224Z",
-      "expiresAt": "2026-12-02T22:21:22.224Z",
+      "heartbeatAt": "2026-12-02T22:07:13.168Z",
+      "expiresAt": "2026-12-02T22:37:13.168Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274057,7 +274057,8 @@
           "ports.files.supplier-bill-fulfillment-image",
           "ports.files.supplier-bill-native-content",
           "cutover.files.supplier-bill-content-public",
-          "cutover.files.supplier-bill-retire-reader"
+          "cutover.files.supplier-bill-retire-reader",
+          "cutover.files.messaging-attachment-readers"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274091,7 +274092,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Supplier Bill public paths and four exclusive TS owner files are retired. Choose the next Generic link content owner with existing native authority/source support and retire its exclusive TS alongside signed by-link and attachment-ID parity. Keep 18 shared route files until all Generic owners pass.",
+        "nextAction": "Continue the prioritized Generic owner queue with cutover.files.messaging-attachment-readers. Supplier Bill has retired four owner TS files; retire the two Messaging files after the three reachable callers and their signed wire contracts move. Keep the shared route files while other Generic owners still use them.",
         "blocker": null,
         "handoff": null
       },
@@ -276999,17 +277000,24 @@
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "ports.files.messaging-attachment-leases"
         ],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "3340e13e56debae14953afa13c671e07001e9298",
+        "implementedCommit": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "lastPushedSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "checks": [
+          {
+            "sourceSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+            "command": "Signed Messaging history Enforced and Disabled",
+            "result": "passed",
+            "note": "One case passed per mode on PostgreSQL. Enforced rejects missing work.messages history before grant; Disabled bypasses it. Real built release acceptance and engineering attestation remain unverified."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -277024,7 +277032,192 @@
         "resources": [
           "lane:files-messaging-attachment-history"
         ],
-        "nextAction": "Use the current selected actor, the Apps Commercial mode and work.messages/history in one lease. Port collaboration scheduled release parity (pilot, currently accepted available, or verified engineering), then re-evaluate after access audit effects."
+        "nextAction": "Continue cutover.files.messaging-attachment-readers and verify the three public callers before deleting the two remaining Messaging TS reader files. This private-mount checkpoint removes zero TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "3340e13e56debae14953afa13c671e07001e9298",
+        "implementedCommit": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "lastPushedSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "checks": [
+          {
+            "sourceSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+            "command": "Shared Files HTTP unit tests and signed mount",
+            "result": "passed",
+            "note": "Five Files HTTP unit tests passed; direct Messaging verified original and preview bytes in two runtime modes."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.generic-verified-content",
+        "title": "Share verified private Files byte reads",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/supplier_bill_attachment_content.rs"
+        ],
+        "resources": [
+          "lane:ports.files.generic-verified-content"
+        ],
+        "nextAction": "Continue cutover.files.messaging-attachment-readers and verify the three public callers before deleting the two remaining Messaging TS reader files. This private-mount checkpoint removes zero TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "3340e13e56debae14953afa13c671e07001e9298",
+        "implementedCommit": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "lastPushedSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "checks": [
+          {
+            "sourceSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+            "command": "Signed Messaging private content mounted PostgreSQL and ClamAV",
+            "result": "passed",
+            "note": "Actual selected room, original/preview bytes, missing blob and audience denial audit, rollback after late room mutation. TS Files callers and Apps fallback retained."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-attachment-content",
+        "title": "Assemble native Messaging link content",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/messaging_attachment_content.rs"
+        ],
+        "resources": [
+          "lane:ports.files.messaging-attachment-content"
+        ],
+        "nextAction": "Continue cutover.files.messaging-attachment-readers and verify the three public callers before deleting the two remaining Messaging TS reader files. This private-mount checkpoint removes zero TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "3340e13e56debae14953afa13c671e07001e9298",
+        "implementedCommit": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "lastPushedSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "checks": [
+          {
+            "sourceSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+            "command": "Signed direct Messaging HTTP mount and structure check",
+            "result": "passed",
+            "note": "Two fixture modes passed. Private route, stale authority, selected Company, expected attachment ID and response headers. Shared public selector remains with cutover.files.messaging-attachment-readers."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-attachment-http",
+        "title": "Mount the signed Generic Messaging Files owner link",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachment_http.rs",
+          "platform/composition/src/files.rs",
+          "platform/composition/src/shared_link_content.rs",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/messaging_attachment_leases.rs"
+        ],
+        "resources": [
+          "lane:files-messaging-attachment-http"
+        ],
+        "nextAction": "Continue cutover.files.messaging-attachment-readers and verify the three public callers before deleting the two remaining Messaging TS reader files. This private-mount checkpoint removes zero TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "3340e13e56debae14953afa13c671e07001e9298",
+        "implementedCommit": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "lastPushedSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+        "checks": [
+          {
+            "sourceSha": "d9c17f8c4a6f37ea4df671d0c9aea2270bf21cce",
+            "command": "Cargo private_session_api_postgres mounted_shared_messaging_content_reads_verified_bytes_and_audits",
+            "result": "passed",
+            "note": "Enforced 1/1 and Disabled 1/1 on d9c17f8c4, real leased PostgreSQL, ClamAV and local files. Dedicated read-only, MinIO, quarantine, scheduled release and public dispatcher not covered."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.messaging-attachment-http",
+        "title": "Verify signed Messaging link bytes and access audit",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify-files-messaging-attachment-http"
+        ],
+        "nextAction": "Continue cutover.files.messaging-attachment-readers and verify the three public callers before deleting the two remaining Messaging TS reader files. This private-mount checkpoint removes zero TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "pending",
+        "dependsOn": [
+          "ports.files.messaging-attachment-history",
+          "ports.files.messaging-attachment-content",
+          "ports.files.messaging-attachment-http",
+          "verify.files.messaging-attachment-http"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.messaging-attachment-readers",
+        "title": "Switch the three Messaging content callers and delete the TypeScript byte reader",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/shared_link_content.rs",
+          "platform/composition/src/files.rs",
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/collaboration/server/src/adapters/messaging-attachment-read.ts",
+          "modules/collaboration/server/src/public/messaging-attachment-read.ts",
+          "modules/collaboration/server/package.json",
+          "tests/unit/collaboration/native-messaging-attachment-projection.test.ts",
+          "tests/unit/collaboration/read-tail-r43-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r48-dedupe.test.ts",
+          "tests/integration/collaboration/messaging.test.ts"
+        ],
+        "resources": [
+          "lane:files-messaging-attachment-cutover"
+        ],
+        "nextAction": "Claim and switch by-link and canonical attachment-ID to the new signed Messaging owner plus remove Apps file-ID TS fallback. Preserve exact body/status/headers, reconcile external Quality WIP in the shared Files service without staging it, then delete the two owner TS files and exports and record exact Git delta."
       }
     ],
     "migrationProgress": {
@@ -277047,7 +277240,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:06:44.382Z",
+    "updatedAt": "2026-12-02T22:14:57.354Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
