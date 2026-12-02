@@ -16,9 +16,11 @@ const CONTENT_OWNER: &str = "x-erpx-link-content-owner";
 const SUPPLIER_BILL_LINK_DISABLED: &str = "x-erpx-supplier-bill-link-disabled";
 const MESSAGING_LINK_DISABLED: &str = "x-erpx-messaging-link-disabled";
 const INCIDENT_LINK_DISABLED: &str = "x-erpx-incident-link-disabled";
+const TICKET_LINK_DISABLED: &str = "x-erpx-ticket-link-disabled";
 const SUPPLIER_BILL_ATTACHMENT_ID: &str = "x-erpx-supplier-bill-attachment-id";
 const MESSAGING_ATTACHMENT_ID: &str = "x-erpx-messaging-attachment-id";
 const INCIDENT_ATTACHMENT_ID: &str = "x-erpx-incident-attachment-id";
+const TICKET_ATTACHMENT_ID: &str = "x-erpx-ticket-attachment-id";
 const OWNER_REPLY_LIMIT: usize = 2 * 1024 * 1024;
 const SPECIALIZED_UNAVAILABLE: &str = "Field visit files are unavailable.";
 
@@ -50,12 +52,14 @@ enum Owner {
     Messaging,
     #[serde(rename = "support-incident")]
     SupportIncident,
+    #[serde(rename = "support-ticket")]
+    SupportTicket,
 }
 
 impl Owner {
     fn specialized(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::Generic | Self::SupplierBill | Self::Messaging | Self::SupportIncident => None,
+            Self::Generic | Self::SupplierBill | Self::Messaging | Self::SupportIncident | Self::SupportTicket => None,
             Self::Field => Some(("field-service", "field")),
             Self::FinanceJournal => Some(("finance/journal-files", "financeJournal")),
             Self::FinancePayment => Some(("finance/payment-files", "financePayment")),
@@ -170,7 +174,7 @@ async fn content(
                 .insert(CONTENT_OWNER, HeaderValue::from_static(label));
             response
         }
-        None if matches!(owner, Owner::SupplierBill | Owner::Messaging | Owner::SupportIncident) => {
+        None if matches!(owner, Owner::SupplierBill | Owner::Messaging | Owner::SupportIncident | Owner::SupportTicket) => {
             let (label, path, disabled_header, changed_code, changed_message) = match owner {
                 Owner::Messaging => (
                     "messaging", "shared-messaging-content", MESSAGING_LINK_DISABLED,
@@ -181,6 +185,11 @@ async fn content(
                     "support-incident", "shared-incident-content", INCIDENT_LINK_DISABLED,
                     "SUPPORT_INCIDENT_FILE_READ_CHANGED",
                     "The original incident, eligible owner/reviewer, linked source or current account changed during its private read.",
+                ),
+                Owner::SupportTicket => (
+                    "support-ticket", "shared-ticket-content", TICKET_LINK_DISABLED,
+                    "SUPPORT_FILE_READ_CHANGED",
+                    "The original Helpdesk case, linked source, evidence or selected authority changed during its private read.",
                 ),
                 _ => (
                     "supplier-bill", "shared-supplier-bill-content", SUPPLIER_BILL_LINK_DISABLED,
@@ -195,6 +204,7 @@ async fn content(
                     headers.remove(SUPPLIER_BILL_ATTACHMENT_ID);
                     headers.remove(MESSAGING_ATTACHMENT_ID);
                     headers.remove(INCIDENT_ATTACHMENT_ID);
+                    headers.remove(TICKET_ATTACHMENT_ID);
                     dispatch(
                         routers.core,
                         &headers,

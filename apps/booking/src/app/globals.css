@@ -1774,7 +1774,6 @@
 @source "../../../../modules/sales/server/src/public/rules/navigation.ts";
 @source "../../../../modules/sales/server/src/public/sales-recipient.ts";
 @source "../../../../modules/support/server/src/adapters/actor-scope-read-sql.ts";
-@source "../../../../modules/support/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/support/server/src/adapters/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/adapters/command-runtime.ts";
 @source "../../../../modules/support/server/src/adapters/eligibility-projection-sources.ts";
@@ -1804,7 +1803,6 @@
 @source "../../../../modules/support/server/src/domain/support-incidents.ts";
 @source "../../../../modules/support/server/src/domain/support.ts";
 @source "../../../../modules/support/server/src/domain/ticket-portal-entry.ts";
-@source "../../../../modules/support/server/src/public/attachment-read.ts";
 @source "../../../../modules/support/server/src/public/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/public/records-employee-requests-owned-facts.ts";
 @source "../../../../modules/support/server/src/public/rules/ticket-portal-entry.ts";

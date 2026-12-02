@@ -10,6 +10,7 @@ import {
   NativeIncidentLinkContentError,
   NativeMessagingLinkContentError,
   NativeSupplierBillLinkContentError,
+  NativeSupportTicketLinkContentError,
 } from "@erpx/files-server/public/native-attachments";
 
 const nativeAttachmentOwners = {
@@ -27,6 +28,11 @@ const nativeAttachmentOwners = {
     read: "incidentLinkContent",
     changedCode: "SUPPORT_INCIDENT_FILE_READ_CHANGED",
     changedMessage: "The original incident, eligible owner/reviewer, linked source or current account changed during its private read.",
+  },
+  support_ticket: {
+    read: "supportTicketLinkContent",
+    changedCode: "SUPPORT_FILE_READ_CHANGED",
+    changedMessage: "The original Helpdesk case, linked source, evidence or selected authority changed during its private read.",
   },
 } as const;
 
@@ -63,6 +69,7 @@ export async function GET(
           } catch (error) {
             if ((error instanceof NativeSupplierBillLinkContentError ||
                  error instanceof NativeIncidentLinkContentError ||
+                 error instanceof NativeSupportTicketLinkContentError ||
                  error instanceof NativeMessagingLinkContentError) && error.status !== undefined)
               throw new ApiError(error.status, error.code, error.message);
             throw ownerUnavailable();

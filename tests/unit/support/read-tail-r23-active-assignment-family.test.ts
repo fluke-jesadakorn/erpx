@@ -99,7 +99,7 @@ describe('Support read-tail r23 active-assignment family', () => {
         expect(src('adapters/support-evidence.ts')).toContain('const evidenceEligibilitySelect = () =>');
         expect(src('adapters/support-ticket-read.ts')).toContain('await runtime.requirePurchase("support.tickets")');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-        expect(src('adapters/attachment-read.ts')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
     });
 
     test('retirement:ts-statements drops from the r46 AFTER=30 to 18', () => {

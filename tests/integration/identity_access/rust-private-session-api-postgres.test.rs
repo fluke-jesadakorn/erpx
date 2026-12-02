@@ -3156,7 +3156,7 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
 
         sqlx::raw_sql(
             "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','ticket_support_agent','Synthetic Support agent',false,1,'active'),('*','ticket_support_manager','Synthetic Support manager',false,1,'active') ON CONFLICT DO NOTHING;\
-             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_agent',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"commerce.read\",\"pos.read\",\"pms.read\",\"pms.frontdesk\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_agent',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"commerce.read\",\"pos.read\",\"pms.read\",\"pms.frontdesk\",\"module.support.read\",\"module.assets.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
              INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_manager',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"support.manage\",\"commerce.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
              INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at)VALUES('person-a','fixture-a','company','Synthetic Agent','TH','active',1,'synthetic-fixture',0,0),('person-b','fixture-b','company','Synthetic Manager','TH','active',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
              INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at)VALUES('engagement-a','person-a','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0),('engagement-b','person-b','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
@@ -3172,7 +3172,7 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
                  grantable_json,scopes_json,created_by,created_at)
                  VALUES('*','ticket_reporter',1,'["records.read"]','[]','["holding"]','fixture-a',0);
                INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
-                 VALUES('ticket-policy-a','fixture-a','ticket_support_agent','["support"]','company',0,9007199254740991,3,'holding'),
+                 VALUES('ticket-policy-a','fixture-a','ticket_support_agent','["support","assets"]','company',0,9007199254740991,3,'holding'),
                        ('ticket-policy-b','fixture-b','ticket_support_manager','["support"]','company',0,9007199254740991,3,'holding'),
                        ('ticket-policy-reporter','fixture-b','ticket_reporter','[]','company',0,9007199254740991,3,'holding');
                UPDATE active_work_contexts SET assignment_id='ticket-policy-a',assignment_version=3
@@ -3273,6 +3273,14 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
                     .header("x-erpx-context-assignment-version", "3")
                     .header("cookie", format!("__Host-erpx-product={}", token.expose()))
                     .body(Body::empty()).unwrap()
+            };
+            const OWNER_HEADER: &str = "x-erpx-link-content-owner";
+            let shared_request = |link, variant, assignment| {
+                let mut request = request(link, variant, assignment);
+                *request.uri_mut() = format!(
+                    "/api/v1/holdings/acme/attachment-links/{link}/shared-link-content?variant={variant}"
+                ).parse().unwrap();
+                request
             };
             let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
                 let actual = response.status();
@@ -3457,6 +3465,141 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
                 check_error(router.clone().oneshot(request(link, "original", assignment))
                     .await.unwrap(), StatusCode::NOT_FOUND, "SUPPORT_TICKET_NOT_FOUND").await;
             }
+
+            let invalid_source = sqlx::query(
+                r#"INSERT INTO support_tickets(id,company_id,branch_id,title,issue,owner_id,due_date,status,
+                     created_by,created_at,updated_at,source_kind,source_record_json)
+                   VALUES('ticket-invalid-staff-task','company','ticket-pos-branch','Task origin','Synthetic issue',
+                     'fixture-a','2026-01-10','open','fixture-b',0,0,'staff_task',
+                     '{"kind":"staff_task","id":"a-staff-task","version":1}')"#,
+            ).execute(db).await.unwrap_err();
+            let constraint = invalid_source.as_database_error().expect("PostgreSQL rejects unsupported origin");
+            assert_eq!(constraint.code().as_deref(), Some("23514"));
+            assert_eq!(constraint.constraint(), Some("support_ticket_source_kind"));
+
+            sqlx::raw_sql(
+                r#"INSERT INTO operational_assets(id,company_id,branch_id,code,name,category,currency,created_by,created_at,updated_at)
+                     VALUES('ticket-policy-asset','company','ticket-pos-branch','TICKET-POLICY-ASSET',
+                       'Synthetic Asset','equipment','THB','fixture-a',0,0);
+                   INSERT INTO support_tickets(id,company_id,branch_id,title,issue,owner_id,due_date,status,
+                     created_by,created_at,updated_at,source_kind,source_record_json)
+                     VALUES('ticket-policy-asset-origin','company','ticket-pos-branch','Asset origin','Synthetic issue',
+                       'fixture-a','2026-01-10','open','fixture-b',0,0,'asset',
+                       '{"kind":"asset","id":"ticket-policy-asset","version":1}');
+                   INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,
+                     purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                     VALUES('ticket-set-asset-origin','company','support_ticket','ticket-policy-asset-origin','action','asset',
+                       'support_evidence',1,1,'confidential','{}','draft','fixture-a',0,0);
+                   INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,bound_at,binding_type,binding_id)
+                     VALUES('ticket-link-asset-origin','ticket-set-asset-origin','ticket-policy-source','bound','fixture-a',
+                       0,4102444800000,1,'support_action','ticket-policy-asset-origin');"#,
+            ).execute(db).await.unwrap();
+
+            let response = router.clone().oneshot(shared_request("ticket-link-asset-origin", "original", "ticket-policy-b"))
+                .await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-ticket");
+            check_error(response, StatusCode::NOT_FOUND, "SUPPORT_TICKET_NOT_FOUND").await;
+            let response = router.clone().oneshot(shared_request("ticket-link-asset-origin", "original", "ticket-policy-a"))
+                .await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-ticket");
+            check_error(response, StatusCode::SERVICE_UNAVAILABLE, "ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED").await;
+
+            let asset_denials: Vec<(String, String)> = sqlx::query_as(
+                "SELECT actor_id,reason FROM attachment_access_events WHERE link_id='ticket-link-asset-origin'
+                 AND outcome='denied' ORDER BY actor_id"
+            ).fetch_all(db).await.unwrap();
+            assert_eq!(asset_denials, [
+                ("fixture-a".into(), "ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED".into()),
+                ("fixture-b".into(), "SUPPORT_TICKET_NOT_FOUND".into()),
+            ]);
+
+            // A Support Ticket link can retain Field provenance from the original upload.
+            sqlx::raw_sql(
+                r#"INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+                     declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+                   SELECT 'ticket-policy-field-upload','company','field_service_visit','ticket-policy-field-visit',
+                     'technician_report',original_name,media_type,declared_bytes,'ticket-policy-field-staging',
+                     'ready','fixture-a',4102444800000,0,0 FROM upload_intents WHERE id='ticket-policy-upload';
+                   INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+                     original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,
+                     detected_media_type,source_state,scanned_at,scanner_definition_at)
+                   SELECT 'ticket-policy-field-source','ticket-policy-field-upload','field_service_visit',
+                     'ticket-policy-field-visit','technician_report','ticket-policy-field-original',1,
+                     original_name,media_type,bytes,checksum_sha256,'fixture-a',0,'company',detected_media_type,
+                     'available',scanned_at,scanner_definition_at FROM attachments WHERE id='ticket-policy-source';
+                   INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,bound_at,binding_type,binding_id)
+                     VALUES('ticket-link-field-provenance','ticket-set-shared','ticket-policy-field-source','bound',
+                       'fixture-a',0,4102444800000,1,'support_action','ticket-policy');"#,
+            ).execute(db).await.unwrap();
+            let mut field = shared_request("ticket-link-field-provenance", "original", "ticket-policy-a");
+            field.headers_mut().insert("x-erpx-project-context-missing", axum::http::HeaderValue::from_static("1"));
+            let response = router.clone().oneshot(field).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "field");
+            check_error(response, StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
+            let mut field = request("ticket-link-field-provenance", "original", "ticket-policy-a");
+            field.headers_mut().insert("x-erpx-ticket-attachment-id",
+                axum::http::HeaderValue::from_static("ticket-policy-field-source"));
+            check_error(router.clone().oneshot(field).await.unwrap(), StatusCode::SERVICE_UNAVAILABLE,
+                "FIELD_FILES_NATIVE_REQUIRED").await;
+
+            let mut disabled = shared_request("ticket-link-shared", "original", "ticket-policy-a");
+            disabled.headers_mut().insert("x-erpx-ticket-link-disabled", axum::http::HeaderValue::from_static("1"));
+            let response = router.clone().oneshot(disabled).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-ticket");
+            check_error(response, StatusCode::NOT_FOUND, "ATTACHMENTS_DISABLED").await;
+            let mut shared = shared_request("ticket-link-shared", "original", "ticket-policy-a");
+            shared.headers_mut().insert("x-erpx-ticket-attachment-id", axum::http::HeaderValue::from_static("wrong-source"));
+            let response = router.clone().oneshot(shared).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-ticket");
+            check_bytes(response, ORIGINAL).await;
+
+            let audit_count = || sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='ticket-link-sales'"
+            ).fetch_one(db);
+            let before = audit_count().await.unwrap();
+            sqlx::raw_sql(
+                "CREATE FUNCTION mutate_ticket_policy_customer() RETURNS trigger LANGUAGE plpgsql AS $$
+                 BEGIN UPDATE finance_parties SET name='Changed customer' WHERE id='ticket-policy-customer';
+                 RETURN NEW; END $$;
+                 CREATE CONSTRAINT TRIGGER mutate_ticket_policy_customer
+                 AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED
+                 FOR EACH ROW WHEN (NEW.link_id='ticket-link-sales' AND NEW.outcome='allowed')
+                 EXECUTE FUNCTION mutate_ticket_policy_customer();"
+            ).execute(db).await.unwrap();
+            let response = router.clone().oneshot(shared_request("ticket-link-sales", "original", "ticket-policy-a"))
+                .await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-ticket");
+            check_error(response, StatusCode::CONFLICT, "SUPPORT_FILE_READ_CHANGED").await;
+            assert_eq!(audit_count().await.unwrap(), before);
+            let customer: String = sqlx::query_scalar("SELECT name FROM finance_parties WHERE id='ticket-policy-customer'")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(customer, "Synthetic customer");
+            sqlx::raw_sql(
+                "DROP TRIGGER mutate_ticket_policy_customer ON attachment_access_events;
+                 DROP FUNCTION mutate_ticket_policy_customer();"
+            ).execute(db).await.unwrap();
+            check_bytes(router.clone().oneshot(shared_request("ticket-link-sales", "original", "ticket-policy-a"))
+                .await.unwrap(), ORIGINAL).await;
+            assert_eq!(audit_count().await.unwrap(), before + 1);
+            sqlx::raw_sql(
+                "CREATE FUNCTION revoke_ticket_policy_assignment() RETURNS trigger LANGUAGE plpgsql AS $$
+                 BEGIN UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='ticket-policy-a';
+                 RETURN NEW; END $$;
+                 CREATE CONSTRAINT TRIGGER revoke_ticket_policy_assignment
+                 AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED
+                 FOR EACH ROW WHEN (NEW.link_id='ticket-link-sales' AND NEW.outcome='allowed')
+                 EXECUTE FUNCTION revoke_ticket_policy_assignment();"
+            ).execute(db).await.unwrap();
+            let response = router.clone().oneshot(shared_request("ticket-link-sales", "original", "ticket-policy-a"))
+                .await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-ticket");
+            check_error(response, StatusCode::CONFLICT, "ATTACHMENT_FILE_READ_CHANGED").await;
+            assert_eq!(audit_count().await.unwrap(), before + 1);
+            let assignment: (Option<i64>, i64) = sqlx::query_as(
+                "SELECT revoked_at,version FROM assignments WHERE id='ticket-policy-a'"
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(assignment, (None, 3));
+
 
             let allowed: Vec<(String, String)> = sqlx::query_as(
                 "SELECT actor_id,variant FROM attachment_access_events WHERE link_id='ticket-link-internal'

@@ -6,7 +6,6 @@
   "exports": {
     "./adapters/actor-scope-read-sql": "./src/adapters/actor-scope-read-sql.ts",
     "./adapters/attachment-migration-owner": "./src/adapters/attachment-migration-owner.ts",
-    "./adapters/attachment-read": "./src/adapters/attachment-read.ts",
     "./adapters/attachments-portal-facts": "./src/adapters/attachments-portal-facts.ts",
     "./adapters/calendar-support-facts": "./src/adapters/calendar-support-facts.ts",
     "./adapters/command-runtime": "./src/adapters/command-runtime.ts",
@@ -69,7 +68,6 @@
     "./domain/ticket-portal": "./src/domain/ticket-portal.ts",
     "./domain/ticket-portal-entry": "./src/domain/ticket-portal-entry.ts",
     "./public/attachment-migration-owner": "./src/public/attachment-migration-owner.ts",
-    "./public/attachment-read": "./src/public/attachment-read.ts",
     "./public/attachments-portal-facts": "./src/public/attachments-portal-facts.ts",
     "./public/calendar-support-facts": "./src/public/calendar-support-facts.ts",
     "./public/executive-main-evidence-sources": "./src/public/executive-main-evidence-sources.ts",

@@ -669,11 +669,6 @@ mod tests {
                 200,
             ),
             ("support_rd_ticket_source_image", json!(["ticket-1", "company"]), 200),
-            (
-                "support_rd_ticket_attachment_source_image",
-                json!(["ticket-1", "company"]),
-                200,
-            ),
             ("support_rd_attachment_migration_scope", json!(["ticket-1"]), 200),
             ("support_rd_service_team_options", json!(["company"]), 200),
             (
@@ -780,7 +775,8 @@ mod tests {
             ("support_rd_ticket_recipients", json!(["ticket-1"]), 422),
             ("support_rd_customer_contact_notes", json!(["order-1"]), 422),
             ("support_rd_ticket_source_image", json!(["ticket-1"]), 422),
-            ("support_rd_ticket_attachment_source_image", json!(["ticket-1"]), 422),
+            ("support_rd_ticket_attachment_source_image", json!(["ticket-1", "company"]), 422),
+            ("support_rd_attachment_pms_source_image", json!(["source-1", "company"]), 422),
             ("support_rd_attachment_migration_scope", json!([]), 422),
             ("support_rd_service_team_options", json!([]), 422),
             ("support_rd_service_team_option_history", json!(["company"]), 422),

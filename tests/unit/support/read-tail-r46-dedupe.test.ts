@@ -119,8 +119,8 @@ describe('support read-tail r46 byte-identical selected-bindings column-projecti
   test('native registry kinds, locks, advisory and earlier r18-r45 helpers stay untouched', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 55);');
-    expect(registry).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 51);');
+    expect(registry).not.toContain('pg_advisory_xact_lock');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
     expect(bridge).toContain('SUPPORT_RD_INCIDENT_WORK');
     const ticket = src('support-ticket-read.ts');
@@ -133,22 +133,14 @@ describe('support read-tail r46 byte-identical selected-bindings column-projecti
     expect(src('eligibility-projection-sources.ts')).toContain('supportEligibleFlagSql');
   });
 
-  test('r48 retires the PMS attachment source-image read to the native owner', () => {
-    const attachment = src('attachment-read.ts');
-    expect(attachment).not.toContain('SELECT jsonb_agg(to_jsonb(source)');
-    expect(attachment).not.toContain('socialPmsSourceFacts');
-    expect(attachment).toContain('SUPPORT_RD_ATTACHMENT_PMS_SOURCE_IMAGE');
-    expect(attachment).toContain('nativeSupportReadFirst<{image:string}>(SUPPORT_RD_ATTACHMENT_PMS_SOURCE_IMAGE,[source.id,companyId],database)');
+  test('reads the PMS attachment witness directly on the Support SQLx transaction', () => {
     const bridge = src('native-support-read.ts');
-    expect(bridge).toContain("SUPPORT_RD_ATTACHMENT_PMS_SOURCE_IMAGE = 'support_rd_attachment_pms_source_image'");
-    expect(bridge).toContain('[SUPPORT_RD_ATTACHMENT_PMS_SOURCE_IMAGE]: 2');
     const registry = src('native_support_read_sql.rs');
-    expect(registry).toContain('pub const RD_ATTACHMENT_PMS_SOURCE_IMAGE: &str = "support_rd_attachment_pms_source_image";');
-    expect(registry).toContain('(RD_ATTACHMENT_PMS_SOURCE_IMAGE, SQL_ATTACHMENT_PMS_SOURCE_IMAGE, 2usize)');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 55);');
-    const expected = `SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image FROM (${socialPmsSourceFacts}) source WHERE source.id=? AND source.company_id=?`;
+    expect(bridge).not.toContain('support_rd_attachment_pms_source_image');
+    expect(registry).not.toContain('READ_ATTACHMENT_PMS_SOURCE_IMAGE');
+    expect(registry).toContain('sqlx::query_scalar(SQL_ATTACHMENT_PMS_SOURCE_IMAGE)');
+    const expected = `SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image FROM (${socialPmsSourceFacts}) source WHERE source.id=$1 AND source.company_id=$2`;
     expect(rustLiteral('ATTACHMENT_PMS_SOURCE_IMAGE')).toBe(expected);
-    expect((expected.match(/\?/g) ?? [])).toHaveLength(2);
     expect(expected).not.toMatch(/\bINSERT\b|\bUPDATE\b|\bDELETE\b|FOR UPDATE|FOR SHARE|LOCK TABLE/i);
   });
 

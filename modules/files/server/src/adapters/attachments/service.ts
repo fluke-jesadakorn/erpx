@@ -6,7 +6,6 @@ import {withPortalAttachmentContentRead} from "@erpx/customer-authority-server/p
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {withEcommerceAttachmentContentRead} from "@erpx/ecommerce-server/public/attachment-read";
 import {withFinanceTaxSignatureAttachmentContentRead} from "@erpx/finance-server/public/tax-signature-attachment-read";
-import {withSupportAttachmentContentRead} from "@erpx/support-server/public/attachment-read";
 import {isPeopleAttachmentReadTarget} from '@erpx/people-payroll-server/public/attachment-read-sources';
 import {withPeopleAttachmentContentRead} from '@erpx/people-payroll-server/public/attachment-read';
 import {isLearningAttachmentReadTarget,withLearningAttachmentContentRead} from '@erpx/learning-server/public/attachment-read';
@@ -418,7 +417,9 @@ export async function attachmentContent(db: SqlDatabase, files: FileStore, actor
     if (selected?.targetType === "support_incident") {
         throw new ApiError(503, "SUPPORT_INCIDENT_FILES_NATIVE_REQUIRED", "Support Incident files require their signed native reader.");
     }
-    if(selected?.targetType==='support_ticket')return withSupportAttachmentContentRead(db,actor,linkId,selected,read,authorize);
+    if (selected?.targetType === "support_ticket") {
+        throw new ApiError(503, "SUPPORT_TICKET_FILES_NATIVE_REQUIRED", "Support Ticket files require their signed native reader.");
+    }
     if(selected?.targetType==='field_service_visit')throw new ApiError(503,'FIELD_FILES_NATIVE_REQUIRED','The native Field file service is required.');
     if(selected&&isPeopleAttachmentReadTarget(selected.targetType))return withPeopleAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isLearningAttachmentReadTarget(selected.targetType))return withLearningAttachmentContentRead(db,actor,linkId,selected,read,authorize);

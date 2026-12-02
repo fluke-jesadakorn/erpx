@@ -7,6 +7,7 @@ import {
   NativeMessagingLinkContentError,
   NativeProjectLinkContentError,
   NativeSupplierBillLinkContentError,
+  NativeSupportTicketLinkContentError,
 } from '@erpx/files-server/public/native-attachments';
 import type { RouteContext } from "@erpx/platform-contracts/next-routes";
 import { attachmentContent } from "@erpx/files-server/public/attachments/service";
@@ -40,6 +41,7 @@ export async function GET(
     } catch (error) {
       if ((error instanceof NativeSupplierBillLinkContentError ||
            error instanceof NativeIncidentLinkContentError ||
+           error instanceof NativeSupportTicketLinkContentError ||
            error instanceof NativeMessagingLinkContentError) && error.status !== undefined) {
         throw new ApiError(error.status, error.code, error.message);
       }

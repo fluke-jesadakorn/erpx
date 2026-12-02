@@ -82,7 +82,7 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
         expect(portal).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         expect(portal).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
-        expect(src('adapters/attachment-read.ts')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(src('adapters/support-ticket-read.ts')).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
         expect(workforce).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/);
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');

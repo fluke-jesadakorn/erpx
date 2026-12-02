@@ -93,17 +93,16 @@ describe('Support read-tail r42 incident work native kind', () => {
         expect(workSource).toContain('createIncidentWork(');
         expect(workSource).toContain('const scopedWorkspaceListSql = (columns: string, table: string, extra: string) =>');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-        expect(src('adapters/attachment-read.ts')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(src('adapters/support-ticket-read.ts')).toContain('FOR SHARE');
         expect(registry).not.toContain('FOR SHARE');
-        expect(registry).not.toContain('LOCK TABLE');
     });
 
-    test('retirement:ts-statements drops 35->31 and the registry grows 49->50', () => {
+    test('retains the Support SQL budget and counts the remaining wire plans', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
         expect(countSelect(true)).toBe(19);
         expect(countSelect(false)).toBe(20);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 55);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 51);');
     });
 });

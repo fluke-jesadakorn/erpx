@@ -6047,7 +6047,6 @@
 @source "../../../../modules/sales/ui/src/routes/holdings/[holdingSlug]/customers-sales/sales/settings/services/page.tsx";
 @source "../../../../modules/sales/ui/src/routes/holdings/[holdingSlug]/customers-sales/sales/today/page.tsx";
 @source "../../../../modules/support/server/src/adapters/actor-scope-read-sql.ts";
-@source "../../../../modules/support/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/support/server/src/adapters/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/adapters/calendar-support-facts.ts";
 @source "../../../../modules/support/server/src/adapters/command-runtime.ts";
@@ -6107,7 +6106,6 @@
 @source "../../../../modules/support/server/src/domain/support.ts";
 @source "../../../../modules/support/server/src/domain/ticket-portal-entry.ts";
 @source "../../../../modules/support/server/src/domain/ticket-portal.ts";
-@source "../../../../modules/support/server/src/public/attachment-read.ts";
 @source "../../../../modules/support/server/src/public/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/public/calendar-support-facts.ts";
 @source "../../../../modules/support/server/src/public/executive-main-evidence-sources.ts";

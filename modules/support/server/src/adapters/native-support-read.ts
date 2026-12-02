@@ -39,7 +39,6 @@ export const SUPPORT_RD_PORTAL_BINDINGS_INSTALLED = 'support_rd_portal_bindings_
 export const SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS = 'support_rd_support_package_portal_bindings';
 export const SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS = 'support_rd_support_package_obligation_facts';
 export const SUPPORT_RD_TICKET_SOURCE_IMAGE = 'support_rd_ticket_source_image';
-export const SUPPORT_RD_TICKET_ATTACHMENT_SOURCE_IMAGE = 'support_rd_ticket_attachment_source_image';
 export const SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE = 'support_rd_attachment_migration_scope';
 export const SUPPORT_RD_SERVICE_TEAM_OPTIONS = 'support_rd_service_team_options';
 export const SUPPORT_RD_SERVICE_TEAM_OPTION_HISTORY = 'support_rd_service_team_option_history';
@@ -49,7 +48,6 @@ export const SUPPORT_RD_CALENDAR_SUPPORT_TICKETS = 'support_rd_calendar_support_
 export const SUPPORT_RD_CALENDAR_SUPPORT_INCIDENTS = 'support_rd_calendar_support_incidents';
 export const SUPPORT_RD_EXEC_TICKET_METRIC = 'support_rd_exec_ticket_metric';
 export const SUPPORT_RD_EXEC_INCIDENT_METRIC = 'support_rd_exec_incident_metric';
-export const SUPPORT_RD_ATTACHMENT_PMS_SOURCE_IMAGE = 'support_rd_attachment_pms_source_image';
 export const SUPPORT_RD_SALES_SUPPORT_COUNTS = 'support_rd_sales_support_counts';
 export const SUPPORT_RD_SALES_OPEN_SUPPORT_CASES = 'support_rd_sales_open_support_cases';
 export const SUPPORT_RD_SALES_CUSTOMER_SOURCE_CASES = 'support_rd_sales_customer_source_cases';
@@ -110,7 +108,6 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS]: 2,
   [SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS]: 6,
   [SUPPORT_RD_TICKET_SOURCE_IMAGE]: 2,
-  [SUPPORT_RD_TICKET_ATTACHMENT_SOURCE_IMAGE]: 2,
   [SUPPORT_RD_ATTACHMENT_MIGRATION_SCOPE]: 1,
   [SUPPORT_RD_SERVICE_TEAM_OPTIONS]: 1,
   [SUPPORT_RD_SERVICE_TEAM_OPTION_HISTORY]: 2,
@@ -120,7 +117,6 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_CALENDAR_SUPPORT_INCIDENTS]: 19,
   [SUPPORT_RD_EXEC_TICKET_METRIC]: 16,
   [SUPPORT_RD_EXEC_INCIDENT_METRIC]: 12,
-  [SUPPORT_RD_ATTACHMENT_PMS_SOURCE_IMAGE]: 2,
   [SUPPORT_RD_SALES_SUPPORT_COUNTS]: 14,
   [SUPPORT_RD_SALES_OPEN_SUPPORT_CASES]: 14,
   [SUPPORT_RD_SALES_CUSTOMER_SOURCE_CASES]: 12,

@@ -1811,6 +1811,7 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                                     Some("supplier_bill") => "supplier-bill",
                                     Some("messaging_room") => "messaging",
                                     Some("support_incident") => "support-incident",
+                                    Some("support_ticket") => "support-ticket",
                                     _ => "generic",
                                 }
                             }

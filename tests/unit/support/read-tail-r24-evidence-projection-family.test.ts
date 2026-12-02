@@ -114,7 +114,7 @@ describe('Support read-tail r24 evidence projection family', () => {
         expect(src('adapters/support-evidence.ts')).toContain('const evidenceEligibilitySelect = () =>');
         expect(evidence).toContain('nativeSupportRuntime(');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-        expect(src('adapters/attachment-read.ts')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
     });
 
     test('retirement:ts-statements stays strictly below the r24 BEFORE=55 baseline', () => {

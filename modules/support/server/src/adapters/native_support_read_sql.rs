@@ -331,23 +331,8 @@ const READ_TICKET_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadSt
 /// image read. The caller binds `[ticket_id, company_id]` and receives the
 /// owned row snapshot plus the source/order/customer references needed by the
 /// attachment consistency witness.
-pub const RD_TICKET_ATTACHMENT_SOURCE_IMAGE: &str = "support_rd_ticket_attachment_source_image";
-macro_rules! ticket_attachment_source_image_sql {
-    ($id:literal, $company:literal) => {
-        concat!(
-            "SELECT to_jsonb(t)::text image,t.source_record_json,t.order_id,t.customer_id FROM support_tickets t WHERE t.id=",
-            $id,
-            " AND t.company_id=",
-            $company
-        )
-    };
-}
-const SQL_TICKET_ATTACHMENT_SOURCE_IMAGE: &str = ticket_attachment_source_image_sql!("?", "?");
-const READ_TICKET_ATTACHMENT_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_TICKET_ATTACHMENT_SOURCE_IMAGE,
-    sql: SQL_TICKET_ATTACHMENT_SOURCE_IMAGE,
-    bind_count: 2,
-};
+const SQL_TICKET_ATTACHMENT_SOURCE_IMAGE: &str =
+    "SELECT to_jsonb(t)::text image,t.source_record_json,t.order_id,t.customer_id FROM support_tickets t WHERE t.id=$1 AND t.company_id=$2";
 
 /// Native successor of the TypeScript `legacyAttachmentScopesupport` read.
 /// The caller binds `[ticket_id]` and receives the Company/branch/department
@@ -576,27 +561,12 @@ pub async fn read_incident_attachment_source_links(
 }
 
 /// Native successor of the TypeScript PMS source-image read used by the
-/// private Support attachment before/after witness at `attachment-read.ts:27`.
+/// private Support attachment before/after witness.
 /// The caller binds `[source_id, company_id]` and receives the closed PMS
 /// source/property/bank/correction union image. The exact PMS union is carried
 /// verbatim; no lock, advisory or audit ledger is attached to this read.
-pub const RD_ATTACHMENT_PMS_SOURCE_IMAGE: &str = "support_rd_attachment_pms_source_image";
-macro_rules! attachment_pms_source_image_sql {
-    ($id:literal, $company:literal) => {
-        concat!(
-            "SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,\n    p.company_id,p.branch_id,p.name property_name,p.business_date\n  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id\n  UNION ALL\n  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,\n    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id\n  UNION ALL\n  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,\n    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) source WHERE source.id=",
-            $id,
-            " AND source.company_id=",
-            $company
-        )
-    };
-}
-const SQL_ATTACHMENT_PMS_SOURCE_IMAGE: &str = attachment_pms_source_image_sql!("?", "?");
-const READ_ATTACHMENT_PMS_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_ATTACHMENT_PMS_SOURCE_IMAGE,
-    sql: SQL_ATTACHMENT_PMS_SOURCE_IMAGE,
-    bind_count: 2,
-};
+const SQL_ATTACHMENT_PMS_SOURCE_IMAGE: &str =
+    "SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,\n    p.company_id,p.branch_id,p.name property_name,p.business_date\n  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id\n  UNION ALL\n  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,\n    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id\n  UNION ALL\n  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,\n    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) source WHERE source.id=$1 AND source.company_id=$2";
 
 /// The Support ticket row image and its exact linked specialist selectors.
 #[derive(Eq, PartialEq)]
@@ -649,7 +619,7 @@ pub async fn read_support_ticket_attachment_source(
     ticket: &RecordId,
 ) -> Result<Option<SupportTicketAttachmentSource>, sqlx::Error> {
     let row: Option<(String, Option<String>, Option<String>, Option<String>)> =
-        sqlx::query_as(ticket_attachment_source_image_sql!("$1", "$2"))
+        sqlx::query_as(SQL_TICKET_ATTACHMENT_SOURCE_IMAGE)
             .bind(ticket.as_str())
             .bind(company.as_str())
             .fetch_optional(connection)
@@ -671,7 +641,7 @@ pub async fn read_support_ticket_attachment_pms_source(
     source: &RecordId,
 ) -> Result<Option<SupportTicketAttachmentPmsSource>, sqlx::Error> {
     let image: Option<String> =
-        sqlx::query_scalar(attachment_pms_source_image_sql!("$1", "$2"))
+        sqlx::query_scalar(SQL_ATTACHMENT_PMS_SOURCE_IMAGE)
             .bind(source.as_str())
             .bind(company.as_str())
             .fetch_one(connection)
@@ -950,7 +920,6 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_SUPPORT_PACKAGE_PORTAL_BINDINGS,
     READ_SUPPORT_PACKAGE_OBLIGATION_FACTS,
     READ_TICKET_SOURCE_IMAGE,
-    READ_TICKET_ATTACHMENT_SOURCE_IMAGE,
     READ_ATTACHMENT_MIGRATION_SCOPE,
     READ_SERVICE_TEAM_OPTIONS,
     READ_SERVICE_TEAM_OPTION_HISTORY,
@@ -960,7 +929,6 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_CALENDAR_SUPPORT_INCIDENTS,
     READ_EXEC_TICKET_METRIC,
     READ_EXEC_INCIDENT_METRIC,
-    READ_ATTACHMENT_PMS_SOURCE_IMAGE,
     READ_SALES_SUPPORT_COUNTS,
     READ_SALES_OPEN_SUPPORT_CASES,
     READ_SALES_CUSTOMER_SOURCE_CASES,
@@ -1063,17 +1031,11 @@ mod tests {
 
     #[test]
     fn support_ticket_attachment_sqlx_reads_keep_original_binds_and_nullable_aggregate() {
-        let ticket = ticket_attachment_source_image_sql!("$1", "$2");
-        let pms = attachment_pms_source_image_sql!("$1", "$2");
-        assert_eq!(
-            ticket.replace("$1", "?").replace("$2", "?"),
-            read_statement(RD_TICKET_ATTACHMENT_SOURCE_IMAGE).unwrap().sql,
-        );
-        assert_eq!(
-            pms.replace("$1", "?").replace("$2", "?"),
-            read_statement(RD_ATTACHMENT_PMS_SOURCE_IMAGE).unwrap().sql,
-        );
-        assert!(ticket.ends_with("WHERE t.id=$1 AND t.company_id=$2"));
+        let ticket = SQL_TICKET_ATTACHMENT_SOURCE_IMAGE;
+        let pms = SQL_ATTACHMENT_PMS_SOURCE_IMAGE;
+        assert!(read_statement("support_rd_ticket_attachment_source_image").is_none());
+        assert!(read_statement("support_rd_attachment_pms_source_image").is_none());
+        assert_eq!(ticket, "SELECT to_jsonb(t)::text image,t.source_record_json,t.order_id,t.customer_id FROM support_tickets t WHERE t.id=$1 AND t.company_id=$2");
         assert!(pms.starts_with("SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image"));
         assert_eq!(pms.matches("UNION ALL").count(), 2);
         assert!(pms.ends_with("WHERE source.id=$1 AND source.company_id=$2"));
@@ -1170,11 +1132,6 @@ mod tests {
             ),
             (RD_TICKET_SOURCE_IMAGE, SQL_TICKET_SOURCE_IMAGE, 2usize),
             (
-                RD_TICKET_ATTACHMENT_SOURCE_IMAGE,
-                SQL_TICKET_ATTACHMENT_SOURCE_IMAGE,
-                2usize,
-            ),
-            (
                 RD_ATTACHMENT_MIGRATION_SCOPE,
                 SQL_ATTACHMENT_MIGRATION_SCOPE,
                 1usize,
@@ -1211,7 +1168,6 @@ mod tests {
             ),
             (RD_EXEC_TICKET_METRIC, SQL_EXEC_TICKET_METRIC, 16usize),
             (RD_EXEC_INCIDENT_METRIC, SQL_EXEC_INCIDENT_METRIC, 12usize),
-            (RD_ATTACHMENT_PMS_SOURCE_IMAGE, SQL_ATTACHMENT_PMS_SOURCE_IMAGE, 2usize),
             (RD_SALES_SUPPORT_COUNTS, SQL_SALES_SUPPORT_COUNTS, 14usize),
             (
                 RD_SALES_OPEN_SUPPORT_CASES,
@@ -1261,7 +1217,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 53);
+        assert_eq!(STATEMENTS.len(), 51);
     }
 
     #[test]
@@ -1310,8 +1266,6 @@ mod tests {
         assert_eq!(facts.bind_count, 6);
         let source_image = read_statement(RD_TICKET_SOURCE_IMAGE).expect("ticket source image");
         assert_eq!(source_image.bind_count, 2);
-        let attachment_image = read_statement(RD_TICKET_ATTACHMENT_SOURCE_IMAGE).expect("ticket attachment source image");
-        assert_eq!(attachment_image.bind_count, 2);
         let migration_scope = read_statement(RD_ATTACHMENT_MIGRATION_SCOPE).expect("attachment migration scope");
         assert_eq!(migration_scope.bind_count, 1);
         let options = read_statement(RD_SERVICE_TEAM_OPTIONS).expect("service team options");
@@ -1326,8 +1280,6 @@ mod tests {
         assert_eq!(calendar_tickets.bind_count, 20);
         let calendar_incidents = read_statement(RD_CALENDAR_SUPPORT_INCIDENTS).expect("calendar incident feed");
         assert_eq!(calendar_incidents.bind_count, 19);
-        let pms_image = read_statement(RD_ATTACHMENT_PMS_SOURCE_IMAGE).expect("pms attachment source image");
-        assert_eq!(pms_image.bind_count, 2);
         let counts = read_statement(RD_SALES_SUPPORT_COUNTS).expect("sales support counts");
         assert_eq!(counts.bind_count, 14);
         let cases = read_statement(RD_SALES_OPEN_SUPPORT_CASES).expect("sales open support cases");

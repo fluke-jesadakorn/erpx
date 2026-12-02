@@ -1,12 +1,11 @@
 //! Same-unit Support Ticket attachment authorization, including Records origins.
 
-use crate::support_ticket_commerce_origin::commerce_ticket_origin_visible;
 use erpx_commercial_server::public::{
     capability_decision::PgCapabilityDecisionReader,
     purchases::{CommercialCatalogue, PackageEnforcementMode, bind_purchase_read_sources},
 };
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
-use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{
     BusinessError, FailureKind, RecordId, SourceRecordKind, TimestampMillis,
 };
@@ -14,7 +13,7 @@ use erpx_pos_server::public::record_source::{PosSaleReadScope, pos_sale_visible_
 use erpx_support_server::public::support_ticket_read::{SupportReadScope, read_ticket_detail};
 use serde_json::Value;
 use sqlx::PgConnection;
-use std::{collections::HashSet, io::Write};
+use std::io::Write;
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -169,9 +168,6 @@ async fn origin_visible(
     let workspace = current.selection().workspace();
     let assignment = current.selection().assignment();
     match kind {
-        SourceRecordKind::CommerceOrder => {
-            commerce_ticket_origin_visible(connection, current, id.as_str()).await
-        }
         SourceRecordKind::PosSale | SourceRecordKind::PmsRecord => {
             let pos = kind == SourceRecordKind::PosSale;
             if workspace.department_id.is_some()
@@ -225,47 +221,20 @@ async fn origin_visible(
                 .await
             }
         }
-        SourceRecordKind::FieldServiceOrder
-        | SourceRecordKind::Asset
-        | SourceRecordKind::MaintenancePlan
-        | SourceRecordKind::MaintenanceWork => {
-            let (module, code, message) = match kind {
-                SourceRecordKind::FieldServiceOrder => (
-                    "field_service",
-                    "FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED",
-                    "This Field-linked operation requires the native Records transaction.",
-                ),
-                SourceRecordKind::Asset => (
-                    "assets",
-                    "ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED",
-                    "This Asset-linked operation requires the native Records transaction.",
-                ),
-                _ => (
-                    "maintenance",
-                    "MAINTENANCE_RECORD_SOURCE_NATIVE_UNIT_REQUIRED",
-                    "This Maintenance-linked operation requires the native Records transaction.",
-                ),
-            };
+        SourceRecordKind::Asset => {
             if !current.has_permission("records.read")
-                || !current.modules().iter().any(|value| value == module)
+                || !current.modules().iter().any(|module| module == "assets")
             {
                 return Ok(false);
             }
-            Err(package_error(code, message).into())
-        }
-        SourceRecordKind::StaffTask => {
-            if !current.has_permission("records.read") {
-                return Ok(false);
-            }
-            Err(package_error(
-                "SUPPORT_STAFF_TASK_ORIGIN_NATIVE_UNIT_REQUIRED",
-                "This Staff Task source requires its complete Records authority.",
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "ASSET_RECORD_SOURCE_NATIVE_UNIT_REQUIRED",
+                "This Asset-linked operation requires the native Records transaction.",
             )
             .into())
         }
-        SourceRecordKind::SupportTicket => {
-            Err(PersistenceError::new("SUPPORT_TICKET_ORIGIN_REQUIRES_CHAIN").into())
-        }
+        _ => Err(invalid_origin().into()),
     }
 }
 
@@ -315,22 +284,12 @@ pub async fn require_support_ticket_attachment_read(
             )
         })?;
 
-    let mut source = parsed_origin(&row)?;
-    let mut visited = HashSet::from([ticket.as_str().to_owned()]);
-    while let Some((kind, id)) = source {
-        if kind != SourceRecordKind::SupportTicket {
-            if !origin_visible(connection, current, catalogue, modes, kind, &id, now).await? {
-                return Err(hidden_origin().into());
-            }
-            break;
-        }
-        if !visited.insert(id.as_str().to_owned()) {
-            return Err(PersistenceError::new("SUPPORT_TICKET_SOURCE_CYCLE").into());
-        }
-        let linked = read_ticket_detail(connection, &scope, id.as_str())
-            .await?
-            .ok_or_else(hidden_origin)?;
-        source = parsed_origin(&linked)?;
+    // The Holding source constraint requires typed Tickets to be POS, PMS,
+    // or Asset. General, sales order and Field intake have no typed source.
+    if let Some((kind, id)) = parsed_origin(&row)?
+        && !origin_visible(connection, current, catalogue, modes, kind, &id, now).await?
+    {
+        return Err(hidden_origin().into());
     }
 
     let assigned = scope.support_work

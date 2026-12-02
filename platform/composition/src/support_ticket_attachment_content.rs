@@ -46,6 +46,14 @@ fn changed() -> BusinessError {
     )
 }
 
+fn attachment_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ATTACHMENT_FILE_READ_CHANGED",
+        "The private file routing, evidence or current authority changed while it was being read.",
+    )
+}
+
 /// A committed denial is returned as an inner error. A failed final
 /// authority, source, or audit check aborts the entire outer transaction.
 pub(crate) async fn read_support_ticket_link_content(
@@ -67,6 +75,14 @@ pub(crate) async fn read_support_ticket_link_content(
         return Ok(Ok(None));
     };
     let routing = inspect_withdraw_link_routing(connection, company, link_id).await?;
+    if routing.route() == WithdrawLinkRoute::Field {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "FIELD_FILES_NATIVE_REQUIRED",
+            "The native Field file service is required.",
+        )
+        .into());
+    }
     if routing.route() != WithdrawLinkRoute::Generic {
         return Err(changed().into());
     }
@@ -184,7 +200,7 @@ pub(crate) async fn read_support_ticket_link_content(
     require_selected_actor_current(connection, current, now.get())
         .await
         .map_err(|error| match error {
-            PgTransactionError::Business(_) => changed().into(),
+            PgTransactionError::Business(_) => attachment_changed().into(),
             error => error,
         })?;
     if result.is_ok() {
@@ -206,10 +222,19 @@ pub(crate) async fn read_support_ticket_link_content(
             error
         }
     })?;
-    if read_private_attachment_source(connection, company, &id)
+    let after = read_private_attachment_source(connection, company, &id)
         .await?
-        .as_ref()
-        != Some(&witness)
+        .ok_or_else(attachment_changed)?;
+    if after.set_id != witness.set_id
+        || after.target_type != witness.target_type
+        || after.target_id != witness.target_id
+        || after.purpose_key != witness.purpose_key
+        || after.component_kind != witness.component_kind
+        || after.component_ref != witness.component_ref
+    {
+        return Err(attachment_changed().into());
+    }
+    if after != witness
         || read_support_ticket_attachment_sources(connection, company, &ticket_id).await? != before
     {
         return Err(changed().into());

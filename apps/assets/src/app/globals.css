@@ -3478,7 +3478,6 @@
 @source "../../../../modules/sales/server/src/public/sales-pricing.ts";
 @source "../../../../modules/sales/server/src/public/sales-recipient.ts";
 @source "../../../../modules/support/server/src/adapters/actor-scope-read-sql.ts";
-@source "../../../../modules/support/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/support/server/src/adapters/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/adapters/calendar-support-facts.ts";
 @source "../../../../modules/support/server/src/adapters/command-runtime.ts";
@@ -3524,7 +3523,6 @@
 @source "../../../../modules/support/server/src/domain/support-sla.ts";
 @source "../../../../modules/support/server/src/domain/support.ts";
 @source "../../../../modules/support/server/src/domain/ticket-portal-entry.ts";
-@source "../../../../modules/support/server/src/public/attachment-read.ts";
 @source "../../../../modules/support/server/src/public/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/public/calendar-support-facts.ts";
 @source "../../../../modules/support/server/src/public/executive-metric-projections.ts";
