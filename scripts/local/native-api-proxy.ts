@@ -183,6 +183,8 @@ export function nativeHoldingRouteUnavailable(res: ServerResponse, resource: Dir
     return nativeApiError(res, 503, "NATIVE_LEAVE_CALENDAR_UNAVAILABLE", "The native People Payroll leave-calendar service is unavailable.");
   if (resource === 'customer-reviews/counts')
     return nativeApiError(res, 503, "CUSTOMER_SALES_REVIEW_COUNTS_UNAVAILABLE", "The native sales customer review counts read is unavailable.");
+  if (resource === 'customer-access')
+    return nativeApiError(res, 503, "NATIVE_CUSTOMER_ACCESS_UNAVAILABLE", "The native Customer Authority service is unavailable.");
   if (resource === 'finance')
     return nativeApiError(res, 503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance workspace is unavailable.");
   if (resource === 'attachment-link-withdraw')
@@ -246,7 +248,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const assetCommand = directHoldingResource === "assets";
   const maintenance = directHoldingResource === "maintenance" || directHoldingResource === "maintenance/plans";
   const maintenanceCommand = maintenance && req.method === "POST";
-  const signedDirectRoute = withdrawal || staffWork || assetCommand || maintenance ||
+  const customerAccess = directHoldingResource === "customer-access";
+  const customerAccessCommand = customerAccess && req.method === "POST";
+  const signedDirectRoute = withdrawal || staffWork || assetCommand || maintenance || customerAccess ||
     directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
   if (withdrawal) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
@@ -272,6 +276,15 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   else if (maintenance) target = apiPath + (id ? `?id=${encodeURIComponent(id)}` : "");
   else if (queryStart !== -1 && (withdrawal || assetCommand || guidedIntake || memberProfile || (recordAction && req.method !== "DELETE")))
     target = apiPath;
+  if (customerAccessCommand) {
+    target = apiPath;
+    if (req.headers.origin !== `https://${req.headers.host}`)
+      return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
+    if (!req.headers["idempotency-key"])
+      return nativeApiError(res, 422, "COMMAND_KEY_REQUIRED", "Idempotency-Key is required.");
+  } else if (customerAccess && queryStart !== -1 && new URLSearchParams(url.slice(queryStart + 1)).size === 0) {
+    target = apiPath;
+  }
   if ((qualityCommand || memberProfile) && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
   }
@@ -358,7 +371,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
           ? {"x-erpx-platform-assignment": req.headers["x-erpx-platform-assignment"]} : {}),
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
-        ...(withdrawal || assetCommand || maintenanceCommand || (staffWork && req.method === "POST") ? { "content-type": "application/json" } : {}),
+        ...(withdrawal || assetCommand || maintenanceCommand || customerAccessCommand || (staffWork && req.method === "POST") ? { "content-type": "application/json" } : {}),
         ...(maintenanceCommand ? { origin: req.headers.origin ?? `https://${req.headers.host}` } : {}),
         ...(withdrawal && renderedSelectionHeaders.every(name => req.headers[name] === context[name])
           ? { "x-erpx-withdraw-rendered": "1" } : {}),

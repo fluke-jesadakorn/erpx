@@ -117,6 +117,9 @@ fn int(o: &serde_json::Map<String, Value>, k: &str, min: i64) -> Result<i64, Bus
 }
 fn respond(body: &[u8]) -> Result<RespondInput, BusinessError> {
     let v: Value = serde_json::from_slice(body).map_err(|_| request_invalid())?;
+    respond_value(&v)
+}
+fn respond_value(v: &Value) -> Result<RespondInput, BusinessError> {
     let o = v
         .as_object()
         .filter(|o| {
@@ -141,6 +144,9 @@ fn respond(body: &[u8]) -> Result<RespondInput, BusinessError> {
 }
 fn close(body: &[u8]) -> Result<CloseInput, BusinessError> {
     let v: Value = serde_json::from_slice(body).map_err(|_| request_invalid())?;
+    close_value(&v)
+}
+fn close_value(v: &Value) -> Result<CloseInput, BusinessError> {
     let o = v
         .as_object()
         .filter(|o| {
@@ -160,6 +166,40 @@ fn close(body: &[u8]) -> Result<CloseInput, BusinessError> {
         reason: text(o, "reason")?.to_owned(),
     }
     .validate()
+}
+
+/// Decode the browser envelope before delegating to the existing staff owner.
+pub fn staff_browser_command(body: &Value) -> Result<Option<StaffCommand>, BusinessError> {
+    let Some(fields) = body.as_object() else {
+        return Ok(None);
+    };
+    let is_close = match fields.get("action").and_then(Value::as_str) {
+        Some("close-support") => true,
+        Some("respond-support") => false,
+        _ => return Ok(None),
+    };
+    let Some(request_id) = fields.get("requestId").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    let request_id = RecordId::new(request_id)
+        .map_err(|_| request_invalid())?
+        .as_str()
+        .to_owned();
+    let mut input = fields.clone();
+    input.remove("action");
+    input.remove("requestId");
+    let payload = Value::Object(input);
+    Ok(Some(if is_close {
+        StaffCommand::Close {
+            request_id,
+            input: close_value(&payload)?,
+        }
+    } else {
+        StaffCommand::Respond {
+            request_id,
+            input: respond_value(&payload)?,
+        }
+    }))
 }
 fn parse_ack(body: &[u8], request_id: &str) -> Result<AcknowledgeInput, BusinessError> {
     let v: Value = serde_json::from_slice(body).map_err(|_| request_invalid())?;

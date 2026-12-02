@@ -453,6 +453,12 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const financeRootPath = '/api/v1/holdings/acme/finance';
   const financeRootResponse = '{"data":{"charts":[],"journals":[],"invoices":[],"payments":[],"report":{}}}';
   const assetsPath = '/api/v1/holdings/acme/assets';
+  const customerAccessPath = '/api/v1/holdings/acme/customer-access';
+  const customerBrowserPath = customerAccessPath + '/browser-ingress/root';
+  const customerAccessSources = '{"data":{"sources":[{"id":"order-1","number":"SO-1","name":"Customer","version":1}]}}';
+  const customerAccessReply = '{"data":{"id":"binding-1","status":"pending","version":1}}';
+  const customerAccessCommand = '{"orderId":"order-1","sourceVersion":1}';
+  const customerAccessBodies: string[] = [];
   const assetCommand = '{"id":"asset-1","action":"place","expectedVersion":1}';
   const assetResponse = '{"data":{"id":"asset-1","version":2,"status":"placed"}}';
   const assetBodies: string[] = [];
@@ -547,6 +553,23 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     }
     if (req.url?.split('?', 1)[0] === financeRootPath) {
       res.end(financeRootResponse);
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === customerBrowserPath) {
+      if (req.method === 'POST') {
+        let body = '';
+        req.setEncoding('utf8');
+        req.on('data', chunk => body += chunk);
+        req.on('end', () => {
+          customerAccessBodies.push(body);
+          res.end(customerAccessReply);
+        });
+      } else if (new URL(req.url!, origin).searchParams.size !== 0) {
+        res.writeHead(422);
+        res.end('{"error":{"code":"CUSTOMER_ACCESS_SOURCES_REQUEST_INVALID"}}');
+      } else {
+        res.end(customerAccessSources);
+      }
       return;
     }
     if (req.url === assetsPath && req.method === 'POST') {
@@ -816,6 +839,55 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-workspace-department':'finance-ops', 'x-erpx-api-transport':'public'});
     expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
     expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+    seen.length = 0;
+
+    customerAccessBodies.length = 0;
+    const customerReadHeaders = {Cookie:cookie, 'x-erpx-requested-company':'alternate-company'};
+    const customerCommandHeaders = {...customerReadHeaders, Origin:origin,
+      'Idempotency-Key':'customer-access-001','Content-Type':'text/plain'};
+    const scopedCustomerAccess = customerAccessPath.replace('/acme/', '/acme/branches/bangkok/departments/sales-ops/');
+    expect(await call('OPTIONS', customerAccessPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+    expect(await call('PATCH', customerAccessPath)).toEqual({status:405, allow:undefined});
+    expect((await call('GET', '/__erpx/finance' + customerAccessPath, customerReadHeaders)).status).toBe(404);
+    expect((await call('GET', customerAccessPath.replace('/acme/', '/northstar/'), customerReadHeaders)).status).toBe(404);
+    for (const privatePath of [customerBrowserPath, customerAccessPath + '/sources',
+      customerAccessPath + '/binding-1/detail-history', customerAccessPath + '/binding-1/invitations',
+      customerAccessPath + '/command-plan']) {
+      expect((await call('GET', privatePath, customerReadHeaders)).status).toBe(404);
+      expect((await call('POST', '/__erpx/sales' + privatePath, customerCommandHeaders, customerAccessCommand)).status).toBe(404);
+    }
+    expect(await call('POST', customerAccessPath, {}, customerAccessCommand))
+      .toEqual({status:403, allow:undefined, body:'{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}'});
+    expect((await call('POST', customerAccessPath, {...customerCommandHeaders, Origin:'https://foreign.example.test'}, customerAccessCommand)).status).toBe(403);
+    expect(await call('POST', customerAccessPath, {Origin:origin}, customerAccessCommand))
+      .toEqual({status:422, allow:undefined, body:'{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}'});
+    expect((await call('POST', customerAccessPath, {Origin:origin, 'Idempotency-Key':'customer-access-001'}, customerAccessCommand)).status).toBe(401);
+    expect((await call('GET', customerAccessPath + '?invalid=1')).status).toBe(401);
+    expect((await call('POST', customerAccessPath, {...customerCommandHeaders, 'x-erpx-context-company':'forged'}, customerAccessCommand)).status).toBe(409);
+    expect(seen).toHaveLength(0);
+    expect(await call('GET', '/__erpx/sales' + scopedCustomerAccess,
+      {...customerReadHeaders, 'x-erpx-api-transport':'forged', 'x-erpx-private':'forged'}, ''))
+      .toEqual({status:200, allow:undefined, body:customerAccessSources});
+    expect(await call('HEAD', '/__erpx/compat' + customerAccessPath + '/', customerReadHeaders, ''))
+      .toEqual({status:200, allow:undefined, body:''});
+    expect(await call('GET', customerAccessPath + '?invalid=%31', customerReadHeaders, ''))
+      .toEqual({status:422, allow:undefined, body:'{"error":{"code":"CUSTOMER_ACCESS_SOURCES_REQUEST_INVALID"}}'});
+    expect(await call('POST', customerAccessPath + '?ignored=1', customerCommandHeaders, customerAccessCommand))
+      .toEqual({status:200, allow:undefined, body:customerAccessReply});
+    expect(customerAccessBodies).toEqual([customerAccessCommand]);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET',customerBrowserPath], ['HEAD',customerBrowserPath],
+      ['GET',customerBrowserPath + '?invalid=%31'], ['POST',customerBrowserPath],
+    ]);
+    for (const {headers} of seen) {
+      expect(headers).toMatchObject({host,cookie,'x-erpx-context-company':'alternate-company',
+        'x-erpx-context-user':'reader','x-erpx-context-assignment':'assignment',
+        'x-erpx-context-revision':'3','x-erpx-context-assignment-version':'2','x-erpx-api-transport':'public'});
+      expect(headers['x-erpx-private']).toBeUndefined();
+      expect(headers['x-erpx-requested-company']).toBeUndefined();
+    }
+    expect(seen[0]?.headers).toMatchObject({'x-erpx-workspace-branch':'bangkok','x-erpx-workspace-department':'sales-ops'});
+    expect(seen[3]?.headers).toMatchObject({origin,'content-type':'application/json','idempotency-key':'customer-access-001'});
     seen.length = 0;
 
     assetBodies.length = 0;

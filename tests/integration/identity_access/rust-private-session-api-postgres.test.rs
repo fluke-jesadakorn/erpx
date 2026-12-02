@@ -1674,6 +1674,325 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
 }
 
 #[tokio::test]
+async fn mounted_customer_access_browser_ingress_preserves_source_and_command_contracts() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let db = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','customer-browser-staff','Customer authority staff',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','customer-browser-staff',1,'["commerce.read","commerce.sales","commerce.approve"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='customer-browser-staff',modules_json='["customer_authority","sales"]',
+                    valid_from=0,valid_until=4102444800000 WHERE id IN ('finance-fixture-a','finance-fixture-b');
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('customer-browser-branch','branch','customer-browser-branch','Sales branch','company','company','customer-browser-branch','active'),
+                       ('customer-browser-foreign','company','customer-browser-foreign','Other company',NULL,'customer-browser-foreign',NULL,'active');
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at)
+                 VALUES('customer-browser-maker','fixture-a','company','Sales Maker','TH','fixture-a',0,0),
+                       ('customer-browser-reviewer','fixture-b','company','Sales Reviewer','TH','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+                 VALUES('customer-browser-maker-engagement','customer-browser-maker','company','employee','salaried','active','2020-01-01','Sales manager','THB','fixture-a',0,0),
+                       ('customer-browser-reviewer-engagement','customer-browser-reviewer','company','employee','salaried','active','2020-01-01','Sales manager','THB','fixture-a',0,0);
+               INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy)
+                 VALUES('company','fixture-a','local:fixture-a','customer-browser-maker','active','local'),
+                       ('company','fixture-b','local:fixture-b','customer-browser-reviewer','active','local');
+               INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at)
+                 VALUES('customer-browser-party','company','customer','LOCAL','Local Customer','THB','active',1,0,0),
+                       ('customer-browser-foreign-party','customer-browser-foreign','customer','FOREIGN','Foreign Customer','THB','active',1,0,0);
+               INSERT INTO commerce_orders(id,company_id,branch_id,kind,number,party_id,currency,order_date,due_date,note,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at)
+                 VALUES('customer-browser-order','company','customer-browser-branch','quote','QT-APPROVED','customer-browser-party','THB','2026-01-01','2026-01-01','','confirmed',100,0,3,'fixture-a',0,0),
+                       ('customer-browser-draft','company','customer-browser-branch','quote','QT-DRAFT','customer-browser-party','THB','2026-01-01','2026-01-01','','draft',100,0,1,'fixture-a',0,0),
+                       ('customer-browser-foreign-order','customer-browser-foreign','customer-browser-foreign','quote','QT-FOREIGN','customer-browser-foreign-party','THB','2026-01-01','2026-01-01','','confirmed',100,0,1,'fixture-a',0,0);"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            const PATH: &str = "/api/v1/holdings/acme/customer-access/browser-ingress/root";
+            const ORIGIN: &str = "https://acme.example.test";
+
+            let outgoing = |method: &str, path: &str, reviewer: Option<bool>, public: bool| {
+                let mut req = Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("host", "acme.example.test");
+                if let Some(reviewer) = reviewer {
+                    let (token, assignment) = if reviewer {
+                        (&prepared.reviewer_token, "finance-fixture-b")
+                    } else {
+                        (&prepared.maker_token, "finance-fixture-a")
+                    };
+                    req = req.header("cookie", format!("__Host-erpx-product={}", token.expose()))
+                        .header("x-erpx-context-company", "company")
+                        .header("x-erpx-context-assignment", assignment)
+                        .header("x-erpx-context-revision", "7")
+                        .header("x-erpx-context-assignment-version", "3");
+                }
+                if public {
+                    req = req.header("x-erpx-api-transport", "public");
+                }
+                req
+            };
+            let get = |method, path, reviewer, public| {
+                router.clone().oneshot(outgoing(method, path, reviewer, public).body(Body::empty()).unwrap())
+            };
+            let post = |origin: Option<&str>, reviewer, key: &str, input: &Value| {
+                let mut req = outgoing("POST", PATH, reviewer, true)
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", key);
+                if let Some(origin) = origin {
+                    req = req.header("origin", origin);
+                }
+                router.clone().oneshot(req.body(Body::from(input.to_string())).unwrap())
+            };
+            async fn wire(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+                (status, serde_json::from_slice(&bytes).unwrap())
+            }
+
+            let response = get("GET", PATH, Some(false), true).await.unwrap();
+            assert_eq!(response.headers()["cache-control"], "private, no-store");
+            let (status, body) = wire(response).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, json!({"data":{"sources":[
+                {"id":"customer-browser-order","number":"QT-APPROVED","name":"Local Customer","version":3}
+            ]}}));
+            let head = get("HEAD", PATH, Some(false), true).await.unwrap();
+            assert_eq!(head.status(), StatusCode::OK);
+            assert!(to_bytes(head.into_body(), 32768).await.unwrap().is_empty());
+            for (path, actor, public, status) in [
+                (PATH, Some(false), false, StatusCode::NOT_FOUND),
+                (PATH, None, true, StatusCode::UNAUTHORIZED),
+                ("/api/v1/holdings/acme/customer-access/browser-ingress/root?id=customer-browser-order",
+                    Some(false), true, StatusCode::UNPROCESSABLE_ENTITY),
+            ] {
+                let (actual, body) = wire(get("GET", path, actor, public).await.unwrap()).await;
+                assert_eq!(actual, status, "{body}");
+                assert!(body.get("data").is_none());
+            }
+
+            let create = json!({
+                "orderId":"customer-browser-order","sourceVersion":3,"email":"buyer@example.test",
+                "expiresAt":1_800_086_400_000_i64,"reason":"Approve access to the confirmed source"
+            });
+            let key = "customer-browser-valid-request";
+            for origin in [None, Some("https://northstar.example.test")] {
+                let (status, body) = wire(post(origin, None, key, &create).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+            }
+
+            let enforced = std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforced {
+                let (status, body) = wire(post(Some(ORIGIN), Some(false), key, &create).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                     VALUES('company','sales',1,'active',0,1,'Browser fixture','synthetic evidence',0),
+                           ('company','sales-portal',1,'active',0,1,'Browser fixture','synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'customer-browser-grant-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id IN ('sales','sales-portal');"#,
+            )
+            .execute(db.raw())
+            .await
+            .unwrap();
+
+            let requested = json!({"data":{
+                "id":"customer-access-customer-browser-valid-request","status":"pending","version":1
+            }});
+            let response = post(Some(ORIGIN), Some(false), key, &create).await.unwrap();
+            assert_eq!(response.headers()["cache-control"], "private, no-store");
+            assert_eq!(wire(response).await, (StatusCode::OK, requested.clone()));
+            assert_eq!(wire(post(Some(ORIGIN), Some(false), key, &create).await.unwrap()).await,
+                (StatusCode::OK, requested.clone()));
+
+            let mut wrong_source = create.clone();
+            wrong_source["orderId"] = json!("customer-browser-foreign-order");
+            let (status, body) = wire(post(Some(ORIGIN), Some(false), "customer-browser-foreign-command", &wrong_source)
+                .await.unwrap()).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+            let mut stale_source = create.clone();
+            stale_source["sourceVersion"] = json!(2);
+            let (status, body) = wire(post(Some(ORIGIN), Some(false), "customer-browser-stale-command", &stale_source)
+                .await.unwrap()).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+            let binding = requested["data"]["id"].as_str().unwrap();
+            let approve = json!({"id":binding,"action":"approve","expectedVersion":1,"reason":"Independent approval"});
+            let approval_key = "customer-browser-review-approve";
+            let (status, body) = wire(post(Some(ORIGIN), Some(false), approval_key, &approve).await.unwrap()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "INDEPENDENT_APPROVER_REQUIRED");
+            let approved = json!({"data":{"id":binding,"status":"approved","version":2}});
+            for _ in 0..2 {
+                assert_eq!(wire(post(Some(ORIGIN), Some(true), approval_key, &approve).await.unwrap()).await,
+                    (StatusCode::OK, approved.clone()));
+            }
+
+            let rebinding_key = "customer-browser-reject-create";
+            let mut second = create;
+            second["email"] = json!("second-buyer@example.test");
+            let (_, second_read) = wire(post(Some(ORIGIN), Some(false), rebinding_key, &second).await.unwrap()).await;
+            let second_id = second_read["data"]["id"].as_str().unwrap();
+            let reject = json!({"id":second_id,"action":"reject","expectedVersion":1,"reason":"Independent rejection"});
+            let rejection_key = "customer-browser-review-reject";
+            let rejected = json!({"data":{"id":second_id,"status":"rejected","version":2}});
+            for _ in 0..2 {
+                assert_eq!(wire(post(Some(ORIGIN), Some(true), rejection_key, &reject).await.unwrap()).await,
+                    (StatusCode::OK, rejected.clone()));
+            }
+
+            if std::env::var_os("BETTER_AUTH_SECRET").is_some() {
+                for (action, generation) in [("invite", 1), ("resend", 2)] {
+                    let invitation = json!({
+                        "id":binding,"action":action,"expectedVersion":2,"reason":"Reviewed portal invitation"
+                    });
+                    let key = format!("browser-portal-{action}");
+                    let response = post(Some(ORIGIN), Some(true), &key, &invitation).await.unwrap();
+                    let (status, receipt) = wire(response).await;
+                    assert_eq!(status, StatusCode::OK, "{receipt}");
+                    assert_eq!(receipt.as_object().unwrap().len(), 1);
+                    assert_eq!(receipt["data"]["bindingId"], binding);
+                    assert_eq!(receipt["data"]["state"], "queued");
+                    assert_eq!(receipt["data"]["generation"], generation);
+                    assert_eq!(wire(post(Some(ORIGIN), Some(true), &key, &invitation).await.unwrap()).await,
+                        (StatusCode::OK, receipt));
+                }
+            }
+
+            if enforced {
+                sqlx::raw_sql(
+                    r#"UPDATE company_package_grants SET state='draining',version=2
+                         WHERE company_id='company' AND package_id='sales-portal';
+                       INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                         SELECT 'customer-browser-grant-draining',company_id,package_id,'fixture-a','fixture',
+                           (SELECT after_json FROM company_package_grant_events WHERE id='customer-browser-grant-sales-portal'),
+                           jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                             'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                         FROM company_package_grants WHERE company_id='company' AND package_id='sales-portal';"#,
+                )
+                .execute(db.raw())
+                .await.unwrap();
+                let (status, body) = wire(
+                    post(Some(ORIGIN), Some(false), "customer-browser-new-during-drain", &second).await.unwrap(),
+                ).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "CUSTOMER_ACCESS_PURCHASE_REQUIRED");
+            }
+
+            let revoke = json!({"id":binding,"action":"revoke","expectedVersion":2,"reason":"Withdraw access approval"});
+            let revocation_key = "customer-browser-review-revoke";
+            let revoked = json!({"data":{"id":binding,"status":"revoked","version":3}});
+            for _ in 0..2 {
+                assert_eq!(wire(post(Some(ORIGIN), Some(true), revocation_key, &revoke).await.unwrap()).await,
+                    (StatusCode::OK, revoked.clone()));
+            }
+            let counts: (i64, i64, i64, i64, i64) = sqlx::query_as(
+                "SELECT
+                    (SELECT count(*) FROM customer_access_bindings WHERE id LIKE 'customer-access-customer-browser-%'),
+                    (SELECT count(*) FROM customer_access_events WHERE binding_id LIKE 'customer-access-customer-browser-%'),
+                    (SELECT count(*) FROM command_receipts WHERE command_id LIKE 'customer-browser-%'),
+                    (SELECT count(*) FROM audit_events WHERE command_id LIKE 'customer-browser-%'),
+                    (SELECT count(*) FROM outbox_events WHERE command_id LIKE 'customer-browser-%')",
+            )
+            .fetch_one(db.raw()).await.unwrap();
+            assert_eq!(counts, (2, 5, 5, 5, 5));
+
+            if std::env::var_os("BETTER_AUTH_SECRET").is_some() {
+                let generations: Vec<(i32, String)> = sqlx::query_as(
+                    "SELECT generation,state FROM customer_portal_invitations
+                     WHERE binding_id=$1 ORDER BY generation",
+                )
+                .bind(binding)
+                .fetch_all(db.raw()).await.unwrap();
+                assert_eq!(generations, vec![(1, "superseded".into()), (2, "revoked".into())]);
+            }
+
+            // The source creator, responding staff, and closing staff are
+            // distinct. Both browser actions use the original support owner.
+            sqlx::raw_sql(
+                r#"INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,approved_by,reviewed_at,version,created_at,updated_at)
+                     VALUES('support-browser-binding','company','customer-browser-order','customer-browser-party','support-buyer@example.test',1800086400000,'approved','Support fixture','third-source-creator','fixture-b',2,2,1,2);
+                   INSERT INTO customer_access_identities(binding_id,user_id,email,bound_at)
+                     VALUES('support-browser-binding','support-buyer','support-buyer@example.test',3);
+                   INSERT INTO customer_portal_actions(id,company_id,binding_id,order_id,customer_id,user_id,action,note,source_version,request_key,request_hash,status,created_at)
+                     VALUES('support-browser-request','company','support-browser-binding','customer-browser-order','customer-browser-party','support-buyer','request_support','Original customer request',3,'support-browser-request-key','0','recorded',4);"#,
+            )
+            .execute(db.raw()).await.unwrap();
+            let support_response = json!({
+                "action":"respond-support","requestId":"support-browser-request",
+                "expectedBindingVersion":2,"expectedResponseVersion":0,
+                "message":"Independent customer response","reason":"Review customer request"
+            });
+            let respond_key = "support-browser-staff-response";
+            let (status, published) =
+                wire(post(Some(ORIGIN), Some(false), respond_key, &support_response).await.unwrap()).await;
+            assert_eq!(status, StatusCode::OK, "{published}");
+            assert_eq!(published.as_object().unwrap().len(), 1);
+            assert_eq!(published["data"]["status"], "published");
+            assert_eq!(published["data"]["version"], 1);
+            assert_eq!(wire(post(Some(ORIGIN), Some(false), respond_key, &support_response).await.unwrap()).await,
+                (StatusCode::OK, published));
+
+            let revoke_support = json!({
+                "id":"support-browser-binding","action":"revoke","expectedVersion":2,
+                "reason":"Withdraw approved support source"
+            });
+            let (status, body) = wire(post(Some(ORIGIN), Some(true), "support-browser-staff-revoke",
+                &revoke_support).await.unwrap()).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["data"]["version"], 3);
+
+            let close_support = json!({
+                "action":"close-support","requestId":"support-browser-request",
+                "expectedBindingVersion":3,"expectedResponseVersion":1,
+                "reason":"Independent closure without acknowledgement"
+            });
+            let close_key = "support-browser-staff-close";
+            let (status, body) = wire(post(Some(ORIGIN), Some(false), close_key, &close_support).await.unwrap()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "INDEPENDENT_PORTAL_CLOSER_REQUIRED");
+            let (status, closed) =
+                wire(post(Some(ORIGIN), Some(true), close_key, &close_support).await.unwrap()).await;
+            assert_eq!(status, StatusCode::OK, "{closed}");
+            assert_eq!(closed.as_object().unwrap().len(), 1);
+            assert_eq!(closed["data"]["status"], "closed_without_customer_acknowledgement");
+            assert_eq!(closed["data"]["version"], 2);
+            assert_eq!(wire(post(Some(ORIGIN), Some(true), close_key, &close_support).await.unwrap()).await,
+                (StatusCode::OK, closed));
+            let support_receipts: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM command_receipts WHERE command_id LIKE 'support-browser-staff-%'",
+            )
+            .fetch_one(db.raw()).await.unwrap();
+            assert_eq!(support_receipts, 3);
+        })
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn customer_access_public_detail_owns_history_and_purchase_in_one_unit() {
     use serde_json::{Value, json};
 

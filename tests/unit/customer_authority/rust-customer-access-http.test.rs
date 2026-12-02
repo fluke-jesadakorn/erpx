@@ -38,6 +38,12 @@ impl CustomerAccessHttpBackend for Probe {
         Box::pin(async move {
             let seen = match &request.command {
                 CustomerAccessHttpCommand::Workspace => "workspace".to_owned(),
+                CustomerAccessHttpCommand::BrowserSources => "browser-sources".to_owned(),
+                CustomerAccessHttpCommand::BrowserPost {
+                    body,
+                    idempotency_key,
+                } => format!("browser-post|{idempotency_key}|{}", body["action"].as_str().unwrap_or("")),
+
                 CustomerAccessHttpCommand::Detail { binding_id } => {
                     format!("detail|{binding_id}")
                 }
@@ -87,6 +93,9 @@ impl CustomerAccessHttpBackend for Probe {
             }
             Ok(CustomerAccessHttpResponse {
                 data: match request.command {
+                    CustomerAccessHttpCommand::BrowserSources => {
+                        serde_json::json!({"sources": [{"id": "synthetic"}]})
+                    }
                     CustomerAccessHttpCommand::Workspace => {
                         serde_json::json!({"rows": [], "sources": []})
                     }
@@ -106,7 +115,8 @@ impl CustomerAccessHttpBackend for Probe {
                         "invitations": [],
                         "invitationEvents": []
                     }),
-                    CustomerAccessHttpCommand::Request { .. }
+                    CustomerAccessHttpCommand::BrowserPost { .. }
+                    | CustomerAccessHttpCommand::Request { .. }
                     | CustomerAccessHttpCommand::Change { .. }
                     | CustomerAccessHttpCommand::Invitation { .. } => serde_json::json!({
                         "id": "customer-access-review-1",
@@ -713,5 +723,75 @@ async fn actual_router_forwards_access_reads_and_commands() {
     .await;
     assert_eq!(status, 422);
 
+    server.abort();
+}
+
+#[tokio::test]
+async fn browser_ingress_requires_public_transport_and_retains_only_browser_data() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = customer_access_http_router(vec![CustomerAccessHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(Probe {
+            seen: Arc::clone(&seen),
+            fail: false,
+        }),
+    }])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    let path = "/api/v1/holdings/acme/customer-access/browser-ingress/root";
+    let host = "acme.example.test";
+    let public = |raw: String| raw.replacen("Connection: close", "x-erpx-api-transport: public\r\nConnection: close", 1);
+
+    for request in [
+        get(path, host),
+        public(get(path, "northstar.example.test")),
+        public(get(path, host)).replacen("Connection: close", "x-erpx-api-transport: public\r\nConnection: close", 1),
+    ] {
+        let (status, body, _) = http(addr, request).await;
+        assert_eq!(status, 404, "{body}");
+        assert_eq!(body["error"]["code"], "NOT_FOUND");
+    }
+
+    let (status, body, _) = http(addr, public(get(&format!("{path}?view=detail"), host))).await;
+    assert_eq!(status, 422, "{body}");
+    assert_eq!(body["error"]["code"], "CUSTOMER_ACCESS_SOURCES_REQUEST_INVALID");
+    assert!(seen.lock().unwrap().is_empty());
+
+    let (status, body, raw) = http(addr, public(get(path, host))).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, serde_json::json!({"data":{"sources":[{"id":"synthetic"}]}}));
+    assert!(raw.to_ascii_lowercase().contains("cache-control: private, no-store"));
+
+    let with_origin = |raw: String, origin: &str| {
+        public(raw).replacen("Connection: close", &format!("Origin: {origin}\r\nConnection: close"), 1)
+    };
+    for request in [
+        public(post(path, host, None, "not-json")),
+        with_origin(post(path, host, None, "not-json"), "https://wrong.example.test"),
+    ] {
+        let (status, body, _) = http(addr, request).await;
+        assert_eq!(status, 403, "{body}");
+        assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+    }
+
+    let origin = "https://acme.example.test";
+    let (status, body, _) = http(addr, with_origin(post(path, host, None, "not-json"), origin)).await;
+    assert_eq!(status, 422, "{body}");
+    assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+    assert_eq!(body["error"]["message"], "Idempotency-Key is required.");
+
+    let (status, body, _) = http(addr, with_origin(post(path, host, Some("browser-command-key"), r#"{"action":"respond-support"}"#), origin)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, serde_json::json!({"data":{"id":"customer-access-review-1","status":"pending","version":1}}));
+    assert_eq!(
+        *seen.lock().unwrap(),
+        ["browser-sources", "browser-post|browser-command-key|respond-support"]
+    );
     server.abort();
 }

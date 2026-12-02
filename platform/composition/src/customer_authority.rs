@@ -8,8 +8,8 @@ use erpx_commercial_server::public::purchases::{
 };
 use erpx_customer_authority_server::public::access::PgCustomerAccess;
 use erpx_customer_authority_server::public::access::{
-    AccessActor, AccessChange, AccessRequest, access_detail, access_workspace, binding_not_found,
-    change_access, request_access,
+    AccessAction, AccessActor, AccessChange, AccessRequest, access_detail, access_workspace,
+    binding_not_found, change_access, request_access,
 };
 use erpx_customer_authority_server::public::access_sources::{
     AccessSourceRow, AccessSourcesBackend, AccessSourcesQuery, AccessSourcesRequest,
@@ -1496,6 +1496,29 @@ impl<C: Clock + Send + Sync + 'static> CustomerAccessHttpBackend for CustomerAut
         Box::pin(async move {
             let (proof, selection) = self.context(request.headers)?;
             match request.command {
+                CustomerAccessHttpCommand::BrowserSources => {
+                    let selection = CapturedHoldingMutation::capture(
+                        request.headers, selection.branch_slug, selection.department_slug,
+                    );
+                    let sources = self.service
+                        .access_sources(request.host, proof, move || selection.resolve_rendered_read())
+                        .await
+                        .map_err(business)?;
+                    Ok(CustomerAccessHttpResponse {
+                        data: serde_json::json!({
+                            "sources": sources.iter().map(AccessSourceRow::to_json).collect::<Vec<_>>()
+                        }),
+                        context: Value::Null,
+                    })
+                }
+                CustomerAccessHttpCommand::BrowserPost { body, idempotency_key } => {
+                    let selection = CapturedHoldingMutation::capture(
+                        request.headers, selection.branch_slug, selection.department_slug,
+                    ).resolve()?;
+                    self.service.browser_post(
+                        request.host, request.holding_slug, proof, selection, body, idempotency_key,
+                    ).await.map_err(business)
+                }
                 CustomerAccessHttpCommand::Workspace => self
                     .service
                     .workspace(request.host, proof, move || Ok(selection))
@@ -1583,6 +1606,168 @@ impl<C: Clock + Send + Sync + 'static> CustomerAccessHttpBackend for CustomerAut
                     .map_err(business),
             }
         })
+    }
+}
+
+#[derive(Clone)]
+enum BrowserAccessWrite {
+    Request(AccessRequest),
+    Change(String, AccessChange),
+    Invitation(String, InvitationCommand),
+}
+
+impl BrowserAccessWrite {
+    fn parse(body: &Value) -> Result<Self, BusinessError> {
+        let data = body.as_object().ok_or_else(invalid_request)?;
+        let project = |fields: &[&str]| Value::Object(fields.iter()
+            .filter_map(|name| data.get(*name).map(|value| ((*name).to_owned(), value.clone())))
+            .collect());
+        let id = data.get("id").and_then(Value::as_str);
+        let action = data.get("action").and_then(Value::as_str);
+        match (id, action) {
+            (None, _) if !data.contains_key("action") => {
+                serde_json::from_value(project(&["orderId", "sourceVersion", "email", "expiresAt", "reason"]))
+                    .map(Self::Request).map_err(|_| invalid_request())
+            }
+            (Some(id), Some("approve" | "reject" | "revoke")) => {
+                let command = serde_json::from_value(project(&["action", "expectedVersion", "reason"]))
+                    .map_err(|_| invalid_request())?;
+                Ok(Self::Change(id.to_owned(), command))
+            }
+            (Some(id), Some("invite" | "resend")) => {
+                let command = InvitationCommand::parse(&project(&["action", "expectedVersion", "reason"]))?;
+                Ok(Self::Invitation(id.to_owned(), command))
+            }
+            _ => Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "NATIVE_CUSTOMER_ACCESS_CONFIGURATION_REQUIRED",
+                "Customer access commands require the native Customer Authority service.",
+            )),
+        }
+    }
+
+    fn purchase(&self) -> (Option<&str>, CapabilityPurpose) {
+        match self {
+            Self::Request(_) => (None, CapabilityPurpose::NewWork),
+            Self::Change(id, command) => (
+                Some(id),
+                if command.action == AccessAction::Approve { CapabilityPurpose::NewWork }
+                else { CapabilityPurpose::SettleExisting },
+            ),
+            Self::Invitation(id, command) => (
+                Some(id),
+                if command.action == InvitationAction::Invite { CapabilityPurpose::NewWork }
+                else { CapabilityPurpose::SettleExisting },
+            ),
+        }
+    }
+}
+
+async fn require_browser_purchase(
+    connection: &mut PgConnection,
+    actor: &AccessActor,
+    command: &BrowserAccessWrite,
+    now: TimestampMillis,
+) -> Result<(), Error> {
+    let mode = public_detail_package_mode()?;
+    if mode == PackageEnforcementMode::Disabled {
+        return Ok(());
+    }
+    require_public_detail_release(connection, &actor.company_id).await?;
+    let (id, purpose) = command.purchase();
+    if let Some(id) = id {
+        if !PgCustomerAccess::new(connection).purchase_source_visible(actor, id).await? {
+            return Err(binding_not_found().into());
+        }
+    }
+    let catalogue = current_package_catalogue()?;
+    let access = PgCapabilityDecisionReader::new(actor.company_id.clone(), connection, &catalogue)
+        .access("sales.portal", mode, now)
+        .await?;
+    if !access.history {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden, access.codes.history.as_code(), "This package does not permit the requested work.",
+        ).into());
+    }
+    let permitted = match purpose {
+        CapabilityPurpose::NewWork => access.new_work,
+        CapabilityPurpose::SettleExisting => access.settle_existing,
+        CapabilityPurpose::History => access.history,
+    };
+    if !permitted {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "CUSTOMER_ACCESS_PURCHASE_REQUIRED",
+            "Your current Company package does not include this customer access command.",
+        ).into());
+    }
+    Ok(())
+}
+
+impl<C: Clock + Send + Sync + 'static> CustomerAuthorityService<C> {
+    async fn browser_post(
+        &self,
+        host: &str,
+        holding_slug: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        body: Value,
+        idempotency_key: String,
+    ) -> Result<CustomerAccessHttpResponse, Error> {
+        use erpx_customer_authority_server::public::portal_support_commands::staff_browser_command;
+
+        let key = CommandKey::new(idempotency_key)?;
+        if let Some(command) = staff_browser_command(&body)? {
+            let support = crate::portal_support_commands::PortalSupportService::from_runtime(
+                self.authorizer.clone(),
+                crate::portal_support_commands::PortalSupportConfiguration::new(
+                    self.configuration.holding.clone(), self.configuration.company.clone(),
+                ),
+                self.clock.clone(),
+            );
+            let mut reply = support.execute(host, proof, selection, key.as_str().to_owned(), command).await?;
+            erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut reply.data);
+            return Ok(CustomerAccessHttpResponse { data: reply.data, context: reply.context });
+        }
+        let command = BrowserAccessWrite::parse(&body)?;
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let slug = holding_slug.to_owned();
+        let clock = self.clock.clone();
+        self.authorizer.execute_with_sources_deferred(
+            host, proof, move || Ok(selection), Self::access(), CustomerAuthoritySources,
+            move |connection, current| {
+                let (holding, company, slug, clock, command, key) = (
+                    holding.clone(), company.clone(), slug.clone(), clock.clone(), command.clone(), key.clone(),
+                );
+                Box::pin(async move {
+                    if current.holding_id() != &holding || current.selection().workspace().company_id != company {
+                        return Err(scope().into());
+                    }
+                    let actor = access_actor(current)?;
+                    let now = clock.now();
+                    actor.require_read(now.get())?;
+                    actor.require_sales(now.get())?;
+                    require_browser_purchase(connection, &actor, &command, now).await?;
+                    let mut data = match command {
+                        BrowserAccessWrite::Request(input) =>
+                            request_access(&mut PgCustomerAccess::new(connection), &actor, &key, &input, now.get()).await?,
+                        BrowserAccessWrite::Change(id, input) =>
+                            change_access(&mut PgCustomerAccess::new(connection), &actor, &key, &id, &input, now.get()).await?,
+                        BrowserAccessWrite::Invitation(id, input) => {
+                            let secret = std::env::var("BETTER_AUTH_SECRET").map_err(|_| BusinessError::new(
+                                FailureKind::Unavailable,
+                                "INVITATION_SIGNING_SECRET_UNAVAILABLE",
+                                "The invitation signing secret is unavailable.",
+                            ))?;
+                            issue_invitation(&mut PgPortalInvitation::new(connection), &actor, &id, key.as_str(), input, &secret, &slug, now.get()).await?
+                        }
+                    };
+                    erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut data);
+                    Ok(CustomerAccessHttpResponse { data, context: context(current) })
+                })
+            },
+        ).await
     }
 }
 

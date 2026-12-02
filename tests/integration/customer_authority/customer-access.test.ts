@@ -316,13 +316,6 @@ it('releases signup reservations after mail infrastructure failures and caps fai
   for(const [name,value] of [['RESEND_API_KEY',originalMailSettings.api],['RESEND_FROM',originalMailSettings.from],['ERPX_EMAIL_ADAPTER',originalMailSettings.adapter]] as const){if(value===undefined)Reflect.deleteProperty(env,name);else Reflect.set(env,name,value);}
  }
 });
-it.each([
- {label:'missing',origin:undefined},
- {label:'mismatched',origin:'https://untrusted.example'},
-])('customer-access mutation rejects a $label Origin header before authorization',async({origin})=>{
- const {POST}=await import('@erpx/sales-ui/routes/api/v1/holdings/[holdingSlug]/customer-access/route'),request=new Request('http://localhost:3100/api/v1/holdings/acme/customer-access',{method:'POST',headers:{host:'localhost:3100','content-type':'application/json','Idempotency-Key':key(),...(origin?{origin}:{})},body:'{}'}),response=await POST(request,{params:Promise.resolve({holdingSlug:'acme'})});
- expect(response.status).toBe(403);expect(await response.json()).toMatchObject({error:{code:'ORIGIN_FORBIDDEN'}});
-});
 function portalAuthCookies(response:Response){return response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');}
 async function normalPortalAccount(email=input().email){
  vi.stubEnv('ERPX_ENVIRONMENT','local');vi.stubEnv('ERPX_PRODUCT_ENVIRONMENT','development');vi.stubEnv('ERPX_PRODUCT_ROUTING','enabled');vi.stubEnv('ERPX_PRODUCT_SSO','enabled');

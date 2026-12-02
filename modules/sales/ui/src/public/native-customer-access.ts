@@ -102,22 +102,6 @@ export type NativeCustomerAccessDetail = Readonly<{
   reads: NativeCustomerAccessRead[];
 }>;
 
-export type NativeCustomerAccessReceipt = Readonly<{
-  id: string;
-  status: string;
-  version: number;
-}>;
-
-export type NativePortalInvitationReceipt = Readonly<{
-  id: string;
-  bindingId: string;
-  invitationId: string;
-  generation: number;
-  version: number;
-  state: 'queued';
-  expiresAt: number;
-}>;
-
 export type NativePortalInvitationRow = Readonly<{
   id: string;
   binding_id: string;
@@ -162,22 +146,9 @@ export type NativeCustomerAccessDetailHistory =
     readonly purchase?: NativeCustomerAccessPurchase;
   };
 
-export type NativeCustomerAccessCommandInput = Readonly<
-  | {
-      orderId: string;
-      sourceVersion: number;
-      email: string;
-      expiresAt: number;
-      reason: string;
-    }
-  | { action: 'approve' | 'reject' | 'revoke'; expectedVersion: number; reason: string }
->;
-
-export type NativeCustomerAccessTransport = (
-  method: 'GET' | 'POST',
+type NativeCustomerAccessTransport = (
   url: URL,
   headers: Headers,
-  body: string | undefined,
   signal: AbortSignal,
 ) => Promise<Response>;
 
@@ -365,18 +336,6 @@ function detail(
   return value as unknown as NativeCustomerAccessDetail;
 }
 
-function receipt(value: unknown): NativeCustomerAccessReceipt {
-  if (
-    !exact(value, ['id', 'status', 'version']) ||
-    !identifier(value.id) ||
-    typeof value.status !== 'string' ||
-    !statuses.has(value.status) ||
-    !integer(value.version, 1)
-  )
-    return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
-  return value as unknown as NativeCustomerAccessReceipt;
-}
-
 const invitationStates = new Set([
   'queued',
   'running',
@@ -387,22 +346,6 @@ const invitationStates = new Set([
   'expired',
   'failed',
 ]);
-
-function invitationReceipt(value: unknown): NativePortalInvitationReceipt {
-  if (
-    !exact(value, ['id', 'bindingId', 'invitationId', 'generation', 'version', 'state', 'expiresAt']) ||
-    !identifier(value.id) ||
-    !identifier(value.bindingId) ||
-    value.bindingId !== value.id ||
-    !identifier(value.invitationId) ||
-    !integer(value.generation, 1) ||
-    !integer(value.version, 1) ||
-    value.state !== 'queued' ||
-    !integer(value.expiresAt, 1)
-  )
-    return failure('NATIVE_CUSTOMER_ACCESS_RESPONSE_INVALID');
-  return value as unknown as NativePortalInvitationReceipt;
-}
 
 const invitationRow = (value: unknown, id: string): value is NativePortalInvitationRow =>
   exact(value, [
@@ -631,10 +574,7 @@ function transportCall(
   incoming: Pick<Headers, 'get'>,
   actor: NativeCustomerAccessPageContext,
   input: NativeCustomerAccessReadInput,
-  method: 'GET' | 'POST',
   path: string,
-  body: string | undefined,
-  key: string | undefined,
   timeout: number,
   signal?: AbortSignal,
 ): Promise<Response> {
@@ -680,14 +620,6 @@ function transportCall(
     headers.set('x-erpx-context-revision', String(input.expected.revision));
     headers.set('x-erpx-context-assignment-version', String(input.expected.assignmentVersion));
   }
-  if (method === 'POST') {
-    if (!key || !text(key, 180) || key.length < 8 || !/^[A-Za-z0-9:_.-]+$/.test(key))
-      return Promise.reject(new NativeCustomerAccessError('NATIVE_CUSTOMER_ACCESS_REQUEST_INVALID'));
-    if (body === undefined)
-      return Promise.reject(new NativeCustomerAccessError('NATIVE_CUSTOMER_ACCESS_REQUEST_INVALID'));
-    headers.set('content-type', 'application/json');
-    headers.set('idempotency-key', key);
-  }
   const url = new URL(
     `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/customer-access${path}`,
     base,
@@ -697,7 +629,7 @@ function transportCall(
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) controller.abort();
   const timer = setTimeout(cancel, timeout);
-  return transport(method, url, headers, body, controller.signal).finally(() => {
+  return transport(url, headers, controller.signal).finally(() => {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
   });
@@ -806,10 +738,7 @@ export function createNativeCustomerAccessClient(
     incoming: Pick<Headers, 'get'>,
     actor: NativeCustomerAccessPageContext,
     input: NativeCustomerAccessReadInput,
-    method: 'GET' | 'POST',
     path: string,
-    body: string | undefined,
-    key: string | undefined,
     signal: AbortSignal | undefined,
     validate: (value: unknown) => unknown,
   ) => {
@@ -822,10 +751,7 @@ export function createNativeCustomerAccessClient(
       incoming,
       actor,
       input,
-      method,
       path,
-      body,
-      key,
       config.timeout,
       signal,
     ).catch((error: unknown) => {
@@ -845,7 +771,7 @@ export function createNativeCustomerAccessClient(
       input: NativeCustomerAccessReadInput,
       signal?: AbortSignal,
     ) =>
-      run(incoming, actor, input, 'GET', '', undefined, undefined, signal, (value) =>
+      run(incoming, actor, input, '', signal, (value) =>
         workspace(value, actor),
       ) as Promise<NativeCustomerAccessWorkspace>,
     detailHistory: (
@@ -861,78 +787,18 @@ export function createNativeCustomerAccessClient(
         incoming,
         actor,
         input,
-        'GET',
         `/${encodeURIComponent(id)}/detail-history`,
-        undefined,
-        undefined,
         signal,
         (value) => detailHistory(value, actor, id),
       ) as Promise<NativeCustomerAccessDetailHistory>;
-    },
-    request: (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeCustomerAccessPageContext,
-      body: string,
-      key: string,
-      input: NativeCustomerAccessReadInput,
-      signal?: AbortSignal,
-    ) =>
-      run(incoming, actor, input, 'POST', '', body, key, signal, receipt) as Promise<NativeCustomerAccessReceipt>,
-    change: (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeCustomerAccessPageContext,
-      id: string,
-      body: string,
-      key: string,
-      input: NativeCustomerAccessReadInput,
-      signal?: AbortSignal,
-    ) => {
-      if (!identifier(id) || id.includes('/') || id.includes('\\'))
-        return Promise.reject(new NativeCustomerAccessError('NATIVE_CUSTOMER_ACCESS_REQUEST_INVALID'));
-      return run(
-        incoming,
-        actor,
-        input,
-        'POST',
-        `/${encodeURIComponent(id)}`,
-        body,
-        key,
-        signal,
-        receipt,
-      ) as Promise<NativeCustomerAccessReceipt>;
-    },
-    invitation: (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeCustomerAccessPageContext,
-      id: string,
-      body: string,
-      key: string,
-      input: NativeCustomerAccessReadInput,
-      signal?: AbortSignal,
-    ) => {
-      if (!identifier(id) || id.includes('/') || id.includes('\\'))
-        return Promise.reject(new NativeCustomerAccessError('NATIVE_CUSTOMER_ACCESS_REQUEST_INVALID'));
-      return run(
-        incoming,
-        actor,
-        input,
-        'POST',
-        `/${encodeURIComponent(id)}/invitations`,
-        body,
-        key,
-        signal,
-        invitationReceipt,
-      ) as Promise<NativePortalInvitationReceipt>;
     },
   };
 }
 
 /** Fresh bounded socket; bypasses patched fetch/HMR and ambient proxies. */
-export function directHttp(
-  method: 'GET' | 'POST',
+function directHttp(
   url: URL,
   headers: Headers,
-  body: string | undefined,
   signal: AbortSignal,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
@@ -945,7 +811,7 @@ export function directHttp(
     const outgoing = request(
       url,
       {
-        method,
+        method: 'GET',
         agent,
         headers: { ...Object.fromEntries(headers) },
         signal,
@@ -975,6 +841,6 @@ export function directHttp(
       agent.destroy();
       reject(error);
     });
-    outgoing.end(body);
+    outgoing.end();
   });
 }

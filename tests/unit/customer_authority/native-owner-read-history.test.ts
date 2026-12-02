@@ -369,23 +369,19 @@ describe('customer authority portal native read port cutover', () => {
 describe('customer authority access-sources native read cutover', () => {
   const owner = (file: string) => new URL(`../../../modules/customer-authority/server/src/${file}`, import.meta.url);
 
-  it('retains the workspace source reader only and never routes GET through it', async () => {
+  it('retains the workspace source reader and mounts the public root in Axum', async () => {
     const adapter = await readFile(owner('adapters/access.ts'), 'utf8');
     expect(adapter).toContain('CA_RD_ACCESS_SOURCES');
-    const shared = await readFile(new URL('../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts', import.meta.url), 'utf8');
-    expect(shared).not.toContain('customerAccessWorkspace');
+    const ingress = await readFile(owner('adapters/access_http.rs'), 'utf8');
+    expect(ingress).toContain('/api/v1/holdings/{holding_slug}/customer-access/browser-ingress/root');
   });
 
-  it('routes the shared GET through the native sources handler in both apps', async () => {
-    const shared = await readFile(new URL('../../../modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts', import.meta.url), 'utf8');
-    expect(shared).not.toContain('customerAccessWorkspace');
-    for (const app of ['sales', 'compat']) {
-      const route = await readFile(new URL(`../../../apps/${app}/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts`, import.meta.url), 'utf8');
-      expect(route).toContain('nativeCustomerAccessSourcesGet as GET');
-      expect(route).toContain('POST');
+  it('removes all three Next Customer Access route files', async () => {
+    const prefix = 'api/v1/holdings/[holdingSlug]/customer-access/route.ts';
+    for (const directory of ['apps/sales/src/app', 'apps/compat/src/app', 'modules/sales/ui/src/routes']) {
+      const route = new URL(`../../../${directory}/${prefix}`, import.meta.url);
+      await expect(readFile(route, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
     }
-    const manifest = JSON.parse(await readFile(new URL('../../../modules/customer-authority/ui/package.json', import.meta.url), 'utf8')) as { exports: Record<string, string> };
-    expect(manifest.exports['./lib/access-sources']).toBe('./src/lib/access-sources.ts');
   });
 });
 

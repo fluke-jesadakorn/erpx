@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 16 * 1024;
+const BROWSER_BODY_LIMIT: usize = 32 * 1024;
 const QUERY_LIMIT: usize = 1;
 
 pub type CustomerAccessHttpFuture<'a, T> =
@@ -25,6 +26,11 @@ pub type CustomerAccessHttpFuture<'a, T> =
 #[derive(Clone, Debug)]
 pub enum CustomerAccessHttpCommand {
     Workspace,
+    BrowserSources,
+    BrowserPost {
+        body: Value,
+        idempotency_key: String,
+    },
     Detail {
         binding_id: String,
     },
@@ -217,13 +223,13 @@ async fn ensure_empty_body(request: Request) -> Result<(), BusinessError> {
         Err(malformed())
     }
 }
-async fn strict_body(request: Request) -> Result<Value, BusinessError> {
+async fn strict_body(request: Request, limit: usize) -> Result<Value, BusinessError> {
     let content_type =
         unique_header(request.headers(), header::CONTENT_TYPE)?.ok_or_else(malformed)?;
     if content_type.split(';').next().map(str::trim) != Some("application/json") {
         return Err(malformed());
     }
-    let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+    let bytes = to_bytes(request.into_body(), limit)
         .await
         .map_err(|_| malformed())?;
     if bytes.is_empty() {
@@ -345,6 +351,10 @@ pub fn customer_access_http_router(
             get(read_workspace).post(request_access),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/customer-access/browser-ingress/root",
+            get(browser_root).post(browser_root),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/customer-access/{binding_id}",
             get(read_detail).post(change_access),
         )
@@ -363,6 +373,65 @@ pub fn customer_access_http_router(
         .with_state(Arc::new(CustomerAccessHttpState {
             targets: configured,
         })))
+}
+
+async fn browser_root(
+    State(state): State<Arc<CustomerAccessHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        if !matches!(
+            unique_header(&headers, HeaderName::from_static("x-erpx-api-transport")),
+            Ok(Some("public"))
+        ) {
+            return Err(missing());
+        }
+        let target = target(&state, &headers, &slug)?;
+        let command = if request.method() == "POST" {
+            if unique_header(&headers, header::ORIGIN)? != Some(target.origin.as_str()) {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ORIGIN_FORBIDDEN",
+                    "Use the application origin.",
+                ));
+            }
+            let idempotency_key = unique_header(&headers, HeaderName::from_static("idempotency-key"))?
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| {
+                    BusinessError::invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")
+                })?;
+            CommandKey::new(idempotency_key.to_owned())?;
+            CustomerAccessHttpCommand::BrowserPost {
+                body: strict_body(request, BROWSER_BODY_LIMIT).await?,
+                idempotency_key: idempotency_key.to_owned(),
+            }
+        } else {
+            if request.uri().query().is_some_and(|value| !value.is_empty()) {
+                return Err(BusinessError::invalid(
+                    "CUSTOMER_ACCESS_SOURCES_REQUEST_INVALID",
+                    "Use one bounded customer-access source read.",
+                ));
+            }
+            ensure_empty_body(request).await?;
+            CustomerAccessHttpCommand::BrowserSources
+        };
+        target
+            .backend
+            .execute(CustomerAccessHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(serde_json::json!({"data": reply.data})),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn read_workspace(
@@ -457,7 +526,7 @@ async fn request_access(
         ensure_no_query(&request)?;
         let key = strict_key(request.headers())?;
         let headers = request.headers().clone();
-        let body = strict_body(request).await?;
+        let body = strict_body(request, BODY_LIMIT).await?;
         target
             .backend
             .execute(CustomerAccessHttpRequest {
@@ -491,7 +560,7 @@ async fn change_access(
         }
         let key = strict_key(request.headers())?;
         let headers = request.headers().clone();
-        let body = strict_body(request).await?;
+        let body = strict_body(request, BODY_LIMIT).await?;
         target
             .backend
             .execute(CustomerAccessHttpRequest {
@@ -556,7 +625,7 @@ async fn invite(
         }
         let key = strict_key(request.headers())?;
         let headers = request.headers().clone();
-        let body = strict_body(request).await?;
+        let body = strict_body(request, BODY_LIMIT).await?;
         target
             .backend
             .execute(CustomerAccessHttpRequest {

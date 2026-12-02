@@ -11,21 +11,16 @@ import {
   type NativeCustomerAccessDetailHistory,
   type NativeCustomerAccessPageContext,
   type NativeCustomerAccessReadInput,
-  type NativeCustomerAccessReceipt,
   type NativeCustomerAccessWorkspace,
-  type NativePortalInvitationReceipt,
 } from './native-customer-access';
 import { createNextNativeCustomerAccessReader } from '../adapters/server/next-native-customer-access';
 
 export { nativeCustomerAccessAvailable };
 export type {
-  NativeCustomerAccessCommandInput,
   NativeCustomerAccessDetail,
   NativeCustomerAccessPageContext,
-  NativeCustomerAccessReceipt,
   NativeCustomerAccessWorkspace,
   NativePortalInvitationHistory,
-  NativePortalInvitationReceipt,
 } from './native-customer-access';
 
 /** Retained WorkContext render input; the native owner still re-checks scope. */
@@ -88,9 +83,9 @@ function configurationRequired() {
   );
 }
 
-async function purchasePreflight(actor: WorkContext, id?: string) {
+async function purchasePreflight(actor: WorkContext) {
   const write = (await holdingResources(actor.holdingId)).write;
-  await requireCustomerAccessPurchasedRead(write, actor, id);
+  await requireCustomerAccessPurchasedRead(write, actor);
   return customerAccessPurchaseControls(write, actor);
 }
 
@@ -147,81 +142,7 @@ export async function nativeCustomerAccessDetailHistory(
   }
 }
 
-/**
- * Native request/approve/reject/revoke/invite/resend command. Returns undefined
- * when the configuration is unset for a retained action or the input belongs to
- * another Customer Authority action (portal support). Portal invitation commands
- * and a configured eligible command never fall back when the native owner fails.
- */
-export async function nativeCustomerAccessCommand(
-  actor: WorkContext,
-  input: Record<string, unknown>,
-  key: string,
-): Promise<NativeCustomerAccessReceipt | NativePortalInvitationReceipt | undefined> {
-  const id = typeof input.id === 'string' ? input.id : undefined;
-  const action =
-    typeof input.action === 'string' &&
-    ['approve', 'reject', 'revoke', 'invite', 'resend'].includes(input.action)
-      ? (input.action as 'approve' | 'reject' | 'revoke' | 'invite' | 'resend')
-      : undefined;
-  const request = id === undefined && input.action === undefined;
-  const change = id !== undefined && action !== undefined;
-  if (!request && !change) return undefined;
-  const invitation = action === 'invite' || action === 'resend';
-  const native = client();
-  if (!native) {
-    if (invitation) throw configurationRequired();
-    return undefined;
-  }
-  const context = nativeCustomerAccessPageContext(actor);
-  const readContext = readInput(context);
-  const purchase = await purchasePreflight(actor, change ? id : undefined);
-  if (purchase) {
-    const allowed =
-      request || action === 'approve' || action === 'invite'
-        ? purchase.newWork
-        : purchase.settleExisting;
-    if (!allowed)
-      throw new ApiError(
-        403,
-        'CUSTOMER_ACCESS_PURCHASE_REQUIRED',
-        'Your current Company package does not include this customer access command.',
-      );
-  }
-  try {
-    if (id !== undefined && action !== undefined) {
-      const body = JSON.stringify({
-        action,
-        expectedVersion: input.expectedVersion,
-        reason: input.reason,
-      });
-      if (invitation) {
-        return await createNextNativeCustomerAccessReader()((incoming, signal) =>
-          native.invitation(incoming, context, id, body, key, readContext, signal),
-        );
-      }
-      return await createNextNativeCustomerAccessReader()((incoming, signal) =>
-        native.change(incoming, context, id, body, key, readContext, signal),
-      );
-    }
-    const body = JSON.stringify({
-      orderId: input.orderId,
-      sourceVersion: input.sourceVersion,
-      email: input.email,
-      expiresAt: input.expiresAt,
-      reason: input.reason,
-    });
-    return await createNextNativeCustomerAccessReader()((incoming, signal) =>
-      native.request(incoming, context, body, key, readContext, signal),
-    );
-  } catch (error) {
-    const failure = nativeCustomerAccessFailure(error);
-    if (failure) throw new ApiError(failure.status, failure.code, failure.message);
-    throw error;
-  }
-}
-
-/** Bounded failure policy for the retained page/route error handling. */
+/** Bounded failure policy for the retained page error handling. */
 export function nativeCustomerAccessFailure(
   error: unknown,
 ): { status: number; code: string; message: string } | undefined {

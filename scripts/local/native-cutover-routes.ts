@@ -160,8 +160,8 @@ export function respondToBrandingBrowserMethod(response: ServerResponse, method:
   return true;
 }
 
-const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents', 'assets', 'maintenance', 'maintenance/plans'] as const;
-export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work';
+const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents', 'assets', 'maintenance', 'maintenance/plans', 'customer-access'] as const;
+export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work' | 'customer-access-private';
 
 function staffWorkPath(path: string): string | null | undefined {
   const [root, ...segments] = path.replace(/\/$/, '').split('/');
@@ -198,13 +198,18 @@ export function directHoldingResourceRoute(url: string) {
     return { ...route, url: path.replace(/\/$/, '') + route.url.slice(path.length), holdingSlug, resource: 'attachment-link-withdraw' as const };
   const resource = directHoldingResources.find(resource =>
     path === prefix + resource || path === prefix + resource + '/');
-  if (resource)
-    return { ...route, url: prefix + resource + route.url.slice(path.length), holdingSlug, resource };
+  if (resource) {
+    const nativePath = resource === 'customer-access' ? 'customer-access/browser-ingress/root' : resource;
+    return { ...route, url: prefix + nativePath + route.url.slice(path.length), holdingSlug, resource };
+  }
+  if (path.startsWith(prefix + 'customer-access/'))
+    return { ...route, holdingSlug, resource: 'customer-access-private' as const };
 }
 
 export function directHoldingResourceAppAllowed(resource: DirectHoldingResource, app: string) {
   if (resource === 'leave/calendar') return app === 'people' || app === 'apps';
   if (resource === 'customer-reviews/counts') return app === 'sales';
+  if (resource === 'customer-access' || resource === 'customer-access-private') return app === 'sales' || app === 'compat';
   if (resource === 'finance') return app === 'finance' || app === 'compat';
   if (resource === 'agents') return app === 'admin' || app === 'compat';
   if (resource === 'assets' || resource === 'maintenance' || resource === 'maintenance/plans')
@@ -215,6 +220,11 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
 }
 
 export function respondToDirectHoldingResourceMethod(res: ServerResponse, method: string | undefined, resource: DirectHoldingResource): boolean {
+  if (resource === 'customer-access-private') {
+    res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return true;
+  }
   if (resource === 'attachment-link-withdraw' || resource === 'assets') {
     if (method === 'POST') return false;
     if (method === 'OPTIONS') res.writeHead(204, { Allow: 'OPTIONS, POST' });
@@ -223,7 +233,7 @@ export function respondToDirectHoldingResourceMethod(res: ServerResponse, method
     return true;
   }
   const allowsPost = resource === 'agents' || resource === 'staff-work' ||
-    resource === 'maintenance' || resource === 'maintenance/plans';
+    resource === 'maintenance' || resource === 'maintenance/plans' || resource === 'customer-access';
   if (method === 'GET' || method === 'HEAD' || (allowsPost && method === 'POST')) return false;
   if (resource !== 'leave/calendar') {
     if (method === 'OPTIONS') res.writeHead(204, { Allow: allowsPost ? 'GET, HEAD, OPTIONS, POST' : 'GET, HEAD, OPTIONS' });

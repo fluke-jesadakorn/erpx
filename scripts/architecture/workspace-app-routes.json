@@ -1104,7 +1104,6 @@
         "src/app/api/v1/holdings/[holdingSlug]/marketing/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/finance/sales/[[...path]]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/profiles/me/media/[kind]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/profiles/[userId]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/profiles/[userId]/media/[kind]/route.ts",

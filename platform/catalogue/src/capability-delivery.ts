@@ -235,7 +235,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "overrides": {
       "access-history": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/customer-access/[id]/screen.tsx, products/portal/ui/src/routes/customer-portal/[holdingSlug]/page.tsx",
-        "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts, products/portal/ui/src/routes/api/customer-portal/[holdingSlug]/route.ts",
+        "api": "modules/customer-authority/server/src/adapters/access_http.rs, products/portal/ui/src/routes/api/customer-portal/[holdingSlug]/route.ts",
         "service": "modules/customer-360/server/src/public/customer-portal.ts",
         "schema": "migrations/postgres/holding-write/0221_customer_access.sql, migrations/postgres/holding-write/0267_customer_portal_actions.sql",
         "test": "tests/integration/customer_authority/customer-access.test.ts; tests/journeys/customer_authority/demo-retail-customer-authority.spec.ts",
@@ -243,7 +243,7 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "feature-authority-bindings": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/customer-access/screen.tsx, products/portal/ui/src/routes/customer-portal/[holdingSlug]/page.tsx",
-        "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts, products/portal/ui/src/routes/api/customer-portal/[holdingSlug]/route.ts",
+        "api": "modules/customer-authority/server/src/adapters/access_http.rs, products/portal/ui/src/routes/api/customer-portal/[holdingSlug]/route.ts",
         "service": "modules/customer-authority/server/src/public/customer-access.ts, modules/customer-360/server/src/public/customer-portal.ts",
         "schema": "migrations/postgres/holding-write/0221_customer_access.sql, migrations/postgres/holding-write/0267_customer_portal_actions.sql",
         "test": "tests/integration/customer_authority/customer-access.test.ts; tests/journeys/customer_authority/demo-retail-customer-authority.spec.ts",
