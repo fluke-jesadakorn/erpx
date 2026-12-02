@@ -12,7 +12,7 @@ import {readContributorActionKey, type ContributorActionApp} from "./contributor
 import { appDefinitions, appDirectory, appForHost, unregisteredDevelopmentProductHost } from "@erpx/platform-contracts/apps";
 import {holdingRoutingEnabled,holdingHostForHost,holdingPathMatches,contributorExactOrigin,contributorOriginProfile,originProfile} from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { accountDevelopmentOrigin, activeHoldingHosts } from "@erpx/platform-contracts/holding-hosts";
-import { accountNativeRoute, accountNativeTransportOptions, proxyNativeAccount } from "./native-account-cutover";
+import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, browserAccountTransportOptions, proxyNativeAccount } from "./native-account-cutover";
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
@@ -253,11 +253,17 @@ function failed(res: ServerResponse, error: unknown) {
   else res.destroy();
 }
 const server = createServer(async (req, res) => {
+  const profile = originProfile();
+  const browserAccount = accountNativeRoute(req.url ?? '/') && browserAccountTransportOptions(environment, options.port);
+  if (browserAccount && req.headers.host === new URL(browserAccount.browserLoopbackOrigin).host) {
+    await proxyNativeAccount({ ...browserAccount, req, res }).catch(error => failed(res, error));
+    return;
+  }
   if (contributorOriginProfile() && !contributorExactOrigin(req.headers.host) &&
       !([`127.0.0.1:${options.port}`,`localhost:${options.port}`,`[::1]:${options.port}`].includes(req.headers.host??'') && ['/api/health','/api/ready'].includes((req.url??'').split('?')[0]))) {
     res.writeHead(404,{'Cache-Control':'private, no-store'}); res.end(); return;
   }
-  if(holdingRoutingEnabled(environment)&&!holdingHostForHost(req.headers.host)&&!appForHost(req.headers.host??'',environment,originProfile())&&
+  if(holdingRoutingEnabled(environment)&&!holdingHostForHost(req.headers.host,profile)&&!appForHost(req.headers.host??'',environment,profile)&&
     !['console-dev-erpx.jesadakorn.com','dev-erpx.jesadakorn.com',`127.0.0.1:${options.port}`,`localhost:${options.port}`,`[::1]:${options.port}`].includes(req.headers.host??'')){
     res.writeHead(404,{'Cache-Control':'private, no-store','Content-Type':'text/plain; charset=utf-8'});res.end('Not Found\n');return;
   }
@@ -272,13 +278,18 @@ const server = createServer(async (req, res) => {
   const nativeBase = nativeApiBase(environment);
   const requestUrl = req.url ?? "/";
   if (accountNativeRoute(requestUrl)) {
-    const profile = originProfile();
     const accountOrigin = accountDevelopmentOrigin(profile);
+    const transport = accountNativeTransportOptions(environment.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, accountOrigin,
+      activeHoldingHosts(profile).map(entry => `https://${entry.hostname}`));
+    const ssoClientOrigins = accountSsoRoute(requestUrl) === 'sso-client'
+      ? transport.allowedOrigins.filter(origin => {
+          const host = new URL(origin).host;
+          const app = appForHost(host, environment, profile);
+          return !!holdingHostForHost(host, profile) || !!app && app.id !== 'account';
+        })
+      : [];
     await proxyNativeAccount({
-      base: nativeBase, accountOrigin,
-      ...accountNativeTransportOptions(environment.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, accountOrigin,
-        activeHoldingHosts(profile).map(entry => `https://${entry.hostname}`)),
-      req, res,
+      base: nativeBase, accountOrigin, ...transport, ssoClientOrigins, req, res,
     }).catch(error => failed(res, error));
     return;
   }

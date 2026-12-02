@@ -481,7 +481,6 @@
     "./routes/holdings/[holdingSlug]/people-organization/page": "./src/routes/holdings/[holdingSlug]/people-organization/page.tsx",
     "./routes/holdings/[holdingSlug]/not-found": "./src/routes/holdings/[holdingSlug]/not-found.tsx",
     "./routes/forbidden": "./src/routes/forbidden.tsx",
-    "./routes/sso/[action]/route": "./src/routes/sso/[action]/route.ts",
     "./routes/public/launch/route": "./src/routes/public/launch/route.ts",
     "./routes/layout": "./src/routes/layout.tsx",
     "./routes/product-entry/page": "./src/routes/product-entry/page.tsx",

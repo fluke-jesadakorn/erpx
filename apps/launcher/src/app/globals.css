@@ -4867,7 +4867,6 @@
 @source "../../../../platform/workplace/src/routes/login/page.tsx";
 @source "../../../../platform/workplace/src/routes/manifest.ts";
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/apps/ui/src/components/inbox-preview.tsx";
 @source "../../../../products/apps/ui/src/routes/api/mcp/executive/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/approvals/[[...path]]/route.ts";

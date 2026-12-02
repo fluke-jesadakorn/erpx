@@ -1,7 +1,7 @@
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { PassThrough, type Duplex } from 'node:stream';
 import { hasPortListener } from './port-listeners';
-import { accountNativeRoute, accountNativeTransportOptions, proxyNativeAccount } from './native-account-cutover';
+import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, proxyNativeAccount } from './native-account-cutover';
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
@@ -212,17 +212,23 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
     if (demo) { void proxyOasisDemo(req,res).catch(() => unavailable(res)); return; }
     if (accountNativeRoute(req.url ?? '/')) {
       const host = req.headers.host;
-      if (!host || config!.hosts[host] !== 'account') {
+      const ssoClient = accountSsoRoute(req.url ?? '/') === 'sso-client';
+      const accountHost = ssoClient ? Object.keys(config!.hosts).find(candidate => config!.hosts[candidate] === 'account') : host;
+      if (!host || !accountHost || config!.hosts[accountHost] !== 'account' || !Object.hasOwn(config!.hosts, host)) {
         return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
       }
       const allowedOrigins = Object.keys(config!.hosts)
         .filter(candidate => holdingHostForHost(candidate))
         .map(candidate => `https://${candidate}`);
-      const accountOrigin = `https://${host}`;
+      const accountOrigin = `https://${accountHost}`;
+      const transport = accountNativeTransportOptions(process.env.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, accountOrigin, allowedOrigins);
+      const ssoClientOrigins = ssoClient ? transport.allowedOrigins.filter(origin => {
+        const candidate = new URL(origin).host;
+        return Object.hasOwn(config!.hosts, candidate) && config!.hosts[candidate] !== 'account';
+      }) : [];
       void proxyNativeAccount({
         base: config!.api === undefined ? undefined : new URL(`http://127.0.0.1:${config!.api}`),
-        accountOrigin, ...accountNativeTransportOptions(process.env.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, accountOrigin, allowedOrigins),
-        req, res,
+        accountOrigin, ...transport, ssoClientOrigins, req, res,
       }).catch(() => unavailable(res));
       return;
     }

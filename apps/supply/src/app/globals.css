@@ -4426,7 +4426,6 @@
 @source "../../../../platform/workplace/src/routes/login/page.tsx";
 @source "../../../../platform/workplace/src/routes/manifest.ts";
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/supply/ui/src/lib/native-inventory-command.ts";
 @source "../../../../products/supply/ui/src/lib/native-stock-transit.ts";
 @source "../../../../products/supply/ui/src/routes/api/v1/holdings/[holdingSlug]/landed-costs/[[...path]]/route.ts";

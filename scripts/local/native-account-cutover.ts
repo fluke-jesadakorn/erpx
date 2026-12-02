@@ -6,12 +6,19 @@ const invitationPath = '/api/v1/account-invitations';
 const securityPath = '/api/v1/account/security';
 const deviceActions = new Set(['initialize', 'active', 'sign-in'].map(action => `${deviceAccounts}/${action}`));
 
-export function accountNativeRoute(url: string): 'invitation' | 'security' | 'device-read' | 'device-write' | undefined {
+export function accountNativeRoute(url: string) {
   const path = url.split('?', 1)[0];
   if (path === invitationPath) return 'invitation';
   if (path === securityPath) return 'security';
   if (path === deviceAccounts) return 'device-read';
   if (path && deviceActions.has(path)) return 'device-write';
+  return accountSsoRoute(url);
+}
+
+export function accountSsoRoute(url: string) {
+  const path = url.split('?', 1)[0];
+  if (path === '/sso/authorize') return 'sso-authorize';
+  if (path === '/sso/start' || path === '/sso/callback') return 'sso-client';
 }
 
 const allowedMethods = {
@@ -19,6 +26,8 @@ const allowedMethods = {
   security: ['GET', 'POST'],
   'device-read': ['GET', 'DELETE', 'OPTIONS'],
   'device-write': ['POST', 'OPTIONS'],
+  'sso-authorize': ['GET'],
+  'sso-client': ['GET'],
 } as const;
 
 const requestLimit = 8 * 1024;
@@ -31,7 +40,7 @@ export function accountNativeTransportOptions(raw: string | undefined, accountOr
     try {
       const value = JSON.parse(raw) as { accountOrigin?: unknown; holdingOrigins?: unknown; timeoutMs?: unknown };
       if (value.accountOrigin === accountOrigin && Array.isArray(value.holdingOrigins) &&
-          value.holdingOrigins.every(origin => typeof origin === 'string') &&
+          value.holdingOrigins.every(origin => typeof origin === 'string' && new URL(origin).origin === origin) &&
           typeof value.timeoutMs === 'number' && Number.isSafeInteger(value.timeoutMs) &&
           value.timeoutMs >= 250 && value.timeoutMs <= 30000) {
         return { allowedOrigins: value.holdingOrigins as string[], timeoutMs: value.timeoutMs };
@@ -41,6 +50,19 @@ export function accountNativeTransportOptions(raw: string | undefined, accountOr
     }
   }
   return { allowedOrigins, timeoutMs: 5000 };
+}
+
+export function browserAccountTransportOptions(environment: NodeJS.ProcessEnv, port: number) {
+  const run = environment.ERPX_BROWSER_SIMULATION_RUN_ID;
+  if (environment.ERPX_NATIVE_ORIGIN_PROFILE !== 'loopback' || !run || !/^[a-f0-9]{12}$/.test(run)
+      || ![3102, 3104].includes(port)) return undefined;
+  const accountOrigin = 'http://account.erpxbrowser.test:3102';
+  const ssoClientOrigins = ['http://holding.erpxbrowser.test:3102'];
+  const nativePort = 3300 + (parseInt(run.slice(0, 4), 16) % 100);
+  return {
+    base: new URL(`http://127.0.0.1:${nativePort}`), accountOrigin, ssoClientOrigins,
+    browserLoopbackOrigin: `http://127.0.0.1:${port}`,
+  };
 }
 
 class PayloadLimit extends Error {}
@@ -60,6 +82,8 @@ interface NativeAccountOptions {
   base?: URL;
   accountOrigin: string;
   allowedOrigins?: readonly string[];
+  ssoClientOrigins?: readonly string[];
+  browserLoopbackOrigin?: string;
   timeoutMs?: number;
   req: IncomingMessage;
   res: ServerResponse;
@@ -67,25 +91,37 @@ interface NativeAccountOptions {
 
 /** Forward only the reviewed public Account routes; Axum owns authentication,
  * invitation proof, saved-device authority and CORS response decisions. */
-export async function proxyNativeAccount({ base, accountOrigin, allowedOrigins = [], timeoutMs = 5000, req, res }: NativeAccountOptions): Promise<void> {
+export async function proxyNativeAccount({ base, accountOrigin, allowedOrigins = [], ssoClientOrigins = [], browserLoopbackOrigin, timeoutMs = 5000, req, res }: NativeAccountOptions): Promise<void> {
   const url = req.url ?? '';
   const route = accountNativeRoute(url);
-  if (!route || req.headers.host !== new URL(accountOrigin).host) {
+  const isSso = route === 'sso-client' || route === 'sso-authorize';
+  const loopback = route && browserLoopbackOrigin && req.headers.host === new URL(browserLoopbackOrigin).host
+    ? browserLoopbackOrigin : undefined;
+  const loopbackTarget = loopback ? route === 'sso-client' ? ssoClientOrigins[0] : accountOrigin : undefined;
+  const host = loopbackTarget ? new URL(loopbackTarget).host : req.headers.host;
+  const allowedHost = route === 'sso-client'
+    ? ssoClientOrigins.some(origin => host === new URL(origin).host)
+    : host === new URL(accountOrigin).host;
+  if (!route || !allowedHost) {
     return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
   }
   const method = req.method ?? '';
   const reject = (status: number, code: string) =>
     nativeApiError(res, status, code, 'The native Account request could not be completed.');
-  const origin = req.headers.origin;
-  const originForbidden = !!origin && origin !== accountOrigin && !allowedOrigins.includes(origin);
-  if (route === 'security' && method === 'HEAD') {
+  const origin = loopbackTarget ?? req.headers.origin;
+  const originForbidden = loopback
+    ? !!req.headers.origin && req.headers.origin !== loopback
+    : !!origin && origin !== accountOrigin && !allowedOrigins.includes(origin);
+  if ((route === 'security' || isSso) && method === 'HEAD') {
     if (!origin || originForbidden) return reject(403, 'NATIVE_ACCOUNT_ORIGIN_FORBIDDEN');
     res.writeHead(405, { allow: 'GET, POST, DELETE, OPTIONS', 'cache-control': 'private, no-store' }).end();
     return;
   }
   const methods: readonly string[] = allowedMethods[route];
   if (!methods.includes(method)) {
-    const allow = route === 'security' ? 'GET, HEAD, OPTIONS, POST' : [...new Set([...methods, 'OPTIONS'])].join(', ');
+    const allow = route === 'security' ? 'GET, HEAD, OPTIONS, POST'
+      : route === 'sso-client' || route === 'sso-authorize' ? 'GET, HEAD, OPTIONS'
+      : [...new Set([...methods, 'OPTIONS'])].join(', ');
     res.writeHead(method === 'OPTIONS' ? 204 : 405, {
       ...(route !== 'security' || method === 'OPTIONS' ? { allow } : {}),
       'cache-control': 'private, no-store',
@@ -113,7 +149,7 @@ export async function proxyNativeAccount({ base, accountOrigin, allowedOrigins =
   }
 
   const headers: IncomingHttpHeaders = {
-    host: req.headers.host,
+    host,
     accept: req.headers.accept ?? 'application/json',
     'cache-control': 'no-cache',
     origin,
@@ -178,6 +214,18 @@ export async function proxyNativeAccount({ base, accountOrigin, allowedOrigins =
     }
     const outgoing = { ...incoming.headers };
     for (const name of hopHeaders) delete outgoing[name];
+    if (loopback) {
+      if (outgoing['set-cookie']) {
+        outgoing['set-cookie'] = outgoing['set-cookie'].map(cookie => cookie.replace(/;\s*Domain=[^;]*/gi, ''));
+      }
+      const location = outgoing.location;
+      if (location && URL.canParse(location)) {
+        const destination = new URL(location);
+        if ([accountOrigin, ...ssoClientOrigins].some(value => new URL(value).host === destination.host)) {
+          outgoing.location = `${loopback}${destination.pathname}${destination.search}${destination.hash}`;
+        }
+      }
+    }
     res.writeHead(incoming.statusCode ?? 503, { ...outgoing, 'cache-control': 'private, no-store' });
     res.end(bytes);
   } catch (error) {

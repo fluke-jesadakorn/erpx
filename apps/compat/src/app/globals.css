@@ -7595,7 +7595,6 @@
 @source "../../../../platform/workplace/src/routes/product-entry/page.tsx";
 @source "../../../../platform/workplace/src/routes/public/launch/route.ts";
 @source "../../../../platform/workplace/src/routes/security/security-form.tsx";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../platform/workplace/src/routes/work-role/page.tsx";
 @source "../../../../products/account/ui/src/routes/account/launch/route.ts";
 @source "../../../../products/account/ui/src/routes/activate/page.tsx";

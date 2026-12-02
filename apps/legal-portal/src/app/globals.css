@@ -1854,7 +1854,6 @@
 @source "../../../../platform/workplace/src/routes/manifest.ts";
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
 @source "../../../../platform/workplace/src/routes/public/launch/route.ts";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/legal-portal/ui/src/routes/api/legal-portal/[holdingSlug]/[[...path]]/route.ts";
 @source "../../../../products/legal-portal/ui/src/routes/api/legal-portal/[holdingSlug]/quick-access/route.ts";
 @source "../../../../products/legal-portal/ui/src/routes/legal-portal/[holdingSlug]/page.tsx";

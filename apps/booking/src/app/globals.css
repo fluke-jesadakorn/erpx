@@ -2095,7 +2095,6 @@
 @source "../../../../platform/workplace/src/routes/layout.tsx";
 @source "../../../../platform/workplace/src/routes/manifest.ts";
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/booking/ui/src/routes/api/public/booking/[holdingSlug]/[action]/route.ts";
 @source "../../../../products/booking/ui/src/routes/book/[holdingSlug]/[propertyId]/page.tsx";
 @source "../../../../products/booking/ui/src/routes/book/[holdingSlug]/manage/page.tsx";

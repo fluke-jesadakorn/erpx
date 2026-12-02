@@ -3219,7 +3219,6 @@
 @source "../../../../platform/workplace/src/routes/manifest.ts";
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
 @source "../../../../platform/workplace/src/routes/security/security-form.tsx";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/account/ui/src/routes/activate/page.tsx";
 @source "../../../../products/account/ui/src/routes/api/legal-portal/enroll/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/iam/[[...path]]/route.ts";

@@ -4665,7 +4665,6 @@
 @source "../../../../platform/workplace/src/routes/login/page.tsx";
 @source "../../../../platform/workplace/src/routes/manifest.ts";
 @source "../../../../platform/workplace/src/routes/not-found.tsx";
-@source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/leave/admin/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/access/[[...path]]/route.ts";
 @source "../../../../products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/people/evaluation/[[...path]]/route.ts";

@@ -695,6 +695,12 @@ if(mode==='prepare'||diagnostic){
   let ready=false;
   for(let attempt=0;attempt<300;attempt++){try{const response=await fetch(`http://127.0.0.1:${servicePort}/api/health`);if(response.status===200){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,100));}
   if(!ready)throw new Error('BROWSER_NATIVE_ACCOUNT_NOT_READY');
+  if(!workspaceApps){
+   const output=join(workingDirectory,'.runtime/browser-sso-gateway');await mkdir(output,{recursive:true});
+   const bundle=await Bun.build({entrypoints:[join(app,'scripts/local/browser-sso-gateway.ts')],outdir:output,target:'node',format:'esm',naming:'gateway.mjs',env:'disable'});
+   if(!bundle.success)throw new Error('BROWSER_SSO_GATEWAY_BUILD_FAILED');
+   webEntrypoint=join(output,'gateway.mjs');webArgs=[webEntrypoint,...webArgs];
+  }
  }
  if(pmsProviderFixtureEnabled)environment.NODE_OPTIONS+=` --import=${join(workingDirectory,'tools/pms-provider-fixture.mjs')}`;
  const log=await open(join(directory,'server.log'),'a',0o600);
@@ -759,7 +765,9 @@ if(mode==='prepare'||diagnostic){
   delete state.nativeAccount;
  }
  const webMarker=state.webEntrypoint??join(app,'node_modules/next/dist/bin/next'),jobsMarker=state.jobsEntrypoint??join(app,'.runtime/jobs/jobs.mjs');
- if(![join(app,'node_modules/next/dist/bin/next'),join(directory,'release/server.js'),...(state.workspaceApps&&state.executionMode==='development-smoke'&&!state.release?[join(app,'.runtime/workspace-gateway/gateway.mjs')]:[])].includes(webMarker)||
+ if(![join(app,'node_modules/next/dist/bin/next'),join(directory,'release/server.js'),
+   ...(!state.workspaceApps?[join(state.release?join(directory,'release'):app,'.runtime/browser-sso-gateway/gateway.mjs')]:[]),
+   ...(state.workspaceApps&&state.executionMode==='development-smoke'&&!state.release?[join(app,'.runtime/workspace-gateway/gateway.mjs')]:[])].includes(webMarker)||
    ![join(app,'.runtime/jobs/jobs.mjs'),join(directory,'release/tools/jobs.mjs')].includes(jobsMarker))throw new Error('BROWSER_ENTRYPOINT_MISMATCH');
  for(const [key,pid,marker,group] of [['pid',state.pid,webMarker,!state.workspaceApps],['jobsPid',state.jobsPid,jobsMarker,true]] as const){
   if(!pid)continue;

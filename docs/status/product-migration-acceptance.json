@@ -17092,7 +17092,7 @@
         "platform/workplace/src/routes/product-entry/page.tsx"
       ],
       "apis": [
-        "platform/workplace/src/routes/sso/[action]/route.ts",
+        "modules/identity-access/server/src/adapters/account_sso_http.rs",
         "platform/workplace/src/routes/api/auth/[...all]/route.ts",
         "products/account/ui/src/routes/api/v1/account/profile/route.ts",
         "platform/workplace/src/routes/api/v1/account/preferences/route.ts"
