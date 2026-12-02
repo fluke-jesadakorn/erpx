@@ -1,0 +1,105 @@
+# TypeScript backend API cutover evidence
+
+Source: `440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c` (last code commit before this evidence record).
+Evidence ledger: this file is committed on `origin/codex/rust-backend-migration`.
+
+This record separates **Next API route retirement** from **TypeScript SQL execution retirement**. Both are required for G5; neither substitutes for the other.
+
+## Tracked Next API route files
+
+Counted from Git trees, not the working tree:
+
+| Surface | `90c79de52` baseline | current | delta |
+| --- | ---: | ---: | ---: |
+| `apps/*/src/app/api/**/route.ts` | 1,044 | 930 | **-114** |
+| `platform/workplace/src/routes/api/**/route.ts` | 72 | 65 | **-7** |
+| `products/*/ui/src/routes/api/**/route.ts` | 78 | 70 | **-8** |
+| **Total** | **1,194** | **1,065** | **-129** |
+
+All 19 app surfaces with API routes reduced:
+
+| App | baseline | current | delta |
+| --- | ---: | ---: | ---: |
+| compat | 176 | 162 | -14 |
+| launcher | 78 | 68 | -10 |
+| admin | 70 | 64 | -6 |
+| people | 64 | 57 | -7 |
+| sales | 56 | 50 | -6 |
+| supply | 56 | 49 | -7 |
+| finance | 55 | 49 | -6 |
+| assets | 50 | 44 | -6 |
+| manufacturing | 49 | 43 | -6 |
+| projects | 49 | 43 | -6 |
+| learn | 48 | 42 | -6 |
+| recruit | 47 | 41 | -6 |
+| legal | 46 | 40 | -6 |
+| service | 45 | 39 | -6 |
+| support | 45 | 39 | -6 |
+| pms | 37 | 34 | -3 |
+| pos | 34 | 31 | -3 |
+| account | 13 | 10 | -3 |
+| portal | 10 | 9 | -1 |
+
+## Shared handler deletion register
+
+`docs/status/next-api-route-retirement.json` tracks the 250 shared/package handlers:
+
+| Class | Count |
+| --- | ---: |
+| retired | 40 |
+| remaining | 210 |
+| R1-native | 13 |
+| R2-native-exec | 7 |
+| R3-ts-read | 171 |
+| R4-transport | 5 |
+| R5-provider | 23 |
+| deleteReady | 0 |
+
+The register intentionally stays at its last full scout SHA; the Git-tree numbers above are the independent route-retirement measure.
+
+## Representative cutovers
+
+| Commit | Next routes removed | Rust owner replacement | Mount / verification |
+| --- | ---: | --- | --- |
+| `a49d527ed` People Public Directory | 16 | `HoldingDirectoryBackend` + `composed_directory_router` (`modules/people-payroll/server/src/adapters/holding_directory`, `platform/composition/src/people_payroll.rs`) | `platform/composition/src/private_development_api.rs:3505,3565`; signed integration 14/14 |
+| `c3f1d5afd` Leave Calendar | 4 | `LeaveCalendarHttpBackend` + `composed_calendar_router` (`native_leave_calendar`) | `platform/composition/src/private_development_api.rs:3508,3551`; gateway `leave/calendar` direct read |
+| `d5acfe173` Social follow/reaction | 6 | native Social command (`social.post.follow`, `social.topic.follow`) | `collaboration.rust-social-postgres` 18/18; supervisor 17/17 |
+| `069fd4ea9` Supplier bill policy | 3 | `supplier_bill_policy_http` / `supplier_bill_policy_read` | Procurement native command suite 10/10 |
+| `3b6461c45` Account Security | 3 | `account_security_http` (`/api/v1/account/security`) | Account security PostgreSQL 11/11 |
+| `2059e413b` Portal ticket acknowledgement | 3 | Customer 360 native ticket/acknowledgement read | Portal transport and gateway probes |
+| `39fedb764` People Workspace / Move directory | 0 | native People directory reads | legacy People Workspace/Move SQL removed |
+| `440f4ad65` Finance Stock Transit oracle | 0 | native Stock Transit owner reads | TypeScript Finance SQL used only by the oracle removed |
+
+The deleted paths are absent at HEAD; for example:
+
+```bash
+test ! -e 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people-public-directory/route.ts'
+test ! -e 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts'
+test ! -e 'products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/follow/route.ts'
+```
+
+## Execution KPI (separate from route count)
+
+```text
+bun scripts/testing/ts-execution-kpi.ts
+executeCommand + nativeExecuteCommand call sites = 0
+```
+
+Strict SQL execution audit on the clean pushed source:
+
+```text
+bun scripts/testing/ts-sql-execution-audit.ts --check
+TS_SQL_EXECUTION_AUDIT:4411
+```
+
+So route retirement is **129 files lower**, and the strict SQL audit has also fallen from 4,448 (2 Dec baseline) to **4,411**. **4,411 static TypeScript SQL call sites remain**. `audit.runtime` and `integration.final` stay blocked until the strict audit passes at 0.
+
+## Commands used
+
+```bash
+git ls-tree -r --name-only 90c79de52 | grep -E '^(apps/[^/]+/src/app/api|platform/workplace/src/routes/api|products/[^/]+/ui/src/routes/api)/.*route\.ts$' | wc -l
+git ls-tree -r --name-only HEAD | grep -E '^(apps/[^/]+/src/app/api|platform/workplace/src/routes/api|products/[^/]+/ui/src/routes/api)/.*route\.ts$' | wc -l
+git log --oneline --diff-filter=D --name-only HEAD -- 'apps/*/src/app/api/**/route.ts' 'platform/workplace/src/routes/api/**/route.ts' 'products/*/ui/src/routes/api/**/route.ts'
+bun scripts/testing/ts-execution-kpi.ts
+bun scripts/testing/ts-sql-execution-audit.ts --check
+```
