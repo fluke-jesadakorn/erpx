@@ -1138,13 +1138,13 @@ pub fn transport() -> Arc<dyn GuidedIntakeAi> {
     Arc::new(ConfiguredGuidedIntakeAi(ReqwestGuidedIntakeAi::from_env().ok()))
 }
 
-/// Build the mounted authority for every registered Holding in the private API.
+/// Build the authority for registered Holdings with a Company scope.
 #[cfg(feature = "private-field-api")]
 pub fn authority(
     config: &DevelopmentApiConfiguration,
     control: erpx_platform_runtime_server::public::postgres::DatabasePool,
     pools: &[erpx_platform_runtime_server::public::postgres::DatabasePool],
-) -> Result<GuidedIntakeAuthority, &'static str> {
+) -> Result<Option<GuidedIntakeAuthority>, &'static str> {
     const ERROR: &str = "PRIVATE_API_GUIDED_INTAKE_INVALID";
     if pools.len() != config.holdings.len() {
         return Err(ERROR);
@@ -1157,9 +1157,9 @@ pub fn authority(
     let ai = transport();
     let mut targets = Vec::new();
     for (index, holding) in config.holdings.iter().enumerate() {
-        let company = config
-            .holding_company(&holding.registration.holding_id)
-            .ok_or(ERROR)?;
+        let Some(company) = config.holding_company(&holding.registration.holding_id) else {
+            continue;
+        };
         let policy = config.account_policy();
         let authorizer = Arc::new(
             HoldingWorkAuthorizer::new(
@@ -1187,9 +1187,9 @@ pub fn authority(
         ));
     }
     if targets.is_empty() {
-        return Err(ERROR);
+        return Ok(None);
     }
-    Ok(GuidedIntakeAuthority::new(targets))
+    Ok(Some(GuidedIntakeAuthority::new(targets)))
 }
 
 #[cfg(test)]

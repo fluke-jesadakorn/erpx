@@ -11023,6 +11023,11 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
     {
         return Err(BoundaryDenial::NotFound);
     }
+    if path == "/api/auth/get-session"
+        && !matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+    {
+        return Err(BoundaryDenial::NotFound);
+    }
     let account_mfa = state.account_mfa
         && request.method() == axum::http::Method::POST
         && matches!(
@@ -11042,13 +11047,8 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                     | "/api/v1/platform/commercial/packages/apply"
             )
         );
-    let finance_workspace = match request
-        .uri()
-        .path()
-        .split('/')
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let path_segments = path.split('/').collect::<Vec<_>>();
+    let finance_workspace = match path_segments.as_slice() {
         ["", "api", "v1", "holdings", slug, "finance", "journals"]
             if request.method() == axum::http::Method::GET =>
         {
@@ -11363,6 +11363,29 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 .contains(&(host.to_owned(), (*slug).to_owned())),
             _ => false,
         };
+    // Journal operations have separate opt-ins even where they share a router.
+    let journal_admission = match (request.method(), path_segments.as_slice()) {
+        (&axum::http::Method::POST, ["", "api", "v1", "holdings", _, "finance", "journals"]) => {
+            Some(finance_create)
+        }
+        (
+            &axum::http::Method::POST,
+            ["", "api", "v1", "holdings", _, "finance", "journals", id, operation],
+        ) if !id.is_empty() => match *operation {
+            "edit" => Some(finance_edit),
+            "post" => Some(finance_post),
+            "reverse" => Some(finance_reverse),
+            _ => None,
+        },
+        (
+            &axum::http::Method::GET | &axum::http::Method::HEAD,
+            ["", "api", "v1", "holdings", _, "finance", "journals", id],
+        ) if !id.is_empty() => Some(finance_workspace),
+        _ => None,
+    };
+    if journal_admission == Some(false) {
+        return Err(BoundaryDenial::NotFound);
+    }
     let service_read = match request
         .uri()
         .path()
@@ -12320,10 +12343,10 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 (state.oasis_demo_staging && host == OASIS_DEMO_HOLDING_HOST)
                     || state.sso_product_hosts.contains(host)
                     || state
-                        .finance_targets
+                        .policy
+                        .holdings
                         .iter()
-                        .chain(state.service_read_targets.iter())
-                        .any(|(target_host, _)| target_host == host)
+                        .any(|holding| holding.host == host)
             }
             _ => false,
         } || request.method() == axum::http::Method::GET
@@ -12332,6 +12355,13 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 .path()
                 .starts_with("/api/auth/reset-password/")
             && host == state.policy.account_host);
+    if matches!(
+        path,
+        "/api/auth/sign-in/email" | "/api/auth/sign-out" | "/sso/start" | "/sso/authorize" | "/sso/callback"
+    ) && !bootstrap
+    {
+        return Err(BoundaryDenial::NotFound);
+    }
     let directory_sign_in = state.directory_sign_in
         && request.method() == axum::http::Method::POST
         && request.uri().path() == "/api/auth/directory/sign-in"

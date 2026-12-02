@@ -18,6 +18,26 @@ async fn document(system: &account::System) -> serde_json::Value {
 }
 use std::sync::Arc;
 use tower::ServiceExt;
+
+async fn check_and_close(runtime: DevelopmentApiRuntime, checks: impl Future<Output = ()>) {
+    let result = {
+        let mut checks = std::pin::pin!(checks);
+        std::future::poll_fn(|context| {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                checks.as_mut().poll(context)
+            })) {
+                Ok(poll) => poll.map(Ok),
+                Err(panic) => std::task::Poll::Ready(Err(panic)),
+            }
+        })
+        .await
+    };
+    runtime.close().await;
+    if let Err(panic) = result {
+        std::panic::resume_unwind(panic);
+    }
+}
+
 async fn call(
     router: &Router,
     host: &str,
@@ -378,16 +398,37 @@ async fn opt_in_account_bootstrap_performs_real_http_sign_in_and_sso_with_closed
         let child_cookie = issued.headers().get_all("set-cookie").iter().map(|v| v.to_str().unwrap().split(';').next().unwrap())
             .find(|v| v.starts_with("__Host-erpx-product=")).unwrap();
         assert_eq!(call(&router, "acme.example.test", Some(child_cookie)).await.0, StatusCode::OK);
+        let northstar = Request::builder()
+            .uri("/sso/start")
+            .header("host", "northstar.example.test")
+            .body(Body::empty())
+            .unwrap();
+        let northstar = router.clone().oneshot(northstar).await.unwrap();
+        assert_eq!(northstar.status(), StatusCode::SEE_OTHER);
+        let authorize = url::Url::parse(northstar.headers()["location"].to_str().unwrap()).unwrap();
+        assert_eq!(authorize.origin().ascii_serialization(), "https://account.example.test");
+        assert_eq!(authorize.path(), "/sso/authorize");
+        assert!(northstar.headers().contains_key("set-cookie"));
         for (method, host, path) in [
             ("POST", "acme.example.test", "/api/auth/sign-in/email"),
-            ("GET", "northstar.example.test", "/sso/start"),
+            ("GET", "retired.example.test", "/sso/start"),
             ("GET", "acme.example.test", "/sso/authorize"),
-            ("POST", "account.example.test", "/api/auth/sign-out"),
             ("HEAD", "acme.example.test", "/sso/start"),
         ] {
             let request = Request::builder().method(method).uri(path).header("host",host).body(Body::empty()).unwrap();
             assert_eq!(router.clone().oneshot(request).await.unwrap().status(), StatusCode::NOT_FOUND, "{method} {host} {path}");
         }
+        let wrong_origin = Request::builder()
+            .method("POST")
+            .uri("/api/auth/sign-out")
+            .header("host", "account.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", &account_cookies)
+            .body(Body::empty())
+            .unwrap();
+        let response = router.clone().oneshot(wrong_origin).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(response.headers().get("set-cookie").is_none());
         let missing_origin = Request::builder().method("POST").uri("/api/auth/sign-in/email").header("host","account.example.test")
             .header("content-type","application/json").body(Body::from("{}" )).unwrap();
         assert_eq!(router.oneshot(missing_origin).await.unwrap().status(),StatusCode::FORBIDDEN);
@@ -490,41 +531,44 @@ async fn manual_root_reversal_is_explicit_current_and_replays_without_flow_effec
             .body(Body::from(serde_json::json!({"periodId":"period","entryDate":date,"memo":"Correction"}).to_string())).unwrap();
         let config = DevelopmentApiConfiguration::parse(&doc.to_string()).unwrap();
         let runtime = assemble_development_api(config, system.scenario.clock.clone(), Arc::new(SystemAuthenticationSecrets)).await.unwrap();
-        assert_eq!(runtime.router().oneshot(build("reverse-off","7","2026-01-02")).await.unwrap().status(),StatusCode::NOT_FOUND);
+        let disabled = runtime.router().oneshot(build("reverse-off","7","2026-01-02")).await.unwrap().status();
         runtime.close().await;
+        assert_eq!(disabled,StatusCode::NOT_FOUND);
         doc["financeJournalReversals"] = serde_json::json!(["h001"]);
         let config = DevelopmentApiConfiguration::parse(&doc.to_string()).unwrap();
         let runtime = assemble_development_api(config, system.scenario.clock.clone(), Arc::new(SystemAuthenticationSecrets)).await.unwrap();
-        let post = Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/journals/journal-reverse-private/post").header("host","acme.example.test").body(Body::empty()).unwrap();
-        assert_eq!(runtime.router().oneshot(post).await.unwrap().status(),StatusCode::NOT_FOUND);
-        let anonymous = Request::builder().method("POST").uri(reverse_path).header("host","acme.example.test").body(Body::empty()).unwrap();
-        assert_eq!(runtime.router().oneshot(anonymous).await.unwrap().status(),StatusCode::UNAUTHORIZED);
-        assert_eq!(runtime.router().oneshot(build("stale-reverse","8","2026-01-02")).await.unwrap().status(),StatusCode::CONFLICT);
-        assert_eq!(runtime.router().oneshot(build("bad-period","7","2026-02-02")).await.unwrap().status(),StatusCode::CONFLICT);
-        sqlx::query("ALTER TABLE audit_events ADD CONSTRAINT fixture_reject_reverse_audit CHECK (command_id <> 'failed-reverse')").execute(db.raw()).await.unwrap();
-        assert_eq!(runtime.router().oneshot(build("failed-reverse","7","2026-01-02")).await.unwrap().status(),StatusCode::INTERNAL_SERVER_ERROR);
-        let rolled:(String,i64,i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT status FROM finance_journals WHERE id='journal-reverse-private'),(SELECT version FROM finance_journals WHERE id='journal-reverse-private'),(SELECT count(*) FROM finance_journals WHERE id='reversal-failed-reverse'),(SELECT count(*) FROM command_receipts WHERE command_id='failed-reverse'),(SELECT count(*) FROM audit_events WHERE command_id='failed-reverse'),(SELECT count(*) FROM outbox_events WHERE command_id='failed-reverse'),(SELECT count(*) FROM money_transaction_snapshots WHERE source_id='reversal-failed-reverse')").fetch_one(db.raw()).await.unwrap();
-        assert_eq!(rolled,("posted".into(),2,0,0,0,0,0));
-        sqlx::query("ALTER TABLE audit_events DROP CONSTRAINT fixture_reject_reverse_audit").execute(db.raw()).await.unwrap();
-        let response = runtime.router().oneshot(build("native-reverse","7","2026-01-02")).await.unwrap();
-        let status=response.status(); let body=to_bytes(response.into_body(),65536).await.unwrap();
-        assert_eq!(status,StatusCode::CREATED,"{}",String::from_utf8_lossy(&body));
-        let body:serde_json::Value=serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["data"]["reversedJournalId"],"journal-reverse-private");assert_eq!(body["data"]["reversalJournalId"],"reversal-native-reverse");
-        assert_eq!(runtime.router().oneshot(build("native-reverse","7","2026-01-02")).await.unwrap().status(),StatusCode::CREATED);
-        assert_eq!(runtime.router().oneshot(build("native-reverse","7","2026-01-03")).await.unwrap().status(),StatusCode::CONFLICT);
-        let counts:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM command_receipts WHERE command_id='native-reverse'),(SELECT count(*) FROM audit_events WHERE command_id='native-reverse'),(SELECT count(*) FROM outbox_events WHERE command_id='native-reverse'),(SELECT count(*) FROM money_transaction_snapshots WHERE source_id='reversal-native-reverse'),(SELECT count(*) FROM flow_events WHERE command_id='native-reverse')").fetch_one(db.raw()).await.unwrap();
-        assert_eq!(counts,(1,1,1,1,0));
-        for (id,status,version) in [("journal-reverse-private","reversed",3),("reversal-native-reverse","posted",1)] {
-            let request=Request::builder().uri(format!("/api/v1/holdings/acme/finance/journals/{id}/workspace")).header("host","acme.example.test").header("cookie",format!("__Host-erpx-product={}",maker.token.expose())).body(Body::empty()).unwrap();
-            let response=runtime.router().oneshot(request).await.unwrap();assert_eq!(response.status(),StatusCode::OK);
-            let body:serde_json::Value=serde_json::from_slice(&to_bytes(response.into_body(),2*1024*1024).await.unwrap()).unwrap();assert_eq!(body["data"]["journal"]["status"],status);assert_eq!(body["data"]["journal"]["version"],version);
-        }
-        p.create("reverse-opening",true).await.unwrap();
-        p.review("journal-reverse-opening","opening-post",finance_facts::post()).await.unwrap();
-        let opening=Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/journals/journal-reverse-opening/reverse").header("host","acme.example.test").header("cookie",format!("__Host-erpx-product={}",maker.token.expose())).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-a").header("x-erpx-context-revision","7").header("x-erpx-context-assignment-version","3").header("idempotency-key","unsupported-opening").body(Body::from(r#"{"periodId":"period","entryDate":"2026-01-02"}"#)).unwrap();
-        assert_eq!(runtime.router().oneshot(opening).await.unwrap().status(),StatusCode::SERVICE_UNAVAILABLE);
-        runtime.close().await;
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let post = Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/journals/journal-reverse-private/post").header("host","acme.example.test").body(Body::empty()).unwrap();
+            assert_eq!(router.clone().oneshot(post).await.unwrap().status(),StatusCode::NOT_FOUND);
+            let anonymous = Request::builder().method("POST").uri(reverse_path).header("host","acme.example.test").body(Body::empty()).unwrap();
+            assert_eq!(router.clone().oneshot(anonymous).await.unwrap().status(),StatusCode::UNAUTHORIZED);
+            assert_eq!(router.clone().oneshot(build("stale-reverse","8","2026-01-02")).await.unwrap().status(),StatusCode::CONFLICT);
+            assert_eq!(router.clone().oneshot(build("bad-period","7","2026-02-02")).await.unwrap().status(),StatusCode::CONFLICT);
+            sqlx::query("ALTER TABLE audit_events ADD CONSTRAINT fixture_reject_reverse_audit CHECK (command_id <> 'failed-reverse')").execute(db.raw()).await.unwrap();
+            assert_eq!(router.clone().oneshot(build("failed-reverse","7","2026-01-02")).await.unwrap().status(),StatusCode::INTERNAL_SERVER_ERROR);
+            let rolled:(String,i64,i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT status FROM finance_journals WHERE id='journal-reverse-private'),(SELECT version FROM finance_journals WHERE id='journal-reverse-private'),(SELECT count(*) FROM finance_journals WHERE id='reversal-failed-reverse'),(SELECT count(*) FROM command_receipts WHERE command_id='failed-reverse'),(SELECT count(*) FROM audit_events WHERE command_id='failed-reverse'),(SELECT count(*) FROM outbox_events WHERE command_id='failed-reverse'),(SELECT count(*) FROM money_transaction_snapshots WHERE source_id='reversal-failed-reverse')").fetch_one(db.raw()).await.unwrap();
+            assert_eq!(rolled,("posted".into(),2,0,0,0,0,0));
+            sqlx::query("ALTER TABLE audit_events DROP CONSTRAINT fixture_reject_reverse_audit").execute(db.raw()).await.unwrap();
+            let response = router.clone().oneshot(build("native-reverse","7","2026-01-02")).await.unwrap();
+            let status=response.status(); let body=to_bytes(response.into_body(),65536).await.unwrap();
+            assert_eq!(status,StatusCode::CREATED,"{}",String::from_utf8_lossy(&body));
+            let body:serde_json::Value=serde_json::from_slice(&body).unwrap();
+            assert_eq!(body["data"]["reversedJournalId"],"journal-reverse-private");assert_eq!(body["data"]["reversalJournalId"],"reversal-native-reverse");
+            assert_eq!(router.clone().oneshot(build("native-reverse","7","2026-01-02")).await.unwrap().status(),StatusCode::CREATED);
+            assert_eq!(router.clone().oneshot(build("native-reverse","7","2026-01-03")).await.unwrap().status(),StatusCode::CONFLICT);
+            let counts:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM command_receipts WHERE command_id='native-reverse'),(SELECT count(*) FROM audit_events WHERE command_id='native-reverse'),(SELECT count(*) FROM outbox_events WHERE command_id='native-reverse'),(SELECT count(*) FROM money_transaction_snapshots WHERE source_id='reversal-native-reverse'),(SELECT count(*) FROM flow_events WHERE command_id='native-reverse')").fetch_one(db.raw()).await.unwrap();
+            assert_eq!(counts,(1,1,1,1,0));
+            for (id,status,version) in [("journal-reverse-private","reversed",3),("reversal-native-reverse","posted",1)] {
+                let request=Request::builder().uri(format!("/api/v1/holdings/acme/finance/journals/{id}/workspace")).header("host","acme.example.test").header("cookie",format!("__Host-erpx-product={}",maker.token.expose())).body(Body::empty()).unwrap();
+                let response=router.clone().oneshot(request).await.unwrap();assert_eq!(response.status(),StatusCode::OK);
+                let body:serde_json::Value=serde_json::from_slice(&to_bytes(response.into_body(),2*1024*1024).await.unwrap()).unwrap();assert_eq!(body["data"]["journal"]["status"],status);assert_eq!(body["data"]["journal"]["version"],version);
+            }
+            p.create("reverse-opening",true).await.unwrap();
+            p.review("journal-reverse-opening","opening-post",finance_facts::post()).await.unwrap();
+            let opening=Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/journals/journal-reverse-opening/reverse").header("host","acme.example.test").header("cookie",format!("__Host-erpx-product={}",maker.token.expose())).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-a").header("x-erpx-context-revision","7").header("x-erpx-context-assignment-version","3").header("idempotency-key","unsupported-opening").body(Body::from(r#"{"periodId":"period","entryDate":"2026-01-02"}"#)).unwrap();
+            assert_eq!(router.clone().oneshot(opening).await.unwrap().status(),StatusCode::SERVICE_UNAVAILABLE);
+        }).await;
         p.create("reverse-combined",false).await.unwrap();
         p.review("journal-reverse-combined","combined-post",finance_facts::post()).await.unwrap();
         doc["financeJournalPosts"]=serde_json::json!(["h001"]);

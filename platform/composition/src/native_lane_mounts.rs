@@ -1990,107 +1990,126 @@ pub fn mount(
         ).map_err(|_| "PRIVATE_API_INVENTORY_INITIAL_STOCK_DETAIL_INVALID")?,
     );
 
-    // Operations: handover acknowledgement read.
-    router = router.merge(
-        erpx_operations_server::public::native_r3_handover_ack::router_for_holdings(
-            config.holdings.iter().enumerate().filter_map(|(i, holding)| {
-                let company_id = config.holding_company(&holding.registration.holding_id)?;
-                Some((
-                    erpx_operations_server::public::native_r3_handover_ack::AckTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                        company_id,
-                    },
-                    pools[i + 1].clone(),
-                ))
-            }).collect(),
-        ).map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_INVALID")?,
-    );
-
-    // Operations: handover acknowledgement POST. The same registered Holding
-    // writer pool backs both the owner reader/writer and the workflow ledger,
-    // so the insert and its receipt/audit/outbox commit in one unit.
-    router = router.merge(
-        erpx_operations_server::public::native_r3_handover_ack_write::router_for_holdings(
-            config.holdings.iter().enumerate().filter_map(|(i, holding)| {
-                let company_id = config.holding_company(&holding.registration.holding_id)?;
-                Some((
-                    erpx_operations_server::public::native_r3_handover_ack_write::AckWriteTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                        company_id: company_id.clone(),
-                        origin: format!("https://{}", holding.host),
-                    },
-                    pools[i + 1].clone(),
-                ))
-            }).collect(),
-            Arc::new(crate::operations::native_handover_ack::PgAckCommandLedger::new(
-                config.holdings.iter().enumerate().filter_map(|(i, holding)| {
-                    config.holding_company(&holding.registration.holding_id)
-                        .map(|company| ((company, holding.registration.slug.clone()), pools[i + 1].clone()))
-                }),
-            )),
-        ).map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_WRITE_INVALID")?,
-    );
-
-    // Operations: staff-settings level writes. The authority is minted per
-    // registered Holding from the current Account/IAM unit; the owner router
-    // opens the same Holding writer for the command ledger.
-    let mut staff_settings_targets = Vec::new();
-    let mut staff_settings_authorities = Vec::new();
-    for (i, holding) in config.holdings.iter().enumerate() {
-        let Some(company) = config.holding_company(&holding.registration.holding_id) else {
-            continue;
+    // These Operations lanes require a Company scope. Session-only deployments
+    // have no targets, so their routes stay absent.
+    let operations_targets: Vec<_> = config
+        .holdings
+        .iter()
+        .enumerate()
+        .filter_map(|(index, holding)| {
+            config
+                .holding_company(&holding.registration.holding_id)
+                .map(|company| (index, holding, company))
+        })
+        .collect();
+    if !operations_targets.is_empty() {
+        use erpx_operations_server::public::{
+            native_r3_handover_ack, native_r3_handover_ack_write, native_staff_settings,
         };
-        let company = CompanyId::new(company)
-            .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?;
-        let policy = config.account_policy();
-        let authorizer = Arc::new(
-            HoldingWorkAuthorizer::new(
-                pools[0].clone(),
-                pools[i + 1].clone(),
+
+        router = router.merge(
+            native_r3_handover_ack::router_for_holdings(
+                operations_targets
+                    .iter()
+                    .map(|(index, holding, company)| {
+                        (
+                            native_r3_handover_ack::AckTarget {
+                                host: holding.host.clone(),
+                                holding_slug: holding.registration.slug.clone(),
+                                company_id: company.clone(),
+                            },
+                            pools[*index + 1].clone(),
+                        )
+                    })
+                    .collect(),
+            )
+            .map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_INVALID")?,
+        );
+
+        // The writer and command ledger use the same registered Holding pool.
+        router = router.merge(
+            native_r3_handover_ack_write::router_for_holdings(
+                operations_targets
+                    .iter()
+                    .map(|(index, holding, company)| {
+                        (
+                            native_r3_handover_ack_write::AckWriteTarget {
+                                host: holding.host.clone(),
+                                holding_slug: holding.registration.slug.clone(),
+                                company_id: company.clone(),
+                                origin: format!("https://{}", holding.host),
+                            },
+                            pools[*index + 1].clone(),
+                        )
+                    })
+                    .collect(),
+                Arc::new(crate::operations::native_handover_ack::PgAckCommandLedger::new(
+                    operations_targets.iter().map(|(index, holding, company)| {
+                        (
+                            (company.clone(), holding.registration.slug.clone()),
+                            pools[*index + 1].clone(),
+                        )
+                    }),
+                )),
+            )
+            .map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_WRITE_INVALID")?,
+        );
+
+        let mut staff_settings_targets = Vec::new();
+        let mut staff_settings_authorities = Vec::new();
+        for (index, holding, company) in operations_targets {
+            let company = CompanyId::new(company)
+                .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?;
+            let policy = config.account_policy();
+            let authorizer = Arc::new(
+                HoldingWorkAuthorizer::new(
+                    pools[0].clone(),
+                    pools[index + 1].clone(),
+                    holding.registration.holding_id.clone(),
+                    (*policy).clone(),
+                    Arc::new(SystemAccountClock),
+                    config.configured_holdings(),
+                )
+                .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
+            );
+            let key = (holding.host.clone(), holding.registration.slug.clone());
+            staff_settings_targets.push((
+                native_staff_settings::StaffSettingsTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    origin: format!("https://{}", holding.host),
+                },
+                pools[index + 1].clone(),
+            ));
+            staff_settings_authorities.push((
+                key,
+                authorizer,
+                policy,
                 holding.registration.holding_id.clone(),
-                (*policy).clone(),
-                Arc::new(SystemAccountClock),
-                config.configured_holdings(),
+                company,
+            ));
+        }
+        router = router.merge(
+            native_staff_settings::router_for_holdings_with_organization(
+                staff_settings_targets,
+                Arc::new(crate::staff_settings::StaffSettingsAuthorityImpl::new(
+                    staff_settings_authorities,
+                )),
+                Arc::new(crate::staff_settings::OrganizationStaffSettingsPort),
             )
             .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
         );
-        let key = (holding.host.clone(), holding.registration.slug.clone());
-        staff_settings_targets.push((
-            erpx_operations_server::public::native_staff_settings::StaffSettingsTarget {
-                host: holding.host.clone(),
-                holding_slug: holding.registration.slug.clone(),
-                origin: format!("https://{}", holding.host),
-            },
-            pools[i + 1].clone(),
-        ));
-        staff_settings_authorities.push((
-            key,
-            authorizer,
-            policy,
-            holding.registration.holding_id.clone(),
-            company,
-        ));
     }
-    router = router.merge(
-        erpx_operations_server::public::native_staff_settings::router_for_holdings_with_organization(
-            staff_settings_targets,
-            Arc::new(crate::staff_settings::StaffSettingsAuthorityImpl::new(
-                staff_settings_authorities,
-            )),
-            Arc::new(crate::staff_settings::OrganizationStaffSettingsPort),
-        )
-        .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
-    );
 
     // Operations: native guided-intake GET/POST. One serializable Holding unit
     // per request carries authority, provider, reservation and completion.
-    router = router.merge(
-        crate::guided_intake::authority(config, pools[0].clone(), &pools[1..])?
-            .router()
-            .map_err(|_| "PRIVATE_API_OPERATIONS_GUIDED_INTAKE_INVALID")?,
-    );
+    if let Some(authority) = crate::guided_intake::authority(config, pools[0].clone(), &pools[1..])? {
+        router = router.merge(
+            authority
+                .router()
+                .map_err(|_| "PRIVATE_API_OPERATIONS_GUIDED_INTAKE_INVALID")?,
+        );
+    }
 
     // People & Payroll: ledger-preserving native command router. The owner
     // executes the allow-listed statement in the Holding unit; this composition
