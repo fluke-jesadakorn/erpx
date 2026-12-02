@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25753,
+    "revision": 25756,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -276846,6 +276846,49 @@
           "routeAuthority": true,
           "presenterParity": true
         }
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.supplier-bill-retire-reader"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "b672e20f2e661ef13e37cf0f37b4a6fe48abec72",
+        "implementedCommit": "0f65653399ca1142631c99920ea15c07a40292a8",
+        "lastPushedSha": "0f65653399ca1142631c99920ea15c07a40292a8",
+        "checks": [
+          {
+            "sourceSha": "0f65653399ca1142631c99920ea15c07a40292a8",
+            "command": "cargo test -p erpx-commerce-server --lib supplier_bill_receipt_ids_have_no_http_plan",
+            "result": "passed",
+            "note": "1/1. HTTP plan registry 1 to 0; direct selected-Company SQLx statement remains."
+          },
+          {
+            "sourceSha": "0f65653399ca1142631c99920ea15c07a40292a8",
+            "command": "commerce native-commerce-read Vitest",
+            "result": "passed",
+            "note": "39/39. No additional TypeScript runtime files deleted in this checkpoint."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.supplier-bill-close-read-plan",
+        "title": "Close the unused Supplier Bill Commerce SQL-plan kind",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "tests/unit/commerce/native-commerce-read.test.ts"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-sql-plan-close"
+        ],
+        "nextAction": "Prioritize Messaging generic Files: same-lease authority and source snapshot, verify mounted bytes and delete two exclusive TS files; queue Support Incident next."
       }
     ],
     "migrationProgress": {
@@ -276868,7 +276911,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:58:32.879Z",
+    "updatedAt": "2026-12-02T22:01:46.124Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
