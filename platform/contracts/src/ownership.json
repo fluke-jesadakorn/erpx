@@ -440,7 +440,6 @@
             "modules/identity-access/server/src/adapters/account-recovery.ts",
             "modules/identity-access/server/src/adapters/account-time-preference.ts",
             "modules/identity-access/server/src/adapters/account-work-context.ts",
-            "modules/identity-access/server/src/adapters/agent-governance-facts.ts",
             "modules/identity-access/server/src/adapters/attachments-finance-facts.ts",
             "modules/identity-access/server/src/adapters/attachments-policy-facts.ts",
             "modules/identity-access/server/src/adapters/attachments-service-facts.ts",

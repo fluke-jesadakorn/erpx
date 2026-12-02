@@ -14,7 +14,6 @@ const hash = (rel: string) => createHash('sha256').update(read(rel)).digest('hex
 const calls = (rel: string, name: string) => (read(rel).match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length;
 
 // Pre-dedupe literals captured from HEAD. Every rendered helper output must match exactly.
-const O_F4_AGENT = `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?))`;
 const O_F4_MESSAGING = `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND revoked_at IS NULL AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
 const O_F4_APPROVALS = `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))`;
 const O_F4_LIFECYCLE = `EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (?::text IS NULL OR iam_role_allows(role,company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR scope_kind='holding'))`;
@@ -27,8 +26,7 @@ const O_F7_OWNER = `SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.com
 const O_F7_GUARD = `NOT people_person_user(?,?,?) AND NOT EXISTS(${O_F7_OWNER})`;
 
 describe('Identity access read-tail r30 probe families', () => {
-  test('all 11 rendered statements are byte-identical to their pre-dedupe literals', () => {
-    expect(`EXISTS(${assignmentCompanyProbeSql("user_id=? AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)")})`).toBe(O_F4_AGENT);
+  test('all 10 rendered statements are byte-identical to their pre-dedupe literals', () => {
     expect(`EXISTS(${assignmentCompanyProbeSql("user_id=? AND revoked_at IS NULL AND valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint")})`).toBe(O_F4_MESSAGING);
     expect(`EXISTS(${assignmentCompanyProbeSql("id=? AND iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?))")})`).toBe(O_F4_APPROVALS);
     expect(`EXISTS(${assignmentCompanyProbeSql("user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (?::text IS NULL OR iam_role_allows(role,company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR scope_kind='holding')")})`).toBe(O_F4_LIFECYCLE);
@@ -39,6 +37,15 @@ describe('Identity access read-tail r30 probe families', () => {
     expect(umGroupProbeSql('')).toBe(O_F6_LIFECYCLE);
     expect(protectedPersonOwnerSql).toBe(O_F7_OWNER);
     expect(`NOT people_person_user(?,?,?) AND NOT EXISTS(${protectedPersonOwnerSql})`).toBe(O_F7_GUARD);
+  });
+
+  test('the retired Agent governance SQL facts have no TypeScript entrypoint', () => {
+    for (const kind of ['adapters', 'public']) {
+      expect(existsSync(resolve(srcRoot, kind, 'agent-governance-facts.ts'))).toBe(false);
+    }
+    const { exports } = JSON.parse(read('../package.json')) as { exports: Record<string, string> };
+    expect(Object.hasOwn(exports, './adapters/agent-governance-facts')).toBe(false);
+    expect(Object.hasOwn(exports, './public/agent-governance-facts')).toBe(false);
   });
 
   test('keeps the four heads read-only (no writes or row locks)', () => {
@@ -61,7 +68,6 @@ describe('Identity access read-tail r30 probe families', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(4);
     // Counts include the import binding plus each call site (r13-r29 convention).
     const counts: [string, string, number][] = [
-      ['adapters/agent-governance-facts.ts', 'assignmentCompanyProbeSql', 2],
       ['adapters/collaboration-messaging-authorization.ts', 'assignmentCompanyProbeSql', 2],
       ['adapters/workflow-approvals-facts.ts', 'assignmentCompanyProbeSql', 2],
       ['adapters/people-lifecycle-facts.ts', 'assignmentCompanyProbeSql', 2],
@@ -72,7 +78,6 @@ describe('Identity access read-tail r30 probe families', () => {
     ];
     for (const [rel, name, n] of counts) expect(calls(rel, name), `${rel} ${name}`).toBe(n);
     for (const [rel, inline] of [
-      ['adapters/agent-governance-facts.ts', 'SELECT 1 FROM assignments WHERE company_id=? AND '],
       ['adapters/collaboration-messaging-authorization.ts', 'SELECT 1 FROM assignments WHERE company_id=? AND '],
       ['adapters/workflow-approvals-facts.ts', 'SELECT 1 FROM assignments WHERE company_id=? AND '],
       ['adapters/people-lifecycle-facts.ts', "EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND iam_assignment_active(id,floor("],
@@ -132,7 +137,7 @@ describe('Identity access finance-refund-notice native read plan', () => {
 });
 
 describe('Identity access read-tail r30 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements keeps the owner at or below 363 SELECT tokens', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -142,7 +147,6 @@ describe('Identity access read-tail r30 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBeLessThan(372);
-    expect(total).toBe(367);
+    expect(total).toBeLessThanOrEqual(363);
   });
 });
