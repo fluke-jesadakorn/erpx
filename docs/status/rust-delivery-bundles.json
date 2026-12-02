@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25600,
+    "revision": 25616,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T20:09:54.638Z",
-      "expiresAt": "2026-12-02T20:39:54.638Z",
+      "heartbeatAt": "2026-12-02T20:19:42.472Z",
+      "expiresAt": "2026-12-02T20:49:42.472Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274707,7 +274707,7 @@
         "owner": "customer_authority",
         "title": "Wire scoped native Customer Access detail into SSR and remove two-step purchase preflight",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "ports.customer_authority.public-detail",
           "ports.customer_authority.purchase-binding-source",
@@ -274717,16 +274717,291 @@
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
-          "platform/composition/src/customer_authority.rs",
-          "modules/customer-authority/server/src/adapters/access_http.rs",
           "modules/sales/ui/src/public/native-customer-access.ts",
           "modules/sales/ui/src/public/native-customer-access-page.ts",
           "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/customer-access/[id]/screen.tsx",
-          "tests/unit/customer_authority/native-customer-access-transport.test.ts",
-          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+          "tests/unit/customer_authority/native-customer-access-transport.test.ts"
         ],
         "resources": [
           "lane:customer-authority-ssr-merged-detail"
+        ],
+        "claim": null,
+        "baseSha": "438de2c812ffe7a2908af02ac3c7f9d6de79bc5b",
+        "implementedCommit": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "lastPushedSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "checks": [
+          {
+            "command": "retirement:ssr-entrypoints",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessDetail",
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessInvitationHistory",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.detail",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.invitationHistory"
+            ],
+            "note": "Two detail-path TypeScript purchase preflight invocations removed. One signed Rust read replaces two. Next route baseline unchanged at 1022.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Rust owner HTTP, signed mounted PostgreSQL and release denial",
+            "note": "9 owner HTTP tests and same exact mounted leased PG test 1/1 per mode: local enforced grant/denial, disabled omission, production-mode 403 without trusted attestation. Exact wire, no-store, selected context, wrong Company, source party, role and browser marker. Successful isolated production engineering attestation enrollment was not exercised.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Native Customer Access transport and full TypeScript typecheck",
+            "note": "22 transport tests and full frontend/test typecheck passed.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-composition --features private-development-api --bin erpx-server and detached development smoke",
+            "note": "Development Customer Access loopback points to 3173. Rust detail 401 without a session and 404 with public marker. Local 3100, public Console dev health and private 3101 respond 200; retired Console 404; canonical public Sales detail redirects to sign-in.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/sales/ui/src/public/native-customer-access-page.ts",
+            "symbol": "nativeCustomerAccessWorkspace purchasePreflight",
+            "removalTaskId": "cutover.customer_authority.ssr-workspace",
+            "removalCondition": "Native workspace preserves full release and purchase projection and removes the TS fallback and preflight."
+          },
+          {
+            "path": "modules/sales/ui/src/public/native-customer-access-page.ts",
+            "symbol": "nativeCustomerAccessCommand purchasePreflight",
+            "removalTaskId": "cutover.customer_authority.public-root",
+            "removalCondition": "Signed gateway covers approved-sources and all mixed POST owner paths and passes exact purpose/entitlement checks, then Next route and sole TS command wrapper are deleted."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Advance the independent approved-sources and POST public route retirement at cutover.customer_authority.public-root, then workspace purchase and fallback at cutover.customer_authority.ssr-workspace.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.customer_authority.ssr-detail-mount",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Wire and prove the private selected Customer Access detail mount",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "ports.customer_authority.public-detail",
+          "ports.customer_authority.purchase-binding-source"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/customer-authority/server/src/adapters/access_http.rs",
+          "tests/unit/customer_authority/rust-customer-access-http.test.rs"
+        ],
+        "resources": [
+          "lane:customer-detail-mount"
+        ],
+        "claim": null,
+        "baseSha": "438de2c812ffe7a2908af02ac3c7f9d6de79bc5b",
+        "implementedCommit": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "lastPushedSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "checks": [
+          {
+            "command": "retirement:ssr-entrypoints",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessDetail",
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessInvitationHistory",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.detail",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.invitationHistory"
+            ],
+            "note": "Two detail-path TypeScript purchase preflight invocations removed. One signed Rust read replaces two. Next route baseline unchanged at 1022.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Rust owner HTTP, signed mounted PostgreSQL and release denial",
+            "note": "9 owner HTTP tests and same exact mounted leased PG test 1/1 per mode: local enforced grant/denial, disabled omission, production-mode 403 without trusted attestation. Exact wire, no-store, selected context, wrong Company, source party, role and browser marker. Successful isolated production engineering attestation enrollment was not exercised.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Native Customer Access transport and full TypeScript typecheck",
+            "note": "22 transport tests and full frontend/test typecheck passed.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-composition --features private-development-api --bin erpx-server and detached development smoke",
+            "note": "Development Customer Access loopback points to 3173. Rust detail 401 without a session and 404 with public marker. Local 3100, public Console dev health and private 3101 respond 200; retired Console 404; canonical public Sales detail redirects to sign-in.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Private merged SSR is wired. Reuse the selected native gate for workspace and public commands. Positive engineering-attested path requires the isolated release artifact and matching database enrollment.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.customer_authority.ssr-detail-mounted-postgres",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Wire and prove the private selected Customer Access detail mounted-postgres",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "ports.customer_authority.public-detail",
+          "ports.customer_authority.purchase-binding-source"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:customer-detail-mounted-postgres"
+        ],
+        "claim": null,
+        "baseSha": "438de2c812ffe7a2908af02ac3c7f9d6de79bc5b",
+        "implementedCommit": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "lastPushedSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "checks": [
+          {
+            "command": "retirement:ssr-entrypoints",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessDetail",
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessInvitationHistory",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.detail",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.invitationHistory"
+            ],
+            "note": "Two detail-path TypeScript purchase preflight invocations removed. One signed Rust read replaces two. Next route baseline unchanged at 1022.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Rust owner HTTP, signed mounted PostgreSQL and release denial",
+            "note": "9 owner HTTP tests and same exact mounted leased PG test 1/1 per mode: local enforced grant/denial, disabled omission, production-mode 403 without trusted attestation. Exact wire, no-store, selected context, wrong Company, source party, role and browser marker. Successful isolated production engineering attestation enrollment was not exercised.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Native Customer Access transport and full TypeScript typecheck",
+            "note": "22 transport tests and full frontend/test typecheck passed.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-composition --features private-development-api --bin erpx-server and detached development smoke",
+            "note": "Development Customer Access loopback points to 3173. Rust detail 401 without a session and 404 with public marker. Local 3100, public Console dev health and private 3101 respond 200; retired Console 404; canonical public Sales detail redirects to sign-in.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Private merged SSR is wired. Reuse the selected native gate for workspace and public commands. Positive engineering-attested path requires the isolated release artifact and matching database enrollment.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.customer_authority.ssr-engineering-release",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Compose sealed engineering release and current database for Customer Access reads",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/customer_authority.rs",
+          "platform/composition/src/finance_production_release.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-ssr-engineering-release"
+        ],
+        "claim": null,
+        "baseSha": "438de2c812ffe7a2908af02ac3c7f9d6de79bc5b",
+        "implementedCommit": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "lastPushedSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e",
+        "checks": [
+          {
+            "command": "retirement:ssr-entrypoints",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessDetail",
+              "modules/sales/ui/src/public/native-customer-access-page.ts#nativeCustomerAccessInvitationHistory",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.detail",
+              "modules/sales/ui/src/public/native-customer-access.ts#createNativeCustomerAccessClient.invitationHistory"
+            ],
+            "note": "Two detail-path TypeScript purchase preflight invocations removed. One signed Rust read replaces two. Next route baseline unchanged at 1022.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Rust owner HTTP, signed mounted PostgreSQL and release denial",
+            "note": "9 owner HTTP tests and same exact mounted leased PG test 1/1 per mode: local enforced grant/denial, disabled omission, production-mode 403 without trusted attestation. Exact wire, no-store, selected context, wrong Company, source party, role and browser marker. Successful isolated production engineering attestation enrollment was not exercised.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "Native Customer Access transport and full TypeScript typecheck",
+            "note": "22 transport tests and full frontend/test typecheck passed.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-composition --features private-development-api --bin erpx-server and detached development smoke",
+            "note": "Development Customer Access loopback points to 3173. Rust detail 401 without a session and 404 with public marker. Local 3100, public Console dev health and private 3101 respond 200; retired Console 404; canonical public Sales detail redirects to sign-in.",
+            "result": "passed",
+            "sourceSha": "06226a47d8164c30ea70bf38ad7a55cce6a2e42e"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Private merged SSR is wired. Reuse the selected native gate for workspace and public commands. Positive engineering-attested path requires the isolated release artifact and matching database enrollment.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.customer_authority.ssr-workspace",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Move Customer Access Sales reviews workspace purchase projection to Rust and retire fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "cutover.customer_authority.ssr-merged-detail"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/customer_authority.rs",
+          "modules/customer-authority/server/src/adapters/access.ts",
+          "modules/customer-authority/server/src/public/customer-access.ts",
+          "modules/sales/ui/src/public/native-customer-access.ts",
+          "modules/sales/ui/src/public/native-customer-access-page.ts",
+          "modules/sales/ui/src/components/customers/customer-views.tsx",
+          "modules/customer-360/ui/src/components/customer-access-console.tsx",
+          "tests/unit/customer_authority/native-customer-access-transport.test.ts",
+          "tests/integration/customer_authority/customer-access.test.ts"
+        ],
+        "resources": [
+          "lane:customer-authority-ssr-workspace"
         ],
         "claim": null,
         "baseSha": null,
@@ -274735,7 +275010,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Refine trusted engineering release port scope if needed. Mount signed Customer Access merged detail as a dedicated private route, test exact data/context decoder and real mount, switch SSR to one native call, and remove two detail-only wrappers plus their TS purchase preflight call sites. Keep bare public approved-sources route contract.",
+        "nextAction": "Refine exact paths. Use the same native release and purchase policy for workspace, retain native rows and scope, match draining canReview/canReject/canRevoke and sources parity, then remove native wrapper preflight and TypeScript workspace fallback. Work projection and notification bindings have separate callers.",
         "blocker": null,
         "handoff": null
       }
@@ -274746,21 +275021,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2598,
-      "migratedPackets": 1918,
+      "totalPackets": 2599,
+      "migratedPackets": 1919,
       "statusCounts": {
         "pending": 19,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1918,
+        "migrated": 1919,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:17:24.997Z",
+    "updatedAt": "2026-12-02T20:24:10.666Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
