@@ -606,6 +606,12 @@ pub struct PosCommand {
     pub operation: PosOperation,
     pub input: PosCommandInput,
     pub canonical_input: String,
+    stripe_completion: Option<StripeSaleCompletion>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct StripeSaleCompletion {
+    pub accounting_date: Option<String>,
 }
 
 fn catalog_label(
@@ -1044,6 +1050,10 @@ impl PosCommand {
     }
     pub fn receipt_input(&self) -> &str {
         &self.canonical_input
+    }
+
+    pub(crate) fn stripe_completion(&self) -> Option<&StripeSaleCompletion> {
+        self.stripe_completion.as_ref()
     }
 }
 
@@ -1719,6 +1729,26 @@ pub fn valid_date(value: &str) -> bool {
             .enumerate()
             .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
 }
+
+fn valid_stripe_accounting_date(value: &str) -> bool {
+    if !valid_date(value) {
+        return false;
+    }
+    let Ok(year) = value[..4].parse::<u16>() else {
+        return false;
+    };
+    let Ok(day) = value[8..].parse::<u8>() else {
+        return false;
+    };
+    let days = match &value[5..7] {
+        "01" | "03" | "05" | "07" | "08" | "10" | "12" => 31,
+        "04" | "06" | "09" | "11" => 30,
+        "02" => 28 + u8::from(year.is_multiple_of(4)
+            && (!year.is_multiple_of(100) || year.is_multiple_of(400))),
+        _ => return false,
+    };
+    year > 0 && (1..=days).contains(&day)
+}
 pub fn valid_uuid(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 36 {
@@ -1931,6 +1961,40 @@ fn lines_json(lines: &[RefundLineInput]) -> String {
 }
 
 impl PosCommand {
+    /// Build a completion from the trusted Stripe job payload. Public requests
+    /// continue to take only the sale ID and expected version.
+    pub fn for_stripe_sale_completion(
+        key: CommandKey,
+        sale_id: &str,
+        expected_version: i64,
+        accounting_date: Option<&str>,
+    ) -> Result<Self, BusinessError> {
+        if accounting_date.is_some_and(|date| !valid_stripe_accounting_date(date)) {
+            return Err(request_invalid(
+                "POS_STRIPE_ACCOUNTING_DATE_INVALID",
+                "The Stripe job's accounting date is invalid.",
+            ));
+        }
+        let id = identifier(sale_id)?;
+        let expected_version = version(expected_version)?;
+        let mut receipt_fields = vec![
+            ("id", json_string(&id)),
+            ("expectedVersion", expected_version.to_string()),
+        ];
+        if let Some(date) = accounting_date {
+            receipt_fields.push(("accountingDate", json_string(date)));
+        }
+        Ok(Self {
+            key,
+            operation: PosOperation::SaleComplete,
+            input: PosCommandInput::SaleComplete(SaleVersionInput { id, expected_version }),
+            canonical_input: canonical(&receipt_fields),
+            stripe_completion: Some(StripeSaleCompletion {
+                accounting_date: accounting_date.map(str::to_owned),
+            }),
+        })
+    }
+
     pub fn parse(
         operation: PosOperation,
         key: CommandKey,
@@ -3213,6 +3277,7 @@ impl PosCommand {
             operation,
             input,
             canonical_input,
+            stripe_completion: None,
         })
     }
     pub fn receipt_identity(&self, actor: &PosActor) -> String {
@@ -3365,6 +3430,7 @@ pub struct PosSaleDocumentRequest {
     pub party_id: Option<String>,
     pub currency: String,
     pub business_date: String,
+    pub invoice_date: String,
     pub subtotal_minor: i64,
     pub discount_minor: i64,
     pub tax_minor: i64,

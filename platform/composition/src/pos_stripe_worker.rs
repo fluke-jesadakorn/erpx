@@ -13,7 +13,7 @@ use erpx_finance_server::public::pos_sources::{
 };
 use erpx_inventory_server::public::availability_read::read_availability;
 use erpx_inventory_server::public::pos_consumption::{
-    PosConsumptionPart as InventoryConsumptionPart, consume_pos_parts,
+    PosConsumptionPart as InventoryConsumptionPart, require_pos_consumption_date,
 };
 use erpx_organization_server::public::pos_issuer::read_company_display_name;
 use erpx_platform_runtime_server::public::postgres::{
@@ -24,9 +24,9 @@ use erpx_platform_shared_server::public::{
 };
 use erpx_pos_server::public::commands::{
     PgPosCommandRepository, PosActor, PosBankTransaction as PosDomainBankTransaction, PosCommand,
-    PosCommandInput, PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFuture,
+    PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFuture,
     PosHospitalityPort, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
-    PosJournalRequest, PosOperation, PosOrganizationPort, PosReceiptRequest,
+    PosJournalRequest, PosOrganizationPort, PosReceiptRequest,
     PosRefundPaymentRequest, PosResult, PosReturnPart, PosSaleMoneyRequest, PosStockRow,
     execute_pos_command,
 };
@@ -108,11 +108,23 @@ struct DrainFinance {
 
 #[derive(Default)]
 struct DrainInventory {
+    dates: Vec<(CompanyId, Vec<PosConsumptionPart>, String)>,
     parts: Vec<PosConsumptionPart>,
     returns: Vec<PosReturnPart>,
 }
 
 impl PosInventoryPort for DrainInventory {
+    fn require_consumption_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        parts: &'a [PosConsumptionPart],
+        date: &'a str,
+    ) -> PosFuture<'a, ()> {
+        self.dates
+            .push((company.clone(), parts.to_vec(), date.to_owned()));
+        Box::pin(async { Ok(()) })
+    }
+
     fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64> {
         Box::pin(async move {
             self.parts.extend_from_slice(parts);
@@ -257,6 +269,12 @@ struct ClaimedJob {
     payload: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompletionPayload {
+    accounting_date: Option<String>,
+}
+
 async fn process_one(
     connection: &mut sqlx::PgConnection,
     holding: &str,
@@ -283,7 +301,19 @@ async fn process_one(
     if paid != sale.total_minor {
         return Ok(true);
     }
-    let business_date = sale.business_date.clone();
+    let payload: CompletionPayload =
+        serde_json::from_str(job.payload.as_deref().unwrap_or("{}"))
+            .map_err(|_| "POS_STRIPE_COMPLETION_PAYLOAD_INVALID")?;
+    let key = CommandKey::new(format!("pos-stripe:{}:{}", job.id, sale.id))
+        .map_err(|_| "POS_STRIPE_COMMAND_KEY_INVALID")?;
+    let command = PosCommand::for_stripe_sale_completion(
+        key,
+        &sale.id,
+        sale.version,
+        payload.accounting_date.as_deref(),
+    )
+    .map_err(|_| "POS_STRIPE_COMMAND_INVALID")?;
+    let business_date = payload.accounting_date.unwrap_or(sale.business_date);
     drop(repository);
     let period_open = read_open_period_for_date(connection, company.as_str(), &business_date)
         .await
@@ -317,14 +347,6 @@ async fn process_one(
     if hotel {
         return Err("POS_STRIPE_HOSPITALITY_PORT_REQUIRED");
     }
-    let value = serde_json::json!({
-        "id": sale.id,
-        "expectedVersion": sale.version,
-    });
-    let key = CommandKey::new(format!("pos-stripe:{}:{}", job.id, sale.id))
-        .map_err(|_| "POS_STRIPE_COMMAND_KEY_INVALID")?;
-    let command = PosCommand::parse(PosOperation::SaleComplete, key, &value)
-        .map_err(|_| "POS_STRIPE_COMMAND_INVALID")?;
     let party_exists = match sale.party_id.as_deref() {
         Some(party) => erpx_finance_server::public::pos_sources::finance_party_exists(
             connection,
@@ -368,6 +390,21 @@ async fn process_one(
     .map_err(|_| "POS_STRIPE_COMMAND_FAILED")?;
     let sale_documents = repository.take_sale_documents();
     drop(repository);
+    for (company, parts, date) in &inventory.dates {
+        let parts: Vec<_> = parts
+            .iter()
+            .map(|part| InventoryConsumptionPart {
+                fulfillment_id: part.fulfillment_id.clone(),
+                warehouse_id: part.warehouse_id.clone(),
+                product_id: part.product_id.clone(),
+                quantity_milli: part.quantity_milli,
+                expected_value_minor: part.expected_value_minor,
+            })
+            .collect();
+        require_pos_consumption_date(connection, company.as_str(), &parts, date)
+            .await
+            .map_err(|_| "POS_STRIPE_INVENTORY_DATE_INVALID")?;
+    }
     // The native command decided the exact owner effects on this unit. Write
     // them with the owning Rust owners before the job is marked complete.
     let finance_actor = FinanceActor {
@@ -399,7 +436,6 @@ async fn process_one(
         "POS_STRIPE_EFFECTS_FAILED"
     })?;
     let _ = result;
-    let _ = job.payload.as_deref();
     let _ = token;
     Ok(false)
 }

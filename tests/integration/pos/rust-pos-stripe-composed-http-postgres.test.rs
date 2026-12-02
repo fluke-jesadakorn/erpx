@@ -182,7 +182,7 @@ use erpx_pos_server::public::{
 use serde_json::{Value, json};
 use std::sync::{
     Mutex,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicI64, Ordering},
 };
 fn realm() -> StripeRealm {
     StripeRealm {
@@ -200,6 +200,7 @@ struct ProviderFixture {
     calls: Mutex<Vec<StripeProviderRequest>>,
     sessions: Mutex<std::collections::BTreeMap<String, Value>>,
     paid: AtomicBool,
+    paid_offset_seconds: AtomicI64,
     fail_checkout_once: AtomicBool,
 }
 impl StripeProviderPort for ProviderFixture {
@@ -280,7 +281,7 @@ impl StripeProviderPort for ProviderFixture {
                     .unwrap()
                     .clone();
                 return Ok(
-                    json!({"id":"ch_TestUSD","object":"charge","status":"succeeded","paid":true,"captured":true,"livemode":false,"currency":"usd","amount":session["amount_total"],"amount_captured":session["amount_total"],"payment_intent":"pi_TestUSD","created":1800000000,"metadata":session["metadata"]}),
+                    json!({"id":"ch_TestUSD","object":"charge","status":"succeeded","paid":true,"captured":true,"livemode":false,"currency":"usd","amount":session["amount_total"],"amount_captured":session["amount_total"],"payment_intent":"pi_TestUSD","created":1800000000+self.paid_offset_seconds.load(Ordering::SeqCst),"metadata":session["metadata"]}),
                 );
             }
             if r.path == "refunds" {
@@ -737,6 +738,81 @@ async fn native_completion_waits_for_the_full_payment_without_recording_a_failur
                 .unwrap();
         assert_ne!(sale_state, "completed");
         assert!(invoice.is_none());
+    })
+    .await;
+}
+
+
+#[tokio::test]
+async fn stripe_completion_posts_on_settlement_date_and_preserves_receipt_date() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        prepare(&p).await;
+        let app = router(&p);
+        let provider = Arc::new(ProviderFixture::default());
+        let w = worker(&p, provider.clone());
+        let (sale, _) = checkout(&p, &app, &w).await;
+        let initial = w.run_once(1).await.unwrap();
+        assert!(initial.errors.is_empty(), "{:?}", initial.errors);
+
+        let pool = p.system.holdings[0].raw();
+        sqlx::query(
+            "INSERT INTO pos_stock_moves(id,company_id,warehouse_id,product_id,source_id,
+                source_number,kind,quantity_milli,value_minor,movement_date,created_at)
+             VALUES('later-stripe-move','company','warehouse','product','fixture-return',
+                'Fixture return','return',1,1,'2027-01-17',1800000000000)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        provider.paid_offset_seconds.store(86_400, Ordering::SeqCst);
+        p.system.scenario.clock.advance(86_400_000);
+        provider.paid.store(true, Ordering::SeqCst);
+        let cycle = w.run_once(1).await.unwrap();
+        assert!(cycle.errors.is_empty(), "{:?}", cycle.errors);
+        let error: String = sqlx::query_scalar(
+            "SELECT last_error FROM pos_jobs WHERE record_id=$1 AND kind='complete_sale'",
+        )
+        .bind(&sale)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(error, "POS_STRIPE_INVENTORY_DATE_INVALID");
+        let (invoice, receipts, stock): (Option<String>, i64, i64) = sqlx::query_as(
+            "SELECT s.invoice_id,(SELECT count(*) FROM pos_sale_documents d WHERE d.sale_id=s.id),
+                    (SELECT quantity_milli FROM commerce_stock WHERE warehouse_id='warehouse'
+                        AND product_id='product')
+             FROM pos_sales s WHERE s.id=$1",
+        )
+        .bind(&sale)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!((invoice, receipts, stock), (None, 0, 5000));
+        sqlx::query("UPDATE pos_stock_moves SET movement_date='2027-01-16' WHERE id='later-stripe-move'")
+            .execute(pool)
+            .await
+            .unwrap();
+        p.system.scenario.clock.advance(60_000);
+        let retry = w.run_once(1).await.unwrap();
+        assert!(retry.errors.is_empty(), "{:?}", retry.errors);
+        let (sale_date, invoice_date, receipt_date, payment_date): (String, String, String, String) =
+            sqlx::query_as(
+                "SELECT s.business_date,i.invoice_date::text,d.snapshot_json->>'businessDate',
+                        f.payment_date::text
+                 FROM pos_sales s JOIN finance_invoices i ON i.id=s.invoice_id
+                 JOIN pos_sale_documents d ON d.sale_id=s.id
+                 JOIN pos_payments p ON p.sale_id=s.id AND p.company_id=s.company_id
+                 JOIN finance_payments f ON f.id=p.finance_payment_id AND f.company_id=p.company_id
+                 WHERE s.id=$1",
+            )
+            .bind(&sale)
+            .fetch_one(p.system.holdings[0].raw())
+            .await
+            .unwrap();
+        assert_eq!(invoice_date, payment_date);
+        assert_ne!(invoice_date, sale_date);
+        assert_eq!(receipt_date, sale_date);
     })
     .await;
 }

@@ -266,7 +266,7 @@ pub async fn flush_pos_effects<C: Clock + Sync>(
                 invoice_id: request.invoice_id.clone(),
                 party_id: request.party_id.clone(),
                 currency: request.currency.clone(),
-                invoice_date: request.business_date.clone(),
+                invoice_date: request.invoice_date.clone(),
                 subtotal_minor: request.subtotal_minor,
                 tax_minor: request.tax_minor,
                 total_minor: request.total_minor,

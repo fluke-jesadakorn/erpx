@@ -144,6 +144,9 @@ struct Probe {
     review: bool,
     sale: Option<PosSale>,
     lines: Vec<PosLine>,
+    paid_total: i64,
+    stock_fulfillments: Vec<PosFulfillmentStock>,
+    stock_move_dates: Vec<String>,
     payment_started: bool,
     set_state: bool,
     fulfillments: Vec<PosFulfillment>,
@@ -181,6 +184,9 @@ impl Default for Probe {
             review: true,
             sale: Some(sale("open", 1)),
             lines: vec![line("line", 2_000, 10_000, 700)],
+            paid_total: 0,
+            stock_fulfillments: Vec::new(),
+            stock_move_dates: Vec::new(),
             set_state: true,
             cancel_sale: true,
             table: true,
@@ -690,7 +696,7 @@ impl PosCommandRepository for Probe {
         Box::pin(async { Ok(true) })
     }
     fn sale_paid_total<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, i64> {
-        Box::pin(async { Ok(0) })
+        Box::pin(async move { Ok(self.paid_total) })
     }
     fn sale_pending_payments<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, bool> {
         Box::pin(async { Ok(false) })
@@ -708,10 +714,11 @@ impl PosCommandRepository for Probe {
         _: &'a str,
         _: i64,
         _: i64,
-        _: &'a str,
+        movement_date: &'a str,
         _: &'a str,
         _: TimestampMillis,
     ) -> PosFuture<'a, ()> {
+        self.stock_move_dates.push(movement_date.to_owned());
         Box::pin(async { Ok(()) })
     }
     fn mark_fulfillment_delivered<'a>(&'a mut self, _: &'a str, _: i64) -> PosFuture<'a, ()> {
@@ -733,7 +740,7 @@ impl PosCommandRepository for Probe {
         &'a mut self,
         _: &'a str,
     ) -> PosFuture<'a, Vec<PosFulfillmentStock>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async move { Ok(self.stock_fulfillments.clone()) })
     }
     fn insert_payment<'a>(&'a mut self, _: &'a PosPaymentInsert) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
@@ -889,6 +896,8 @@ impl PosCommandRepository for Probe {
 struct Finance {
     journal: Option<String>,
     requests: Vec<PosJournalRequest>,
+    invoice_dates: Vec<String>,
+    sale_money_dates: Vec<String>,
     branches: Vec<Option<String>>,
     party: bool,
     calls: Vec<String>,
@@ -920,6 +929,7 @@ impl PosFinancePort for Finance {
         Box::pin(async { Ok(()) })
     }
     fn record_invoice<'a>(&'a mut self, request: &'a PosInvoiceRequest) -> PosFuture<'a, ()> {
+        self.invoice_dates.push(request.invoice_date.clone());
         self.calls.push(format!("invoice:{}", request.total_minor));
         Box::pin(async { Ok(()) })
     }
@@ -942,6 +952,7 @@ impl PosFinancePort for Finance {
         Box::pin(async { Ok(()) })
     }
     fn capture_sale_money<'a>(&'a mut self, request: &'a PosSaleMoneyRequest) -> PosFuture<'a, ()> {
+        self.sale_money_dates.push(request.transaction_date.clone());
         self.calls.push(format!(
             "sale-money:{}:{}",
             request.source_id, request.amount_units
@@ -2848,6 +2859,119 @@ fn company_reviewer_journal_keeps_the_actual_shift_branch() {
     assert_eq!(finance.branches, vec![Some("branch".into())]);
 }
 
+#[test]
+fn stripe_completion_date_is_private_validated_and_bound_to_replay_identity() {
+    use serde_json::json;
+
+    let key = CommandKey::new("stripe-date-identity").unwrap();
+    let actor = PosActor::system(HoldingId::new("h001").unwrap(), CompanyId::new("company").unwrap());
+    let plain = PosCommand::parse(
+        PosOperation::SaleComplete,
+        key.clone(),
+        &json!({"id":"sale","expectedVersion":1}),
+    )
+    .unwrap();
+    let undated = PosCommand::for_stripe_sale_completion(key.clone(), "sale", 1, None).unwrap();
+    assert_eq!(plain.receipt_identity(&actor), undated.receipt_identity(&actor));
+
+    let dated = PosCommand::for_stripe_sale_completion(key.clone(), "sale", 1, Some("2028-02-29"))
+        .unwrap();
+    let changed = PosCommand::for_stripe_sale_completion(key.clone(), "sale", 1, Some("2028-03-01"))
+        .unwrap();
+    assert_ne!(dated.receipt_identity(&actor), undated.receipt_identity(&actor));
+    assert_ne!(dated.receipt_identity(&actor), changed.receipt_identity(&actor));
+    assert!(PosCommand::parse(
+        PosOperation::SaleComplete,
+        key.clone(),
+        &json!({"id":"sale","expectedVersion":1,"accountingDate":"2028-02-29"}),
+    )
+    .is_err());
+    for invalid in ["2027-02-29", "2028-04-31", "2028-01-00", "0000-01-01", "2028-1-01"] {
+        assert_eq!(
+            PosCommand::for_stripe_sale_completion(key.clone(), "sale", 1, Some(invalid))
+                .unwrap_err()
+                .code,
+            "POS_STRIPE_ACCOUNTING_DATE_INVALID"
+        );
+    }
+}
+
+#[test]
+fn stripe_completion_posts_on_accounting_date_and_preserves_sale_date_as_evidence() {
+    let date = "2026-11-07";
+    let command = PosCommand::for_stripe_sale_completion(
+        CommandKey::new("stripe-completion-posting-date").unwrap(),
+        "sale",
+        1,
+        Some(date),
+    )
+    .unwrap();
+    let stock = [PosStockRow {
+        warehouse_id: "warehouse".into(),
+        product_id: "product".into(),
+        quantity_milli: 1000,
+        reserved_milli: 0,
+        value_minor: 20,
+    }];
+    let mut probe = Probe {
+        sale: Some(sale("payment_pending", 1)),
+        paid_total: 10_700,
+        stock_fulfillments: vec![PosFulfillmentStock {
+            id: "fulfillment".into(),
+            warehouse_id: "warehouse".into(),
+            product_id: "product".into(),
+            quantity_milli: 1000,
+            kind: "stock".into(),
+            recipe_json: r#"[{"productId":"product","quantityMilli":1000}]"#.into(),
+            state: "draft".into(),
+            reserved: false,
+        }],
+        ..Probe::default()
+    };
+    let mut finance = Finance::default();
+    let mut inventory = Inventory::default();
+    let user = actor();
+    let denied = sqlx::test_block_on(execute_pos_command(
+        &user,
+        &command,
+        &mut probe,
+        None,
+        Some(&stock),
+        &mut finance,
+        &mut inventory,
+        &mut Hospitality::default(),
+        &mut Organization,
+        NOW,
+    ))
+    .unwrap_err();
+    assert_eq!(denied.code, "POS_STRIPE_WORKER_REQUIRED");
+    assert!(probe.calls.is_empty());
+
+    let system = PosActor::system(user.holding_id, user.company_id);
+    sqlx::test_block_on(execute_pos_command(
+        &system,
+        &command,
+        &mut probe,
+        None,
+        Some(&stock),
+        &mut finance,
+        &mut inventory,
+        &mut Hospitality::default(),
+        &mut Organization,
+        NOW,
+    ))
+    .unwrap();
+    assert_eq!(inventory.calls, ["date:2026-11-07", "consume:1"]);
+    assert_eq!(probe.stock_move_dates, [date]);
+    assert_eq!(finance.calls[0], "period:2026-11-07");
+    assert_eq!(finance.requests.len(), 3);
+    assert!(finance.requests.iter().all(|journal| journal.business_date == date));
+    assert_eq!(finance.invoice_dates, [date]);
+    assert_eq!(finance.sale_money_dates, ["2026-11-06"]);
+    assert_eq!(probe.sale_documents[0].business_date, "2026-11-06");
+    assert_eq!(probe.sale_documents[0].invoice_date, date);
+}
+
 fn receipt_facts() -> (
     erpx_pos_server::public::commands::PosSaleDocumentRequest,
     serde_json::Value,
@@ -2863,6 +2987,7 @@ fn receipt_facts() -> (
         party_id: None,
         currency: "USD".into(),
         business_date: "2027-01-15".into(),
+        invoice_date: "2027-01-16".into(),
         subtotal_minor: 10400,
         discount_minor: 0,
         tax_minor: 728,
@@ -2885,6 +3010,7 @@ fn immutable_sale_document_preserves_counted_options_money_and_public_fields_onl
     let snapshot = build_pos_sale_document(&request, sale, lines, payments, None).unwrap();
     assert_eq!(snapshot["schema"], 1);
     assert_eq!(snapshot["currency"], "USD");
+    assert_eq!(snapshot["businessDate"], "2027-01-15");
     assert_eq!(snapshot["totalMinor"], 11128);
     assert_eq!(snapshot["issuer"]["companyName"], "Ezze");
     let choices: serde_json::Value =

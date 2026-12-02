@@ -27,7 +27,7 @@ use crate::domain::commands::{
 };
 use crate::domain::commands::{KitchenInput, PosFulfillmentReservation, PosKitchenFulfillment};
 use crate::domain::commands::{PosCatalogProduct, PosSaleDocumentRequest};
-use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput};
+use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput, StripeSaleCompletion};
 use crate::domain::options::{apply_modifiers_to_recipe, select_modifiers_with_policy};
 use crate::domain::service_policy::{
     PosRefundChargeBasis, PosSaleCharge, PosServiceChargeAmounts, PosServicePolicy,
@@ -1274,6 +1274,18 @@ where
     H: PosHospitalityPort,
     O: PosOrganizationPort,
 {
+    let stripe_completion = command.stripe_completion();
+    if stripe_completion.is_some()
+        && (actor.user_id.as_str() != "system:stripe"
+            || actor.assignment_id.as_str() != "system:stripe")
+    {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "POS_STRIPE_WORKER_REQUIRED",
+            "Use the Stripe worker to complete a queued sale.",
+        )
+        .into());
+    }
     match command.operation {
         PosOperation::ConnectionCreate | PosOperation::ConnectionRefresh => {
             actor.require_provider_configure(now)?;
@@ -1426,7 +1438,8 @@ where
             payment_cancel_transfer(actor, input, repository, now).await?
         }
         PosCommandInput::SaleComplete(input) => {
-            sale_complete(actor, input, stock, repository, finance, inventory, now).await?
+            sale_complete(actor, input, stripe_completion, stock, repository, finance, inventory, now)
+                .await?
         }
         PosCommandInput::SaleCreate(input) => {
             sale_create(
@@ -4113,6 +4126,7 @@ fn sale_accounts(settings: &PosSettings) -> Result<SaleAccounts, BusinessError> 
 async fn sale_complete<R, F, I>(
     actor: &PosActor,
     input: &SaleVersionInput,
+    stripe_completion: Option<&StripeSaleCompletion>,
     stock: Option<&[PosStockRow]>,
     repository: &mut R,
     finance: &mut F,
@@ -4140,13 +4154,16 @@ where
     if !matches!(sale.state.as_str(), "open" | "held" | "payment_pending") {
         return Err(conflict("POS_SALE_LOCKED", "This bill cannot be closed.").into());
     }
+    let accounting_date = stripe_completion
+        .and_then(|completion| completion.accounting_date.as_deref())
+        .unwrap_or(&sale.business_date);
     let mut settings = repository
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
     settings.accounts_json = sale.accounts_json.clone();
     finance
-        .open_period(&actor.company_id, &sale.business_date)
+        .open_period(&actor.company_id, accounting_date)
         .await
         .map_err(R::Error::from)?;
     let lines = repository.sale_lines(&sale.id).await?;
@@ -4264,6 +4281,12 @@ where
             });
         }
         if !consumption.is_empty() {
+            if stripe_completion.is_some() {
+                inventory
+                    .require_consumption_date(&actor.company_id, &consumption, accounting_date)
+                    .await
+                    .map_err(R::Error::from)?;
+            }
             let expected = inventory
                 .queue_consumption(&consumption)
                 .await
@@ -4292,7 +4315,7 @@ where
                         &part.product_id,
                         part.quantity_milli,
                         part.expected_value_minor,
-                        &sale.business_date,
+                        accounting_date,
                         &format!("POS-{}", part.fulfillment_id),
                         now,
                     )
@@ -4307,7 +4330,7 @@ where
                         ),
                         chart_id: settings_chart_id(&settings)?,
                         currency: sale.currency.clone(),
-                        business_date: sale.business_date.clone(),
+                        business_date: accounting_date.to_owned(),
                         source_key: format!("consume:{}", fulfillment.id),
                         source_id: fulfillment.id.clone(),
                         actor_id: actor.user_id.clone(),
@@ -4351,7 +4374,7 @@ where
             branch_id: Some(RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?),
             chart_id: settings_chart_id(&settings)?,
             currency: sale.currency.clone(),
-            business_date: sale.business_date.clone(),
+            business_date: accounting_date.to_owned(),
             source_key: format!("sale:{}", sale.id),
             source_id: sale.id.clone(),
             actor_id: actor.user_id.clone(),
@@ -4401,7 +4424,7 @@ where
                 ),
                 chart_id: settings_chart_id(&settings)?,
                 currency: sale.currency.clone(),
-                business_date: sale.business_date.clone(),
+                business_date: accounting_date.to_owned(),
                 source_key: format!("allocate:{}", sale.id),
                 source_id: sale.id.clone(),
                 actor_id: actor.user_id.clone(),
@@ -4437,7 +4460,7 @@ where
             company_id: actor.company_id.clone(),
             party_id: sale.party_id.clone(),
             number: sale.number.clone(),
-            invoice_date: sale.business_date.clone(),
+            invoice_date: accounting_date.to_owned(),
             currency: sale.currency.clone(),
             subtotal_minor: sale.subtotal_minor,
             tax_minor: sale.tax_minor,
@@ -4505,6 +4528,7 @@ where
             party_id: sale.party_id.clone(),
             currency: sale.currency.clone(),
             business_date: sale.business_date.clone(),
+            invoice_date: accounting_date.to_owned(),
             subtotal_minor: sale.subtotal_minor,
             discount_minor: sale.discount_minor,
             tax_minor: sale.tax_minor,
