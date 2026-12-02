@@ -52828,6 +52828,33 @@
       }
     },
     {
+      "id": "identity_access.native-account-cutover.unit",
+      "lane": "unit",
+      "owner": "identity_access",
+      "modules": [
+        "identity_access"
+      ],
+      "files": [
+        "tests/unit/identity_access/native-account-cutover.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Account gateway preserves exact host, invitations and device CORS and cookies."
+      },
+      "framework": "vitest",
+      "apps": [
+        "account"
+      ],
+      "packages": [
+        "@erpx/identity-access-server"
+      ]
+    },
+    {
       "id": "identity_access.account-invitation-list-native.unit",
       "lane": "unit",
       "owner": "identity_access",

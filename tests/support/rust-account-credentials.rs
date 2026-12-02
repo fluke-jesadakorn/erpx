@@ -3,6 +3,7 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{Clock, TimestampMillis};
+use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
     atomic::{AtomicI64, Ordering},
@@ -11,6 +12,16 @@ use std::sync::{
 pub mod account;
 pub const PASSWORD: &str = "synthetic-fixture-password";
 pub const NEW_PASSWORD: &str = "different-synthetic-password";
+
+pub fn migration_root() -> PathBuf {
+    let manifest = env!("CARGO_MANIFEST_DIR");
+    Path::new(manifest)
+        .ancestors()
+        .map(|directory| directory.join("migrations/postgres"))
+        .find(|directory| directory.is_dir())
+        .unwrap_or_else(|| panic!("workspace migrations/postgres not found from {manifest}"))
+}
+
 pub struct MutableClock(pub AtomicI64);
 impl Clock for MutableClock {
     fn now(&self) -> TimestampMillis {
@@ -60,12 +71,9 @@ pub async fn setup_with_clock_and_invalidation(
     clock: Arc<MutableClock>,
     invalidation: Arc<dyn account_revocation::AccountWorkContextInvalidation>,
 ) -> Scenario {
-    let files = load_migrations(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),
-        MigrationTrack::Control,
-    )
-    .await
-    .unwrap();
+    let files = load_migrations(migration_root(), MigrationTrack::Control)
+        .await
+        .unwrap();
     migrate_database(pool, MigrationTrack::Control, &files)
         .await
         .unwrap();

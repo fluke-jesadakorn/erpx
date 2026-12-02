@@ -1,0 +1,103 @@
+import { createServer, request } from 'node:http';
+import { expect, it } from 'vitest';
+import { accountNativeRoute, proxyNativeAccount } from '../../../scripts/local/native-account-cutover';
+
+const accountOrigin = 'https://account-dev-erpx.jesadakorn.com';
+const accountHost = new URL(accountOrigin).host;
+const holdingOrigin = 'https://acme.jesadakorn.com';
+const devices = '/api/v1/account/device-accounts';
+const invitations = '/api/v1/account-invitations';
+
+async function listen(server: ReturnType<typeof createServer>) {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('Expected a test TCP listener');
+  return new URL(`http://127.0.0.1:${address.port}`);
+}
+
+it('selects only the exact public Device Accounts and Invitation paths', () => {
+  expect(accountNativeRoute(invitations + '?token=opaque%2Bproof')).toBe('invitation');
+  expect(accountNativeRoute(devices)).toBe('device-read');
+  for (const action of ['initialize', 'active', 'sign-in']) {
+    expect(accountNativeRoute(`${devices}/${action}`)).toBe('device-write');
+  }
+  for (const path of [devices + '/unknown', devices + '/initialize/extra', invitations + '/', '/__erpx/account' + invitations]) {
+    expect(accountNativeRoute(path)).toBeUndefined();
+  }
+});
+
+it('keeps Account authority, invitation queries, Device cookies and owner CORS intact', async () => {
+  const calls: Array<{ path?: string; method?: string; cookie?: string; origin?: string; body: string }> = [];
+  const owner = createServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8').on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      expect(req.headers.host).toBe(accountHost);
+      expect(req.headers['x-erpx-context-user']).toBeUndefined();
+      calls.push({ path: req.url, method: req.method, cookie: req.headers.cookie, origin: req.headers.origin, body });
+      if (req.method === 'OPTIONS') {
+        expect(req.headers['access-control-request-method']).toBe('POST');
+        expect(req.headers['access-control-request-headers']).toBe('content-type');
+        res.writeHead(204, { 'access-control-allow-origin': holdingOrigin }).end();
+      } else {
+        if (req.url === devices) res.setHeader('set-cookie', ['device=signed; HttpOnly', 'saved=proof; HttpOnly']);
+        res.end('{}');
+      }
+    });
+  });
+  const base = await listen(owner);
+  const gateway = createServer((req, res) => void proxyNativeAccount({
+    base, req, res, accountOrigin, allowedOrigins: [holdingOrigin],
+  }));
+  try {
+    const ingress = await listen(gateway);
+    function send(path: string, method: string, headers: Record<string, string> = {}, body?: string) {
+      return new Promise<{ status?: number; headers: import('node:http').IncomingHttpHeaders }>((resolve, reject) => {
+        const bodyHeaders = body === undefined ? {} : { 'content-length': String(Buffer.byteLength(body)) };
+        const req = request(ingress, { path, method, headers: { host: accountHost, ...bodyHeaders, ...headers } }, res => {
+          res.resume();
+          res.once('end', () => resolve({ status: res.statusCode, headers: res.headers }));
+        });
+        req.once('error', reject);
+        req.end(body);
+      });
+    }
+
+    expect((await send(invitations, 'GET', { host: new URL(holdingOrigin).host })).status).toBe(404);
+    expect((await send(invitations, 'DELETE', { origin: accountOrigin })).status).toBe(405);
+    expect((await send(invitations, 'OPTIONS')).status).toBe(204);
+    expect((await send(invitations, 'POST')).status).toBe(403);
+    expect((await send(invitations, 'GET', { origin: 'https://foreign.example.test' })).status).toBe(403);
+    expect((await send(devices + '/initialize', 'GET')).status).toBe(405);
+    expect((await send(devices + '/unknown', 'POST', { origin: accountOrigin })).status).toBe(404);
+    expect((await send(devices, 'DELETE', { origin: accountOrigin }, 'x'.repeat(8193))).status).toBe(413);
+    expect(calls).toEqual([]);
+
+    expect((await send(invitations + '?token=opaque%2Bproof', 'GET')).status).toBe(200);
+    expect((await send(invitations, 'POST', { origin: accountOrigin, 'content-type': 'application/json' }, '{"token":"synthetic"}')).status).toBe(200);
+    const preflight = await send(devices + '/active', 'OPTIONS', {
+      origin: holdingOrigin,
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'content-type',
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(holdingOrigin);
+    const list = await send(devices, 'GET', { cookie: 'device=signed; saved=proof', 'x-erpx-context-user': 'caller' });
+    expect(list.headers['set-cookie']).toEqual(['device=signed; HttpOnly', 'saved=proof; HttpOnly']);
+    expect(list.headers['cache-control']).toBe('private, no-store');
+    expect(calls).toEqual([
+      { path: invitations + '?token=opaque%2Bproof', method: 'GET', body: '' },
+      { path: invitations, method: 'POST', origin: accountOrigin, body: '{"token":"synthetic"}' },
+      { path: devices + '/active', method: 'OPTIONS', origin: holdingOrigin, body: '' },
+      { path: devices, method: 'GET', cookie: 'device=signed; saved=proof', body: '' },
+    ]);
+  } finally {
+    for (const server of [gateway, owner]) {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  }
+});

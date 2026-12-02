@@ -2195,7 +2195,6 @@
         "src/app/forgot-password/page.tsx",
         "src/app/product-entry/page.tsx",
         "src/app/api/v1/join/route.ts",
-        "src/app/api/v1/account-invitations/route.ts",
         "src/app/api/v1/account/preferences/route.ts",
         "src/app/api/v1/account/security/route.ts",
         "src/app/api/v1/account/quick-access/[area]/route.ts",
@@ -2212,7 +2211,6 @@
         "src/app/my-profile/page.tsx",
         "src/app/page.tsx",
         "src/app/login/page.tsx",
-        "src/app/api/v1/account/device-accounts/[[...action]]/route.ts",
         "src/app/account/device-return/route.ts"
       ]
     },

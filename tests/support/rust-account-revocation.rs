@@ -56,7 +56,14 @@ where
   database::with_database(3,move |a|async move{
    database::with_database(3,move |b|async move{
     let holdings=[a,b];
-    for pool in &holdings {let files=load_migrations(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),MigrationTrack::HoldingWrite).await.unwrap();migrate_database(pool,MigrationTrack::HoldingWrite,&files).await.unwrap();}
+    let files = load_migrations(fixture::migration_root(), MigrationTrack::HoldingWrite)
+        .await
+        .unwrap();
+    for pool in &holdings {
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+    }
     let clock=Arc::new(fixture::MutableClock(AtomicI64::new(fixture::account::NOW)));
     let scenario=fixture::setup_with_clock_and_invalidation(&control,Arc::new(UnavailableInvitationCredentialAuthority),clock.clone(),invalidator(&holdings,clock)).await;
     sqlx::query("INSERT INTO holding_bindings(holding_id,slug,display_name,write_binding,read_binding,files_binding) VALUES('h002','northstar','Synthetic Northstar','HOLDING_H002_DB','HOLDING_H002_READ_DB','HOLDING_H002_FILES')").execute(control.raw()).await.unwrap();

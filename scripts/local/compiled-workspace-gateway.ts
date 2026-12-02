@@ -1,6 +1,7 @@
 import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { PassThrough, type Duplex } from 'node:stream';
 import { hasPortListener } from './port-listeners';
+import { accountNativeRoute, accountNativeTransportOptions, proxyNativeAccount } from './native-account-cutover';
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
@@ -209,6 +210,22 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
   };
   const server = createServer((req,res) => {
     if (demo) { void proxyOasisDemo(req,res).catch(() => unavailable(res)); return; }
+    if (accountNativeRoute(req.url ?? '/')) {
+      const host = req.headers.host;
+      if (!host || config!.hosts[host] !== 'account') {
+        return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+      }
+      const allowedOrigins = Object.keys(config!.hosts)
+        .filter(candidate => holdingHostForHost(candidate))
+        .map(candidate => `https://${candidate}`);
+      const accountOrigin = `https://${host}`;
+      void proxyNativeAccount({
+        base: config!.api === undefined ? undefined : new URL(`http://127.0.0.1:${config!.api}`),
+        accountOrigin, ...accountNativeTransportOptions(process.env.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, accountOrigin, allowedOrigins),
+        req, res,
+      }).catch(() => unavailable(res));
+      return;
+    }
     const target = selected(req);
     if (!target) {res.writeHead(421,{'Cache-Control':'no-store'});res.end();return;}
     const preference = shellPreferenceRoute(req.url ?? '/');

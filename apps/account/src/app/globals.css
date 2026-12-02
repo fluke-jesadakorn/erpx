@@ -3222,8 +3222,6 @@
 @source "../../../../platform/workplace/src/routes/sso/[action]/route.ts";
 @source "../../../../products/account/ui/src/routes/activate/page.tsx";
 @source "../../../../products/account/ui/src/routes/api/legal-portal/enroll/route.ts";
-@source "../../../../products/account/ui/src/routes/api/v1/account-invitations/route.ts";
-@source "../../../../products/account/ui/src/routes/api/v1/account/device-accounts/[[...action]]/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/iam/[[...path]]/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/profile/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/quick-access/[area]/route.ts";

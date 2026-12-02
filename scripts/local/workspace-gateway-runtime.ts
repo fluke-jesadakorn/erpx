@@ -11,6 +11,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import {readContributorActionKey, type ContributorActionApp} from "./contributor-action-keys";
 import { appDefinitions, appDirectory, appForHost, unregisteredDevelopmentProductHost } from "@erpx/platform-contracts/apps";
 import {holdingRoutingEnabled,holdingHostForHost,holdingPathMatches,contributorExactOrigin,contributorOriginProfile,originProfile} from '@erpx/platform-runtime-ui/lib/holding-hosts';
+import { accountDevelopmentOrigin, activeHoldingHosts } from "@erpx/platform-contracts/holding-hosts";
+import { accountNativeRoute, accountNativeTransportOptions, proxyNativeAccount } from "./native-account-cutover";
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
@@ -269,6 +271,17 @@ const server = createServer(async (req, res) => {
   }catch(error){failed(res,error);return;}
   const nativeBase = nativeApiBase(environment);
   const requestUrl = req.url ?? "/";
+  if (accountNativeRoute(requestUrl)) {
+    const profile = originProfile();
+    const accountOrigin = accountDevelopmentOrigin(profile);
+    await proxyNativeAccount({
+      base: nativeBase, accountOrigin,
+      ...accountNativeTransportOptions(environment.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, accountOrigin,
+        activeHoldingHosts(profile).map(entry => `https://${entry.hostname}`)),
+      req, res,
+    }).catch(error => failed(res, error));
+    return;
+  }
   const transport = /^\/__erpx\/([^/]+)(\/api\/[^?]*(?:\?.*)?)$/.exec(requestUrl);
   const holding = holdingRoutingEnabled(environment) ? holdingHostForHost(req.headers.host) : undefined;
   const preference = shellPreferenceRoute(requestUrl);

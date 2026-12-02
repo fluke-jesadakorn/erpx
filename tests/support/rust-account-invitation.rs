@@ -25,12 +25,9 @@ pub async fn setup(
         clock.clone(),
     ));
     let scenario = credentials::setup_with_clock(control, authority, clock).await;
-    let files = load_migrations(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),
-        MigrationTrack::HoldingWrite,
-    )
-    .await
-    .unwrap();
+    let files = load_migrations(credentials::migration_root(), MigrationTrack::HoldingWrite)
+        .await
+        .unwrap();
     migrate_database(holding, MigrationTrack::HoldingWrite, &files)
         .await
         .unwrap();

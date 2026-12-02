@@ -392,9 +392,11 @@ test("a profile owns level, activation and distinct access commands", async ({
     await expect(inviteDialog).not.toBeVisible();
     const link = accessWidget.getByLabel("Activation link (expires in 48 hours)");
     await expect(link).toHaveValue(/\/activate\?token=/);
-    const token = new URL(await link.inputValue()).searchParams.get("token");
+    const activationLink = new URL(await link.inputValue());
+    const token = activationLink.searchParams.get("token");
     await approveAccess(invitation.id, invitation.reviewId);
-    const activation = await page.request.post("/api/v1/account-invitations", {
+    const activation = await page.request.post(new URL("/api/v1/account-invitations", activationLink).href, {
+      headers: { Origin: activationLink.origin },
       data: { token, password: `UX-activation-${suffix}!` },
     });
     expect(activation.ok(), await activation.text()).toBeTruthy();
