@@ -1472,7 +1472,9 @@ async fn supplier_bill_witness_transaction(
 
 #[tokio::test]
 async fn supplier_bill_attachment_source_witness_reads_only_current_scoped_payables() {
-    use erpx_finance_server::public::supplier_bill_attachment_source::read_supplier_bill_attachment_source;
+    use erpx_finance_server::public::supplier_bill_attachment_source::{
+        read_finance_attachment_source_image, read_supplier_bill_attachment_source,
+    };
 
     account::with_system(|system| async move {
         let p = setup(system).await;
@@ -1548,6 +1550,25 @@ async fn supplier_bill_attachment_source_witness_reads_only_current_scoped_payab
         let image: serde_json::Value = serde_json::from_str(&after.image).unwrap();
         assert_eq!(image["status"], "posted");
         assert_eq!(image["journal_id"], posted.data.journal_id);
+        let party_ids = [after.party_id];
+        let invoice_ids = [bill];
+        let journal_ids = [posted.data.journal_id];
+        let sources = read_finance_attachment_source_image(
+            &mut snapshot, &company, &party_ids, &invoice_ids, &journal_ids,
+        ).await.unwrap();
+        let repeated = read_finance_attachment_source_image(
+            &mut snapshot, &company,
+            &[party_ids[0].clone(), party_ids[0].clone()],
+            &[invoice_ids[0].clone(), invoice_ids[0].clone()],
+            &[journal_ids[0].clone(), journal_ids[0].clone()],
+        ).await.unwrap();
+        assert!(repeated == sources, "repeated identifiers changed the witness");
+        sqlx::query("UPDATE finance_parties SET name='Changed actual supplier' WHERE id=$1")
+            .bind(&party_ids[0]).execute(&mut *snapshot).await.unwrap();
+        let changed = read_finance_attachment_source_image(
+            &mut snapshot, &company, &party_ids, &invoice_ids, &journal_ids,
+        ).await.unwrap();
+        assert!(changed != sources, "supplier edit did not change the witness");
         snapshot.rollback().await.unwrap();
     }).await;
 }
@@ -1631,6 +1652,202 @@ async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
             Some(payable)
         );
         snapshot.rollback().await.unwrap();
+    }).await;
+}
+
+#[tokio::test]
+async fn supplier_bill_attachment_history_needs_accounting_or_actual_purchase_entitlement() {
+    use erpx_commercial_server::public::purchases::PackageEnforcementMode::{
+        Disabled, Enforced, Shadow,
+    };
+    use erpx_platform_composition::supplier_bill_attachment_history::{
+        SupplierBillAttachmentHistory::{Accounting, InventoryValuation},
+        require_supplier_bill_attachment_history,
+    };
+    use erpx_platform_composition::supplier_bill_attachment_leases::{
+        lock_supplier_bill_attachment_company_grants, lock_supplier_bill_attachment_sources,
+    };
+
+    account::with_system(|system| async move {
+        let p = facts::setup_with_finance(system, false).await;
+        let pool = p.system.holdings[0].raw();
+        seed(&p.system.holdings[0]).await;
+        sqlx::raw_sql(
+            r#"INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,
+                 due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,
+                 debit_account_id,credit_account_id,source_type,source_id,created_by,created_at,updated_at)
+               VALUES('history-bill-actual','company','bill-supplier','payable','HISTORY-ACTUAL',
+                   '2026-01-02','2026-02-01','THB',100,0,100,100,'bill-clearing','bill-ap',
+                   'commerce_fulfillment','history-receipt-actual','fixture-a',0,0),
+                 ('history-bill-label','company','bill-supplier','payable','HISTORY-LABEL',
+                   '2026-01-02','2026-02-01','THB',100,0,100,100,'bill-clearing','bill-ap',
+                   'commerce_fulfillment','history-receipt-actual','fixture-a',0,0),
+                 ('history-bill-standalone','company','bill-supplier','payable','HISTORY-STANDALONE',
+                   '2026-01-02','2026-02-01','THB',100,0,100,100,'bill-expense','bill-ap',
+                   'manual',NULL,'fixture-a',0,0);
+               INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,version,created_by,created_at,updated_at)
+               VALUES('history-order','company','purchase','PO-HISTORY','bill-supplier',
+                   'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0);
+               INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,
+                 created_at,invoice_id,version,completion_kind,completion_note)
+               VALUES('history-receipt-actual','history-order','R-HISTORY','2026-01-05','fixture-a',0,
+                   'history-bill-actual',1,'goods','');"#,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+
+        let catalogue = current_package_catalogue().unwrap();
+        let holding = HoldingId::new("h001").unwrap();
+        let company = CompanyId::new("company").unwrap();
+        let now = p.system.scenario.clock.now();
+        let history = |id, mode| {
+            let holding = &holding;
+            let company = &company;
+            let catalogue = &catalogue;
+            async move {
+                let mut tx = supplier_bill_witness_transaction(pool).await;
+                if mode != Disabled {
+                    lock_supplier_bill_attachment_sources(&mut tx, false).await.unwrap();
+                    lock_supplier_bill_attachment_company_grants(&mut tx, company).await.unwrap();
+                }
+                let result = require_supplier_bill_attachment_history(
+                    &mut tx, holding, company, id, catalogue, mode, now,
+                )
+                .await;
+                tx.rollback().await.unwrap();
+                result
+            }
+        };
+
+        assert!(matches!(
+            history("history-bill-actual", Enforced).await,
+            Err(PgTransactionError::Business(error)) if error.code == "PACKAGE_REQUIRED"
+        ));
+        assert_eq!(history("history-bill-actual", Shadow).await.unwrap(), Accounting);
+        assert_eq!(history("history-bill-actual", Disabled).await.unwrap(), Accounting);
+
+        async fn grant(pool: &sqlx::PgPool, package: &str) {
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::query(
+                "INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                   starts_at,version,reason,evidence,updated_at)
+                 VALUES('company',$1,1,'active',0,1,'Attachment history fixture','Synthetic evidence',0)",
+            ).bind(package).execute(&mut *tx).await.unwrap();
+            sqlx::query(
+                "INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,
+                   request_hash,before_json,after_json,created_at)
+                 SELECT 'history-fixture-'||package_id,company_id,package_id,'fixture-a','history-fixture',
+                   NULL,jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',
+                   package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,
+                   'reason',reason,'evidence',evidence),0
+                 FROM company_package_grants WHERE company_id='company' AND package_id=$1",
+            ).bind(package).execute(&mut *tx).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        grant(pool, "supply").await;
+        sqlx::raw_sql(
+            r#"CREATE TEMP TABLE history_grant_before ON COMMIT DROP AS
+                   SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,
+                     'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,
+                     'version',version,'reason',reason,'evidence',evidence) image
+                   FROM company_package_grants WHERE company_id='company' AND package_id='supply';
+               UPDATE company_package_grants SET state='draining',version=version+1
+                 WHERE company_id='company' AND package_id='supply';
+               INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,
+                   request_hash,before_json,after_json,created_at)
+               SELECT 'history-fixture-supply-drain',company_id,package_id,'fixture-a','history-fixture-drain',
+                   before.image,jsonb_build_object('companyId',company_id,'packageId',package_id,
+                     'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,
+                     'version',version,'reason',reason,'evidence',evidence),0
+               FROM company_package_grants CROSS JOIN history_grant_before before
+                 WHERE company_id='company' AND package_id='supply';"#,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            history("history-bill-actual", Enforced).await.unwrap(),
+            InventoryValuation
+        );
+        assert_eq!(
+            history("history-bill-actual", Shadow).await.unwrap(),
+            InventoryValuation
+        );
+        assert_eq!(history("history-bill-actual", Disabled).await.unwrap(), Accounting);
+        for id in ["history-bill-label", "history-bill-standalone"] {
+            assert!(matches!(
+                history(id, Enforced).await,
+                Err(PgTransactionError::Business(error)) if error.code == "PACKAGE_REQUIRED"
+            ), "{id}");
+        }
+
+        grant(pool, "finance").await;
+        for id in ["history-bill-actual", "history-bill-standalone"] {
+            assert_eq!(history(id, Enforced).await.unwrap(), Accounting, "{id}");
+        }
+    }).await;
+}
+
+#[tokio::test]
+async fn supplier_bill_attachment_leases_are_pre_snapshot_and_retry_on_contention() {
+    use erpx_platform_composition::supplier_bill_attachment_leases::{
+        lock_supplier_bill_attachment_company_grants, lock_supplier_bill_attachment_sources,
+    };
+
+    account::with_system(|system| async move {
+        let p = setup(system).await;
+        let pool = p.system.holdings[0].raw();
+        let mut writer = pool.begin().await.unwrap();
+        sqlx::query("LOCK TABLE finance_invoices IN ROW EXCLUSIVE MODE")
+            .execute(&mut *writer)
+            .await
+            .unwrap();
+        let mut reader = supplier_bill_witness_transaction(pool).await;
+        let result = lock_supplier_bill_attachment_sources(&mut reader, false).await;
+        assert!(matches!(
+            &result,
+            Err(PgTransactionError::Persistence(error))
+                if error.code == "PRE_SNAPSHOT_LOCK_CONTENDED" && error.retryable()
+        ), "{result:?}");
+        reader.rollback().await.unwrap();
+        writer.rollback().await.unwrap();
+
+        let mut reader = supplier_bill_witness_transaction(pool).await;
+        lock_supplier_bill_attachment_sources(&mut reader, true).await.unwrap();
+        // The period table is not part of the attachment read contract. Its
+        // later commit is visible only if preparation left the snapshot open.
+        sqlx::query("UPDATE finance_periods SET name='Committed before first snapshot' WHERE id='period'")
+            .execute(pool)
+            .await
+            .unwrap();
+        lock_supplier_bill_attachment_company_grants(
+            &mut reader,
+            &CompanyId::new("company").unwrap(),
+        ).await.unwrap();
+        let name: String = sqlx::query_scalar("SELECT name FROM finance_periods WHERE id='period'")
+            .fetch_one(&mut *reader)
+            .await
+            .unwrap();
+        assert_eq!(name, "Committed before first snapshot");
+
+        let held: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_locks WHERE pid=pg_backend_pid() AND granted AND (
+               (relation IN ('finance_invoices'::regclass,'commerce_fulfillment_lines'::regclass,
+                 'attachments'::regclass,'attachment_links'::regclass,'pos_catalog'::regclass)
+                 AND mode='ShareRowExclusiveLock')
+               OR (relation IN ('iam_roles'::regclass,'company_feature_rollouts'::regclass,
+                 'company_release_gate_reviews'::regclass,'engineering_verification_contexts'::regclass,
+                 'company_package_history_rights'::regclass,'pos_sales'::regclass,'pms_properties'::regclass,
+                 'pms_documents'::regclass) AND mode='ShareLock'))",
+        )
+        .fetch_one(&mut *reader)
+        .await
+        .unwrap();
+        assert_eq!(held, 13);
+        reader.rollback().await.unwrap();
     }).await;
 }
 

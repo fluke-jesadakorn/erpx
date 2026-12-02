@@ -469,6 +469,10 @@ pub mod field_support_read;
 #[cfg(feature = "field-service")]
 mod finance_field_journal_history;
 mod finance_generic_history;
+#[cfg(feature = "existing-business")]
+pub mod supplier_bill_attachment_history;
+#[cfg(feature = "existing-business")]
+pub mod supplier_bill_attachment_leases;
 #[cfg(feature = "field-service")]
 mod finance_service_invoice_history;
 
