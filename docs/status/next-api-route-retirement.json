@@ -1,8 +1,8 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
- "generatedAt": "2026-12-02T19:38:05.358Z",
+ "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
+ "generatedAt": "2026-12-02T21:00:00.000Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
@@ -2885,6 +2885,14 @@
      ],
      "executesSql": true,
      "planOnly": false
+    },
+    {
+     "path": "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-link-content",
+     "methods": [
+      "GET"
+     ],
+     "executesSql": true,
+     "planOnly": false
     }
    ],
    "consumers": [
@@ -2907,10 +2915,9 @@
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts"
    ],
    "blockers": [
-    "No gateway entry found in tracked config: ERPX_DEV_NATIVE_PATHS has no entry for this public path; native routes exist only on the private loopback service.",
-    "Byte-stream content download/preview is R5 unless byte, checksum, CSP and access-audit parity are proven.",
-    "TS fallback attachmentContent(write,files,...) still streams bytes when no native config/project/field branch matches.",
-    "native-field-family.ts:62-67 re-verifies and rewrites content headers in TS."
+    "The Next handler forwards Project, Field, Finance Journal and Finance Payment to the signed Axum mount. Generic still uses the TypeScript attachmentContent path.",
+    "Generic needs per-Holding MinIO/local selection and exact owner authorization, starting with Supplier Bill. Verify original/preview bytes, checksum, range and CSP headers, and owner denial/access audit.",
+    "The public path still resolves through Next. Verify exact gateway routing and every owner before deleting the 17 app re-exports and shared handler."
    ],
    "gatewayEntries": [],
    "deletionPlan": [
