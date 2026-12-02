@@ -92,7 +92,11 @@ pub fn select_chart_id(charts: &[Value], requested: Option<&str>) -> Result<Stri
                 .ok_or_else(invalid_request);
         }
         if !valid_chart_id(id) {
-            return Err(invalid_request());
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "CHART_NOT_FOUND",
+                "Ledger not found in this Company.",
+            ));
         }
         return Ok(id.to_owned());
     }

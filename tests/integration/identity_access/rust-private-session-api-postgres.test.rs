@@ -1317,3 +1317,90 @@ async fn mounted_sales_review_counts_use_the_signed_selected_company() {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_finance_root_preserves_signed_http_read_contract() {
+    finance_facts::account::with_system(|system| async move {
+        let prepared = finance_facts::setup_with_finance(system, true).await;
+        let system = &prepared.system;
+        sqlx::query("UPDATE finance_charts SET name='Operations ledger' WHERE id='chart'")
+            .execute(system.holdings[0].raw())
+            .await
+            .unwrap();
+        prepared.create("private-root", false).await.unwrap();
+
+        let mut config = document(system).await;
+        config["financeJournalReads"] =
+            serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        let request = |method, host, path, signed, revision| {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", host)
+                .header("origin", format!("https://{host}"))
+                .header("x-erpx-api-transport", "public")
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "finance-fixture-a")
+                .header("x-erpx-context-revision", revision)
+                .header("x-erpx-context-assignment-version", "3");
+            if signed {
+                request = request.header(
+                    "cookie",
+                    format!("__Host-erpx-product={}", prepared.maker_token.expose()),
+                );
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        const ROOT: &str = "/api/v1/holdings/acme/finance";
+        const HOST: &str = "acme.example.test";
+        check_and_close(runtime, async {
+            let send = |method, host, path, signed, revision| {
+                router.clone().oneshot(request(method, host, path, signed, revision))
+            };
+            for path in [ROOT, "/api/v1/holdings/acme/finance?chartId=book-chart&chartId=missing"] {
+                let response = send("GET", HOST, path, true, "7").await.unwrap();
+                let status = response.status();
+                assert_eq!(response.headers()["cache-control"], "private, no-store");
+                let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                let data: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(data["data"]["charts"].as_array().unwrap().len(), 2);
+                assert!(data["data"]["journals"].as_array().unwrap().iter()
+                    .any(|row| row["id"] == "journal-private-root"));
+                assert!(data["data"]["invoices"].is_array());
+                assert!(data["data"]["payments"].is_array());
+                assert!(data["data"]["report"].is_object());
+            }
+            let head = send("HEAD", HOST, ROOT, true, "7").await.unwrap();
+            assert_eq!(head.status(), StatusCode::OK);
+            assert!(to_bytes(head.into_body(), 1024).await.unwrap().is_empty());
+
+            let empty = send("GET", HOST, "/api/v1/holdings/acme/finance?chartId=", true, "7").await.unwrap();
+            assert_eq!(empty.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            let body = to_bytes(empty.into_body(), 8192).await.unwrap();
+            let error: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(error["error"]["code"], "CHART_REQUIRED");
+
+            for (method, host, path, signed, revision, expected) in [
+                ("GET", HOST, ROOT, false, "7", StatusCode::UNAUTHORIZED),
+                ("GET", HOST, ROOT, true, "8", StatusCode::CONFLICT),
+                ("GET", "northstar.example.test", ROOT, true, "7", StatusCode::NOT_FOUND),
+                ("GET", HOST, "/api/v1/holdings/northstar/finance", true, "7", StatusCode::NOT_FOUND),
+                ("POST", HOST, ROOT, true, "7", StatusCode::METHOD_NOT_ALLOWED),
+            ] {
+                let response = send(method, host, path, signed, revision).await.unwrap();
+                assert_eq!(response.status(), expected, "{method} {host} {path}");
+            }
+        })
+        .await;
+    })
+    .await;
+}

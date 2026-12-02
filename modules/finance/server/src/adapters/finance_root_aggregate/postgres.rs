@@ -19,7 +19,7 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgConnection;
 
 /// Postgres-backed owner reader bound to exactly one Holding pool.
@@ -105,13 +105,40 @@ pub async fn read_root_aggregate(
         .collect::<Result<Vec<Value>, _>>()?;
     let report =
         read_financial_report(&mut *connection, company, Some(&chart), None, None, None).await?;
+    let trial_balance = report.trial_balance.iter()
+        .map(root_trial_balance_row)
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(RootAggregate {
         charts,
         journals,
         invoices,
         payments,
-        report: serde_json::to_value(report).map_err(|_| unavailable())?,
+        report: json!({
+            "dates": {},
+            "balanceSheet": report.balance_sheet,
+            "profitAndLoss": report.profit_and_loss,
+            "trialBalance": trial_balance,
+        }),
     })
+}
+
+fn root_trial_balance_row(row: &Value) -> Result<Value, BusinessError> {
+    let field = |key: &str| row.get(key).and_then(Value::as_str).ok_or_else(unavailable);
+    let amount = |key: &str| {
+        let minor = field(key)?.parse::<i128>().map_err(|_| unavailable())?;
+        let absolute = minor.unsigned_abs();
+        let sign = if minor < 0 { "-" } else { "" };
+        Ok::<_, BusinessError>(format!("{sign}{}.{:02}", absolute / 100, absolute % 100))
+    };
+    Ok(json!({
+        "id": field("id")?,
+        "code": field("code")?,
+        "name": field("name")?,
+        "category": field("category")?,
+        "debit": amount("debit")?,
+        "credit": amount("credit")?,
+        "balance": amount("balance")?,
+    }))
 }
 
 /// Mirrors the Next route's error wrapper around the native journal transport.

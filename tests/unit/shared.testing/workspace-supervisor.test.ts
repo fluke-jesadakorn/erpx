@@ -439,6 +439,8 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const calendarPath = '/api/v1/holdings/acme/leave/calendar';
   const directoryPath = '/api/v1/holdings/acme/people-public-directory';
   const salesReviewsPath = '/api/v1/holdings/acme/customer-reviews/counts';
+  const financeRootPath = '/api/v1/holdings/acme/finance';
+  const financeRootResponse = '{"data":{"charts":[],"journals":[],"invoices":[],"payments":[],"report":{}}}';
   const salesReviewsResponse = '{"data":{"reviews":[{"kind":"identity","count":0},{"kind":"duplicates","count":3},{"kind":"access","count":2}]}}';
   let calendarContextRequests = 0;
   const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
@@ -486,6 +488,10 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === financeRootPath) {
+      res.end(financeRootResponse);
       return;
     }
     if (req.url === salesReviewsPath) {
@@ -703,6 +709,32 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
       'x-erpx-workspace-department':'sales-ops', 'x-erpx-api-transport':'public'});
     expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
+    seen.length = 0;
+
+    const financeQuery = '?chartId=book%2D2&chartId=other&future=keep';
+    const financeHeaders = { Cookie:cookie, Origin:origin, 'x-erpx-requested-company':'alternate-company' };
+    const scopedFinance = financeRootPath.replace('/acme/', '/acme/branches/bangkok/departments/finance-ops/');
+    expect(await call('OPTIONS', financeRootPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS'});
+    expect((await call('POST', financeRootPath, financeHeaders)).status).toBe(405);
+    expect((await call('GET', '/__erpx/sales' + financeRootPath, financeHeaders)).status).toBe(404);
+    expect((await call('GET', financeRootPath.replace('/acme/', '/northstar/'), financeHeaders)).status).toBe(404);
+    expect((await call('GET', financeRootPath + financeQuery)).status).toBe(401);
+    expect((await call('GET', financeRootPath, {...financeHeaders, 'x-erpx-context-company':'forged'})).status).toBe(409);
+    expect(await call('GET', '/__erpx/finance' + scopedFinance + financeQuery, financeHeaders, '')).toEqual({
+      status:200, allow:undefined, body:financeRootResponse,
+    });
+    expect((await call('HEAD', '/__erpx/compat' + financeRootPath + '/' + financeQuery, financeHeaders)).status).toBe(200);
+    expect((await call('GET', financeRootPath, financeHeaders)).status).toBe(200);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET', financeRootPath + financeQuery], ['HEAD', financeRootPath + financeQuery], ['GET', financeRootPath],
+    ]);
+    expect(seen[0]?.headers).toMatchObject({host, cookie, origin,
+      'x-erpx-context-company':'alternate-company', 'x-erpx-context-user':'reader',
+      'x-erpx-context-assignment':'assignment', 'x-erpx-context-revision':'3',
+      'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
+      'x-erpx-workspace-department':'finance-ops', 'x-erpx-api-transport':'public'});
+    expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
+    expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
     seen.length = 0;
 
     const portalCookie = 'erpx_session=portal-fixture';

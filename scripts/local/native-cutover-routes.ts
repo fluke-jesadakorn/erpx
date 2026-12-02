@@ -135,7 +135,7 @@ export function normalizeHoldingNativePath(url: string, holdingSlug: string): { 
   return { url: canonicalQualityAction(prefix + path, prefix), workspace: { branch, department: nestedDepartment ?? department } };
 }
 
-const directHoldingReads = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts'] as const;
+const directHoldingReads = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance'] as const;
 export type DirectHoldingRead = (typeof directHoldingReads)[number];
 
 export function directHoldingReadRoute(url: string) {
@@ -153,6 +153,7 @@ export function directHoldingReadRoute(url: string) {
 export function directHoldingReadAppAllowed(resource: DirectHoldingRead, app: string) {
   if (resource === 'leave/calendar') return app === 'people' || app === 'apps';
   if (resource === 'customer-reviews/counts') return app === 'sales';
+  if (resource === 'finance') return app === 'finance' || app === 'compat';
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
 }
 

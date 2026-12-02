@@ -99,6 +99,7 @@ async fn finance_root_requires_session_and_retains_chart_query_contract() {
             .await
             .unwrap();
         p.create("root-journal-1", false).await.unwrap();
+        p.review("journal-root-journal-1", "root-post-1", review::post()).await.unwrap();
         let app = router(&p, PackageEnforcementMode::Enforced);
         let cookie = format!("__Host-erpx-product={}", p.maker_token.expose());
         let response = app
@@ -128,7 +129,11 @@ async fn finance_root_requires_session_and_retains_chart_query_contract() {
         );
         assert!(data["data"]["invoices"].is_array());
         assert!(data["data"]["payments"].is_array());
-        assert!(data["data"]["report"].is_object());
+        assert_eq!(data["data"]["report"]["dates"], serde_json::json!({}));
+        assert_eq!(data["data"]["report"]["trialBalance"], serde_json::json!([
+            {"id":"cash","code":"100","name":"Cash","category":"asset","debit":"100.00","credit":"0.00","balance":"100.00"},
+            {"id":"sales","code":"400","name":"Sales","category":"revenue","debit":"0.00","credit":"100.00","balance":"-100.00"}
+        ]));
         let response = app
             .clone()
             .oneshot(get("/api/v1/holdings/acme/finance?chartId=", &cookie))
@@ -136,6 +141,13 @@ async fn finance_root_requires_session_and_retains_chart_query_contract() {
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body(response).await["error"]["code"], "CHART_REQUIRED");
+        let response = app
+            .clone()
+            .oneshot(get("/api/v1/holdings/acme/finance?chartId=missing%2Fchart", &cookie))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(body(response).await["error"]["code"], "CHART_NOT_FOUND");
         let response = app
             .clone()
             .oneshot(get(

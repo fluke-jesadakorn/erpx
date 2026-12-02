@@ -199,18 +199,22 @@ describe('native finance journal-list cutover',()=>{
   await expect(createNativeJournalListReader(listConfig,async()=>listReply({journals:'not-rows'}))(incoming(),actor,'acme',{})).rejects.toMatchObject({code:'NATIVE_FINANCE_RESPONSE_INVALID'});
   await expect(createNativeJournalListReader(listConfig,async()=>listReply())(incoming(),{...actor,companyId:'foreign'},'acme',{})).rejects.toMatchObject({code:'NATIVE_FINANCE_CONTEXT_CHANGED'});
  });
- it('keeps the TS journal-list SELECT retired in the owner and both route fallbacks removed',async()=>{
+ it('keeps the TS journal-list SELECT retired and delegates legacy and root reads to Rust',async()=>{
   const source=(path:string)=>readFile(new URL('../../../'+path,import.meta.url),'utf8');
-  const [adapter,bridge,reads,workplace,feature]=await Promise.all([
+  const [adapter,bridge,reads,workplace,root]=await Promise.all([
    source('modules/finance/server/src/adapters/finance-invoice-read.ts'),
    source('modules/finance/server/src/adapters/finance.ts'),
    source('modules/finance/server/src/application/finance-reads.ts'),
    source('platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts'),
-   source('modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts'),
+   source('modules/finance/server/src/adapters/finance_root_aggregate/postgres.rs'),
   ]);
   expect(adapter+bridge+reads).not.toMatch(/listJournals|SELECT \* FROM finance_journals WHERE \$\{clauses/);
   expect(adapter).toMatch(/financeOverviewCounts: async/);
-  for(const route of [workplace,feature]){expect(route).toMatch(/nativeJournalList/);expect(route).not.toMatch(/listJournals/);expect(route).toMatch(/NATIVE_FINANCE_UNAVAILABLE/);}
+  expect(workplace).toMatch(/nativeJournalList/);
+  expect(workplace).not.toMatch(/listJournals/);
+  expect(workplace).toMatch(/NATIVE_FINANCE_UNAVAILABLE/);
+  expect(root).toContain('read_journal_list(');
+  await expect(source('modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts')).rejects.toMatchObject({code:'ENOENT'});
  });
 });
 

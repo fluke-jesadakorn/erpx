@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 vi.mock('server-only', () => ({ }));
 
@@ -106,12 +106,13 @@ describe('native Finance lane 6 SQL execution and route authority', () => {
     new URL('../../../modules/finance/server/src/adapters/native_lane_6/postgres.rs', import.meta.url),
     'utf8',
   );
-  const route = readFileSync(
-    new URL(
-      '../../../modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts',
-      import.meta.url,
-    ),
+  const root = readFileSync(
+    new URL('../../../modules/finance/server/src/adapters/finance_root_aggregate/postgres.rs', import.meta.url),
     'utf8',
+  );
+  const retiredRoute = new URL(
+    '../../../modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts',
+    import.meta.url,
   );
 
   it('pins the retired statement head and the owner-executed projection', () => {
@@ -126,9 +127,8 @@ describe('native Finance lane 6 SQL execution and route authority', () => {
     expect(postgres).toContain('sqlx::AssertSqlSafe(PG_CHART_LIST_SQL)');
   });
 
-  it('the feature-finance route no longer delegates charts to the TS authority', () => {
-    expect(route).not.toContain('listCharts');
-    expect(route).toContain('financeChartListNative(actor)');
-    expect(route).toContain('nativeJournalList(actor');
+  it('the Finance root executes the chart projection in Rust after route retirement', () => {
+    expect(existsSync(retiredRoute)).toBe(false);
+    expect(root).toContain('sqlx::AssertSqlSafe(PG_CHART_LIST_SQL)');
   });
 });

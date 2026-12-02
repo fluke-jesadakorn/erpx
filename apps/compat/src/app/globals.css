@@ -2042,7 +2042,6 @@
 @source "../../../../modules/finance/ui/src/public/client.ts";
 @source "../../../../modules/finance/ui/src/public/server.ts";
 @source "../../../../modules/finance/ui/src/public/service-no-charge.ts";
-@source "../../../../modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts";
 @source "../../../../modules/finance/ui/src/routes/holdings/[holdingSlug]/@record/finance/accounting/assets/[id]/[recordSection]/page.tsx";
 @source "../../../../modules/finance/ui/src/routes/holdings/[holdingSlug]/@record/finance/accounting/assets/[id]/page.tsx";
 @source "../../../../modules/finance/ui/src/routes/holdings/[holdingSlug]/@record/finance/accounting/close/[id]/[recordSection]/page.tsx";
