@@ -28,6 +28,21 @@ describe('Holding addresses',()=>{
  ])('maps %s to its owner without losing scope',(path,app,internal)=>{
   const route=parseHoldingRoute('acme',path);expect(route?.app).toBe(app);expect(route?.internalPath).toBe(internal);
  });
+ it('routes the canonical and same-Holding Portal Tickets page to its SSR owner once',()=>{
+  const host='acme.jesadakorn.com';
+  const target={app:'portal',internalPath:'/customer-portal/acme/tickets',kind:'page'};
+  for(const path of ['/customer-portal/tickets','/customer-portal/tickets/','/customer-portal/acme/tickets']){
+   expect(holdingPathMatches('acme',path)).toBe(true);
+   expect(parseHoldingRoute('acme',path)).toEqual(target);
+   expect(holdingGatewayApp(host,path+'?reference=one')).toBe('portal');
+  }
+  const foreign='/customer-portal/northstar/tickets';
+  expect(holdingPathMatches('acme',foreign)).toBe(false);
+  expect(parseHoldingRoute('acme',foreign)).toBeNull();
+  expect(holdingGatewayApp(host,foreign)).toBeNull();
+  expect(holdingGatewayApp(host,'/api/customer-portal/northstar/tickets')).toBeNull();
+  expect(holdingPathMatches('acme','/customer-portal/tickets/unreviewed')).toBe(false);
+ });
  it('opens a picker when an app has no explicit workspace',()=>{
   expect(parseHoldingRoute('acme','/finance')).toMatchObject({kind:'entry',app:'finance'});
   expect(parseHoldingRoute('acme','/')).toMatchObject({kind:'entry',app:'apps'});

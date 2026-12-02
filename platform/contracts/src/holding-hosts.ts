@@ -54,6 +54,8 @@ export function holdingAudience(host: string | null | undefined, profile: Origin
 }
 const appKeys = [...productIds, ...sharedHostKeys.filter(key => key !== 'account')];
 const publicRoots: Record<string, ProductHostKey> = { book: 'booking', 'customer-portal': 'portal', 'legal-portal': 'legal-portal', forms: 'forms' };
+const publicPortalTickets = /^\/customer-portal\/tickets\/?$/;
+const scopedPortalTickets = /^\/customer-portal\/([^/]+)\/tickets\/?$/;
 export const reservedWorkspaceSlugs = [...new Set([...appKeys, ...Object.keys(publicRoots), 'departments', 'sso', 'api', '_next', '__erpx', 'login', 'logout', 'launch', 'choose-work-role', 'applications', 'account', 'provider', 'platform', 'robots.txt', 'manifest.webmanifest', 'brand', 'fonts', 'vendor'])];
 export function reservedWorkspaceSlug(slug: string) { return reservedWorkspaceSlugs.includes(slug); }
 export type HoldingRoute = { app: ProductHostKey; internalPath: string; kind: 'page' | 'entry' | 'transport' | 'system'; branchSlug?: string; departmentSlug?: string; companySlug?: string; workspaceSlug?: string; pluginId?: string };
@@ -96,6 +98,11 @@ export function parseHoldingRoute(holdingSlug: string, pathname: string, profile
   if (parts[0] === 'provider') return holdingSlug === 'erpx' ? { app: 'admin', internalPath: pathname, kind: 'system' } : null;
   if (parts[0] === 'admin' && ['launch','choose-work-role'].includes(parts[1])) return {app:'admin',internalPath:pathname,kind:'system'};
   if (pathname === '/public/launch') return {app:'portal',internalPath:pathname,kind:'system'};
+  const ticketHolding = pathname.match(scopedPortalTickets)?.[1];
+  if (ticketHolding !== undefined || publicPortalTickets.test(pathname)) {
+    if (ticketHolding !== undefined && ticketHolding !== holdingSlug) return null;
+    return { app: 'portal', internalPath: `/customer-portal/${holdingSlug}/tickets`, kind: 'page' };
+  }
   if (publicRoots[parts[0]]) return { app: publicRoots[parts[0]], internalPath: `/${parts[0]}/${holdingSlug}${parts.length > 1 ? '/' + parts.slice(1).join('/') : ''}`, kind: 'page' };
   if (parts[0] === 'holdings') {
     if (!holdingPathMatches(holdingSlug, pathname)) return null;
@@ -131,6 +138,7 @@ export function parseHoldingRoute(holdingSlug: string, pathname: string, profile
   return { app, internalPath: `${internalWorkspaceBase(holdingSlug, branchSlug, departmentSlug)}/${ownerDestination(app, parts.slice(offset + 1))}`, kind: 'page', branchSlug, departmentSlug };
 }
 export function holdingPathMatches(holdingSlug: string, pathname: string) {
+  if (publicPortalTickets.test(pathname)) return true;
   const match = pathname.match(/^\/(?:api\/(?:v1|public)\/)?holdings\/([^/]+)(?:\/|$)/)
     ?? pathname.match(/^\/(?:api\/v1\/front|front)\/([^/]+)(?:\/|$)/)
     ?? pathname.match(/^\/(?:api\/(?:public\/booking|customer-portal|legal-portal|public\/marketing)|book|customer-portal|legal-portal|forms)\/([^/]+)(?:\/|$)/);
