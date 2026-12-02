@@ -80,6 +80,19 @@ The strict execution audit is `bun scripts/testing/ts-sql-execution-audit.ts --c
 
 Prioritize endpoints whose mounted Axum handler already executes the owner logic and whose remaining Next files can be deleted in the same milestone. Rank by verified readiness first, then by the number of route files that can be removed. A route file with several methods stays in the queue until every retained method has a replacement. Give unmounted handlers and endpoints with unresolved authorization, storage or response parity separate prerequisite tasks.
 
+#### Next retirement shortlist
+
+At `e810a7a125c8c7b0ce41a13723bb38d07928eb7b`, the Git tree contains **1,041** Next route files in the retirement count. The Files withdrawal cutover removed **18** of those files in one milestone (1,059 → 1,041). The shortlist below records tracked files that can be removed once each route passes parity. Advance an independent, verified slice if the first candidate is waiting on a prerequisite.
+
+| Order | Existing Rust behavior with a retained Next route | Tracked files | Next action before deletion |
+| --- | --- | ---: | --- |
+| 1 | Files `POST /attachment-sets/{setId}/bind` | 18 | Refine `retire.files.retained-field-link-routing` into an exact bind claim. Compare Generic, Project, Journal and Field bind, and retain the Payment refusal. Prove origin, expected version, idempotency and response shape through the gateway. |
+| 2 | Files `GET /attachment-links/{linkId}/content` | 18 | Verify signed link attribution for each owner. Exercise original and preview bytes, response headers and owner denial before moving the gateway. |
+| 3 | Files `PUT /uploads/{id}/content` | 18 | Compare the existing Field, Journal, Payment and Support Rust paths. Resolve the generic and compatibility paths that still scan or bind in TypeScript. The separate set-scoped upload handler has its own contract. |
+| Independent | Admin `/api/v1/platform/operations/provision` | 3 | Inventory GET consumers and prove an exact legacy GET response. Rust already has POST execution and a GET on the parent operations path. |
+
+For each row, record the retained callers and the exact Git deletions. Keep the projected file count out of the cumulative total until the verification SHA is on the migration branch.
+
 An SSR-only `cutover.*` packet that removes old TypeScript backend entrypoints while leaving a page and already-native SQL in place records `retirement:ssr-entrypoints`. List every removed entrypoint in `removedEntrypoints` with its source path and symbol, and show its scoped count reaching zero. This evidence is separate from route inventory and the owner and G5 SQL gates.
 
 Record route retirement against Git trees. For each cutover, compare the base SHA with the verified pushed SHA under `apps/*/src/app/api/`, `platform/workplace/src/routes/api/` and `products/*/ui/src/routes/api/`. Count tracked `route.ts` files, record the exact deleted paths and the net before/after total, and report deleted TypeScript adapters and remaining SQL execution separately. The shared retirement sweep starts at **1,194** tracked route files on `90c79de52`. The earlier 95 shared handlers and 969 app re-exports were a narrower inventory of one lane.
