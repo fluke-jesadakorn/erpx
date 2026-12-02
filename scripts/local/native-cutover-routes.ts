@@ -171,17 +171,21 @@ export function isHoldingRequestPreviewPath(url: string, holdingSlug: string): b
   return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/requests/preview`;
 }
 
+export function isHoldingMemberProfilePath(url: string, holdingSlug: string): boolean {
+  return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/profiles/me`;
+}
+
 export function isHoldingGuidedIntakePath(url: string, holdingSlug: string): boolean {
   return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/assistant/intake`;
 }
 
-const guidedIntakeApps = new Set([
+const holdingSharedWriteApps = new Set([
   'admin', 'apps', 'assets', 'finance', 'learn', 'legal', 'manufacturing', 'people',
   'pms', 'pos', 'projects', 'recruit', 'sales', 'service', 'supply', 'support',
 ]);
 
-export function guidedIntakeAppAllowed(app: string): boolean {
-  return guidedIntakeApps.has(app);
+export function holdingSharedWriteAppAllowed(app: string): boolean {
+  return holdingSharedWriteApps.has(app);
 }
 
 export function isHoldingSupplierBillPolicyPath(url: string, holdingSlug: string): boolean {
@@ -206,9 +210,9 @@ export function isHoldingSocialActionPath(url: string, holdingSlug: string): boo
   try { return match !== null && validId(match[1]!); } catch { return false; }
 }
 
-export function respondToSocialActionMethod(response: ServerResponse, method?: string): boolean {
-  if (method === 'PUT') return false;
-  if (method === 'OPTIONS') response.writeHead(204, { Allow: 'OPTIONS, PUT' });
+export function respondToHoldingWriteMethod(response: ServerResponse, method: string | undefined, write: 'PUT' | 'PATCH'): boolean {
+  if (method === write) return false;
+  if (method === 'OPTIONS') response.writeHead(204, { Allow: `OPTIONS, ${write}` });
   else response.writeHead(405);
   response.end();
   return true;
@@ -223,12 +227,13 @@ export function respondToPostOnlyMethod(response: ServerResponse, method?: strin
   return true;
 }
 
-export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | undefined {
+export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile" | undefined {
   const [path] = url.split("?", 1);
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
   if (!path?.startsWith(prefix)) return;
   const [owner, segment, ...tail] = path.slice(prefix.length).split("/");
   if (isHoldingGuidedIntakePath(url, holdingSlug) && readWrite.includes(method ?? "")) return "guided-intake";
+  if (method === "PATCH" && isHoldingMemberProfilePath(url, holdingSlug)) return "member-profile";
   if (method === "POST" && isHoldingSupplierBillPolicyPath(url, holdingSlug)) return "supplier-bill-policy";
   if (method === "POST" && isHoldingRequestPreviewPath(url, holdingSlug)) return "request-preview";
   if (isHoldingHandoverAckPath(url, holdingSlug) && readWrite.includes(method ?? "")) return "handover-ack";

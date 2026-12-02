@@ -436,6 +436,8 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
   const policyPath = '/api/v1/holdings/acme/supplier-bills/policy';
   const policyBodies: string[] = [];
   const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
+  const profilePath = '/api/v1/holdings/acme/profiles/me';
+  const profileBody = '{"bio":"Fixture","links":[],"version":0}';
   const intakePath = '/api/v1/holdings/acme/assistant/intake';
   const intakeBody = '{"message":"Prepare a guided request"}';
   const intakeResponse = '{"data":{"enabled":true}}';
@@ -471,6 +473,13 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.method === 'PATCH' && req.url === profilePath) {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => res.end(body === profileBody ? '{"data":{"version":1}}' : '{}'));
       return;
     }
     if (req.url === intakePath) {
@@ -590,6 +599,21 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
     expect(seen[2]?.headers).toMatchObject({
       'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'ops',
     });
+
+    seen.length = 0;
+    const profileHeaders = { Cookie: cookie, 'Idempotency-Key': 'profile-change-01', 'Content-Type': 'application/json',
+      'x-erpx-context-user': 'forged' };
+    expect(await call('OPTIONS', profilePath)).toEqual({status:204, allow:'OPTIONS, PATCH'});
+    expect((await call('PUT', profilePath, profileHeaders, profileBody)).status).toBe(405);
+    expect((await call('PATCH', profilePath, {...profileHeaders, Origin:'https://foreign.example.test'}, profileBody)).status).toBe(403);
+    expect((await call('PATCH', profilePath, {...profileHeaders, 'x-erpx-context-company':'stale'}, profileBody)).status).toBe(409);
+    expect((await call('PATCH', '/__erpx/sales' + profilePath + '?legacy=ignored', profileHeaders, profileBody)).body)
+      .toBe('{"data":{"version":1}}');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({url:profilePath, method:'PATCH', headers:{
+      'idempotency-key':'profile-change-01', 'x-erpx-api-transport':'public', 'x-erpx-context-user':'reader',
+      'x-erpx-context-company':'company', 'x-erpx-context-revision':'3', 'x-erpx-context-assignment-version':'2',
+    }});
 
     seen.length = 0;
     intakeBodies.length = 0;

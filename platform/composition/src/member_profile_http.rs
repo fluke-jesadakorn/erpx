@@ -5,7 +5,7 @@
 use crate::business_http::BusinessScopeSlugs;
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::parse_inbound_account_request,
+    account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
@@ -14,8 +14,8 @@ use erpx_identity_access_server::public::{
 };
 use erpx_organization_server::public::member_profile::{
     MemberProfileActor, MemberProfileCommandHttpBackend, MemberProfileCommandHttpFuture,
-    MemberProfileCommandHttpResponse, MemberProfileCommandHttpTarget, PgMemberProfileCommand,
-    save_member_profile,
+    MemberProfileCommandHttpResponse, MemberProfileCommandHttpTarget, MemberProfileCommandRepository,
+    MemberProfileWriteResult, PgMemberProfileCommand, save_member_profile,
 };
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -98,6 +98,62 @@ fn authority_json(current: &AuthorizedWorkContext) -> String {
     .to_string()
 }
 
+async fn legacy_profile_replay(
+    repository: &mut PgMemberProfileCommand<'_>,
+    current: &AuthorizedWorkContext,
+    body: &Value,
+    key: &CommandKey,
+) -> Result<Option<MemberProfileWriteResult>, Error> {
+    use erpx_workflow_server::public::commands::{CommandJson, command_fingerprint};
+
+    #[derive(serde::Serialize)]
+    struct Link<'a> {
+        label: &'a str,
+        url: &'a str,
+    }
+    #[derive(serde::Serialize)]
+    struct Input<'a> {
+        bio: &'a str,
+        links: Vec<Link<'a>>,
+        version: i64,
+    }
+    repository.lock_command(key.as_str()).await?;
+    let Some(receipt) = repository.receipt(key.as_str()).await? else {
+        return Ok(None);
+    };
+    let actor = crate::finance_journal_actor::command_actor(current)?;
+    // The historical Zod object emitted all three fields and both link fields
+    // in schema order before Workflow hashed JSON.stringify for its receipt.
+    let input = CommandJson::from_serializable(&Input {
+        bio: body["bio"].as_str().ok_or_else(invalid)?,
+        links: body["links"]
+            .as_array()
+            .ok_or_else(invalid)?
+            .iter()
+            .map(|link| {
+                Ok(Link {
+                    label: link["label"].as_str().ok_or_else(invalid)?,
+                    url: link["url"].as_str().ok_or_else(invalid)?,
+                })
+            })
+            .collect::<Result<_, BusinessError>>()?,
+        version: body["version"].as_i64().ok_or_else(invalid)?,
+    })?;
+    let fingerprint = command_fingerprint(
+        &actor,
+        "member.profile.update",
+        actor.user_id.as_str(),
+        &input,
+    )?;
+    if receipt.request_hash != fingerprint {
+        return Ok(None);
+    }
+    let result = receipt.result.ok_or_else(unavailable)?;
+    serde_json::from_value(result)
+        .map(Some)
+        .map_err(|_| unavailable().into())
+}
+
 impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
     pub fn new(
         authorizer: Arc<HoldingWorkAuthorizer>,
@@ -115,9 +171,11 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
         &self.configuration.company
     }
 
-    fn access() -> WorkAuthorizationRequest {
+    fn access(public: bool) -> WorkAuthorizationRequest {
         WorkAuthorizationRequest {
-            permission: "records.read".into(),
+            // Historical browser replay required current Holding membership.
+            // Current native receipts and fresh writes still require records.read.
+            permission: if public { "iam.self" } else { "records.read" }.into(),
             module: None,
             destination: "organization".into(),
             api: true,
@@ -133,11 +191,10 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
     {
         let company = self.configuration.company.clone();
         move || {
-            let mut request = input()?;
+            let request = input()?;
             if request.company_id != company {
                 return Err(scope());
             }
-            request.mutation = false;
             Ok(request)
         }
     }
@@ -149,6 +206,7 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
         input: Input,
         body: Value,
         key: CommandKey,
+        public: bool,
     ) -> Result<MemberProfileCommandHttpResponse, Error>
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
@@ -161,7 +219,7 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
                 host,
                 proof,
                 self.input(input),
-                Self::access(),
+                Self::access(public),
                 MemberProfileSources,
                 move |connection, current| {
                     let holding = holding.clone();
@@ -175,7 +233,6 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
                         {
                             return Err(scope().into());
                         }
-                        current.require_permission("records.read")?;
                         let selected = current.selection();
                         let workspace = selected.workspace();
                         let authority = authority_json(current);
@@ -190,8 +247,16 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileService<C> {
                         };
                         let now = clock.now();
                         let mut repository = PgMemberProfileCommand::new(connection, &actor);
-                        let result =
-                            save_member_profile(&actor, &body, &key, &mut repository, now).await?;
+                        let legacy = if public {
+                            legacy_profile_replay(&mut repository, current, &body, &key).await?
+                        } else { None };
+                        let result = match legacy {
+                            Some(result) => result,
+                            None => {
+                                current.require_permission("records.read")?;
+                                save_member_profile(&actor, &body, &key, &mut repository, now).await?
+                            }
+                        };
                         drop(repository);
                         Ok(MemberProfileCommandHttpResponse {
                             data: serde_json::to_value(result).map_err(|_| unavailable())?,
@@ -229,6 +294,7 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileBackend<C> {
     fn context(
         &self,
         headers: &HeaderMap,
+        public: bool,
     ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
         let inbound = parse_inbound_account_request(&self.policy, headers)?;
         if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
@@ -239,6 +305,10 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileBackend<C> {
             ));
         }
         let (branch, department) = self.scopes.slugs(headers)?;
+        if public {
+            let selection = CapturedHoldingMutation::capture(headers, branch, department).resolve()?;
+            return Ok((inbound.into_proof(), selection));
+        }
         Ok((
             inbound.into_proof(),
             HoldingWorkspaceRequest {
@@ -265,7 +335,7 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileCommandHttpBackend for Membe
                 return Err(invalid());
             };
             let key = request.key.cloned().ok_or_else(invalid)?;
-            let (proof, selection) = self.context(request.headers)?;
+            let (proof, selection) = self.context(request.headers, request.public)?;
             self.service
                 .save(
                     request.host,
@@ -273,6 +343,7 @@ impl<C: Clock + Send + Sync + 'static> MemberProfileCommandHttpBackend for Membe
                     move || Ok(selection),
                     request.body.clone(),
                     key,
+                    request.public,
                 )
                 .await
                 .map_err(business)

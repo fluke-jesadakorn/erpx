@@ -230,7 +230,7 @@ impl MemberProfileCommandRepository for PgMemberProfileCommand<'_> {
             self.read_ready().await?;
             Ok(
                 sqlx::query_scalar::<_, i64>(
-                    "SELECT version FROM member_profiles WHERE user_id=$1",
+                    "SELECT version::bigint FROM member_profiles WHERE user_id=$1",
                 )
                 .bind(user_id)
                 .fetch_optional(&mut *self.connection)

@@ -77,6 +77,10 @@ export function nativeQualityUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_QUALITY_UNAVAILABLE", "The native Quality service is unavailable.");
 }
 
+export function nativeMemberProfileUnavailable(res: ServerResponse): void {
+  nativeApiError(res, 503, "NATIVE_ORGANIZATION_UNAVAILABLE", "The native organization profile service is unavailable.");
+}
+
 export function nativeGuidedIntakeUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_GUIDED_INTAKE_UNAVAILABLE", "The native guided intake is unavailable.");
 }
@@ -161,7 +165,7 @@ const commandContextAssertions = [
 ] as const;
 const recordRequestHeaders = ["origin", "content-type", "idempotency-key", ...commandContextAssertions];
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake"; shellPreference?: ShellPreference }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -171,6 +175,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (contextGuard === "social") return nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
     if (contextGuard === "request-preview") return nativeRequestPreviewUnavailable(res);
     if (contextGuard === "handover-ack") return nativeHandoverAckUnavailable(res);
+    if (contextGuard === "member-profile") return nativeMemberProfileUnavailable(res);
     if (contextGuard === "guided-intake") return nativeGuidedIntakeUnavailable(res);
     if (contextGuard === "supplier-bill-policy") return nativeSupplierBillPolicyUnavailable(res);
     if (contextGuard === "quotation-summary") return nativeApiError(res, 503, "SALES_UNAVAILABLE", "The quotation count is unavailable.");
@@ -186,9 +191,10 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   if (recordAction && queryStart !== -1 && url.length - queryStart > 4096)
     return nativeApiError(res, 422, "RECORDS_REGISTRY_REQUEST_INVALID", "Choose a bounded Records query.");
   const guidedIntake = contextGuard === "guided-intake";
-  const target = queryStart !== -1 && (guidedIntake || (recordAction && req.method !== "DELETE"))
+  const memberProfile = contextGuard === "member-profile";
+  const target = queryStart !== -1 && (guidedIntake || memberProfile || (recordAction && req.method !== "DELETE"))
     ? url.slice(0, queryStart) : url;
-  if (qualityCommand && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
+  if ((qualityCommand || memberProfile) && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
   }
   if (contextGuard === "supplier-bill-policy") {
@@ -252,7 +258,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: options.shellPreference || guidedIntake || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: options.shellPreference || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),

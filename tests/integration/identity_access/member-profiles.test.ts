@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { env, applyMigrations } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
-import { memberProfileView, saveMemberProfile } from "@erpx/organization-server/public/member-profiles";
+import { memberProfileView } from "@erpx/organization-server/public/member-profiles";
 
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
   runtimeEnv: async () => env,
@@ -73,20 +73,6 @@ it("paginates posts with equal timestamps without skipping them", async () => {
   expect(firstPage.posts).toHaveLength(8);
   expect(secondPage.posts).toHaveLength(2);
   expect(new Set([...firstPage.posts,...secondPage.posts].map(post => post.id))).toEqual(new Set(ids));
-});
-
-it("saves only the owner's profile with optimistic versioning and idempotency", async () => {
-  const input = { bio: "Building our operations", links: [{ label: "Website", url: "https://example.test" }], version: 0 };
-  const commandId = randomUUID();
-  const saved = await saveMemberProfile(first.owner, input, commandId);
-  expect(saved.version).toBe(1);
-  expect(await saveMemberProfile(first.owner, input, commandId)).toEqual(saved);
-  await expect(saveMemberProfile(first.owner, { ...input, bio: "Stale edit" }, randomUUID()))
-    .rejects.toBeDefined();
-  const profile = await memberProfileView(first.owner, first.owner.userId);
-  expect(profile).toMatchObject({ bio: "Building our operations", links: input.links, version: 1, own: true });
-  const colleague = await memberProfileView(first.owner, second.owner.userId);
-  expect(colleague.bio).toBe("");
 });
 
 import {uploadMemberProfileMedia,removeMemberProfileMedia} from "@erpx/organization-server/public/profile-media-command";

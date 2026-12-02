@@ -2407,7 +2407,6 @@
 @source "../../../../modules/organization/server/src/adapters/member-profiles.ts";
 @source "../../../../modules/organization/server/src/adapters/native-lane-23/client.ts";
 @source "../../../../modules/organization/server/src/adapters/native-lane-24/client.ts";
-@source "../../../../modules/organization/server/src/adapters/native-member-profile-command.ts";
 @source "../../../../modules/organization/server/src/adapters/native-organization-change-notice.ts";
 @source "../../../../modules/organization/server/src/adapters/native-organization-owner-write.ts";
 @source "../../../../modules/organization/server/src/adapters/operations-level-history-effects.ts";
@@ -4370,7 +4369,6 @@
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/profiles/[userId]/media/[kind]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/profiles/[userId]/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/profiles/me/media/[kind]/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/profiles/me/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/push/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/push/session/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/record-details/route.ts";

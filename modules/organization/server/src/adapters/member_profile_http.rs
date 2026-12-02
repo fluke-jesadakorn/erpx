@@ -9,7 +9,7 @@
 //! actor or Holding scope.
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::post, serde_json,
+    StatusCode, body::to_bytes, header, routing::{patch, post}, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::collections::BTreeMap;
@@ -36,6 +36,7 @@ pub struct MemberProfileCommandHttpRequest<'a> {
     pub kind: MemberProfileCommandHttpKind,
     pub body: &'a serde_json::Value,
     pub key: Option<&'a CommandKey>,
+    pub public: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -207,6 +208,7 @@ pub fn member_profile_command_router(
             "/api/v1/holdings/{holding_slug}/people/profiles/me",
             post(save_profile),
         )
+        .route("/api/v1/holdings/{holding_slug}/profiles/me", patch(save_public_profile))
         .with_state(Arc::new(MemberProfileCommandHttpState {
             targets: configured,
         })))
@@ -223,8 +225,8 @@ fn mutation_key(headers: &HeaderMap) -> Result<CommandKey, BusinessError> {
         .and_then(CommandKey::new)
 }
 
-async fn bounded_body(request: Request) -> Result<serde_json::Value, BusinessError> {
-    if request.uri().query().is_some() {
+async fn bounded_body(request: Request, public: bool) -> Result<serde_json::Value, BusinessError> {
+    if !public && request.uri().query().is_some() {
         return Err(malformed());
     }
     let body = to_bytes(request.into_body(), BODY_LIMIT)
@@ -237,20 +239,88 @@ async fn bounded_body(request: Request) -> Result<serde_json::Value, BusinessErr
     Ok(body)
 }
 
+fn public_input(body: serde_json::Value) -> Result<serde_json::Value, BusinessError> {
+    let invalid = || {
+        BusinessError::invalid(
+            "VALIDATION_FAILED",
+            "Review the profile details and try again.",
+        )
+    };
+    if body.as_object().is_none_or(|object| object.len() != 3) {
+        return Err(invalid());
+    }
+    let trim = |value: &str| {
+        value
+            .trim_matches(|character: char| {
+                character == '\u{feff}' || (character.is_whitespace() && character != '\u{85}')
+            })
+            .to_owned()
+    };
+    let bio = trim(body["bio"].as_str().ok_or_else(invalid)?);
+    let version = body["version"]
+        .as_f64()
+        .filter(|version| {
+            version.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(version)
+        })
+        .ok_or_else(invalid)? as i64;
+    let links = body["links"].as_array().ok_or_else(invalid)?;
+    let links = links
+        .iter()
+        .map(|entry| {
+            if entry.as_object().is_none_or(|object| object.len() != 2) {
+                return Err(invalid());
+            }
+            let label = trim(entry["label"].as_str().ok_or_else(invalid)?);
+            let url = entry["url"].as_str().ok_or_else(invalid)?;
+            Ok(serde_json::json!({"label": label, "url": url}))
+        })
+        .collect::<Result<Vec<_>, BusinessError>>()?;
+    let normalized = serde_json::json!({"bio": bio, "links": links, "version": version});
+    crate::domain::member_profile::MemberProfileSaveInput::parse(&normalized)
+        .map_err(|_| invalid())?;
+    Ok(normalized)
+}
+
 async fn save_profile(
     State(state): State<Arc<MemberProfileCommandHttpState>>,
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
+    save_profile_request(state, slug, request, false).await
+}
+
+async fn save_public_profile(
+    State(state): State<Arc<MemberProfileCommandHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    save_profile_request(state, slug, request, true).await
+}
+
+async fn save_profile_request(
+    state: Arc<MemberProfileCommandHttpState>,
+    slug: String,
+    request: Request,
+    public: bool,
+) -> Response {
     let result = async {
         let target = target(&state, request.headers(), &slug)?;
         let headers = request.headers().clone();
-        let origin = unique_header(&headers, ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        if origin != target.origin {
-            return Err(forbidden());
+        let origin = unique_header(&headers, ORIGIN_HEADER)?;
+        if origin.is_some_and(|origin| origin != target.origin) || !public && origin.is_none() {
+            return Err(if public {
+                BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ORIGIN_FORBIDDEN",
+                    "Use the application origin.",
+                )
+            } else {
+                forbidden()
+            });
         }
         let key = mutation_key(&headers)?;
-        let body = bounded_body(request).await?;
+        let body = bounded_body(request, public).await?;
+        let body = if public { public_input(body)? } else { body };
         target
             .backend
             .save(MemberProfileCommandHttpRequest {
@@ -260,11 +330,13 @@ async fn save_profile(
                 kind: MemberProfileCommandHttpKind::Save,
                 body: &body,
                 key: Some(&key),
+                public,
             })
             .await
     }
     .await;
     match result {
+        Ok(reply) if public => bounded(serde_json::json!({"data": reply.data})),
         Ok(reply) => bounded(reply.value()),
         Err(error) => error_response(error),
     }

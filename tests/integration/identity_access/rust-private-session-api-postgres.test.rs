@@ -903,3 +903,127 @@ async fn mounted_guided_intake_preserves_signed_public_options_and_denials() {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_member_profile_patch_preserves_native_and_historical_replays() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let p = finance_facts::setup_without_finance_references(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(r#"
+            INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+            VALUES('*','custom_finance_review',2,'["finance.read","records.read","module.finance.read"]','[]','["holding"]','fixture',0);
+            UPDATE iam_roles SET published_revision=2 WHERE company_id='*' AND id='custom_finance_review';
+        "#).execute(pool.raw()).await.unwrap();
+        let session: String = sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id='fixture-a'")
+            .fetch_one(pool.raw()).await.unwrap();
+        // The retired Workflow writer hashed the JSON.stringify representation
+        // in this exact insertion order. Build that oracle independently of the
+        // Rust Workflow fingerprint helper used by the new public route.
+        let historical_input = r#"{"bio":"Historical bio","links":[{"label":"Example","url":"https://example.test/profile"}],"version":0}"#;
+        let historical_identity = format!(
+            r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"custom_finance_review","authority":{{"sessionId":{},"revision":7,"assignmentVersion":3}},"company":"company","branch":null,"department":null,"operation":"member.profile.update","recordId":"fixture-a","input":{historical_input}}}"#,
+            serde_json::to_string(&session).unwrap(),
+        );
+        let historical_result = json!({"bio":"Historical bio","links":[{"label":"Example","url":"https://example.test/profile"}],"version":1});
+        sqlx::query("INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at) VALUES('historic-profile-command','member.profile.update','fixture-a',encode(sha256(convert_to($1,'UTF8')),'hex'),'fixture-a',$2,0)")
+            .bind(historical_identity).bind(historical_result.to_string()).execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO member_profiles(user_id,bio,links_json,version,updated_at) VALUES('fixture-a','Historical bio',$1,1,0),('fixture-b','Peer profile','[]'::jsonb,1,0)")
+            .bind(historical_result["links"].clone()).execute(pool.raw()).await.unwrap();
+        let mut config = document(&p.system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            p.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let send = |method: &str, path: &str, revision: &str, token: Option<&str>, key: &str, body: &str, origin: Option<&str>| {
+                let mut request = Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-api-transport", "public")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("idempotency-key", key);
+                if let Some(token) = token {
+                    request = request.header("cookie", format!("__Host-erpx-product={token}"));
+                }
+                if let Some(origin) = origin {
+                    request = request.header("origin", origin);
+                }
+                let request = request.body(Body::from(body.to_owned())).unwrap();
+                let router = router.clone();
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let (parts, body) = response.into_parts();
+                    let bytes = to_bytes(body, 64 * 1024).await.unwrap();
+                    (parts, serde_json::from_slice::<Value>(&bytes).unwrap())
+                }
+            };
+            let public = "/api/v1/holdings/acme/profiles/me";
+            let private = "/api/v1/holdings/acme/people/profiles/me";
+            let token = Some(p.maker_token.expose());
+            let fresh = r#"{"bio":"Native bio","links":[],"version":1}"#;
+            let noisy = r#"{"version":1.0,"links":[],"bio":" Native bio "}"#;
+            let (parts, body) = send("PATCH", public, "7", None, "no-session-profile", fresh, None).await;
+            assert_eq!(parts.status, StatusCode::UNAUTHORIZED, "{body}");
+            let (parts, body) = send("PATCH", public, "6", token, "old-context-profile", fresh, None).await;
+            assert_eq!(parts.status, StatusCode::CONFLICT, "{body}");
+            let (parts, body) = send("PATCH", public, "7", token, "foreign-origin-profile", fresh, Some("https://northstar.example.test")).await;
+            assert_eq!(parts.status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+
+            let historical = r#"{"version":0.0,"links":[{"url":"https://example.test/profile","label":" Example "}],"bio":" Historical bio "}"#;
+            let (parts, body) = send("PATCH", public, "7", token, "historic-profile-command", historical, None).await;
+            assert_eq!(parts.status, StatusCode::OK, "{body}");
+            assert_eq!(body, json!({"data": historical_result}));
+            let (parts, body) = send("PATCH", public, "7", token, "historic-profile-command", fresh, None).await;
+            assert_eq!(parts.status, StatusCode::CONFLICT, "{body}");
+
+            let (parts, body) = send("PATCH", public, "7", token, "native-profile-command", noisy, None).await;
+            assert_eq!(parts.status, StatusCode::OK, "{body}");
+            assert_eq!(parts.headers["cache-control"], "private, no-store");
+            let expected = json!({"data": {"bio":"Native bio","links":[],"version":2}});
+            assert_eq!(body, expected);
+            let (parts, replay) = send("PATCH", public, "7", token, "native-profile-command", fresh, None).await;
+            assert_eq!(parts.status, StatusCode::OK, "{replay}");
+            assert_eq!(replay, expected);
+            let (parts, internal) = send("POST", private, "4", token, "native-profile-command", fresh, Some("https://acme.example.test")).await;
+            assert_eq!(parts.status, StatusCode::OK, "{internal}");
+            assert_eq!(internal["data"], expected["data"]);
+            assert_eq!(internal["context"]["userId"], "fixture-a");
+            let (parts, denial) = send("PATCH", public, "7", token, "stale-version-profile", fresh, None).await;
+            assert_eq!(parts.status, StatusCode::CONFLICT, "{denial}");
+            assert_eq!(denial["error"]["code"], "PROFILE_VERSION_CHANGED");
+
+            sqlx::raw_sql(r#"
+                INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                VALUES('*','custom_finance_review',3,'["finance.read","module.finance.read"]','[]','["holding"]','fixture',0);
+                UPDATE iam_roles SET published_revision=3 WHERE company_id='*' AND id='custom_finance_review';
+            "#).execute(pool.raw()).await.unwrap();
+            let (parts, body) = send("PATCH", public, "7", token, "historic-profile-command", historical, None).await;
+            assert_eq!(parts.status, StatusCode::OK, "{body}");
+            assert_eq!(body, json!({"data": historical_result}));
+            let (parts, denial) = send("PATCH", public, "7", token, "role-denied-profile", r#"{"bio":"Must stay unchanged","links":[],"version":2}"#, None).await;
+            assert_eq!(parts.status, StatusCode::FORBIDDEN, "{denial}");
+            assert_eq!(denial["error"]["code"], "PERMISSION_REQUIRED");
+            sqlx::query("UPDATE assignments SET revoked_at=1 WHERE id='finance-fixture-a'")
+                .execute(pool.raw()).await.unwrap();
+            let (parts, denial) = send("PATCH", public, "7", token, "historic-profile-command", historical, None).await;
+            assert!(matches!(parts.status, StatusCode::FORBIDDEN | StatusCode::CONFLICT), "{denial}");
+            assert!(denial.get("data").is_none());
+            let profiles: Vec<(String, String, i32)> = sqlx::query_as("SELECT user_id,bio,version FROM member_profiles ORDER BY user_id")
+                .fetch_all(pool.raw()).await.unwrap();
+            assert_eq!(profiles, vec![("fixture-a".into(), "Native bio".into(), 2), ("fixture-b".into(), "Peer profile".into(), 1)]);
+            let receipts: i64 = sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE operation='member.profile.update'")
+                .fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(receipts, 2);
+        }).await;
+    }).await;
+}
