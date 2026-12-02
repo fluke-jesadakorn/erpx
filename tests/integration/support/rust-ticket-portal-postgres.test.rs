@@ -392,26 +392,40 @@ async fn acknowledge_as_enrolled_customer(
     let (status, body) = call("", origin, key, None, payload.to_string()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
 
-    let projection = router
-        .clone()
-        .oneshot(
-            Request::get("/api/customer-portal/acme/tickets")
-                .header("host", "acme.example.test")
-                .header("cookie", &modern_cookie)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let (parts, body) = projection.into_parts();
-    let projection = to_bytes(body, 64 * 1024).await.unwrap();
-    assert_eq!(
-        parts.status,
-        StatusCode::OK,
-        "{}",
-        String::from_utf8_lossy(&projection)
-    );
-    let projection: serde_json::Value = serde_json::from_slice(&projection).unwrap();
+    let read_projection = || async {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::get("/api/customer-portal/acme/tickets")
+                    .header("host", "acme.example.test")
+                    .header("cookie", &modern_cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let (parts, body) = response.into_parts();
+        let body = to_bytes(body, 64 * 1024).await.unwrap();
+        assert_eq!(
+            parts.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&body)
+        );
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap()
+    };
+    let projection = read_projection().await;
+    assert_eq!(read_projection().await, projection);
+    let reads: (i64, i64) = sqlx::query_as(
+        "SELECT count(*),count(DISTINCT id) FROM support_ticket_portal_reads \
+         WHERE binding_id='support-portal-portal-prepare-1' AND company_id='company' \
+         AND user_id='fixture-a' AND binding_version=2 AND created_at=$1",
+    )
+    .bind(now)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(reads, (2, 2));
     assert_eq!(
         projection["data"]["items"][0]["id"],
         "support-portal-portal-prepare-1"

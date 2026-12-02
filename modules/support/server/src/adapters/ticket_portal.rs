@@ -474,14 +474,8 @@ where
         });
         sqlx::query(
             "INSERT INTO support_ticket_portal_reads(id,binding_id,company_id,user_id,binding_version,created_at) \
-             VALUES($1,$2,$3,$4,$5,$6)",
+             VALUES('support-portal-read-' || gen_random_uuid()::text,$1,$2,$3,$4,$5)",
         )
-        .bind(format!("support-portal-read-{}", digest(&serde_json::json!({
-            "bindingId": binding.id,
-            "userId": customer.user_id,
-            "version": binding.version,
-            "at": now,
-        }))))
         .bind(&binding.id)
         .bind(&binding.company_id)
         .bind(customer.user_id.as_str())
