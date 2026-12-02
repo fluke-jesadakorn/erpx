@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25804,
+    "revision": 25828,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -277484,6 +277484,325 @@
           "lane:messaging-retire-shared-test-calls"
         ],
         "nextAction": "Proceed with Support Incident Generic content ownership and retire its three exclusive TS files after owner, byte and audit parity. Shared Next Files routes have other Generic owners."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "Support native_support_read_sql tests",
+            "result": "passed",
+            "note": "15/15. Direct SQLx shares exact existing projections; Support TS consumers remain."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-source",
+        "title": "Read Support Incident attachment sources directly on leased PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "modules/support/server/src/public/native_support_read_sql.rs"
+        ],
+        "resources": [
+          "lane:ports.files.incident-source"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "commerce",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "Commerce Support order SQL parity",
+            "result": "passed",
+            "note": "1/1 including exact PostgreSQL placeholders. Existing Support Ticket and Customer 360 plans retained."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-commerce-source",
+        "title": "Read Support Commerce order attachment sources directly on leased PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/public/native_commerce_read_sql.rs"
+        ],
+        "resources": [
+          "lane:ports.files.incident-commerce-source"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "Composition Cargo check",
+            "result": "passed",
+            "note": "Private-development-api feature passed. Ordered Support and Commerce locks, shared private-Files and account fences acquired before snapshot."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-composed-sources",
+        "title": "Compose exact Incident attachment source and leases",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/incident_attachment_sources.rs",
+          "platform/composition/src/messaging_attachment_leases.rs"
+        ],
+        "resources": [
+          "lane:incident-composed-sources"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "cargo test --locked -p erpx-support-server --test record_source_postgres -- --exact incident_attachment_sources_track_scoped_hr_events_and_order_links --nocapture",
+            "result": "passed",
+            "note": "1/1 on current Holding PostgreSQL migrations, explicit serializable owner lease, ordered links, cross-Company witnesses and HR/event/ticket changes."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.incident-owner-source",
+        "title": "Verify scoped Support Incident attachment source in PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/support/rust-support-record-source-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:incident-source-postgres"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "Composition Cargo check",
+            "result": "passed",
+            "note": "Private-development-api passed. Exact selected reader, eligible owner/reviewer and Support history mode compile; signed authorization case pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-attachment-policy",
+        "title": "Read Support Incident attachment authority in Rust",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/incident_attachment_policy.rs"
+        ],
+        "resources": [
+          "lane:incident-attachment-policy"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "Composition Cargo check",
+            "result": "passed",
+            "note": "Private-development-api passed. Same-unit source, history, verified bytes and audit finalization compose; signed route case pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-attachment-content",
+        "title": "Compose native Incident attachment content and audit",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/incident_attachment_content.rs"
+        ],
+        "resources": [
+          "lane:incident-attachment-content"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "917df5c1d3624615b01b67b085de324250cb991b",
+        "implementedCommit": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "lastPushedSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+        "checks": [
+          {
+            "sourceSha": "ed87484eb63b2708668893b47468fe6ee43a7612",
+            "command": "Composition Cargo check",
+            "result": "passed",
+            "note": "Private-development-api passed. New private route mounted in composition; legacy shared dispatcher remains until signed breakage checks pass."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-attachment-http",
+        "title": "Mount private signed Support Incident Files content",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachment_http.rs",
+          "platform/composition/src/files.rs",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:incident-attachment-http"
+        ],
+        "nextAction": "Finish verify.files.incident-signed-content, then switch canonical attachment-ID and link reads in cutover.files.incident-attachment-readers. Three Support TS files remain and no retirement is counted."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_pg_audit",
+          "claimedAt": "2026-12-02T22:24:48.330Z",
+          "heartbeatAt": "2026-12-02T22:24:48.330Z",
+          "expiresAt": "2026-12-02T22:54:48.330Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.incident-signed-content",
+        "title": "Verify signed Support Incident content with PostgreSQL and local scanned bytes",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:incident-signed-content"
+        ],
+        "nextAction": "Cover owner or reviewer admission, original/preview bytes, one denied audit, rollback, expected attachment ID drift and support package history on private signed route."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "pending",
+        "dependsOn": [
+          "ports.files.incident-attachment-http",
+          "verify.files.incident-signed-content"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.incident-attachment-readers",
+        "title": "Switch signed Incident byte routes and remove Support TypeScript readers",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/files.rs",
+          "platform/composition/src/shared_link_content.rs",
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/support/server/src/adapters/incident-attachment-read.ts",
+          "modules/support/server/src/adapters/incident-attachment-read-sources.ts",
+          "modules/support/server/src/public/incident-attachment-read.ts",
+          "modules/support/server/package.json",
+          "tests/unit/support/service-team-native-read.test.ts",
+          "tests/integration/shared.workplace-journeys/engineering-workplace-platform-attachments.test.ts"
+        ],
+        "resources": [
+          "lane:incident-attachment-cutover"
+        ],
+        "nextAction": "After signed direct parity, route link and canonical attachment-ID through Incident Rust owner; verify dispatcher, feature gate and response mapping, remove three exclusive Support TS files and exports, and preserve locked shared TS work. Remove stale plan-only Support incident image and links in the same milestone."
       }
     ],
     "migrationProgress": {
@@ -277506,7 +277825,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:21:09.462Z",
+    "updatedAt": "2026-12-02T22:26:28.034Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
