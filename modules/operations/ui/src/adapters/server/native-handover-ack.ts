@@ -113,10 +113,6 @@ function configuration(raw: string | undefined) {
   return { base, holdings, timeoutMs: value.timeoutMs };
 }
 
-export function nativeHandoverAckAvailable(): boolean {
-  return process.env.ERPX_NATIVE_OPERATIONS_CONFIG !== undefined;
-}
-
 function validate(input: NativeHandoverAckInput) {
   if (!identifier(input.holdingSlug, 128) || !/^[a-z0-9_-]+$/.test(input.holdingSlug))
     return fail('NATIVE_HANDOVER_ACK_REQUEST_INVALID');
@@ -220,47 +216,10 @@ async function post(
   return view(payload.data, input);
 }
 
-/** POST the acknowledgement through the private owner router. No TypeScript
- *  SQL, no silent fallback: an invalid owner reply throws instead of merging. */
-export async function nativeAcknowledgeHandover(
-  request: Pick<Headers, 'get'>,
-  input: NativeHandoverAckInput,
-): Promise<NativeHandoverAckView> {
-  validate(input);
-  const config = configuration(process.env.ERPX_NATIVE_OPERATIONS_CONFIG);
-  const host = request.get('host');
-  if (!host) return fail('NATIVE_OPERATIONS_AUTHORITY_INVALID', 403);
-  const holding = config.holdings.get(host);
-  if (!holding || holding.holdingSlug !== input.holdingSlug)
-    return fail('NATIVE_OPERATIONS_AUTHORITY_INVALID', 403);
-  const origin = request.get('origin');
-  if (!origin || origin !== holding.origin)
-    return fail('ORIGIN_FORBIDDEN', 403, 'Confirm from this workspace only.');
-  const headers = new Headers({
-    host,
-    origin,
-    accept: 'application/json',
-    'content-type': 'application/json',
-    'cache-control': 'no-cache',
-    'x-erpx-context-company': input.companyId,
-    'x-erpx-context-user': input.userId,
-    'idempotency-key': input.key,
-  });
-  const cookie = request.get('cookie');
-  if (cookie) {
-    if (new TextEncoder().encode(cookie).length > 8192)
-      return fail('NATIVE_OPERATIONS_COOKIE_LIMIT');
-    headers.set('cookie', cookie);
-  }
-  if (input.version !== undefined) headers.set('x-erpx-handover-version', input.version);
-  return post(config.timeoutMs, acknowledgementUrl(config.base, input), headers, input);
-}
-
 /** Server-to-server acknowledgement for owner adapters. The Holding authority
  *  is resolved from the trusted work context (`holdingId` + `holdingSlug`)
  *  against the same registered config; Origin and Host are taken from that
- *  entry, and no browser cookie/Origin is trusted. The browser function above
- *  keeps its strict Host/Origin/CSRF checks untouched. */
+ *  entry. */
 export async function nativeAcknowledgeHandoverServer(
   input: NativeHandoverAckServerInput,
 ): Promise<NativeHandoverAckView> {

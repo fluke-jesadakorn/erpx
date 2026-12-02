@@ -422,6 +422,96 @@ it('routes /api to the native service, strips browser context and resolves sessi
  }finally{await gateway.close();await new Promise<void>(done=>api.close(()=>done()));await new Promise<void>(done=>app.close(()=>done()));}
 },20000);
 
+it('proxies Handover with selected session authority and preserves only the command version', async () => {
+  await free(3104);
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-handover-')));
+  const host = 'acme.jesadakorn.com';
+  const path = '/api/v1/holdings/acme/handover/post-1/acknowledgement';
+  const origin = `https://${host}`;
+  const cookie = 'erpx_session=fixture';
+  const seen: Array<{ method?: string; url?: string; headers: import('node:http').IncomingHttpHeaders }> = [];
+  const upstream = createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/internal/session-context?holding=acme') {
+      if (req.headers.host !== host || req.headers.cookie !== cookie) {
+        res.writeHead(401);
+        res.end('{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}');
+        return;
+      }
+      res.end(JSON.stringify({data: {companyId:'company', userId:'reader', assignmentId:'assignment',
+        revision:3, assignmentVersion:2, modules:['operations']}}));
+      return;
+    }
+    seen.push({method: req.method, url: req.url, headers: req.headers});
+    res.end('{"data":{"acknowledged":true}}');
+  });
+  const call = (method: string, target: string, headers: Record<string, string> = {}) =>
+    new Promise<{status: number; allow?: string}>((resolve, reject) => {
+      const req = request({host:'127.0.0.1', port:3104, method, path:target,
+        headers:{Host:host, ...headers}, agent:false}, res => {
+        res.resume();
+        res.on('end', () => resolve({status:res.statusCode!, allow:res.headers.allow}));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  const verify = async () => {
+    seen.length = 0;
+    expect((await call('GET', path)).status).toBe(401);
+    expect((await call('GET', path, {Cookie:cookie, 'x-erpx-context-user':'forged'})).status).toBe(200);
+    expect((await call('HEAD', path, {Cookie:cookie})).status).toBe(200);
+    const version = '3';
+    expect((await call('POST', '/__erpx/apps' + path, {
+      Cookie:cookie, Origin:origin, 'Idempotency-Key':'handover-key-001',
+      'x-erpx-context-user':'forged', 'x-erpx-handover-version':version, 'x-erpx-private':'forged',
+    })).status).toBe(200);
+    expect((await call('POST', path, {Cookie:cookie, 'x-erpx-context-company':'forged'})).status).toBe(409);
+    expect(await call('OPTIONS', path)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+    expect((await call('DELETE', path, {Cookie:cookie})).status).toBe(405);
+    expect((await call('GET', '/__erpx/sales' + path, {Cookie:cookie})).status).toBe(404);
+    expect((await call('GET', path.replace('/acme/', '/northstar/'), {Cookie:cookie})).status).toBe(404);
+    expect(seen.map(({method,url}) => ({method,url}))).toEqual(
+      ['GET','HEAD','POST'].map(method => ({method,url:path})),
+    );
+    for (const { headers } of seen) {
+      expect(headers['x-erpx-context-company']).toBe('company');
+      expect(headers['x-erpx-context-user']).toBe('reader');
+      expect(headers['x-erpx-private']).toBeUndefined();
+    }
+    expect(seen[0]?.headers['x-erpx-handover-version']).toBeUndefined();
+    expect(seen[2]?.headers).toMatchObject({
+      origin, 'idempotency-key':'handover-key-001', 'x-erpx-handover-version':version,
+    });
+  };
+
+  try {
+    await writeFile(join(root, 'package.json'), JSON.stringify({name:'erpx'}));
+    await new Promise<void>((resolve, reject) => {
+      upstream.once('error', reject);
+      upstream.listen(0, '127.0.0.1', resolve);
+    });
+    const address = upstream.address();
+    if (!address || typeof address === 'string') throw new Error('FIXTURE_LISTENER_MISSING');
+    const development = await startWorkspaceGateway({
+      root, node:process.execPath, port:3104, preview:false, fallback:null,
+      environment:{NODE_ENV:'development', ERPX_ENVIRONMENT:'local', ERPX_PRODUCT_ENVIRONMENT:'development',
+        ERPX_HOLDING_ROUTING:'enabled', ERPX_DEV_NATIVE_API:`http://127.0.0.1:${address.port}`},
+      settings:() => ({version:1, activeApps:['apps','sales'], maxApps:1, idleMinutes:10,
+        bundlers:{}, defaultBundler:'webpack'}),
+    });
+    try { await verify(); } finally { await development.close(); }
+    const { startCompiledWorkspaceGateway } = await import('../../../scripts/local/compiled-workspace-gateway');
+    const config = compiledRouting();
+    const release = await startCompiledWorkspaceGateway({
+      ...config, hosts:{...config.hosts, [host]:'apps'}, api:address.port,
+    }, 3104);
+    try { await verify(); } finally { await release.close(); }
+  } finally {
+    await new Promise<void>(resolve => upstream.close(() => resolve()));
+    await rm(root, {recursive:true, force:true});
+  }
+}, 20000);
+
 it('routes retired Holding entries and their transport aliases directly to Axum', async () => {
   await free(3104);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-selector-')));

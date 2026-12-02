@@ -2126,7 +2126,6 @@
         "src/app/api/v1/holdings/[holdingSlug]/expenses/[[...path]]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/expenses/preview/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/handover/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/handover/[postId]/acknowledgement/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/self-service/summary/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/sanitization-attestation/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/links/route.ts",

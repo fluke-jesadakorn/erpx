@@ -1,1 +1,1 @@
-export { nativeAcknowledgeHandoverServer, NativeHandoverAckError, nativeAcknowledgeHandover } from '../../adapters/server/native-handover-ack.ts';
+export { nativeAcknowledgeHandoverServer, NativeHandoverAckError } from '../../adapters/server/native-handover-ack.ts';

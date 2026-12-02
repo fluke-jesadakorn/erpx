@@ -14,8 +14,8 @@ import {holdingRoutingEnabled,holdingHostForHost,holdingPathMatches,contributorE
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { nativeApiBase, nativeApiError, nativeApiPath, nativeQualityUnavailable, nativeRequestPreviewUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingQualityPath, isHoldingRequestPreviewPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
+import { nativeApiBase, nativeApiError, nativeApiPath, nativeHandoverAckUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -292,8 +292,13 @@ const server = createServer(async (req, res) => {
   }
   const appUrl = transport && holding ? transport[2]! : requestUrl;
   const scoped = holding && normalizeHoldingNativePath(appUrl, holding.holdingSlug);
+  const handover = holding && scoped && isHoldingHandoverAckPath(scoped.url, holding.holdingSlug);
+  if (handover && transport && transport[1] !== 'apps') {
+    nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+    return;
+  }
   if (holding && scoped && (isHoldingQualityPath(scoped.url, holding.holdingSlug) ||
-      isHoldingAssignmentSelectionPath(scoped.url, holding.holdingSlug)) &&
+      isHoldingAssignmentSelectionPath(scoped.url, holding.holdingSlug) || handover) &&
       !["GET", "HEAD", "POST"].includes(req.method ?? "")) {
     try {
       if ((appUrl === requestUrl || target(req) === transport?.[1]) &&
@@ -322,6 +327,7 @@ const server = createServer(async (req, res) => {
         else if (cutover === "routine-command") nativeApiError(res, 503, "NATIVE_ROUTINES_UNAVAILABLE", "The native Operations routine command is unavailable.");
         else if (cutover === "assignment-selection") nativeApiError(res, 503, "NATIVE_ASSIGNMENTS_UNAVAILABLE", "The native assignment selection service is unavailable.");
         else if (cutover === "request-preview") nativeRequestPreviewUnavailable(res);
+        else if (cutover === "handover-ack") nativeHandoverAckUnavailable(res);
         else if (cutover === "company-selection") nativeApiError(res, 503, "NATIVE_COMPANY_SELECTION_UNAVAILABLE", "The native Company selection service is unavailable.");
         else if (cutover === "plugins") nativeApiError(res, 503, "PLUGINS_UNAVAILABLE", "The native plugin catalogue is unavailable.");
         else if (cutover === "social") nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
@@ -331,7 +337,7 @@ const server = createServer(async (req, res) => {
         else nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry is unavailable.");
       } else {
         await proxyNativeApi({ base: nativeBase, environment, req, res, url: nativeUrl, workspace: cutover && scoped ? scoped.workspace : undefined,
-          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "request-preview" ? cutover : undefined,
+          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "request-preview" || cutover === "handover-ack" ? cutover : undefined,
           requiresSession: (cutover === "routine-templates" || cutover === "routine-schedules") && ["GET", "HEAD"].includes(req.method ?? ""),
           recordAction: cutover === "record-action", routineCommand: cutover === "routine-command", qualityRead: cutover === "quality-read", qualityCommand: cutover === "quality-command", qualityMissing: cutover === "quality-missing" });
       }

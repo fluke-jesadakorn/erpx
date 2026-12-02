@@ -113,10 +113,6 @@
     },
     {
       "method": "GET",
-      "path": "handover/{id}/acknowledgement"
-    },
-    {
-      "method": "GET",
       "path": "hospitality/setup/properties"
     },
     {

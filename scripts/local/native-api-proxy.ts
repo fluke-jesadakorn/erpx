@@ -64,6 +64,10 @@ class NativeSessionError extends Error {
   }
 }
 
+export function nativeHandoverAckUnavailable(res: ServerResponse) {
+  nativeApiError(res, 503, "NATIVE_HANDOVER_ACK_UNAVAILABLE", "The native Handover acknowledgement service is unavailable.");
+}
+
 export function nativeApiError(res: ServerResponse, status: number, code: string, message: string): void {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "private, no-store" });
   res.end(JSON.stringify({error: {code, message}}));
@@ -149,7 +153,7 @@ const commandContextAssertions = [
 ] as const;
 const recordRequestHeaders = ["origin", "content-type", "idempotency-key", ...commandContextAssertions];
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview"; shellPreference?: ShellPreference }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack"; shellPreference?: ShellPreference }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -158,6 +162,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const unavailableContext = () => {
     if (contextGuard === "social") return nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
     if (contextGuard === "request-preview") return nativeRequestPreviewUnavailable(res);
+    if (contextGuard === "handover-ack") return nativeHandoverAckUnavailable(res);
     if (contextGuard === "quotation-summary") return nativeApiError(res, 503, "SALES_UNAVAILABLE", "The quotation count is unavailable.");
     if (contextGuard === "navigation-command") return nativeApiError(res, 503, "NATIVE_WORK_NAVIGATION_UNAVAILABLE", "The native Work navigation is unavailable.");
     return nativeApiError(res, 503, "PLUGINS_UNAVAILABLE", "The native plugin catalogue is unavailable.");
@@ -191,6 +196,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       return nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry service is unavailable.");
     }
   }
+  if (contextGuard === "handover-ack" && (!context["x-erpx-context-company"] || !context["x-erpx-context-user"]))
+    return nativeHandoverAckUnavailable(res);
   if (qualityMissing) return nativeApiError(res, 404, "NOT_FOUND", "Quality route not found.");
   const requiresRenderedSelection = qualityCommand || contextGuard === "navigation-command" || contextGuard === "quotation-summary";
   const missingSelection = requiresRenderedSelection && renderedSelectionHeaders.some(name => !req.headers[name]);
@@ -202,6 +209,10 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   if (missingSelection || staleContext) {
     return nativeApiError(res, 409, "WORK_CONTEXT_CHANGED", "The work context changed.");
   }
+  // The handover version is a command precondition, never actor authority.
+  const handoverVersion = contextGuard === "handover-ack" && req.method === "POST"
+    ? req.headers["x-erpx-handover-version"]
+    : undefined;
   await new Promise<void>(done => {
     const upstream = httpRequest({
       host: base.hostname,
@@ -210,6 +221,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       path: options.shellPreference ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
+        ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),
         "x-erpx-api-transport": "public" },
     }, response => {
       res.writeHead(response.statusCode ?? 502, response.headers);
