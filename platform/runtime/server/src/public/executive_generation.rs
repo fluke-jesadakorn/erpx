@@ -1,7 +1,8 @@
 //! The Runtime-owned Executive report generation queue.
 
 pub use crate::adapters::executive_generation_postgres::{
-    ExecutiveGenerationReport, PgExecutiveGeneration, QueuedExecutiveGeneration,
+    CurrentExecutiveGenerationSource, ExecutiveGenerationLease, ExecutiveGenerationReport,
+    PgExecutiveGeneration, QueuedExecutiveGeneration, load_current_executive_generation_source,
 };
 use erpx_platform_shared_server::public::BusinessError;
 use serde::{Deserialize, Serialize};

@@ -10,15 +10,24 @@ use axum::{
 };
 use erpx_agent_server::public::guided_intake_ports::AiProviderEnv;
 use erpx_identity_access_server::public::effective_authority::{
-    HoldingWorkAuthorizer, QueuedWorkBinding,
+    AuthorizedWorkContext, HoldingWorkAuthorizer, PgQueuedWorkAuthorizer, QueuedWorkBinding,
 };
 use erpx_platform_composition::{
-    executive_generation::{ExecutiveGenerationTarget, executive_generation_router},
+    executive_generation::{
+        ExecutiveGenerationDispatch, ExecutiveGenerationTarget, executive_generation_router,
+        with_current_executive_generation,
+    },
     finance_journal_detail_http::FinanceJournalReadScopeHeaders,
 };
-use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
+use erpx_platform_runtime_server::public::{
+    executive_generation::{ExecutiveGenerationLease, PgExecutiveGeneration},
+    native_command::{FeaturePredicateConfig, interruption_sql, lease_claim_sql},
+    postgres::{DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions},
+};
+use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, HoldingId, RecordId};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use sqlx::{AssertSqlSafe, PgConnection};
+use std::sync::{Arc, atomic::Ordering};
 use tower::ServiceExt;
 
 const HOST: &str = "acme.example.test";
@@ -105,12 +114,12 @@ async fn exercise(system: account::System) {
     let router = executive_generation_router(vec![ExecutiveGenerationTarget {
         host: HOST.into(),
         holding_slug: "acme".into(),
-        holding,
+        holding: holding.clone(),
         company: CompanyId::new("company").unwrap(),
         policy: Arc::new(policy),
         scopes: Arc::new(FinanceJournalReadScopeHeaders),
         authorizer: Arc::new(authorizer),
-        clock,
+        clock: clock.clone(),
         provider: Arc::new(AiProviderEnv {
             production: false,
             deployment_base_url: Some("https://synthetic-provider.example.test/v1".into()),
@@ -135,14 +144,14 @@ async fn exercise(system: account::System) {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body, expected);
     }
-    let (revision, raw, provider, job_state): (String, String, String, String) = sqlx::query_as(
+    let (revision, raw, provider, enqueued_state): (String, String, String, String) = sqlx::query_as(
             "SELECT input_json,actor_json,provider_json,state FROM executive_generation_jobs WHERE id='queue-fixture-01'",
         ).fetch_one(pool.raw()).await.unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&revision).unwrap()["version"],
         5
     );
-    assert_eq!(job_state, "queued");
+    assert_eq!(enqueued_state, "queued");
     let binding = QueuedWorkBinding::parse(&raw).unwrap();
     assert_eq!(binding.user_id.as_str(), "fixture-a");
     assert_eq!(binding.holding_id.as_str(), "h001");
@@ -208,6 +217,15 @@ async fn exercise(system: account::System) {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "AI_QUOTA_EXHAUSTED");
 
+    let queued = PgQueuedWorkAuthorizer::new(
+        system.control.clone(),
+        pool.clone(),
+        holding.clone(),
+        clock.clone(),
+        account::fixture::account::holding_registry(),
+    );
+    let lease = prove_live_lease(pool, &queued, &holding, clock.clone()).await;
+
     sqlx::query("UPDATE assignments SET revoked_at=$1,version=4 WHERE id='executive-assignment'")
         .bind(now)
         .execute(pool.raw())
@@ -219,8 +237,45 @@ async fn exercise(system: account::System) {
         StatusCode::FORBIDDEN | StatusCode::CONFLICT
     ));
 
+    let error = with_current_executive_generation(
+        &queued,
+        holding.clone(),
+        lease.clone(),
+        clock.clone(),
+        read_snapshot,
+    )
+    .await
+    .unwrap_err();
+    assert_ne!(
+        error_code(error),
+        "REPORT_CHANGED",
+        "revoked authority must stop before report access"
+    );
+
+    let expired = now + 120_001;
+    clock.0.store(expired, Ordering::SeqCst);
+    let error = with_current_executive_generation(&queued, holding, lease, clock, read_snapshot)
+        .await
+        .unwrap_err();
+    assert_eq!(error_code(error), "EXECUTIVE_GENERATION_LEASE_CHANGED");
+    sqlx::query(AssertSqlSafe(
+        interruption_sql(&development_policy()).unwrap(),
+    ))
+    .bind(expired)
+    .bind(expired)
+    .execute(pool.raw())
+    .await
+    .unwrap();
+    assert_eq!(job_state(pool).await, "running");
+    assert!(
+        claim_native(pool, "native-after-expiry", expired)
+            .await
+            .is_none()
+    );
+    assert_eq!(job_state(pool).await, "failed");
+
     let ledger: (i64, i64, i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM executive_generation_jobs), \
+        "SELECT (SELECT count(*) FROM executive_generation_jobs WHERE id != 'legacy-queue-fixture'), \
              (SELECT count(*) FROM command_receipts WHERE operation='executive.generation.queue'), \
              (SELECT count(*) FROM audit_events WHERE action='executive.generation.queue'), \
              (SELECT count(*) FROM outbox_events WHERE event_type='executive.generation.queue')",
@@ -229,4 +284,197 @@ async fn exercise(system: account::System) {
     .await
     .unwrap();
     assert_eq!(ledger, (1, 1, 1, 1));
+}
+
+fn development_policy() -> FeaturePredicateConfig {
+    FeaturePredicateConfig {
+        production: false,
+        rollout_active_sql: String::new(),
+        engineering_sql: None,
+        engineering_modules: Vec::new(),
+        release_modules: Vec::new(),
+    }
+}
+
+fn error_code(error: PgTransactionError<BusinessError>) -> &'static str {
+    match error {
+        PgTransactionError::Business(error) => error.code,
+        PgTransactionError::Persistence(error) => panic!("unexpected persistence error: {error:?}"),
+    }
+}
+
+fn read_snapshot<'c>(
+    _: &'c mut PgConnection,
+    current: &'c AuthorizedWorkContext,
+    dispatch: &'c ExecutiveGenerationDispatch,
+) -> PgWorkFuture<'c, String, BusinessError> {
+    Box::pin(async move {
+        assert_eq!(current.user_id().as_str(), "fixture-a");
+        assert_eq!(dispatch.job_id.as_str(), "queue-fixture-01");
+        assert_eq!(dispatch.report_id.as_str(), "own-report");
+        assert_eq!(dispatch.snapshot.version, 5);
+        assert_eq!(
+            dispatch.snapshot.selected_widget.as_deref(),
+            Some("widget-1")
+        );
+        assert_eq!(dispatch.provider.model, "synthetic-model");
+        Ok(dispatch.snapshot.question.clone())
+    })
+}
+
+async fn job_state(pool: &DatabasePool) -> String {
+    sqlx::query_scalar("SELECT state FROM executive_generation_jobs WHERE id='queue-fixture-01'")
+        .fetch_one(pool.raw())
+        .await
+        .unwrap()
+}
+
+async fn claim_native(
+    pool: &DatabasePool,
+    token: &'static str,
+    now: i64,
+) -> Option<ExecutiveGenerationLease> {
+    PgUnitOfWork::new(pool.clone())
+        .run(TransactionOptions::default(), move |connection| {
+            Box::pin(async move {
+                PgExecutiveGeneration::new(connection)
+                    .claim_native(
+                        &development_policy(),
+                        CompanyId::new("company")?,
+                        RecordId::new(token)?,
+                        now,
+                    )
+                    .await
+            })
+        })
+        .await
+        .unwrap()
+}
+
+async fn prove_live_lease(
+    pool: &DatabasePool,
+    queued: &PgQueuedWorkAuthorizer,
+    holding: &HoldingId,
+    clock: Arc<account::fixture::MutableClock>,
+) -> ExecutiveGenerationLease {
+    let now = clock.now().get();
+    sqlx::query(
+        "INSERT INTO executive_generation_jobs(id,report_id,company_id,user_id,assignment_id,scope_key,question, \
+         input_json,actor_json,provider_json,state,created_at,updated_at) \
+         SELECT 'legacy-queue-fixture',report_id,company_id,user_id,assignment_id,scope_key,question, \
+         input_json,'{\"userId\":\"fixture-a\",\"authority\":{\"revision\":7}}',provider_json,'queued',$1,$1 \
+         FROM executive_generation_jobs WHERE id='queue-fixture-01'",
+    ).bind(now + 1).execute(pool.raw()).await.unwrap();
+    let legacy: String = sqlx::query_scalar(AssertSqlSafe(
+        lease_claim_sql(&development_policy()).unwrap(),
+    ))
+    .bind("legacy-lease")
+    .bind(now + 120_000)
+    .bind(now)
+    .fetch_one(pool.raw())
+    .await
+    .unwrap();
+    assert_eq!(legacy, "legacy-queue-fixture");
+    assert_eq!(job_state(pool).await, "queued");
+
+    // Make the legacy row the oldest queued job. Rust still selects its own row.
+    sqlx::query("UPDATE executive_generation_jobs SET state='queued',created_at=0 WHERE id='legacy-queue-fixture'")
+        .execute(pool.raw()).await.unwrap();
+    let lease = claim_native(pool, "current-native-lease", now)
+        .await
+        .unwrap();
+    assert_eq!(lease.job_id.as_str(), "queue-fixture-01");
+    let replay = claim_native(pool, "current-native-lease", now + 1)
+        .await
+        .unwrap();
+    assert_eq!(replay.job_id, lease.job_id);
+    assert!(
+        claim_native(pool, "second-native-lease", now)
+            .await
+            .is_none()
+    );
+
+    for invalid in [
+        ExecutiveGenerationLease {
+            token: RecordId::new("different-token").unwrap(),
+            ..lease.clone()
+        },
+        ExecutiveGenerationLease {
+            company_id: CompanyId::new("elsewhere").unwrap(),
+            ..lease.clone()
+        },
+        ExecutiveGenerationLease {
+            job_id: RecordId::new("legacy-queue-fixture").unwrap(),
+            ..lease.clone()
+        },
+    ] {
+        let error = with_current_executive_generation(
+            queued,
+            holding.clone(),
+            invalid,
+            clock.clone(),
+            read_snapshot,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error_code(error), "EXECUTIVE_GENERATION_LEASE_CHANGED");
+    }
+    let foreign_holding = with_current_executive_generation(
+        queued,
+        HoldingId::new("h002").unwrap(),
+        lease.clone(),
+        clock.clone(),
+        read_snapshot,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        error_code(foreign_holding),
+        "EXECUTIVE_GENERATION_SOURCE_CHANGED"
+    );
+    for _ in 0..2 {
+        let question = with_current_executive_generation(
+            queued,
+            holding.clone(),
+            lease.clone(),
+            clock.clone(),
+            read_snapshot,
+        )
+        .await
+        .unwrap();
+        assert_eq!(question, "Summarize completed Learning");
+    }
+    let error = with_current_executive_generation(
+        queued, holding.clone(), lease.clone(), clock.clone(), |connection, _, _| Box::pin(async move {
+            sqlx::query("UPDATE executive_generation_jobs SET lease_token='replaced-lease' WHERE id='queue-fixture-01'")
+                .execute(connection).await?;
+            Ok(())
+        }),
+    ).await.unwrap_err();
+    assert_eq!(error_code(error), "EXECUTIVE_GENERATION_LEASE_CHANGED");
+    with_current_executive_generation(
+        queued,
+        holding.clone(),
+        lease.clone(),
+        clock.clone(),
+        read_snapshot,
+    )
+    .await
+    .unwrap();
+
+    sqlx::query("UPDATE executive_reports SET version=6 WHERE id='own-report'")
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    let error = with_current_executive_generation(
+        queued,
+        holding.clone(),
+        lease.clone(),
+        clock,
+        read_snapshot,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code(error), "REPORT_CHANGED");
+    lease
 }

@@ -94,30 +94,80 @@ pub fn scheduled_predicate(
     ))
 }
 
-/// Render the full `UPDATE` SQL for the interrupted-job sweep (3 binds).
-pub fn interruption_sql(config: &FeaturePredicateConfig) -> Result<String, BusinessError> {
-    let predicate = format!(
-        "({} AND {})",
-        scheduled_predicate(config, "j.company_id", "operations")?,
-        scheduled_predicate(config, "j.company_id", "agent")?
-    );
+// QueuedWorkBinding serializes a numeric version as its first field. Legacy
+// WorkContext JSON has no top-level version. Match the producer envelope before
+// parsing, so a malformed legacy row cannot prevent either lane from claiming.
+pub(crate) fn native_generation_job(actor_json: &str) -> String {
+    format!("starts_with({actor_json},'{{\"version\":')")
+}
+
+fn generation_predicate(
+    config: &FeaturePredicateConfig,
+    company: &str,
+    actor_json: &str,
+    native: bool,
+) -> Result<String, BusinessError> {
+    let owned = native_generation_job(actor_json);
+    let lane = if native {
+        owned
+    } else {
+        format!("NOT {owned}")
+    };
     Ok(format!(
-        "UPDATE executive_generation_jobs j SET state='failed',error='Generation was interrupted. Your saved report is unchanged; retry to start a new attempt.',updated_at=$1 \
-         WHERE state='running' AND lease_until<$2 AND {predicate}"
+        "({} AND {} AND {lane})",
+        scheduled_predicate(config, company, "operations")?,
+        scheduled_predicate(config, company, "agent")?,
     ))
 }
 
-/// Render the full `UPDATE ... SKIP LOCKED RETURNING` SQL for the lease claim (3 binds).
+/// Legacy Executive interruption sweep. The two native command binds stay the same.
+pub fn interruption_sql(config: &FeaturePredicateConfig) -> Result<String, BusinessError> {
+    interruption_for_lane(config, false)
+}
+
+pub(crate) fn native_interruption_sql(
+    config: &FeaturePredicateConfig,
+) -> Result<String, BusinessError> {
+    interruption_for_lane(config, true)
+}
+
+fn interruption_for_lane(
+    config: &FeaturePredicateConfig,
+    native: bool,
+) -> Result<String, BusinessError> {
+    let predicate = generation_predicate(config, "j.company_id", "j.actor_json", native)?;
+    let company = if native { " AND j.company_id=$3" } else { "" };
+    Ok(format!(
+        "UPDATE executive_generation_jobs j SET state='failed',error='Generation was interrupted. Your saved report is unchanged; retry to start a new attempt.',updated_at=$1 \
+         WHERE state='running' AND lease_until<$2 AND {predicate}{company}"
+    ))
+}
+
+/// Legacy Executive claim with the retained worker's complete result row.
 pub fn lease_claim_sql(config: &FeaturePredicateConfig) -> Result<String, BusinessError> {
-    let predicate = format!(
-        "({} AND {})",
-        scheduled_predicate(config, "queued.company_id", "operations")?,
-        scheduled_predicate(config, "queued.company_id", "agent")?
-    );
+    lease_claim_for_lane(config, false)
+}
+
+pub(crate) fn native_lease_claim_sql(
+    config: &FeaturePredicateConfig,
+) -> Result<String, BusinessError> {
+    lease_claim_for_lane(config, true)
+}
+
+fn lease_claim_for_lane(
+    config: &FeaturePredicateConfig,
+    native: bool,
+) -> Result<String, BusinessError> {
+    let predicate = generation_predicate(config, "queued.company_id", "queued.actor_json", native)?;
+    let (company, row) = if native {
+        (" AND queued.company_id=$4", "id")
+    } else {
+        ("", "*")
+    };
     Ok(format!(
         "UPDATE executive_generation_jobs SET state='running',lease_token=$1,lease_until=$2,attempts=attempts+1,updated_at=$3 \
-         WHERE id=(SELECT id FROM executive_generation_jobs queued WHERE state='queued' AND {predicate} \
-         ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *"
+         WHERE id=(SELECT id FROM executive_generation_jobs queued WHERE state='queued' AND {predicate}{company} \
+         ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING {row}"
     ))
 }
 

@@ -2,8 +2,8 @@
 
 use crate::business_http::BusinessScopeSlugs;
 use erpx_agent_server::public::guided_intake_ports::{
-    AiProviderEnv, AiProviderKind, executive_generation_budget_available, lock_ai_request_budget,
-    resolve_ai_provider,
+    AiProviderEnv, AiProviderKind, AiProviderSnapshot, executive_generation_budget_available,
+    lock_ai_request_budget, resolve_ai_provider,
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, RequestAudience,
@@ -13,7 +13,8 @@ use erpx_identity_access_server::public::{
     command_metadata::project_command_iam,
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
-        QueuedWorkBinding, WorkAuthorizationRequest,
+        PgQueuedWorkAuthorizer, PgQueuedWorkSourcePort, QueuedWorkBinding,
+        WorkAuthorizationRequest,
     },
     selected_command_authority::require_selected_actor_current,
     work_context::WorkScopeKind,
@@ -22,8 +23,9 @@ use erpx_people_payroll_server::public::workforce_reference::inspect_workforce_r
 use erpx_platform_runtime_server::public::{
     executive_connections::active_executive_engagement,
     executive_generation::{
-        ExecutiveGenerationInput, ExecutiveGenerationReport, PgExecutiveGeneration,
-        QueuedExecutiveGeneration,
+        CurrentExecutiveGenerationSource, ExecutiveGenerationInput, ExecutiveGenerationLease,
+        ExecutiveGenerationReport, PgExecutiveGeneration, QueuedExecutiveGeneration,
+        load_current_executive_generation_source,
     },
     http_support::{
         HeaderMap, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode, header,
@@ -38,6 +40,7 @@ use erpx_workflow_server::public::commands::{
     CommandActor, CommandDisposition, CommandField, CommandJson, PgCommandAuthority,
     PgCommandLedger, PgOwnerCommandEffects, WorkAuthority, WorkflowOutput, WorkflowRequest,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::{collections::BTreeMap, sync::Arc};
@@ -106,6 +109,172 @@ fn scope_key(binding: &QueuedWorkBinding) -> String {
         binding.identity_version,
     ])
     .to_string()
+}
+
+#[derive(Clone)]
+struct ExecutiveQueuedSource {
+    holding: HoldingId,
+    lease: ExecutiveGenerationLease,
+}
+
+fn queued_source_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "EXECUTIVE_GENERATION_SOURCE_CHANGED",
+        "The original Executive generation source changed.",
+    )
+}
+
+impl PgQueuedWorkSourcePort for ExecutiveQueuedSource {
+    type Source = CurrentExecutiveGenerationSource;
+
+    fn load_source<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+        now: i64,
+    ) -> PgWorkFuture<'c, Self::Source, BusinessError> {
+        Box::pin(load_current_executive_generation_source(
+            connection,
+            self.lease.clone(),
+            now,
+        ))
+    }
+
+    fn binding(&self, source: &Self::Source) -> Result<QueuedWorkBinding, BusinessError> {
+        let job = source.job();
+        let binding = QueuedWorkBinding::parse(&job.actor_json)?;
+        if binding.holding_id != self.holding
+            || binding.company_id != self.lease.company_id
+            || binding.company_id.as_str() != job.company_id
+            || binding.user_id.as_str() != job.user_id
+            || binding.assignment_id.as_str() != job.assignment_id
+            || scope_key(&binding) != job.scope_key
+        {
+            return Err(queued_source_changed());
+        }
+        Ok(binding)
+    }
+
+    fn require_current<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+        source: &'c Self::Source,
+        now: i64,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(source.require_current(connection, now))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExecutiveGenerationSnapshot {
+    pub question: String,
+    pub selected_widget: Option<String>,
+    pub definition: Value,
+    pub filters: Value,
+    pub version: i64,
+}
+
+pub struct ExecutiveGenerationDispatch {
+    pub job_id: RecordId,
+    pub report_id: RecordId,
+    pub snapshot: ExecutiveGenerationSnapshot,
+    pub provider: AiProviderSnapshot,
+}
+
+impl ExecutiveGenerationDispatch {
+    fn from_job(job_id: RecordId, job: &QueuedExecutiveGeneration) -> Result<Self, BusinessError> {
+        let snapshot: ExecutiveGenerationSnapshot =
+            serde_json::from_str(&job.input_json).map_err(|_| queued_source_changed())?;
+        let provider: AiProviderSnapshot =
+            serde_json::from_str(&job.provider_json).map_err(|_| queued_source_changed())?;
+        if snapshot.question != job.question
+            || provider.company_id != job.company_id
+            || provider.kind != AiProviderKind::Text
+        {
+            return Err(queued_source_changed());
+        }
+        Ok(Self {
+            job_id,
+            report_id: RecordId::new(job.report_id.clone())?,
+            snapshot,
+            provider,
+        })
+    }
+
+    async fn require_current_report(
+        &self,
+        connection: &mut PgConnection,
+        current: &AuthorizedWorkContext,
+        clock: &impl Clock,
+    ) -> Result<(), Error> {
+        let report = editable_report(connection, current, clock, self.report_id.as_str()).await?;
+        if report.version != self.snapshot.version
+            || report.definition != self.snapshot.definition
+            || report.filters != self.snapshot.filters
+        {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "REPORT_CHANGED",
+                "The report changed. Retry with its current design.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+/// Read and revalidate owned generation context in its current Holding unit.
+/// The callback may read native owner facts. Provider I/O takes place after
+/// the unit returns, and completion requires a fresh lease/authority check.
+pub async fn with_current_executive_generation<C, F, T>(
+    authorizer: &PgQueuedWorkAuthorizer,
+    holding: HoldingId,
+    lease: ExecutiveGenerationLease,
+    clock: Arc<C>,
+    read: F,
+) -> Result<T, Error>
+where
+    C: Clock + Send + Sync + 'static,
+    F: for<'c> Fn(
+            &'c mut PgConnection,
+            &'c AuthorizedWorkContext,
+            &'c ExecutiveGenerationDispatch,
+        ) -> PgWorkFuture<'c, T, BusinessError>
+        + Clone
+        + Send
+        + Sync
+        + 'static,
+    T: Send + 'static,
+{
+    let job_id = lease.job_id.clone();
+    authorizer
+        .execute(
+            ExecutiveQueuedSource { holding, lease },
+            WorkAuthorizationRequest {
+                permission: "executive.report.edit".into(),
+                module: None,
+                destination: "executive/generate".into(),
+                api: true,
+            },
+            move |connection, current, source| {
+                let read = read.clone();
+                let job_id = job_id.clone();
+                let clock = clock.clone();
+                Box::pin(async move {
+                    let dispatch = ExecutiveGenerationDispatch::from_job(job_id, source.job())?;
+                    dispatch
+                        .require_current_report(connection, current, clock.as_ref())
+                        .await?;
+                    let result = read(connection, current, &dispatch).await?;
+                    dispatch
+                        .require_current_report(connection, current, clock.as_ref())
+                        .await?;
+                    Ok(result)
+                })
+            },
+        )
+        .await
 }
 
 fn actor(current: &AuthorizedWorkContext) -> Result<CommandActor, BusinessError> {

@@ -1,12 +1,18 @@
 //! Executive report and job persistence on the caller's Holding transaction.
 
-use crate::public::{
-    executive_generation::ExecutiveGenerationInput,
-    postgres::{PersistenceError, PgTransactionError},
+use crate::{
+    domain::feature_predicate::{
+        FeaturePredicateConfig, native_generation_job, native_interruption_sql,
+        native_lease_claim_sql,
+    },
+    public::{
+        executive_generation::ExecutiveGenerationInput,
+        postgres::{PersistenceError, PgTransactionError},
+    },
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId};
 use serde_json::{Value, json};
-use sqlx::{Connection, PgConnection, Row};
+use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgRow};
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -60,6 +66,137 @@ pub struct QueuedExecutiveGeneration {
     pub input_json: String,
     pub actor_json: String,
     pub provider_json: String,
+}
+
+fn read_job(row: &PgRow) -> Result<QueuedExecutiveGeneration, Error> {
+    Ok(QueuedExecutiveGeneration {
+        report_id: row.try_get("report_id")?,
+        company_id: row.try_get("company_id")?,
+        user_id: row.try_get("user_id")?,
+        assignment_id: row.try_get("assignment_id")?,
+        scope_key: row.try_get("scope_key")?,
+        question: row.try_get("question")?,
+        input_json: row.try_get("input_json")?,
+        actor_json: row.try_get("actor_json")?,
+        provider_json: row.try_get("provider_json")?,
+    })
+}
+
+/// The worker's queue lookup. The token alone carries no permission.
+#[derive(Clone)]
+pub struct ExecutiveGenerationLease {
+    pub job_id: RecordId,
+    pub company_id: CompanyId,
+    pub token: RecordId,
+}
+
+type Transaction = (String, i32, String, String);
+
+pub struct CurrentExecutiveGenerationSource {
+    request: ExecutiveGenerationLease,
+    transaction: Transaction,
+    job: QueuedExecutiveGeneration,
+    lease_until: i64,
+    attempts: i64,
+}
+
+fn source_changed() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "EXECUTIVE_GENERATION_LEASE_CHANGED",
+        "The Executive generation job or its worker lease changed.",
+    )
+    .into()
+}
+
+async fn transaction(c: &mut PgConnection) -> Result<Transaction, Error> {
+    if !c.is_in_transaction()
+        || sqlx::query_scalar::<_, String>("SHOW transaction_isolation")
+            .fetch_one(&mut *c)
+            .await?
+            != "serializable"
+    {
+        return Err(PersistenceError::new("EXECUTIVE_GENERATION_SERIALIZABLE_REQUIRED").into());
+    }
+    Ok(sqlx::query_as(
+        "SELECT current_database(),pg_backend_pid(),pg_current_xact_id()::text,pg_postmaster_start_time()::text",
+    ).fetch_one(c).await?)
+}
+
+impl CurrentExecutiveGenerationSource {
+    pub fn job(&self) -> &QueuedExecutiveGeneration {
+        &self.job
+    }
+
+    pub async fn require_current(&self, c: &mut PgConnection, now: i64) -> Result<(), Error> {
+        if transaction(c).await? != self.transaction {
+            return Err(source_changed());
+        }
+        let (job, lease_until, attempts) = current_job(c, &self.request, now).await?;
+        if job != self.job || lease_until != self.lease_until || attempts != self.attempts {
+            return Err(source_changed());
+        }
+        Ok(())
+    }
+}
+
+pub async fn load_current_executive_generation_source(
+    c: &mut PgConnection,
+    request: ExecutiveGenerationLease,
+    now: i64,
+) -> Result<CurrentExecutiveGenerationSource, Error> {
+    let transaction = transaction(c).await?;
+    // Report ownership changes can cancel outstanding jobs. Retain the report
+    // before the queue row, matching the existing owner edit/transfer order.
+    let report: Option<String> = sqlx::query_scalar(
+        "SELECT r.id FROM executive_reports r JOIN executive_generation_jobs j \
+         ON j.report_id=r.id AND j.company_id=r.company_id \
+         WHERE j.id=$1 AND j.company_id=$2 AND j.state='running' AND j.lease_token=$3 \
+         AND j.lease_until>$4 FOR SHARE OF r",
+    )
+    .bind(request.job_id.as_str())
+    .bind(request.company_id.as_str())
+    .bind(request.token.as_str())
+    .bind(now)
+    .fetch_optional(&mut *c)
+    .await?;
+    let (job, lease_until, attempts) = current_job(c, &request, now).await?;
+    if report.as_ref() != Some(&job.report_id) {
+        return Err(source_changed());
+    }
+    Ok(CurrentExecutiveGenerationSource {
+        request,
+        transaction,
+        job,
+        lease_until,
+        attempts,
+    })
+}
+
+async fn current_job(
+    c: &mut PgConnection,
+    request: &ExecutiveGenerationLease,
+    now: i64,
+) -> Result<(QueuedExecutiveGeneration, i64, i64), Error> {
+    let owned = native_generation_job("actor_json");
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT report_id,company_id,user_id,assignment_id,scope_key,question,input_json, \
+         actor_json,provider_json,lease_until,attempts FROM executive_generation_jobs \
+         WHERE id=$1 AND company_id=$2 AND state='running' AND lease_token=$3 \
+         AND lease_until>$4 AND {owned} FOR SHARE",
+    )))
+    .bind(request.job_id.as_str())
+    .bind(request.company_id.as_str())
+    .bind(request.token.as_str())
+    .bind(now)
+    .fetch_optional(c)
+    .await?
+    .ok_or_else(source_changed)?;
+    Ok((
+        read_job(&row)?,
+        row.try_get("lease_until")?,
+        row.try_get("attempts")?,
+    ))
 }
 
 pub struct PgExecutiveGeneration<'c>(&'c mut PgConnection);
@@ -149,20 +286,67 @@ impl<'c> PgExecutiveGeneration<'c> {
         .bind(id)
         .fetch_optional(&mut *self.0)
         .await?;
-        row.map(|row| {
-            Ok(QueuedExecutiveGeneration {
-                report_id: row.try_get("report_id")?,
-                company_id: row.try_get("company_id")?,
-                user_id: row.try_get("user_id")?,
-                assignment_id: row.try_get("assignment_id")?,
-                scope_key: row.try_get("scope_key")?,
-                question: row.try_get("question")?,
-                input_json: row.try_get("input_json")?,
-                actor_json: row.try_get("actor_json")?,
-                provider_json: row.try_get("provider_json")?,
-            })
-        })
-        .transpose()
+        row.as_ref().map(read_job).transpose()
+    }
+
+    /// Claim and recover only jobs from the native producer in this Company.
+    pub async fn claim_native(
+        &mut self,
+        policy: &FeaturePredicateConfig,
+        company_id: CompanyId,
+        token: RecordId,
+        now: i64,
+    ) -> Result<Option<ExecutiveGenerationLease>, Error> {
+        if !self.0.is_in_transaction() {
+            return Err(PersistenceError::new("EXECUTIVE_GENERATION_TRANSACTION_REQUIRED").into());
+        }
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+            .bind(format!(
+                "executive-generation-claim:{}:{}",
+                company_id.as_str(),
+                token.as_str()
+            ))
+            .execute(&mut *self.0)
+            .await?;
+        sqlx::query(AssertSqlSafe(native_interruption_sql(policy)?))
+            .bind(now)
+            .bind(now)
+            .bind(company_id.as_str())
+            .execute(&mut *self.0)
+            .await?;
+        let owned = native_generation_job("actor_json");
+        let existing: Vec<(String, bool)> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT id,COALESCE(state='running' AND lease_until>$3,false) \
+             FROM executive_generation_jobs WHERE company_id=$1 AND lease_token=$2 AND {owned} \
+             LIMIT 2 FOR SHARE",
+        )))
+        .bind(company_id.as_str())
+        .bind(token.as_str())
+        .bind(now)
+        .fetch_all(&mut *self.0)
+        .await?;
+        let job_id: Option<String> = match existing.as_slice() {
+            [(id, true)] => Some(id.clone()),
+            [(_, false)] => None,
+            [] => {
+                sqlx::query_scalar(AssertSqlSafe(native_lease_claim_sql(policy)?))
+                    .bind(token.as_str())
+                    .bind(now.saturating_add(120_000))
+                    .bind(now)
+                    .bind(company_id.as_str())
+                    .fetch_optional(&mut *self.0)
+                    .await?
+            }
+            _ => return Err(source_changed()),
+        };
+        let Some(job_id) = job_id else {
+            return Ok(None);
+        };
+        Ok(Some(ExecutiveGenerationLease {
+            job_id: RecordId::new(job_id)?,
+            company_id,
+            token,
+        }))
     }
 
     /// Call with the same shared AI budget lock as all request producers.
