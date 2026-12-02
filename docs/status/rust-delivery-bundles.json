@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25690,
+    "revision": 25697,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274050,7 +274050,8 @@
           "migrate.files.project-mounted-read-authority",
           "ports.files.scoped-project-link-target",
           "cutover.files.shared-project-content-project-cutover",
-          "cutover.files.specialized-link-content-transport"
+          "cutover.files.specialized-link-content-transport",
+          "ports.files.minio-original-reader"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274084,7 +274085,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Project, Field, Finance Journal and Finance Payment use the same signed Rust ingress. The remaining path is Generic attachment bytes. First bind the exact Holding MinIO/local store using native verification and scoped owner authorization, beginning with supplier_bill after auditing callers. Preserve draft leave exception, suppression, scan codes, headers and access audit. Then prove generic and specialized parity through the public gateway and delete all 18 retained routes.",
+        "nextAction": "Bind the verified per-Holding MinIO/local reader to the signed Generic Files owner mount. Start with Supplier Bill on the same PostgreSQL transaction: payable invoice point witness, actual Commerce Purchase fulfillment lineage, Finance history purchase, immutable scope and source rechecks, and durable access/denial audits. After exact public parity retire the Supplier Bill TS branch and four exclusive Finance and Commerce TS source files, then continue remaining Generic owners before deleting the shared family of 18 Next routes.",
         "blocker": null,
         "handoff": null
       },
@@ -276288,6 +276289,77 @@
           "routeAuthority": true,
           "presenterParity": true
         }
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "df4203869507ba76779b70258c708c37a743bbff",
+        "implementedCommit": "7194c759f1bf847ef8c24459bde65b4f8c2ea35e",
+        "lastPushedSha": "7194c759f1bf847ef8c24459bde65b4f8c2ea35e",
+        "checks": [
+          {
+            "command": "cargo check --locked -p erpx-platform-composition --features private-development-api",
+            "note": "Private development configuration compiles. Cargo lock now records direct ring and the existing manifest webpki-roots dependency.",
+            "sourceSha": "7194c759f1bf847ef8c24459bde65b4f8c2ea35e",
+            "result": "passed"
+          },
+          {
+            "command": "python3 tests/support/files/minio-original-store-fixture.py -- cargo test --locked -p erpx-platform-composition --features private-development-api --lib -- --ignored --exact files_object_store::tests::reads_minio_originals_and_rejects_corruption",
+            "note": "Real MinIO proof 1/1: separated Holding namespaces, original and preview, fallback only after missing HEAD, corrupt metadata/bytes reject even with valid local copy, recorded original If-Match header and real 412 after replacement. Isolated listeners cleaned up.",
+            "sourceSha": "7194c759f1bf847ef8c24459bde65b4f8c2ea35e",
+            "result": "passed"
+          },
+          {
+            "command": "Architecture, structure, documentation and tracked diff checks",
+            "note": "Checks passed. Scoped Next route count remains 1020 and no TS owner path was removed by this storage prerequisite.",
+            "sourceSha": "7194c759f1bf847ef8c24459bde65b4f8c2ea35e",
+            "result": "passed"
+          },
+          {
+            "command": "Development availability smoke",
+            "note": "Local 3100, public Console dev and private 3101 health returned 200. Retired Console 404 and Finance dev page 307 login redirect. Existing detached gateway remained available.",
+            "sourceSha": "7194c759f1bf847ef8c24459bde65b4f8c2ea35e",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+            "symbol": "Generic attachmentContent branch and its 17 app re-exports",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Bind native Holding storage, owner-specific authorization and signed Gateway parity for all remaining Generic owners."
+          }
+        ],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:13:26.948Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Implement and exercise a read-only Holding-scoped MinIO byte-store matching the existing HEAD/ETag/checksum/local-fallback contract."
+        },
+        "scopeRefinementRequired": false,
+        "id": "ports.files.minio-original-reader",
+        "title": "Verify a native Holding-scoped MinIO reader for Generic Files",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/files_object_store.rs",
+          "platform/composition/src/lib.rs",
+          "platform/composition/Cargo.toml",
+          "Cargo.lock",
+          "tests/support/files/minio-original-store-fixture.py",
+          "tests/support/files/minio-original-store-seed.ts"
+        ],
+        "resources": [
+          "lane:files-minio-original-reader"
+        ],
+        "nextAction": "Continue cutover.files.link-content. Bind the reader to the trusted Holding configuration, implement Supplier Bill source/authority witness in the same transaction, prove the signed route and retire the four exclusive TypeScript owner files."
       }
     ],
     "migrationProgress": {
@@ -276310,7 +276382,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:10:18.233Z",
+    "updatedAt": "2026-12-02T21:15:16.671Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
