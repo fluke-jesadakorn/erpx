@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25399,
+    "revision": 25404,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T17:43:27.481Z",
-      "expiresAt": "2026-12-02T18:13:27.481Z",
+      "heartbeatAt": "2026-12-02T17:58:13.731Z",
+      "expiresAt": "2026-12-02T18:28:13.732Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -272425,7 +272425,8 @@
         "kind": "migration",
         "status": "pending",
         "dependsOn": [
-          "coordination.g4.staff-work-private-ingress"
+          "coordination.g4.staff-work-private-ingress",
+          "coordination.g4.staff-work-selected-company"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -272433,7 +272434,19 @@
           "apps/compat/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
           "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
           "apps/projects/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
-          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts"
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/compiled-workspace-gateway.ts",
+          "modules/operations/server/src/adapters/staff_work_http.rs",
+          "modules/operations/server/src/public/native-staff-work-page.ts",
+          "platform/composition/src/operations.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "tests/integration/operations/rust-staff-work-http.test.rs",
+          "docs/production-plan.md"
         ],
         "resources": [
           "lane:staff-work-browser-cutover"
@@ -272446,8 +272459,8 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "scopeRefinementRequired": true,
-        "nextAction": "Support exact selected Company and signed assignment scope through the browser gateway, then add an explicit browser wire in Rust with canonical links, data-only success, GET query compatibility and method handling. Prove real signed browser command/replay and private approval reroute isolation, then delete the four tracked Next routes."
+        "scopeRefinementRequired": false,
+        "nextAction": "Add a signed Staff Work direct resource to the shared development and release gateway. Axum public transport must preserve the old data-only envelope, canonical links, GET query and supported methods. Refuse browser approval reroute; preserve internal command callers. Run signed browser write/replay, stale selection and gateway proof before deleting all four Next routes."
       },
       {
         "id": "coordination.g4.staff-work-private-ingress",
@@ -272546,6 +272559,56 @@
         "handoff": null,
         "scopeRefinementRequired": false,
         "nextAction": "Retirement verified. Keep the independent approved-defaults SELECT under Finance read-tail audit."
+      },
+      {
+        "id": "coordination.g4.staff-work-selected-company",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Bind Staff Work to the rendered Company and assignment",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "coordination.g4.staff-work-private-ingress"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/operations.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:staff-work-browser-cutover"
+        ],
+        "claim": null,
+        "baseSha": "161ef8cd1cf9695009d852f719bfbefc4198454f",
+        "implementedCommit": "dbcf01848fa9d292a9f520d46858227a3b1798b5",
+        "lastPushedSha": "dbcf01848fa9d292a9f520d46858227a3b1798b5",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_staff_work_requires_signed_holding_session_and_serves_workspace",
+            "result": "passed",
+            "sourceSha": "dbcf01848fa9d292a9f520d46858227a3b1798b5",
+            "note": "Leased PostgreSQL proves private read against non-default Company selected in signed session, matching assignment, stale revision conflict and foreign Company denial. Existing default read and cross-Holding/unsigned denials also passed."
+          },
+          {
+            "command": "bun run structure:check; bun run docs:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "dbcf01848fa9d292a9f520d46858227a3b1798b5",
+            "note": "No browser route retired. Existing Operations config enables the Holding; session authorization and selected Company facts resolve workspace."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+            "removalTaskId": "cutover.operations.staff-work-browser-routes",
+            "removalCondition": "Prove selected Company and legacy browser method, response, link and query parity; delete the shared handler and three re-exports together."
+          }
+        ],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "nextAction": "Continue cutover.operations.staff-work-browser-routes. Signed rendered Company and revision read now pass in Axum; browser command replay, shape and gateway parity remain."
       }
     ],
     "migrationProgress": {
@@ -272568,7 +272631,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:53:03.387Z",
+    "updatedAt": "2026-12-02T17:59:28.612Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
