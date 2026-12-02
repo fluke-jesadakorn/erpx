@@ -1224,7 +1224,19 @@ const db={prepare(sql){return{bind(...args){return{first(){queries.push({sql,arg
 await qualityHoldPurchaseSource(db,{companyId:'company',branchId:null},'child');if(queries.length!==2)throw Error('QUALITY_SELECTED_LINEAGE_SOURCE_CHANGED');
 process.stdout.write(JSON.stringify({global:qualityPurchaseSourceRows.slice(0,end),selected:queries[1].sql,args:queries[1].args}));
 "#;
-    let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).args(["--conditions=react-server","-e",script]).output().unwrap();assert!(out.status.success(),"actual Quality TS lineage unavailable: {}",String::from_utf8_lossy(&out.stderr));let oracle:serde_json::Value=serde_json::from_slice(&out.stdout).unwrap();assert_eq!(oracle["args"],serde_json::json!(["child","company"]));
+    let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let out = std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+        .current_dir(repository)
+        .args(["--conditions=react-server", "-e", script])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "actual Quality TS lineage unavailable: {}",
+        String::from_utf8_lossy(&out.stderr),
+    );
+    let oracle: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(oracle["args"], serde_json::json!(["child", "company"]));
     fixture::with_database(2,|pool|async move {
         facts::setup(&pool).await;
         sqlx::raw_sql("INSERT INTO inventory_quality_holds(id,company_id,branch_id,warehouse_id,product_id,reason,due_date,status,created_by,created_at,updated_at,quantity_scope,held_quantity_milli,source_type,source_id) VALUES('root','company','branch','warehouse','product','Review','2026-11-10','held','maker',0,0,'partial',1000,'goods_receipt','origin'); INSERT INTO inventory_counts(id,company_id,branch_id,warehouse_id,number,count_date,reason,status,quality_hold_id,created_by,prepared_by,created_at,updated_at) VALUES('count','company','branch','warehouse','C1','2026-11-10','Scrap','posted','root','maker','maker',0,0); UPDATE inventory_quality_holds SET status='disposed',last_result='fail',disposition_kind='scrap',disposition_reason='Scrap',disposition_requested_by='reviewer',disposition_count_id='count',disposition_quantity_milli=500,disposed_by='approver',disposed_at=1 WHERE id='root'; INSERT INTO inventory_quality_disposition_events(id,hold_id,count_id,action,actor_id,reviewed_version,reason,created_at) VALUES('event','root','count','post','approver',1,'Scrap',1); INSERT INTO inventory_quality_holds(id,company_id,branch_id,warehouse_id,product_id,reason,due_date,status,created_by,created_at,updated_at,quantity_scope,held_quantity_milli,source_type,source_id) VALUES('root-remaining-count','company','branch','warehouse','product','Remaining','2026-11-10','held','maker',1,1,'partial',500,'goods_receipt','origin:remaining:count')").execute(pool.raw()).await.unwrap();
@@ -1237,9 +1249,47 @@ process.stdout.write(JSON.stringify({global:qualityPurchaseSourceRows.slice(0,en
         let selected=oracle["selected"].as_str().unwrap();let mut n=0;let selected:String=selected.chars().flat_map(|ch|if ch=='?'{n+=1;format!("${n}").chars().collect::<Vec<_>>()}else{vec![ch]}).collect();let old=format!("SELECT to_jsonb(x) FROM ({selected}) x");let substituted=replace(&selected);let new=format!("WITH RECURSIVE {} SELECT to_jsonb(x) FROM ({substituted}) x",source.cte_sql());
         let expected:serde_json::Value=sqlx::query_scalar(sqlx::AssertSqlSafe(old)).bind("root-remaining-count").bind("company").fetch_one(&mut *tx).await.unwrap();let actual:serde_json::Value=sqlx::query_scalar(sqlx::AssertSqlSafe(new)).bind("root-remaining-count").bind("company").fetch_one(&mut *tx).await.unwrap();assert_eq!(actual,expected);assert_eq!(actual["id"],"root");
         source.require_current(&mut tx).await.unwrap();
-        sqlx::query("SAVEPOINT quality_count_limit").execute(&mut *tx).await.unwrap();let baseline:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM inventory_quality_holds)+(SELECT count(*) FROM inventory_quality_disposition_events)").fetch_one(&mut *tx).await.unwrap();
-        sqlx::query("INSERT INTO inventory_quality_holds(id,company_id,branch_id,warehouse_id,product_id,reason,due_date,status,created_by,created_at,updated_at,quantity_scope) SELECT 'limit-hold-'||n,'company','branch','warehouse','product','Boundary','2026-11-10','held','maker',0,0,'whole' FROM generate_series(1,$1::bigint) n").bind(10000-baseline).execute(&mut *tx).await.unwrap();let (rows,bytes):(i64,i64)=sqlx::query_as("SELECT count(*)::bigint,coalesce(sum(bytes),0)::bigint FROM (SELECT octet_length(to_jsonb(t)::text)::bigint bytes FROM inventory_quality_holds t UNION ALL SELECT octet_length(to_jsonb(t)::text)::bigint FROM inventory_quality_disposition_events t) s").fetch_one(&mut *tx).await.unwrap();assert_eq!(rows,10000);assert!(bytes>2097152,"full hold row images reach the byte cap before the 10k row cap");assert!(matches!(source.require_current(&mut tx).await,Err(PgTransactionError::Business(ref e)) if e.code=="QUALITY_PURCHASE_JOIN_LIMIT"));
-        sqlx::query("INSERT INTO inventory_quality_holds(id,company_id,branch_id,warehouse_id,product_id,reason,due_date,status,created_by,created_at,updated_at,quantity_scope) VALUES('limit-last','company','branch','warehouse','product','Boundary','2026-11-10','held','maker',0,0,'whole')").execute(&mut *tx).await.unwrap();assert!(matches!(source.require_current(&mut tx).await,Err(PgTransactionError::Business(ref e)) if e.code=="QUALITY_PURCHASE_JOIN_LIMIT"));sqlx::query("ROLLBACK TO SAVEPOINT quality_count_limit").execute(&mut *tx).await.unwrap();source.require_current(&mut tx).await.unwrap();
+        sqlx::query("SAVEPOINT quality_count_limit").execute(&mut *tx).await.unwrap();
+        let baseline: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM inventory_quality_holds) + (SELECT count(*) FROM inventory_quality_disposition_events)",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        // Compact events reach the combined row cap below the byte cap and avoid
+        // updating the same stock row once for every synthetic hold.
+        sqlx::query(
+            "INSERT INTO inventory_quality_disposition_events
+             (id,hold_id,count_id,action,actor_id,reviewed_version,reason,created_at)
+             SELECT n::text,'root','count','post','a',1,'r',0 FROM generate_series(1,$1::bigint) n",
+        )
+        .bind(10000 - baseline)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let (rows, bytes): (i64, i64) = sqlx::query_as(
+            "SELECT count(*)::bigint,coalesce(sum(bytes),0)::bigint FROM (
+                SELECT octet_length(to_jsonb(t)::text)::bigint bytes FROM inventory_quality_holds t
+                UNION ALL SELECT octet_length(to_jsonb(t)::text)::bigint FROM inventory_quality_disposition_events t
+             ) s",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(rows, 10000);
+        assert!(bytes < 2097152);
+        source.require_current(&mut tx).await.unwrap();
+        sqlx::query(
+            "INSERT INTO inventory_quality_disposition_events
+             (id,hold_id,count_id,action,actor_id,reviewed_version,reason,created_at)
+             VALUES('limit-last','root','count','post','a',1,'r',0)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        assert!(matches!(source.require_current(&mut tx).await,Err(PgTransactionError::Business(ref e)) if e.code=="QUALITY_PURCHASE_JOIN_LIMIT"));
+        sqlx::query("ROLLBACK TO SAVEPOINT quality_count_limit").execute(&mut *tx).await.unwrap();
+        source.require_current(&mut tx).await.unwrap();
         sqlx::query("SAVEPOINT quality_byte_limit").execute(&mut *tx).await.unwrap();sqlx::query("INSERT INTO inventory_quality_holds(id,company_id,branch_id,warehouse_id,product_id,reason,due_date,status,created_by,created_at,updated_at,quantity_scope) VALUES('byte-hold','company','branch','warehouse','product',repeat('x',2097153),'2026-11-10','held','maker',0,0,'whole')").execute(&mut *tx).await.unwrap();let (rows,bytes):(i64,i64)=sqlx::query_as("SELECT count(*)::bigint,coalesce(sum(bytes),0)::bigint FROM (SELECT octet_length(to_jsonb(t)::text)::bigint bytes FROM inventory_quality_holds t UNION ALL SELECT octet_length(to_jsonb(t)::text)::bigint FROM inventory_quality_disposition_events t) s").fetch_one(&mut *tx).await.unwrap();assert!(rows<10000&&bytes>2097152);assert!(matches!(source.require_current(&mut tx).await,Err(PgTransactionError::Business(ref e)) if e.code=="QUALITY_PURCHASE_JOIN_LIMIT"));sqlx::query("ROLLBACK TO SAVEPOINT quality_byte_limit").execute(&mut *tx).await.unwrap();source.require_current(&mut tx).await.unwrap();
         sqlx::query("SAVEPOINT purchase_shadow").execute(&mut *tx).await.unwrap();sqlx::query("CREATE TEMP TABLE inventory_quality_holds(id text)").execute(&mut *tx).await.unwrap();assert!(source.require_current(&mut tx).await.is_err());sqlx::query("ROLLBACK TO SAVEPOINT purchase_shadow").execute(&mut *tx).await.unwrap();source.require_current(&mut tx).await.unwrap();tx.rollback().await.unwrap();
         let mut other=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *other).await.unwrap();lock_quality_purchase_lineage_join(&mut other).await.unwrap();assert!(source.require_current(&mut other).await.is_err());other.rollback().await.unwrap();

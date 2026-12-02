@@ -39,11 +39,7 @@ pub const RD_LEGACY_ATTACHMENT_SCOPE: &str = "quality_rd_legacy_attachment_scope
 /// Allow-listed native Quality read kind: Company-scoped spec owner scope.
 pub const RD_ATTACHMENT_SPEC_SCOPE: &str = "quality_rd_attachment_spec_scope";
 
-/// Allow-listed native Quality read kind: command-receipt replay probe.
-pub const RD_RECEIPT_REPLAY: &str = "quality_rd_receipt_replay";
-
-/// Exact statement retired from `purchases.ts`. Byte parity is pinned by the
-/// owner Rust test and the TypeScript read-tail r28 witness.
+/// Committed Quality alert lookup used by record purchase controls.
 const SQL_ALERT_HOLD_ID: &str = "SELECT hold_id FROM inventory_quality_alerts WHERE id=?";
 
 /// Exact unaliased hold probe retired from the shared TypeScript id-exists helper.
@@ -70,10 +66,6 @@ const SQL_LEGACY_ATTACHMENT_SCOPE: &str = "SELECT company_id,branch_id branch_id
 
 /// Exact two-bind spec owner scope retired from `attachments-operational-facts`.
 const SQL_ATTACHMENT_SPEC_SCOPE: &str = "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM inventory_quality_specs WHERE id=? AND company_id=?";
-
-/// Exact five-bind replay probe retired from `purchases.ts`. The caller keeps
-/// the same command/actor values and executes the statement on its own unit.
-const SQL_RECEIPT_REPLAY: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
 
 pub struct QualityReadStatement {
     pub kind: &'static str,
@@ -129,24 +121,16 @@ const READ_ATTACHMENT_SPEC_SCOPE: QualityReadStatement = QualityReadStatement {
     bind_count: 2,
 };
 
-const READ_RECEIPT_REPLAY: QualityReadStatement = QualityReadStatement {
-    kind: RD_RECEIPT_REPLAY,
-    sql: SQL_RECEIPT_REPLAY,
-    bind_count: 5,
-};
-
 /// Resolve one transaction-bound plan kind. The caller executes the returned
 /// statement on its own already-open unit, so the caller's uncommitted state
 /// and locks stay visible. No SQL is accepted from the wire.
 pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
     match kind {
-        RD_ALERT_HOLD_ID => Some(&READ_ALERT_HOLD_ID),
         RD_ATTACH_HOLD_CAS => Some(&READ_ATTACH_HOLD_CAS),
         RD_ATTACH_SPEC_CAS => Some(&READ_ATTACH_SPEC_CAS),
         RD_ATTACHMENT_DESCRIPTOR => Some(&READ_ATTACHMENT_DESCRIPTOR),
         RD_LEGACY_ATTACHMENT_SCOPE => Some(&READ_LEGACY_ATTACHMENT_SCOPE),
         RD_ATTACHMENT_SPEC_SCOPE => Some(&READ_ATTACHMENT_SPEC_SCOPE),
-        RD_RECEIPT_REPLAY => Some(&READ_RECEIPT_REPLAY),
         _ => None,
     }
 }
@@ -175,7 +159,6 @@ mod tests {
         assert_eq!(plan.sql.matches('?').count(), plan.bind_count);
         assert!(
             plan.sql.contains("FROM inventory_quality_")
-                || plan.sql.contains("FROM command_receipts")
         );
         assert!(!plan.sql.contains("FOR UPDATE"));
         assert!(!plan.sql.contains("LOCK "));
@@ -193,8 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn alert_hold_id_read_plan_is_exact() {
-        planned(RD_ALERT_HOLD_ID, SQL_ALERT_HOLD_ID, 1);
+    fn committed_alert_hold_id_read_is_exact() {
         committed(RD_ALERT_HOLD_ID, SQL_ALERT_HOLD_ID, 1);
         assert!(SQL_ALERT_HOLD_ID.starts_with("SELECT "));
         assert!(!SQL_ALERT_HOLD_ID.contains("company_id"));
@@ -256,20 +238,8 @@ mod tests {
     }
 
     #[test]
-    fn receipt_replay_read_plan_is_exact() {
-        planned(RD_RECEIPT_REPLAY, SQL_RECEIPT_REPLAY, 5);
-        assert_eq!(
-            SQL_RECEIPT_REPLAY,
-            "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
-        );
-        assert!(SQL_RECEIPT_REPLAY.contains("authority_json::jsonb->>'companyId'=?"));
-        assert!(!SQL_RECEIPT_REPLAY.contains("UPDATE "));
-        assert!(!SQL_RECEIPT_REPLAY.contains("DELETE "));
-    }
-
-    #[test]
     fn committed_kinds_never_expose_a_statement_to_the_plan_route() {
-        for kind in [RD_HOLD_EXISTS, RD_SPEC_EXISTS] {
+        for kind in [RD_ALERT_HOLD_ID, RD_HOLD_EXISTS, RD_SPEC_EXISTS] {
             assert!(plan_statement(kind).is_none());
             assert!(data_statement(kind).is_some());
         }
@@ -278,7 +248,6 @@ mod tests {
             RD_ATTACH_SPEC_CAS,
             RD_ATTACHMENT_DESCRIPTOR,
             RD_ATTACHMENT_SPEC_SCOPE,
-            RD_RECEIPT_REPLAY,
             RD_LEGACY_ATTACHMENT_SCOPE,
         ] {
             assert!(plan_statement(kind).is_some());

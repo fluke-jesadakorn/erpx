@@ -15,10 +15,7 @@ const purchases = read('modules/quality/server/src/adapters/purchases.ts');
 const records = read('modules/quality/server/src/adapters/record-purchases.ts');
 const client = read('modules/quality/server/src/adapters/native-quality-read.ts');
 
-/** G4 / retire.quality.native-read-r28: the alert-to-hold point read moves from
- * a TypeScript SELECT to a closed native kind planned by the existing Quality
- * router. The purchase gates keep their unscoped, single-bind semantics and
- * both cross-owner callers stay intact. */
+/** The alert-to-hold lookup remains on the committed owner read path. */
 describe('quality read-tail r28 native alert-to-hold point read', () => {
   it('registers one closed kind with byte-exact unscoped SQL and one bind', () => {
     expect(plans).toContain(`"${KIND}"`);
@@ -44,26 +41,19 @@ describe('quality read-tail r28 native alert-to-hold point read', () => {
     expect(purchases).not.toContain(SQL);
     expect(records).not.toContain(SQL);
     expect(client).toContain(`export const RD_ALERT_HOLD_ID = "${KIND}"`);
-    expect(purchases).toContain('nativeQualityPlanFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],database)');
+    expect(purchases).not.toContain('nativeQualityPlanFirst');
   });
 
-  it('preserves both cross-owner purchase-gate callers', () => {
-    expect(purchases).toContain('target.kind==="alert"?await qualityAlertHoldId(database,target.id)');
+  it('keeps the committed cross-owner record purchase reader', () => {
+    expect(purchases).not.toContain('qualityAlertHoldId');
     expect(records).toContain('nativeQualityReadFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],holding)');
   });
 
-  it('registers the five-bind receipt replay probe byte-identically and cuts the TS literal', () => {
-    const sql = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
-    expect(plans).toContain(`pub const RD_RECEIPT_REPLAY: &str = "quality_rd_receipt_replay"`);
-    expect(plans).toContain(`"${sql}"`);
-    expect(plans).toContain('RD_RECEIPT_REPLAY => Some(&READ_RECEIPT_REPLAY)');
-    expect(plans).toContain('bind_count: 5,');
-    expect(sql.match(/\?/g)).toHaveLength(5);
-    expect(client).toContain('export const RD_RECEIPT_REPLAY = "quality_rd_receipt_replay"');
-    expect(purchases).toContain('nativeQualityPlanFirst(RD_RECEIPT_REPLAY,[command.key,command.operation,command.target.id,actor.userId,actor.companyId],database)');
-    expect(purchases).not.toContain('FROM command_receipts WHERE command_id=?');
-    expect(purchases.match(/evidenceHead\(/g)).toHaveLength(1);
-    expect(sql).not.toMatch(/FOR UPDATE|LOCK |;|INSERT |UPDATE |DELETE /);
+  it('retires the old Quality command adapter and its replay read plan', () => {
+    expect(plans).not.toContain('quality_rd_receipt_replay');
+    expect(client).not.toContain('quality_rd_receipt_replay');
+    expect(purchases).not.toContain('withQualityPurchasedCommand');
+    expect(purchases).not.toContain('FROM command_receipts');
   });
 
   it('pins the owner TypeScript SELECT KPI at 33 (before 34)', () => {
@@ -113,7 +103,6 @@ describe('quality native committed read route', () => {
       'RD_ATTACH_SPEC_CAS',
       'RD_ATTACHMENT_DESCRIPTOR',
       'RD_ATTACHMENT_SPEC_SCOPE',
-      'RD_RECEIPT_REPLAY',
       'RD_LEGACY_ATTACHMENT_SCOPE',
     ]) {
       expect(data).not.toContain(kind);
