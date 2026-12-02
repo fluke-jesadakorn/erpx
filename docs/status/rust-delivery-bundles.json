@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25995,
+    "revision": 25999,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -279870,7 +279870,7 @@
         "owner": "billing",
         "title": "Remove the retired Billing seat-forecast TypeScript application oracle",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [
           "retire.billing.legacy-seat-forecast-adapter",
           "cutover.platform_administration.customer-billing-forecast"
@@ -279888,21 +279888,32 @@
         "resources": [
           "lane:retire.billing.seat-forecast-typescript-oracle"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "agent_audit",
-          "claimedAt": "2026-12-02T23:21:35.426Z",
-          "heartbeatAt": "2026-12-02T23:21:35.426Z",
-          "expiresAt": "2026-12-02T23:51:35.426Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "a7b241e478145f784e821168fbc003b407b4093d",
+        "implementedCommit": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+        "lastPushedSha": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/billing/server/src/application/forecast.ts#readSeatForecastBaseline"
+            ],
+            "sourceSha": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+            "note": "Removed 50-line test-only oracle plus 19 orphaned types and the package export. No runtime SQL finding delta. Tracked production-scope TS files 5594→5593; strict inventory remains 4381."
+          },
+          {
+            "command": "cargo test --locked -p erpx-billing-server --test billing_postgres forecast_",
+            "result": "passed",
+            "sourceSha": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+            "note": "3/3 leased PostgreSQL, full native wire JSON, future/null/unsafe and Bangkok month boundaries. Rust unit suite 8/8, Billing Vitest 77/77 and pinned repo typecheck passed."
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Preserve the native fixed wire assertions for four forecast cases and remove the now-test-only production TS/export. Use already-proven mounted estimate parity and leave presenters and Billing target unmodified.",
+        "nextAction": "Keep native PostgreSQL wire fixtures and continue Billing live read retirement in independent owner tasks.",
         "blocker": null,
         "handoff": null
       },
@@ -279985,6 +279996,42 @@
         "nextAction": "Adjust just the exact old Overview counters and call-site oracles identified by the Collaboration sweep.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "coordination.g4.billing-forecast-retirement-build-inputs",
+        "goalId": "G4",
+        "owner": "billing",
+        "title": "Remove retired Billing forecast oracle from build inputs and ownership register",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/admin/turbo.json",
+          "apps/launcher/turbo.json",
+          "platform/contracts/src/ownership.json"
+        ],
+        "resources": [
+          "lane:coordination.g4.billing-forecast-retirement-build-inputs"
+        ],
+        "claim": null,
+        "baseSha": "a7b241e478145f784e821168fbc003b407b4093d",
+        "implementedCommit": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+        "lastPushedSha": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+        "checks": [
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
+            "note": "Exact five stale references removed from generated Admin and Launcher build inputs and architecture ownership. External Launcher WIP kept in working tree."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Keep native PostgreSQL wire fixtures and continue Billing live read retirement in independent owner tasks.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -280007,7 +280054,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:22:02.990Z",
+    "updatedAt": "2026-12-02T23:27:27.455Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
