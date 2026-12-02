@@ -141,7 +141,6 @@
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-thai-documents.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-withholding.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-inbox-statements.ts";
-@source "../../../../modules/collaboration/server/src/adapters/native-inventory-transit-notification.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-lane-15/field-command-client.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-leave-legacy.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-legal-access-events.ts";

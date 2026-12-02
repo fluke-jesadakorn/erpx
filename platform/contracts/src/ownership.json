@@ -3690,7 +3690,6 @@
             "modules/collaboration/server/src/adapters/collaboration-work.ts",
             "modules/collaboration/server/src/adapters/native-customer-portal-notification.ts",
             "modules/collaboration/server/src/adapters/inbox.ts",
-            "modules/collaboration/server/src/adapters/native-inventory-transit-notification.ts",
             "modules/collaboration/server/src/adapters/native-legal-approval-notification.ts",
             "modules/collaboration/server/src/adapters/legal_hold_notifications.rs",
             "modules/collaboration/server/src/adapters/native-legal-law-source-notification.ts",
