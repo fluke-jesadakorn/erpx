@@ -7,7 +7,6 @@ type Edition={id:string;version:number;status:string;chart_id:string;currency:st
 const serviceFields=['chart_id','currency','receivable_account_id','revenue_account_id','output_tax_account_id'] as const;
 /** The original independently reviewed Sales intent is an owned reference,
  * not a Sales purchase or an authority inferred from another product. */
-export function approvedSalesPostingDefaultSourceLocks(database:SqlDatabase){return [database.prepare('LOCK TABLE finance_sales_defaults IN SHARE MODE')];}
 export async function approvedSalesPostingEffectiveService(database:SqlDatabase,companyId:string){const effective=await commerceFinanceJoinedFacts(database).readCommerceSettings1({companyId});return effective?Object.fromEntries(serviceFields.map(field=>[field,effective[field]??null])):null;}
 export async function approvedSalesPostingDefaults(database:SqlDatabase,companyId:string){
  const [editions,effective]=await Promise.all([
