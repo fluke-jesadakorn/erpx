@@ -278,6 +278,65 @@ async fn serves_checked_original_and_preview_bytes_with_access_events() {
 }
 
 #[tokio::test]
+async fn link_selector_reads_real_local_objects_and_denies_corruption_without_success_audit() {
+    use erpx_files_server::public::canonical_original::LocalOriginalStore;
+    use sha2::{Digest, Sha256};
+
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let root = tempfile::tempdir().unwrap();
+        let version = "00000000-0000-0000-0000-000000000001";
+        for key in ["original-1", "preview-1"] {
+            let dir = root.path().join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join(version), BODY).unwrap();
+            std::fs::write(
+                dir.join("current.json"),
+                serde_json::to_vec(&serde_json::json!({
+                    "key": key,
+                    "version": version,
+                    "size": BODY.len(),
+                    "etag": hex::encode(Sha256::digest(BODY)),
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let store = LocalOriginalStore::open(root.path(), 2).unwrap();
+        let owner = actor(company(), "owner");
+        let mut tx = pool.raw().begin().await.unwrap();
+        for (variant, expected_type, inline) in [
+            (ProjectAttachmentContentVariant::Original, "application/pdf", false),
+            (ProjectAttachmentContentVariant::Preview, "image/png", true),
+        ] {
+            let reply = project_attachment_content_by_link(&mut tx, &store, &owner, "link-1", variant, now())
+                .await
+                .unwrap();
+            assert_eq!((reply.media_type.as_str(), reply.filename.as_str(), reply.inline),
+                (expected_type, "plan.pdf", inline));
+            assert_eq!(reply.body, BODY);
+        }
+        let preview_dir = root.path().join(hex::encode(Sha256::digest(b"preview-1")));
+        std::fs::write(preview_dir.join(version), b"wrong").unwrap();
+        let denied = project_attachment_content_by_link(
+            &mut tx, &store, &owner, "link-1", ProjectAttachmentContentVariant::Preview, now(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(denied.code, "FILE_ORIGINAL_STORAGE");
+        let audited: Vec<String> = sqlx::query_scalar(
+            "SELECT variant FROM attachment_access_events WHERE link_id='link-1' AND outcome='allowed' ORDER BY variant",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(audited, ["original", "preview"]);
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn content_fails_closed_for_scan_revocation_foreign_scope_and_oversize() {
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
