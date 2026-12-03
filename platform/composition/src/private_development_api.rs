@@ -3992,7 +3992,7 @@ async fn assemble_checked(
                 )
                 .ok()
                 .flatten();
-                let mode = crate::finance_root_r3::finance_purchase_mode(config.environment())
+                let mode = crate::finance_journal_detail::finance_purchase_mode(config.environment())
                     .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
                 let read_only = std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true")
                     && std::env::var("ERPX_ATTACHMENTS_READ_ONLY").as_deref() == Ok("true");
@@ -4144,7 +4144,7 @@ async fn assemble_checked(
             )
             .map_err(|_| "PRIVATE_API_WORKFLOW_WAVE3_CONFIGURATION_INVALID")?,
         );
-        let finance_package_mode = crate::finance_root_r3::finance_purchase_mode(config.environment())
+        let finance_package_mode = crate::finance_journal_detail::finance_purchase_mode(config.environment())
             .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
         let mut targets = Vec::new();
         let mut revenue_targets = Vec::new();
