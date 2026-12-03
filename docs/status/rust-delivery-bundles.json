@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26250,
+    "revision": 26261,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -282477,7 +282477,7 @@
         "owner": "talent",
         "title": "Retire one live Recruit candidate privacy fallback after signed Axum lifecycle parity.",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282491,23 +282491,61 @@
         "resources": [
           "lane:cutover.talent.candidate-privacy-legacy-fallback"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-03T08:56:34.004Z",
-          "heartbeatAt": "2026-12-03T09:11:54.311Z",
-          "expiresAt": "2026-12-03T09:41:54.311Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "retirement:ts-entrypoints",
+            "note": "The Recruit Candidate Privacy production writer call path fell from one to zero. People Payroll writer/adapters still have one direct integration test file and no runtime consumer. No whole TS files or SQL statements were deleted.",
+            "result": "passed",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "products/recruit/ui/src/routes/api/v1/holdings/[holdingSlug]/talent/route.ts#POST candidate-privacy TS writer"
+            ]
+          },
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "Pinned Node Vitest native-talent-requisition-transport",
+            "note": "34/34. Includes selected session, native reply guards, typed command routing, and legacy public idempotency conflict mapping.",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/people-payroll/server/src/adapters/people-handoffs.ts",
+            "removalTaskId": "retire.talent.candidate-privacy-test-only-writer",
+            "removalCondition": "Move Talent integration oracles for role-specific changes, hold, receipt replay, deactivation, and Files committed source to signed owner coverage. Delete the candidate privacy writer only, preserving unrelated hire flows."
+          },
+          {
+            "path": "modules/people-payroll/server/src/application/people-handoffs.ts",
+            "removalTaskId": "retire.talent.candidate-privacy-test-only-writer",
+            "removalCondition": "Move Talent integration oracles for role-specific changes, hold, receipt replay, deactivation, and Files committed source to signed owner coverage. Delete the candidate privacy writer only, preserving unrelated hire flows."
+          },
+          {
+            "path": "modules/people-payroll/server/src/public/people-handoffs.ts",
+            "removalTaskId": "retire.talent.candidate-privacy-test-only-writer",
+            "removalCondition": "Move Talent integration oracles for role-specific changes, hold, receipt replay, deactivation, and Files committed source to signed owner coverage. Delete the candidate privacy writer only, preserving unrelated hire flows."
+          }
+        ],
         "scopeRefinementRequired": false,
-        "nextAction": "Retire one live Recruit candidate privacy fallback after signed Axum lifecycle parity.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
-        "handoff": null
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "ports.talent.candidate-privacy-selected",
@@ -282515,7 +282553,7 @@
         "owner": "talent",
         "title": "Compose and verify selected Candidate Privacy history/settlement gate and independent legal authority.",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282526,21 +282564,21 @@
         "resources": [
           "lane:ports.talent.candidate-privacy-selected"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-03T08:57:48.729Z",
-          "heartbeatAt": "2026-12-03T09:11:54.311Z",
-          "expiresAt": "2026-12-03T09:41:54.311Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Compose and verify selected Candidate Privacy history/settlement gate and independent legal authority.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
         "handoff": null
       },
@@ -282705,7 +282743,7 @@
         "owner": "talent",
         "title": "Prove selected Candidate Privacy transport and lack of TS fallback",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282715,21 +282753,27 @@
         "resources": [
           "lane:verify.talent.candidate-privacy-next-transport"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-03T09:01:10.701Z",
-          "heartbeatAt": "2026-12-03T09:11:54.311Z",
-          "expiresAt": "2026-12-03T09:41:54.311Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "Pinned Node Vitest native-talent-requisition-transport",
+            "note": "34/34. Includes selected session, native reply guards, typed command routing, and legacy public idempotency conflict mapping.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "bun run typecheck",
+            "note": "Application tsc completes. Test project stops on inherited Account Preferences TS2322 at line 50.",
+            "result": "failed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Exercise exact real Next route scope headers and native-only errors.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
         "handoff": null
       },
@@ -282812,7 +282856,7 @@
         "owner": "talent",
         "title": "Mount selected Candidate Privacy POST in private ingress",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282822,21 +282866,21 @@
         "resources": [
           "lane:ports.talent.candidate-privacy-ingress"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "coordinator",
-          "claimedAt": "2026-12-03T09:09:57.931Z",
-          "heartbeatAt": "2026-12-03T09:11:54.311Z",
-          "expiresAt": "2026-12-03T09:41:54.311Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Allow only the exact configured signed Candidate Privacy POST through the existing private Holding ingress and qualify the mounted route.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
         "handoff": null
       },
@@ -282846,7 +282890,7 @@
         "owner": "talent",
         "title": "Verify signed Candidate Privacy lifecycle parity",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282856,21 +282900,21 @@
         "resources": [
           "lane:verify.talent.candidate-privacy-postgres"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-03T09:16:56.913Z",
-          "heartbeatAt": "2026-12-03T09:16:56.913Z",
-          "expiresAt": "2026-12-03T09:46:56.913Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Continue the signed legacy receipt compatibility proof in this claimed path.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
         "handoff": {
           "runId": "run-20261203-inbox-resume",
@@ -282923,7 +282967,7 @@
         "owner": "talent",
         "title": "Read stored Candidate Privacy idempotency receipts",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282933,21 +282977,21 @@
         "resources": [
           "lane:ports.talent.candidate-privacy-replay"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset-gateway-audit",
-          "claimedAt": "2026-12-03T09:12:44.488Z",
-          "heartbeatAt": "2026-12-03T09:12:44.488Z",
-          "expiresAt": "2026-12-03T09:42:44.488Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Deserialize canonical privacyHold from a persisted Rust command reply, preserving the historical snake-case alias; verify exact signed replay.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
         "handoff": null
       },
@@ -282957,7 +283001,7 @@
         "owner": "talent",
         "title": "Preserve Candidate Privacy conflict ordering",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282967,21 +283011,21 @@
         "resources": [
           "lane:ports.talent.candidate-privacy-precedence"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-03T09:16:56.011Z",
-          "heartbeatAt": "2026-12-03T09:16:56.011Z",
-          "expiresAt": "2026-12-03T09:46:56.011Z",
-          "generation": 274
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Continue the signed legacy receipt compatibility proof in this claimed path.",
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
         "blocker": null,
         "handoff": {
           "runId": "run-20261203-inbox-resume",
@@ -283154,7 +283198,7 @@
         "owner": "talent",
         "title": "Replay historical Candidate Privacy receipts through Axum",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -283164,21 +283208,51 @@
         "resources": [
           "lane:ports.talent.candidate-legacy-receipt-compat"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-03T09:16:55.119Z",
-          "heartbeatAt": "2026-12-03T09:16:55.119Z",
-          "expiresAt": "2026-12-03T09:46:55.119Z",
-          "generation": 274
-        },
+        "claim": null,
+        "baseSha": "d945fea63ef2177352d8911aa61b207bac6ea236",
+        "implementedCommit": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "lastPushedSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+        "checks": [
+          {
+            "sourceSha": "1ec6d417a9dadc9853a8dd9e1d0afab021748fe4",
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "1/1 Enforced, 1/1 Disabled on isolated equivalent candidate. Selected Company/session/CAS, foreign denial, legal hold, same-person denial, package purchase, erasure, Rust and historical TS receipt replay, changed payload conflict, and no repeat writes.",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Retire retire.talent.candidate-privacy-test-only-writer. Port the existing six Talent integration scenarios to signed Rust owner fixtures, especially package deactivation, transaction-local Files source authority and concurrent state/receipt checks. Remove the now test-only People Payroll writer branches once equivalent.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.talent.candidate-privacy-test-only-writer",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Delete the test-reachable TS Candidate Privacy writer",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/application/people-handoffs.ts",
+          "modules/people-payroll/server/src/adapters/people-handoffs.ts",
+          "modules/people-payroll/server/src/public/people-handoffs.ts",
+          "tests/integration/talent/talent.test.ts"
+        ],
+        "resources": [
+          "lane:retire.talent.candidate-privacy-test-only-writer"
+        ],
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Expose the signed legacy receipt replay entrypoint and prove it against a persisted pre-cutover TS digest with exact same selected authority.",
+        "nextAction": "Move the remaining Talent integration oracles through signed owner fixtures, with special coverage for Files committedSourceVisibility and Commerce withdrawal/rollback, then delete the application writer, adapter, and export in one commit. Recruit runtime entrypoint is already removed.",
         "blocker": null,
         "handoff": null
       }
@@ -283189,10 +283263,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2618,
+      "totalPackets": 2619,
       "migratedPackets": 1931,
       "statusCounts": {
-        "pending": 18,
+        "pending": 19,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
@@ -283203,7 +283277,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T09:18:27.105Z",
+    "updatedAt": "2026-12-03T09:23:49.567Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
