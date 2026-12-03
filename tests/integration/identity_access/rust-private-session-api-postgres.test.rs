@@ -4909,7 +4909,14 @@ async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {
         let system = &prepared.system;
         let db = system.holdings[0].raw();
         sqlx::raw_sql(
-            r#"INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('*','inbox_selected_only','Selected Inbox recipient',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
+                 grantable_json,scopes_json,created_by,created_at)
+                 VALUES('*','inbox_selected_only',1,'[]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='inbox_selected_only',modules_json='[]'
+                 WHERE id IN ('finance-fixture-a','finance-fixture-b');
+               INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
                  VALUES('inbox-secondary','company','inbox-secondary','Secondary Company','inbox-secondary','active');
                INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
                  SELECT 'inbox-secondary-a',user_id,role,modules_json,'inbox-secondary',valid_from,valid_until,version,scope_kind
@@ -4925,12 +4932,20 @@ async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {
                INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
                  VALUES('notice-local-event','company','notice:notice-z','inbox_notice','notice-z',1,'notice','Local event',100),
                        ('notice-secondary-same-key','inbox-secondary','notice:notice-z','inbox_notice','notice-z',1,'notice','Foreign event',100),
-                       ('notice-local-irrelevant','company','notice:different-key','inbox_notice','notice-z',1,'notice','Other event',100);
+                       ('notice-local-irrelevant','company','notice:different-key','inbox_notice','notice-z',1,'notice','Other event',100),
+                       ('recipient-own-event','company','recipient:own','notice','notice-z',1,'notice','Recipient notice',200),
+                       ('recipient-other-event','company','recipient:other','notice','notice-other-sender',1,'notice','Other account notice',201),
+                       ('recipient-cross-event','inbox-secondary','recipient:cross','notice','notice-secondary',1,'notice','Other Company notice',202),
+                       ('recipient-protected-event','company','recipient:protected','field_service_order','protected',1,'work','Protected Field source',203);
                INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at,read_at,archived_at)
                  VALUES('notice-delivery-a','notice-local-event','company','fixture-a',100,NULL,NULL),
                        ('notice-delivery-b','notice-local-event','company','fixture-b',100,101,102),
                        ('notice-delivery-foreign','notice-secondary-same-key','inbox-secondary','fixture-a',100,NULL,NULL),
-                       ('notice-delivery-other','notice-local-irrelevant','company','fixture-a',100,NULL,NULL);
+                       ('notice-delivery-other','notice-local-irrelevant','company','fixture-a',100,NULL,NULL),
+                       ('recipient-own','recipient-own-event','company','fixture-a',200,NULL,NULL),
+                       ('recipient-other','recipient-other-event','company','fixture-b',201,NULL,NULL),
+                       ('recipient-cross','recipient-cross-event','inbox-secondary','fixture-a',202,NULL,NULL),
+                       ('recipient-protected','recipient-protected-event','company','fixture-a',203,NULL,NULL);
                INSERT INTO inbox_notice_targets(notice_id,company_id,user_id,delivered_at)
                  VALUES('notice-z','company','fixture-a',100),('notice-z','company','fixture-b',100),
                        ('notice-z','company','pending-fixture-user',NULL);"#,
@@ -4945,12 +4960,10 @@ async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {
         ).await.unwrap();
         let router = runtime.router();
         check_and_close(runtime, async {
-            let request = |notice_id: Option<&str>, user_a: bool, secondary: bool, signed: bool, revision: &str| {
+            let request = |path: &str, user_a: bool, secondary: bool, signed: bool, revision: &str| {
                 let company = if secondary { "inbox-secondary" } else { "company" };
                 let assignment = if secondary { "inbox-secondary-a" }
                     else if user_a { "finance-fixture-a" } else { "finance-fixture-b" };
-                let path = notice_id.map_or_else(|| "/api/v1/holdings/acme/inbox/notices".to_owned(),
-                    |id| format!("/api/v1/holdings/acme/inbox/notices/{id}"));
                 let mut request = Request::builder().uri(path)
                     .header("host", "acme.example.test")
                     .header("x-erpx-context-company", company)
@@ -4963,7 +4976,13 @@ async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {
                 }
                 request.body(Body::empty()).unwrap()
             };
-            let call = |notice_id, user_a, secondary| router.clone().oneshot(request(notice_id, user_a, secondary, true, "7"));
+            let notice_path = |notice_id: Option<&str>| notice_id.map_or_else(
+                || "/api/v1/holdings/acme/inbox/notices".to_owned(),
+                |id| format!("/api/v1/holdings/acme/inbox/notices/{id}"),
+            );
+            let call = |notice_id, user_a, secondary| {
+                router.clone().oneshot(request(&notice_path(notice_id), user_a, secondary, true, "7"))
+            };
             let wire = |response: axum::response::Response| async move {
                 let status = response.status();
                 let cache = response.headers().get("cache-control").cloned();
@@ -4985,12 +5004,43 @@ async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {
                 assert!(body.get("data").is_none());
             };
 
-            for notice_id in [None, Some("notice-z")] {
-                let response = router.clone().oneshot(request(notice_id, true, false, false, "7")).await.unwrap();
+            const NOTIFICATIONS: &str = "/api/v1/holdings/acme/inbox/notifications?view=all&limit=1";
+            for path in [&notice_path(None), &notice_path(Some("notice-z")), NOTIFICATIONS] {
+                let response = router.clone().oneshot(request(path, true, false, false, "7")).await.unwrap();
                 assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-                let response = router.clone().oneshot(request(notice_id, true, false, true, "6")).await.unwrap();
+                let response = router.clone().oneshot(request(path, true, false, true, "6")).await.unwrap();
                 assert_eq!(response.status(), StatusCode::CONFLICT);
             }
+            let page = data(router.clone().oneshot(request(NOTIFICATIONS, true, false, true, "7")).await.unwrap()).await;
+            assert_eq!(page["items"].as_array().unwrap().len(), 1);
+            assert_eq!(page["items"][0]["id"], "recipient-own");
+            assert_eq!(page["items"][0]["sourceId"], "notice-z");
+            assert_eq!(page["hasMore"], false);
+            sqlx::raw_sql(
+                "INSERT INTO hr_people(id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                 VALUES('recipient-organizer','company','Calendar organizer','TH','active','fixture-b',0,0);
+                 INSERT INTO calendar_appointments(id,company_id,organizer_person_id,title,starts_at,ends_at,
+                    timezone,status,version,created_by,created_at,updated_at)
+                 VALUES('recipient-meeting','company','recipient-organizer','Invited',220,230,'UTC','scheduled',3,'fixture-c',0,0);
+                 INSERT INTO calendar_attendees(company_id,appointment_id,user_id)
+                 VALUES('company','recipient-meeting','fixture-a');
+                 INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                 VALUES('recipient-calendar-event','company','recipient:calendar','calendar_appointment','recipient-meeting',1,
+                    'calendar','Signed calendar delivery',220);
+                 INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)
+                 VALUES('recipient-calendar-a','recipient-calendar-event','company','fixture-a',220),
+                       ('recipient-calendar-b','recipient-calendar-event','company','fixture-b',220);"
+            ).execute(db).await.unwrap();
+            let calendar = "/api/v1/holdings/acme/inbox/notifications?category=calendar";
+            let invited = data(router.clone().oneshot(request(calendar, true, false, true, "7")).await.unwrap()).await;
+            assert_eq!(invited["items"].as_array().unwrap().len(), 1);
+            assert_eq!(invited["items"][0]["id"], "recipient-calendar-a");
+            assert_eq!(invited["items"][0]["source"]["version"], 3);
+            let uninvited = data(router.clone().oneshot(request(calendar, false, false, true, "7")).await.unwrap()).await;
+            assert_eq!(uninvited["items"], json!([]));
+            let summary = "/api/v1/holdings/acme/inbox/summary";
+            assert_eq!(router.clone().oneshot(request(summary, true, false, true, "7")).await.unwrap().status(), StatusCode::FORBIDDEN);
+
             let grants: i64 = sqlx::query_scalar("SELECT count(*) FROM company_package_grants")
                 .fetch_one(db).await.unwrap();
             assert_eq!(grants, 0);

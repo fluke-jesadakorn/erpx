@@ -225,6 +225,7 @@ pub struct PgInboxUnit<'c> {
     scope: InboxScope,
     targets: &'c mut dyn InboxTargetPort,
     field: Option<&'c mut dyn InboxFieldTargetPort>,
+    personal_deliveries: bool,
 }
 
 impl<'c> PgInboxUnit<'c> {
@@ -240,7 +241,15 @@ impl<'c> PgInboxUnit<'c> {
             scope,
             targets,
             field: None,
+            personal_deliveries: false,
         }
+    }
+
+    /// Selected-assignment readers can resolve their notices and Calendar
+    /// deliveries without opening any business source delegate.
+    pub fn for_personal_deliveries(mut self) -> Self {
+        self.personal_deliveries = true;
+        self
     }
 
     pub fn with_field_targets(mut self, field: &'c mut dyn InboxFieldTargetPort) -> Self {
@@ -458,6 +467,11 @@ impl<'c> PgInboxUnit<'c> {
         source_id: &str,
         source_version: i64,
     ) -> Result<Option<InboxTarget>, Error> {
+        if self.personal_deliveries
+            && !matches!(source_type, "notice" | "calendar_appointment" | "calendar_removed")
+        {
+            return Ok(None);
+        }
         if row.try_get::<bool, _>("field_owned")? {
             if let Some(field) = self.field.as_deref_mut() {
                 let candidate = FieldInboxCandidate {

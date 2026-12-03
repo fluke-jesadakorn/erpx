@@ -2206,7 +2206,9 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
         };
         let holding = self.configuration.holding.clone();
         let clock = self.clock.clone();
-        let sent_notices = matches!(&kind, InboxReadKind::Notices | InboxReadKind::Notice { .. });
+        let notifications = matches!(&kind, InboxReadKind::Notifications { .. });
+        let selected_only = notifications
+            || matches!(&kind, InboxReadKind::Notices | InboxReadKind::Notice { .. });
         let field_sources = self
             .field_sources
             .as_ref()
@@ -2222,12 +2224,12 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                     Ok(request)
                 },
                 WorkAuthorizationRequest {
-                    permission: if sent_notices {
+                    permission: if selected_only {
                         erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement::SelectedAssignment
                     } else {
                         "records.read".into()
                     },
-                    module: (!sent_notices).then(|| "collaboration".into()),
+                    module: (!selected_only).then(|| "collaboration".into()),
                     destination: "inbox".into(),
                     api: true,
                 },
@@ -2245,6 +2247,25 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                         let selected = current.selection();
                         let workspace = selected.workspace();
                         let scope = inbox_scope(current, &workspace.company_id, now)?;
+                        // Personal delivery authority comes from the signed selected
+                        // recipient and the notice or Calendar owner, independently of Records.
+                        if let InboxReadKind::Notifications { view, category, search, cursor, limit } = &kind
+                            && !(current.has_permission("records.read")
+                                && current.modules().iter().any(|module| module == "collaboration"))
+                        {
+                            let mut targets = CalendarInboxTargets::new();
+                            let page = PgInboxUnit::new(connection, scope, &mut targets)
+                                .for_personal_deliveries()
+                                .notifications(InboxNotificationQuery {
+                                    view: view.clone(),
+                                    category: category.clone(),
+                                    search: search.clone(),
+                                    cursor: cursor.clone(),
+                                    limit: *limit,
+                                })
+                                .await?;
+                            return Ok(InboxHttpReadReply::Page(Box::new(page)));
+                        }
                         let mut targets = PgInboxTargets::with_delegate(
                             workspace.branch_id.as_ref().map(|id| id.as_str()),
                             workspace.department_id.as_ref().map(|id| id.as_str()),
