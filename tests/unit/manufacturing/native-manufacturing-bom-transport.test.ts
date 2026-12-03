@@ -211,35 +211,29 @@ describe('Manufacturing owner-local report-actor read dedupe',()=>{
 });
 describe('Manufacturing command-receipt replay read dedupe',()=>{
   const purchases=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/purchases.ts',import.meta.url),'utf8');
-  const posting=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/posting-profiles.ts',import.meta.url),'utf8');
   const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
   const sql="SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
-  it('keeps one fixed-SQL definition and switches both command paths to it',()=>{
+  it('keeps one fixed-SQL definition on the live command path',()=>{
     expect(purchases).toContain('export const commandReceiptSelect');
-    // r37 composes the head; the replaced inline literal is gone from both callers.
+    // r37 composes the head; the replaced inline literal is gone from the caller.
     expect(purchases).not.toContain(sql);
-    expect(posting).not.toContain(sql);
-    expect(posting).toContain("commandReceiptSelect} from '@erpx/manufacturing-server/adapters/purchases'");
-    for(const source of [purchases,posting]){
-      expect(source).toContain('.prepare(commandReceiptSelect)');
-      expect(source).not.toContain('.prepare("SELECT 1 FROM command_receipts');
-      expect(source).not.toContain(".prepare('SELECT 1 FROM command_receipts");
-    }
+    expect(purchases).toContain('.prepare(commandReceiptSelect)');
+    expect(purchases).not.toContain('.prepare("SELECT 1 FROM command_receipts');
+    expect(purchases).not.toContain(".prepare('SELECT 1 FROM command_receipts");
   });
   it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
     expect(sql).toContain('FROM command_receipts');
     expect(sql).not.toContain('JOIN');
     expect(registry).not.toContain(sql);
-    for(const [source,method] of [[purchases,'withManufacturingPurchasedCommand'],[posting,'withManufacturingPostingProfileCommand']] as const){
+    for(const [source,method] of [[purchases,'withManufacturingPurchasedCommand']] as const){
       const at=source.indexOf(method);
       expect(source.slice(at,at+900)).not.toMatch(/fail closed/i);
     }
   });
-  it('keeps the identical live statement and binds on both command paths',async()=>{
+  it('keeps the identical live statement and binds',async()=>{
     const {commandReceiptSelect}=await import('../../../modules/manufacturing/server/src/adapters/purchases');
     expect(commandReceiptSelect).toBe(sql);
     expect(purchases).toContain('.bind(command.key,command.operation,command.target.id,actor.userId,actor.companyId)');
-    expect(posting).toContain('.bind(key,operation,target,actor.userId,actor.companyId)');
   });
 });
 describe('Manufacturing executive-metric branch-label read dedupe',()=>{

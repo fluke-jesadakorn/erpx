@@ -81,7 +81,6 @@ describe('Customer Authority read-tail r23 JSONB image projection family', () =>
       'lockScheduledFeatureSources(database)',
       'flushFinanceDeferredEffects(database)',
       'export async function withCustomerPortalRequestProjection',
-      'customerPortalProjectionSupportInstalled',
       'customerPortalPurchaseScope(database,\'b\')',
     ]) expect(caller, ref).toContain(ref);
     for (const ref of [

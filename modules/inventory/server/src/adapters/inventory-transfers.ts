@@ -16,7 +16,6 @@ import {inventoryReadProjection as inventorycommerceProjection} from '@erpx/comm
 import {inventoryReadProjection as inventorypeople_payrollProjection} from '@erpx/people-payroll-server/public/inventory-read-projections';
 import {readListPageRows} from "@erpx/work-projection-server/public/list-page";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
@@ -56,5 +55,3 @@ export async function transferDetail(actor:WorkContext,id:string){return exposed
 /** Writers are native-only. These retained names fail closed instead of returning to SQL effects. */
 export async function saveTransfer(..._input:unknown[]):Promise<TransferCommandResult>{void _input;throw new ApiError(503,'NATIVE_INVENTORY_TRANSFER_REQUIRED','The native warehouse transfer command is required.');}
 export async function transitionTransfer(..._input:unknown[]):Promise<TransferCommandResult>{void _input;throw new ApiError(503,'NATIVE_INVENTORY_TRANSFER_REQUIRED','The native warehouse transfer command is required.');}
-/** Retained diagnostic shape for engineering fixtures; writes fail closed to native. */
-export function inventoryTransferApplication(database:SqlDatabase){return {saveTransfer,transitionTransfer,getTransfer:(actor:WorkContext,id:string)=>getTransfer(actor,id),transferDetail:(actor:WorkContext,id:string)=>transferDetail(actor,id)};}

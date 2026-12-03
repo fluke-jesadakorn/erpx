@@ -24,13 +24,8 @@ type Projection={items:{binding_id:string;sharedFiles:{linkId:string}[]}[]};
 const nativeRow=z.object({id:z.string(),image:z.string()});
 const sourceSchema=z.object({core:z.string(),identities:z.array(nativeRow.extend({userId:z.string(),email:z.string()})),reads:z.array(nativeRow.extend({bindingId:z.string(),userId:z.string(),bindingVersion:z.number().int().positive(),projectionVersion:z.string()}))});
 type SourceImage=z.infer<typeof sourceSchema>;
-const units=new WeakMap<SqlDatabase,{actor:string;supportInstalled:boolean}>();
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'CUSTOMER_PORTAL_PROJECTION_CHANGED','The verified customer document projection changed before its read committed.');
-
-/** Only this fresh, source-leased constructor mints the same-owner thread read.
- * A supplied active transaction or another actor cannot inherit the phase. */
-export function customerPortalProjectionSupportInstalled(database:SqlDatabase,actor:Actor){const unit=units.get(database);if(!unit||unit.actor!==JSON.stringify(actor))throw new ApiError(503,'CUSTOMER_PORTAL_PROJECTION_COMPOSITION_REQUIRED','Use the complete customer document read.');return unit.supportInstalled;}
 
 async function source(database:SqlDatabase,actor:Actor,installed:boolean):Promise<SourceImage>{
  const support=installed?`jsonb_build_array(${jsonbAggFact('r')} FROM customer_portal_support_responses r JOIN bindings b ON b.id=r.binding_id,${jsonbAggFact('a')} FROM customer_portal_support_acknowledgements a JOIN bindings b ON b.id=a.binding_id,${jsonbAggFact('c')} FROM customer_portal_support_closures c JOIN bindings b ON b.id=c.binding_id))`:'NULL';
@@ -55,9 +50,7 @@ export async function withCustomerPortalRequestProjection<Result extends Project
   await lockPackageSettlementSources(database);
   await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database),...(installed?portalSupportSourceReadLocks(database):[]),portalPreviewSupportSourceReadLocks(database),attachmentPrivateReadSourceLocks(database)]);
   await lockScheduledFeatureSources(database);
-  units.set(database,{actor:context,supportInstalled:installed});
-  try{
-   await assertCurrent();const before=await source(database,actor,installed),result=await read(database),after=await source(database,actor,installed),oldReads=new Map(before.reads.map(row=>[row.id,row.image])),oldIdentities=new Map(before.identities.map(row=>[row.id,row.image])),nextReads=new Map(after.reads.map(row=>[row.id,row.image])),nextIdentities=new Map(after.identities.map(row=>[row.id,row.image])),bindings=new Set(result.items.map(item=>item.binding_id)),newReads=after.reads.filter(row=>!oldReads.has(row.id)),newIdentities=after.identities.filter(row=>!oldIdentities.has(row.id));
+  await assertCurrent();const before=await source(database,actor,installed),result=await read(database),after=await source(database,actor,installed),oldReads=new Map(before.reads.map(row=>[row.id,row.image])),oldIdentities=new Map(before.identities.map(row=>[row.id,row.image])),nextReads=new Map(after.reads.map(row=>[row.id,row.image])),nextIdentities=new Map(after.identities.map(row=>[row.id,row.image])),bindings=new Set(result.items.map(item=>item.binding_id)),newReads=after.reads.filter(row=>!oldReads.has(row.id)),newIdentities=after.identities.filter(row=>!oldIdentities.has(row.id));
    if(before.core!==after.core||before.reads.some(row=>nextReads.get(row.id)!==row.image)||before.identities.some(row=>nextIdentities.get(row.id)!==row.image)||newReads.length!==result.items.length||newReads.some(row=>!bindings.has(row.bindingId)||row.userId!==actor.userId||row.projectionVersion!=='customer-order-v1')||newIdentities.some(row=>!bindings.has(row.id)||row.userId!==actor.userId||row.email!==actor.email.toLowerCase()))throw changed();
    const links=[...new Set(result.items.flatMap(item=>item.sharedFiles.map(file=>file.linkId)))],fileImages=new Map(await Promise.all(links.map(async id=>[id,(await customerPortalSharedPreviewSource(database,actor,id))?.witness] as const)));
    await flushFinanceDeferredEffects(database);
@@ -66,6 +59,5 @@ export async function withCustomerPortalRequestProjection<Result extends Project
    if(newReads.length){const current=await database.prepare(`${bindingCommerceOrderSource('count(*)::int n',`customer_access_reads r JOIN customer_access_bindings b ON b.id=r.binding_id AND b.version=r.binding_version JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=r.user_id AND i.email=b.email`,` AND o.party_id=b.customer_id WHERE r.id IN (${newReads.map(()=>'?').join(',')}) AND r.user_id=? AND b.email=? AND b.status='approved' AND b.expires_at>? AND o.kind IN ('quote','sales') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled') AND ${purchase}`)}`).bind(...newReads.map(row=>row.id),actor.userId,actor.email.toLowerCase(),Date.now()).first<number>('n');if(current!==newReads.length)throw changed();}
    for(const id of links)if(!fileImages.get(id)||!await customerPortalPreviewRow(database,actor,id,Date.now())||(await customerPortalSharedPreviewSource(database,actor,id))?.witness!==fileImages.get(id))throw changed();
    await assertCurrent();return result;
-  }finally{units.delete(database);}
  });
 }
