@@ -299,6 +299,22 @@ impl HoldingWorkSourcePreparation for CollaborationSources {
 }
 
 #[derive(Clone, Copy)]
+struct MessagingTeamCreateSources(bool);
+
+impl HoldingWorkSourcePreparation for MessagingTeamCreateSources {
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            if self.0 {
+                crate::messaging_attachment_leases::lock_messaging_team_create_sources(
+                    c, std::env::var("NODE_ENV").as_deref() == Ok("production"),
+                ).await?;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 struct SocialCommandSources {
     draft: bool,
 }
@@ -1158,6 +1174,15 @@ async fn require_messaging_read_history(
     current: &AuthorizedWorkContext,
     now: i64,
 ) -> Result<(), Error> {
+    require_messaging_capability(connection, current, now, CapabilityPurpose::History).await
+}
+
+async fn require_messaging_capability(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    now: i64,
+    purpose: CapabilityPurpose,
+) -> Result<(), Error> {
     let company = &current.selection().workspace().company_id;
     let mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
         &std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
@@ -1176,10 +1201,87 @@ async fn require_messaging_read_history(
         }
         let catalogue = current_package_catalogue()?;
         PgCapabilityDecisionReader::new(company.clone(), connection, &catalogue)
-            .require("work.messages", CapabilityPurpose::History, mode, TimestampMillis::new(now))
+            .require("work.messages", purpose, mode, TimestampMillis::new(now))
             .await?;
     }
     Ok(())
+}
+
+fn is_messaging_team_create(command: &MessagingHttpCommand) -> bool {
+    matches!(command, MessagingHttpCommand::Team(
+        erpx_collaboration_server::public::messaging_teams::Change::CreateTeam { .. }
+    ))
+}
+
+async fn create_messaging_team_owned(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    scope: erpx_collaboration_server::public::messaging_teams::MessagingScope,
+    key: &erpx_platform_shared_server::public::CommandKey,
+    name: &str,
+    members: &[String],
+    now: i64,
+) -> Result<erpx_collaboration_server::public::messaging_teams::Receipt, Error> {
+    use erpx_collaboration_server::public::messaging_teams::{Change, Receipt, team_name};
+    use erpx_workflow_server::public::commands::{CommandJson, command_fingerprint};
+
+    const OPERATION: &str = "messaging.team-create";
+    let company = &current.selection().workspace().company_id;
+    crate::messaging_attachment_leases::lock_messaging_attachment_company_grants(connection, company).await?;
+    let team_id = format!("team-{}", key.as_str());
+    let stored: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT request_hash, result_json, authority_json::jsonb->>'companyId'
+         FROM command_receipts
+         WHERE command_id=$1 AND operation=$2 AND actor_id=$3 AND record_id=$4
+           AND EXISTS(SELECT 1 FROM messaging_teams WHERE id=$4 AND company_id=$5)
+         FOR SHARE",
+    )
+    .bind(key.as_str()).bind(OPERATION).bind(current.user_id().as_str())
+    .bind(&team_id).bind(company.as_str()).fetch_optional(&mut *connection).await?;
+    let purpose = if stored.is_some() { CapabilityPurpose::History } else { CapabilityPurpose::NewWork };
+    require_messaging_capability(connection, current, now, purpose).await?;
+
+    if let Some((hash, data, historical_company)) = stored
+        && historical_company.is_some()
+    {
+        #[derive(serde::Serialize)]
+        struct LegacyTeamInput<'a> {
+            name: &'a str,
+            members: Vec<&'a str>,
+        }
+        let conflict = || BusinessError::new(
+            FailureKind::Conflict, "IDEMPOTENCY_CONFLICT", "This command key belongs to another request.",
+        );
+        let result: serde_json::Value = serde_json::from_str(data.as_deref().ok_or_else(conflict)?)
+            .map_err(|_| conflict())?;
+        let general_id = format!("general-{}", key.as_str());
+        let name = team_name(name)?;
+        if members.len() > 100 || members.iter().any(|id| !(1..=160).contains(&id.encode_utf16().count())) {
+            return Err(conflict().into());
+        }
+        let mut members: Vec<_> = members.iter().map(String::as_str).collect();
+        members.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+        members.dedup();
+        let input = serde_json::to_string(&LegacyTeamInput { name: &name, members })
+            .map_err(|_| conflict())?;
+        let input = CommandJson::parse(&input)?;
+        if historical_company.as_deref() != Some(company.as_str())
+            || result != serde_json::json!({"id":team_id, "roomId":general_id})
+            || hash != command_fingerprint(
+                &social_home::legacy_command_actor(current), OPERATION, &team_id, &input,
+            )?
+        {
+            return Err(conflict().into());
+        }
+        return Ok(Receipt { id: team_id, version: 1, status: "created" });
+    }
+
+    let mut unit = PgMessagingTeamUnit::new(connection, scope, key.clone());
+    let receipt = execute_team(&mut unit, key, Change::CreateTeam {
+        name: name.to_owned(), members: members.to_vec(),
+    }).await?;
+    require_messaging_capability(connection, current, now, purpose).await?;
+    Ok(receipt)
 }
 
 pub struct MessagingService<C> {
@@ -1502,13 +1604,14 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                 erpx_collaboration_server::public::messaging_native::Change::MarkRead { .. }
             )
         );
+        let create_team = is_messaging_team_create(&command);
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
                 move || {
                     let mut request = selection;
-                    if request.company_id != expected {
+                    if !create_team && request.company_id != expected {
                         return Err(scope_error());
                     }
                     request.mutation = true;
@@ -1520,7 +1623,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                     destination: "messaging".into(),
                     api: true,
                 },
-                CollaborationSources,
+                MessagingTeamCreateSources(create_team),
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -1529,10 +1632,11 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                     let command = command.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
+                            || (!create_team && current.selection().workspace().company_id != company)
                         {
                             return Err(scope_error().into());
                         }
+                        let company = current.selection().workspace().company_id.clone();
                         let now = clock.now().get();
                         if mark_read {
                             require_messaging_read_history(connection, current, now).await?;
@@ -1547,6 +1651,11 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                                 let receipt = execute_room(&mut unit, &key, change).await?;
                                 MessagingHttpReceipt::Room { receipt }
                             }
+                            MessagingHttpCommand::Team(
+                                erpx_collaboration_server::public::messaging_teams::Change::CreateTeam { name, members }
+                            ) => MessagingHttpReceipt::Team {
+                                receipt: create_messaging_team_owned(connection, current, scope, &key, &name, &members, now).await?,
+                            },
                             MessagingHttpCommand::Team(change) => {
                                 lock_messaging_team_sources(connection).await?;
                                 let mut unit =
@@ -1809,7 +1918,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingHttpBackend for MessagingBackend
                     erpx_collaboration_server::public::messaging_native::Change::MarkRead { .. }
                 )
             );
-            let (proof, selection) = self.context(request.headers, mark_read)?;
+            let (proof, selection) = self.context(request.headers, mark_read || is_messaging_team_create(&request.command))?;
             self.service
                 .command(request.host, proof, selection, request.command, request.key)
                 .await

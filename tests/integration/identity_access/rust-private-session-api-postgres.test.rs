@@ -5784,13 +5784,18 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
         let prepared = finance_facts::setup_with_finance(system, false).await;
         let db = prepared.system.holdings[0].raw();
         sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
-                 VALUES('*','mounted_messaging_reader','Messaging reader fixture',false,1,'active');
+                 VALUES('*','mounted_messaging_reader','Messaging reader fixture',false,1,'active'),
+                   ('*','mounted_messaging_writer','Messaging writer fixture',false,1,'active');
                INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
                  grantable_json,scopes_json,created_by,created_at)
                  VALUES('*','mounted_messaging_reader',1,'["records.read","module.collaboration.read"]',
+                   '[]','["holding"]','fixture-a',0),
+                       ('*','mounted_messaging_writer',1,'["records.read","records.write","module.collaboration.read"]',
                    '[]','["holding"]','fixture-a',0);
                UPDATE assignments SET role='mounted_messaging_reader',modules_json='["collaboration"]'
-                 WHERE id IN ('finance-fixture-a','finance-fixture-b');"#).execute(db).await.unwrap();
+                 WHERE id='finance-fixture-b';
+               UPDATE assignments SET role='mounted_messaging_writer',modules_json='["collaboration"]'
+                 WHERE id='finance-fixture-a';"#).execute(db).await.unwrap();
         let root = tempfile::tempdir().unwrap();
         let objects = root.path().join("objects");
         let compute = root.path().join("compute");
@@ -5889,6 +5894,15 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                 parts.headers.insert("idempotency-key", axum::http::HeaderValue::from_static(key));
                 Request::from_parts(parts, Body::from(json!({"seq":seq}).to_string()))
             };
+            let team = |key, revision, name: &str| {
+                let (mut parts, _) = file_read("missing", revision, Some(false)).into_parts();
+                parts.method = axum::http::Method::POST;
+                parts.uri = "/api/v1/holdings/acme/messaging/teams".parse().unwrap();
+                parts.headers.insert("origin", "https://acme.example.test".parse().unwrap());
+                parts.headers.insert("content-type", "application/json".parse().unwrap());
+                parts.headers.insert("idempotency-key", axum::http::HeaderValue::from_static(key));
+                Request::from_parts(parts, Body::from(json!({"name":name,"members":["fixture-b"]}).to_string()))
+            };
             let check = |request: Request<Body>, status: StatusCode, code: &'static str| {
                 let router = router.clone();
                 async move {
@@ -5903,6 +5917,7 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
             if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
                 check(file_read("missing", "7", Some(false)), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
                 check(mark("reader-no-purchase", "7", 1), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+                check(team("missing-purchase", "7", "No purchase"), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
             }
             check(file_read("missing", "6", Some(false)), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
             let mut partial = file_read("missing", "7", Some(false));
@@ -5945,6 +5960,45 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
                 }
             };
+            let new_team = router.clone().oneshot(team("new-team", "7", "Original team")).await.unwrap();
+            let status = new_team.status();
+            let body = to_bytes(new_team.into_body(), 8192).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(value["data"]["id"], "team-new-team");
+            assert_eq!(value["data"]["status"], "created");
+            check(team("stale-team", "6", "Stale"), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
+            sqlx::raw_sql(r#"
+                INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at)
+                VALUES('team-legacy-create','company','Legacy team','fixture-a',0);
+                INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,created_at)
+                VALUES('general-legacy-create','company','channel','General','fixture-a','team-legacy-create',0);
+            "#).execute(db).await.unwrap();
+            {
+                use erpx_platform_shared_server::public::{AssignmentId, CompanyId, UserId};
+                use erpx_workflow_server::public::commands::{CommandActor, CommandField, CommandJson, WorkAuthority, command_fingerprint};
+                let session = sqlx::query_scalar::<_, String>(
+                    "SELECT session_id FROM active_work_contexts WHERE assignment_id='finance-fixture-a'"
+                ).fetch_one(db).await.unwrap();
+                let actor = CommandActor {
+                    user_id: UserId::new("fixture-a").unwrap(),
+                    assignment_id: AssignmentId::new("finance-fixture-a").unwrap(),
+                    role: "mounted_messaging_writer".into(),
+                    company_id: CompanyId::new("company").unwrap(),
+                    branch_id: CommandField::Null,
+                    department_id: CommandField::Null,
+                    authority: CommandField::Value(WorkAuthority { session_id:session, revision:7, assignment_version:3 }),
+                    iam: CommandField::Omitted,
+                    assignment_scope_kind: "holding".into(),
+                    assignment_scope_node_id: None,
+                };
+                let input = CommandJson::parse(r#"{"name":"Legacy team","members":["fixture-b"]}"#).unwrap();
+                let hash = command_fingerprint(&actor, "messaging.team-create", "team-legacy-create", &input).unwrap();
+                sqlx::query(r#"INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json)
+                    VALUES('legacy-create','messaging.team-create','fixture-a',$1,'team-legacy-create',
+                      '{"id":"team-legacy-create","roomId":"general-legacy-create"}',1,'{"companyId":"company"}')"#)
+                    .bind(hash).execute(db).await.unwrap();
+            }
             advance("reader-first", 25).await;
             sqlx::raw_sql(r#"
                 UPDATE company_package_grants SET state='draining',version=2
@@ -5958,6 +6012,19 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                 FROM company_package_grants WHERE company_id='company' AND package_id='work-messages';
             "#).execute(db).await.unwrap();
             advance("reader-lower", 0).await;
+            for (key, name) in [("legacy-create", "Legacy team"), ("new-team", "Original team")] {
+                let response = router.clone().oneshot(team(key, "7", name)).await.unwrap();
+                let status = response.status();
+                let body = to_bytes(response.into_body(), 8192).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(value["data"]["id"], format!("team-{key}"));
+            }
+            check(team("legacy-create", "7", "Changed"), StatusCode::CONFLICT, "IDEMPOTENCY_CONFLICT").await;
+            if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                check(team("draining-create", "7", "No new team"), StatusCode::FORBIDDEN, "PACKAGE_DRAINING").await;
+            }
+
             let marker = || sqlx::query_scalar::<_, i64>(
                 "SELECT seq FROM messaging_reads WHERE room_id='native-file-room' AND user_id='fixture-b'"
             ).fetch_one(db);

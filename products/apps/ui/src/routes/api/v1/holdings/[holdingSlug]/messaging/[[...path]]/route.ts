@@ -4,7 +4,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
+import {channelSchema,createMessagingChannel,createMessagingRoom,manageMessaging,manageSchema,messageSchema,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
 import { nativeMessagingPeople } from '@erpx/collaboration-server/public/native-messaging-page';
 import { uploadMessagingFile,discardMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
 import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingAvailable, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
@@ -69,6 +69,11 @@ async function handle(request: Request, context: Context) {
         request, actor, p[1], seq, request.headers.get("idempotency-key") ?? "",
       ));
     }
+    if (request.method === "POST" && p[0] === "teams" && p.length === 1) {
+      return messagingResponse(await nativeCreateTeam(
+        request, actor, teamSchema.parse(await request.json()), request.headers.get("idempotency-key") ?? "",
+      ));
+    }
     const { write: db, files } = await holdingResources(actor.holdingId);
     let data: unknown;
     if (request.method === "GET") {
@@ -116,11 +121,6 @@ async function handle(request: Request, context: Context) {
         data = nativeMessagingAvailable()
           ? await nativeCreateRoom(request, holdingSlug, room, key)
           : await createMessagingRoom(db, actor, room, key);
-      } else if (p[0] === "teams" && p.length === 1) {
-        const team = teamSchema.parse(input);
-        data = nativeMessagingAvailable()
-          ? await nativeCreateTeam(request, holdingSlug, team, key)
-          : await createMessagingTeam(db, actor, team, key);
       } else if (p[0] === "teams" && p[2] === "channels" && p.length === 3) {
         const channel = channelSchema.parse(input);
         data = nativeMessagingAvailable()

@@ -327,8 +327,15 @@ export function nativeDiscardMessagingFile(
   );
 }
 
-export function nativeCreateTeam(request: Request, holdingSlug: string, body: unknown, key: string) {
-  return command(request, holdingSlug, '/teams', body, key);
+export async function nativeCreateTeam(request: Request, actor: WorkContext, body: unknown, key: string) {
+  const selected = selectedReadHeaders(actor, request.headers.get('host'), request.headers.get('cookie'));
+  const origin = request.headers.get('origin');
+  if (origin) selected.set('origin', origin);
+  const receipt = await commandHeaders(selected, actor.holdingSlug, '/teams', body, key);
+  const id = `team-${key}`;
+  if (!receipt || typeof receipt !== 'object' || !('id' in receipt) || receipt.id !== id)
+    throw invalidReadPayload();
+  return { id, roomId: `general-${key}` };
 }
 
 export function nativeCreateChannel(

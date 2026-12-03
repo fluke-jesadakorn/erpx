@@ -245,6 +245,35 @@ describe('Messaging SSR native transport', () => {
     expect(holdingResources).not.toHaveBeenCalled();
   });
 
+  it('returns the General room from a native Team create without executing a legacy writer', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockImplementation(async () => Response.json({ data: { id: 'team-team-key', status: 'created' } }));
+    const { POST } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
+    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['teams'] }) };
+    const request = () => new Request('https://acme.example.test/api/messaging', {
+      method: 'POST', body: JSON.stringify({ name: '  Team  ', members: ['b', 'a', 'b'] }),
+      headers: { host: 'acme.example.test', 'idempotency-key': 'team-key', 'x-erpx-context-company': 'forged' },
+    });
+    expect(await (await POST(request(), context)).json()).toEqual({
+      data: { id: 'team-team-key', roomId: 'general-team-key' },
+    });
+    expect(nativeRequest).toHaveBeenCalledWith(
+      new URL('http://127.0.0.1:41705/api/v1/holdings/acme/messaging/teams'),
+      expect.objectContaining({
+        method: 'POST', body: '{"name":"Team","members":["a","b"]}',
+        headers: expect.objectContaining({
+          host: 'acme.example.test', 'idempotency-key': 'team-key',
+          'x-erpx-context-company': 'company-1', 'x-erpx-context-revision': '14',
+        }),
+      }),
+      1200,
+    );
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
+    expect((await POST(request(), context)).status).toBe(503);
+    expect(nativeRequest).toHaveBeenCalledTimes(1);
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+
   it('serves room and team Members with the resolved selection and no legacy Holding resources', async () => {
     requireWorkContext.mockResolvedValue(actor);
     const member = { id: 'member-1', name: 'Member', email: 'member@example.test' };

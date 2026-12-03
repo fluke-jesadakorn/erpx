@@ -774,7 +774,7 @@ async fn included_source_entry(
     ))
 }
 
-fn legacy_social_actor(current: &AuthorizedWorkContext) -> CommandActor {
+pub(super) fn legacy_command_actor(current: &AuthorizedWorkContext) -> CommandActor {
     let selected = current.selection();
     let workspace = selected.workspace();
     let assignment = selected.assignment();
@@ -919,7 +919,7 @@ pub(super) async fn replay_legacy_draft_save(
     };
     let input = legacy_draft_save_input(source.ok_or_else(legacy_draft_conflict)?)
         .map_err(|_| legacy_draft_conflict())?;
-    if version < 1 || hash != command_fingerprint(&legacy_social_actor(current), SAVE, &id, &input)? {
+    if version < 1 || hash != command_fingerprint(&legacy_command_actor(current), SAVE, &id, &input)? {
         return Err(legacy_draft_conflict().into());
     }
     let current_draft: bool = sqlx::query_scalar(
@@ -999,7 +999,7 @@ pub(super) async fn replay_legacy_draft_publish(
             || actor != current.user_id().as_str()
             || record != post_id
             || company.as_deref() != Some(workspace.company_id.as_str())
-            || hash != command_fingerprint(&legacy_social_actor(current), LEGACY_PUBLISH, &post_id, &input)?
+            || hash != command_fingerprint(&legacy_command_actor(current), LEGACY_PUBLISH, &post_id, &input)?
         {
             return Err(BusinessError::new(
                 FailureKind::Conflict,

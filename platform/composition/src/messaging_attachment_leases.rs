@@ -28,6 +28,21 @@ pub async fn lock_messaging_attachment_sources(
     connection: &mut PgConnection,
     scheduled_release: bool,
 ) -> Result<(), Error> {
+    lock_read_sources(connection, scheduled_release, true).await
+}
+
+pub(crate) async fn lock_messaging_team_create_sources(
+    connection: &mut PgConnection,
+    scheduled_release: bool,
+) -> Result<(), Error> {
+    lock_read_sources(connection, scheduled_release, false).await
+}
+
+async fn lock_read_sources(
+    connection: &mut PgConnection,
+    scheduled_release: bool,
+    files: bool,
+) -> Result<(), Error> {
     if !connection.is_in_transaction() {
         return Err(PersistenceError::new("MESSAGING_FILE_READ_TRANSACTION_REQUIRED").into());
     }
@@ -45,7 +60,13 @@ pub async fn lock_messaging_attachment_sources(
     )
     .await?;
     lock_messaging_attachment_owner_sources(connection).await?;
-    lock_private_file_authority_sources(connection).await?;
+    if files {
+        lock_private_file_authority_sources(connection).await?;
+    } else {
+        for &statement in &FILE_AND_QUEUED_AUTHORITY_LOCKS[1..] {
+            lock(connection, statement).await?;
+        }
+    }
     if scheduled_release {
         lock(
             connection,
