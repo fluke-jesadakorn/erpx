@@ -342,6 +342,30 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
   });
+  // The Account profile read is native-only: `account-profile-native` fails
+  // closed with 503 unless this loopback transport is published, so the
+  // profile/preferences routes that the fixture exercises resolve the mounted
+  // `account_profile_read_router` on the exact registered Holding Host.
+  process.env.ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    host: HOLDING_HOSTS[first.id],
+    holdingSlug: firstSlug,
+    timeoutMs: 10_000,
+  });
+  // The Account profile/preferences writers run through the native identity
+  // owner-write router; without this transport `nativePrepare` fails closed
+  // with 503 on every retained command call site.
+  process.env.ERPX_NATIVE_IDENTITY_WRITE_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    holdings: holdings.map(slot => ({
+      host: HOLDING_HOSTS[slot.id],
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      companyId: 'acme-co',
+      holdingId: slot.id,
+    })),
+  });
   process.env.ERPX_NATIVE_FILES_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
     timeoutMs: 10_000,
