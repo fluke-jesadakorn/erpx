@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26385,
+    "revision": 26389,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:26:43.288Z",
-      "expiresAt": "2026-12-03T10:56:43.288Z",
+      "heartbeatAt": "2026-12-03T10:33:03.430Z",
+      "expiresAt": "2026-12-03T11:03:03.430Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284664,6 +284664,51 @@
         "nextAction": "Compare inbox_operations.rs post/task target with social-source-policy.ts and the native selected social reader. Port branch/department audience and Handover/PMS lineage and verify signed PostgreSQL. Then close linked owner source checks and specialist/self-service parity before removing one remaining Notifications GET fallback.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-social-source-parity",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Reuse native Social visibility for Inbox posts and linked tasks",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/inbox_operations.rs",
+          "modules/collaboration/server/src/adapters/inbox_workflow.rs",
+          "modules/collaboration/server/src/public/inbox.rs",
+          "platform/composition/src/collaboration.rs",
+          "platform/composition/src/collaboration_social_home.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-social-source-parity"
+        ],
+        "claim": null,
+        "baseSha": "09a6072930819383d8a61d5f4cbcca88a4697e9b",
+        "implementedCommit": "ec69ed563812743e3f537a4e2e75e77fc29fa986",
+        "lastPushedSha": "ec69ed563812743e3f537a4e2e75e77fc29fa986",
+        "checks": [
+          {
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Signed local Enforced and Disabled. Company and invited participants visible; private participants and different department excluded. Task and alert require readable source post, unresolved Handover source excluded, exact destination links retained. Existing mixed Field, Calendar and Handbook cases remain. Project/team/PMS and production rollout are not independently qualified through Inbox.",
+            "sourceSha": "ec69ed563812743e3f537a4e2e75e77fc29fa986",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check and test:catalogue",
+            "note": "Both pass. No TypeScript execution or strict SQL reduction at this port milestone. Shared direct test readers and one HTTP fallback when native configuration is absent still require retirement.",
+            "sourceSha": "ec69ed563812743e3f537a4e2e75e77fc29fa986",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port linked Records authority into collaboration_action and operational_exception Inbox targets. Qualify specialist and employee sources and compare production rollout policy before removing the one GET Notifications fallback. Confirm task/post authority in team, project and real PMS signed fixtures.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284686,7 +284731,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:31:39.457Z",
+    "updatedAt": "2026-12-03T10:37:42.215Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
