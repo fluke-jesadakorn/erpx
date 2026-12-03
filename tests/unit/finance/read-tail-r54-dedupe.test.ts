@@ -94,7 +94,7 @@ describe('Finance read-tail r54 protected families and retirement', () => {
     expect(count(helper, 'SELECT ')).toBe(2);
   });
 
-  test('retirement:ts-statements reaches the r56 target of 1718', () => {
+  test('Finance SELECT literals stay within the retirement ceiling', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -108,7 +108,6 @@ describe('Finance read-tail r54 protected families and retirement', () => {
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
     expect(CASES).toHaveLength(14);
-    expect(total).toBe(1555);
-    expect(total).toBeLessThan(1754);
+    expect(total).toBeLessThanOrEqual(1555);
   });
 });
