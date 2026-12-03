@@ -437,6 +437,20 @@ const server = createServer(async (req, res) => {
     nativeApiError(res, 404, "NOT_FOUND", "Not found.");
     return;
   }
+  const providerContextBase = (() => {
+    const raw = environment.ERPX_DEV_PROVIDER_CONTEXT_API;
+    if (!raw) return undefined;
+    try {
+      const url = new URL(raw);
+      return url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) && url.pathname === '/' && !url.search ? url : undefined;
+    } catch { return undefined; }
+  })();
+  if (providerContextBase && req.headers.host === 'admin.jesadakorn.com'
+      && appUrl.split('?')[0] === '/api/v1/platform/context') {
+    try { await proxyNativeApi({ base: providerContextBase, environment, req, res, url: appUrl }); }
+    catch (error) { failed(res, error); }
+    return;
+  }
   const nativeUrl = cutover && scoped ? scoped.url : appUrl;
   if (cutover || (nativeBase && nativeApiPath(environment, nativeUrl, req.headers.host, req.method))) {
     try {
