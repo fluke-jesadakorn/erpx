@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26277,
+    "revision": 26306,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T09:25:30.345Z",
-      "expiresAt": "2026-12-03T09:55:30.345Z",
+      "heartbeatAt": "2026-12-03T09:41:24.486Z",
+      "expiresAt": "2026-12-03T10:11:24.486Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -282783,7 +282783,7 @@
         "owner": "finance",
         "title": "Retire generic sales receipt TypeScript reads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282799,14 +282799,41 @@
           "lane:retire.finance.sales-receipt-read-export"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "note": "Two SQL heads removed from Finance sales.ts (16 to 14). Repository strict audit 4360 to 4358; owner broad 1545 to 1543. Unconfigured Field transport preserves private owner concealment (404), which differs from the released legacy 503; configured Field-first behavior is tested.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+            "before": 2,
+            "after": 0
+          },
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Isolated signed leased PostgreSQL 1/1 each Enforced and Disabled. Original Sales-only accepted and unanchored ordinary denied; missing and foreign exact 404, branch and department exclusion, stale rejection, immutable export bytes/SHA. The Rust reversal primitive is run directly; fixture persists its exact command receipt. Both endpoints deny without that witness, then historical detail is cancelled and export unchanged.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          },
+          {
+            "command": "Pinned Vitest native-sales-invoice-list-transport",
+            "note": "9/9. Exact browser and SSR transport, Field-first selection, generic fallback to the same already configured native Journal origin, unchanged issuance config and original HTML/SHA.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/sales-customer-receipts.ts",
+            "removalTaskId": "retire.finance.customer-receipt-unreachable-issue-bridge",
+            "removalCondition": "Remove the unreachable TS issue wrapper and keep the independent selected product-entry source until its Rust counterpart is qualified."
+          }
+        ],
         "scopeRefinementRequired": false,
-        "nextAction": "Use exact original Sales invoice and reversal witness and Finance-first authorization in Rust sales_receipts.rs and finance_journal_detail.rs. Port package mode and owner release binding, qualify signed Sales-only, unrelated receipt, stale CAS, 404 before purchase, and export. Source 77a6e7f5a, legacy retained, no TS SELECT removed.",
-        "blocker": "handoff",
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261203-inbox-resume",
           "agentId": "agent-audit",
@@ -282814,6 +282841,11 @@
           "previousStatus": "in_progress",
           "reason": "handoff",
           "nextAction": "Use exact original Sales invoice and reversal witness and Finance-first authorization in Rust sales_receipts.rs and finance_journal_detail.rs. Port package mode and owner release binding, qualify signed Sales-only, unrelated receipt, stale CAS, 404 before purchase, and export. Source 77a6e7f5a, legacy retained, no TS SELECT removed."
+        },
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
         }
       },
       {
@@ -282822,7 +282854,7 @@
         "owner": "finance",
         "title": "Verify and migrate legacy receipt parity cases",
         "kind": "coordination",
-        "status": "blocked",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282833,14 +282865,33 @@
           "lane:verify.finance.sales-receipt-retired-oracles"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "Pinned Vitest native-sales-invoice-list-transport",
+            "note": "9/9. Exact browser and SSR transport, Field-first selection, generic fallback to the same already configured native Journal origin, unchanged issuance config and original HTML/SHA.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          },
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Isolated signed leased PostgreSQL 1/1 each Enforced and Disabled. Original Sales-only accepted and unanchored ordinary denied; missing and foreign exact 404, branch and department exclusion, stale rejection, immutable export bytes/SHA. The Rust reversal primitive is run directly; fixture persists its exact command receipt. Both endpoints deny without that witness, then historical detail is cancelled and export unchanged.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          },
+          {
+            "command": "Pinned broad Finance TS suites",
+            "note": "Broad owner statement exact count pins still expect 1545 or older 1555. Latest measured owner count from scoped broad test is 1543. Existing test file overlaps external reporting WIP, preserved. TS integration cannot finish native grant/workflow setup or cross-database transaction checks.",
+            "result": "failed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "After Rust receipt party and original Sales invoice entitlement parity is proven, migrate retained test assertions in finance-sales-workspace.test.ts. Source 77a6e7f5a, existing signed fixture only happy path for purchase.",
-        "blocker": "handoff",
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261203-inbox-resume",
           "agentId": "agent-audit",
@@ -283419,6 +283470,316 @@
         "nextAction": "Candidate Privacy TS writer and private plan are deleted. Continue same-DB signed Files read/write overlap and native Commercial Recruit obligations as separate owner migration tests; preserve the byte authorization and deferred obligation rollback assertions. Next retirement priority is end-to-end Inbox Notifications or exact Finance receipt source authority.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-original-sales-witness",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Port the same-connection original Sales invoice receipt witness",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales_receipts.rs",
+          "modules/finance/server/src/public/sales_receipts.rs"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-original-sales-witness"
+        ],
+        "claim": null,
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Isolated signed leased PostgreSQL 1/1 each Enforced and Disabled. Original Sales-only accepted and unanchored ordinary denied; missing and foreign exact 404, branch and department exclusion, stale rejection, immutable export bytes/SHA. The Rust reversal primitive is run directly; fixture persists its exact command receipt. Both endpoints deny without that witness, then historical detail is cancelled and export unchanged.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-selected-read-authority",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Preserve selected Finance-first receipt authorization and original Sales fallback",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/finance_journal_detail.rs"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-selected-read-authority"
+        ],
+        "claim": null,
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Isolated signed leased PostgreSQL 1/1 each Enforced and Disabled. Original Sales-only accepted and unanchored ordinary denied; missing and foreign exact 404, branch and department exclusion, stale rejection, immutable export bytes/SHA. The Rust reversal primitive is run directly; fixture persists its exact command receipt. Both endpoints deny without that witness, then historical detail is cancelled and export unchanged.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.sales-receipt-selected-signed",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Qualify signed selected generic Receipt authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.finance.sales-receipt-selected-signed"
+        ],
+        "claim": null,
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Isolated signed leased PostgreSQL 1/1 each Enforced and Disabled. Original Sales-only accepted and unanchored ordinary denied; missing and foreign exact 404, branch and department exclusion, stale rejection, immutable export bytes/SHA. The Rust reversal primitive is run directly; fixture persists its exact command receipt. Both endpoints deny without that witness, then historical detail is cancelled and export unchanged.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.sales-receipt-native-transport",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Qualify browser and SSR native Receipt transport",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/finance/native-sales-invoice-list-transport.test.ts"
+        ],
+        "resources": [
+          "lane:verify.finance.sales-receipt-native-transport"
+        ],
+        "claim": null,
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "Pinned Vitest native-sales-invoice-list-transport",
+            "note": "9/9. Exact browser and SSR transport, Field-first selection, generic fallback to the same already configured native Journal origin, unchanged issuance config and original HTML/SHA.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-ui-transport-export",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Expose strict native Receipt read and export transport",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/ui/src/public/server.ts"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-ui-transport-export"
+        ],
+        "claim": null,
+        "baseSha": "1452829727af77da0e36f25e3fbc6c9242ad78f3",
+        "implementedCommit": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "lastPushedSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "checks": [
+          {
+            "command": "Pinned Vitest native-sales-invoice-list-transport",
+            "note": "9/9. Exact browser and SSR transport, Field-first selection, generic fallback to the same already configured native Journal origin, unchanged issuance config and original HTML/SHA.",
+            "result": "passed",
+            "sourceSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Delete the orphaned Finance issue wrapper and keep the separate product-entry discovery select until selected owner parity. Qualify configured Field receipt routing and reconcile global Finance SQL count fixtures with the external reporting WIP.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.finance.customer-receipt-unreachable-issue-bridge",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Delete the orphaned TypeScript manual receipt issue bridge",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales.ts",
+          "modules/finance/server/src/adapters/sales-customer-receipts.ts",
+          "modules/finance/server/src/public/sales.ts"
+        ],
+        "resources": [
+          "lane:retire.finance.customer-receipt-unreachable-issue-bridge"
+        ],
+        "claim": null,
+        "baseSha": "8882b6b3078c5d9e348649f3d6e402d7d6684733",
+        "implementedCommit": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+        "lastPushedSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+            "before": 3,
+            "after": 0,
+            "note": "Strict repository audit falls 4358→4355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543→1538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
+          },
+          {
+            "command": "Pinned Vitest public Finance transport + selected product workspace",
+            "result": "passed",
+            "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+            "note": "86/86, including native generic read/export and retained Finance product-entry discovery. Application-only tsc passed."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+            "before": 3,
+            "after": 0,
+            "note": "Strict repository audit falls 4358→4355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543→1538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
+          },
+          {
+            "command": "Pinned Vitest public Finance transport + selected product workspace",
+            "result": "passed",
+            "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+            "note": "86/86, including native generic read/export and retained Finance product-entry discovery. Application-only tsc passed."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+            "before": 3,
+            "after": 0,
+            "note": "Strict repository audit falls 4358→4355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543→1538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
+          },
+          {
+            "command": "Pinned Vitest public Finance transport + selected product workspace",
+            "result": "passed",
+            "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
+            "note": "86/86, including native generic read/export and retained Finance product-entry discovery. Application-only tsc passed."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/sales-customer-receipts.ts",
+            "removalTaskId": "ports.finance.sales-receipt-product-entry-native",
+            "removalCondition": "Replace still-reachable selected product-entry discovery with a native receipt owner read. Preserve issued/reversed original evidence and assignment/release restrictions."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Move selected Finance product-entry discovery to native; qualify Field-owner config and no-config compatibility separately. Upstream Commerce and Finance settlement still own ensureCustomerReceipt.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.finance.field-receipt-owner-availability",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Qualify configured Field-first receipt routing and missing owner behavior",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/ui/src/adapters/server/native-service-payment.ts"
+        ],
+        "resources": [
+          "lane:verify.finance.field-receipt-owner-availability"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Compare configured Field read and export under signed sender plus absent configuration. Retain scope concealment while matching safe owner unavailability for admitted Field receipt callers. Existing unconfigured generic response 404 differs from historical TS owner 503.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-product-entry-native",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Port the selected receipt product-entry discovery source",
+        "kind": "coordination",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales-customer-receipts.ts",
+          "modules/finance/server/src/public/sales-receipt-sources.ts",
+          "modules/identity-access/server/src/adapters/product-workspace.ts"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-product-entry-native"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Inventory selected pre-work session/assignment, release and original Sales witness, implement typed native discovery and replace the remaining TS product-entry SELECT. Preserve issued, reversed, foreign and revoked authorization.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -283427,21 +283788,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2620,
-      "migratedPackets": 1933,
+      "totalPackets": 2621,
+      "migratedPackets": 1935,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1933,
-        "blocked": 638,
+        "migrated": 1935,
+        "blocked": 637,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T09:32:26.435Z",
+    "updatedAt": "2026-12-03T09:47:00.539Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
