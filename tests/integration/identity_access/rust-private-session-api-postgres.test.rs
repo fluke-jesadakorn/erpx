@@ -8636,6 +8636,26 @@ async fn native_social_draft_commands_require_new_work_and_preserve_native_histo
         let (status, published) = call(&path, "publish-purchase-active", json!({"version":1})).await;
         assert_eq!(status, StatusCode::OK, "{published}");
 
+        let (status, path_draft) = call("", "draft-signed-path-create", json!({
+            "body":"Path authority", "audience":{"kind":"branch","id":"original-draft-branch"}
+        })).await;
+        assert_eq!(status, StatusCode::OK, "{path_draft}");
+        let path_id = path_draft["data"]["id"].as_str().unwrap();
+        let before: Option<String> = sqlx::query_scalar("SELECT branch_id FROM social_post_drafts WHERE id=$1")
+            .bind(path_id).fetch_one(db).await.unwrap();
+        assert_eq!(before.as_deref(), Some("original-draft-branch"));
+        let (status, updated) = call(&format!("/{path_id}"), "draft-signed-path-update", json!({
+            "id":"spoofed-draft", "body":"Changed path authority",
+            "audience":null, "branchId":"ignored-legacy-branch", "expectedVersion":1
+        })).await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+        assert_eq!(updated["data"]["id"], path_id);
+        assert_eq!(updated["data"]["version"], 2);
+        let scope: (Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT branch_id,audience_kind FROM social_post_drafts WHERE id=$1",
+        ).bind(path_id).fetch_one(db).await.unwrap();
+        assert_eq!(scope, (None, None));
+
         if enforced {
             sqlx::raw_sql(
                 r#"WITH previous AS MATERIALIZED (

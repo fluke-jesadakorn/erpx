@@ -140,8 +140,9 @@ export function nativeSaveDraft(
   holdingSlug: string,
   body: unknown,
   key: string,
+  draftId?: string,
 ) {
-  return call(request, holdingSlug, '/feed/drafts', { body, key });
+  return call(request, holdingSlug, draftId === undefined ? '/feed/drafts' : `/feed/drafts/${encodeURIComponent(draftId)}`, { body, key });
 }
 
 export function nativePublishDraft(

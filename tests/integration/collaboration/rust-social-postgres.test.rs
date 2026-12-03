@@ -1243,14 +1243,14 @@ async fn drafts_save_update_replay_and_company_scope() {
         .await
         .unwrap();
         assert_eq!((created.id.as_str(), created.version, created.status), ("post-draft-social-draft-0401", 1, "draft"));
-        let row: (String, String, String, i64) = sqlx::query_as(
-            "SELECT author_id,audience_kind,audience_id,version FROM social_post_drafts WHERE id=$1",
+        let row: (String, String, String, Option<String>, i64) = sqlx::query_as(
+            "SELECT author_id,audience_kind,branch_id,audience_id,version FROM social_post_drafts WHERE id=$1",
         )
         .bind(&created.id)
         .fetch_one(pool.raw())
         .await
         .unwrap();
-        assert_eq!(row, ("author".into(), "branch".into(), "branch-a".into(), 1));
+        assert_eq!(row, ("author".into(), "branch".into(), "branch-a".into(), None, 1));
         let replay = run(
             &pool,
             "author",
@@ -1521,6 +1521,41 @@ async fn edits_and_retracts_the_authors_post_with_immutable_revisions() {
         assert_eq!(retract_revision, ("retract".into(), 2, "Edited".into()));
     })
     .await;
+}
+
+#[tokio::test]
+async fn draft_audience_stays_within_the_selected_scope_at_save_and_publish() {
+    fixture::with_database(4, |pool| async move {
+        setup(&pool).await;
+        let draft = |branch: &str| Change::SavePostDraft {
+            id: None,
+            body: "Branch draft".into(),
+            audience_kind: Some("branch".into()),
+            audience_id: Some(branch.into()),
+            participants: vec![],
+            sources_json: "[]".into(),
+            purpose: "update".into(),
+            mentions: vec![],
+            content_json: None,
+            rich_content_json: None,
+            expected_version: 1,
+        };
+        let denied = run(&pool, "reader", "company", "draft-audience-denied", draft("branch-b")).await;
+        assert!(matches!(denied, Err(PgTransactionError::Business(error)) if error.code == "AUDIENCE_FORBIDDEN"));
+        let saved = run(&pool, "reader", "company", "draft-audience-allowed", draft("branch-a")).await.unwrap();
+        sqlx::query("UPDATE social_test_authority SET branch_id='branch-b' WHERE user_id='reader'")
+            .execute(pool.raw()).await.unwrap();
+        let publish = Change::PublishDraft { id: saved.id.clone(), version: 1 };
+        let denied = run(&pool, "reader", "company", "draft-publish-wrong-scope", publish.clone()).await;
+        assert!(matches!(denied, Err(PgTransactionError::Business(error)) if error.code == "AUDIENCE_FORBIDDEN"));
+
+        sqlx::query("UPDATE social_test_authority SET branch_id='branch-a' WHERE user_id='reader'")
+            .execute(pool.raw()).await.unwrap();
+        let published = run(&pool, "reader", "company", "draft-publish-original-scope", publish).await.unwrap();
+        let branch: Option<String> = sqlx::query_scalar("SELECT branch_id FROM social_posts WHERE id=$1")
+            .bind(&published.id).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(branch.as_deref(), Some("branch-a"));
+    }).await;
 }
 
 #[tokio::test]

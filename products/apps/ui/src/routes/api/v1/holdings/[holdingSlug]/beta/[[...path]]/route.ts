@@ -21,8 +21,12 @@ async function nativeSocialBeta(request:Request,holdingSlug:string,path:string[]
   const body=request.method==='POST'?await request.clone().json().catch(()=>null) as Record<string,unknown>|null:{};
   if(body===null)return undefined;
   if(path[0]==='drafts'){
-    if(path.length===1)return Response.json({data:await nativeSaveDraft(request,holdingSlug,body,key)},{headers});
-    if(path.length===2)return Response.json({data:await nativeSaveDraft(request,holdingSlug,{...body,id:path[1]},key)},{headers});
+    if(path.length===1){
+      const input={...body};
+      delete input.id;
+      return Response.json({data:await nativeSaveDraft(request,holdingSlug,input,key)},{headers});
+    }
+    if(path.length===2)return Response.json({data:await nativeSaveDraft(request,holdingSlug,body,key,path[1])},{headers});
     if(path.length===3&&path[2]==='publish')return Response.json({data:await nativePublishDraft(request,holdingSlug,path[1]!,Number(body.expectedVersion),key)},{headers});
   }
   if(path[0]==='comment-uploads'){

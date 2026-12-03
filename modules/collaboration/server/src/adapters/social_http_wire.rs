@@ -326,7 +326,8 @@ pub fn decode_social_command(
             let mut audience_id = None;
             let mut participants = Vec::new();
             match raw.get("audience") {
-                None | Some(Value::Null) => match raw.get("branchId") {
+                Some(Value::Null) => {}
+                None => match raw.get("branchId") {
                     Some(Value::Null) => audience_kind = Some("company".to_owned()),
                     Some(Value::String(value)) if !value.is_empty() => {
                         audience_kind = Some("branch".to_owned());
@@ -391,7 +392,7 @@ pub fn decode_social_command(
                 Some(value) => value.as_i64().ok_or_else(invalid)?,
             };
             Change::SavePostDraft {
-                id: optional_text(raw, "id")?.map(str::to_owned),
+                id: post_id.or(optional_text(raw, "id")?).map(str::to_owned),
                 body: raw
                     .get("body")
                     .and_then(Value::as_str)

@@ -137,6 +137,53 @@ async fn mentions<P: SocialUnit>(
 /// Execute a Social change. The caller owns the serializable transaction and
 /// the Workflow ledger; this function never opens or commits one. Exact replay
 /// is resolved after current authority and still revalidates retained sources.
+struct DraftAudienceScope {
+    branch: Option<String>,
+    department: Option<String>,
+    audience_id: Option<String>,
+}
+
+fn draft_audience_scope(
+    actor: &SocialActor,
+    kind: Option<&str>,
+    id: Option<&str>,
+    participants: &mut Vec<String>,
+) -> Result<DraftAudienceScope, BusinessError> {
+    let forbidden = || BusinessError::new(
+        FailureKind::Forbidden,
+        "AUDIENCE_FORBIDDEN",
+        "The selected role cannot share with this audience.",
+    );
+    let (branch, department, audience_id) = match kind {
+        None => (None, None, None),
+        Some("company") if actor.can_share_company => (None, None, None),
+        Some("branch") if actor.can_share_company
+            || (actor.department_id.is_none() && actor.branch_id.as_deref() == id) =>
+        {
+            (Some(id.ok_or_else(forbidden)?.to_owned()), None, None)
+        }
+        Some("department") if actor.department_id.is_some() && actor.department_id.as_deref() == id => {
+            (actor.branch_id.clone(), actor.department_id.clone(), None)
+        }
+        Some("participants" | "team" | "project") => {
+            let audience_id = if kind == Some("participants") {
+                participants.retain(|id| id != &actor.user_id);
+                participants.sort();
+                participants.dedup();
+                if participants.is_empty() {
+                    return Err(BusinessError::invalid("AUDIENCE_REQUIRED", "Select at least one other person."));
+                }
+                None
+            } else {
+                Some(id.ok_or_else(forbidden)?.to_owned())
+            };
+            (actor.branch_id.clone(), actor.department_id.clone(), audience_id)
+        }
+        _ => return Err(forbidden()),
+    };
+    Ok(DraftAudienceScope { branch, department, audience_id })
+}
+
 pub async fn execute<P: SocialUnit>(
     p: &mut P,
     key: &CommandKey,
@@ -605,10 +652,23 @@ pub async fn execute<P: SocialUnit>(
                 ) {
                     return Err(invalid().into());
                 }
-                let participants: Vec<String> =
+                let mut participants: Vec<String> =
                     serde_json::from_str(&draft.participants_json).map_err(|_| invalid())?;
                 if participants.len() > MAX_DRAFT_PARTICIPANTS {
                     return Err(invalid().into());
+                }
+                let audience_id = match audience_kind.as_str() {
+                    "branch" => draft.branch_id.as_deref(),
+                    "department" => draft.department_id.as_deref(),
+                    _ => draft.audience_id.as_deref(),
+                };
+                let scope = draft_audience_scope(&actor, Some(&audience_kind), audience_id, &mut participants)?;
+                if scope.branch != draft.branch_id || scope.department != draft.department_id {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "AUDIENCE_FORBIDDEN",
+                        "The selected role cannot share with this audience.",
+                    ).into());
                 }
                 let sources: Vec<PostSource> =
                     serde_json::from_str(&draft.sources_json).map_err(|_| invalid())?;
@@ -632,7 +692,7 @@ pub async fn execute<P: SocialUnit>(
                     department_id: draft.department_id.clone(),
                     body,
                     audience_kind,
-                    audience_id: draft.audience_id.clone(),
+                    audience_id: scope.audience_id,
                     participants,
                     sources,
                     mentions: resolved,
@@ -646,7 +706,7 @@ pub async fn execute<P: SocialUnit>(
                 body,
                 audience_kind,
                 audience_id,
-                participants,
+                mut participants,
                 sources_json,
                 purpose,
                 mentions: mention_inputs,
@@ -671,6 +731,9 @@ pub async fn execute<P: SocialUnit>(
                         return Err(invalid().into());
                     }
                 }
+                let scope = draft_audience_scope(
+                    &actor, audience_kind.as_deref(), audience_id.as_deref(), &mut participants,
+                )?;
                 let mentions = mentions(p, &mention_inputs).await?;
                 let record_id = id
                     .clone()
@@ -695,12 +758,12 @@ pub async fn execute<P: SocialUnit>(
                     id: record_id,
                     author_id: actor.user_id.clone(),
                     company_id: actor.company_id.clone(),
-                    branch_id: actor.branch_id.clone(),
-                    department_id: actor.department_id.clone(),
+                    branch_id: scope.branch,
+                    department_id: scope.department,
                     body,
                     version,
                     audience_kind,
-                    audience_id,
+                    audience_id: scope.audience_id,
                     participants_json: serde_json::to_string(&participants)
                         .map_err(|_| invalid())?,
                     sources_json,

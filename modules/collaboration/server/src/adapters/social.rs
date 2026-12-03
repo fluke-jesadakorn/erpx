@@ -1032,7 +1032,7 @@ pub async fn apply_plan(
             rich_content_json,
         } => {
             let updated = sqlx::query(
-                "INSERT INTO social_post_drafts(id,author_id,company_id,branch_id,body,version,created_at,updated_at,department_id,audience_kind,audience_id,participants_json,sources_json,purpose,mentions_json,content_json,rich_content_json) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT(id) DO UPDATE SET body=excluded.body,version=excluded.version,updated_at=excluded.updated_at,department_id=excluded.department_id,audience_kind=excluded.audience_kind,audience_id=excluded.audience_id,participants_json=excluded.participants_json,sources_json=excluded.sources_json,purpose=excluded.purpose,mentions_json=excluded.mentions_json,content_json=excluded.content_json,rich_content_json=excluded.rich_content_json WHERE social_post_drafts.version=$17",
+                "INSERT INTO social_post_drafts(id,author_id,company_id,branch_id,body,version,created_at,updated_at,department_id,audience_kind,audience_id,participants_json,sources_json,purpose,mentions_json,content_json,rich_content_json) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT(id) DO UPDATE SET body=excluded.body,version=excluded.version,updated_at=excluded.updated_at,branch_id=excluded.branch_id,department_id=excluded.department_id,audience_kind=excluded.audience_kind,audience_id=excluded.audience_id,participants_json=excluded.participants_json,sources_json=excluded.sources_json,purpose=excluded.purpose,mentions_json=excluded.mentions_json,content_json=excluded.content_json,rich_content_json=excluded.rich_content_json WHERE social_post_drafts.version=$17",
             )
             .bind(id)
             .bind(author_id)
