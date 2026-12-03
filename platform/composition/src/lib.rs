@@ -89,6 +89,8 @@ pub mod files_link_set;
 // Wave-1 native axum command composition (mounted by private_development_api).
 #[cfg(feature = "existing-business")]
 pub mod account_time_preference_http;
+#[cfg(feature = "existing-business")]
+pub mod provider_context_http;
 pub mod agent_ai_gateway;
 pub mod agent_ai_providers;
 #[cfg(feature = "existing-business")]

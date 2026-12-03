@@ -1,21 +1,36 @@
 import {ssoAudienceForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import 'server-only';
 import { productIds } from '@erpx/platform-contracts/product-registry';
-import { productHostForHost } from '@erpx/platform-runtime-ui/lib/product-hosts';
+import { productHostForHost, requestProductOrigin } from '@erpx/platform-runtime-ui/lib/product-hosts';
 import { sessionFromRequest } from '@erpx/identity-access-server/public/account-session';
-import { providerContextStore } from '@erpx/identity-access-server/adapters/provider-context-store';
-import { runtimeEnv } from '../../../../../platform/runtime/server/src/public/runtime';
-import { isTransactionalSqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import { nativeProviderContextRead, nativeProviderContextSelect } from '@erpx/identity-access-server/adapters/provider-context-native';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
-/** Presentation bridge for authenticated staff hosts. The original complete
- * Provider store still resolves Platform assignments, IAM, versions and CAS. */
+/** Presentation bridge for authenticated staff hosts. The native owner router
+ * resolves Platform assignments, IAM authority, versions, CAS, receipts and
+ * audit in one serializable Control transaction. */
+function actorFor(request: Request) {
+  const host = request.headers.get('host');
+  const audience = ssoAudienceForHost(host);
+  return async () => {
+    const session = await sessionFromRequest(request);
+    if (!session) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in again to continue.');
+    return {
+      userId: session.user.id,
+      sessionId: session.session.id,
+      audience: audience ?? undefined,
+      publicHost: host ?? undefined,
+      origin: (audience ? requestProductOrigin(audience, request.headers) : null) ?? (host ? `https://${host}` : undefined),
+    };
+  };
+}
 export async function providerContextStoreForRequest(request: Request) {
-  const session = await sessionFromRequest(request);
-  if (!session) throw new ApiError(401, 'SIGN_IN_REQUIRED', 'Sign in again to continue.');
-  const owner = (await runtimeEnv()).CONTROL_DB;
-  if (!isTransactionalSqlDatabase(owner)) throw new ApiError(503, 'PROVIDER_CONTEXT_TRANSACTION_REQUIRED', 'Provider selection is unavailable.');
-  return providerContextStore(owner, { userId: session.user.id, sessionId: session.session.id, selectedCookie: null, audience:ssoAudienceForHost(request.headers.get('host'))??undefined, remember: true });
+  const actor = actorFor(request);
+  return {
+    read: async () => nativeProviderContextRead(await actor()),
+    select: async (input: Parameters<typeof nativeProviderContextSelect>[1], key: string) =>
+      nativeProviderContextSelect(await actor(), input, key, true),
+  };
 }
 export async function providerSwitcherStore(request: Request) {
   const audience = productHostForHost(request.headers.get('host'));

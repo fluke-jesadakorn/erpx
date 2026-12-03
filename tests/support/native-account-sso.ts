@@ -352,6 +352,12 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
     holdingSlug: firstSlug,
     timeoutMs: 10_000,
   });
+  process.env.ERPX_NATIVE_PROVIDER_CONTEXT_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    host: HOLDING_HOSTS[first.id],
+    holdingSlug: firstSlug,
+    timeoutMs: 10_000,
+  });
   // The Account profile/preferences writers run through the native identity
   // owner-write router; without this transport `nativePrepare` fails closed
   // with 503 on every retained command call site.

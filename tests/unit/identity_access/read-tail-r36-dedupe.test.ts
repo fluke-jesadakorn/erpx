@@ -249,25 +249,19 @@ describe('Identity access native Control read-plan client', () => {
 });
 
 describe('Identity access provider-context native plan cutover', () => {
-  test('the five Control statements are deleted from TS and pinned by the native owner', () => {
-    const source = read('adapters/provider-context-store.ts');
+  test('the five Control statements are deleted from TS and owned by the native transaction', () => {
+    expect(() => read('adapters/provider-context-store.ts')).toThrow();
+    const owner = read('adapters/provider_context.rs');
+    expect(owner).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
+    expect(owner).toContain('LOCK TABLE admin_provider_contexts,iam_receipts,iam_audit');
+    expect(owner).toContain('FROM admin_provider_contexts');
+    expect(owner).toContain('FROM iam_receipts');
+    expect(owner).toContain('FROM account_workspace_preferences');
+    expect(owner).toContain('INSERT INTO iam_audit');
+    expect(owner).toContain('provider.context.selected');
     PROVIDER_CONTEXT_SELECTS.forEach((sql, index) => {
       expect(sha256(sql), PROVIDER_CONTEXT_SHAS[index]).toBe(PROVIDER_CONTEXT_SHAS[index]);
-      expect(source, sql).not.toContain(sql);
     });
-    expect(source).not.toMatch(/SELECT /);
-    for (const symbol of [
-      'PC_REVOKED_SESSION',
-      'PC_PLATFORM_ASSIGNMENTS',
-      'PC_PROVIDER_CONTEXT',
-      'PC_WORKSPACE_PREFERENCE',
-      'PC_CONTEXT_RECEIPT',
-    ])
-      expect(source, symbol).toContain(symbol);
-    expect(source).toContain('planIdentityControlRead');
-    expect(source).toContain('database.prepare(plan.sql).bind(...plan.values)');
-    expect((source.match(/LOCK TABLE /g) ?? []).length).toBe(3);
-    expect(source).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
   });
 
   test('the owner constants carry the same byte oracles', () => {

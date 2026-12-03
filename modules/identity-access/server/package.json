@@ -64,7 +64,7 @@
     "./adapters/people-roster-facts": "./src/adapters/people-roster-facts.ts",
     "./adapters/learning-talent-snapshot-sources": "./src/adapters/learning-talent-snapshot-sources.ts",
     "./adapters/platform-owner-projection-sources": "./src/adapters/platform-owner-projection-sources.ts",
-    "./adapters/provider-context-store": "./src/adapters/provider-context-store.ts",
+    "./adapters/provider-context-native": "./src/adapters/provider-context-native.ts",
     "./adapters/workflow-command-authority": "./src/adapters/workflow-command-authority.ts",
     "./adapters/account-preference-snapshot": "./src/adapters/account-preference-snapshot.ts",
     "./adapters/admin-workspace": "./src/adapters/admin-workspace.ts",

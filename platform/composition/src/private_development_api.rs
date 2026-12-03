@@ -108,6 +108,7 @@ use erpx_identity_access_server::public::{
         SessionPreferenceResult, SessionPreferenceTarget, assert_session_preference_authority,
         session_preference_command_router,
     },
+    provider_context::{ProviderContextPort, ProviderContextTarget, provider_context_router},
     account_invitations_router,
     account_revocation::{AccountHoldingWriter, PostgresAccountWorkContextInvalidation},
     account_session_router,
@@ -4189,6 +4190,7 @@ async fn assemble_checked(
         let mut account_time_preference_targets = Vec::new();
         let mut account_profile_command_targets = Vec::new();
         let mut session_preference_targets = Vec::new();
+        let mut provider_context_targets = Vec::new();
         let mut pms_import_targets = Vec::new();
         let mut pos_day_close_targets = Vec::new();
         let mut member_profile_targets = Vec::new();
@@ -6825,6 +6827,14 @@ async fn assemble_checked(
                         clock.clone(),
                     )),
                 });
+                provider_context_targets.push(ProviderContextTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    port: Arc::new(crate::provider_context_http::ProviderContextBackend::new(
+                        pools[0].clone(),
+                        clock.clone(),
+                    )),
+                });
                 let pms_import_backend = Arc::new(crate::pms_import_http::PmsImportBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
@@ -8040,6 +8050,12 @@ async fn assemble_checked(
             router = router.merge(
                 session_preference_command_router(session_preference_targets)
                     .map_err(|_| "PRIVATE_API_SESSION_PREFERENCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !provider_context_targets.is_empty() {
+            router = router.merge(
+                provider_context_router(provider_context_targets)
+                    .map_err(|_| "PRIVATE_API_PROVIDER_CONTEXT_CONFIGURATION_INVALID")?,
             );
         }
         router = router.merge(
