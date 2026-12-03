@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26261,
+    "revision": 26277,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T09:11:54.311Z",
-      "expiresAt": "2026-12-03T09:41:54.311Z",
+      "heartbeatAt": "2026-12-03T09:25:30.345Z",
+      "expiresAt": "2026-12-03T09:55:30.345Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -283232,7 +283232,7 @@
         "owner": "talent",
         "title": "Delete the test-reachable TS Candidate Privacy writer",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -283246,13 +283246,177 @@
           "lane:retire.talent.candidate-privacy-test-only-writer"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "2e110d3a1fb29b8b62fc58d04fb812a3e9aa6dcd",
+        "implementedCommit": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "lastPushedSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "checks": [
+          {
+            "command": "retirement:ts-writes",
+            "note": "Removed sole People Payroll Candidate Privacy writer, adapter, six privacy effect members, and public export. No callable TS Candidate Privacy writer remains, including test imports.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed",
+            "before": 1,
+            "after": 0
+          },
+          {
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "Leased PostgreSQL through signed Axum, Enforced 1/1 and Disabled 1/1. Actual native withdraw during draining, same receipt after inactivity, held erasure denial, erasure redaction, audit/outbox, and historical command matching.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Move the remaining Talent integration oracles through signed owner fixtures, with special coverage for Files committedSourceVisibility and Commerce withdrawal/rollback, then delete the application writer, adapter, and export in one commit. Recruit runtime entrypoint is already removed.",
+        "nextAction": "Candidate Privacy TS writer and private plan are deleted. Continue same-DB signed Files read/write overlap and native Commercial Recruit obligations as separate owner migration tests; preserve the byte authorization and deferred obligation rollback assertions. Next retirement priority is end-to-end Inbox Notifications or exact Finance receipt source authority.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "retire.talent.candidate-privacy-dead-sql-bridge",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Remove the retired Candidate Privacy TypeScript SQL bridge",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/adapters/people-hire-handoff-facts.ts",
+          "modules/talent/server/src/adapters/purchases.ts",
+          "modules/talent/server/src/public/purchases.ts",
+          "modules/talent/server/src/adapters/native_talent_read_sql.rs",
+          "tests/unit/talent/rust-talent-requisition-http.test.rs",
+          "tests/unit/talent/talent-read-tail-r29-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:retire.talent.candidate-privacy-dead-sql-bridge"
+        ],
+        "claim": null,
+        "baseSha": "2e110d3a1fb29b8b62fc58d04fb812a3e9aa6dcd",
+        "implementedCommit": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "lastPushedSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "note": "Strict audit 4362→4360. Removed TS candidate write lock and privacy assertion in modules/talent/server/src/adapters/people-hire-handoff-facts.ts. Removed its private SELECT kind from Rust registry (29→28) and the obsolete TS purchase wrapper. Kept unrelated hire read lock.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed",
+            "before": 2,
+            "after": 0
+          },
+          {
+            "command": "Cargo Talent lib and parity tests",
+            "note": "32 + 8 + 11 passed. Retired plan kind and wrong arity return 422. Exact dev candidate rejects old plan kind with 422 after persistent restart.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed"
+          },
+          {
+            "command": "Pinned Vitest Talent transport and SQL-lock static regression",
+            "note": "38/38, preserves Hire read lock.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Candidate Privacy TS writer and private plan are deleted. Continue same-DB signed Files read/write overlap and native Commercial Recruit obligations as separate owner migration tests; preserve the byte authorization and deferred obligation rollback assertions. Next retirement priority is end-to-end Inbox Notifications or exact Finance receipt source authority.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.talent.candidate-privacy-package-history",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Qualify Candidate Privacy replay after package withdrawal",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.talent.candidate-privacy-package-history"
+        ],
+        "claim": null,
+        "baseSha": "2e110d3a1fb29b8b62fc58d04fb812a3e9aa6dcd",
+        "implementedCommit": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "lastPushedSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "checks": [
+          {
+            "command": "mounted_candidate_privacy_preserves_company_legal_authority_and_purchase",
+            "note": "Passed with both package enforcement modes as above.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed"
+          },
+          {
+            "command": "Talent broad TS integration suite",
+            "note": "Missing native Commercial, Talent and Workflow test transports prevent setup. Direct Files read overlap retained with fixture transaction state. Actual signed writer-vs-Files byte overlap and native Commercial Recruit obligations remain separate.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "failed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Candidate Privacy TS writer and private plan are deleted. Continue same-DB signed Files read/write overlap and native Commercial Recruit obligations as separate owner migration tests; preserve the byte authorization and deferred obligation rollback assertions. Next retirement priority is end-to-end Inbox Notifications or exact Finance receipt source authority.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.talent.candidate-privacy-route-oracle",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Route oracle for Candidate Privacy without the TypeScript writer",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/learning/learning-talent-services.test.ts"
+        ],
+        "resources": [
+          "lane:verify.talent.candidate-privacy-route-oracle"
+        ],
+        "claim": null,
+        "baseSha": "2e110d3a1fb29b8b62fc58d04fb812a3e9aa6dcd",
+        "implementedCommit": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "lastPushedSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+        "checks": [
+          {
+            "command": "Pinned Vitest learning-talent-services",
+            "note": "146/146 including public route Request, exact origin, key, body, and existing Hire controls.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed"
+          },
+          {
+            "command": "bun run typecheck",
+            "note": "Application tsc passes. Test project has existing Account Preferences line 50 TS2322.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "failed"
+          },
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Passed. Catalogue reports 2474 suites.",
+            "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Candidate Privacy TS writer and private plan are deleted. Continue same-DB signed Files read/write overlap and native Commercial Recruit obligations as separate owner migration tests; preserve the byte authorization and deferred obligation rollback assertions. Next retirement priority is end-to-end Inbox Notifications or exact Finance receipt source authority.",
         "blocker": null,
         "handoff": null
       }
@@ -283263,21 +283427,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2619,
-      "migratedPackets": 1931,
+      "totalPackets": 2620,
+      "migratedPackets": 1933,
       "statusCounts": {
-        "pending": 19,
+        "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1931,
+        "migrated": 1933,
         "blocked": 638,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T09:23:49.567Z",
+    "updatedAt": "2026-12-03T09:32:26.435Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
