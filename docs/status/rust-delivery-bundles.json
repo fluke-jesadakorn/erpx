@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26331,
+    "revision": 26343,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T09:41:24.486Z",
-      "expiresAt": "2026-12-03T10:11:24.486Z",
+      "heartbeatAt": "2026-12-03T09:57:28.164Z",
+      "expiresAt": "2026-12-03T10:27:28.164Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -283731,7 +283731,7 @@
         "owner": "finance",
         "title": "Qualify configured Field-first receipt routing and missing owner behavior",
         "kind": "coordination",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -283748,9 +283748,16 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Compare configured Field read and export under signed sender plus absent configuration. Retain scope concealment while matching safe owner unavailability for admitted Field receipt callers. Existing unconfigured generic response 404 differs from historical TS owner 503.",
-        "blocker": null,
-        "handoff": null
+        "nextAction": "At 0ecb04af7 the generic signed fallback passes Enforced and Disabled, Next 10/10 and configured Field-first mocked branch unchanged. Full configured settlement fixture from committed source reproduces pre-receipt 403 PACKAGE_REQUIRED where fixture expected 404 ATTACHMENTS_DISABLED (archive line 3126); processes stopped after diagnosis. Next fix existing Treasury purchase setup/expected precedence in coordinated Field fixture, then run finance_service_invoice_workspace_uses_real_included_history through exact /runtime and /workspace bytes.",
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "coordinator",
+          "at": "2026-12-03T10:03:50.128Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "At 0ecb04af7 the generic signed fallback passes Enforced and Disabled, Next 10/10 and configured Field-first mocked branch unchanged. Full configured settlement fixture from committed source reproduces pre-receipt 403 PACKAGE_REQUIRED where fixture expected 404 ATTACHMENTS_DISABLED (archive line 3126); processes stopped after diagnosis. Next fix existing Treasury purchase setup/expected precedence in coordinated Field fixture, then run finance_service_invoice_workspace_uses_real_included_history through exact /runtime and /workspace bytes."
+        }
       },
       {
         "id": "ports.finance.sales-receipt-product-entry-native",
@@ -284073,6 +284080,109 @@
           "routeAuthority": true,
           "presenterParity": true
         }
+      },
+      {
+        "id": "ports.finance.field-receipt-scoped-owner-error",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Keep Field owner errors inside the Finance receipt scope",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales_receipts.rs"
+        ],
+        "resources": [
+          "lane:ports.finance.field-receipt-scoped-owner-error"
+        ],
+        "claim": null,
+        "baseSha": "4b9c478718cd3813e72843a24b9ad5148a6d9bc8",
+        "implementedCommit": "0ecb04af76629d882553a615696bab8c1ba93412",
+        "lastPushedSha": "0ecb04af76629d882553a615696bab8c1ba93412",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Both final Enforced and Disabled 1/1 on leased signed PostgreSQL. Exact same-Company Holding Field detail/export return 503 NATIVE_FINANCE_RECEIPT_REQUIRED with fixed legacy message, no-store. Same-company branch/department, foreign Field and missing return 404. Ordinary and genuine Sales detail/export and signed pre-selection still exercised.",
+            "result": "passed",
+            "sourceSha": "0ecb04af76629d882553a615696bab8c1ba93412"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use signed generic receipt marker proof for missing-Field configuration. Keep configured Field owner /runtime and /workspace integration validation separate.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.field-receipt-transport-contract",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Preserve the exact Field-owner error in Next transport",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/ui/src/adapters/server/native-sales-receipt.ts",
+          "tests/unit/finance/native-sales-invoice-list-transport.test.ts"
+        ],
+        "resources": [
+          "lane:verify.finance.field-receipt-transport-contract"
+        ],
+        "claim": null,
+        "baseSha": "4b9c478718cd3813e72843a24b9ad5148a6d9bc8",
+        "implementedCommit": "0ecb04af76629d882553a615696bab8c1ba93412",
+        "lastPushedSha": "0ecb04af76629d882553a615696bab8c1ba93412",
+        "checks": [
+          {
+            "command": "Pinned native-sales-invoice-list-transport and Finance app typecheck",
+            "note": "10/10. Configured Field-first remains authoritative. Missing-config generic fallback preserves only the fixed trusted native Field 503 (detail and export); arbitrary 503 remains generic. Finance app typecheck passed.",
+            "result": "passed",
+            "sourceSha": "0ecb04af76629d882553a615696bab8c1ba93412"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use signed generic receipt marker proof for missing-Field configuration. Keep configured Field owner /runtime and /workspace integration validation separate.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.field-receipt-signed-concealment",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Prove Field receipt error does not reveal out-of-scope receipts",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.finance.field-receipt-signed-concealment"
+        ],
+        "claim": null,
+        "baseSha": "4b9c478718cd3813e72843a24b9ad5148a6d9bc8",
+        "implementedCommit": "0ecb04af76629d882553a615696bab8c1ba93412",
+        "lastPushedSha": "0ecb04af76629d882553a615696bab8c1ba93412",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Both final Enforced and Disabled 1/1 on leased signed PostgreSQL. Exact same-Company Holding Field detail/export return 503 NATIVE_FINANCE_RECEIPT_REQUIRED with fixed legacy message, no-store. Same-company branch/department, foreign Field and missing return 404. Ordinary and genuine Sales detail/export and signed pre-selection still exercised.",
+            "result": "passed",
+            "sourceSha": "0ecb04af76629d882553a615696bab8c1ba93412"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use signed generic receipt marker proof for missing-Field configuration. Keep configured Field owner /runtime and /workspace integration validation separate.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284095,7 +284205,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T09:56:06.473Z",
+    "updatedAt": "2026-12-03T10:03:50.136Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
