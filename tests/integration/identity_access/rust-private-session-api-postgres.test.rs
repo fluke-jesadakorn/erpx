@@ -5880,6 +5880,15 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                 }
                 request.body(Body::empty()).unwrap()
             };
+            let mark = |key, revision, seq| {
+                let (mut parts, _) = file_read("native-file", revision, Some(true)).into_parts();
+                parts.method = axum::http::Method::POST;
+                parts.uri = "/api/v1/holdings/acme/messaging/rooms/native-file-room/read".parse().unwrap();
+                parts.headers.insert("origin", "https://acme.example.test".parse().unwrap());
+                parts.headers.insert("content-type", "application/json".parse().unwrap());
+                parts.headers.insert("idempotency-key", axum::http::HeaderValue::from_static(key));
+                Request::from_parts(parts, Body::from(json!({"seq":seq}).to_string()))
+            };
             let check = |request: Request<Body>, status: StatusCode, code: &'static str| {
                 let router = router.clone();
                 async move {
@@ -5893,6 +5902,7 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
             };
             if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
                 check(file_read("missing", "7", Some(false)), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+                check(mark("reader-no-purchase", "7", 1), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
             }
             check(file_read("missing", "6", Some(false)), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
             let mut partial = file_read("missing", "7", Some(false));
@@ -5924,6 +5934,34 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                     assert_eq!(body.as_ref(), DATA);
                 }
             };
+            check(mark("reader-stale", "6", 1), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
+            let advance = |key, seq| {
+                let router = router.clone();
+                let request = mark(key, "7", seq);
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let status = response.status();
+                    let body = to_bytes(response.into_body(), 8192).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                }
+            };
+            advance("reader-first", 25).await;
+            sqlx::raw_sql(r#"
+                UPDATE company_package_grants SET state='draining',version=2
+                WHERE company_id='company' AND package_id='work-messages';
+                INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                    before_json,after_json,created_at)
+                SELECT 'mounted-marker-grant-draining',company_id,package_id,'fixture-a','fixture',
+                    (SELECT after_json FROM company_package_grant_events WHERE id='mounted-message-grant-work-messages'),
+                    jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),1
+                FROM company_package_grants WHERE company_id='company' AND package_id='work-messages';
+            "#).execute(db).await.unwrap();
+            advance("reader-lower", 0).await;
+            let marker = || sqlx::query_scalar::<_, i64>(
+                "SELECT seq FROM messaging_reads WHERE room_id='native-file-room' AND user_id='fixture-b'"
+            ).fetch_one(db);
+            assert_eq!(marker().await.unwrap(), 1);
             read(false).await;
             check(file_read("native-file", "7", Some(true)), StatusCode::NOT_FOUND, "MESSAGING_FILE_NOT_FOUND").await;
             sqlx::query("UPDATE messaging_files SET message_id='native-file-message' WHERE id='native-file'")
@@ -5932,6 +5970,7 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
             sqlx::query("DELETE FROM messaging_room_members WHERE room_id='native-file-room' AND user_id='fixture-b'")
                 .execute(db).await.unwrap();
             check(file_read("native-file", "7", Some(true)), StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
+            check(mark("reader-first", "7", 25), StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
             sqlx::raw_sql(r#"
                 INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
                 VALUES('native-file-branch','branch','native-file-branch','Branch','company','company','native-file-branch','active'),

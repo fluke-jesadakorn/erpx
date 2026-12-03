@@ -34,7 +34,6 @@ export interface MessagingRepository<Effect> {
     advanceRoom(roomId: string, hasBinding: boolean): Promise<Effect>;
     prepareMessage(id: string, userId: string, name: string, body: string, now: number, roomId: string): Promise<Effect>;
     bindFile(id: string, file: string): Promise<Effect>;
-    read(userId: string, seq: number, roomId: string, companyId: string, value: string[]): Promise<unknown>;
 }
 export interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
@@ -189,12 +188,7 @@ const{messagingRoom}=createMessagingRead(ports);
         steps.push(...(prepared?.steps ?? []));
         return ports.commands.commit(actor, key, operation, input, roomId, Number(room.version) + (prepared ? 1 : 0), { id }, steps);
     }
-    async function readMessaging(actor: WorkContext, roomId: string, seq: number) {
-        await messagingRoom(actor, roomId);
-        await r.read(actor.userId, seq, roomId, actor.companyId, accessArgs(actor));
-        return { ok: true };
-    }
-    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, manageMessaging, sendMessagingMessage, readMessaging };
+    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, manageMessaging, sendMessagingMessage };
 }
 
 export type createMessagingReadPorts<Effect>=Pick<MessagingPorts<Effect>,never>&{repository:Pick<MessagingRepository<Effect>,"room">};

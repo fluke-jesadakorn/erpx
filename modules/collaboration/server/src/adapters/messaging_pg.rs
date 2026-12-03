@@ -584,6 +584,21 @@ impl MessagingUnit for PgMessagingUnit<'_> {
         self.room(id).await
     }
 
+    async fn readable_room(&mut self, _actor: &MessagingActor, id: &str) -> Result<RoomSnapshot, Error> {
+        let room = erpx_platform_shared_server::public::RecordId::new(id)?;
+        let visible = crate::adapters::messaging_attachment_source::may_read_messaging_attachment_room(
+            self.connection, &self.scope.company_id, &room, &self.scope.user_id,
+        ).await?;
+        if !visible {
+            return Err(BusinessError::new(
+                FailureKind::NotFound, "CHAT_NOT_FOUND", "This conversation is unavailable.",
+            ).into());
+        }
+        self.room(id).await?.ok_or_else(|| BusinessError::new(
+            FailureKind::NotFound, "CHAT_NOT_FOUND", "This conversation is unavailable.",
+        ).into())
+    }
+
     async fn is_company_member(&mut self, user_id: &str) -> Result<bool, Error> {
         company_member(&mut *self.connection, &self.scope, user_id).await
     }

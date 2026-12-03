@@ -217,6 +217,34 @@ describe('Messaging SSR native transport', () => {
     expect(holdingResources).not.toHaveBeenCalled();
   });
 
+  it('marks a room read only through the selected native assignment', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockImplementation(async () => Response.json({ data: { id: 'r-1', status: 'read', seq: 5 } }));
+    const { POST } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
+    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['rooms', 'r-1', 'read'] }) };
+    const request = () => new Request('https://acme.example.test/api/messaging', {
+      method: 'POST', body: JSON.stringify({ seq: 5 }),
+      headers: { host: 'acme.example.test', 'idempotency-key': 'reader-5', 'x-erpx-context-company': 'forged' },
+    });
+    const response = await POST(request(), context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { ok: true } });
+    expect(nativeRequest).toHaveBeenCalledWith(
+      new URL('http://127.0.0.1:41705/api/v1/holdings/acme/messaging/rooms/r-1/read'),
+      expect.objectContaining({
+        method: 'POST', body: '{"seq":5}', headers: expect.objectContaining({
+          host: 'acme.example.test', 'idempotency-key': 'reader-5',
+          'x-erpx-context-company': 'company-1', 'x-erpx-context-revision': '14',
+        }),
+      }),
+      1200,
+    );
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
+    expect((await POST(request(), context)).status).toBe(503);
+    expect(nativeRequest).toHaveBeenCalledTimes(1);
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+
   it('serves room and team Members with the resolved selection and no legacy Holding resources', async () => {
     requireWorkContext.mockResolvedValue(actor);
     const member = { id: 'member-1', name: 'Member', email: 'member@example.test' };

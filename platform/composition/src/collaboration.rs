@@ -1496,6 +1496,12 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         let expected = company.clone();
+        let mark_read = matches!(
+            command,
+            MessagingHttpCommand::Room(
+                erpx_collaboration_server::public::messaging_native::Change::MarkRead { .. }
+            )
+        );
         self.authorizer
             .execute_with_sources_deferred(
                 host,
@@ -1509,7 +1515,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                     Ok(request)
                 },
                 WorkAuthorizationRequest {
-                    permission: "records.write".into(),
+                    permission: if mark_read { "records.read" } else { "records.write" }.into(),
                     module: Some("collaboration".into()),
                     destination: "messaging".into(),
                     api: true,
@@ -1528,6 +1534,9 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                             return Err(scope_error().into());
                         }
                         let now = clock.now().get();
+                        if mark_read {
+                            require_messaging_read_history(connection, current, now).await?;
+                        }
                         let name =
                             display_name(connection, &company, current.user_id().as_str()).await;
                         let scope = messaging_scope(current, &company, name, now)?;
@@ -1794,7 +1803,13 @@ impl<C: Clock + Send + Sync + 'static> MessagingHttpBackend for MessagingBackend
         request: MessagingHttpCommandRequest<'a>,
     ) -> MessagingHttpFuture<'a, MessagingHttpReceipt> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers, false)?;
+            let mark_read = matches!(
+                request.command,
+                MessagingHttpCommand::Room(
+                    erpx_collaboration_server::public::messaging_native::Change::MarkRead { .. }
+                )
+            );
+            let (proof, selection) = self.context(request.headers, mark_read)?;
             self.service
                 .command(request.host, proof, selection, request.command, request.key)
                 .await

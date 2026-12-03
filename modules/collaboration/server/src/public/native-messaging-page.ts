@@ -286,14 +286,26 @@ export function nativeSendMessage(
   return command(request, holdingSlug, `/rooms/${encodeURIComponent(roomId)}/messages`, body, key);
 }
 
-export function nativeMarkRead(
+export async function nativeMarkRead(
   request: Request,
-  holdingSlug: string,
+  actor: WorkContext,
   roomId: string,
   seq: number,
   key: string,
 ) {
-  return command(request, holdingSlug, `/rooms/${encodeURIComponent(roomId)}/read`, { seq }, key);
+  const selected = selectedReadHeaders(actor, request.headers.get('host'), request.headers.get('cookie'));
+  const origin = request.headers.get('origin');
+  if (origin) selected.set('origin', origin);
+  const receipt = await commandHeaders(
+    selected,
+    actor.holdingSlug,
+    `/rooms/${encodeURIComponent(roomId)}/read`,
+    { seq },
+    key || crypto.randomUUID(),
+  );
+  if (!receipt || typeof receipt !== 'object' || !('status' in receipt) || receipt.status !== 'read')
+    throw invalidReadPayload();
+  return { ok: true };
 }
 
 /** Discard one original unsent attachment through the native Messaging owner

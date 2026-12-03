@@ -59,7 +59,6 @@ pub const MSG_REMOVE_MEMBERS: &str = "msg_remove_members";
 pub const MSG_REMOVE_CHANNEL_MEMBERS: &str = "msg_remove_channel_members";
 pub const MSG_MESSAGE_INSERT: &str = "msg_message_insert";
 pub const MSG_FILE_BIND_MESSAGE: &str = "msg_file_bind_message";
-pub const MSG_READ_UPSERT: &str = "msg_read_upsert";
 pub const MSG_MEMBER_BIND: &str = "msg_member_bind";
 pub const MSG_ADVANCE_ROOM: &str = "msg_advance_room";
 pub const MSG_ADVANCE_ROOM_VERSIONED: &str = "msg_advance_room_versioned";
@@ -124,7 +123,7 @@ const KINDS: &[&str] = &[
     AGENT_DRAFT_FINISH, AGENT_USAGE_FINISH, AGENT_REPLY_FAIL, AGENT_DRAFT_FAIL,
     AGENT_USAGE_FAIL, AGENT_UNCLAIMABLE_FAIL, MSG_ROOM_INSERT, MSG_TEAM_INSERT,
     MSG_GENERAL_INSERT, MSG_CHANNEL_INSERT, MSG_RENAME, MSG_REMOVE_MEMBERS,
-    MSG_REMOVE_CHANNEL_MEMBERS, MSG_MESSAGE_INSERT, MSG_FILE_BIND_MESSAGE, MSG_READ_UPSERT,
+    MSG_REMOVE_CHANNEL_MEMBERS, MSG_MESSAGE_INSERT, MSG_FILE_BIND_MESSAGE,
     MSG_MEMBER_BIND, MSG_ADVANCE_ROOM_VERSIONED, MSG_ADVANCE_ROOM, PUSH_DISABLE_OWNER, PUSH_ENABLE_PREFERENCES, PUSH_SUBSCRIPTION_STORE,
     PUSH_PREFERENCES_SAVE, PUSH_ENDPOINT_REMOVE, PUSH_SESSION_REMOVE, PUSH_SUBSCRIPTION_REMOVE,
     PUSH_JOBS_REMOVE, PUSH_CURSOR_ADVANCE, PUSH_DELIVERY_QUEUE, PUSH_DELIVERY_LEASE,
@@ -282,7 +281,6 @@ fn sql(kind: &str) -> Option<&'static str> {
         MSG_ADVANCE_ROOM => "UPDATE messaging_rooms SET last_seq=last_seq+1 WHERE id=?",
         MSG_MESSAGE_INSERT => "INSERT INTO messaging_messages(id,room_id,seq,sender_id,sender_name,body,created_at) SELECT ?,id,last_seq,?,?,?,? FROM messaging_rooms WHERE id=?",
         MSG_FILE_BIND_MESSAGE => "UPDATE messaging_files SET message_id=? WHERE id=?",
-        MSG_READ_UPSERT => "INSERT INTO messaging_reads(room_id,user_id,seq) SELECT r.id,?,LEAST(?,r.last_seq) FROM messaging_rooms r WHERE r.id=? AND r.company_id=? ON CONFLICT(room_id,user_id) DO UPDATE SET seq=GREATEST(messaging_reads.seq,excluded.seq)",
         PUSH_DISABLE_OWNER => "UPDATE push_preferences SET enabled=false,updated_at=? WHERE company_id=? AND user_id=? AND NOT EXISTS(SELECT 1 FROM push_subscriptions WHERE company_id=? AND user_id=?)",
         PUSH_ENABLE_PREFERENCES => "INSERT INTO push_preferences(company_id,user_id,enabled,updated_at) VALUES(?,?,true,?) ON CONFLICT(company_id,user_id) DO UPDATE SET enabled=true,updated_at=excluded.updated_at",
         PUSH_SUBSCRIPTION_STORE => "INSERT INTO push_subscriptions(id,company_id,user_id,session_id,origin,inbox_path,endpoint_hash,sealed_subscription,created_at,updated_at,scan_at,cursor_at,cursor_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(company_id,endpoint_hash) DO UPDATE SET user_id=excluded.user_id,session_id=excluded.session_id,origin=excluded.origin,inbox_path=excluded.inbox_path,sealed_subscription=excluded.sealed_subscription,updated_at=excluded.updated_at,scan_at=CASE WHEN push_subscriptions.user_id=excluded.user_id AND push_subscriptions.session_id=excluded.session_id THEN push_subscriptions.scan_at ELSE excluded.scan_at END,cursor_at=CASE WHEN push_subscriptions.user_id=excluded.user_id AND push_subscriptions.session_id=excluded.session_id THEN push_subscriptions.cursor_at ELSE excluded.cursor_at END,cursor_id=CASE WHEN push_subscriptions.user_id=excluded.user_id AND push_subscriptions.session_id=excluded.session_id THEN push_subscriptions.cursor_id ELSE '' END,created_at=CASE WHEN push_subscriptions.user_id=excluded.user_id AND push_subscriptions.session_id=excluded.session_id THEN push_subscriptions.created_at ELSE excluded.created_at END",
@@ -377,15 +375,6 @@ pub fn statement_for(
                 1,
             ))
         }
-        MSG_READ_UPSERT => {
-            let p = predicate?;
-            let base = sql(kind)?;
-            Some(base.replacen(
-                "r.company_id=? ON CONFLICT",
-                &format!("r.company_id=? AND ({p}) ON CONFLICT"),
-                1,
-            ))
-        }
         SH_EDIT_NOTIFICATION | SH_REPLY_NOTIFICATION => {
             let p = predicate?;
             Some(format!("{} AND ({p})", sql(kind)?))
@@ -410,7 +399,7 @@ pub async fn wf1a7_statement(
     let values = values_from_json(input)?;
     let needs_predicate = matches!(
         kind,
-        AGENT_LEASE_EXPIRE | AGENT_REPLY_CLAIM | MSG_READ_UPSERT
+        AGENT_LEASE_EXPIRE | AGENT_REPLY_CLAIM
         | SH_EDIT_NOTIFICATION | SH_REPLY_NOTIFICATION
     );
     let _ = valid_fragment(predicate, needs_predicate)?;
@@ -469,7 +458,6 @@ mod tests {
     fn predicates_need_owner_policy() {
         assert!(statement_for(AGENT_REPLY_CLAIM, 5, None, None).is_none());
         assert!(statement_for(AGENT_REPLY_CLAIM, 5, None, Some("TRUE")).is_some());
-        assert!(statement_for(MSG_READ_UPSERT, 6, None, Some("TRUE")).is_some());
     }
 
     #[test]

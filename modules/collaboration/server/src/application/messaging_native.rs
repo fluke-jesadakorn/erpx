@@ -27,6 +27,17 @@ pub trait MessagingUnit: Send {
         &mut self,
         id: &str,
     ) -> impl Future<Output = Result<Option<RoomSnapshot>, Self::Error>> + Send;
+    fn readable_room(
+        &mut self,
+        actor: &MessagingActor,
+        id: &str,
+    ) -> impl Future<Output = Result<RoomSnapshot, Self::Error>> + Send {
+        async move {
+            let room = self.room(id).await?.ok_or_else(room_not_found)?;
+            require_member(actor, &room)?;
+            Ok(room)
+        }
+    }
     fn is_company_member(
         &mut self,
         user_id: &str,
@@ -63,7 +74,14 @@ pub async fn execute<P: MessagingUnit>(
     key: &CommandKey,
     change: Change,
 ) -> Result<Receipt, P::Error> {
-    let actor = p.authorize(Access::Write).await?;
+    let mark_read = matches!(change, Change::MarkRead { .. });
+    let actor = p.authorize(if mark_read { Access::Read } else { Access::Write }).await?;
+    let read_room = if let Change::MarkRead { room_id, seq } = &change {
+        validate_seq(*seq)?;
+        Some(p.readable_room(&actor, room_id).await?)
+    } else {
+        None
+    };
     let prior = p.replay(&change).await?;
     let mut plan = None;
     if prior.is_none() {
@@ -121,9 +139,7 @@ pub async fn execute<P: MessagingUnit>(
                 });
             }
             Change::MarkRead { room_id, seq } => {
-                validate_seq(seq)?;
-                let room = p.room(&room_id).await?.ok_or_else(room_not_found)?;
-                require_member(&actor, &room)?;
+                let room = read_room.ok_or_else(room_not_found)?;
                 plan = Some(OwnerPlan::MarkRead {
                     room_id,
                     user_id: actor.user_id.clone(),
