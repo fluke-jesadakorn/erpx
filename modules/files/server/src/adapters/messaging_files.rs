@@ -113,6 +113,15 @@ pub trait MessagingFilesAudience: Send + Sync {
         actor: &'a MessagingFilesActor,
         room_id: &'a str,
     ) -> MessagingFilesFuture<'a, ()>;
+
+    fn require_read_room<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a MessagingFilesActor,
+        room_id: &'a str,
+    ) -> MessagingFilesFuture<'a, ()> {
+        self.require_room(connection, actor, room_id)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -603,7 +612,7 @@ async fn read_content<A: MessagingFilesAudience, S: OriginalByteStore>(
     {
         return Err(not_found().into());
     }
-    audience.require_room(c, &actor, &room_id).await?;
+    audience.require_read_room(c, &actor, &room_id).await?;
     let (object_key, bytes, checksum, media_type, filename) = match variant {
         MessagingFileVariant::Original => {
             let object_key: Option<String> = row.get("object_key");
@@ -650,7 +659,7 @@ async fn read_content<A: MessagingFilesAudience, S: OriginalByteStore>(
     if body.len() != bytes as usize {
         return Err(changed().into());
     }
-    audience.require_room(c, &actor, &room_id).await?;
+    audience.require_read_room(c, &actor, &room_id).await?;
     sqlx::query(
         "INSERT INTO attachment_access_events(id,company_id,attachment_id,link_id,actor_id,\
          variant,outcome,created_at) VALUES($1,$2,$3,$4,$5,$6,'allowed',$7)",

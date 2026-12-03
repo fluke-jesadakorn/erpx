@@ -1,7 +1,7 @@
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { env,applyMigrations } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {messagingFile,sendMessagingMessage,messageSchema,messagingGuard,manageMessaging} from '@erpx/collaboration-server/public/messaging';
+import {sendMessagingMessage,messageSchema,messagingGuard,manageMessaging} from '@erpx/collaboration-server/public/messaging';
 import { ensureOrganizationChannels } from '@erpx/organization-server/public/organization-channels';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import { executeCommand } from "@erpx/workflow-server/public/commands";
@@ -20,12 +20,9 @@ it("derives company, branch and department channels from placement without owner
 it("transfers revoke old history and file access immediately and expose new channel history",async()=>{
   await ensureOrganizationChannels(db,f.company);const old=`org-channel-${f.department}`,next=`org-channel-${f.accountsDepartment}`;
   await sendMessagingMessage(db,f.owner,next,messageSchema.parse({body:"Earlier team history"}),key());
-  const file=key();await db.prepare("INSERT INTO messaging_files(id,room_id,created_by,original_name,media_type,bytes,object_key,checksum,created_at) VALUES(?,?,?,'note.png','image/png',8,?,'test',1)").bind(file,old,f.claimant.userId,key()).run();
-  expect((await messagingFile(db,f.claimant,file)).room_id).toBe(old);
   await db.prepare("UPDATE hr_engagements SET department_id=? WHERE person_id=?").bind(f.accountsDepartment,`person-${f.claimant.userId}`).run();
   await db.prepare("INSERT INTO messaging_room_members(room_id,user_id) VALUES(?,?)").bind(old,f.claimant.userId).run();
   await expect(messagingRoom(db,f.claimant,old)).rejects.toMatchObject({status:404});
-  await expect(messagingFile(db,f.claimant,file)).rejects.toMatchObject({status:404});
   expect((await messagingRoom(db,f.claimant,next)).last_seq).toBe(1);
   expect(await db.prepare("SELECT body FROM messaging_messages WHERE room_id=? AND seq=1").bind(next).first("body")).toBe("Earlier team history");
 });

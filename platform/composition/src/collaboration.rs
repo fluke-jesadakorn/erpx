@@ -1990,6 +1990,32 @@ impl MessagingFilesAudience for CompositionMessagingFilesAudience {
         self.resolve_actor(host, headers, true)
     }
 
+    fn require_read_room<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a MessagingFilesActor,
+        room_id: &'a str,
+    ) -> MessagingFilesFuture<'a, ()> {
+        use erpx_collaboration_server::public::messaging_attachment_source::may_read_messaging_attachment_room;
+        use erpx_platform_shared_server::public::{RecordId, UserId};
+
+        Box::pin(async move {
+            let room = RecordId::new(room_id)?;
+            let user = UserId::new(&actor.user_id)?;
+            if !may_read_messaging_attachment_room(connection, &actor.company_id, &room, &user)
+                .await
+                .map_err(|_| unavailable())?
+            {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "CHAT_NOT_FOUND",
+                    "This conversation is unavailable.",
+                ));
+            }
+            Ok(())
+        })
+    }
+
     fn require_room<'a>(
         &'a self,
         connection: &'a mut PgConnection,

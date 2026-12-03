@@ -6,7 +6,7 @@ import {
   expenseDb as db,
   key,
 } from "../../support/helpers/expense-fixture";
-import {createMessagingRoom,createMessagingTeam,createMessagingChannel,manageMessaging,messagingPeople,messagingFile,readMessaging,sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
+import {createMessagingRoom,createMessagingTeam,createMessagingChannel,manageMessaging,messagingPeople,readMessaging,sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
 import { messagingPurchaseControls } from '@erpx/collaboration-server/adapters/messaging-purchases';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import {createAttachmentSet,reserveAttachmentFile,completeAttachmentUpload,scanAttachmentNow} from '@erpx/files-server/public/attachments/service';
@@ -252,6 +252,7 @@ it("creates General and isolates private channels; team removal also clears priv
   expect(await persistedMessageBodies(channel.id)).toEqual(["Private"]);
 });
 it("keeps draft files private, binds attachments once, and revokes downloads with membership", async () => {
+  // The download audience is asserted by the signed native Messaging file fixture.
   const previousGate = process.env.ERPX_ATTACHMENTS_V2;
   const previousReadOnly = process.env.ERPX_ATTACHMENTS_READ_ONLY;
   process.env.ERPX_ATTACHMENTS_V2 = "false";
@@ -285,17 +286,16 @@ it("keeps draft files private, binds attachments once, and revokes downloads wit
       .first("source_state"),
   ).toBe("available");
   await upload();
-  await expect(messagingFile(db, f.head, id)).rejects.toMatchObject({
-    status: 404,
-  });
   await expect(
     send(t.roomId, "Stolen", f.head, key(), [id]),
   ).rejects.toMatchObject({ status: 409 });
   await send(t.roomId, "", f.claimant, key(), [id]);
   expect(await db.prepare("SELECT message_id FROM messaging_files WHERE id=?")
     .bind(id).first("message_id")).toEqual(expect.any(String));
-  const file = await messagingFile(db, f.head, id);
-  expect(await (await env.H001_FILES.get(file.object_key))?.text()).toBe(
+  const objectKey = await db.prepare("SELECT object_key FROM attachments WHERE id=?")
+    .bind(completed.sourceId).first<string>("object_key");
+  expect(objectKey).toEqual(expect.any(String));
+  expect(await (await env.H001_FILES.get(objectKey!))?.text()).toBe(
     "a,b\n1,2",
   );
   await expect(
@@ -309,9 +309,6 @@ it("keeps draft files private, binds attachments once, and revokes downloads wit
     { name: "Files", members: [], expectedVersion: 1 },
     key(),
   );
-  await expect(messagingFile(db, f.head, id)).rejects.toMatchObject({
-    status: 404,
-  });
   await expect(
     uploadMessagingFile(
       db,

@@ -5774,6 +5774,7 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
 #[tokio::test]
 async fn mounted_messaging_file_validates_signed_selection_and_history_purchase() {
     use serde_json::json;
+    use sha2::{Digest, Sha256};
     use std::os::unix::fs::DirBuilderExt;
 
     account::with_system(|system| async move {
@@ -5789,12 +5790,59 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                  VALUES('*','mounted_messaging_reader',1,'["records.read","module.collaboration.read"]',
                    '[]','["holding"]','fixture-a',0);
                UPDATE assignments SET role='mounted_messaging_reader',modules_json='["collaboration"]'
-                 WHERE id='finance-fixture-a';"#).execute(db).await.unwrap();
+                 WHERE id IN ('finance-fixture-a','finance-fixture-b');"#).execute(db).await.unwrap();
         let root = tempfile::tempdir().unwrap();
         let objects = root.path().join("objects");
         let compute = root.path().join("compute");
         std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
         std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        const DATA: &[u8] = b"heading\nfixture\n";
+        const KEY: &str = "native-messaging-file-object";
+        const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+        let checksum = hex::encode(Sha256::digest(DATA));
+        let directory = objects.join(hex::encode(Sha256::digest(KEY.as_bytes())));
+        std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+        std::fs::write(directory.join(VERSION), DATA).unwrap();
+        std::fs::write(directory.join("current.json"), serde_json::to_vec(&json!({
+            "key": KEY, "version": VERSION, "size": DATA.len(), "etag": checksum,
+        })).unwrap()).unwrap();
+        sqlx::raw_sql(r#"
+            INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,version,last_seq,created_at)
+            VALUES('native-file-room','company','group','Fixture room','fixture-a',1,1,0);
+            INSERT INTO messaging_room_members(room_id,user_id)
+            VALUES('native-file-room','fixture-a'),('native-file-room','fixture-b');
+            INSERT INTO messaging_messages(id,room_id,seq,sender_id,sender_name,body,created_at)
+            VALUES('native-file-message','native-file-room',1,'fixture-a','Maker','Published',1);
+            INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+                declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+            VALUES('native-file-upload','company','messaging_room','native-file-room','message_attachment',
+                'fixture.csv','text/csv',16,'native-file-staging','ready','fixture-a',4102444800000,0,0);
+            INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,
+                purpose_key,expected_target_version,policy_version,classification,audience_json,
+                state,created_by,created_at,updated_at,bound_at,bound_command_id)
+            VALUES('native-file-set','company','messaging_room','native-file-room','message','native-file',
+                'message_attachment',1,1,'confidential','{}','bound','fixture-a',0,0,1,'native-fixture-bind');
+        "#).execute(db).await.unwrap();
+        sqlx::query(r#"
+            INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+                original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,
+                detected_media_type,source_state,scanned_at,scanner_definition_at)
+            VALUES('native-file-source','native-file-upload','messaging_room','native-file-room','message_attachment',
+                $1,1,'fixture.csv','text/csv',$2,$3,'fixture-a',0,'company','text/csv','available',$4,$4)
+        "#).bind(KEY).bind(DATA.len() as i64).bind(&checksum).bind(now).execute(db).await.unwrap();
+        sqlx::query(r#"
+            INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,
+                expires_at,bound_at,binding_type,binding_id)
+            VALUES('native-file-link','native-file-set','native-file-source','bound','fixture-a',0,
+                4102444800000,1,'message_attachment','native-file-room')
+        "#).execute(db).await.unwrap();
+        sqlx::query(r#"
+            INSERT INTO messaging_files(id,room_id,created_by,original_name,media_type,bytes,
+                object_key,checksum,created_at,attachment_set_id,attachment_link_id,attachment_source_id)
+            VALUES('native-file','native-file-room','fixture-a','fixture.csv','text/csv',$1,$2,$3,0,
+                'native-file-set','native-file-link','native-file-source')
+        "#).bind(DATA.len() as i64).bind(KEY).bind(&checksum).execute(db).await.unwrap();
+
         let provider = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
         let mut config = document(&prepared.system).await;
         config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
@@ -5818,15 +5866,17 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
         ).await.unwrap();
         let router = runtime.router();
         check_and_close(runtime, async {
-            let file_read = |revision, signed| {
-                let mut request = Request::get("/api/v1/holdings/acme/messaging/files/missing")
+            let file_read = |id: &str, revision: &str, signer: Option<bool>| {
+                let reviewer = signer == Some(true);
+                let mut request = Request::get(format!("/api/v1/holdings/acme/messaging/files/{id}"))
                     .header("host", "acme.example.test")
                     .header("x-erpx-context-company", "company")
-                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-assignment", if reviewer {"finance-fixture-b"} else {"finance-fixture-a"})
                     .header("x-erpx-context-revision", revision)
                     .header("x-erpx-context-assignment-version", "3");
-                if signed {
-                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()));
+                if signer.is_some() {
+                    let token = if reviewer { &prepared.reviewer_token } else { &prepared.maker_token };
+                    request = request.header("cookie", format!("__Host-erpx-product={}", token.expose()));
                 }
                 request.body(Body::empty()).unwrap()
             };
@@ -5842,13 +5892,13 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                 }
             };
             if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
-                check(file_read("7", true), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+                check(file_read("missing", "7", Some(false)), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
             }
-            check(file_read("6", true), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
-            let mut partial = file_read("7", true);
+            check(file_read("missing", "6", Some(false)), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
+            let mut partial = file_read("missing", "7", Some(false));
             partial.headers_mut().remove("x-erpx-context-assignment-version");
             check(partial, StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
-            assert_eq!(router.clone().oneshot(file_read("bad-revision", false)).await.unwrap().status(),
+            assert_eq!(router.clone().oneshot(file_read("missing", "bad-revision", None)).await.unwrap().status(),
                 StatusCode::UNAUTHORIZED);
             sqlx::raw_sql(
                 r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
@@ -5862,7 +5912,53 @@ async fn mounted_messaging_file_validates_signed_selection_and_history_purchase(
                       'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
                    FROM company_package_grants WHERE company_id='company' AND package_id IN ('work','work-messages');"#,
             ).execute(db).await.unwrap();
-            check(file_read("7", true), StatusCode::NOT_FOUND, "MESSAGING_FILE_NOT_FOUND").await;
+            check(file_read("missing", "7", Some(false)), StatusCode::NOT_FOUND, "MESSAGING_FILE_NOT_FOUND").await;
+            let read = |reviewer| {
+                let router = router.clone();
+                let request = file_read("native-file", "7", Some(reviewer));
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let status = response.status();
+                    let body = to_bytes(response.into_body(), 8192).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                    assert_eq!(body.as_ref(), DATA);
+                }
+            };
+            read(false).await;
+            check(file_read("native-file", "7", Some(true)), StatusCode::NOT_FOUND, "MESSAGING_FILE_NOT_FOUND").await;
+            sqlx::query("UPDATE messaging_files SET message_id='native-file-message' WHERE id='native-file'")
+                .execute(db).await.unwrap();
+            read(true).await;
+            sqlx::query("DELETE FROM messaging_room_members WHERE room_id='native-file-room' AND user_id='fixture-b'")
+                .execute(db).await.unwrap();
+            check(file_read("native-file", "7", Some(true)), StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
+            sqlx::raw_sql(r#"
+                INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                VALUES('native-file-branch','branch','native-file-branch','Branch','company','company','native-file-branch','active'),
+                    ('native-file-dept','department','native-file-dept','Former department','native-file-branch','company','native-file-branch','active'),
+                    ('native-file-other','department','native-file-other','Current department','native-file-branch','company','native-file-branch','active');
+                INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                VALUES('native-file-person','fixture-b','company','Member','TH','active','fixture-a',0,0);
+                INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,
+                    status,start_date,job_title,currency,created_by,created_at,updated_at)
+                VALUES('native-file-engagement','native-file-person','company','native-file-branch','native-file-dept',
+                    'employee','salaried','active','2020-01-01','Member','THB','fixture-a',0,0);
+                INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at,organization_managed)
+                VALUES('native-file-team','company','Organization','fixture-a',0,true);
+                UPDATE messaging_rooms SET kind='channel',team_id='native-file-team',organization_node_id='native-file-dept'
+                WHERE id='native-file-room';
+            "#).execute(db).await.unwrap();
+            read(true).await;
+            sqlx::raw_sql(r#"
+                UPDATE hr_engagements SET department_id='native-file-other' WHERE id='native-file-engagement';
+                INSERT INTO messaging_room_members(room_id,user_id) VALUES('native-file-room','fixture-b');
+            "#).execute(db).await.unwrap();
+            check(file_read("native-file", "7", Some(true)), StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
+            let allowed: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='native-file-link' AND outcome='allowed'"
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(allowed, 3);
+
         }).await;
     }).await;
 }

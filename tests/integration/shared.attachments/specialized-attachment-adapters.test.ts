@@ -57,7 +57,7 @@ import {
   attachmentBindingState,
   seedAttachmentSet,
 } from "../../support/helpers/attachment-v2";
-import {createMessagingTeam,messageSchema,messagingFile,sendMessagingMessage} from '@erpx/collaboration-server/public/messaging';
+import {createMessagingTeam,messageSchema,sendMessagingMessage} from '@erpx/collaboration-server/public/messaging';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import {
   attachmentContent,
@@ -398,9 +398,8 @@ describe("specialized canonical attachment adapters", () => {
     expect(Number((await messagingRoom(db, fixture.claimant, team.roomId)).version)).toBe(
       2,
     );
-    expect((await messagingFile(db, fixture.head, clean.fileId)).id).toBe(
-      clean.fileId,
-    );
+    expect(await db.prepare("SELECT message_id,attachment_link_id FROM messaging_files WHERE id=?")
+      .bind(clean.fileId).first()).toEqual({message_id:sent.id,attachment_link_id:clean.linkId});
     await expect(attachmentContent(db, env.H001_FILES, fixture.head, clean.linkId, "original"))
       .rejects.toMatchObject({ status: 503, code: "MESSAGING_FILES_NATIVE_REQUIRED" });
     await expect(

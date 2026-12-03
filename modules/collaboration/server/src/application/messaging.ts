@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type { MessagingPerson, MessagingRoom, MessagingTeam, MessagingFile } from "@erpx/collaboration-ui/lib/messaging";
+import type { MessagingPerson, MessagingRoom, MessagingTeam } from "@erpx/collaboration-ui/lib/messaging";
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
 import { roomSchema, teamSchema, channelSchema, manageSchema, messageSchema } from '@erpx/collaboration-server/domain/messaging';
 import type { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
@@ -35,13 +35,6 @@ export interface MessagingRepository<Effect> {
     prepareMessage(id: string, userId: string, name: string, body: string, now: number, roomId: string): Promise<Effect>;
     bindFile(id: string, file: string): Promise<Effect>;
     read(userId: string, seq: number, roomId: string, companyId: string, value: string[]): Promise<unknown>;
-    download(id: string, companyId: string, value: string[], userId: string): Promise<MessagingFile & {
-        object_key: string;
-        room_id: string;
-        attachment_set_id: string | null;
-        attachment_link_id: string | null;
-        attachment_source_id: string | null;
-    } | null>;
 }
 export interface OwnerCommands<Effect> {
     replay<Result = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
@@ -201,11 +194,7 @@ const{messagingRoom}=createMessagingRead(ports);
         await r.read(actor.userId, seq, roomId, actor.companyId, accessArgs(actor));
         return { ok: true };
     }
-    async function messagingFile(actor: WorkContext, id: string) {
-        const file = await r.download(id, actor.companyId, accessArgs(actor), actor.userId);
-        return file ?? missing();
-    }
-    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, manageMessaging, sendMessagingMessage, readMessaging, messagingFile };
+    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, manageMessaging, sendMessagingMessage, readMessaging };
 }
 
 export type createMessagingReadPorts<Effect>=Pick<MessagingPorts<Effect>,never>&{repository:Pick<MessagingRepository<Effect>,"room">};
