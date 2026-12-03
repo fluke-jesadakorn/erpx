@@ -727,7 +727,7 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
         selection: HoldingWorkspaceRequest,
         change: erpx_collaboration_server::public::social::Change,
         key: erpx_platform_shared_server::public::CommandKey,
-        now_body: serde_json::Value,
+        ordered_input: Option<String>,
     ) -> Result<erpx_collaboration_server::public::social::Receipt, Error> {
         let holding = self.configuration.holding.clone();
         let company = selection.company_id.clone();
@@ -758,7 +758,7 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
                     let clock = clock.clone();
                     let change = change.clone();
                     let key = key.clone();
-                    let _ = now_body.clone();
+                    let ordered_input = ordered_input.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
                             || current.selection().workspace().company_id != company
@@ -772,6 +772,11 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
                         let actor = crate::records::records_actor(current)?;
                         let scope = social_scope(current, &company, name, now, true)?;
                         social_home::require_draft_purchase(connection, current, &scope, &change, &key).await?;
+                        if let Some(receipt) = social_home::replay_legacy_draft_save(
+                            connection, current, &change, &key, ordered_input.as_deref(),
+                        ).await? {
+                            return Ok(receipt);
+                        }
                         if let Some(receipt) = social_home::replay_legacy_draft_publish(
                             connection, current, now, &change, &key,
                         ).await? {
@@ -917,7 +922,7 @@ impl<C: Clock + Send + Sync + 'static> SocialHttpBackend for SocialBackend<C> {
                     selection,
                     request.change,
                     request.key,
-                    request.input,
+                    request.ordered_input,
                 )
                 .await
                 .map_err(business)

@@ -111,6 +111,13 @@ pub(crate) fn bounded<T: Serialize>(body: T) -> Response {
 }
 
 pub(crate) async fn json_body(request: Request) -> Result<Value, BusinessError> {
+    json_body_with_source(request, false).await.map(|(value, _)| value)
+}
+
+pub(crate) async fn json_body_with_source(
+    request: Request,
+    retain_source: bool,
+) -> Result<(Value, Option<String>), BusinessError> {
     let body = to_bytes(request.into_body(), BODY_LIMIT)
         .await
         .map_err(|_| {
@@ -122,7 +129,12 @@ pub(crate) async fn json_body(request: Request) -> Result<Value, BusinessError> 
     if !raw.is_object() {
         return Err(content_invalid());
     }
-    Ok(raw)
+    let source = if retain_source {
+        Some(std::str::from_utf8(&body).map_err(|_| content_invalid())?.to_owned())
+    } else {
+        None
+    };
+    Ok((raw, source))
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@
 //! belong to the composition backend, which must implement
 //! [`SocialHttpBackend`]. The router never mints an actor, Company or permission.
 use crate::adapters::http_ingress::{
-    bounded, command_key, content_invalid, error_response, json_body, unique_header, valid_origin,
+    bounded, command_key, content_invalid, error_response, json_body, json_body_with_source, unique_header, valid_origin,
 };
 use crate::adapters::social::{FeedFilter, FeedPost};
 use crate::adapters::social_http_wire::decode_social_command;
@@ -148,6 +148,7 @@ pub struct SocialHttpCommandRequest<'a> {
     pub headers: &'a HeaderMap,
     pub change: Change,
     pub input: Value,
+    pub ordered_input: Option<String>,
     pub key: CommandKey,
 }
 
@@ -744,6 +745,7 @@ struct PreparedSocialCommand {
     target: SocialHttpTarget,
     change: Change,
     input: Value,
+    ordered_input: Option<String>,
     key: CommandKey,
 }
 
@@ -759,7 +761,7 @@ async fn prepare_command(
     check_origin(&target, request.headers())?;
     let headers = request.headers().clone();
     let key = command_key(&headers)?;
-    let raw = json_body(request).await?;
+    let (raw, ordered_input) = json_body_with_source(request, operation == "social.draft.save").await?;
     if !raw.is_object() {
         return Err(content_invalid());
     }
@@ -769,6 +771,7 @@ async fn prepare_command(
         target,
         change: decoded.change,
         input: decoded.input,
+        ordered_input,
         key,
     })
 }
@@ -778,6 +781,7 @@ async fn execute_command(prepared: PreparedSocialCommand, headers: HeaderMap) ->
         target,
         change,
         input,
+        ordered_input,
         key,
     } = prepared;
     match target
@@ -788,6 +792,7 @@ async fn execute_command(prepared: PreparedSocialCommand, headers: HeaderMap) ->
             headers: &headers,
             change,
             input,
+            ordered_input,
             key,
         })
         .await
@@ -900,6 +905,7 @@ pub async fn comment_action(
             target,
             change: decoded.change,
             input: decoded.input,
+            ordered_input: None,
             key,
         })
     }
@@ -966,7 +972,7 @@ async fn public_active_command(
         // Next's Zod object strips unknown keys before calling the native POST.
         let normalized = json!({ "active": active });
         let decoded = decode_social_command(operation, Some(&post_id), None, &normalized)?;
-        Ok(PreparedSocialCommand { target, change: decoded.change, input: decoded.input, key })
+        Ok(PreparedSocialCommand { target, change: decoded.change, input: decoded.input, ordered_input: None, key })
     }.await;
     command_response(prepared, headers).await
 }
@@ -1038,6 +1044,7 @@ pub async fn post_action(
             target,
             change: decoded.change,
             input: decoded.input,
+            ordered_input: None,
             key,
         })
     }

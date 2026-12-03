@@ -32,6 +32,9 @@ use erpx_projects_server::public::staff_facts::{
     SocialProjectAccess, SocialProjectReference, social_project_audiences,
     social_project_reference, staff_project,
 };
+use erpx_workflow_server::public::commands::{
+    CommandActor, CommandField, CommandJson, WorkAuthority, command_fingerprint,
+};
 use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
 use erpx_platform_shared_server::public::{AssignmentId, CommandKey, RecordId};
 use serde_json::{Value, json};
@@ -771,6 +774,173 @@ async fn included_source_entry(
     ))
 }
 
+fn legacy_social_actor(current: &AuthorizedWorkContext) -> CommandActor {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    let scope_field = |node: Option<&RecordId>| {
+        node.map(|node| CommandField::Value(node.as_str().to_owned()))
+            .unwrap_or(CommandField::Null)
+    };
+    CommandActor {
+        user_id: current.user_id().clone(),
+        assignment_id: assignment.id.clone(),
+        role: assignment.role.clone(),
+        company_id: workspace.company_id.clone(),
+        branch_id: scope_field(workspace.branch_id.as_ref()),
+        department_id: scope_field(workspace.department_id.as_ref()),
+        authority: CommandField::Value(WorkAuthority {
+            session_id: current.session_id().as_str().into(),
+            revision: selected.revision(),
+            assignment_version: assignment.version,
+        }),
+        iam: CommandField::Omitted,
+        assignment_scope_kind: match assignment.scope_kind {
+            WorkScopeKind::Holding => "holding",
+            WorkScopeKind::Branch => "branch",
+            WorkScopeKind::Department => "department",
+        }.into(),
+        assignment_scope_node_id: assignment.scope_node_id.as_ref().map(|node| node.as_str().to_owned()),
+    }
+}
+
+fn legacy_draft_conflict() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "IDEMPOTENCY_CONFLICT",
+        "This command key belongs to a different request.",
+    )
+}
+
+fn legacy_ordered_object(
+    value: &CommandJson,
+    fields: &[&str],
+) -> Result<CommandJson, BusinessError> {
+    if value.object_keys()?.is_none() {
+        return Err(legacy_draft_conflict());
+    }
+    let mut properties = Vec::new();
+    for field in fields {
+        if let Some(value) = value.property(field)? {
+            properties.push(format!("\"{field}\":{}", value.as_str()));
+        }
+    }
+    CommandJson::parse(&format!("{{{}}}", properties.join(",")))
+}
+
+fn legacy_ordered_array(
+    value: &CommandJson,
+    fields: &[&str],
+) -> Result<CommandJson, BusinessError> {
+    let items = value.array_elements()?.ok_or_else(legacy_draft_conflict)?;
+    let mut normalized = Vec::with_capacity(items.len());
+    for item in items {
+        normalized.push(legacy_ordered_object(&item, fields)?.as_str().to_owned());
+    }
+    CommandJson::parse(&format!("[{}]", normalized.join(",")))
+}
+
+/// Reconstruct the ordered, parsed legacy DTO, skipping unknown keys.
+/// Rich content was z.unknown(), so preserve every nested property in JS order.
+fn legacy_draft_save_input(source: &str) -> Result<CommandJson, BusinessError> {
+    let raw = CommandJson::parse(source)?;
+    let mut properties = Vec::new();
+    for field in [
+        "body", "content", "richContent", "mentions", "audience",
+        "sources", "branchId", "purpose", "expectedVersion",
+    ] {
+        let value = match raw.property(field)? {
+            None if field == "expectedVersion" => CommandJson::parse("1")?,
+            None => continue,
+            Some(value) => match field {
+                "content" => {
+                    let blocks = value.array_elements()?.ok_or_else(legacy_draft_conflict)?;
+                    let mut normalized = Vec::with_capacity(blocks.len());
+                    for block in blocks {
+                        let fields: &[&str] = match block.property("type")?.as_ref().map(CommandJson::as_str) {
+                            Some("\"text\"") => &["type", "text"],
+                            Some("\"image\"") => &["type", "slotId", "attachmentId", "name", "alt", "width"],
+                            _ => return Err(legacy_draft_conflict()),
+                        };
+                        normalized.push(legacy_ordered_object(&block, fields)?.as_str().to_owned());
+                    }
+                    CommandJson::parse(&format!("[{}]", normalized.join(",")))?
+                }
+                "mentions" => legacy_ordered_array(&value, &["kind", "targetId", "label", "start", "end"])?,
+                "sources" => legacy_ordered_array(&value, &["kind", "id", "version"])?,
+                "audience" if value.as_str() != "null" => {
+                    let fields: &[&str] = match value.property("kind")?.as_ref().map(CommandJson::as_str) {
+                        Some("\"company\"") => &["kind"],
+                        Some("\"participants\"") => &["kind", "userIds"],
+                        _ => &["kind", "id"],
+                    };
+                    legacy_ordered_object(&value, fields)?
+                }
+                _ => value,
+            },
+        };
+        properties.push(format!("\"{field}\":{}", value.as_str()));
+    }
+    CommandJson::parse(&format!("{{{}}}", properties.join(",")))
+}
+
+pub(super) async fn replay_legacy_draft_save(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    change: &Change,
+    key: &CommandKey,
+    source: Option<&str>,
+) -> Result<Option<Receipt>, Error> {
+    let Change::SavePostDraft { id, .. } = change else {
+        return Ok(None);
+    };
+    const SAVE: &str = "social.draft.save";
+    let id = id.clone().unwrap_or_else(|| format!("post-draft-{}", key.as_str()));
+    let company = current.selection().workspace().company_id.as_str();
+    let receipt: Option<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT receipt.request_hash,
+                CASE WHEN jsonb_typeof(receipt.result_json::jsonb->'version')='number'
+                  THEN (receipt.result_json::jsonb->>'version')::bigint END
+         FROM command_receipts receipt
+         WHERE receipt.command_id=$1 AND receipt.operation='social.draft.save'
+           AND receipt.actor_id=$2 AND receipt.record_id=$3
+           AND receipt.authority_json::jsonb->>'companyId'=$4
+           AND receipt.result_json::jsonb->>'id'=$3
+           AND NOT (receipt.result_json::jsonb ? 'status')",
+    )
+    .bind(key.as_str())
+    .bind(current.user_id().as_str())
+    .bind(&id)
+    .bind(company)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((hash, Some(version))) = receipt else {
+        return Ok(None);
+    };
+    let input = legacy_draft_save_input(source.ok_or_else(legacy_draft_conflict)?)
+        .map_err(|_| legacy_draft_conflict())?;
+    if version < 1 || hash != command_fingerprint(&legacy_social_actor(current), SAVE, &id, &input)? {
+        return Err(legacy_draft_conflict().into());
+    }
+    let current_draft: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM social_post_drafts
+         WHERE id=$1 AND company_id=$2 AND author_id=$3 AND version >= $4
+           AND published_post_id IS NULL AND cancelled_at IS NULL
+           AND comment_parent_post_id IS NULL AND published_comment_id IS NULL
+           AND edit_post_id IS NULL AND edit_post_version IS NULL AND edit_saved_version IS NULL)",
+    )
+    .bind(&id)
+    .bind(company)
+    .bind(current.user_id().as_str())
+    .bind(version)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !current_draft {
+        return Err(BusinessError::new(FailureKind::NotFound, "DRAFT_NOT_FOUND", "Draft unavailable.").into());
+    }
+    Ok(Some(Receipt { id, version, status: "draft" }))
+}
+
 /// Convert an original TypeScript publish into the native response without
 /// issuing any second write, receipt, audit event, or outbox event.
 pub(super) async fn replay_legacy_draft_publish(
@@ -780,17 +950,12 @@ pub(super) async fn replay_legacy_draft_publish(
     change: &Change,
     key: &CommandKey,
 ) -> Result<Option<Receipt>, Error> {
-    use erpx_workflow_server::public::commands::{
-        CommandActor, CommandField, CommandJson, WorkAuthority, command_fingerprint,
-    };
-
     let Change::PublishDraft { id, version } = change else {
         return Ok(None);
     };
     const LEGACY_PUBLISH: &str = "social.post.publish";
     let selected = current.selection();
     let workspace = selected.workspace();
-    let assignment = selected.assignment();
     let post_id = format!("post-{id}");
     let original: bool = sqlx::query_scalar(
         "SELECT EXISTS(
@@ -824,30 +989,6 @@ pub(super) async fn replay_legacy_draft_publish(
     .fetch_optional(&mut *connection)
     .await?;
     if let Some((operation, actor, record, hash, company)) = collision {
-        let scope_field = |node: Option<&RecordId>| {
-            node.map(|node| CommandField::Value(node.as_str().to_owned()))
-                .unwrap_or(CommandField::Null)
-        };
-        let legacy_actor = CommandActor {
-            user_id: current.user_id().clone(),
-            assignment_id: assignment.id.clone(),
-            role: assignment.role.clone(),
-            company_id: workspace.company_id.clone(),
-            branch_id: scope_field(workspace.branch_id.as_ref()),
-            department_id: scope_field(workspace.department_id.as_ref()),
-            authority: CommandField::Value(WorkAuthority {
-                session_id: current.session_id().as_str().into(),
-                revision: selected.revision(),
-                assignment_version: assignment.version,
-            }),
-            iam: CommandField::Omitted,
-            assignment_scope_kind: match assignment.scope_kind {
-                WorkScopeKind::Holding => "holding",
-                WorkScopeKind::Branch => "branch",
-                WorkScopeKind::Department => "department",
-            }.into(),
-            assignment_scope_node_id: assignment.scope_node_id.as_ref().map(|node| node.as_str().to_owned()),
-        };
         #[derive(serde::Serialize)]
         struct PublishInput<'a> {
             id: &'a str,
@@ -858,7 +999,7 @@ pub(super) async fn replay_legacy_draft_publish(
             || actor != current.user_id().as_str()
             || record != post_id
             || company.as_deref() != Some(workspace.company_id.as_str())
-            || hash != command_fingerprint(&legacy_actor, LEGACY_PUBLISH, &post_id, &input)?
+            || hash != command_fingerprint(&legacy_social_actor(current), LEGACY_PUBLISH, &post_id, &input)?
         {
             return Err(BusinessError::new(
                 FailureKind::Conflict,

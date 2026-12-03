@@ -8586,7 +8586,7 @@ async fn native_social_draft_commands_require_new_work_and_preserve_native_histo
             "acme.example.test".into(), "acme".into(), "https://acme.example.test".into(), Arc::new(backend),
         )]).unwrap();
         let cookie = format!("__Host-erpx-product={}", p.maker_token.expose());
-        let call = |path: &str, key: &str, body: Value| {
+        let call_body = |path: &str, key: &str, body: String| {
             let request = Request::builder().method("POST")
                 .uri(format!("/api/v1/holdings/acme/feed/drafts{path}"))
                 .header("host","acme.example.test")
@@ -8598,7 +8598,7 @@ async fn native_social_draft_commands_require_new_work_and_preserve_native_histo
                 .header("x-erpx-context-revision","7")
                 .header("content-type","application/json")
                 .header("idempotency-key",key)
-                .body(Body::from(body.to_string())).unwrap();
+                .body(Body::from(body)).unwrap();
             let router = router.clone();
             async move {
                 let response = router.oneshot(request).await.unwrap();
@@ -8607,6 +8607,7 @@ async fn native_social_draft_commands_require_new_work_and_preserve_native_histo
                 (status, serde_json::from_slice::<Value>(&bytes).unwrap())
             }
         };
+        let call = |path: &str, key: &str, body: Value| call_body(path, key, body.to_string());
         let draft = json!({"body":"Purchased draft","audience":{"kind":"company"},"expectedVersion":1});
         let enforced = std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
         if enforced {
@@ -8667,6 +8668,42 @@ async fn native_social_draft_commands_require_new_work_and_preserve_native_histo
         let session: String = sqlx::query_scalar(
             "SELECT session_id FROM active_work_contexts WHERE assignment_id='finance-fixture-a'",
         ).fetch_one(db).await.unwrap();
+        let legacy_saved_input = r#"{"body":"Legacy save","content":[{"type":"text","text":"Legacy save"}],"richContent":{"blocks":[{"doc":{"content":[{"content":[{"text":"Legacy save","type":"text"}],"type":"paragraph"}],"type":"doc"},"type":"text"}],"version":1},"audience":{"kind":"company"},"expectedVersion":1}"#;
+        let legacy_saved_fingerprint = format!(
+            r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"draft_purchase_fixture","authority":{{"sessionId":{},"revision":7,"assignmentVersion":3}},"company":"company","branch":null,"department":null,"operation":"social.draft.save","recordId":"post-draft-legacy-draft-save","input":{legacy_saved_input}}}"#,
+            serde_json::to_string(&session).unwrap(),
+        );
+        sqlx::query(
+            "INSERT INTO social_post_drafts(id,author_id,company_id,body,version,audience_kind,created_at,updated_at)
+             VALUES('post-draft-legacy-draft-save','fixture-a','company','A later edit',2,'company',1,2)",
+        ).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at)
+             VALUES('legacy-draft-save','social.draft.save','fixture-a',encode(sha256(convert_to($1,'UTF8')),'hex'),
+                    'post-draft-legacy-draft-save',$2,$3,1)",
+        ).bind(legacy_saved_fingerprint)
+            .bind(json!({"id":"post-draft-legacy-draft-save","version":1}).to_string())
+            .bind(json!({"companyId":"company","assignmentId":"finance-fixture-a","role":"draft_purchase_fixture",
+                "sessionId":session,"revision":7,"assignmentVersion":3,"branchId":null,"departmentId":null}).to_string())
+            .execute(db).await.unwrap();
+        let raw = r#"{"audience":{"discard":true,"kind":"company"},"content":[{"text":"Legacy save","type":"text","drop":1}],"body":"Legacy save","richContent":{"blocks":[{"doc":{"content":[{"content":[{"text":"Legacy save","type":"text"}],"type":"paragraph"}],"type":"doc"},"type":"text"}],"version":1},"ignore":true}"#;
+        let (status, replayed) = call_body("", "legacy-draft-save", raw.to_owned()).await;
+        assert_eq!(status, StatusCode::OK, "{replayed}");
+        assert_eq!(replayed, json!({"data":{"id":"post-draft-legacy-draft-save","version":1,"status":"draft"}}));
+        let changed = raw.replace("Legacy save", "Changed body");
+        let (status, conflict) = call_body("", "legacy-draft-save", changed).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+        assert_eq!(conflict["error"]["code"], "IDEMPOTENCY_CONFLICT");
+        let (version, body): (i64, String) = sqlx::query_as(
+            "SELECT version,body FROM social_post_drafts WHERE id='post-draft-legacy-draft-save'",
+        ).fetch_one(db).await.unwrap();
+        assert_eq!((version, body.as_str()), (2, "A later edit"));
+        let effects: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM audit_events WHERE command_id='legacy-draft-save'),
+                    (SELECT count(*) FROM outbox_events WHERE command_id='legacy-draft-save')",
+        ).fetch_one(db).await.unwrap();
+        assert_eq!(effects, (0, 0));
+
         let legacy_fingerprint = format!(
             r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"draft_purchase_fixture","authority":{{"sessionId":{},"revision":7,"assignmentVersion":3}},"company":"company","branch":null,"department":null,"operation":"social.post.publish","recordId":"post-legacy-draft","input":{{"id":"legacy-draft","version":1}}}}"#,
             serde_json::to_string(&session).unwrap(),
