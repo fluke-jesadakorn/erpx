@@ -5,6 +5,7 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, pro
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
+import { proxyOperatorReadiness, readinessPath } from './native-api-proxy';
 import { nativeApiError, nativeBrandingBrowserUnavailable, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
 import { holdingBrandingBrowserRoute, respondToBrandingBrowserMethod, holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
 
@@ -234,6 +235,10 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
     }
     const target = selected(req);
     if (!target) {res.writeHead(421,{'Cache-Control':'no-store'});res.end();return;}
+    if (target.native && readinessPath(req.url ?? '/')) {
+      void proxyOperatorReadiness(new URL(`http://127.0.0.1:${target.port}`), req.method, res);
+      return;
+    }
     const preference = shellPreferenceRoute(req.url ?? '/');
     if (preference) {
       const app = config!.hosts[req.headers.host ?? ''];

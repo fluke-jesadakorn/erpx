@@ -12,6 +12,45 @@ export function nativeApiBase(environment: NodeJS.ProcessEnv): URL | undefined {
   return base;
 }
 
+export function readinessPath(url: string): boolean {
+  return url.split("?", 1)[0] === "/api/ready";
+}
+
+/** The Rust listener accepts readiness only on its loopback authority. */
+export async function proxyOperatorReadiness(
+  base: URL,
+  method: string | undefined,
+  response: ServerResponse,
+) {
+  const allow = "GET, HEAD, OPTIONS";
+  if (method === "OPTIONS") {
+    response.writeHead(204, { Allow: allow });
+    response.end();
+    return;
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    response.writeHead(405, { Allow: allow });
+    response.end();
+    return;
+  }
+  const target = new URL("/internal/operator-readiness", base);
+  target.hostname = "127.0.0.1";
+  let status = 503;
+  try {
+    const upstream = await fetch(target, {
+      method,
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    await upstream.body?.cancel();
+    if (upstream.status === 200) status = 200;
+  } catch {
+    status = 503;
+  }
+  response.writeHead(status, { "Cache-Control": "no-store", "Content-Type": "application/json" });
+  response.end(method === "HEAD" ? undefined : JSON.stringify({ status: status === 200 ? "ready" : "unavailable" }));
+}
+
 function matchesNativeTemplate(template: string, path: string): boolean {
   if (!template.startsWith("/api/")) return false;
   const pattern = template.split("/");

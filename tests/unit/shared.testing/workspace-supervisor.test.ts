@@ -239,6 +239,78 @@ function compiledRouting(){
  return{schema:'erpx-compiled-routing/v1' as const,hosts:Object.fromEntries(appIds.map(id=>[`${id}.fixture.invalid`,id])),ports:Object.fromEntries(appIds.map((id,index)=>[id,id==='finance'?3298:3200+index]))};
 }
 
+it('routes operator readiness through the Rust loopback authority in both gateways', async () => {
+  const { startCompiledWorkspaceGateway } = await import('../../../scripts/local/compiled-workspace-gateway');
+  for (const port of [3104, 3299]) await free(port);
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-operator-readiness-')));
+  const seen: Array<Pick<IncomingMessage, 'url' | 'method' | 'headers'>> = [];
+  const native = createServer((req, res) => {
+    seen.push({ url: req.url, method: req.method, headers: req.headers });
+    const status = seen.length === 1 ? 200 : 503;
+    res.writeHead(status, { 'Cache-Control': 'private, no-store' });
+    res.end(JSON.stringify({ status: status === 200 ? 'ready' : 'unavailable' }));
+  });
+  let gateway: { close(): Promise<void> } | undefined;
+  const check = (host: string, method: string) => new Promise<{ status: number; body: string; cache?: string; allow?: string }>((resolve, reject) => {
+    const req = request({
+      host: '127.0.0.1', port: 3104, path: '/api/ready?arbitrary=1', method,
+      headers: { Host: host, Cookie: 'private=1', 'X-Forwarded-Host': 'foreign.invalid' },
+      agent: false,
+    }, res => {
+      let body = '';
+      res.on('data', chunk => body += chunk);
+      res.on('end', () => resolve({ status: res.statusCode!, body, cache: res.headers['cache-control'], allow: res.headers.allow }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  await new Promise<void>((resolve, reject) => {
+    native.once('error', reject);
+    native.listen(3299, '127.0.0.1', resolve);
+  });
+  try {
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'erpx' }));
+    gateway = await startWorkspaceGateway({
+      root, node: process.execPath, port: 3104, preview: false, fallback: null,
+      environment: {
+        NODE_ENV: 'development', ERPX_ENVIRONMENT: 'local', ERPX_PRODUCT_ENVIRONMENT: 'development',
+        ERPX_PUBLIC_ORIGIN: 'https://console-dev-erpx.jesadakorn.com', ERPX_PRODUCT_ROUTING: 'enabled',
+        ERPX_PRODUCT_SSO: 'enabled', ERPX_CONSOLE_RETIRED: 'enabled',
+        ERPX_DEV_NATIVE_API: 'http://localhost:3299', ERPX_DEV_NATIVE_PATHS: '/api/ready',
+      },
+      settings: () => ({ version: 1, activeApps: appIds, maxApps: 1, idleMinutes: 10, bundlers: {}, defaultBundler: 'webpack' }),
+    });
+    expect(await check('console-dev-erpx.jesadakorn.com', 'GET')).toMatchObject({
+      status: 200, body: '{"status":"ready"}', cache: 'no-store',
+    });
+    expect(await check('127.0.0.1:3104', 'HEAD')).toMatchObject({ status: 503, body: '', cache: 'no-store' });
+    expect((await check('console-dev-erpx.jesadakorn.com', 'OPTIONS')).status).toBe(404);
+    await gateway.close();
+    gateway = undefined;
+
+    gateway = await startCompiledWorkspaceGateway({ ...compiledRouting(), api: 3299 }, 3104);
+    expect(await check('finance.fixture.invalid', 'GET')).toMatchObject({
+      status: 503, body: '{"status":"unavailable"}', cache: 'no-store',
+    });
+    expect(await check('finance.fixture.invalid', 'OPTIONS')).toMatchObject({ status: 204, allow: 'GET, HEAD, OPTIONS' });
+    expect(await check('finance.fixture.invalid', 'POST')).toMatchObject({ status: 405 });
+    expect(await check('unknown.fixture.invalid', 'GET')).toMatchObject({ status: 421 });
+    expect(seen.map(entry => [entry.method, entry.url, entry.headers.host])).toEqual([
+      ['GET', '/internal/operator-readiness', '127.0.0.1:3299'],
+      ['HEAD', '/internal/operator-readiness', '127.0.0.1:3299'],
+      ['GET', '/internal/operator-readiness', '127.0.0.1:3299'],
+    ]);
+    for (const entry of seen) {
+      expect(entry.headers.cookie).toBeUndefined();
+      expect(entry.headers['x-forwarded-host']).toBeUndefined();
+    }
+  } finally {
+    await gateway?.close();
+    await new Promise<void>(resolve => native.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('routes only the OASIS walkthrough APIs to Rust and rejects foreign hosts, tenants and methods', async () => {
   const {oasisDemoRouting, isOasisDemoRouting, selectOasisDemoTarget} = await import('../../../scripts/local/compiled-workspace-gateway');
   const holding = 'oasisdreamhouse-demo.jesadakorn.com', account = 'account-oasisdreamhouse-demo.jesadakorn.com';
