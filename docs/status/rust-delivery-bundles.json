@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26441,
+    "revision": 26452,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:25:01.512Z",
-      "expiresAt": "2026-12-03T11:55:01.512Z",
+      "heartbeatAt": "2026-12-03T11:28:47.150Z",
+      "expiresAt": "2026-12-03T11:58:47.150Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -280433,18 +280433,20 @@
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
-          "scripts/local/native-api-proxy.ts",
-          "scripts/local/workspace-gateway-runtime.ts",
-          "scripts/local/compiled-workspace-gateway.ts",
-          "tests/unit/shared.testing/workspace-supervisor.test.ts"
+          "platform/runtime/server/Cargo.toml",
+          "platform/runtime/server/src/bin/operator_readiness.rs",
+          "scripts/local/launch.ts",
+          "scripts/local/build-release.ts",
+          "platform/workplace/src/routes/api/ready/route.ts",
+          "platform/runtime/server/src/adapters/operator_readiness_main.rs"
         ],
         "resources": [
           "owner:platform-runtime"
         ],
         "claim": null,
-        "baseSha": "9f0c721fd2b956b1acd9c2294e07936e87197bb6",
-        "implementedCommit": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6",
-        "lastPushedSha": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6",
+        "baseSha": "508702458e86478e61f704eadadb055655a075c2",
+        "implementedCommit": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a",
+        "lastPushedSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a",
         "checks": [
           {
             "command": "cargo test --locked -p erpx-platform-runtime-server --lib native_r3_ready",
@@ -280487,6 +280489,42 @@
             "note": "23 to 23 readiness files; 1020 to 1020 tracked Next API routes. No retirement accepted.",
             "result": "passed",
             "sourceSha": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6"
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-runtime-server --bin erpx-operator-readiness",
+            "note": "Built the relocated executable; no release deployment.",
+            "result": "passed",
+            "sourceSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a"
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-runtime-server --lib native_r3_ready",
+            "note": "Five owner tests passed.",
+            "result": "passed",
+            "sourceSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a"
+          },
+          {
+            "command": "standalone native/Next local smoke",
+            "note": "Native loopback binary returned 503 under scratch maintenance and 200 on the real development Control heartbeat. HEAD/OPTIONS passed; the Next handler reached that binary with the configured origin and observed both states.",
+            "result": "passed",
+            "sourceSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a"
+          },
+          {
+            "command": "launcher bundle and Apps typecheck",
+            "note": "Launcher bun build and Apps typecheck passed. No full packaged release execution.",
+            "result": "passed",
+            "sourceSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a"
+          },
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Passed after adopting the permitted runtime adapter directory.",
+            "result": "passed",
+            "sourceSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a"
+          },
+          {
+            "command": "git tree readiness route inventory",
+            "note": "23 to 23 readiness files; overall 1020 to 1020. The legacy route is reachable whenever a launcher omits the native origin.",
+            "result": "passed",
+            "sourceSha": "1fa99a8b6f7f56a6b6900f9e5fa84081737f9c7a"
           }
         ],
         "retainedLegacy": [
@@ -280584,17 +280622,17 @@
           }
         ],
         "scopeRefinementRequired": false,
-        "nextAction": "Build the isolated standalone launch/probe bridge first. Trace scripts/local/launch.ts and prepared app entry.mjs, pass native loopback and absolute ERPX_DATA_DIR for the candidate, and route exact readiness at ingress before Next. Use a disposable candidate and cover direct 200/503 and methods plus canonical and app-prefixed gateway calls. Then remove the 22 app wrappers and shared TS readiness handler in one verified push. Keep the separate People Expenses heartbeat consumer tracked.",
+        "nextAction": "Promote the standalone readiness process into the actual candidate release entrypoint, including direct server.js browser harness and isolated app entry.mjs. Reuse native owner transport at ingress and prove maintenance/heartbeat and method parity, gateway aliases and rollback in disposable candidates. Remove the 22 app wrappers and shared Next TS handler only after switching all direct probes. Do not touch installed production.",
         "blocker": "handoff",
         "handoff": {
           "runId": "run-20261203-inbox-resume",
           "agentId": "codex-lead",
-          "at": "2026-12-03T11:27:47.981Z",
+          "at": "2026-12-03T11:31:58.913Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Build the isolated standalone launch/probe bridge first. Trace scripts/local/launch.ts and prepared app entry.mjs, pass native loopback and absolute ERPX_DATA_DIR for the candidate, and route exact readiness at ingress before Next. Use a disposable candidate and cover direct 200/503 and methods plus canonical and app-prefixed gateway calls. Then remove the 22 app wrappers and shared TS readiness handler in one verified push. Keep the separate People Expenses heartbeat consumer tracked."
+          "nextAction": "Promote the standalone readiness process into the actual candidate release entrypoint, including direct server.js browser harness and isolated app entry.mjs. Reuse native owner transport at ingress and prove maintenance/heartbeat and method parity, gateway aliases and rollback in disposable candidates. Remove the 22 app wrappers and shared Next TS handler only after switching all direct probes. Do not touch installed production."
         },
-        "scope": "Route explicitly enabled development and compiled gateway readiness to the previously proven loopback-only Rust owner; preserve public host and method checks."
+        "scope": "Provide a small Rust readiness process for the separately packaged Next standalone release, using the same Control role and absolute state directory."
       },
       {
         "id": "verify.collaboration.messaging-history-selected-postgres",
@@ -285385,7 +285423,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:27:47.989Z",
+    "updatedAt": "2026-12-03T11:31:58.920Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
