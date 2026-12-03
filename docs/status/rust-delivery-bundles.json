@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26306,
+    "revision": 26331,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -283758,7 +283758,7 @@
         "owner": "finance",
         "title": "Port the selected receipt product-entry discovery source",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -283771,15 +283771,308 @@
           "lane:ports.finance.sales-receipt-product-entry-native"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          },
+          {
+            "command": "Pinned Vitest product-workspace and Finance r41/r44",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Inventory selected pre-work session/assignment, release and original Sales witness, implement typed native discovery and replace the remaining TS product-entry SELECT. Preserve issued, reversed, foreign and revoked authorization.",
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-entry-witness",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Scope original receipt witness to the candidate workspace",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales_receipts.rs",
+          "modules/finance/server/src/public/sales_receipts.rs"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-entry-witness"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-entry-mount",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Mount the signed candidate receipt source entry",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/finance_journal_detail_http.rs",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-entry-mount"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.finance.sales-receipt-entry-authorization",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Use authenticated pre-selection receipt source authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/finance_journal_detail.rs"
+        ],
+        "resources": [
+          "lane:ports.finance.sales-receipt-entry-authorization"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.sales-receipt-entry-oracles",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Verify pre-work receipt client contract and replace direct TS integration oracles",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/identity_access/product-workspace.test.ts",
+          "tests/integration/finance/finance-sales-workspace.test.ts"
+        ],
+        "resources": [
+          "lane:verify.finance.sales-receipt-entry-oracles"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          },
+          {
+            "command": "Pinned Vitest product-workspace and Finance r41/r44",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          },
+          {
+            "command": "Finance suite integration and external broad KPI",
+            "note": "Legacy integration setup failed before receipt assertions on missing native Commercial and Workflow services and CROSS_DATABASE_TRANSACTION. Externally modified native-finance-read-plan retains obsolete exact count assertions; preserved independently-owned WIP.",
+            "result": "failed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.sales-receipt-entry-signed",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Verify signed receipt eligibility before an active Work selection",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.finance.sales-receipt-entry-signed"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.sales-receipt-entry-static-oracles",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Replace stale receipt entry SQL assertions with native boundary checks",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/finance/read-tail-r41-dedupe.test.ts",
+          "tests/unit/finance/read-tail-r44-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:verify.finance.sales-receipt-entry-static-oracles"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "Pinned Vitest product-workspace and Finance r41/r44",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          },
+          {
+            "command": "bun run structure:check and test:catalogue",
+            "note": "Both pass.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.finance.sales-receipt-source-entry-ts",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Remove Finance Receipt selected-workspace discovery SQL",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/sales-customer-receipts.ts",
+          "modules/identity-access/server/src/adapters/product-workspace.ts"
+        ],
+        "resources": [
+          "lane:retire.finance.sales-receipt-source-entry-ts"
+        ],
+        "claim": null,
+        "baseSha": "d2c6151e13c87de5254d0f97057fac8d3cf727de",
+        "implementedCommit": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "lastPushedSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "note": "Deleted one strict-reported receipt source-entry SQL statement. Global strict 4355→4354, executeCommand still zero. Raw Finance SELECT literals 1538→1536 (the composed SQL had two). Old eligibility function and all callers gone; existing TS file contains only signed native transport. Other Commerce original receipt SQL remains under own callers.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
+            "before": 1,
+            "after": 0
+          },
+          {
+            "command": "mounted_finance_sales_receipt_preserves_selected_read_authority",
+            "note": "Final Enforced and Disabled 1/1 each. Signed fresh child session proves exact candidate receipt assignment with no Work selection write. Sales-only authentic original and valid reversal eligible, no grant/ordinary/foreign/other assignment/stale/revoked/wrong scoped result false. The ordinary and read/export cases remain covered.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          },
+          {
+            "command": "Pinned Vitest product-workspace and Finance r41/r44",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "result": "passed",
+            "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Source-entry now uses signed native receipt authority before Work selection. Continue tracked Field receipt missing-owner compatibility, then reduce remaining runtime Finance SQL or Inbox fallback. Reconcile shared broad KPI pins when external reporting WIP is integrated.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       }
     ],
     "migrationProgress": {
@@ -283788,21 +284081,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2621,
-      "migratedPackets": 1935,
+      "totalPackets": 2622,
+      "migratedPackets": 1936,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1935,
+        "migrated": 1936,
         "blocked": 637,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T09:47:00.539Z",
+    "updatedAt": "2026-12-03T09:56:06.473Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
