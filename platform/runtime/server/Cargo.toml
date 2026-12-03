@@ -13,6 +13,10 @@ verification-roots = ["../../../migrations/postgres"]
 [lib]
 path = "src/lib.rs"
 
+[[bin]]
+name = "erpx-operator-readiness"
+path = "src/bin/operator_readiness.rs"
+
 [features]
 owned-process = ["dep:nix", "dep:rustix", "dep:tempfile", "dep:sysinfo"]
 

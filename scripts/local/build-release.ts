@@ -50,6 +50,12 @@ for(const name of ['erpxctl.py','offsite.py','recovery_status.py'])await cp(join
 // oracle and its setup tooling remain development-only under tests/scripts.
 // Disabled unless the isolated booking launcher attests an exact fictional cohort.
 await mkdir(join(release,'tools'),{recursive:true});
+const readiness = Bun.spawn(['cargo','build','--locked','--release','-p','erpx-platform-runtime-server','--bin','erpx-operator-readiness'],{
+  cwd:root,stdout:'inherit',stderr:'inherit',
+});
+if(await readiness.exited!==0)throw new Error('OPERATOR_READINESS_BUILD_FAILED');
+await cp(join(resolve(process.env.CARGO_TARGET_DIR??'target'),'release','erpx-operator-readiness'),
+  join(release,'tools','erpx-operator-readiness'));
 await cp(join(work,'scripts/local/pms-provider-fixture.mjs'),join(release,'tools/pms-provider-fixture.mjs'));
 const productionDefines={'process.env.NODE_ENV':JSON.stringify('production')};
 const extraction=await Bun.build({entrypoints:[join(work,'scripts/legal/extract_docx.mjs')],outdir:join(release,'scripts/legal'),target:'node',format:'esm',naming:'extract_docx.mjs',env:'disable',define:productionDefines});
