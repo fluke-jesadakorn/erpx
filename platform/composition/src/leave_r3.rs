@@ -17,12 +17,14 @@
 
 use crate::private_development_api::DevelopmentApiConfiguration;
 use axum::Router;
+use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use erpx_people_payroll_server::public::native_r3_leave_requests::{
     LeaveActor, LeaveCommandKind, LeaveFuture, LeaveRequestsBackend, LeaveRequestsTarget,
     router as leave_requests_router,
 };
 use erpx_people_payroll_server::public::native_r3_leave_summary::{
-    LeaveSummaryQuery, LeaveSummaryTarget, PgLeaveSummaryRead, leave_summary, router_for_holdings,
+    LeaveSummaryQuery, LeaveSummaryTarget, PgLeaveSummaryRead, leave_summary,
+    router_for_holdings_with_mode,
 };
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName};
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
@@ -285,6 +287,22 @@ impl LeaveRequestsBackend for ScopedBackend {
     }
 }
 
+fn package_mode(config: &DevelopmentApiConfiguration) -> Result<PackageEnforcementMode, &'static str> {
+    let mode = match std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT")
+        .unwrap_or_else(|_| "disabled".to_owned())
+        .as_str()
+    {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => return Err("PRIVATE_API_LEAVE_R3_PACKAGE_MODE_INVALID"),
+    };
+    if mode != PackageEnforcementMode::Disabled && config.environment() != "local" {
+        return Err("PRIVATE_API_LEAVE_R3_PACKAGE_ENVIRONMENT");
+    }
+    Ok(mode)
+}
+
 /// Merge the two native Leave routers. `pools[0]` is the Control pool;
 /// `pools[i + 1]` is the registered Holding pool for `config.holdings[i]`.
 pub fn mount(
@@ -294,7 +312,8 @@ pub fn mount(
 ) -> Result<Router, &'static str> {
     let targets = build_targets(config, pools)?;
     validate_targets(&targets)?;
-    let summary = router_for_holdings(
+    let mode = package_mode(config)?;
+    let summary = router_for_holdings_with_mode(
         targets
             .iter()
             .enumerate()
@@ -308,6 +327,7 @@ pub fn mount(
                 )
             })
             .collect(),
+        mode,
     )
     .map_err(|_| "PRIVATE_API_LEAVE_R3_SUMMARY_INVALID")?;
     // The owner command backend is assembled by the People Payroll composition

@@ -12,6 +12,7 @@ use erpx_platform_runtime_server::public::http_support::{
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use std::{
     collections::BTreeMap,
     sync::Arc,
@@ -20,6 +21,9 @@ use std::{
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
 const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+const CONTEXT_ASSIGNMENT: HeaderName = HeaderName::from_static("x-erpx-context-assignment");
+const WORKSPACE_BRANCH: HeaderName = HeaderName::from_static("x-erpx-workspace-branch");
+const WORKSPACE_DEPARTMENT: HeaderName = HeaderName::from_static("x-erpx-workspace-department");
 
 /// One exact registered browser origin/Holding pair. Duplicates or loose
 /// patterns are rejected so one Holding cannot read another Holding's summary.
@@ -31,6 +35,7 @@ pub struct LeaveSummaryTarget {
 
 struct SummaryState {
     targets: BTreeMap<(String, String), Arc<dyn LeaveSummaryRead>>,
+    mode: PackageEnforcementMode,
 }
 
 fn status(kind: FailureKind) -> StatusCode {
@@ -126,13 +131,16 @@ fn configure(
     Ok(configured)
 }
 
-fn finish(targets: BTreeMap<(String, String), Arc<dyn LeaveSummaryRead>>) -> Router {
+fn finish(
+    targets: BTreeMap<(String, String), Arc<dyn LeaveSummaryRead>>,
+    mode: PackageEnforcementMode,
+) -> Router {
     Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/leave/summary",
             get(summary),
         )
-        .with_state(Arc::new(SummaryState { targets }))
+        .with_state(Arc::new(SummaryState { targets, mode }))
 }
 
 /// Native router with one Pg owner reader per registered Holding pool. The lead
@@ -140,12 +148,22 @@ fn finish(targets: BTreeMap<(String, String), Arc<dyn LeaveSummaryRead>>) -> Rou
 pub fn router_for_holdings(
     targets: Vec<(LeaveSummaryTarget, DatabasePool)>,
 ) -> Result<Router, BusinessError> {
-    Ok(finish(configure(targets.into_iter().map(|(target, pool)| {
-        (
-            target,
-            Arc::new(PgLeaveSummaryRead::new(pool)) as Arc<dyn LeaveSummaryRead>,
-        )
-    }))?))
+    router_for_holdings_with_mode(targets, PackageEnforcementMode::Disabled)
+}
+
+pub fn router_for_holdings_with_mode(
+    targets: Vec<(LeaveSummaryTarget, DatabasePool)>,
+    mode: PackageEnforcementMode,
+) -> Result<Router, BusinessError> {
+    Ok(finish(
+        configure(targets.into_iter().map(|(target, pool)| {
+            (
+                target,
+                Arc::new(PgLeaveSummaryRead::with_mode(pool, mode)) as Arc<dyn LeaveSummaryRead>,
+            )
+        }))?,
+        mode,
+    ))
 }
 
 /// Reader-injection path used by owner-local contract tests.
@@ -153,9 +171,14 @@ pub fn router_with_reader(
     reader: Arc<dyn LeaveSummaryRead>,
     targets: Vec<LeaveSummaryTarget>,
 ) -> Result<Router, BusinessError> {
-    Ok(finish(configure(
-        targets.into_iter().map(|target| (target, reader.clone())),
-    )?))
+    Ok(finish(
+        configure(
+            targets
+                .into_iter()
+                .map(|target| (target, reader.clone())),
+        )?,
+        PackageEnforcementMode::Disabled,
+    ))
 }
 
 async fn summary(
@@ -183,8 +206,26 @@ async fn summary(
             .filter(|value| valid_id(value))
             .map(str::to_owned)
             .ok_or_else(invalid)?;
+        let assignment = unique_header(&headers, CONTEXT_ASSIGNMENT)?
+            .filter(|value| valid_id(value))
+            .map(str::to_owned)
+            .unwrap_or_default();
+        let branch = unique_header(&headers, WORKSPACE_BRANCH)?
+            .filter(|value| valid_id(value))
+            .map(str::to_owned);
+        let department = unique_header(&headers, WORKSPACE_DEPARTMENT)?
+            .filter(|value| valid_id(value))
+            .map(str::to_owned);
 
-        let query = LeaveSummaryQuery::try_new(&company, &user, now_ms()?)?;
+        let query = LeaveSummaryQuery::try_new_authorized(
+            &company,
+            &user,
+            &assignment,
+            branch.as_deref(),
+            department.as_deref(),
+            now_ms()?,
+            state.mode,
+        )?;
         let data = leave_summary(reader.as_ref(), &query).await?;
         Ok::<_, BusinessError>(SummaryResponse { data })
     }
@@ -262,6 +303,7 @@ mod tests {
                 holiday_date: "2099-11-25".into(),
                 name: "Holiday".into(),
             }],
+            purchase: None,
         }
     }
 
@@ -301,6 +343,7 @@ mod tests {
                 pending: vec![],
                 history: vec![fixture_row()],
                 holidays: vec![],
+                purchase: None,
             },
         })
         .unwrap();

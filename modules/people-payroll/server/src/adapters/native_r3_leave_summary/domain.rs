@@ -82,6 +82,18 @@ pub struct SummaryPolicy {
     pub timezone: String,
 }
 
+/// Exact request-local Workforce purchase controls returned by the retired
+/// `workforcePurchaseControls` wrapper. Present only when enforcement is not
+/// disabled.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseControls {
+    pub new_work: bool,
+    pub settle_existing: bool,
+    pub history: bool,
+    pub revision: String,
+}
+
 /// The exact retired `leaveSummary` payload (before the `{ data: ... }` wrap).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LeaveSummary {
@@ -97,6 +109,8 @@ pub struct LeaveSummary {
     pub pending: Vec<LeaveRequestRow>,
     pub history: Vec<LeaveRequestRow>,
     pub holidays: Vec<HolidayRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purchase: Option<PurchaseControls>,
 }
 
 /// Owner facts returned by the reader. The application shapes these into the
@@ -108,6 +122,7 @@ pub struct LeaveSummaryFacts {
     pub types: Vec<LeaveType>,
     pub balances: Vec<Balance>,
     pub requests: Vec<LeaveRequestRow>,
+    pub purchase: Option<PurchaseControls>,
     pub holidays: Vec<HolidayRow>,
 }
 
@@ -149,6 +164,14 @@ pub fn unavailable() -> BusinessError {
         FailureKind::Unavailable,
         "PEOPLE_PAYROLL_LEAVE_SUMMARY_READ_UNAVAILABLE",
         "The native People Payroll leave-summary service is unavailable.",
+    )
+}
+
+pub fn people_access_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "PEOPLE_ACCESS_CHANGED",
+        "Choose a current authorized People work role.",
     )
 }
 
@@ -295,6 +318,7 @@ mod tests {
                 holiday_date: "2026-11-25".into(),
                 name: "Holiday".into(),
             }],
+            purchase: None,
         };
         let body = serde_json::to_string(&summary).unwrap();
         assert!(body.starts_with(r#"{"asOf":1763000000000,"setupRequired":false,"setupMessage":null,"policy":null,"balances":[{"type":{"id":"type-1","#));

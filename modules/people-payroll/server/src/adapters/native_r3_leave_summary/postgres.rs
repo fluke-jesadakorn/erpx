@@ -12,12 +12,17 @@ use super::application::{
     LeaveSummaryQuery, LeaveSummaryRead, SummaryFuture, assert_unambiguous,
 };
 use super::domain::{
-    Balance, HolidayRow, LeaveRequestRow, LeaveSummaryFacts, LeaveType, PolicyFact, unavailable,
+    Balance, HolidayRow, LeaveRequestRow, LeaveSummaryFacts, LeaveType, PolicyFact, PurchaseControls,
+    people_access_changed, unavailable,
+};
+use erpx_commercial_server::public::capability_decision::PgCapabilityDecisionReader;
+use erpx_commercial_server::public::purchases::{
+    CapabilityPurpose, PackageEnforcementMode, current_package_catalogue,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use sqlx::Row;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -26,6 +31,13 @@ fn now_ms() -> Result<i64, BusinessError> {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
         .map_err(|_| unavailable())
+}
+
+fn decision_error(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => unavailable(),
+    }
 }
 
 /// Resolve the one active engagement for the account in this Company. The
@@ -42,6 +54,22 @@ AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=p.user_id AND a.company_i
   AND a.revoked_at IS NULL AND iam_assignment_active(a.id,$3) AND iam_principal_active(a.user_id,a.company_id,$3)
   AND a.valid_from<=$4 AND a.valid_until>$4)
 LIMIT 2"#;
+
+/// Current People work authority, mirroring the retired
+/// `requirePeopleCurrentAuthority`: the selected assignment must still be
+/// active, its principal must be active, its role must be an active Company
+/// role, and its scope must cover the selected branch/department. The
+/// self-service and purchased read applies this check when enforcement is not
+/// disabled.
+pub const SQL_CURRENT_AUTHORITY: &str = r#"SELECT EXISTS(
+  SELECT 1 FROM assignments a
+  WHERE a.id=$1 AND a.user_id=$2 AND a.company_id=$3
+  AND iam_assignment_active(a.id,$4) AND iam_principal_active(a.user_id,a.company_id,$4)
+  AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id) AND role.status='active')
+  AND (a.scope_kind='holding'
+    OR a.scope_kind='branch' AND a.scope_node_id=$5
+    OR a.scope_kind='department' AND a.scope_node_id=$6)
+) allowed"#;
 
 /// Five binds: `[company, engagement, today, today, today, today]`.
 pub const SQL_POLICY_MATCH: &str = r#"SELECT a.id assignment_id,p.id policy_version_id,p.name policy_name,p.version::int8 policy_version,p.timezone,a.holiday_calendar_id
@@ -177,11 +205,19 @@ fn pack_holiday(row: &sqlx::postgres::PgRow) -> Result<HolidayRow, BusinessError
 
 pub struct PgLeaveSummaryRead {
     pool: DatabasePool,
+    mode: PackageEnforcementMode,
 }
 
 impl PgLeaveSummaryRead {
     pub fn new(pool: DatabasePool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            mode: PackageEnforcementMode::Disabled,
+        }
+    }
+
+    pub fn with_mode(pool: DatabasePool, mode: PackageEnforcementMode) -> Self {
+        Self { pool, mode }
     }
 }
 
@@ -192,11 +228,59 @@ impl LeaveSummaryRead for PgLeaveSummaryRead {
     ) -> SummaryFuture<'a, LeaveSummaryFacts> {
         let unit = PgUnitOfWork::new(self.pool.clone());
         let query = query.clone();
+        let mode = self.mode;
         Box::pin(async move {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let query = query.clone();
                 Box::pin(async move {
                     let now = now_ms()?;
+                    if mode != PackageEnforcementMode::Disabled {
+                        let allowed: bool = sqlx::query_scalar(SQL_CURRENT_AUTHORITY)
+                            .bind(query.assignment_id.as_str())
+                            .bind(query.user_id.as_str())
+                            .bind(query.company_id.as_str())
+                            .bind(now)
+                            .bind(query.branch_id.as_deref())
+                            .bind(query.department_id.as_deref())
+                            .fetch_one(&mut *connection)
+                            .await
+                            .map_err(|_| unavailable())?;
+                        if !allowed {
+                            return Err(people_access_changed().into());
+                        }
+                    }
+                    let purchase = if mode == PackageEnforcementMode::Disabled {
+                        None
+                    } else {
+                        let company = CompanyId::new(query.company_id.as_str())
+                            .map_err(|_| unavailable())?;
+                        let catalogue = current_package_catalogue()?;
+                        let mut decisions = PgCapabilityDecisionReader::new(
+                            company,
+                            &mut *connection,
+                            &catalogue,
+                        );
+                        let at = TimestampMillis::new(now);
+                        decisions
+                            .require(
+                                "people.workforce",
+                                CapabilityPurpose::History,
+                                mode,
+                                at,
+                            )
+                            .await
+                            .map_err(decision_error)?;
+                        let access = decisions
+                            .access("people.workforce", mode, at)
+                            .await
+                            .map_err(decision_error)?;
+                        Some(PurchaseControls {
+                            new_work: access.new_work,
+                            settle_existing: access.settle_existing,
+                            history: access.history,
+                            revision: access.revision,
+                        })
+                    };
                     let staff = sqlx::query(SQL_ACTIVE_STAFF)
                         .bind(query.company_id.as_str())
                         .bind(query.user_id.as_str())
@@ -206,7 +290,10 @@ impl LeaveSummaryRead for PgLeaveSummaryRead {
                         .await
                         .map_err(|_| unavailable())?;
                     if staff.len() != 1 {
-                        return Ok(LeaveSummaryFacts::default());
+                        return Ok(LeaveSummaryFacts {
+                            purchase,
+                            ..LeaveSummaryFacts::default()
+                        });
                     }
                     let engagement: String = staff[0]
                         .try_get("engagement_id")
@@ -284,6 +371,7 @@ impl LeaveSummaryRead for PgLeaveSummaryRead {
                         balances,
                         requests,
                         holidays,
+                        purchase,
                     })
                 })
             })
@@ -316,6 +404,19 @@ mod tests {
         ] {
             assert!(SQL_ACTIVE_STAFF.contains(fragment), "missing {fragment}");
         }
+        for fragment in [
+            "a.id=$1",
+            "a.user_id=$2",
+            "a.company_id=$3",
+            "iam_assignment_active(a.id,$4)",
+            "iam_principal_active(a.user_id,a.company_id,$4)",
+            "FROM iam_roles role",
+            "a.scope_kind='branch' AND a.scope_node_id=$5",
+            "a.scope_kind='department' AND a.scope_node_id=$6",
+        ] {
+            assert!(SQL_CURRENT_AUTHORITY.contains(fragment), "missing {fragment}");
+        }
+        assert_eq!(SQL_CURRENT_AUTHORITY.matches('$').count(), 7);
         for fragment in [
             "a.company_id=$1",
             "a.engagement_id=$2",

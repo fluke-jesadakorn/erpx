@@ -2,12 +2,13 @@
 //! the owner reader executes the statements and the domain owns the row shape,
 //! the UTC clock derivation and the bounded identity checks.
 
+use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use erpx_platform_shared_server::public::BusinessError;
 use std::{future::Future, pin::Pin};
 
 use super::domain::{
     BalanceView, LeaveSummary, LeaveSummaryFacts, NO_POLICY_MESSAGE, NO_STAFF_MESSAGE, PolicyFact,
-    SummaryPolicy, invalid, utc_date, utc_year, valid_id,
+    PurchaseControls, SummaryPolicy, invalid, utc_date, utc_year, valid_id,
 };
 
 pub type SummaryFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -19,6 +20,10 @@ pub type SummaryFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessEr
 pub struct LeaveSummaryQuery {
     pub company_id: String,
     pub user_id: String,
+    pub assignment_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub mode: PackageEnforcementMode,
     pub now_ms: i64,
     pub today: String,
     pub year: i32,
@@ -26,12 +31,49 @@ pub struct LeaveSummaryQuery {
 
 impl LeaveSummaryQuery {
     pub fn try_new(company: &str, user: &str, now_ms: i64) -> Result<Self, BusinessError> {
+        Self::try_new_authorized(
+            company,
+            user,
+            "",
+            None,
+            None,
+            now_ms,
+            PackageEnforcementMode::Disabled,
+        )
+    }
+
+    /// Retired `withWorkforcePurchasedRead` context: the selected assignment and
+    /// its work scope, plus the configured package-enforcement mode. Disabled
+    /// mode retains the unauthenticated query shape used by owner contract
+    /// tests; every other mode requires the exact selected assignment.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_new_authorized(
+        company: &str,
+        user: &str,
+        assignment: &str,
+        branch: Option<&str>,
+        department: Option<&str>,
+        now_ms: i64,
+        mode: PackageEnforcementMode,
+    ) -> Result<Self, BusinessError> {
         if !valid_id(company) || !valid_id(user) || now_ms < 0 {
             return Err(invalid());
+        }
+        if mode != PackageEnforcementMode::Disabled && !valid_id(assignment) {
+            return Err(super::domain::people_access_changed());
+        }
+        for value in [branch, department].into_iter().flatten() {
+            if !valid_id(value) {
+                return Err(invalid());
+            }
         }
         Ok(Self {
             company_id: company.to_owned(),
             user_id: user.to_owned(),
+            assignment_id: assignment.to_owned(),
+            branch_id: branch.map(str::to_owned),
+            department_id: department.map(str::to_owned),
+            mode,
             now_ms,
             today: utc_date(now_ms),
             year: utc_year(now_ms),
@@ -49,7 +91,7 @@ pub trait LeaveSummaryRead: Send + Sync {
     ) -> SummaryFuture<'a, LeaveSummaryFacts>;
 }
 
-fn setup_payload(as_of: i64, message: &str) -> LeaveSummary {
+fn setup_payload(as_of: i64, message: &str, purchase: Option<PurchaseControls>) -> LeaveSummary {
     LeaveSummary {
         as_of,
         setup_required: true,
@@ -60,6 +102,7 @@ fn setup_payload(as_of: i64, message: &str) -> LeaveSummary {
         pending: vec![],
         history: vec![],
         holidays: vec![],
+        purchase,
     }
 }
 
@@ -74,8 +117,13 @@ pub async fn leave_summary<R: LeaveSummaryRead + ?Sized>(
     }
     let facts = reader.read(query).await?;
     if !facts.staff_linked {
-        return Ok(setup_payload(query.now_ms, NO_STAFF_MESSAGE));
+        return Ok(setup_payload(
+            query.now_ms,
+            NO_STAFF_MESSAGE,
+            facts.purchase,
+        ));
     }
+    let purchase = facts.purchase.clone();
 
     let assigned = facts.policy;
     let policy = assigned.as_ref().map(|row| SummaryPolicy {
@@ -144,6 +192,7 @@ pub async fn leave_summary<R: LeaveSummaryRead + ?Sized>(
         pending,
         history: facts.requests,
         holidays,
+        purchase,
     })
 }
 
@@ -215,6 +264,7 @@ mod tests {
                 holiday_date: "2026-11-25".into(),
                 name: "Holiday".into(),
             }],
+            purchase: None,
         }
     }
 
@@ -285,9 +335,27 @@ mod tests {
         };
         assert!(LeaveSummaryQuery::try_new("bad company", "usr-1", 1_763_000_000_000).is_err());
         assert!(LeaveSummaryQuery::try_new("acme-co", "usr-1", -1).is_err());
+        assert_eq!(
+            LeaveSummaryQuery::try_new_authorized(
+                "acme-co",
+                "usr-1",
+                "",
+                None,
+                None,
+                1_763_000_000_000,
+                PackageEnforcementMode::Enforced,
+            )
+            .unwrap_err()
+            .code,
+            "PEOPLE_ACCESS_CHANGED"
+        );
         let bad = LeaveSummaryQuery {
             company_id: "bad company".into(),
             user_id: "usr-1".into(),
+            assignment_id: String::new(),
+            branch_id: None,
+            department_id: None,
+            mode: PackageEnforcementMode::Disabled,
             now_ms: 0,
             today: "1970-01-01".into(),
             year: 1970,
