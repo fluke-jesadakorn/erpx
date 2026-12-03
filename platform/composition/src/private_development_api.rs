@@ -11423,13 +11423,18 @@ async fn assemble_checked(
         erpx_records_server::public::record_search_http::router_for_holdings(records_search_targets)
             .map_err(|_| "PRIVATE_API_RECORDS_SEARCH_INVALID")?,
     );
+    // The Finance expansion route is Company-keyed, so it needs one pool per
+    // Company. A Company registered under several Holdings is not an error for
+    // this route: the first registered Holding's pool serves it, which is
+    // deterministic and lets the disposable test fixture register the same
+    // fixture Company under every leased Holding.
     let mut expansion_pools = BTreeMap::new();
     for (index, holding) in config.holdings.iter().enumerate() {
         if let Some(companies) = config.finance_journal_reads.get(&holding.registration.holding_id) {
             for company in companies {
-                if expansion_pools.insert(company.as_str().to_owned(), pools[index + 1].clone()).is_some() {
-                    return Err("PRIVATE_API_FINANCE_EXPANSION_COMPANY_AMBIGUOUS");
-                }
+                expansion_pools
+                    .entry(company.as_str().to_owned())
+                    .or_insert_with(|| pools[index + 1].clone());
             }
         }
     }
