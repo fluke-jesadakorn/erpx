@@ -54,13 +54,6 @@ export interface LeaveSelfServiceRepository<Effect> {
         user_id: string;
         legal_name: string;
     })[]>;
-    readLeaveSummaryTypes(policy_version_id: string): Promise<(LeaveType)[]>;
-    readLeaveSummaryRequests(companyId: string, engagement_id: string): Promise<(Record<string, unknown>)[]>;
-    readLeaveSummaryHolidays(holiday_calendar_id: string): Promise<({
-        holiday_date: string;
-        name: string;
-    })[]>;
-    readListOwnLeavePagePage(args: unknown[], value: number, clauses: string[]): Promise<(LeaveListRow)[]>;
     readSaveSelfServiceLeaveEffect(engagement_id: string): Promise<Record<string, unknown> | null>;
     readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string): Promise<{
         version: number;
@@ -174,7 +167,6 @@ export interface LeaveSelfServicePorts<Effect> {
     batch(effects: Effect[]): Promise<unknown>;
     decode(value: string): string;
     encode(value: string): string;
-    listOwn(context: WorkContext, engagementId: string, input: z.infer<typeof leaveListPageSchema>, cursor: z.infer<typeof leaveCursorSchema> | null): Promise<LeaveListRow[]>;
     activeStaff(...args: Tail<Parameters<typeof activeStaff>>): PortResult<ReturnType<typeof activeStaff>, Effect>;
     requireCompanyAuthority(...args: Tail<Parameters<typeof requireCompanyAuthority>>): PortResult<ReturnType<typeof requireCompanyAuthority>, Effect>;
     openApproval(...args: Tail<Parameters<typeof openApproval>>): PortResult<ReturnType<typeof openApproval>, Effect>;
@@ -267,38 +259,6 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
             canSubmit: blockers.length === 0,
         };
     }
-    async function leaveSummary(context: WorkContext) {
-        await ports.prepare(context.holdingId);
-        let staff;
-        try {
-            staff = await ports.activeStaff(context.companyId, context.userId);
-        }
-        catch (error) {
-            if (!(error instanceof BusinessRuleError) || error.code !== "STAFF_LINK_REQUIRED")
-                throw error;
-            return {
-                asOf: ports.clock.now(), setupRequired: true,
-                setupMessage: "HR setup required: your account must be linked to one active employee or contractor engagement in this company.",
-                policy: null, balances: [], upcoming: [], pending: [], history: [], holidays: [],
-            };
-        }
-        const assigned = await policyFor(context, new Date(ports.clock.now()).toISOString().slice(0, 10));
-        const types = assigned.policy ? await repository.readLeaveSummaryTypes(assigned.policy.policy_version_id) : [];
-        const balances = await Promise.all(types.map(async (type) => ({ type, ...((await balance(context.companyId, staff.engagement_id, type.id)) ?? { available: 0, reserved: 0, used: 0, accrued: 0 }) })));
-        const requests = await repository.readLeaveSummaryRequests(context.companyId, staff.engagement_id);
-        const holidays = assigned.policy?.holiday_calendar_id ? await repository.readLeaveSummaryHolidays(assigned.policy.holiday_calendar_id) : [];
-        return {
-            asOf: ports.clock.now(),
-            setupRequired: !assigned.policy,
-            setupMessage: !assigned.policy ? "HR setup required: a leave policy has not been assigned to your active engagement." : null,
-            policy: assigned.policy ? { id: assigned.policy.policy_version_id, name: assigned.policy.policy_name, version: assigned.policy.policy_version, timezone: assigned.policy.timezone } : null,
-            balances,
-            upcoming: requests.filter((r) => r.state === "approved" && String(r.end_date ?? r.start_date) >= new Date(ports.clock.now()).toISOString().slice(0, 10)),
-            pending: requests.filter((r) => r.state === "pending_approval"),
-            history: requests,
-            holidays,
-        };
-    }
     function decodeLeaveCursor(value: string | undefined) {
         if (!value)
             return null;
@@ -308,33 +268,6 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
         catch {
             throw new BusinessRuleError(422, "LEAVE_CURSOR_INVALID", "Use a cursor returned by this leave request list.");
         }
-    }
-    async function listOwnLeavePage(context: WorkContext, raw: {
-        filter?: string;
-        limit?: number | string;
-        cursor?: string;
-    }) {
-        const input = leaveListPageSchema.parse(raw);
-        await ports.prepare(context.holdingId);
-        let staff;
-        try {
-            staff = await ports.activeStaff(context.companyId, context.userId);
-        }
-        catch (error) {
-            if (!(error instanceof BusinessRuleError) || error.code !== "STAFF_LINK_REQUIRED")
-                throw error;
-            return { items: [] as LeaveListRow[], hasMore: false, nextCursor: null };
-        }
-        const cursor = decodeLeaveCursor(input.cursor);
-        const page = await ports.listOwn(context, staff.engagement_id, input, cursor);
-        const items = page.slice(0, input.limit), last = items.at(-1), hasMore = page.length > input.limit;
-        return {
-            items,
-            hasMore,
-            nextCursor: hasMore && last
-                ? ports.encode(JSON.stringify({ at: Number(last.created_at), id: last.id }))
-                : null,
-        };
     }
     async function createSelfServiceLeave(context: WorkContext, raw: z.infer<typeof leaveCreateSchema>, key: string) {
         return saveSelfServiceLeave(context, null, leaveCreateSchema.parse(raw), key);
@@ -353,8 +286,7 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
         startDate: string;
         days: number;
         handoverNote: string;
-    }, recordId?: string) {
-        const summary = await leaveSummary(context);
+    }, recordId: string | undefined, summary: Awaited<ReturnType<typeof import('../adapters/native-leave-summary').nativeLeaveSummary>>) {
         await ports.prepare(context.holdingId);
         const existing = recordId ? await repository.readNormalizeLegacyLeaveExisting(recordId, context.companyId, context.userId) : null;
         const type = summary.balances.find(b => b.type.id === existing?.leave_type_id) ?? summary.balances.find(b => b.type.code === 'annual' || b.type.code === 'legacy-annual') ?? summary.balances[0];
@@ -378,8 +310,7 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
         }
         throw new BusinessRuleError(422, 'LEAVE_DATE_RANGE', 'Choose an explicit date range for this request.');
     }
-    async function listOwnLeave(context: WorkContext, state?: string) {
-        const summary = await leaveSummary(context);
+    async function listOwnLeave(context: WorkContext, state: string | undefined, summary: Awaited<ReturnType<typeof import('../adapters/native-leave-summary').nativeLeaveSummary>>) {
         return state ? summary.history.filter((row) => row.state === state) : summary.history;
     }
     async function administerLeave(context: WorkContext, raw: z.infer<typeof leaveAdminSchema>, key: string) {
@@ -548,5 +479,5 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
         await runLeaveAccruals(new Date(ports.clock.now()).toISOString().slice(0,10),context.companyId);
         return ports.commands.commit(context, key, "leave.policy.manage", input, context.companyId, 1, { id }, statements);
     }
-    return { previewLeave, leaveSummary, listOwnLeavePage, createSelfServiceLeave, editSelfServiceLeave, normalizeLegacyLeave, listOwnLeave, administerLeave, runLeaveAccruals, leaveAdministration, applyAdministration, applySelfService };
+    return { previewLeave, createSelfServiceLeave, editSelfServiceLeave, normalizeLegacyLeave, listOwnLeave, administerLeave, runLeaveAccruals, leaveAdministration, applyAdministration, applySelfService };
 }

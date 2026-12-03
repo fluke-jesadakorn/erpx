@@ -6,7 +6,7 @@ import { PP_RD23_HR_ENGAGEMENTS_ID_COMPANY_EXISTS, PP_RD23_LEAVE_TYPES_ID_COMPAN
 import { ppRd27LeaveRequestListSql, ppRd27IdByIdCompanySql } from './pp-read-tail-r27-sources';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {workforcePurchaseControls,withWorkforcePurchasedRead,withWorkforcePurchasedCommand,withWorkforceAccrualTransaction} from "@erpx/people-payroll-server/adapters/workforce-purchases";
+import {withWorkforcePurchasedRead,withWorkforcePurchasedCommand,withWorkforceAccrualTransaction} from "@erpx/people-payroll-server/adapters/workforce-purchases";
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -17,6 +17,8 @@ import { replayCommand } from "@erpx/workflow-server/public/commands";
 import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import {openApproval} from '@erpx/workflow-server/public/approval-planning';
 import { leaveCreateSchema, leavePreviewSchema } from "@erpx/people-payroll-ui/lib/leave-self-service";
+import { leaveListPageSchema } from "@erpx/people-payroll-server/domain/leave-self-service";
+import { nativeLeavePage, nativeLeaveSummary } from "./native-leave-summary";
 import { z } from "zod";
 import {peopleRequestRoute} from '@erpx/organization-server/public/department-authority-reads';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
@@ -100,26 +102,6 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 user_id: string;
                 legal_name: string;
             }>(database, "SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND user_id=ANY(?::text[])", companyId, value);
-        },
-        readLeaveSummaryTypes(policy_version_id: string) {
-            return rows<LeaveType>(database, `SELECT t.id,t.code,t.name,t.description,t.tracked,t.evidence_after_units,t.evidence_note,
-      r.evidence_min_units,r.evidence_purpose,r.evidence_min_count,r.evidence_due_stage,r.evidence_grace_days,
-      r.evidence_note rule_evidence_note,r.evidence_privacy,
-      r.grant_kind,r.grant_units,r.accrual_units,r.accrual_period,r.carryover_limit,r.employee_eligible,r.contractor_eligible
-    FROM leave_policy_rules r JOIN leave_types t ON t.id=r.leave_type_id WHERE r.policy_version_id=? AND t.active=true ORDER BY t.name`, policy_version_id);
-        },
-        readLeaveSummaryRequests(companyId: string, engagement_id: string) {
-            return rows<Record<string, unknown>>(database, `SELECT r.id,r.number,r.start_date,r.end_date,r.start_segment,r.end_segment,r.calculated_units,r.days,r.state,r.cancellation_state,r.version,r.created_at,r.updated_at,r.decision_note,t.name leave_type_name
-    FROM leave_requests r LEFT JOIN leave_types t ON t.id=r.leave_type_id WHERE r.company_id=? AND r.engagement_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT 100`, companyId, engagement_id);
-        },
-        readLeaveSummaryHolidays(holiday_calendar_id: string) {
-            return rows<{
-                holiday_date: string;
-                name: string;
-            }>(database, "SELECT h.holiday_date,h.name FROM leave_holidays h WHERE h.calendar_id=? AND h.holiday_date>=to_char(current_date,'YYYY-MM-DD') ORDER BY h.holiday_date LIMIT 8", holiday_calendar_id);
-        },
-        readListOwnLeavePagePage(args: unknown[], value: number, clauses: string[]) {
-            return rows<LeaveListRow>(database, ppRd27LeaveRequestListSql(clauses.join(" AND ")), ...args, value);
         },
         readSaveSelfServiceLeaveEffect(engagement_id: string) { return database.prepare('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE').bind(engagement_id).first(); },
         readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string) {
@@ -254,28 +236,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
     return { repository: r, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => {
             if (!provided)
                 database = (await holdingResources(holding)).write;
-        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), decode: value => Buffer.from(value, 'base64url').toString('utf8'), encode: value => Buffer.from(value).toString('base64url'), listOwn: async (context, engagementId, input, cursor) => {
-            const staff = { engagement_id: engagementId };
-            const clauses = [
-                "r.company_id=?",
-                "r.engagement_id=?",
-                "r.created_by=?",
-            ], args: unknown[] = [context.companyId, staff.engagement_id, context.userId];
-            const filterSql: Record<z.infer<typeof leaveListFilterSchema>, string> = {
-                all: "TRUE",
-                drafts: "r.state='draft'",
-                review: "(r.state='pending_approval' OR r.cancellation_state='pending_review')",
-                approved: "(r.state='approved' AND r.cancellation_state IS DISTINCT FROM 'pending_review')",
-                closed: "r.state NOT IN ('draft','pending_approval','approved')",
-            };
-            clauses.push(filterSql[input.filter]);
-            if (cursor) {
-                clauses.push("(r.created_at<? OR (r.created_at=? AND r.id<?))");
-                args.push(cursor.at, cursor.at, cursor.id);
-            }
-            const page = await rows<LeaveListRow>(database, ppRd27LeaveRequestListSql(clauses.join(" AND ")), ...args, input.limit + 1);
-            return page;
-        }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), requireCompanyAuthority: (...args) => fromNative(() => requireCompanyAuthority(database, ...args)), openApproval: (...args) => fromNative(() => openApproval(database, ...args)), peopleRequestRoute: (...args) => fromNative(() => peopleRequestRoute(database, ...args)), availableLeaveEvidence: (...args) => fromNative(() => availableLeaveEvidence(database, ...args)), transaction: run => {
+        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), decode: value => Buffer.from(value, 'base64url').toString('utf8'), encode: value => Buffer.from(value).toString('base64url'), activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), requireCompanyAuthority: (...args) => fromNative(() => requireCompanyAuthority(database, ...args)), openApproval: (...args) => fromNative(() => openApproval(database, ...args)), peopleRequestRoute: (...args) => fromNative(() => peopleRequestRoute(database, ...args)), availableLeaveEvidence: (...args) => fromNative(() => availableLeaveEvidence(database, ...args)), transaction: run => {
             if(providedOwned)return run(serviceContext(database,true));
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('LEAVE_TRANSACTION_REQUIRED');
@@ -303,12 +264,12 @@ async function invoke<Result>(run: () => Promise<Result>) {
     }
 }
 export async function previewLeave(context: WorkContext, raw: z.infer<typeof leavePreviewSchema>, excludeId: string | null = null, database?: SqlDatabase) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).previewLeave(context,raw,excludeId)),database); }
-export async function leaveSummary(context: WorkContext) { return withWorkforcePurchasedRead(context,async tx=>{const data=await invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).leaveSummary(context)),purchase=await workforcePurchaseControls(context,tx);return {...data,...(purchase?{purchase}:{})};}); }
+export async function leaveSummary(context: WorkContext) { return invoke(() => nativeLeaveSummary(context)); }
 export async function listOwnLeavePage(context: WorkContext, raw: {
     filter?: string;
     limit?: number | string;
     cursor?: string;
-}) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).listOwnLeavePage(context, raw))); }
+}) { const input = leaveListPageSchema.parse(raw), page = await nativeLeavePage(context, input); return { items: page.items as LeaveListRow[], hasMore: page.hasMore, nextCursor: page.nextCursor }; }
 
 export async function createSelfServiceLeave(context: WorkContext, raw: z.infer<typeof leaveCreateSchema>, key: string) { return withWorkforcePurchasedCommand(context,{key,operation:"leave.self.create",purpose:"new-work",resultKind:"leave"},tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx,Boolean(tx))).createSelfServiceLeave(context,raw,key))); }
 export async function editSelfServiceLeave(context: WorkContext, id: string, raw: z.infer<typeof leaveEditSchema>, key: string) { return withWorkforcePurchasedCommand(context,{key,operation:raw.saveOnly?"leave.self.save":"leave.self.submit",purpose:"new-work",target:{kind:"leave",id}},tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx,Boolean(tx))).editSelfServiceLeave(context,id,raw,key))); }
@@ -316,8 +277,8 @@ export async function normalizeLegacyLeave(context: WorkContext, input: {
     startDate: string;
     days: number;
     handoverNote: string;
-}, recordId?: string) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).normalizeLegacyLeave(context, input, recordId))); }
-export async function listOwnLeave(context: WorkContext, state?: string) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).listOwnLeave(context, state))); }
+}, recordId?: string) { const summary = await nativeLeaveSummary(context), { write } = await holdingResources(context.holdingId); return invoke(() => createLeaveSelfServiceApplication(serviceContext(write)).normalizeLegacyLeave(context, input, recordId, summary)); }
+export async function listOwnLeave(context: WorkContext, state?: string) { const summary = await nativeLeaveSummary(context), { write } = await holdingResources(context.holdingId); return invoke(() => createLeaveSelfServiceApplication(serviceContext(write)).listOwnLeave(context, state, summary)); }
 export async function administerLeave(context: WorkContext, raw: z.infer<typeof leaveAdminSchema>, key: string) { return withWorkforcePurchasedCommand(context,{key,operation:"leave.policy.manage",purpose:raw.resource==="assignment_end"?"settle-existing":"new-work",permission:"leave.policy.manage",target:{kind:"configuration",id:context.companyId}},tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx,Boolean(tx))).administerLeave(context,raw,key))); }
 export async function runLeaveAccruals(db: SqlDatabase, effectiveDate: string, companyId?: string) { if(await peoplePackageEnforcementMode()==="disabled")return invoke(()=>createLeaveSelfServiceApplication(serviceContext(db)).runLeaveAccruals(effectiveDate,companyId));return withWorkforceAccrualTransaction(db,async(tx,permits)=>{const companies=companyId?[{company_id:companyId}]:(await tx.prepare("SELECT DISTINCT company_id FROM leave_policy_assignments ORDER BY company_id").all<{company_id:string}>()).results;let inserted=0;for(const company of companies)if(await permits(company.company_id))inserted+=await invoke(()=>createLeaveSelfServiceApplication(serviceContext(tx,true)).runLeaveAccruals(effectiveDate,company.company_id));return inserted;}); }
 export async function leaveAdministration(context: WorkContext) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).leaveAdministration(context))); }
