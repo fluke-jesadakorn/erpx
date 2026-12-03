@@ -262,6 +262,9 @@ function provisionPreconditions(headers: IncomingHttpHeaders): IncomingHttpHeade
 
 export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; brandingBrowser?: boolean; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
+  const requestPath = (options.url ?? req.url ?? "/").split("?")[0];
+  const leaveSummaryBase = (environment ?? process.env).ERPX_DEV_LEAVE_SUMMARY_API;
+  const upstreamBase = leaveSummaryBase && /^\/api\/v1\/holdings\/[^/]+\/leave\/summary$/.test(requestPath) ? new URL(leaveSummaryBase) : base;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
   const workspace = req.method === "OPTIONS" ? undefined : options.workspace;
@@ -398,8 +401,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     : undefined;
   await new Promise<void>(done => {
     const upstream = httpRequest({
-      host: base.hostname,
-      port: Number(base.port || 80),
+      host: upstreamBase.hostname,
+      port: Number(upstreamBase.port || 80),
       method: req.method,
       path: brandingBrowser || platformForecast || options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,

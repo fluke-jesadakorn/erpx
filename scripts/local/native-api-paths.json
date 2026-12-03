@@ -142,6 +142,10 @@
     {
       "method": "POST",
       "path": "work/card-preferences"
+    },
+    {
+      "method": "GET",
+      "path": "leave/summary"
     }
   ],
   "platform": [
