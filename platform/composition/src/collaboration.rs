@@ -772,6 +772,11 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
                         let actor = crate::records::records_actor(current)?;
                         let scope = social_scope(current, &company, name, now, true)?;
                         social_home::require_draft_purchase(connection, current, &scope, &change, &key).await?;
+                        if let Some(receipt) = social_home::replay_legacy_draft_publish(
+                            connection, current, now, &change, &key,
+                        ).await? {
+                            return Ok(receipt);
+                        }
                         let mut records = SocialRecordsPort { actor, now };
                         let mut uploads = SocialUploadFilesPortImpl;
                         let mut unit =

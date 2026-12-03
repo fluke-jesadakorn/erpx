@@ -8663,5 +8663,58 @@ async fn native_social_draft_commands_require_new_work_and_preserve_native_histo
             "SELECT count(*) FROM command_receipts WHERE command_id IN ('draft-purchase-active','publish-purchase-active','draft-purchase-missing','draft-purchase-draining')"
         ).fetch_one(db).await.unwrap();
         assert_eq!(receipts, 2);
+
+        let session: String = sqlx::query_scalar(
+            "SELECT session_id FROM active_work_contexts WHERE assignment_id='finance-fixture-a'",
+        ).fetch_one(db).await.unwrap();
+        let legacy_fingerprint = format!(
+            r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"draft_purchase_fixture","authority":{{"sessionId":{},"revision":7,"assignmentVersion":3}},"company":"company","branch":null,"department":null,"operation":"social.post.publish","recordId":"post-legacy-draft","input":{{"id":"legacy-draft","version":1}}}}"#,
+            serde_json::to_string(&session).unwrap(),
+        );
+        sqlx::raw_sql(
+            "INSERT INTO social_posts(id,company_id,author_id,author_name,body,audience_kind,state,version,created_at,updated_at)
+             VALUES('post-legacy-draft','company','fixture-a','Fixture','Legacy draft publication','company','published',1,1,1);
+             INSERT INTO social_post_drafts(id,author_id,company_id,body,version,published_post_id,audience_kind,created_at,updated_at)
+             VALUES('legacy-draft','fixture-a','company','Legacy draft publication',2,'post-legacy-draft','company',1,1);"
+        ).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at)
+             VALUES('legacy-publish-key','social.post.publish','fixture-a',encode(sha256(convert_to($1,'UTF8')),'hex'),
+                    'post-legacy-draft',$2,$3,1)",
+        ).bind(legacy_fingerprint)
+            .bind(json!({"id":"post-legacy-draft","version":1}).to_string())
+            .bind(json!({"companyId":"company","assignmentId":"finance-fixture-a","role":"draft_purchase_fixture",
+                "sessionId":session,"revision":7,"assignmentVersion":3,"branchId":null,"departmentId":null}).to_string())
+            .execute(db).await.unwrap();
+
+        let legacy_path = "/legacy-draft/publish";
+        let expected = json!({"data":{"id":"post-legacy-draft","version":1,"status":"published"}});
+        for key in ["legacy-publish-key", "legacy-fresh-retry"] {
+            let (status, body) = call(legacy_path, key, json!({"version":1})).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, expected);
+        }
+        for (key, version) in [("legacy-publish-key", 2), ("draft-purchase-active", 1)] {
+            let (status, body) = call(legacy_path, key, json!({"version":version})).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "IDEMPOTENCY_CONFLICT");
+        }
+        let (version, updated_at): (i64, i64) = sqlx::query_as(
+            "SELECT version,updated_at FROM social_post_drafts WHERE id='legacy-draft'",
+        ).fetch_one(db).await.unwrap();
+        assert_eq!((version, updated_at), (2, 1));
+        let receipt_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE record_id='post-legacy-draft' OR command_id='legacy-fresh-retry'",
+        ).fetch_one(db).await.unwrap();
+        assert_eq!(receipt_count, 1);
+        let effects: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM audit_events WHERE record_id='post-legacy-draft'),
+                    (SELECT count(*) FROM outbox_events WHERE aggregate_id='post-legacy-draft')",
+        ).fetch_one(db).await.unwrap();
+        assert_eq!(effects, (0, 0));
+        sqlx::query("UPDATE social_posts SET state='archived' WHERE id='post-legacy-draft'")
+            .execute(db).await.unwrap();
+        let (status, _) = call(legacy_path, "legacy-hidden-retry", json!({"version":1})).await;
+        assert!(matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND));
     }).await;
 }

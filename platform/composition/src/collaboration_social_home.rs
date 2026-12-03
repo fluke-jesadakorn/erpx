@@ -6,7 +6,7 @@ use super::{
 };
 use erpx_collaboration_server::public::inbox::{InboxPostFuture, InboxPostPolicy, encode_uri_component};
 use erpx_collaboration_server::public::social::{
-    Change, SocialHomeAdditions, SocialHomeCandidate, SocialHomePolicy, SocialHomePolicyFuture,
+    Change, Receipt, SocialHomeAdditions, SocialHomeCandidate, SocialHomePolicy, SocialHomePolicyFuture,
     SocialHomeSelection, read_social_thread_candidate, social_audience_teams,
 };
 use erpx_collaboration_server::public::social_http::{
@@ -769,6 +769,108 @@ async fn included_source_entry(
         CapabilityPurpose::History,
         false,
     ))
+}
+
+/// Convert an original TypeScript publish into the native response without
+/// issuing any second write, receipt, audit event, or outbox event.
+pub(super) async fn replay_legacy_draft_publish(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    now: i64,
+    change: &Change,
+    key: &CommandKey,
+) -> Result<Option<Receipt>, Error> {
+    use erpx_workflow_server::public::commands::{
+        CommandActor, CommandField, CommandJson, WorkAuthority, command_fingerprint,
+    };
+
+    let Change::PublishDraft { id, version } = change else {
+        return Ok(None);
+    };
+    const LEGACY_PUBLISH: &str = "social.post.publish";
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    let post_id = format!("post-{id}");
+    let original: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+             SELECT 1
+             FROM social_post_drafts draft
+             JOIN social_posts post ON post.id=draft.published_post_id AND post.company_id=draft.company_id
+             JOIN command_receipts receipt ON receipt.record_id=post.id AND receipt.actor_id=draft.author_id
+             WHERE draft.id=$1 AND draft.company_id=$2 AND draft.author_id=$3 AND post.id=$4
+               AND post.author_id=draft.author_id AND post.state='published'
+               AND draft.cancelled_at IS NULL AND draft.comment_parent_post_id IS NULL AND draft.edit_post_id IS NULL
+               AND receipt.operation='social.post.publish'
+               AND receipt.authority_json::jsonb->>'companyId'=draft.company_id
+               AND receipt.result_json::jsonb->>'id'=post.id
+               AND receipt.result_json::jsonb->'version'='1'::jsonb
+         )",
+    )
+    .bind(id)
+    .bind(workspace.company_id.as_str())
+    .bind(current.user_id().as_str())
+    .bind(&post_id)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !original {
+        return Ok(None);
+    }
+    let collision: Option<(String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT operation,actor_id,record_id,request_hash,authority_json::jsonb->>'companyId'
+         FROM command_receipts WHERE command_id=$1",
+    )
+    .bind(key.as_str())
+    .fetch_optional(&mut *connection)
+    .await?;
+    if let Some((operation, actor, record, hash, company)) = collision {
+        let scope_field = |node: Option<&RecordId>| {
+            node.map(|node| CommandField::Value(node.as_str().to_owned()))
+                .unwrap_or(CommandField::Null)
+        };
+        let legacy_actor = CommandActor {
+            user_id: current.user_id().clone(),
+            assignment_id: assignment.id.clone(),
+            role: assignment.role.clone(),
+            company_id: workspace.company_id.clone(),
+            branch_id: scope_field(workspace.branch_id.as_ref()),
+            department_id: scope_field(workspace.department_id.as_ref()),
+            authority: CommandField::Value(WorkAuthority {
+                session_id: current.session_id().as_str().into(),
+                revision: selected.revision(),
+                assignment_version: assignment.version,
+            }),
+            iam: CommandField::Omitted,
+            assignment_scope_kind: match assignment.scope_kind {
+                WorkScopeKind::Holding => "holding",
+                WorkScopeKind::Branch => "branch",
+                WorkScopeKind::Department => "department",
+            }.into(),
+            assignment_scope_node_id: assignment.scope_node_id.as_ref().map(|node| node.as_str().to_owned()),
+        };
+        #[derive(serde::Serialize)]
+        struct PublishInput<'a> {
+            id: &'a str,
+            version: i64,
+        }
+        let input = CommandJson::from_serializable(&PublishInput { id, version: *version })?;
+        if operation != LEGACY_PUBLISH
+            || actor != current.user_id().as_str()
+            || record != post_id
+            || company.as_deref() != Some(workspace.company_id.as_str())
+            || hash != command_fingerprint(&legacy_actor, LEGACY_PUBLISH, &post_id, &input)?
+        {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "IDEMPOTENCY_CONFLICT",
+                "This command key belongs to a different request.",
+            ).into());
+        }
+    }
+    if !InboxSocialPosts::new(current, now)?.check(connection, &post_id).await? {
+        return Err(erpx_collaboration_server::public::social::post_not_found().into());
+    }
+    Ok(Some(Receipt { id: post_id, version: 1, status: "published" }))
 }
 
 pub(super) async fn require_draft_purchase(
