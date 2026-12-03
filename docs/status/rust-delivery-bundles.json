@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27145,
+    "revision": 27148,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-a",
+      "runId": "run-20261204-g5-lead-b",
       "agentId": "lead",
-      "startedAt": "2026-12-03T21:10:03.693Z",
-      "heartbeatAt": "2026-12-03T21:36:34.058Z",
-      "expiresAt": "2026-12-03T22:06:34.058Z",
-      "generation": 281,
-      "tokenHash": "c2e3428bc5941216ecdd7fe6db74081877c60fb5ffe669fd64d88488ecd34646"
+      "startedAt": "2026-12-03T22:10:37.296Z",
+      "heartbeatAt": "2026-12-03T22:10:37.296Z",
+      "expiresAt": "2026-12-03T22:40:37.297Z",
+      "generation": 282,
+      "tokenHash": "2157c5dc4e1a93283b8f652d39e171ff3dee99921b876db7011dbb06d05dd87f"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -268221,15 +268221,15 @@
         "requiredPorts": [],
         "workflowIds": [],
         "claim": {
-          "runId": "run-20261204-g5-lead-a",
+          "runId": "run-20261204-g5-lead-b",
           "agentId": "lead",
-          "claimedAt": "2026-12-03T21:15:28.127Z",
-          "heartbeatAt": "2026-12-03T21:36:34.058Z",
-          "expiresAt": "2026-12-03T22:06:34.058Z",
-          "generation": 281
+          "claimedAt": "2026-12-03T22:10:43.788Z",
+          "heartbeatAt": "2026-12-03T22:10:43.788Z",
+          "expiresAt": "2026-12-03T22:40:43.788Z",
+          "generation": 282
         },
         "baseSha": null,
-        "implementedCommit": "43f6b24dbfb16ec5bf20579624836561a9cab9cb",
+        "implementedCommit": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9",
         "lastPushedSha": null,
         "checks": [
           {
@@ -268277,11 +268277,46 @@
             "command": "bun run typecheck",
             "result": "passed",
             "sourceSha": "43f6b24dbfb16ec5bf20579624836561a9cab9cb"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib native_r3_leave_summary",
+            "result": "passed",
+            "sourceSha": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9",
+            "detail": "12/12"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --test native_leave_summary_postgres",
+            "result": "passed",
+            "sourceSha": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9",
+            "detail": "4/4 leased PostgreSQL"
+          },
+          {
+            "command": "native leave summary HTTP on leased databases",
+            "result": "passed",
+            "sourceSha": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9",
+            "detail": "disabled 200 no purchase; enforced 200 purchase controls; revoked assignment 403 PEOPLE_ACCESS_CHANGED"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9"
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
+        "handoff": {
+          "runId": "run-20261204-g5-lead-a",
+          "agentId": "lead",
+          "at": "2026-12-03T22:10:37.296Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Coordinator lease expired during the Leave HTTP transport proof; reviewed WIP (d220cd49d pushed, scratch proof complete) and no competing coordinator process",
+          "nextAction": "Parity is complete and proven on leased PostgreSQL. Next: add the native Leave transport, switch the Next summary/list callers, delete the four summary route files and the TS read SQL, then close the packet."
+        },
         "scopeRefinementRequired": false,
         "id": "retire.people_payroll.leave-page-summary-and-list",
         "title": "Bind Leave SSR summary and paginated list to owner Rust readers",
@@ -268310,7 +268345,7 @@
           "shared-integration",
           "database-browser"
         ],
-        "nextAction": "Parity is complete and proven on leased PostgreSQL. Next: add the native Leave transport, switch the Next summary/list callers, delete the four summary route files and the TS read SQL, then close the packet."
+        "nextAction": "Native HTTP parity is proven on leased databases. Remaining: bind the native server to the registered suite dynamic companies, switch leaveSummary/listOwnLeavePage and the four Next summary routes, then delete the TS read SQL."
       },
       {
         "goalId": "G4",
@@ -286679,8 +286714,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 281,
-    "updatedAt": "2026-12-03T22:01:17.068Z",
+    "lastCoordinatorGeneration": 282,
+    "updatedAt": "2026-12-03T22:10:44.246Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -286688,10 +286723,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-public-1",
-      "runId": "run-20261204-g5-lead-a",
-      "at": "2026-12-03T21:10:03.693Z",
-      "reason": "Prior run run-20261204-g5-public-1 lease expired; WIP inspected (globals.css source-list deletions, unmounted account_r3/leave_r3 and operations queue rust WIP) and preserved; no competing coordinator process",
+      "previousRunId": "run-20261204-g5-lead-a",
+      "runId": "run-20261204-g5-lead-b",
+      "at": "2026-12-03T22:10:37.297Z",
+      "reason": "Coordinator lease expired during the Leave HTTP transport proof; reviewed WIP (d220cd49d pushed, scratch proof complete) and no competing coordinator process",
       "wipReviewed": true,
       "previousRunStopped": true
     },
