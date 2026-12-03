@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26381,
+    "revision": 26385,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:20:54.831Z",
-      "expiresAt": "2026-12-03T10:50:54.831Z",
+      "heartbeatAt": "2026-12-03T10:26:43.288Z",
+      "expiresAt": "2026-12-03T10:56:43.288Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284621,6 +284621,49 @@
         "nextAction": "Qualify specialist and employee owner delegates before removing the one GET notifications fallback. First compare Handbook current effective module/editor authority with native handbook.rs and add the same owner check. Audit social posts and linked task branch/department audience and Handover/PMS lineage, plus linked-source checks for collaboration_action and operational_exception; prove them with signed PostgreSQL cases. Retain retire.collaboration.native-inbox-read for remaining direct test consumers.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-handbook-owner-parity",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Align Inbox Handbook reads with selected Handbook authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/inbox_workflow.rs",
+          "platform/composition/src/collaboration.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "modules/collaboration/server/src/adapters/handbook-purchases.ts"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-handbook-owner-parity"
+        ],
+        "claim": null,
+        "baseSha": "658b531136bbc6c9ae5bb2b26352ffa75cfd2de3",
+        "implementedCommit": "159a6bd90f6ae4b7f528d7d437d2c81e5b4c66fe",
+        "lastPushedSha": "159a6bd90f6ae4b7f528d7d437d2c81e5b4c66fe",
+        "checks": [
+          {
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Signed Enforced 1/1 and Disabled 1/1. Custom holding-scoped manager sees current published revision and no draft-only items until explicitly listed as editor; editor receives draft and exact edit href. Enforced conceals the article before Work history is granted. Earlier mixed Field/Calendar/cursor proof retained. Production rollout remains unqualified.",
+            "sourceSha": "159a6bd90f6ae4b7f528d7d437d2c81e5b4c66fe",
+            "result": "passed"
+          },
+          {
+            "command": "Handbook TypeScript export inventory; structure and test catalogue",
+            "note": "Five unused native-only stubs (21 lines including imports/comments) deleted from Collaboration adapter; presentation key unchanged. No live TypeScript path or strict SQL delta. Structure and catalogue pass.",
+            "sourceSha": "159a6bd90f6ae4b7f528d7d437d2c81e5b4c66fe",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Compare inbox_operations.rs post/task target with social-source-policy.ts and the native selected social reader. Port branch/department audience and Handover/PMS lineage and verify signed PostgreSQL. Then close linked owner source checks and specialist/self-service parity before removing one remaining Notifications GET fallback.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284643,7 +284686,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:25:20.849Z",
+    "updatedAt": "2026-12-03T10:31:39.457Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
