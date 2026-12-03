@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27104,
+    "revision": 27110,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261203-g5-p0-3",
+      "runId": "run-20261204-g5-public-1",
       "agentId": "lead",
-      "startedAt": "2026-12-03T16:36:12.650Z",
-      "heartbeatAt": "2026-12-03T16:36:12.650Z",
-      "expiresAt": "2026-12-03T17:06:12.652Z",
-      "generation": 279,
-      "tokenHash": "a0b604a244bcaa66eca8bb749d755b5e11f198ef0aeaccfce014501b86b3f343"
+      "startedAt": "2026-12-03T17:14:35.977Z",
+      "heartbeatAt": "2026-12-03T17:14:35.977Z",
+      "expiresAt": "2026-12-03T17:44:35.977Z",
+      "generation": 280,
+      "tokenHash": "73c84fb4a3215361bf6766a38bcb254181ffa031cf4a66b1ddfb7c1c53331f95"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -230480,14 +230480,7 @@
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261203-g5-p0-3",
-          "agentId": "lead",
-          "claimedAt": "2026-12-03T16:36:19.538Z",
-          "heartbeatAt": "2026-12-03T16:36:19.538Z",
-          "expiresAt": "2026-12-03T17:06:19.538Z",
-          "generation": 279
-        },
+        "claim": null,
         "baseSha": "c4989c1c2abd7565c8dc9d2e9dca6e2f16a85271",
         "implementedCommit": "2750f9d180c5fbcb26d2afb297e335150670225c",
         "lastPushedSha": "2750f9d180c5fbcb26d2afb297e335150670225c",
@@ -230594,14 +230587,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: run-20261203-g5-p0-3 lease expired after the public provider-context cutover; code bf9d595 is pushed and intact; no competing coordinator process",
         "handoff": {
-          "runId": "run-20261203-g5-p0-2",
+          "runId": "run-20261203-g5-p0-3",
           "agentId": "lead",
-          "at": "2026-12-03T16:36:12.650Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: run-20261203-g5-p0-2 lease expired during the long product-sso verification; no competing coordinator process; code commit 2750f9d is intact, untracked legacy WIP preserved",
-          "nextAction": "P0 root cause confirmed on 4516ca047: providerContextStore.select opens a serializable Control transaction and calls nativePrepare, which makes a second HTTP transaction; the native identity owner-write waits on the caller's locks and the 10s nativeRequest timeout surfaces as IDENTITY_OWNER_WRITE_UNAVAILABLE (503). The test harness now uses the feature-enabled target/debug/erpx-server, so sign-in succeeds and the real select failure is isolated. Implement one native Axum provider-context read/select route that owns the whole Control transaction (leases, session/binding authority, platform assignment+role+authority snapshot, receipt replay, CAS writes, audit/outbox, re-snapshot), mount it in private_development_api, switch provider-context.ts/account-switcher.ts and delete provider-context-store.ts/provider-context-selection.ts; publish its config in dev/fixtures; verify with the signed HTTP unit and identity_access.product-sso.integration."
+          "at": "2026-12-03T17:14:35.977Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "Recovery: run-20261203-g5-p0-3 lease expired after the public provider-context cutover; code bf9d595 is pushed and intact; no competing coordinator process",
+          "nextAction": "Code SHA 2750f9d is verified on origin and in development: authenticated /provider returns the native seed with 3 choices, the retired Console stays 404, and 3100/console-dev/3101 health are 200. Review the native transaction. Remaining slice work: replace provider-context-selection.ts with a native selected-assignment read under retire.identity_access.provider-context-selected-hint; then rerun the suite. The 7 MFA throttle and one Admin workspace failures are pre-existing at parent c4989c1."
         },
         "scopeRefinementRequired": false,
         "id": "retire.identity_access.next-read-family-2",
@@ -286131,6 +286124,89 @@
         "nextAction": "Add a native selected-assignment read to the provider-context owner, switch authorization.ts and the old-schema oracle to it, delete provider-context-selection.ts, and rerun the identity-focused suites plus the strict SQL audit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "cutover.identity_access.provider-context-public-route",
+        "goalId": "G4",
+        "planRef": "docs/production-plan.md#rust-migration-current",
+        "owner": "identity_access",
+        "workflowIds": [],
+        "workstream": "surface",
+        "kind": "migration",
+        "title": "Serve the admin Platform context directly from Axum",
+        "scope": "Delete the three Next /api/v1/platform/context route entries and the TypeScript request handler. The public Axum route parses the Account cookie, verifies the current child session, runs the provider-context read/select owner transaction and sets the assignment cookie. Only the SSR seed read remains in TypeScript.",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "apps/admin/src/app/api/v1/platform/context/route.ts",
+          "apps/compat/src/app/api/v1/platform/context/route.ts",
+          "products/admin/ui/src/routes/api/v1/platform/context/route.ts",
+          "products/admin/ui/package.json",
+          "modules/identity-access/server/src/adapters/provider-context.ts",
+          "modules/identity-access/server/src/adapters/provider-context-native.ts",
+          "modules/identity-access/server/src/adapters/provider_context.rs",
+          "modules/identity-access/server/src/public/provider-context.ts",
+          "modules/identity-access/server/src/public/provider_context.rs",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/provider_context_http.rs",
+          "scripts/local/native-api-paths.json",
+          "tests/integration/identity_access/product-sso-auth.test.ts"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "status": "migrated",
+        "claim": null,
+        "baseSha": "f495eb5fae0be9b0d76555e638f0a82916a0f077",
+        "implementedCommit": "bf9d5956d337aa456007584ee1ac389532ac5062",
+        "lastPushedSha": "bf9d5956d337aa456007584ee1ac389532ac5062",
+        "checks": [
+          {
+            "command": "cargo build -p erpx-platform-composition --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "bf9d5956d337aa456007584ee1ac389532ac5062",
+            "note": "Public provider-context router and composition backend compile into the private API."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bf9d5956d337aa456007584ee1ac389532ac5062",
+            "note": "Both repository TypeScript projects compile after the route/handler deletion."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t provider context",
+            "result": "passed",
+            "sourceSha": "bf9d5956d337aa456007584ee1ac389532ac5062",
+            "before": 0,
+            "after": 7,
+            "tests": 7,
+            "note": "All seven provider-context cases pass through the public Axum path with real Account cookies, including replay, CAS, expiry/tombstone, deferred effects and family-deletion lock ordering."
+          },
+          {
+            "command": "bun scripts/testing/layout.ts",
+            "result": "passed",
+            "sourceSha": "bf9d5956d337aa456007584ee1ac389532ac5062"
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "bf9d5956d337aa456007584ee1ac389532ac5062",
+            "note": "TEST_CATALOGUE_VALID:33 modules, 2473 suites."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "bf9d5956d337aa456007584ee1ac389532ac5062",
+            "before": 1020,
+            "after": 1017,
+            "note": "The three platform/context route.ts entries are absent from the pushed tree; the count is the tracked apps/products/workplace route measure."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Public admin provider context is native and the three Next routes are deleted. Next: close the remaining provider-context selected-assignment hint, then continue the Next API route reduction by owner.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -286139,21 +286215,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2626,
-      "migratedPackets": 1955,
+      "totalPackets": 2627,
+      "migratedPackets": 1956,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1955,
+        "migrated": 1956,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 279,
-    "updatedAt": "2026-12-03T16:47:36.894Z",
+    "lastCoordinatorGeneration": 280,
+    "updatedAt": "2026-12-03T17:15:02.997Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -286161,10 +286237,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261203-g5-p0-2",
-      "runId": "run-20261203-g5-p0-3",
-      "at": "2026-12-03T16:36:12.652Z",
-      "reason": "run-20261203-g5-p0-2 lease expired during the long product-sso verification; no competing coordinator process; code commit 2750f9d is intact, untracked legacy WIP preserved",
+      "previousRunId": "run-20261203-g5-p0-3",
+      "runId": "run-20261204-g5-public-1",
+      "at": "2026-12-03T17:14:35.977Z",
+      "reason": "run-20261203-g5-p0-3 lease expired after the public provider-context cutover; code bf9d595 is pushed and intact; no competing coordinator process",
       "wipReviewed": true,
       "previousRunStopped": true
     },
