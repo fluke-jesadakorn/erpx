@@ -8,6 +8,7 @@ use crate::adapters::command_ledger::{Error, source_changed};
 use crate::adapters::inbox_http::{
     InboxCategoryCounts, InboxItemData, InboxPageData, InboxSummaryData,
 };
+use crate::domain::field_inbox::FieldInboxCandidate;
 use erpx_platform_shared_server::public::{AssignmentId, BusinessError, CompanyId, FailureKind, UserId};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
@@ -37,6 +38,28 @@ pub trait InboxTargetPort: Send {
     ) -> InboxTargetFuture<'a>;
 }
 
+/// The Field partition requires original owner evidence, rather than the
+/// similarly named generic targets.
+pub trait InboxFieldTargetPort: Send {
+    fn target<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
+        source_type: &'a str,
+        source_id: &'a str,
+    ) -> InboxFieldTargetFuture<'a>;
+
+    fn require_current<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
+    ) -> InboxFieldRecheckFuture<'a>;
+}
+
+pub type InboxFieldTargetFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<InboxTarget>, Error>> + Send + 'a>>;
+
+pub type InboxFieldRecheckFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>>;
+
 /// Fail-closed resolver used when composition has not supplied owner targets.
 pub struct UnavailableInboxTargets;
 
@@ -65,6 +88,10 @@ pub struct InboxCursor {
     pub at: i64,
     pub id: String,
 }
+
+// An encoded cursor must be able to carry the entire 512 UTF-16-unit ID
+// even when JSON escapes every character.
+pub const MAX_INBOX_CURSOR_LENGTH: usize = 4_224;
 
 const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -131,7 +158,7 @@ impl InboxCursor {
     }
 
     pub fn decode(value: &str) -> Result<Self, BusinessError> {
-        if value.is_empty() || value.len() > 512 {
+        if value.is_empty() || value.len() > MAX_INBOX_CURSOR_LENGTH {
             return Err(cursor_invalid());
         }
         let bytes = base64url_decode(value).map_err(|_| cursor_invalid())?;
@@ -142,7 +169,7 @@ impl InboxCursor {
             .ok_or_else(cursor_invalid)?;
         let id = parsed["id"]
             .as_str()
-            .filter(|value| !value.is_empty() && value.len() <= 512)
+            .filter(|value| !value.is_empty() && value.encode_utf16().count() <= 512)
             .ok_or_else(cursor_invalid)?;
         Ok(Self { at, id: id.into() })
     }
@@ -197,6 +224,7 @@ pub struct PgInboxUnit<'c> {
     connection: &'c mut PgConnection,
     scope: InboxScope,
     targets: &'c mut dyn InboxTargetPort,
+    field: Option<&'c mut dyn InboxFieldTargetPort>,
 }
 
 impl<'c> PgInboxUnit<'c> {
@@ -211,7 +239,13 @@ impl<'c> PgInboxUnit<'c> {
             connection,
             scope,
             targets,
+            field: None,
         }
+    }
+
+    pub fn with_field_targets(mut self, field: &'c mut dyn InboxFieldTargetPort) -> Self {
+        self.field = Some(field);
+        self
     }
 
     async fn verify(&mut self) -> Result<(), Error> {
@@ -258,15 +292,16 @@ impl<'c> PgInboxUnit<'c> {
         self.verify().await?;
         // Filtered counts mirror the retained TypeScript summary, which walks
         // fully visibility-filtered pages: denied, unknown and missing rows do
-        // not inflate the badge. Field-service rows count like the retained
-        // read resolves them (the page path stays loud-deferred).
+        // not inflate the badge. The same Field authority resolves both the
+        // count and the page before either reaches the caller.
         let mut categories = InboxCategoryCounts::default();
         let mut batch_at: Option<i64> = None;
         let mut batch_id: Option<String> = None;
         loop {
             let rows = sqlx::query(
                 "SELECT d.id,d.event_id,d.delivered_at,e.source_type,e.source_id,\
-                        e.source_version,e.category \
+                        e.source_version,e.category,d.read_at,d.archived_at,e.preview, \
+                        erpx_field_push_source(e.source_type,e.source_id,e.company_id) field_owned \
                  FROM inbox_deliveries d \
                  JOIN inbox_events e ON e.id=d.event_id AND e.company_id=d.company_id \
                  WHERE d.company_id=$1 AND d.user_id=$2 AND d.archived_at IS NULL AND d.read_at IS NULL \
@@ -289,15 +324,10 @@ impl<'c> PgInboxUnit<'c> {
                 batch_at = Some(at);
                 batch_id = Some(id);
                 let source_type: String = row.try_get(3)?;
-                if source_type == "field_service_order" {
-                    let category: String = row.try_get(6)?;
-                    count_category(&mut categories, &category, 1);
-                    continue;
-                }
                 let source_id: String = row.try_get(4)?;
                 let source_version: i64 = row.try_get(5)?;
                 if self
-                    .resolve_target(&source_type, &source_id, source_version)
+                    .resolve_delivery_target(&row, &source_type, &source_id, source_version)
                     .await?
                     .is_some()
                 {
@@ -314,6 +344,7 @@ impl<'c> PgInboxUnit<'c> {
             + categories.mention
             + categories.notice
             + categories.system;
+        self.require_current_field_targets().await?;
         Ok(InboxSummaryData { unread, categories })
     }
 
@@ -352,7 +383,8 @@ impl<'c> PgInboxUnit<'c> {
         'batches: loop {
             let rows = sqlx::query(
                 "SELECT d.id,d.event_id,d.delivered_at,d.read_at,d.archived_at,\
-                        e.source_type,e.source_id,e.source_version,e.category,e.preview \
+                        e.source_type,e.source_id,e.source_version,e.category,e.preview, \
+                        erpx_field_push_source(e.source_type,e.source_id,e.company_id) field_owned \
                  FROM inbox_deliveries d \
                  JOIN inbox_events e ON e.id=d.event_id AND e.company_id=d.company_id \
                  WHERE d.company_id=$1 AND d.user_id=$2 AND d.archived_at IS NULL \
@@ -404,11 +436,56 @@ impl<'c> PgInboxUnit<'c> {
         } else {
             None
         };
+        self.require_current_field_targets().await?;
         Ok(InboxPageData {
             items: page,
             next_cursor,
             has_more,
         })
+    }
+
+    async fn require_current_field_targets(&mut self) -> Result<(), Error> {
+        if let Some(field) = self.field.as_deref_mut() {
+            field.require_current(self.connection).await?;
+        }
+        Ok(())
+    }
+
+    async fn resolve_delivery_target(
+        &mut self,
+        row: &sqlx::postgres::PgRow,
+        source_type: &str,
+        source_id: &str,
+        source_version: i64,
+    ) -> Result<Option<InboxTarget>, Error> {
+        if row.try_get::<bool, _>("field_owned")? {
+            if let Some(field) = self.field.as_deref_mut() {
+                let candidate = FieldInboxCandidate {
+                    id: row.try_get("id")?,
+                    event_id: row.try_get("event_id")?,
+                    company_id: self.scope.company_id.as_str().into(),
+                    user_id: self.scope.user_id.as_str().into(),
+                    delivered_at: row.try_get("delivered_at")?,
+                    read_at: row.try_get("read_at")?,
+                    archived_at: row.try_get("archived_at")?,
+                    source_type: source_type.into(),
+                    source_id: source_id.into(),
+                    source_version,
+                    category: row.try_get("category")?,
+                    preview: row.try_get("preview")?,
+                };
+                candidate.validate()?;
+                return field.target(self.connection, source_type, source_id).await;
+            }
+        } else if source_type != "field_service_order" {
+            return self.resolve_target(source_type, source_id, source_version).await;
+        }
+        Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "NATIVE_FIELD_INBOX_REQUIRED",
+            "This Field Inbox operation requires its native owner.",
+        )
+        .into())
     }
 
     /// Retained per-row destination proof shared by the page item and the
@@ -475,16 +552,8 @@ impl<'c> PgInboxUnit<'c> {
         let source_version: i64 = row.try_get(7)?;
         let category: String = row.try_get(8)?;
         let preview: String = row.try_get(9)?;
-        if source_type == "field_service_order" {
-            return Err(BusinessError::new(
-                FailureKind::Unavailable,
-                "NATIVE_FIELD_INBOX_REQUIRED",
-                "This Field Inbox operation requires its native owner.",
-            )
-            .into());
-        }
         let Some(target) = self
-            .resolve_target(&source_type, &source_id, source_version)
+            .resolve_delivery_target(&row, &source_type, &source_id, source_version)
             .await?
         else {
             return Ok(None);
@@ -623,6 +692,22 @@ mod tests {
             "INVALID_CURSOR"
         );
         assert_eq!(InboxCursor::decode("").unwrap_err().code, "INVALID_CURSOR");
+    }
+
+    #[test]
+    fn cursor_bounds_ids_in_utf16_units() {
+        for id in ["a".repeat(512), "ก".repeat(512), "😀".repeat(256)] {
+            let cursor = InboxCursor { at: 0, id };
+            assert_eq!(InboxCursor::decode(&cursor.encode()).unwrap(), cursor);
+        }
+        let invalid = InboxCursor {
+            at: 0,
+            id: "😀".repeat(257),
+        };
+        assert_eq!(
+            InboxCursor::decode(&invalid.encode()).unwrap_err().code,
+            "INVALID_CURSOR"
+        );
     }
 
     #[test]

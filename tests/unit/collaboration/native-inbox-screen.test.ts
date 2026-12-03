@@ -195,3 +195,43 @@ describe('public Inbox Notices native transport', () => {
     expect(holdingResources).not.toHaveBeenCalled();
   });
 });
+
+it('uses first query values and normalizes legacy filters before forwarding Inbox Notifications', async () => {
+  requireWorkContext.mockResolvedValue(actor);
+  nativeRequest.mockResolvedValue(ok(page));
+  const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
+  const params = new URLSearchParams([
+    ['view', 'all'], ['view', 'unread'], ['category', 'unknown'],
+    ['category', 'work'], ['cursor', ''], ['limit', '0'],
+    ['search', `  ${'x'.repeat(99)}😀tail  `],
+  ]);
+  const request = new Request(`https://acme.example.test/inbox/notifications?${params}`, {
+    headers: { ...Object.fromEntries(incoming.headers), cookie: incoming.cookie },
+  });
+  const response = await GET(request, {
+    params: Promise.resolve({ holdingSlug: 'acme', path: ['notifications'] }),
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data: page });
+  const [url, init] = nativeRequest.mock.calls[0];
+  expect(url.pathname).toBe('/api/v1/holdings/acme/inbox/notifications');
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    view: 'all', limit: '1', search: `${'x'.repeat(99)}�`,
+  });
+  expect(init.headers).toEqual(selectedHeaders);
+  expect(holdingResources).not.toHaveBeenCalled();
+});
+
+it('fails closed without native configuration for Inbox Notifications', async () => {
+  requireWorkContext.mockResolvedValue(actor);
+  delete process.env[ENV];
+  const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
+  const request = new Request('https://acme.example.test/inbox/notifications');
+  const response = await GET(request, {
+    params: Promise.resolve({ holdingSlug: 'acme', path: ['notifications'] }),
+  });
+  expect(response.status).toBe(503);
+  expect(nativeRequest).not.toHaveBeenCalled();
+  expect(holdingResources).not.toHaveBeenCalled();
+});

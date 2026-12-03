@@ -13,6 +13,9 @@ use crate::{
     field_service_source_record::SourceRecordContext,
 };
 use erpx_collaboration_server::public::field_inbox::*;
+use erpx_collaboration_server::public::inbox::{
+    InboxFieldRecheckFuture, InboxFieldTargetFuture, InboxFieldTargetPort, InboxTarget,
+};
 use erpx_identity_access_server::public::{
     DeviceProof,
     effective_authority::{
@@ -31,6 +34,95 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::collections::BTreeMap;
 type Error = PgTransactionError<BusinessError>;
+
+pub(crate) struct CanonicalFieldInboxTargets<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    target: FieldCollaborationTarget<C>,
+    purchase: &'a erpx_commercial_server::public::purchases::PurchaseReadSourceLocks,
+    initial_count: Option<
+        &'a crate::service_initial_physical_stock::ServiceInitialPhysicalStockEnvironment,
+    >,
+    prepared: BTreeMap<(String, String), Option<PreparedInboxSource<'a>>>,
+    scanned: usize,
+}
+
+impl<'a, C> CanonicalFieldInboxTargets<'a, C> {
+    pub(crate) fn new(
+        current: &'a AuthorizedWorkContext,
+        target: FieldCollaborationTarget<C>,
+        purchase: &'a erpx_commercial_server::public::purchases::PurchaseReadSourceLocks,
+        sources: &'a InboxSources,
+    ) -> Self {
+        Self {
+            current,
+            target,
+            purchase,
+            initial_count: sources.initial_count.as_ref(),
+            prepared: BTreeMap::new(),
+            scanned: 0,
+        }
+    }
+}
+
+impl<C: Clock + Send + Sync> InboxFieldTargetPort for CanonicalFieldInboxTargets<'_, C> {
+    fn target<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
+        source_type: &'a str,
+        source_id: &'a str,
+    ) -> InboxFieldTargetFuture<'a> {
+        Box::pin(async move {
+            self.scanned += 1;
+            if self.scanned > 1000 {
+                return Err(limited().into());
+            }
+            let key = (source_type.to_owned(), source_id.to_owned());
+            if !self.prepared.contains_key(&key) {
+                let source = Box::pin(prepare_inbox_source_target(
+                    connection,
+                    self.current,
+                    &self.target,
+                    source_type,
+                    source_id,
+                    self.purchase,
+                    self.initial_count,
+                ))
+                .await?;
+                self.prepared.insert(key.clone(), source);
+            }
+            Ok(self.prepared.get(&key).and_then(|source| {
+                source.as_ref().map(|source| InboxTarget {
+                    href: Some(source.href.clone()),
+                    source: source.reference.clone(),
+                })
+            }))
+        })
+    }
+
+    fn require_current<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
+    ) -> InboxFieldRecheckFuture<'a> {
+        Box::pin(async move {
+            if self.prepared.is_empty() {
+                return Ok(());
+            }
+            let context = SourceRecordContext {
+                purchase_locks: Some(self.purchase),
+                actor: self.current,
+                holding: &self.target.holding,
+                company: &self.target.company,
+                catalogue: &self.target.catalogue,
+                clock: self.target.clock.as_ref(),
+            };
+            for source in self.prepared.values().flatten() {
+                source.require_current(connection, &context).await?;
+            }
+            require_selected_actor_current(connection, self.current, self.target.clock.now().get())
+                .await
+        })
+    }
+}
 #[derive(Clone)]
 pub struct InboxSources {
     pub initial_count:
@@ -137,49 +229,66 @@ pub(crate) async fn prepare_inbox_source<'a, C: Clock + Send + Sync>(
         &crate::service_initial_physical_stock::ServiceInitialPhysicalStockEnvironment,
     >,
 ) -> Result<Option<PreparedInboxSource<'a>>, Error> {
+    prepare_inbox_source_target(
+        c, current, target, &row.source_type, &row.source_id, purchase_locks, initial_count,
+    )
+    .await
+}
+
+async fn prepare_inbox_source_target<'a, C: Clock + Send + Sync>(
+    c: &mut PgConnection,
+    current: &'a AuthorizedWorkContext,
+    target: &FieldCollaborationTarget<C>,
+    source_type: &str,
+    source_id: &str,
+    purchase_locks: &'a erpx_commercial_server::public::purchases::PurchaseReadSourceLocks,
+    initial_count: Option<
+        &crate::service_initial_physical_stock::ServiceInitialPhysicalStockEnvironment,
+    >,
+) -> Result<Option<PreparedInboxSource<'a>>, Error> {
     let scope = current.selection().workspace();
     let read=async{
-        if row.source_type=="journal" {
+        if source_type=="journal" {
             let ctx=SourceRecordContext{purchase_locks:Some(purchase_locks),actor:current,holding:&target.holding,company:&target.company,catalogue:&target.catalogue,clock:target.clock.as_ref()};
-            let source=Box::pin(crate::finance_field_journal_history::read_field_journal_history(c,&ctx,&row.source_id)).await?;
-            return Ok(Some(PreparedInboxSource{href:format!("/finance/journals/{}",component(&row.source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Journal(Box::new(source))}));
+            let source=Box::pin(crate::finance_field_journal_history::read_field_journal_history(c,&ctx,source_id)).await?;
+            return Ok(Some(PreparedInboxSource{href:format!("/finance/journals/{}",component(source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Journal(Box::new(source))}));
         }
-        if row.source_type=="invoice" {
+        if source_type=="invoice" {
             let ctx=SourceRecordContext{purchase_locks:Some(purchase_locks),actor:current,holding:&target.holding,company:&target.company,catalogue:&target.catalogue,clock:target.clock.as_ref()};
-            let source=crate::finance_service_invoice_history::read_service_invoice_history(c,&ctx,&row.source_id).await?;
-            return Ok(Some(PreparedInboxSource{href:format!("/finance/invoices/{}",component(&row.source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Invoice(source)}));
+            let source=crate::finance_service_invoice_history::read_service_invoice_history(c,&ctx,source_id).await?;
+            return Ok(Some(PreparedInboxSource{href:format!("/finance/invoices/{}",component(source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Invoice(source)}));
         }
-        if row.source_type=="stock_count" {
+        if source_type=="stock_count" {
             if !current.has_permission("inventory.read"){return Ok(None);}
             let environment=initial_count.ok_or_else(||BusinessError::new(FailureKind::Unavailable,"INBOX_COUNT_RUNTIME_UNAVAILABLE","The native Service Count runtime is unavailable."))?;
             let modules=crate::service_initial_physical_stock_sources::require_count_modules(c,current,environment).await?;
-            let record=crate::service_initial_physical_stock_record::read_service_count_record(c,current,target.clock.as_ref(),&row.source_id,erpx_identity_access_server::public::service_initial_count_authority::ServiceCountAuthorityPurpose::Read).await?;
-            return Ok(Some(PreparedInboxSource{href:format!("/services/field-service/settings/initial-stock/{}",component(&row.source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Count{record,modules}}));
+            let record=crate::service_initial_physical_stock_record::read_service_count_record(c,current,target.clock.as_ref(),source_id,erpx_identity_access_server::public::service_initial_count_authority::ServiceCountAuthorityPurpose::Read).await?;
+            return Ok(Some(PreparedInboxSource{href:format!("/services/field-service/settings/initial-stock/{}",component(source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Count{record,modules}}));
         }
-        if row.source_type=="support_ticket" {
+        if source_type=="support_ticket" {
             let mut port=FieldRecordsSourcePort{connection:c,context:SourceRecordContext{purchase_locks:Some(purchase_locks),actor:current,holding:&target.holding,company:&target.company,catalogue:&target.catalogue,clock:target.clock.as_ref()}};
-            let (_,source)=prepare_source(&mut port,target.company.as_str(),&SourceReference{kind:SourceKind::SupportTicket,id:row.source_id.clone(),expected_version:None}).await?.into_parts();
+            let (_,source)=prepare_source(&mut port,target.company.as_str(),&SourceReference{kind:SourceKind::SupportTicket,id:source_id.to_owned(),expected_version:None}).await?.into_parts();
             if source.support_data().and_then(|d|d["row"]["source_kind"].as_str())!=Some("field_service"){return Ok(None);}
-            return Ok(Some(PreparedInboxSource{href:format!("/field-service/support/{}",component(&row.source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Record(source)}));
+            return Ok(Some(PreparedInboxSource{href:format!("/field-service/support/{}",component(source_id)),reference:None,owner:InboxOwnerWitness::Direct,source:InboxSourceWitness::Record(source)}));
         }
-        let (source_id,href,owner)=match row.source_type.as_str(){
-            "field_service_order"=>(row.source_id.clone(),format!("/field-service/{}",component(&row.source_id)),InboxOwnerWitness::Direct),
+        let (source_id,href,owner)=match source_type{
+            "field_service_order"=>(source_id.to_owned(),format!("/field-service/{}",component(source_id)),InboxOwnerWitness::Direct),
             "operational_exception"=>{
                 if !current.modules().iter().any(|v|v=="operations"){return Ok(None);}
-                let record=erpx_operations_server::public::field_exceptions::read_field_exception(c,&target.company,&row.source_id,scope.branch_id.as_ref().map(|v|v.as_str()),scope.department_id.as_ref().map(|v|v.as_str())).await?;
+                let record=erpx_operations_server::public::field_exceptions::read_field_exception(c,&target.company,source_id,scope.branch_id.as_ref().map(|v|v.as_str()),scope.department_id.as_ref().map(|v|v.as_str())).await?;
                 let Some(record)=record else{return Ok(None)};
-                (record.data().source_id.clone(),format!("/operations/{}",component(&row.source_id)),InboxOwnerWitness::Operations(record))
+                (record.data().source_id.clone(),format!("/operations/{}",component(source_id)),InboxOwnerWitness::Operations(record))
             },
             "collaboration_action"=>{
                 if !current.modules().iter().any(|v|v=="collaboration"){return Ok(None);}
-                let (card,proof)=erpx_collaboration_server::public::collaboration_work::read_card(c,&target.company,&row.source_id,scope.branch_id.as_ref().map(|v|v.as_str()),scope.department_id.as_ref().map(|v|v.as_str())).await?;
+                let (card,proof)=erpx_collaboration_server::public::collaboration_work::read_card(c,&target.company,source_id,scope.branch_id.as_ref().map(|v|v.as_str()),scope.department_id.as_ref().map(|v|v.as_str())).await?;
                 if card.source.kind!=SourceKind::FieldServiceOrder{return Ok(None);}
                 (card.source.id,"/collaboration".to_string(),InboxOwnerWitness::Collaboration(proof))
             },
             _=>return Ok(None),
         };
         let Some((_,field))=visible_with_purchase_locks(c,current,target,SourceKind::FieldServiceOrder,&source_id,Some(purchase_locks)).await? else{return Ok(None)};
-        let reference=if row.source_type=="field_service_order"{Some(json!({"kind":"field_service_order","id":row.source_id,"href":href,"label":"Field service order"}))}else{None};
+        let reference=if source_type=="field_service_order"{Some(json!({"kind":"field_service_order","id":source_id,"href":href,"label":"Field service order"}))}else{None};
         Ok(Some(PreparedInboxSource{href,reference,owner,source:InboxSourceWitness::Record(field)}))
     }.await;
     match read {

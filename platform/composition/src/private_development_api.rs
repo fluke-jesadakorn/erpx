@@ -5532,6 +5532,23 @@ async fn assemble_checked(
                 }
                 #[cfg(feature = "existing-business")]
                 {
+                    let inbox = crate::collaboration::InboxService::new(
+                        authorizer.clone(),
+                        crate::collaboration::SocialConfiguration::new(
+                            holding.registration.holding_id.clone(),
+                            company.clone(),
+                        ),
+                        Arc::new(SharedClock(clock.clone())),
+                    );
+                    let inbox = if matches!(
+                        config.field_service_source_record_reads.get(&holding.registration.holding_id),
+                        Some(crate::field_service_source_record::SourceRecordMode::Enforced)
+                    ) {
+                        inbox.with_field_candidates(cfg!(feature = "field-service-http")
+                            && config.field_service_initial_counts.contains_key(&holding.registration.holding_id))
+                    } else {
+                        inbox
+                    };
                     collaboration_inbox_targets.push(
                         erpx_collaboration_server::public::inbox_http::InboxHttpTarget {
                             host: holding.host.clone(),
@@ -5540,14 +5557,7 @@ async fn assemble_checked(
                             backend: Arc::new(crate::collaboration::InboxBackend::new(
                                 config.policy.clone(),
                                 Arc::new(FinanceJournalReadScopeHeaders),
-                                Arc::new(crate::collaboration::InboxService::new(
-                                    authorizer.clone(),
-                                    crate::collaboration::SocialConfiguration::new(
-                                        holding.registration.holding_id.clone(),
-                                        company.clone(),
-                                    ),
-                                    Arc::new(SharedClock(clock.clone())),
-                                )),
+                                Arc::new(inbox),
                             )),
                         },
                     );

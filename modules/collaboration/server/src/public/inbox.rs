@@ -8,8 +8,9 @@ pub use crate::adapters::inbox_http::{
     InboxQuery, InboxReadKind, InboxSummaryData, inbox_router,
 };
 pub use crate::adapters::inbox_pg::{
-    InboxCursor, InboxNotificationQuery, InboxScope, InboxTarget, InboxTargetFuture,
-    InboxTargetPort, PgInboxUnit, UnavailableInboxTargets, unavailable_targets,
+    InboxCursor, InboxFieldRecheckFuture, InboxFieldTargetFuture, InboxFieldTargetPort,
+    InboxNotificationQuery, InboxScope, InboxTarget, InboxTargetFuture, InboxTargetPort, PgInboxUnit,
+    MAX_INBOX_CURSOR_LENGTH, UnavailableInboxTargets, unavailable_targets,
 };
 pub use crate::adapters::inbox_targets::{
     ChainedInboxTargets, InboxTargetVisibility, PgInboxTargets, RetainedInboxDestination,

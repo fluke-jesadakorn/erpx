@@ -197,6 +197,25 @@ export async function nativeInboxNotice(request: Request, actor: WorkContext, id
   return reply.data;
 }
 
-export function nativeInboxNotifications(request: Request, actor: WorkContext, search: string) {
-  return read(request, actor, `/notifications${search}`);
+export async function nativeInboxNotifications(request: Request, actor: WorkContext, query: URLSearchParams) {
+  const params = new URLSearchParams();
+  if (query.get('view') === 'all') params.set('view', 'all');
+
+  const category = query.get('category');
+  if (category && (inboxCategories as readonly string[]).includes(category))
+    params.set('category', category);
+
+  const search = query.get('search')?.trim().slice(0, 100);
+  if (search) params.set('search', search);
+
+  const cursor = query.get('cursor');
+  if (cursor) params.set('cursor', cursor);
+
+  const rawLimit = query.get('limit');
+  if (rawLimit !== null) {
+    const limit = Math.trunc(Math.max(1, Math.min(100, Number(rawLimit))));
+    params.set('limit', String(limit));
+  }
+
+  return asPage(await read(request, actor, `/notifications?${params}`));
 }

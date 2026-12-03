@@ -4203,6 +4203,145 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
     }).await;
 }
 
+#[cfg(feature = "private-field-api")]
+#[tokio::test]
+async fn mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek() {
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+
+    files_field_facts::account::with_system(|system| async move {
+        let prepared = files_field_facts::setup_workspace(system).await;
+        let system = &prepared.review.system;
+        let clock = &system.scenario.clock;
+        let db = prepared.pool().raw();
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('*','mixed_inbox_reader','Synthetic Inbox reader',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
+                 grantable_json,scopes_json,created_by,created_at)
+                 VALUES('*','mixed_inbox_reader',1,'["records.read","records.write","records.review",
+                   "module.field_service.read","module.operations.read","module.collaboration.read"]',
+                   '[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='mixed_inbox_reader',
+                 modules_json='["field_service","operations","collaboration"]',version=4
+                 WHERE id='field-fixture-a';"#,
+        ).execute(db).await.unwrap();
+        let central = files_field_facts::account::login(system, "a@example.test", None).await;
+        let child = files_field_facts::account::child(system, &central, files_field_facts::account::ACME).await;
+        let credential = format!("__Host-erpx-product={}", child.token.expose());
+        let mut config = fixture::document(&system.control, &system.holdings).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceSourceRecordReads"] = json!([{"holdingId":"h001","mode":"enforced"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let selected = Request::builder().method("POST")
+                .uri("/api/v1/holdings/acme/field-service/work-roles")
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", &credential)
+                .header("x-erpx-context-company", "company")
+                .body(Body::from(r#"{"assignmentId":"field-fixture-a","assignmentVersion":4,"revision":0}"#))
+                .unwrap();
+            assert_eq!(router.clone().oneshot(selected).await.unwrap().status(), StatusCode::OK);
+
+            let request = |path: &str, signed: bool, revision: &str| {
+                let mut request = Request::builder().uri(path)
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "field-fixture-a")
+                    .header("x-erpx-context-assignment-version", "4")
+                    .header("x-erpx-context-revision", revision);
+                if signed {
+                    request = request.header("cookie", &credential);
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let read = |path: &str| router.clone().oneshot(request(path, true, "1"));
+            let data = |response: axum::response::Response| async move {
+                let status = response.status();
+                let headers = response.headers().clone();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                assert_eq!(headers["cache-control"], "private, no-store");
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(body.as_object().unwrap().len(), 1, "{body}");
+                body["data"].clone()
+            };
+            const SUMMARY: &str = "/api/v1/holdings/acme/inbox/summary";
+            const NOTIFICATIONS: &str = "/api/v1/holdings/acme/inbox/notifications";
+            let baseline = data(read(SUMMARY).await.unwrap()).await;
+            let long_field_id = "mixed-field-".to_owned() + &"n".repeat(201);
+            let now = clock.now().get();
+            for (id, source, user, message, timestamp) in [
+                ("mixed-hidden", "missing-field-order", "fixture-a", "Mixed fixture hidden", now - 1),
+                (long_field_id.as_str(), "reserve-order", "fixture-a", "Mixed fixture Field", now - 2),
+                ("mixed-foreign-user", "reserve-order", "fixture-b", "Mixed fixture other account", now),
+            ] {
+                sqlx::query(
+                    "INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at)
+                     VALUES($1,'company',$2,'field_service_order',$3,1,$4,$5)"
+                ).bind(id).bind(user).bind(source).bind(message).bind(timestamp)
+                    .execute(db).await.unwrap();
+            }
+            sqlx::query(
+                "INSERT INTO inbox_notices(id,company_id,sender_user_id,title,body,audience_json,recipient_count,created_at)
+                 VALUES('mixed-owned-notice','company','fixture-b','Mixed fixture notice','Ordinary Inbox fixture',
+                   '{\"kind\":\"company\"}',1,$1)"
+            ).bind(now - 3).execute(db).await.unwrap();
+            sqlx::query(
+                "INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                 VALUES('mixed-ordinary-event','company','notice:mixed-owned-notice','notice','mixed-owned-notice',1,
+                   'notice','Mixed fixture notice',$1)"
+            ).bind(now - 3).execute(db).await.unwrap();
+            sqlx::query(
+                "INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)
+                 VALUES('mixed-ordinary','mixed-ordinary-event','company','fixture-a',$1)"
+            ).bind(now - 3).execute(db).await.unwrap();
+
+            let response = router.clone().oneshot(request(SUMMARY, false, "1")).await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            let response = router.clone().oneshot(request(SUMMARY, true, "0")).await.unwrap();
+            assert_eq!(response.status(), StatusCode::CONFLICT);
+
+            let page_path = format!("{NOTIFICATIONS}?view=all&search=Mixed%20fixture&limit=1");
+            let page = data(read(&page_path).await.unwrap()).await;
+            assert_eq!(page["items"].as_array().unwrap().len(), 1);
+            assert_eq!(page["items"][0]["id"], long_field_id);
+            assert_eq!(page["items"][0]["sourceType"], "field_service_order");
+            assert_eq!(page["items"][0]["sourceId"], "reserve-order");
+            assert_eq!(page["items"][0]["href"], "/field-service/reserve-order");
+            assert_eq!(page["hasMore"], true);
+            let cursor = page["nextCursor"].as_str().expect("visible Field row cursor");
+            let next_path = format!("{page_path}&cursor={cursor}");
+            let next = data(read(&next_path).await.unwrap()).await;
+            assert_eq!(next["items"].as_array().unwrap().len(), 1);
+            assert_eq!(next["items"][0]["id"], "mixed-ordinary");
+            assert_eq!(next["items"][0]["sourceType"], "notice");
+            assert_eq!(next["items"][0]["sourceId"], "mixed-owned-notice");
+            assert_eq!(next["hasMore"], false);
+            assert!(next["nextCursor"].is_null());
+            let notice_only = format!("{page_path}&category=notice");
+            let notice_only = data(read(&notice_only).await.unwrap()).await;
+            assert_eq!(notice_only["items"], next["items"]);
+
+            let summary = data(read(SUMMARY).await.unwrap()).await;
+            assert_eq!(summary["unread"].as_i64(), baseline["unread"].as_i64().map(|value| value + 2));
+            for category in ["work", "notice"] {
+                assert_eq!(summary["categories"][category].as_i64(),
+                    baseline["categories"][category].as_i64().map(|value| value + 1), "{summary}");
+            }
+        }).await;
+    }).await;
+}
+
 #[cfg(feature = "existing-business")]
 #[tokio::test]
 async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {

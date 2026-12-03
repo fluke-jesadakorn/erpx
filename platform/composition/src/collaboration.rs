@@ -2143,6 +2143,20 @@ pub struct InboxService<C> {
     authorizer: Arc<HoldingWorkAuthorizer>,
     configuration: SocialConfiguration,
     clock: Arc<C>,
+    field_sources: Option<crate::field_inbox_read::InboxSources>,
+}
+
+#[derive(Clone)]
+struct CanonicalInboxSources(Option<crate::field_inbox_read::InboxSources>);
+
+impl HoldingWorkSourcePreparation for CanonicalInboxSources {
+    fn prepare<'c>(&'c self, connection: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        if let Some(field) = &self.0 {
+            field.prepare(connection)
+        } else {
+            Box::pin(async { Ok(()) })
+        }
+    }
 }
 
 impl<C: Clock + Send + Sync + 'static> InboxService<C> {
@@ -2155,7 +2169,21 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
             authorizer,
             configuration,
             clock,
+            field_sources: None,
         }
+    }
+
+    pub(crate) fn with_field_candidates(mut self, initial_count_enabled: bool) -> Self {
+        self.field_sources = Some(crate::field_inbox_read::InboxSources {
+            initial_count: initial_count_enabled.then(|| {
+                crate::service_initial_physical_stock::ServiceInitialPhysicalStockEnvironment::new(
+                    erpx_pms_server::public::initial_count_modules::InitialCountModuleMode::Development,
+                    "private-development-initial-count".into(),
+                    None,
+                )
+            }),
+        });
+        self
     }
 
     pub fn company(&self) -> &CompanyId {
@@ -2179,6 +2207,11 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
         let holding = self.configuration.holding.clone();
         let clock = self.clock.clone();
         let sent_notices = matches!(&kind, InboxReadKind::Notices | InboxReadKind::Notice { .. });
+        let field_sources = self
+            .field_sources
+            .as_ref()
+            .filter(|_| matches!(&kind, InboxReadKind::Summary | InboxReadKind::Notifications { .. }))
+            .cloned();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
@@ -2198,11 +2231,12 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                     destination: "inbox".into(),
                     api: true,
                 },
-                CollaborationSources,
+                CanonicalInboxSources(field_sources.clone()),
                 move |connection, current| {
                     let holding = holding.clone();
                     let clock = clock.clone();
                     let kind = kind.clone();
+                    let field_sources = field_sources.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding {
                             return Err(scope_error().into());
@@ -2346,7 +2380,31 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                             ]),
                         )
                         .assignment(Some(selected.assignment().id.as_str()));
+                        let field_purchase = if field_sources.is_some() {
+                            Some(erpx_commercial_server::public::purchases::bind_purchase_read_sources(connection).await?)
+                        } else {
+                            None
+                        };
+                        let mut field_targets = match (&field_sources, &field_purchase) {
+                            (Some(sources), Some(purchase)) => Some(
+                                crate::field_inbox_read::CanonicalFieldInboxTargets::new(
+                                    current,
+                                    crate::field_collaboration_command::FieldCollaborationTarget {
+                                        holding,
+                                        company: workspace.company_id.clone(),
+                                        clock: clock.clone(),
+                                        catalogue: Arc::new(current_package_catalogue()?),
+                                    },
+                                    purchase,
+                                    sources,
+                                ),
+                            ),
+                            _ => None,
+                        };
                         let mut unit = PgInboxUnit::new(connection, scope, &mut targets);
+                        if let Some(field) = field_targets.as_mut() {
+                            unit = unit.with_field_targets(field);
+                        }
                         Ok(match kind {
                             InboxReadKind::Summary => {
                                 InboxHttpReadReply::Summary(Box::new(unit.summary().await?))

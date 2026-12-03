@@ -242,6 +242,14 @@ pub async fn read_summary(
     read(state, slug, InboxReadKind::Summary, request).await
 }
 
+fn notification_search(value: Option<&str>) -> String {
+    let value = value
+        .unwrap_or_default()
+        .trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
+    let utf16: Vec<_> = value.encode_utf16().take(100).collect();
+    String::from_utf16_lossy(&utf16)
+}
+
 pub async fn read_notifications(
     State(state): State<Arc<InboxHttpState>>,
     Path(slug): Path<String>,
@@ -252,15 +260,12 @@ pub async fn read_notifications(
         Ok::<_, BusinessError>(InboxReadKind::Notifications {
             view: bounded_text(query.view.as_deref(), 40, "INBOX_VIEW_INVALID")?,
             category: category(query.category.as_deref())?,
-            search: query
-                .search
-                .as_deref()
-                .unwrap_or("")
-                .trim()
-                .chars()
-                .take(100)
-                .collect(),
-            cursor: bounded_text(query.cursor.as_deref(), 512, "INVALID_CURSOR")?,
+            search: notification_search(query.search.as_deref()),
+            cursor: bounded_text(
+                query.cursor.as_deref().filter(|value| !value.is_empty()),
+                crate::public::inbox::MAX_INBOX_CURSOR_LENGTH,
+                "INVALID_CURSOR",
+            )?,
             limit: read_limit(query.limit.as_deref())?,
         })
     })() {
@@ -502,6 +507,13 @@ mod tests {
         assert_eq!(body(response).await.0, StatusCode::NOT_FOUND);
     }
 
+    #[test]
+    fn search_uses_the_legacy_utf16_window() {
+        let text = format!(" \u{feff}{}😀tail ", "x".repeat(99));
+        assert_eq!(notification_search(Some(&text)), format!("{}�", "x".repeat(99)));
+        assert_eq!(notification_search(None), "");
+    }
+
     #[tokio::test]
     async fn invalid_filters_are_rejected_before_the_backend() {
         let backend = Arc::new(FakeBackend::default());
@@ -520,7 +532,7 @@ mod tests {
                 ..query()
             },
             InboxQuery {
-                cursor: Some("x".repeat(513)),
+                cursor: Some("x".repeat(crate::public::inbox::MAX_INBOX_CURSOR_LENGTH + 1)),
                 ..query()
             },
         ] {
