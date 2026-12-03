@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26436,
+    "revision": 26441,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:20:23.766Z",
-      "expiresAt": "2026-12-03T11:50:23.766Z",
+      "heartbeatAt": "2026-12-03T11:25:01.512Z",
+      "expiresAt": "2026-12-03T11:55:01.512Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -280433,17 +280433,18 @@
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
-          "platform/runtime/server/src/adapters/native_r3_ready.rs",
-          "platform/composition/src/private_development_api.rs",
-          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+          "scripts/local/native-api-proxy.ts",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/compiled-workspace-gateway.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts"
         ],
         "resources": [
           "owner:platform-runtime"
         ],
         "claim": null,
-        "baseSha": "58997f721378464a8d7e0b4bcdd879daf4689bfd",
-        "implementedCommit": "4cce677cfb98fc543f22edd722dcafa56e82f7a1",
-        "lastPushedSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1",
+        "baseSha": "9f0c721fd2b956b1acd9c2294e07936e87197bb6",
+        "implementedCommit": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6",
+        "lastPushedSha": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6",
         "checks": [
           {
             "command": "cargo test --locked -p erpx-platform-runtime-server --lib native_r3_ready",
@@ -280468,6 +280469,24 @@
             "note": "Verified source: 23 Next readiness files before and after; overall tracked Next API routes 1020 before and after. No retirement gate claimed.",
             "result": "passed",
             "sourceSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1"
+          },
+          {
+            "command": "Vitest shared.testing.workspace-supervisor.unit",
+            "note": "18/18. Configured dev and compiled gateways forward exact public readiness to the Rust loopback authority, matching 200/503, HEAD, method gating, and cookie/proxy metadata isolation. Verified with an HTTP fixture; assembled real PostgreSQL proof resides on prior source SHA.",
+            "result": "passed",
+            "sourceSha": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6"
+          },
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Both passed.",
+            "result": "passed",
+            "sourceSha": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6"
+          },
+          {
+            "command": "git tree readiness route inventory",
+            "note": "23 to 23 readiness files; 1020 to 1020 tracked Next API routes. No retirement accepted.",
+            "result": "passed",
+            "sourceSha": "fd1d84c5bb03c93dc8370ecb38b01214f8db20d6"
           }
         ],
         "retainedLegacy": [
@@ -280565,17 +280584,17 @@
           }
         ],
         "scopeRefinementRequired": false,
-        "nextAction": "Refine gateway, launcher/probe and exact Next route paths. Rewrite public /api/ready to private loopback /internal/operator-readiness in development and compiled release gateways, ensure API launchers pass absolute ERPX_DATA_DIR and audit direct standalone/probes, preserving existing methods and each 200/503 body/cache contract. Re-run public profile parity and remove the 22 wrappers and shared handler in the same verified push.",
+        "nextAction": "Build the isolated standalone launch/probe bridge first. Trace scripts/local/launch.ts and prepared app entry.mjs, pass native loopback and absolute ERPX_DATA_DIR for the candidate, and route exact readiness at ingress before Next. Use a disposable candidate and cover direct 200/503 and methods plus canonical and app-prefixed gateway calls. Then remove the 22 app wrappers and shared TS readiness handler in one verified push. Keep the separate People Expenses heartbeat consumer tracked.",
         "blocker": "handoff",
         "handoff": {
           "runId": "run-20261203-inbox-resume",
           "agentId": "codex-lead",
-          "at": "2026-12-03T11:23:46.176Z",
+          "at": "2026-12-03T11:27:47.981Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Refine gateway, launcher/probe and exact Next route paths. Rewrite public /api/ready to private loopback /internal/operator-readiness in development and compiled release gateways, ensure API launchers pass absolute ERPX_DATA_DIR and audit direct standalone/probes, preserving existing methods and each 200/503 body/cache contract. Re-run public profile parity and remove the 22 wrappers and shared handler in the same verified push."
+          "nextAction": "Build the isolated standalone launch/probe bridge first. Trace scripts/local/launch.ts and prepared app entry.mjs, pass native loopback and absolute ERPX_DATA_DIR for the candidate, and route exact readiness at ingress before Next. Use a disposable candidate and cover direct 200/503 and methods plus canonical and app-prefixed gateway calls. Then remove the 22 app wrappers and shared TS readiness handler in one verified push. Keep the separate People Expenses heartbeat consumer tracked."
         },
-        "scope": "Establish a separate exact Axum jobs readiness ingress on the private composition listener with Control heartbeat and maintenance sources. Expand scope for gateway and Next removal after verifying ingress parity."
+        "scope": "Route explicitly enabled development and compiled gateway readiness to the previously proven loopback-only Rust owner; preserve public host and method checks."
       },
       {
         "id": "verify.collaboration.messaging-history-selected-postgres",
@@ -285366,7 +285385,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:23:46.191Z",
+    "updatedAt": "2026-12-03T11:27:47.989Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
