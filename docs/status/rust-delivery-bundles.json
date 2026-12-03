@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26483,
+    "revision": 26490,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:43:19.437Z",
-      "expiresAt": "2026-12-03T12:13:19.437Z",
+      "heartbeatAt": "2026-12-03T11:58:23.233Z",
+      "expiresAt": "2026-12-03T12:28:23.233Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285630,6 +285630,76 @@
           "reason": "handoff",
           "nextAction": "Keep the Messages history purchase gate active on the corrected file transport."
         }
+      },
+      {
+        "id": "cutover.collaboration.messaging-file-read-oracle",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Retire the TypeScript Messaging file reader after signed native audience parity",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "ports.collaboration.messaging-file-selected-read"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/adapters/messaging_files.rs",
+          "platform/composition/src/collaboration.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "modules/collaboration/server/src/adapters/messaging.ts",
+          "modules/collaboration/server/src/application/messaging.ts",
+          "modules/collaboration/server/src/public/messaging.ts",
+          "tests/integration/collaboration/messaging.test.ts",
+          "tests/integration/organization/organization-channels.test.ts",
+          "tests/integration/shared.attachments/specialized-attachment-adapters.test.ts",
+          "tests/unit/collaboration/native-messaging-attachment-projection.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.collaboration.messaging-file-read-oracle"
+        ],
+        "claim": null,
+        "baseSha": "8d10d4afb9b01f8032c3a17988cb3ef20d4d85c0",
+        "implementedCommit": "e18c3b7e64c65721458ebda75b708445342c2d9c",
+        "lastPushedSha": "e18c3b7e64c65721458ebda75b708445342c2d9c",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Removed the legacy adapter entrypoint, repository download implementation, and application entrypoint plus its barrel export. Tracked Next routes stay 1020; Collaboration SELECT literal inventory 211 to 210.",
+            "result": "passed",
+            "sourceSha": "e18c3b7e64c65721458ebda75b708445342c2d9c",
+            "before": 3,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/collaboration/server/src/adapters/messaging.ts#messagingFile",
+              "modules/collaboration/server/src/adapters/messaging.ts#repository.download",
+              "modules/collaboration/server/src/application/messaging.ts#messagingFile"
+            ]
+          },
+          {
+            "command": "mounted_messaging_file_validates_signed_selection_and_history_purchase",
+            "note": "Leased PostgreSQL with package enforcement. Real object bytes on direct signed Axum; unpublished creator only; published room peer; membership removal and Org department transfer hide source even with stale membership. 3 allowed audits.",
+            "result": "passed",
+            "sourceSha": "e18c3b7e64c65721458ebda75b708445342c2d9c"
+          },
+          {
+            "command": "native Messaging attachment projection Vitest and Apps typecheck",
+            "note": "11/11; Apps typecheck and structure/catalogue pass.",
+            "result": "passed",
+            "sourceSha": "e18c3b7e64c65721458ebda75b708445342c2d9c"
+          },
+          {
+            "command": "legacy TS integration baseline comparison",
+            "note": "The same 33 cases failed at baseline and candidate across Messaging, Organization channels and specialized attachments. This comparison does not qualify the failing legacy suites.",
+            "result": "passed",
+            "sourceSha": "e18c3b7e64c65721458ebda75b708445342c2d9c"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retiring the remaining live Messaging upload/manage/write paths independently; retain their shared multi-method route until every method has native authority. Continue readiness direct standalone ingress and independent verified removals.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -285638,21 +285708,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2627,
-      "migratedPackets": 1940,
+      "totalPackets": 2628,
+      "migratedPackets": 1941,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1940,
+        "migrated": 1941,
         "blocked": 639,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:52:27.021Z",
+    "updatedAt": "2026-12-03T11:58:24.604Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
