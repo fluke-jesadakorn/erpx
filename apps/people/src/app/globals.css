@@ -2769,6 +2769,7 @@
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-9/client.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-9/flow-routing-client.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-9/person-route-client.ts";
+@source "../../../../modules/people-payroll/server/src/adapters/native-leave-summary.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lifecycle-notification.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-organization-access.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-organization-config.ts";
