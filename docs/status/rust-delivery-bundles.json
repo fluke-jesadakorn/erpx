@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26224,
+    "revision": 26250,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T08:56:31.294Z",
-      "expiresAt": "2026-12-03T09:26:31.294Z",
+      "heartbeatAt": "2026-12-03T09:11:54.311Z",
+      "expiresAt": "2026-12-03T09:41:54.311Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -229155,13 +229155,35 @@
         "owner": "collaboration",
         "title": "collaboration native inbox read",
         "allowedPaths": [
-          "packages/server-collaboration/src/**",
-          "tests/unit/collaboration/**"
+          "modules/collaboration/server/src/adapters/inbox.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "modules/collaboration/server/src/application/inbox.ts",
+          "modules/collaboration/server/src/public/inbox.ts",
+          "platform/composition/src/collaboration.rs",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+          "tests/unit/collaboration/**",
+          "tests/integration/crm/crm.test.ts",
+          "tests/integration/finance/finance-generic-payments.test.ts",
+          "tests/integration/inventory/inventory-lot-serial.test.ts",
+          "tests/integration/inventory/inventory-transit.test.ts",
+          "tests/integration/legal/legal.test.ts",
+          "tests/integration/maintenance/maintenance-preventive.test.ts",
+          "tests/integration/manufacturing/production.test.ts",
+          "tests/integration/marketing/marketing.test.ts",
+          "tests/integration/operations/work-projections.test.ts",
+          "tests/integration/people_payroll/payroll-core.test.ts",
+          "tests/integration/people_payroll/people-lifecycle.test.ts",
+          "tests/integration/people_payroll/people-roster.test.ts",
+          "tests/integration/people_payroll/self-service-journeys.test.ts",
+          "tests/integration/shared.commerce/commerce-directory.test.ts",
+          "tests/integration/shared.executive/executive-canvas.test.ts",
+          "tests/integration/shared.inbox/inbox.test.ts",
+          "tests/integration/talent/talent.test.ts"
         ],
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Bind native Field inbox candidate merging for both page and summary on the selected Holding source unit. Existing PgInboxUnit::item returns NATIVE_FIELD_INBOX_REQUIRED for field_service_order. Port the signed Field candidate selection, filter the seven Field source kinds from generic rows, and preserve cursor/order and inventory destinations. Verify mounted Field/ordinary parity before retiring the singleton Next notifications fallback, one reachable TS prepare and three unique private fragment kinds. Continue separately for People identity parity."
+        "nextAction": "Canonical Field parity passed. Legal, Marketing, Manufacturing and Handbook already have same-connection owner delegates via Quality, Talent and Workflow. Qualify these through signed mounted Inbox reads and verify modules-empty employee self-service compatibility against the TS reader. Migrate 17 direct test callers. Start with versioned Calendar appointment and same-timestamp candidate cases on existing leased suites."
       },
       {
         "goalId": "G4",
@@ -282473,8 +282495,8 @@
           "runId": "run-20261203-inbox-resume",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-03T08:56:34.004Z",
-          "heartbeatAt": "2026-12-03T08:56:34.004Z",
-          "expiresAt": "2026-12-03T09:26:34.004Z",
+          "heartbeatAt": "2026-12-03T09:11:54.311Z",
+          "expiresAt": "2026-12-03T09:41:54.311Z",
           "generation": 274
         },
         "baseSha": null,
@@ -282508,8 +282530,8 @@
           "runId": "run-20261203-inbox-resume",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-03T08:57:48.729Z",
-          "heartbeatAt": "2026-12-03T08:57:48.729Z",
-          "expiresAt": "2026-12-03T09:27:48.729Z",
+          "heartbeatAt": "2026-12-03T09:11:54.311Z",
+          "expiresAt": "2026-12-03T09:41:54.311Z",
           "generation": 274
         },
         "baseSha": null,
@@ -282697,8 +282719,8 @@
           "runId": "run-20261203-inbox-resume",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-03T09:01:10.701Z",
-          "heartbeatAt": "2026-12-03T09:01:10.701Z",
-          "expiresAt": "2026-12-03T09:31:10.701Z",
+          "heartbeatAt": "2026-12-03T09:11:54.311Z",
+          "expiresAt": "2026-12-03T09:41:54.311Z",
           "generation": 274
         },
         "baseSha": null,
@@ -282717,7 +282739,7 @@
         "owner": "finance",
         "title": "Retire generic sales receipt TypeScript reads",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282732,23 +282754,23 @@
         "resources": [
           "lane:retire.finance.sales-receipt-read-export"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "agent-audit",
-          "claimedAt": "2026-12-03T09:08:52.102Z",
-          "heartbeatAt": "2026-12-03T09:08:52.102Z",
-          "expiresAt": "2026-12-03T09:38:52.102Z",
-          "generation": 274
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Verify Field-first handling and the selected signed generic detail/export contracts, then remove the live fallback and exact TS SELECT heads. Preserve receipt issuance and external signed-test work in progress.",
-        "blocker": null,
-        "handoff": null
+        "nextAction": "Use exact original Sales invoice and reversal witness and Finance-first authorization in Rust sales_receipts.rs and finance_journal_detail.rs. Port package mode and owner release binding, qualify signed Sales-only, unrelated receipt, stale CAS, 404 before purchase, and export. Source 77a6e7f5a, legacy retained, no TS SELECT removed.",
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "agent-audit",
+          "at": "2026-12-03T09:11:53.384Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Use exact original Sales invoice and reversal witness and Finance-first authorization in Rust sales_receipts.rs and finance_journal_detail.rs. Port package mode and owner release binding, qualify signed Sales-only, unrelated receipt, stale CAS, 404 before purchase, and export. Source 77a6e7f5a, legacy retained, no TS SELECT removed."
+        }
       },
       {
         "id": "verify.finance.sales-receipt-retired-oracles",
@@ -282756,7 +282778,7 @@
         "owner": "finance",
         "title": "Verify and migrate legacy receipt parity cases",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -282766,23 +282788,23 @@
         "resources": [
           "lane:verify.finance.sales-receipt-retired-oracles"
         ],
-        "claim": {
-          "runId": "run-20261203-inbox-resume",
-          "agentId": "agent-audit",
-          "claimedAt": "2026-12-03T09:09:57.024Z",
-          "heartbeatAt": "2026-12-03T09:09:57.024Z",
-          "expiresAt": "2026-12-03T09:39:57.024Z",
-          "generation": 274
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Preserve issuance and source authority assertions when replacing two retired generic receipt TS SELECT heads. Compare selected, stale and package denials against signed Axum.",
-        "blocker": null,
-        "handoff": null
+        "nextAction": "After Rust receipt party and original Sales invoice entitlement parity is proven, migrate retained test assertions in finance-sales-workspace.test.ts. Source 77a6e7f5a, existing signed fixture only happy path for purchase.",
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "agent-audit",
+          "at": "2026-12-03T09:11:53.852Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "After Rust receipt party and original Sales invoice entitlement parity is proven, migrate retained test assertions in finance-sales-workspace.test.ts. Source 77a6e7f5a, existing signed fixture only happy path for purchase."
+        }
       },
       {
         "id": "ports.talent.candidate-privacy-ingress",
@@ -282804,8 +282826,8 @@
           "runId": "run-20261203-inbox-resume",
           "agentId": "coordinator",
           "claimedAt": "2026-12-03T09:09:57.931Z",
-          "heartbeatAt": "2026-12-03T09:09:57.931Z",
-          "expiresAt": "2026-12-03T09:39:57.931Z",
+          "heartbeatAt": "2026-12-03T09:11:54.311Z",
+          "expiresAt": "2026-12-03T09:41:54.311Z",
           "generation": 274
         },
         "baseSha": null,
@@ -282836,10 +282858,10 @@
         ],
         "claim": {
           "runId": "run-20261203-inbox-resume",
-          "agentId": "coordinator",
-          "claimedAt": "2026-12-03T09:09:58.806Z",
-          "heartbeatAt": "2026-12-03T09:09:58.806Z",
-          "expiresAt": "2026-12-03T09:39:58.806Z",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-03T09:16:56.913Z",
+          "heartbeatAt": "2026-12-03T09:16:56.913Z",
+          "expiresAt": "2026-12-03T09:46:56.913Z",
           "generation": 274
         },
         "baseSha": null,
@@ -282848,7 +282870,315 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Qualify selected Company, CAS, exact legal entitlement and package lifecycle with the signed owner fixture.",
+        "nextAction": "Continue the signed legacy receipt compatibility proof in this claimed path.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "coordinator",
+          "at": "2026-12-03T09:16:56.459Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Continue the signed legacy receipt compatibility proof in this claimed path."
+        }
+      },
+      {
+        "id": "cutover.marketing.selected-candidate-read",
+        "goalId": "G4",
+        "owner": "marketing",
+        "title": "Retire public and SSR Marketing candidate TypeScript paths",
+        "kind": "migration",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/marketing/[id]/screen.tsx",
+          "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/marketing/route.ts",
+          "modules/marketing/ui/src/public/native-marketing-lead.ts"
+        ],
+        "resources": [
+          "lane:cutover.marketing.selected-candidate-read"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "At 77a6e7f5a, keep both callers until Rust binds original form activation/submission and purchase mode, checks scoped existence before purchase, and preserves newWork/settleExisting/canWrite/canHandoff/handoffPurchase. Extend marketing.rust-marketing-lead-http-postgres.integration with signed denial, opaque lines, and disabled/enforced wire; fixture has external WIP. Third independent Staff Notifications runtime caller remains.",
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "agent-audit",
+          "at": "2026-12-03T09:14:15.694Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "At 77a6e7f5a, keep both callers until Rust binds original form activation/submission and purchase mode, checks scoped existence before purchase, and preserves newWork/settleExisting/canWrite/canHandoff/handoffPurchase. Extend marketing.rust-marketing-lead-http-postgres.integration with signed denial, opaque lines, and disabled/enforced wire; fixture has external WIP. Third independent Staff Notifications runtime caller remains."
+        }
+      },
+      {
+        "id": "ports.talent.candidate-privacy-replay",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Read stored Candidate Privacy idempotency receipts",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/domain/candidate.rs"
+        ],
+        "resources": [
+          "lane:ports.talent.candidate-privacy-replay"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "asset-gateway-audit",
+          "claimedAt": "2026-12-03T09:12:44.488Z",
+          "heartbeatAt": "2026-12-03T09:12:44.488Z",
+          "expiresAt": "2026-12-03T09:42:44.488Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Deserialize canonical privacyHold from a persisted Rust command reply, preserving the historical snake-case alias; verify exact signed replay.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.talent.candidate-privacy-precedence",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Preserve Candidate Privacy conflict ordering",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/application/candidate.rs"
+        ],
+        "resources": [
+          "lane:ports.talent.candidate-privacy-precedence"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-03T09:16:56.011Z",
+          "heartbeatAt": "2026-12-03T09:16:56.011Z",
+          "expiresAt": "2026-12-03T09:46:56.011Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue the signed legacy receipt compatibility proof in this claimed path.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "coordinator",
+          "at": "2026-12-03T09:16:55.579Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Continue the signed legacy receipt compatibility proof in this claimed path."
+        }
+      },
+      {
+        "id": "coordination.g4.inbox-notifications-parity-recovery",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Keep legacy fallback until all Inbox owner variants qualify",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+          "tests/unit/collaboration/native-inbox-screen.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.inbox-notifications-parity-recovery"
+        ],
+        "claim": null,
+        "baseSha": "4575e0a2a0f2f137f72ac3e8c8a921d25d1870f6",
+        "implementedCommit": "86d144147e973a265c091932d888304ff33d9848",
+        "lastPushedSha": "86d144147e973a265c091932d888304ff33d9848",
+        "checks": [
+          {
+            "command": "Pinned Vitest native-inbox-screen + native-inbox-read",
+            "result": "passed",
+            "sourceSha": "86d144147e973a265c091932d888304ff33d9848",
+            "note": "17/17. Mixed Field selected Axum preserved. Legacy conditional fallback restored for existing unconfigured deployments pending native owner gates."
+          },
+          {
+            "command": "Runtime reachability after parity review",
+            "result": "passed",
+            "sourceSha": "86d144147e973a265c091932d888304ff33d9848",
+            "note": "Restores one live fallback introduced as retired in 77a6e7f5a; net retirement zero. Retained 17 integration files call inboxPage. Four native destination owner gaps and employee self-service authority recorded under retire.collaboration.native-inbox-read."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "86d144147 supersedes the fallback-removal outcome from 77a6e7f5a. Net TS fallback delta is zero for Inbox Notifications. Port remaining owners and 17 direct test callers under retire.collaboration.native-inbox-read.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.collaboration.inbox-summary-duplicate-bridge",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Delete the redundant TypeScript Inbox Summary reader bridge",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+          "modules/collaboration/server/src/adapters/inbox.ts",
+          "modules/collaboration/server/src/public/inbox.ts",
+          "tests/unit/collaboration/native-inbox-summary-cutover.test.ts",
+          "tests/unit/collaboration/native-inbox-screen.test.ts",
+          "tests/integration/shared.inbox/inbox.test.ts",
+          "tests/integration/shared.commerce/commerce-directory.test.ts",
+          "tests/integration/finance/finance-generic-payments.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.collaboration.inbox-summary-duplicate-bridge"
+        ],
+        "claim": null,
+        "baseSha": "86d144147e973a265c091932d888304ff33d9848",
+        "implementedCommit": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+        "lastPushedSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/collaboration/server/src/adapters/inbox.ts#inboxSummary"
+            ],
+            "note": "Deletes one TypeScript transport bridge and its public re-export; browser Summary uses existing Rust directly and skips Next Holding database acquisition. No whole TS files or SQL executions were removed."
+          },
+          {
+            "command": "Registered collaboration native Inbox screen and Handbook services units",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "note": "36/36 (13 screen and 23 Handbook services), with native selected request and existing no-config 503. Three prior test import sites now use the same native SSR transport as before; integration suites were not rerun for this adapter change."
+          },
+          {
+            "command": "Inbox owner-delegate source verification",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "note": "Supersedes initial parity recovery hypothesis: canonical chain already includes Legal via Quality, Manufacturing and Marketing via Talent, and Handbook via Workflow. Signed mounted parity for each plus employee self-service remains outstanding, so Notifications fallback remains."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/collaboration/server/src/adapters/inbox.ts#inboxSummary"
+            ],
+            "note": "Deletes one TypeScript transport bridge and its public re-export; browser Summary uses existing Rust directly and skips Next Holding database acquisition. No whole TS files or SQL executions were removed."
+          },
+          {
+            "command": "Registered collaboration native Inbox screen and Handbook services units",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "note": "36/36 (13 screen and 23 Handbook services), with native selected request and existing no-config 503. Three prior test import sites now use the same native SSR transport as before; integration suites were not rerun for this adapter change."
+          },
+          {
+            "command": "Inbox owner-delegate source verification",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "note": "Supersedes initial parity recovery hypothesis: canonical chain already includes Legal via Quality, Manufacturing and Marketing via Talent, and Handbook via Workflow. Signed mounted parity for each plus employee self-service remains outstanding, so Notifications fallback remains."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/collaboration/server/src/adapters/inbox.ts#inboxSummary"
+            ],
+            "note": "Deletes one TypeScript transport bridge and its public re-export; browser Summary uses existing Rust directly and skips Next Holding database acquisition. No whole TS files or SQL executions were removed."
+          },
+          {
+            "command": "Registered collaboration native Inbox screen and Handbook services units",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "note": "36/36 (13 screen and 23 Handbook services), with native selected request and existing no-config 503. Three prior test import sites now use the same native SSR transport as before; integration suites were not rerun for this adapter change."
+          },
+          {
+            "command": "Inbox owner-delegate source verification",
+            "result": "passed",
+            "sourceSha": "e4bd9f0ccafbc5701caea2351b924ad6bdc275b9",
+            "note": "Supersedes initial parity recovery hypothesis: canonical chain already includes Legal via Quality, Manufacturing and Marketing via Talent, and Handbook via Workflow. Signed mounted parity for each plus employee self-service remains outstanding, so Notifications fallback remains."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/collaboration/server/src/adapters/inbox.ts",
+            "removalTaskId": "retire.collaboration.native-inbox-read",
+            "removalCondition": "Replace Notifications-only fallback and test oracles after signed owner and employee parity. Summary adapter itself is deleted."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Summary TS bridge removed; Notifications remains under retire.collaboration.native-inbox-read. App typecheck passed; existing Account Preferences TS2322 blocks test-project typecheck.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "ports.talent.candidate-legacy-receipt-compat",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Replay historical Candidate Privacy receipts through Axum",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/public/candidate.rs"
+        ],
+        "resources": [
+          "lane:ports.talent.candidate-legacy-receipt-compat"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-03T09:16:55.119Z",
+          "heartbeatAt": "2026-12-03T09:16:55.119Z",
+          "expiresAt": "2026-12-03T09:46:55.119Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Expose the signed legacy receipt replay entrypoint and prove it against a persisted pre-cutover TS digest with exact same selected authority.",
         "blocker": null,
         "handoff": null
       }
@@ -282859,21 +283189,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2616,
-      "migratedPackets": 1930,
+      "totalPackets": 2618,
+      "migratedPackets": 1931,
       "statusCounts": {
         "pending": 18,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1930,
-        "blocked": 636,
+        "migrated": 1931,
+        "blocked": 638,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T09:09:58.812Z",
+    "updatedAt": "2026-12-03T09:18:27.105Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
