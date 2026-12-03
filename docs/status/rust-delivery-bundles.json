@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27110,
+    "revision": 27112,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -286207,6 +286207,94 @@
         "nextAction": "Public admin provider context is native and the three Next routes are deleted. Next: close the remaining provider-context selected-assignment hint, then continue the Next API route reduction by owner.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "cutover.identity_access.assignments-active",
+        "goalId": "G4",
+        "planRef": "docs/production-plan.md#rust-migration-current",
+        "owner": "identity_access",
+        "workflowIds": [],
+        "workstream": "surface",
+        "kind": "migration",
+        "title": "Serve Platform assignments/active from Axum after the Erpx manage authority port",
+        "scope": "Replace the GET/POST Next route for /api/v1/platform/assignments/active. The route currently combines requirePlatformContext with requireManageErpxContext (Erpx holding work role, Account access and Platform authority) plus the provider read/select and destination-link projection. It is not independent of the shared Erpx manage authority port.",
+        "dependsOn": [
+          "cutover.identity_access.provider-context-public-route",
+          "migrate.identity_access"
+        ],
+        "requiredPorts": [
+          "erpx-manage-authority"
+        ],
+        "allowedPaths": [
+          "apps/admin/src/app/api/v1/platform/assignments/active/route.ts",
+          "apps/compat/src/app/api/v1/platform/assignments/active/route.ts",
+          "products/admin/ui/src/routes/api/v1/platform/assignments/active/route.ts",
+          "products/admin/ui/package.json",
+          "modules/identity-access/server/src/**",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/provider_context_http.rs",
+          "scripts/local/native-api-paths.json",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "tests/integration/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "The shared Erpx manage authority (holding work role + Account access + Platform authority) is still TypeScript; the destination-link projection also needs a Rust wire parity check.",
+        "nextAction": "Wait for the Erpx manage authority port, then move GET/POST and the destination-link projection to Axum and delete the three Next entries. Do not delete the route while the manage authority is TS-only.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "cutover.identity_access.account-profile-public-route",
+        "goalId": "G4",
+        "planRef": "docs/production-plan.md#rust-migration-current",
+        "owner": "identity_access",
+        "workflowIds": [],
+        "workstream": "surface",
+        "kind": "migration",
+        "title": "Serve the public Account profile route directly from Axum",
+        "scope": "Add the public /api/v1/account/profile GET/PATCH Axum route using the canonical Account cookie parser, session verification and the existing native profile read/command owner. Delete the Account and compat app route entries and the shared route export after parity, leaving SSR callers on the native owner.",
+        "dependsOn": [
+          "cutover.identity_access.provider-context-public-route"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "apps/account/src/app/api/v1/account/profile/route.ts",
+          "apps/compat/src/app/api/v1/account/profile/route.ts",
+          "products/account/ui/src/routes/api/v1/account/profile/route.ts",
+          "products/account/ui/package.json",
+          "modules/identity-access/server/src/adapters/account_profile_http.rs",
+          "modules/identity-access/server/src/adapters/account-profile-native.ts",
+          "modules/identity-access/server/src/public/account_profile_read.rs",
+          "modules/identity-access/server/src/public/account-preferences.ts",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/account_profile_public_http.rs",
+          "scripts/local/native-api-paths.json",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "tests/integration/identity_access/product-sso-auth.test.ts"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Reuse the provider-context public backend pattern: parse the Account cookie, verify the Account session, call the native profile read or save command, add the gateway path, then delete the two app route entries and the shared route export.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -286215,10 +286303,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2627,
+      "totalPackets": 2629,
       "migratedPackets": 1956,
       "statusCounts": {
-        "pending": 18,
+        "pending": 20,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
@@ -286229,7 +286317,7 @@
       }
     },
     "lastCoordinatorGeneration": 280,
-    "updatedAt": "2026-12-03T17:15:02.997Z",
+    "updatedAt": "2026-12-03T17:26:54.123Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
