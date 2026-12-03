@@ -103,6 +103,11 @@ use erpx_identity_access_server::public::{
         AccountProfileCommandTarget, CommandActor, account_profile_command_router,
         save_account_profile,
     },
+    private_session_preferences::{
+        SessionPreferenceActor, SessionPreferenceCommand, SessionPreferenceCommandPort,
+        SessionPreferenceResult, SessionPreferenceTarget, assert_session_preference_authority,
+        session_preference_command_router,
+    },
     account_invitations_router,
     account_revocation::{AccountHoldingWriter, PostgresAccountWorkContextInvalidation},
     account_session_router,
@@ -123,6 +128,9 @@ use erpx_platform_runtime_server::public::{
 };
 use erpx_platform_shared_server::public::{
     BusinessError, Clock, CompanyId, FailureKind, HoldingId, TimestampMillis,
+};
+use erpx_work_projection_server::public::quick_access_preferences::{
+    SaveQuickAccessInput, read_quick_access, save_quick_access,
 };
 use erpx_support_server::public::sla_drain::{
     DEFAULT_INTERVAL_MS, SlaDrainSchedule, run_sla_drain_tick,
@@ -836,6 +844,127 @@ impl AccountProfileCommandPort for AccountProfileCommandBackend {
                         "Your account settings could not be saved.",
                     ),
                 })
+        })
+    }
+}
+
+fn session_preference_persistence() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "SESSION_PREFERENCE_PERSISTENCE",
+        "Your personal shortcuts could not be saved.",
+    )
+}
+
+fn session_preference_business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => session_preference_persistence(),
+    }
+}
+
+/// Composition backend for the native private-session quick-access preference
+/// command.
+///
+/// The retired TypeScript path opened its own Control transaction, took
+/// `LOCK TABLE session IN EXCLUSIVE MODE` and then delegated the preference
+/// write back to Rust over HTTP, so the write needed a conflicting lock on
+/// relations the caller already held and aborted. This backend opens exactly
+/// one serializable Control transaction per command and delegates the whole
+/// command - the table locks, the session authority, the preference read or
+/// write, the deferred constraint flush and the second authorization - to the
+/// owning Rust ports. It resolves no identity, opens no second transaction and
+/// holds no business rule.
+pub struct PrivateSessionPreferencesBackend {
+    control: DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl PrivateSessionPreferencesBackend {
+    pub fn new(control: DatabasePool, clock: Arc<dyn Clock + Send + Sync>) -> Self {
+        Self { control, clock }
+    }
+}
+
+impl SessionPreferenceCommandPort for PrivateSessionPreferencesBackend {
+    fn execute<'a>(
+        &'a self,
+        actor: SessionPreferenceActor,
+        command: SessionPreferenceCommand,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<SessionPreferenceResult, BusinessError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        let control = self.control.clone();
+        let clock = self.clock.clone();
+        Box::pin(async move {
+            let now = clock.now().get();
+            PgUnitOfWork::new(control)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let actor = actor.clone();
+                    let command = command.clone();
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        let moment = move || clock.now().get();
+                        for statement in [
+                            "SET LOCAL lock_timeout='5s'",
+                            "LOCK TABLE session IN EXCLUSIVE MODE",
+                            "LOCK TABLE sso_session_bindings IN SHARE MODE",
+                            "LOCK TABLE quick_access_preferences,quick_access_preference_receipts IN SHARE ROW EXCLUSIVE MODE",
+                        ] {
+                            sqlx::query(statement)
+                                .execute(&mut *connection)
+                                .await
+                                .map_err(|_| session_preference_persistence())?;
+                        }
+                        assert_session_preference_authority(&mut *connection, &actor, moment())
+                            .await
+                            .map_err(PgTransactionError::Business)?;
+                        let saved = match command {
+                            SessionPreferenceCommand::Read(scope) => read_quick_access(
+                                &mut *connection,
+                                &actor.user_id,
+                                &scope.surface,
+                                &scope.context_key,
+                            )
+                            .await
+                            .map_err(session_preference_business)?,
+                            SessionPreferenceCommand::Save(scope, change) => {
+                                save_quick_access(
+                                    &mut *connection,
+                                    &SaveQuickAccessInput {
+                                        user_id: actor.user_id.clone(),
+                                        surface: scope.surface,
+                                        context_key: scope.context_key,
+                                        pinned_ids: change.pinned_ids,
+                                        expected_version: change.expected_version,
+                                        available_ids: scope.available_ids,
+                                        request_key: change.request_key,
+                                    },
+                                    now,
+                                )
+                                .await
+                                .map_err(session_preference_business)?
+                            }
+                        };
+                        sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+                            .execute(&mut *connection)
+                            .await
+                            .map_err(|_| session_preference_persistence())?;
+                        assert_session_preference_authority(&mut *connection, &actor, moment())
+                            .await
+                            .map_err(PgTransactionError::Business)?;
+                        Ok(SessionPreferenceResult {
+                            pinned_ids: saved.pinned_ids,
+                            version: saved.version,
+                        })
+                    })
+                })
+                .await
+                .map_err(session_preference_business)
         })
     }
 }
@@ -4043,6 +4172,7 @@ async fn assemble_checked(
         let mut billing_access_event_targets = Vec::new();
         let mut account_time_preference_targets = Vec::new();
         let mut account_profile_command_targets = Vec::new();
+        let mut session_preference_targets = Vec::new();
         let mut pms_import_targets = Vec::new();
         let mut pos_day_close_targets = Vec::new();
         let mut member_profile_targets = Vec::new();
@@ -6660,6 +6790,14 @@ async fn assemble_checked(
                         clock.clone(),
                     )),
                 });
+                session_preference_targets.push(SessionPreferenceTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    command: Arc::new(PrivateSessionPreferencesBackend::new(
+                        pools[0].clone(),
+                        clock.clone(),
+                    )),
+                });
                 let pms_import_backend = Arc::new(crate::pms_import_http::PmsImportBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
@@ -7855,6 +7993,12 @@ async fn assemble_checked(
             router = router.merge(
                 account_profile_command_router(account_profile_command_targets)
                     .map_err(|_| "PRIVATE_API_ACCOUNT_PROFILE_COMMAND_INVALID")?,
+            );
+        }
+        if !session_preference_targets.is_empty() {
+            router = router.merge(
+                session_preference_command_router(session_preference_targets)
+                    .map_err(|_| "PRIVATE_API_SESSION_PREFERENCE_CONFIGURATION_INVALID")?,
             );
         }
         router = router.merge(
