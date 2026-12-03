@@ -13,7 +13,7 @@ const transport = src('public/native-inbox-page.ts');
 describe('native-only inbox summary cutover', () => {
   it('replaces the TS page-loop aggregation in the inbox shared helper', () => {
     expect(inbox).toContain('import { nativeInboxSummarySSR }');
-    expect(inbox).toContain('export function inboxSummary(_db: SqlDatabase, actor: WorkContext) { return exposed(() => nativeInboxSummarySSR(actor.holdingSlug)); }');
+    expect(inbox).toContain('export function inboxSummary(_db: SqlDatabase, actor: WorkContext) { return exposed(() => nativeInboxSummarySSR(actor)); }');
     expect(inbox).not.toContain('application(db).inboxSummary');
     expect(application).not.toContain('async function inboxSummary');
     expect(application).not.toContain('return { publishInboxEvent, inboxPage, inboxSummary,');
@@ -23,12 +23,12 @@ describe('native-only inbox summary cutover', () => {
     expect(presentation).toContain('import { nativeInboxSummarySSR } from "@erpx/collaboration-server/public/native-inbox-page"');
     expect(presentation).not.toContain('import { inboxSummary } from "@erpx/collaboration-server/public/inbox"');
     expect(presentation).not.toContain('inboxSummary(write');
-    expect(presentation).toContain('inboxSummary: async (actor: WorkContext) => nativeInboxSummarySSR(actor.holdingSlug)');
+    expect(presentation).toContain('inboxSummary: async (actor: WorkContext) => nativeInboxSummarySSR(actor)');
   });
 
   it('keeps the shared export but routes it through the native transport', () => {
     expect(src('public/inbox.ts')).toContain('inboxSummary');
-    expect(transport).toContain('export async function nativeInboxSummarySSR(holdingSlug: string): Promise<NativeInboxSummary>');
+    expect(transport).toContain('export async function nativeInboxSummarySSR(actor: WorkContext): Promise<NativeInboxSummary>');
     expect(transport).toContain("NATIVE_COLLABORATION_UNAVAILABLE");
     expect(transport).toContain('NATIVE_COLLABORATION_CONFIGURATION_INVALID');
   });

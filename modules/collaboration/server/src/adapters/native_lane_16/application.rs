@@ -1,11 +1,12 @@
 //! Owner query port and handler. This module never sees SQL or a connection.
 
-use super::domain::{ReadKind, SentNoticeDetail, SentNoticeRow, TaskOrigin, valid_identifier};
+use super::domain::{ReadKind, TaskOrigin, valid_identifier};
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::json;
 use std::{env, future::Future, pin::Pin};
 
-pub type LaneReadFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type LaneReadFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 fn invalid() -> BusinessError {
     BusinessError::invalid(
@@ -16,18 +17,6 @@ fn invalid() -> BusinessError {
 
 /// The collaboration owner owns the SQL and the projection behind this port.
 pub trait SentNoticeRead: Send + Sync {
-    fn notices<'a>(
-        &'a self,
-        company: &'a str,
-        sender: &'a str,
-    ) -> LaneReadFuture<'a, Vec<SentNoticeRow>>;
-    fn notice<'a>(
-        &'a self,
-        company: &'a str,
-        sender: &'a str,
-        id: &'a str,
-    ) -> LaneReadFuture<'a, Option<SentNoticeDetail>>;
-    fn delivery_count<'a>(&'a self, company: &'a str, key: &'a str) -> LaneReadFuture<'a, i64>;
     fn task_origin<'a>(
         &'a self,
         company: &'a str,
@@ -36,24 +25,6 @@ pub trait SentNoticeRead: Send + Sync {
 }
 
 impl SentNoticeRead for std::sync::Arc<dyn SentNoticeRead> {
-    fn notices<'a>(
-        &'a self,
-        company: &'a str,
-        sender: &'a str,
-    ) -> LaneReadFuture<'a, Vec<SentNoticeRow>> {
-        self.as_ref().notices(company, sender)
-    }
-    fn notice<'a>(
-        &'a self,
-        company: &'a str,
-        sender: &'a str,
-        id: &'a str,
-    ) -> LaneReadFuture<'a, Option<SentNoticeDetail>> {
-        self.as_ref().notice(company, sender, id)
-    }
-    fn delivery_count<'a>(&'a self, company: &'a str, key: &'a str) -> LaneReadFuture<'a, i64> {
-        self.as_ref().delivery_count(company, key)
-    }
     fn task_origin<'a>(
         &'a self,
         company: &'a str,
@@ -66,35 +37,13 @@ impl SentNoticeRead for std::sync::Arc<dyn SentNoticeRead> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReadRequest {
     pub company: String,
-    pub sender: String,
     pub kind: ReadKind,
-    pub notice_id: Option<String>,
-    pub event_key: Option<String>,
-    pub task_id: Option<String>,
+    pub task_id: String,
 }
 
 impl ReadRequest {
-    /// The HTTP layer has already validated the Company against the registered
-    /// route. This check keeps a malformed combination from reaching the port.
     pub fn validate(&self) -> Result<(), BusinessError> {
-        if self.company.is_empty()
-            || self.company.len() > 200
-            || !matches!(self.kind, ReadKind::TaskOrigin | ReadKind::DeliveryCount)
-                && !super::domain::valid_identifier(&self.sender)
-        {
-            return Err(invalid());
-        }
-        let (has_notice, has_event, has_task) = self.kind.shape();
-        if has_notice
-            != self
-                .notice_id
-                .as_deref()
-                .is_some_and(super::domain::valid_identifier)
-            || has_event
-                != self.event_key.as_deref().is_some_and(super::domain::valid_event_key)
-            || has_task
-                != self.task_id.as_deref().is_some_and(super::domain::valid_identifier)
-        {
+        if !valid_identifier(&self.company) || !valid_identifier(&self.task_id) {
             return Err(invalid());
         }
         Ok(())
@@ -115,36 +64,8 @@ impl<R: SentNoticeRead> SentNoticeService<R> {
     pub async fn read(&self, request: ReadRequest) -> Result<serde_json::Value, BusinessError> {
         request.validate()?;
         let company = request.company.as_str();
-        match request.kind {
-            ReadKind::Notices => {
-                let rows = self.read.notices(company, &request.sender).await?;
-                Ok(json!({
-                    "kind": request.kind.as_str(),
-                    "rows": rows.into_iter().map(SentNoticeRow::into_value).collect::<Vec<_>>(),
-                }))
-            }
-            ReadKind::Notice => {
-                let row = self
-                    .read
-                    .notice(company, &request.sender, request.notice_id.as_deref().unwrap())
-                    .await?;
-                Ok(json!({"kind": request.kind.as_str(), "row": row}))
-            }
-            ReadKind::DeliveryCount => {
-                let n = self
-                    .read
-                    .delivery_count(company, request.event_key.as_deref().unwrap())
-                    .await?;
-                Ok(json!({"kind": request.kind.as_str(), "n": n}))
-            }
-            ReadKind::TaskOrigin => {
-                let row = self
-                    .read
-                    .task_origin(company, request.task_id.as_deref().unwrap())
-                    .await?;
-                Ok(json!({"kind": request.kind.as_str(), "row": row}))
-            }
-        }
+        let row = self.read.task_origin(company, &request.task_id).await?;
+        Ok(json!({"kind": request.kind.as_str(), "row": row}))
     }
 }
 
@@ -219,14 +140,20 @@ impl PushReadRequest {
                 }
             }
             super::domain::PushReadKind::SessionCount => {
-                if self.session.as_deref().is_none_or(|v| !super::domain::valid_identifier(v))
+                if self
+                    .session
+                    .as_deref()
+                    .is_none_or(|v| !super::domain::valid_identifier(v))
                     || self.endpoint_hash.is_some()
                 {
                     return Err(invalid());
                 }
             }
             super::domain::PushReadKind::EndpointOwner => {
-                if self.endpoint_hash.as_deref().is_none_or(|v| !super::domain::valid_identifier(v))
+                if self
+                    .endpoint_hash
+                    .as_deref()
+                    .is_none_or(|v| !super::domain::valid_identifier(v))
                     || self.session.is_some()
                 {
                     return Err(invalid());
@@ -367,27 +294,17 @@ impl<R: PushSettingsRead> PushSettingsQueryService<R> {
 mod tests {
     use super::*;
 
-    fn request(kind: ReadKind) -> ReadRequest {
+    fn request() -> ReadRequest {
         ReadRequest {
             company: "company-1".into(),
-            sender: "user-1".into(),
-            kind,
-            notice_id: matches!(kind, ReadKind::Notice).then(|| "notice-1".into()),
-            event_key: matches!(kind, ReadKind::DeliveryCount).then(|| "notice:notice-1".into()),
-            task_id: matches!(kind, ReadKind::TaskOrigin).then(|| "task-1".into()),
+            kind: ReadKind::TaskOrigin,
+            task_id: "task-1".into(),
         }
     }
 
     #[test]
-    fn all_registered_shapes_validate() {
-        for kind in [
-            ReadKind::Notices,
-            ReadKind::Notice,
-            ReadKind::DeliveryCount,
-            ReadKind::TaskOrigin,
-        ] {
-            assert!(request(kind).validate().is_ok());
-        }
+    fn task_origin_shape_validates() {
+        assert!(request().validate().is_ok());
     }
 
     #[test]
@@ -413,18 +330,12 @@ mod tests {
     }
 
     #[test]
-    fn cross_kind_fields_and_unsafe_values_are_rejected() {
-        let mut bad = request(ReadKind::Notice);
-        bad.event_key = Some("notice:1".into());
+    fn unsafe_task_and_company_values_are_rejected() {
+        let mut bad = request();
+        bad.task_id = "bad/task".into();
         assert!(bad.validate().is_err());
-        let mut bad = request(ReadKind::Notices);
-        bad.notice_id = Some("notice-1".into());
-        assert!(bad.validate().is_err());
-        let mut bad = request(ReadKind::DeliveryCount);
-        bad.event_key = Some("' OR 1=1".into());
-        assert!(bad.validate().is_err());
-        let mut bad = request(ReadKind::Notices);
-        bad.sender = String::new();
+        let mut bad = request();
+        bad.company.clear();
         assert!(bad.validate().is_err());
     }
 

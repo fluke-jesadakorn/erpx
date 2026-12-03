@@ -4205,6 +4205,139 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
 
 #[cfg(feature = "existing-business")]
 #[tokio::test]
+async fn mounted_inbox_notices_preserve_signed_sender_company_and_counts() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let system = &prepared.system;
+        let db = system.holdings[0].raw();
+        sqlx::raw_sql(
+            r#"INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+                 VALUES('inbox-secondary','company','inbox-secondary','Secondary Company','inbox-secondary','active');
+               INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                 SELECT 'inbox-secondary-a',user_id,role,modules_json,'inbox-secondary',valid_from,valid_until,version,scope_kind
+                 FROM assignments WHERE id='finance-fixture-a';
+               INSERT INTO inbox_notices(id,company_id,sender_user_id,title,body,audience_json,recipient_count,created_at)
+                 VALUES('notice-z','company','fixture-a','Latest Notice','Private message','{"kind":"company"}',3,100),
+                       ('notice-a','company','fixture-a','Tied Notice','Tied message','{"kind":"company"}',1,100),
+                       ('notice-other-sender','company','fixture-b','Other Sender','Other private message','{"kind":"company"}',1,101),
+                       ('notice-secondary','inbox-secondary','fixture-a','Secondary Notice','Secondary private message','{"kind":"company"}',2,102);
+               INSERT INTO inbox_notices(id,company_id,sender_user_id,title,body,audience_json,recipient_count,created_at)
+                 SELECT 'notice-older-'||i,'company','fixture-a','Older Notice','Older message','{"kind":"company"}',0,i
+                 FROM generate_series(1,50) AS i;
+               INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                 VALUES('notice-local-event','company','notice:notice-z','inbox_notice','notice-z',1,'notice','Local event',100),
+                       ('notice-secondary-same-key','inbox-secondary','notice:notice-z','inbox_notice','notice-z',1,'notice','Foreign event',100),
+                       ('notice-local-irrelevant','company','notice:different-key','inbox_notice','notice-z',1,'notice','Other event',100);
+               INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at,read_at,archived_at)
+                 VALUES('notice-delivery-a','notice-local-event','company','fixture-a',100,NULL,NULL),
+                       ('notice-delivery-b','notice-local-event','company','fixture-b',100,101,102),
+                       ('notice-delivery-foreign','notice-secondary-same-key','inbox-secondary','fixture-a',100,NULL,NULL),
+                       ('notice-delivery-other','notice-local-irrelevant','company','fixture-a',100,NULL,NULL);
+               INSERT INTO inbox_notice_targets(notice_id,company_id,user_id,delivered_at)
+                 VALUES('notice-z','company','fixture-a',100),('notice-z','company','fixture-b',100),
+                       ('notice-z','company','pending-fixture-user',NULL);"#,
+        ).execute(db).await.unwrap();
+        let mut config = document(system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let request = |notice_id: Option<&str>, user_a: bool, secondary: bool, signed: bool, revision: &str| {
+                let company = if secondary { "inbox-secondary" } else { "company" };
+                let assignment = if secondary { "inbox-secondary-a" }
+                    else if user_a { "finance-fixture-a" } else { "finance-fixture-b" };
+                let path = notice_id.map_or_else(|| "/api/v1/holdings/acme/inbox/notices".to_owned(),
+                    |id| format!("/api/v1/holdings/acme/inbox/notices/{id}"));
+                let mut request = Request::builder().uri(path)
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", company)
+                    .header("x-erpx-context-assignment", assignment)
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    let token = if user_a { &prepared.maker_token } else { &prepared.reviewer_token };
+                    request = request.header("cookie", format!("__Host-erpx-product={}; erpx_company_h001={company}", token.expose()));
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let call = |notice_id, user_a, secondary| router.clone().oneshot(request(notice_id, user_a, secondary, true, "7"));
+            let wire = |response: axum::response::Response| async move {
+                let status = response.status();
+                let cache = response.headers().get("cache-control").cloned();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                (status, cache, serde_json::from_slice::<Value>(&body).unwrap())
+            };
+            let data = |response: axum::response::Response| async {
+                let (status, cache, body) = wire(response).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(cache.unwrap(), "private, no-store");
+                assert_eq!(body.as_object().unwrap().len(), 1, "{body}");
+                body["data"].clone()
+            };
+            let hidden = |response: axum::response::Response| async {
+                let (status, _, body) = wire(response).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+                assert_eq!(body["error"]["code"], "NOTICE_NOT_FOUND");
+                assert_eq!(body["error"]["message"], "Notice unavailable.");
+                assert!(body.get("data").is_none());
+            };
+
+            for notice_id in [None, Some("notice-z")] {
+                let response = router.clone().oneshot(request(notice_id, true, false, false, "7")).await.unwrap();
+                assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+                let response = router.clone().oneshot(request(notice_id, true, false, true, "6")).await.unwrap();
+                assert_eq!(response.status(), StatusCode::CONFLICT);
+            }
+            let grants: i64 = sqlx::query_scalar("SELECT count(*) FROM company_package_grants")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(grants, 0);
+            let notices = data(call(None, true, false).await.unwrap()).await;
+            let notices = notices.as_array().unwrap();
+            assert_eq!(notices.len(), 50);
+            assert_eq!(notices[0], json!({
+                "id":"notice-z","title":"Latest Notice","accepted_count":3,"created_at":100,"delivered_count":2
+            }));
+            assert_eq!(notices[1], json!({
+                "id":"notice-a","title":"Tied Notice","accepted_count":1,"created_at":100,"delivered_count":0
+            }));
+            assert_eq!(notices.last().unwrap()["id"], "notice-older-3");
+            let notice = data(call(Some("notice-z"), true, false).await.unwrap()).await;
+            assert_eq!(notice, json!({
+                "id":"notice-z","title":"Latest Notice","body":"Private message","recipient_count":3,
+                "created_at":100,"acceptedCount":3,"completedCount":2
+            }));
+            assert_eq!(data(call(None, false, false).await.unwrap()).await, json!([{
+                "id":"notice-other-sender","title":"Other Sender","accepted_count":1,"created_at":101,"delivered_count":0
+            }]));
+            hidden(call(Some("notice-z"), false, false).await.unwrap()).await;
+            hidden(call(Some("notice-other-sender"), true, false).await.unwrap()).await;
+            hidden(call(Some("notice-secondary"), true, false).await.unwrap()).await;
+            hidden(call(Some("notice-missing"), true, false).await.unwrap()).await;
+
+            sqlx::query("UPDATE active_work_contexts SET company_id='inbox-secondary',
+                         assignment_id='inbox-secondary-a' WHERE user_id='fixture-a'")
+                .execute(db).await.unwrap();
+            assert_eq!(data(call(None, true, true).await.unwrap()).await, json!([{
+                "id":"notice-secondary","title":"Secondary Notice","accepted_count":2,"created_at":102,"delivered_count":0
+            }]));
+            assert_eq!(data(call(Some("notice-secondary"), true, true).await.unwrap()).await, json!({
+                "id":"notice-secondary","title":"Secondary Notice","body":"Secondary private message",
+                "recipient_count":2,"created_at":102,"acceptedCount":2,"completedCount":0
+            }));
+            hidden(call(Some("notice-z"), true, true).await.unwrap()).await;
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "existing-business")]
+#[tokio::test]
 async fn mounted_messaging_members_preserves_signed_audience_scope_and_wire() {
     use serde_json::{Value, json};
 

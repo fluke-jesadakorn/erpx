@@ -565,8 +565,10 @@ impl<'c> PgInboxUnit<'c> {
     pub async fn notice(&mut self, id: &str) -> Result<Option<Value>, Error> {
         self.verify().await?;
         let row = sqlx::query(
-            "SELECT id,title,body,recipient_count::bigint,created_at FROM inbox_notices \
-             WHERE id=$1 AND company_id=$2 AND sender_user_id=$3",
+            "SELECT n.id,n.title,n.body,n.recipient_count::bigint,n.created_at,
+               (SELECT count(*)::bigint FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id
+                WHERE e.company_id=n.company_id AND e.event_key='notice:'||n.id) completed_count
+             FROM inbox_notices n WHERE n.id=$1 AND n.company_id=$2 AND n.sender_user_id=$3",
         )
         .bind(id)
         .bind(self.scope.company_id.as_str())
@@ -576,14 +578,6 @@ impl<'c> PgInboxUnit<'c> {
         let Some(row) = row else {
             return Ok(None);
         };
-        let completed: i64 = sqlx::query_scalar(
-            "SELECT count(*)::bigint FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id \
-             WHERE e.company_id=$1 AND e.event_key=$2",
-        )
-        .bind(self.scope.company_id.as_str())
-        .bind(format!("notice:{id}"))
-        .fetch_one(&mut *self.connection)
-        .await?;
         let recipient_count: i64 = row.try_get(3)?;
         Ok(Some(serde_json::json!({
             "id": row.try_get::<String, _>(0)?,
@@ -592,7 +586,7 @@ impl<'c> PgInboxUnit<'c> {
             "recipient_count": recipient_count,
             "created_at": row.try_get::<i64, _>(4)?,
             "acceptedCount": recipient_count,
-            "completedCount": completed,
+            "completedCount": row.try_get::<i64, _>("completed_count")?,
         })))
     }
 }

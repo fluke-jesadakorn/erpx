@@ -328,6 +328,13 @@ async fn read(
     match result {
         Ok(InboxHttpReadReply::Summary(value)) => bounded(*value),
         Ok(InboxHttpReadReply::Page(value)) => bounded(*value),
+        Ok(InboxHttpReadReply::Notice(value)) if value.is_null() => {
+            error_response(BusinessError::new(
+                FailureKind::NotFound,
+                "NOTICE_NOT_FOUND",
+                "Notice unavailable.",
+            ))
+        }
         Ok(InboxHttpReadReply::Notices(value))
         | Ok(InboxHttpReadReply::Notice(value))
         | Ok(InboxHttpReadReply::People(value)) => bounded(value),
@@ -405,6 +412,9 @@ mod tests {
                         InboxHttpReadReply::People(json!([{"id":"user-1","name":"User"}]))
                     }
                     InboxReadKind::Notices => InboxHttpReadReply::Notices(json!([])),
+                    InboxReadKind::Notice { id } if id == "missing" => {
+                        InboxHttpReadReply::Notice(Value::Null)
+                    }
                     InboxReadKind::Notice { id } => {
                         InboxHttpReadReply::Notice(json!({"id": id, "acceptedCount": 1}))
                     }
@@ -539,6 +549,16 @@ mod tests {
         let (status, value) = body(response).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(value["data"]["id"], "notice-1");
+        let response = read_notice(
+            State(state.clone()),
+            Path(("acme".into(), "missing".into())),
+            get_request(),
+        )
+        .await;
+        let (status, value) = body(response).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOTICE_NOT_FOUND");
+        assert_eq!(value["error"]["message"], "Notice unavailable.");
         let response = read_people(
             State(state),
             Path("acme".into()),

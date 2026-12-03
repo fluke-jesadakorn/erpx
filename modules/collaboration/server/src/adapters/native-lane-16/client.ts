@@ -4,7 +4,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
- * Strict private transport for the native Collaboration lane 16 sent-notice
+ * Strict private transport for the native Collaboration lane 16 task-origin and push
  * reads. The axum owner executes the SQL, applies the Company fence and produces
  * the complete rows. This bridge emits no SQL, sends no caller predicate and
  * holds no fallback: absent configuration, an unknown target, a rejected
@@ -55,9 +55,6 @@ const scopeId = (value: unknown): value is string =>
   text(value, 200) && value.length > 0 && /^[A-Za-z0-9_.:+-]+$/.test(String(value));
 const hostId = (value: unknown): value is string =>
   text(value, 253) && value.length > 0 && !/[\s/?#@]/.test(String(value));
-const eventKey = (value: unknown): value is string =>
-  text(value, 400) && /^[A-Za-z0-9_.:+@-]+$/.test(value);
-
 type Target = Readonly<{ holding: Holding; company: string | undefined }>;
 
 function configuration(raw: string | undefined): Settings {
@@ -165,38 +162,6 @@ const exactKeys = (value: Record<string, unknown>, keys: readonly string[]): boo
   return actual.length === keys.length && keys.every((key, index) => actual[index] === key);
 };
 
-const noticeRowKeys = ['accepted_count', 'created_at', 'delivered_count', 'id', 'title'];
-const detailKeys = ['acceptedCount', 'body', 'completedCount', 'created_at', 'id', 'recipient_count', 'title'];
-
-type NoticeRow = Readonly<{ id: string; title: string; accepted_count: number; created_at: number; delivered_count: number }>;
-type NoticeDetail = Readonly<{
-  id: string; title: string; body: string; recipient_count: number;
-  created_at: number; acceptedCount: number; completedCount: number;
-}>;
-
-function rows(value: unknown): NoticeRow[] {
-  if (!Array.isArray(value) || value.length > 50) return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
-  return value.map(item => {
-    if (
-      !record(item) || !exactKeys(item, noticeRowKeys) ||
-      !text(item.id, 200) || !text(item.title, 8192) ||
-      !integer(item.accepted_count) || !integer(item.created_at) || !integer(item.delivered_count)
-    ) return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
-    return item as unknown as NoticeRow;
-  });
-}
-
-function detail(value: unknown): NoticeDetail | null {
-  if (value === null) return null;
-  if (
-    !record(value) || !exactKeys(value, detailKeys) ||
-    !text(value.id, 200) || !text(value.title, 8192) || !text(value.body, 1_048_576) ||
-    !integer(value.recipient_count) || !integer(value.created_at) ||
-    !integer(value.acceptedCount) || !integer(value.completedCount)
-  ) return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
-  return value as unknown as NoticeDetail;
-}
-
 async function read(
   body: Record<string, unknown>,
   target: Target,
@@ -221,10 +186,6 @@ async function read(
     'x-erpx-context-company': company,
     'x-erpx-context-holding': holding.holdingId,
   };
-  if (body.kind === 'notices' || body.kind === 'notice') {
-    if (!scopeId(body.senderId)) return unavailable('LANE_16_READ_INPUT_INVALID');
-    headers['x-erpx-context-user'] = String(body.senderId);
-  }
   const raw = JSON.stringify(body);
   if (Buffer.byteLength(raw) > 4096) return unavailable('LANE_16_READ_INPUT_INVALID');
   const controller = new AbortController();
@@ -285,53 +246,6 @@ export async function taskSocialOrigin(
   if (!record(data.row) || Object.keys(data.row).length !== 1 || !text(data.row.post_id, 200))
     return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
   return { post_id: String(data.row.post_id) };
-}
-
-/** Native successor of `sentNoticeRows`, preserving the retained `.results` shape. */
-export async function sentNoticeRows(
-  _db: SqlDatabase,
-  companyId: string,
-  senderId: string,
-  actor?: Lane16Actor,
-  transport: NativeLane16Transport = directHttp,
-): Promise<{ results: NoticeRow[] }> {
-  void _db;
-  if (!scopeId(companyId) || !scopeId(senderId)) return unavailable('LANE_16_READ_INPUT_INVALID');
-  const data = await request({ kind: 'notices', companyId, senderId }, actor, transport);
-  if (!('rows' in data)) return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
-  return { results: rows(data.rows) };
-}
-
-/** Native successor of `sentNoticeRow`, with the merged accepted/completed counts. */
-export async function sentNoticeRow(
-  _db: SqlDatabase,
-  noticeId: string,
-  companyId: string,
-  senderId: string,
-  actor?: Lane16Actor,
-  transport: NativeLane16Transport = directHttp,
-): Promise<NoticeDetail | undefined> {
-  void _db;
-  if (!scopeId(noticeId) || !scopeId(companyId) || !scopeId(senderId))
-    return unavailable('LANE_16_READ_INPUT_INVALID');
-  const data = await request({ kind: 'notice', noticeId, companyId, senderId }, actor, transport);
-  if (!('row' in data)) return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
-  return detail(data.row) ?? undefined;
-}
-
-/** Native successor of `sentNoticeDeliveryCount`. */
-export async function sentNoticeDeliveryCount(
-  _db: SqlDatabase,
-  companyId: string,
-  eventKeyValue: string,
-  actor?: Lane16Actor,
-  transport: NativeLane16Transport = directHttp,
-): Promise<{ n: number } | undefined> {
-  void _db;
-  if (!scopeId(companyId) || !eventKey(eventKeyValue)) return unavailable('LANE_16_READ_INPUT_INVALID');
-  const data = await request({ kind: 'delivery-count', companyId, eventKey: eventKeyValue }, actor, transport);
-  if (!('n' in data) || !integer(data.n)) return unavailable('LANE_16_NATIVE_READ_RESPONSE_INVALID');
-  return { n: data.n };
 }
 
 const preferenceKeys = [

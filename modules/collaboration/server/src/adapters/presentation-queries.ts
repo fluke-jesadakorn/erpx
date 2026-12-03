@@ -21,7 +21,7 @@ export async function collaborationPresentationQueries(holdingId: string) {
     handbookArticle: (...args: ReadArguments<typeof handbookArticle>) => handbookArticle(write, ...args),
     /** Native-only owner summary: the TS inbox summary aggregation is deleted;
      * missing native transport fails closed (503) in the owner client. */
-    inboxSummary: async (actor: WorkContext) => nativeInboxSummarySSR(actor.holdingSlug),
+    inboxSummary: async (actor: WorkContext) => nativeInboxSummarySSR(actor),
     messagingWorkspace:async(actor:WorkContext,roomId?:string)=>{
       const { overview, history } = await nativeMessagingWorkspaceSSR(actor, roomId);
       const context=createHash('sha256').update(JSON.stringify([actor.userId,actor.companyId,actor.branchId,actor.departmentId,actor.assignmentId,actor.role,actor.authority??null,actor.iam??null])).digest('hex');

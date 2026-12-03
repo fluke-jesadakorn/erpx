@@ -1,5 +1,4 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
-import {sentNoticeRows,sentNoticeRow,sentNoticeDeliveryCount} from '@erpx/collaboration-server/public/people-app-entrypoint-facts';
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { errorResponse, ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -7,7 +6,7 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { inboxPage, inboxSummary, sendNotice, changeInboxState } from "@erpx/collaboration-server/public/inbox";
 import {messagingPeople} from '@erpx/collaboration-server/public/messaging';
-import {nativeInboxAvailable, nativeInboxNotices, nativeInboxNotifications, nativeInboxPeople, nativeInboxSummary} from "@erpx/collaboration-server/public/native-inbox-page";
+import {nativeInboxAvailable, nativeInboxNotice, nativeInboxNotices, nativeInboxNotifications, nativeInboxPeople, nativeInboxSummary} from "@erpx/collaboration-server/public/native-inbox-page";
 
 export const dynamic = "force-dynamic";
 type Context={params:Promise<{holdingSlug:string;path?:string[]}>};
@@ -16,26 +15,18 @@ const response=(data:unknown)=>Response.json(canonicalDestinationLinks({data}),{
 export async function GET(request:Request,context:Context){
   try{
     const {holdingSlug,path=[]}=await context.params;
-    const actor=await requireWorkContext(holdingSlug),{write}=await holdingResources(actor.holdingId);
+    const actor=await requireWorkContext(holdingSlug);
+    if(path[0]==="notices"&&path.length===1)return response(await nativeInboxNotices(request,actor));
+    if(path[0]==="notices"&&path.length===2)return response(await nativeInboxNotice(request,actor,path[1]));
+    const {write}=await holdingResources(actor.holdingId);
     const q=new URL(request.url).searchParams;
-    if(path.length===1&&path[0]==="notifications")return response(nativeInboxAvailable()?await nativeInboxNotifications(request,holdingSlug,new URL(request.url).search):await inboxPage(write,actor,{
+    if(path.length===1&&path[0]==="notifications")return response(nativeInboxAvailable()?await nativeInboxNotifications(request,actor,new URL(request.url).search):await inboxPage(write,actor,{
       view:q.get("view")??undefined,category:q.get("category")??undefined,
       search:q.get("search")??undefined,cursor:q.get("cursor")??undefined,
       limit:q.has("limit")?Number(q.get("limit")):undefined,
     }));
-    if(path.length===1&&path[0]==="summary")return response(nativeInboxAvailable()?await nativeInboxSummary(request,holdingSlug):await inboxSummary(write,actor));
-    if(path.length===1&&path[0]==="people")return response(nativeInboxAvailable()?await nativeInboxPeople(request,holdingSlug,q.get("q")??""):await messagingPeople(write,actor,q.get("q")??""));
-    if(path.length===1&&path[0]==="notices"){
-      if(nativeInboxAvailable())return response(await nativeInboxNotices(request,holdingSlug));
-      const notices=(await sentNoticeRows(write,actor.companyId,actor.userId)).results;
-      return response(notices);
-    }
-    if(path.length===2&&path[0]==="notices"){
-      const notice=await sentNoticeRow(write,path[1],actor.companyId,actor.userId);
-      if(!notice)throw new ApiError(404,"NOTICE_NOT_FOUND","Notice unavailable.");
-      const delivery=await sentNoticeDeliveryCount(write,actor.companyId,`notice:${path[1]}`);
-      return response({...notice,acceptedCount:notice.recipient_count,completedCount:delivery?.n??0});
-    }
+    if(path.length===1&&path[0]==="summary")return response(nativeInboxAvailable()?await nativeInboxSummary(request,actor):await inboxSummary(write,actor));
+    if(path.length===1&&path[0]==="people")return response(nativeInboxAvailable()?await nativeInboxPeople(request,actor,q.get("q")??""):await messagingPeople(write,actor,q.get("q")??""));
     throw new ApiError(404,"INBOX_RESOURCE_NOT_FOUND","Inbox resource not found.");
   }catch(error){return errorResponse(error);}
 }

@@ -72,12 +72,6 @@ struct ProjectionRequest {
     #[serde(default)]
     company_id: Option<String>,
     #[serde(default)]
-    sender_id: Option<String>,
-    #[serde(default)]
-    notice_id: Option<String>,
-    #[serde(default)]
-    event_key: Option<String>,
-    #[serde(default)]
     task_id: Option<String>,
 }
 
@@ -324,9 +318,7 @@ async fn read(
         if company != target.company_id {
             return Err(invalid());
         }
-        let header_sender = unique_header(request.headers(), CONTEXT_USER)?
-            .filter(|value| valid_identifier(value))
-            .map(str::to_owned);
+        let _ = unique_header(request.headers(), CONTEXT_USER)?;
         let bytes = to_bytes(request.into_body(), MAX_BODY)
             .await
             .map_err(|_| invalid())?;
@@ -339,37 +331,11 @@ async fn read(
             return Err(invalid());
         }
         let kind = ReadKind::parse(&body.kind).ok_or_else(invalid)?;
-        let (has_notice, has_event, has_task) = kind.shape();
-        // Only the notice reads carry a sender. The count and origin reads are
-        // Company-keyed and the TS bridge deliberately omits the user header.
-        let sender = if matches!(kind, ReadKind::Notices | ReadKind::Notice) {
-            header_sender.filter(|value| {
-                body.sender_id
-                    .as_deref()
-                    .is_none_or(|copy| copy == value.as_str())
-            })
-            .ok_or_else(invalid)?
-        } else {
-            if body.sender_id.is_some() {
-                return Err(invalid());
-            }
-            String::new()
-        };
         let request = ReadRequest {
             company,
-            sender,
             kind,
-            notice_id: body.notice_id,
-            event_key: body.event_key,
-            task_id: body.task_id,
+            task_id: body.task_id.ok_or_else(invalid)?,
         };
-        if (has_notice || has_event || has_task)
-            && request.notice_id.is_none()
-            && request.event_key.is_none()
-            && request.task_id.is_none()
-        {
-            return Err(invalid());
-        }
         let data = target.service.read(request).await?;
         Ok::<_, BusinessError>(json!({"data": data}))
     }
@@ -415,7 +381,10 @@ async fn push_settings(
         let kind = PushReadKind::parse(&body.kind).ok_or_else(invalid)?;
         let user = match kind {
             PushReadKind::EndpointOwner => String::new(),
-            _ => body.user_id.filter(|v| valid_identifier(v)).ok_or_else(invalid)?,
+            _ => body
+                .user_id
+                .filter(|v| valid_identifier(v))
+                .ok_or_else(invalid)?,
         };
         let service = target.push_service.as_ref().ok_or_else(push_unavailable)?;
         let data = service
@@ -556,8 +525,8 @@ async fn push_settings_public(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::application::LaneReadFuture;
+    use super::*;
     use erpx_platform_runtime_server::public::http_support::StatusCode as Code;
     use erpx_platform_runtime_server::public::http_support::body::Body;
     use std::sync::Mutex;
@@ -565,28 +534,6 @@ mod tests {
     struct FakeReader;
 
     impl SentNoticeRead for FakeReader {
-        fn notices<'a>(
-            &'a self,
-            _company: &'a str,
-            _sender: &'a str,
-        ) -> LaneReadFuture<'a, Vec<super::super::domain::SentNoticeRow>> {
-            Box::pin(async { Ok(vec![]) })
-        }
-        fn notice<'a>(
-            &'a self,
-            _company: &'a str,
-            _sender: &'a str,
-            _id: &'a str,
-        ) -> LaneReadFuture<'a, Option<super::super::domain::SentNoticeDetail>> {
-            Box::pin(async { Ok(None) })
-        }
-        fn delivery_count<'a>(
-            &'a self,
-            _company: &'a str,
-            _key: &'a str,
-        ) -> LaneReadFuture<'a, i64> {
-            Box::pin(async { Ok(0) })
-        }
         fn task_origin<'a>(
             &'a self,
             _company: &'a str,
@@ -603,34 +550,12 @@ mod tests {
     }
 
     impl SentNoticeRead for Probe {
-        fn notices<'a>(
-            &'a self,
-            company: &'a str,
-            _sender: &'a str,
-        ) -> LaneReadFuture<'a, Vec<super::super::domain::SentNoticeRow>> {
-            self.seen.lock().unwrap().push(company.to_owned());
-            Box::pin(async { Ok(vec![]) })
-        }
-        fn notice<'a>(
-            &'a self,
-            _company: &'a str,
-            _sender: &'a str,
-            _id: &'a str,
-        ) -> LaneReadFuture<'a, Option<super::super::domain::SentNoticeDetail>> {
-            Box::pin(async { Ok(None) })
-        }
-        fn delivery_count<'a>(
-            &'a self,
-            _company: &'a str,
-            _key: &'a str,
-        ) -> LaneReadFuture<'a, i64> {
-            Box::pin(async { Ok(0) })
-        }
         fn task_origin<'a>(
             &'a self,
-            _company: &'a str,
+            company: &'a str,
             _task: &'a str,
         ) -> LaneReadFuture<'a, Option<super::super::domain::TaskOrigin>> {
+            self.seen.lock().unwrap().push(company.to_owned());
             Box::pin(async { Ok(None) })
         }
     }
@@ -680,7 +605,11 @@ mod tests {
     }
 
     fn state() -> Arc<LaneState> {
-        build_state(vec![(target(), Arc::new(FakeReader) as Arc<dyn SentNoticeRead>)]).unwrap()
+        build_state(vec![(
+            target(),
+            Arc::new(FakeReader) as Arc<dyn SentNoticeRead>,
+        )])
+        .unwrap()
     }
 
     fn request(kind: &str, extra: Option<(&str, &str)>) -> Request {
@@ -721,7 +650,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         (addr.port(), server)
     }
@@ -738,30 +668,36 @@ mod tests {
         assert!(router_with_reader(reader.clone(), vec![target()]).is_ok());
         assert!(router_with_reader(reader.clone(), vec![target(), target()]).is_err());
         assert!(router_with_reader(reader.clone(), vec![]).is_err());
-        assert!(router_with_reader(
-            reader,
-            vec![LaneTarget {
-                holding_slug: "BAD".into(),
-                ..target()
-            }]
-        )
-        .is_err());
+        assert!(
+            router_with_reader(
+                reader,
+                vec![LaneTarget {
+                    holding_slug: "BAD".into(),
+                    ..target()
+                }]
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn request_shape_is_strict() {
         let good: ProjectionRequest =
-            serde_json::from_str(r#"{"kind":"notice","noticeId":"notice-1"}"#).unwrap();
-        assert_eq!(good.kind, "notice");
-        assert_eq!(good.notice_id.as_deref(), Some("notice-1"));
-        assert!(serde_json::from_str::<ProjectionRequest>(
-            r#"{"kind":"notice","notice_id":"notice-1"}"#
-        )
-        .is_err());
-        assert!(serde_json::from_str::<ProjectionRequest>(
-            r#"{"kind":"notice","noticeId":"notice-1","sql":"SELECT 1"}"#
-        )
-        .is_err());
+            serde_json::from_str(r#"{"kind":"task-origin","taskId":"task-1"}"#).unwrap();
+        assert_eq!(good.kind, "task-origin");
+        assert_eq!(good.task_id.as_deref(), Some("task-1"));
+        assert!(
+            serde_json::from_str::<ProjectionRequest>(
+                r#"{"kind":"task-origin","task_id":"task-1"}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<ProjectionRequest>(
+                r#"{"kind":"task-origin","taskId":"task-1","sql":"SELECT 1"}"#
+            )
+            .is_err()
+        );
         assert!(serde_json::from_str::<ProjectionRequest>(r#"{"kind":"???"}"#).is_ok());
         assert_eq!(ReadKind::parse("???"), None);
     }
@@ -775,14 +711,18 @@ mod tests {
         assert_eq!(good.kind, "push-session-count");
         assert_eq!(good.user_id.as_deref(), Some("user-1"));
         assert_eq!(good.session_id.as_deref(), Some("session-1"));
-        assert!(serde_json::from_str::<PushProjectionRequest>(
-            r#"{"kind":"push-preferences","user_id":"user-1"}"#
-        )
-        .is_err());
-        assert!(serde_json::from_str::<PushProjectionRequest>(
-            r#"{"kind":"push-preferences","userId":"user-1","sql":"SELECT 1"}"#
-        )
-        .is_err());
+        assert!(
+            serde_json::from_str::<PushProjectionRequest>(
+                r#"{"kind":"push-preferences","user_id":"user-1"}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<PushProjectionRequest>(
+                r#"{"kind":"push-preferences","userId":"user-1","sql":"SELECT 1"}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -798,7 +738,10 @@ mod tests {
 
     #[test]
     fn error_mapping_fails_closed() {
-        assert_eq!(error_response(invalid()).status(), Code::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            error_response(invalid()).status(),
+            Code::UNPROCESSABLE_ENTITY
+        );
         assert_eq!(error_response(missing()).status(), Code::NOT_FOUND);
         assert_eq!(
             error_response(BusinessError::new(
@@ -813,27 +756,23 @@ mod tests {
 
     #[tokio::test]
     async fn company_header_must_match_the_registered_target() {
-        let mut req = request("notices", None);
-        req.headers_mut().insert(
-            CONTEXT_COMPANY,
-            HeaderValue::from_static("other-company"),
-        );
+        let mut req = request("task-origin", Some(("taskId", "task-1")));
+        req.headers_mut()
+            .insert(CONTEXT_COMPANY, HeaderValue::from_static("other-company"));
         let response = read(State(state()), Path("acme".into()), req).await;
         assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
     }
 
     #[tokio::test]
     async fn bounded_read_returns_the_native_envelope() {
-        let response = read(State(state()), Path("acme".into()), request("notices", None)).await;
-        assert_eq!(response.status(), Code::OK);
-        assert!(response.headers().get(header::CACHE_CONTROL).is_some());
         let response = read(
             State(state()),
             Path("acme".into()),
-            request("delivery-count", Some(("eventKey", "notice:notice-1"))),
+            request("task-origin", Some(("taskId", "task-1"))),
         )
         .await;
         assert_eq!(response.status(), Code::OK);
+        assert!(response.headers().get(header::CACHE_CONTROL).is_some());
     }
 
     #[tokio::test]
@@ -959,19 +898,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sender_header_is_required_only_for_notice_reads() {
-        let mut count = request("delivery-count", Some(("eventKey", "notice:notice-1")));
-        count.headers_mut().remove(CONTEXT_USER);
+    async fn task_origin_needs_no_sender_and_retired_notice_kinds_fail_closed() {
+        let mut task = request("task-origin", Some(("taskId", "task-1")));
+        task.headers_mut().remove(CONTEXT_USER);
         assert_eq!(
-            read(State(state()), Path("acme".into()), count).await.status(),
+            read(State(state()), Path("acme".into()), task)
+                .await
+                .status(),
             Code::OK
         );
-        let mut notices = request("notices", None);
-        notices.headers_mut().remove(CONTEXT_USER);
-        assert_eq!(
-            read(State(state()), Path("acme".into()), notices).await.status(),
-            Code::UNPROCESSABLE_ENTITY
-        );
+        for retired in ["notices", "notice", "delivery-count"] {
+            let response = read(State(state()), Path("acme".into()), request(retired, None)).await;
+            assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
+        }
     }
 
     #[tokio::test]
@@ -979,7 +918,7 @@ mod tests {
         let response = read(
             State(state()),
             Path("acme".into()),
-            request("notices", Some(("companyId", "other-company"))),
+            request("task-origin", Some(("companyId", "other-company"))),
         )
         .await;
         assert_eq!(response.status(), Code::UNPROCESSABLE_ENTITY);
@@ -1029,13 +968,13 @@ mod tests {
 
         let acme = http(
             addr,
-            "POST /api/v1/holdings/acme/collaboration/native-lane-16/sent-notices HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company-a\r\nx-erpx-context-user: user-1\r\ncontent-type: application/json\r\ncontent-length: 18\r\nConnection: close\r\n\r\n{\"kind\":\"notices\"}"
+            "POST /api/v1/holdings/acme/collaboration/native-lane-16/sent-notices HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-context-company: company-a\r\nx-erpx-context-user: user-1\r\ncontent-type: application/json\r\ncontent-length: 40\r\nConnection: close\r\n\r\n{\"kind\":\"task-origin\",\"taskId\":\"task-1\"}"
                 .into(),
         )
         .await;
         let other = http(
             addr,
-            "POST /api/v1/holdings/other/collaboration/native-lane-16/sent-notices HTTP/1.1\r\nHost: other.example.test\r\nx-erpx-context-company: company-b\r\nx-erpx-context-user: user-2\r\ncontent-type: application/json\r\ncontent-length: 18\r\nConnection: close\r\n\r\n{\"kind\":\"notices\"}"
+            "POST /api/v1/holdings/other/collaboration/native-lane-16/sent-notices HTTP/1.1\r\nHost: other.example.test\r\nx-erpx-context-company: company-b\r\nx-erpx-context-user: user-2\r\ncontent-type: application/json\r\ncontent-length: 40\r\nConnection: close\r\n\r\n{\"kind\":\"task-origin\",\"taskId\":\"task-1\"}"
                 .into(),
         )
         .await;

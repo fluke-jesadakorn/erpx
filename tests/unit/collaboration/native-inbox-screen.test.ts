@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+
+const { nativeRequest, requireWorkContext, holdingResources } = vi.hoisted(() => ({
+  nativeRequest: vi.fn(), requireWorkContext: vi.fn(), holdingResources: vi.fn(),
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
+vi.mock('@erpx/identity-access-server/public/authorization', () => ({ requireWorkContext }));
+vi.mock('@erpx/platform-runtime-server/public/runtime', () => ({ holdingResources }));
 
 const incoming = { headers: new Headers(), cookie: '' };
 vi.mock('next/headers', () => ({
@@ -31,6 +40,17 @@ const client = readFileSync(
 const ENV = 'ERPX_NATIVE_COLLABORATION_CONFIG';
 const original = process.env[ENV];
 const config = JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:3196', timeoutMs: 1000 });
+const actor = {
+  holdingId: 'h001', holdingSlug: 'acme', companyId: 'selected-company', assignmentId: 'selected-assignment',
+  authority: { revision: 7, assignmentVersion: 3 },
+  scope: { kind: 'department', branchSlug: 'main', departmentSlug: 'ops' },
+} as WorkContext;
+const selectedHeaders = {
+  accept: 'application/json', host: 'acme.example.test', cookie: '__Host-erpx-product=session',
+  'x-erpx-context-company': 'selected-company', 'x-erpx-context-assignment': 'selected-assignment',
+  'x-erpx-context-revision': '7', 'x-erpx-context-assignment-version': '3',
+  'x-erpx-workspace-branch': 'main', 'x-erpx-workspace-department': 'ops',
+};
 const item = {
   id: 'delivery-1', eventId: 'event-1', message: 'POS source update', createdAt: 5,
   sourceType: 'collaboration_post', sourceId: 'post-1', category: 'work',
@@ -44,7 +64,11 @@ const ok = (data: unknown) => new Response(JSON.stringify({ data }), {
 
 beforeEach(() => {
   process.env[ENV] = config;
-  incoming.headers = new Headers({ 'x-erpx-context-company': 'company-1' });
+  vi.resetAllMocks();
+  incoming.headers = new Headers({
+    host: 'acme.example.test', 'x-erpx-context-company': 'forged-company',
+    'x-erpx-context-assignment': 'forged-assignment',
+  });
   incoming.cookie = '__Host-erpx-product=session';
 });
 afterEach(() => {
@@ -66,8 +90,8 @@ describe('workplace inbox screen native-only cut', () => {
   });
 
   it('presenter serves the native page and summary and deleted the TS SQL reads', () => {
-    expect(presenter).toContain('nativeInboxNotificationsSSR(actor.holdingSlug,"?view=unread")');
-    expect(presenter).toContain('nativeInboxSummarySSR(actor.holdingSlug)');
+    expect(presenter).toContain('nativeInboxNotificationsSSR(actor,"?view=unread")');
+    expect(presenter).toContain('nativeInboxSummarySSR(actor)');
     expect(presenter).not.toContain('inboxPage(');
     expect(presenter).not.toContain('inboxSummary(');
     // Purchase-facts gate parity stays owner-side; only the inbox reads moved.
@@ -101,30 +125,73 @@ describe('native inbox SSR transport', () => {
     expect(nativeInboxAvailable()).toBe(false);
   });
 
-  it('forwards cookies and context headers on the validated unread page', async () => {
-    const calls: Array<{ url: string; headers: Headers }> = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-      calls.push({ url, headers: init.headers as Headers });
-      return ok(page);
-    }));
-    expect(await nativeInboxNotificationsSSR('acme', '?view=unread')).toEqual(page);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('http://127.0.0.1:3196/api/v1/holdings/acme/inbox/notifications?view=unread');
-    expect(calls[0]!.headers.get('cookie')).toBe('__Host-erpx-product=session');
-    expect(calls[0]!.headers.get('x-erpx-context-company')).toBe('company-1');
+  it('forwards the exact Holding Host, cookie and resolved scope on the unread page', async () => {
+    nativeRequest.mockResolvedValue(ok(page));
+    expect(await nativeInboxNotificationsSSR(actor, '?view=unread')).toEqual(page);
+    expect(nativeRequest).toHaveBeenCalledOnce();
+    const [url, init, timeout] = nativeRequest.mock.calls[0]!;
+    expect(url.href).toBe('http://127.0.0.1:3196/api/v1/holdings/acme/inbox/notifications?view=unread');
+    expect(init).toEqual({ method: 'GET', headers: selectedHeaders });
+    expect(timeout).toBe(1000);
   });
 
   it('validates the summary payload and fails closed on malformed data', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ok(summary)));
-    expect(await nativeInboxSummarySSR('acme')).toEqual(summary);
-    vi.stubGlobal('fetch', vi.fn(async () => ok({ unread: '1', categories: {} })));
-    await expect(nativeInboxSummarySSR('acme')).rejects.toMatchObject({ code: 'NATIVE_COLLABORATION_FAILED', status: 503 });
+    nativeRequest.mockResolvedValueOnce(ok(summary)).mockResolvedValueOnce(ok({ unread: '1', categories: {} }));
+    expect(await nativeInboxSummarySSR(actor)).toEqual(summary);
+    await expect(nativeInboxSummarySSR(actor)).rejects.toMatchObject({ code: 'NATIVE_COLLABORATION_FAILED', status: 503 });
   });
 
   it('fails closed when native transport is not configured', async () => {
     delete process.env[ENV];
-    await expect(nativeInboxSummarySSR('acme')).rejects.toMatchObject({
+    await expect(nativeInboxSummarySSR(actor)).rejects.toMatchObject({
       code: 'NATIVE_COLLABORATION_UNAVAILABLE', status: 503,
     });
+  });
+});
+
+
+describe('public Inbox Notices native transport', () => {
+  const list = [{ id: 'notice-1', title: 'Title', created_at: 5, accepted_count: 3, delivered_count: 2 }];
+  const detail = {
+    id: 'notice-1', title: 'Title', body: 'Body', created_at: 5,
+    recipient_count: 3, acceptedCount: 3, completedCount: 2,
+  };
+  const request = () => new Request('https://acme.example.test/inbox/notices', { headers: {
+    ...Object.fromEntries(incoming.headers), cookie: incoming.cookie,
+  } });
+  const context = (path: string[]) => ({ params: Promise.resolve({ holdingSlug: 'acme', path }) });
+
+  it('reads list and detail from the selected owner without opening legacy SQL or double-reading delivery counts', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockResolvedValueOnce(ok(list)).mockResolvedValueOnce(ok(detail));
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
+    const listings = await GET(request(), context(['notices']));
+    expect(listings.status).toBe(200);
+    expect(listings.headers.get('cache-control')).toBe('private, no-store');
+    expect(await listings.json()).toEqual({ data: list });
+    expect(await (await GET(request(), context(['notices', 'notice-1']))).json()).toEqual({ data: detail });
+    expect(nativeRequest.mock.calls.map(([url, init]) => [url.pathname, init.headers])).toEqual([
+      ['/api/v1/holdings/acme/inbox/notices', selectedHeaders],
+      ['/api/v1/holdings/acme/inbox/notices/notice-1', selectedHeaders],
+    ]);
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+
+  it('preserves missing notice and stale selection errors and fails closed on malformed replies', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockResolvedValueOnce(ok(null))
+      .mockResolvedValueOnce(Response.json({ error: { code: 'WORK_CONTEXT_CHANGED' } }, { status: 409 }))
+      .mockResolvedValueOnce(ok({ ...detail, id: 'different-notice' }));
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
+    const path = context(['notices', 'notice-1']);
+    const missing = await GET(request(), path);
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: { code: 'NOTICE_NOT_FOUND', message: 'Notice unavailable.' } });
+    expect((await GET(request(), path)).status).toBe(409);
+    expect((await GET(request(), path)).status).toBe(503);
+    delete process.env[ENV];
+    expect((await GET(request(), context(['notices']))).status).toBe(503);
+    expect(nativeRequest).toHaveBeenCalledTimes(3);
+    expect(holdingResources).not.toHaveBeenCalled();
   });
 });

@@ -2177,43 +2177,40 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
             RecordsInboxTargets, SupportInboxTargets, TalentInboxTargets, WorkflowInboxTargets,
         };
         let holding = self.configuration.holding.clone();
-        let company = self.configuration.company.clone();
         let clock = self.clock.clone();
-        let expected = company.clone();
+        let sent_notices = matches!(&kind, InboxReadKind::Notices | InboxReadKind::Notice { .. });
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
                 move || {
                     let mut request = selection;
-                    if request.company_id != expected {
-                        return Err(scope_error());
-                    }
                     request.mutation = false;
                     Ok(request)
                 },
                 WorkAuthorizationRequest {
-                    permission: "records.read".into(),
-                    module: Some("collaboration".into()),
+                    permission: if sent_notices {
+                        erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement::SelectedAssignment
+                    } else {
+                        "records.read".into()
+                    },
+                    module: (!sent_notices).then(|| "collaboration".into()),
                     destination: "inbox".into(),
                     api: true,
                 },
                 CollaborationSources,
                 move |connection, current| {
                     let holding = holding.clone();
-                    let company = company.clone();
                     let clock = clock.clone();
                     let kind = kind.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
-                        {
+                        if current.holding_id() != &holding {
                             return Err(scope_error().into());
                         }
                         let now = clock.now().get();
                         let selected = current.selection();
                         let workspace = selected.workspace();
-                        let scope = inbox_scope(current, &company, now)?;
+                        let scope = inbox_scope(current, &workspace.company_id, now)?;
                         let mut targets = PgInboxTargets::with_delegate(
                             workspace.branch_id.as_ref().map(|id| id.as_str()),
                             workspace.department_id.as_ref().map(|id| id.as_str()),
@@ -2418,16 +2415,13 @@ impl<C: Clock + Send + Sync + 'static> InboxBackend<C> {
             return Err(not_found());
         }
         let (branch, department) = self.scopes.slugs(headers)?;
-        Ok((
-            inbound.into_proof(),
-            HoldingWorkspaceRequest {
-                company_id: self.service.company().clone(),
-                branch_slug: branch,
-                department_slug: department,
-                expected: None,
-                mutation: false,
-            },
-        ))
+        let captured = CapturedHoldingMutation::capture(headers, branch, department);
+        let selected = if headers.contains_key("x-erpx-context-company") {
+            captured.resolve_rendered_read()?
+        } else {
+            captured.resolve_read(self.service.company().clone())?
+        };
+        Ok((inbound.into_proof(), selected))
     }
 }
 

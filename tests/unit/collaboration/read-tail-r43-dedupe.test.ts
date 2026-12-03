@@ -134,7 +134,7 @@ describe('Collaboration read-tail r43 protected SQL isolation', () => {
   });
 
   test('agent-reply locks, notification targets and r42 comment helpers stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('da9c96b7719b6112989ce780a32ceca855c3338310ed9c27ae3f3d91335d931e');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('0ab2fedf49e3ce522563e7ecbb1c18d7377999381227da4aec7cfb8a11512954');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('15741452260e51a3f4ff74a097e9a715906e5f11b8b78630456eaeba5603c993');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     expect(sha(line(shared, 'export const socialCommentHead='))).toBe('2ad63e64db338d62db117ee74155b7ea3281d741f48b4b6811ba884cc24b0d92');

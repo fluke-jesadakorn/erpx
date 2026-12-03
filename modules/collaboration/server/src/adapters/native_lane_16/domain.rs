@@ -3,9 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const KIND_NOTICES: &str = "notices";
-pub const KIND_NOTICE: &str = "notice";
-pub const KIND_DELIVERY_COUNT: &str = "delivery-count";
 pub const KIND_TASK_ORIGIN: &str = "task-origin";
 pub const KIND_PUSH_PREFERENCES: &str = "push-preferences";
 pub const KIND_PUSH_SESSION_COUNT: &str = "push-session-count";
@@ -55,77 +52,17 @@ pub fn default_preferences() -> serde_json::Value {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadKind {
-    Notices,
-    Notice,
-    DeliveryCount,
     TaskOrigin,
 }
 
 impl ReadKind {
     pub fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            KIND_NOTICES => Some(Self::Notices),
-            KIND_NOTICE => Some(Self::Notice),
-            KIND_DELIVERY_COUNT => Some(Self::DeliveryCount),
-            KIND_TASK_ORIGIN => Some(Self::TaskOrigin),
-            _ => None,
-        }
+        (raw == KIND_TASK_ORIGIN).then_some(Self::TaskOrigin)
     }
 
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Notices => KIND_NOTICES,
-            Self::Notice => KIND_NOTICE,
-            Self::DeliveryCount => KIND_DELIVERY_COUNT,
-            Self::TaskOrigin => KIND_TASK_ORIGIN,
-        }
+        KIND_TASK_ORIGIN
     }
-
-    /// The registered shape boundary for each kind. `notice_id`, `event_key`
-    /// and `task_id` are never accepted outside their owning kind.
-    pub fn shape(self) -> (bool, bool, bool) {
-        match self {
-            Self::Notices => (false, false, false),
-            Self::Notice => (true, false, false),
-            Self::DeliveryCount => (false, true, false),
-            Self::TaskOrigin => (false, false, true),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct SentNoticeRow {
-    pub id: String,
-    pub title: String,
-    pub accepted_count: i64,
-    pub created_at: i64,
-    pub delivered_count: i64,
-}
-
-impl SentNoticeRow {
-    pub fn into_value(self) -> serde_json::Value {
-        serde_json::json!({
-            "id": self.id,
-            "title": self.title,
-            "accepted_count": self.accepted_count,
-            "created_at": self.created_at,
-            "delivered_count": self.delivered_count,
-        })
-    }
-}
-
-/// The merged notice detail the retained inbox route returns: it keeps the
-/// original snake_case `recipient_count` and adds the native counts.
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[allow(non_snake_case)] // exact wire keys the retained inbox route consumes
-pub struct SentNoticeDetail {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    pub recipient_count: i64,
-    pub created_at: i64,
-    pub acceptedCount: i64,
-    pub completedCount: i64,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
@@ -141,13 +78,6 @@ pub fn valid_identifier(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'@'))
 }
 
-pub fn valid_event_key(value: &str) -> bool {
-    value.len() <= 400
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'+'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,8 +89,6 @@ mod tests {
         assert!(!valid_identifier(""));
         assert!(!valid_identifier("x/y"));
         assert!(!valid_identifier(&"x".repeat(201)));
-        assert!(valid_event_key("notice:notice-1"));
-        assert!(!valid_event_key("notice:1 and 1=1"));
     }
 
     #[test]
@@ -193,19 +121,10 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_has_one_exact_shape() {
-        for kind in [
-            ReadKind::Notices,
-            ReadKind::Notice,
-            ReadKind::DeliveryCount,
-            ReadKind::TaskOrigin,
-        ] {
-            assert_eq!(ReadKind::parse(kind.as_str()), Some(kind));
-            let (notice, event, task) = kind.shape();
-            assert_eq!(
-                usize::from(notice) + usize::from(event) + usize::from(task),
-                usize::from(kind != ReadKind::Notices)
-            );
+    fn retired_notice_kinds_are_rejected() {
+        assert_eq!(ReadKind::parse("task-origin"), Some(ReadKind::TaskOrigin));
+        for retired in ["notices", "notice", "delivery-count"] {
+            assert_eq!(ReadKind::parse(retired), None);
         }
         assert_eq!(ReadKind::parse("SELECT 1"), None);
     }

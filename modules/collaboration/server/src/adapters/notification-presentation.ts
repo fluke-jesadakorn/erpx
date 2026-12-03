@@ -12,8 +12,8 @@ import {nativeInboxNotificationsSSR,nativeInboxSummarySSR} from "@erpx/collabora
  * Client boundary; product-only foundation never preloads conversations. */
 export async function notificationWorkspace(actor:WorkContext,productHost:boolean){
  const [page,summary,facts]=await Promise.all([
-  nativeInboxNotificationsSSR(actor.holdingSlug,"?view=unread"),
-  nativeInboxSummarySSR(actor.holdingSlug),
+  nativeInboxNotificationsSSR(actor,"?view=unread"),
+  nativeInboxSummarySSR(actor),
   (async()=>{
    if(!productHost)return null;
    const {write}=await holdingResources(actor.holdingId);

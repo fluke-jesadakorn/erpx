@@ -160,7 +160,7 @@ describe('Collaboration read-tail r49 protected SQL isolation', () => {
     expect(sha(line(shared, 'export const socialPostRevisionsAgg='))).toBe('69bcdd6271524e9466d33d6d2b0dd21a3dfb9caed2ce81658c8bbb2cd457575d');
     expect(sha(line(shared, 'export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
     expect(sha(line(shared, 'export const socialAiDraftById='))).toBe('fad052f2521c61756c64debcc43e7a3c78b34b24a5c9e3be300ac71b2a52e9bf');
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('da9c96b7719b6112989ce780a32ceca855c3338310ed9c27ae3f3d91335d931e');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('0ab2fedf49e3ce522563e7ecbb1c18d7377999381227da4aec7cfb8a11512954');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('15741452260e51a3f4ff74a097e9a715906e5f11b8b78630456eaeba5603c993');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');

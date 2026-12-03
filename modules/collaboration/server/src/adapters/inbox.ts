@@ -147,7 +147,7 @@ export function inboxPage(db: SqlDatabase, actor: WorkContext, query: {
 /** Native-only summary read. The owner /inbox/summary projection replaces the
  * TS page-loop aggregation; there is no TS read fallback. Missing native
  * transport fails closed (503) inside the owner transport. */
-export function inboxSummary(_db: SqlDatabase, actor: WorkContext) { return exposed(() => nativeInboxSummarySSR(actor.holdingSlug)); }
+export function inboxSummary(_db: SqlDatabase, actor: WorkContext) { return exposed(() => nativeInboxSummarySSR(actor)); }
 async function nativeInboxDelivery(db:SqlDatabase,actor:WorkContext,id:string){
     const row=await (await nativeInboxStatements(db,actor.companyId).deliveryNativeOwned(actor.companyId,id,actor.userId)).first<{source_type:string;native_owned:number}>();
         return row?.native_owned===1;

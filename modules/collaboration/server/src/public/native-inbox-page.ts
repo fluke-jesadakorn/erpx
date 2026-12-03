@@ -1,5 +1,8 @@
 import 'server-only';
 import { cookies, headers } from "next/headers";
+import { z } from 'zod';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { InboxItem } from "@erpx/platform-contracts/inbox";
 
@@ -52,24 +55,39 @@ export function nativeInboxAvailable(): boolean {
   return process.env.ERPX_NATIVE_COLLABORATION_CONFIG !== undefined;
 }
 
-async function read(request: Request, holdingSlug: string, path: string): Promise<unknown> {
-  const config = configuration();
-  const headers = new Headers({ accept: 'application/json' });
-  const cookie = request.headers.get('cookie');
-  if (cookie) headers.set('cookie', cookie);
-  for (const name of forwardedHeaders) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  return fetchNative(config, holdingSlug, path, headers);
+function selectedHeaders(actor: WorkContext, host: string | null, cookie: string | null): Headers {
+  if (!actor.authority)
+    throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before retrying.');
+  if (!host)
+    throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.');
+  const selected = new Headers({
+    accept: 'application/json',
+    host,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(actor.authority.revision),
+    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
+  });
+  if (cookie) selected.set('cookie', cookie);
+  if (actor.scope.kind !== 'holding' && actor.scope.branchSlug)
+    selected.set('x-erpx-workspace-branch', actor.scope.branchSlug);
+  if (actor.scope.kind === 'department') selected.set('x-erpx-workspace-department', actor.scope.departmentSlug);
+  return selected;
 }
 
-async function fetchNative(config: NativeInboxConfiguration, holdingSlug: string, path: string, headers: Headers): Promise<unknown> {
+async function read(request: Request, actor: WorkContext, path: string): Promise<unknown> {
+  const config = configuration();
+  const outgoing = selectedHeaders(actor, request.headers.get('host'), request.headers.get('cookie'));
+  return fetchNative(config, actor.holdingSlug, path, outgoing);
+}
+
+async function fetchNative(config: NativeInboxConfiguration, holdingSlug: string, path: string, outgoing: Headers): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(
-      `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}/inbox${path}`,
-      { method: 'GET', headers, cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
+    response = await nativeRequest(
+      new URL(`/api/v1/holdings/${encodeURIComponent(holdingSlug)}/inbox${path}`, config.privateBaseUrl),
+      { method: 'GET', headers: Object.fromEntries(outgoing) },
+      config.timeoutMs,
     );
   } catch {
     throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.');
@@ -90,42 +108,20 @@ async function unpack(response: Response): Promise<unknown> {
   return payload?.data;
 }
 
-const forwardedHeaders = [
-  'x-erpx-context-company',
-  'x-erpx-context-assignment',
-  'x-erpx-context-revision',
-  'x-erpx-context-assignment-version',
-  'x-erpx-workspace-branch',
-  'x-erpx-workspace-department',
-] as const;
-
-/** Server-component variant of the forwarded header set: the screen has no
- * Request object, so it reads the incoming headers and cookies directly.
- * Same names, same omission-when-absent rule as {@link read}. */
-async function ssrHeaders(): Promise<Headers> {
-  const outgoing = new Headers({ accept: 'application/json' });
-  const incoming = await headers();
-  const cookie = (await cookies()).toString();
-  if (cookie) outgoing.set('cookie', cookie);
-  for (const name of forwardedHeaders) {
-    const value = incoming.get(name);
-    if (value) outgoing.set(name, value);
-  }
-  return outgoing;
+async function ssrHeaders(actor: WorkContext): Promise<Headers> {
+  const [incoming, jar] = await Promise.all([headers(), cookies()]);
+  return selectedHeaders(actor, incoming.get('host'), jar.toString());
 }
 
-/** SSR variant of the native notifications page read, for server components
- * without a Request object. Same path, same forwarding, same errors. */
-export async function nativeInboxNotificationsSSR(holdingSlug: string, search: string): Promise<NativeInboxNotificationsPage> {
+/** Server-component variants use the same selected authority as browser reads. */
+export async function nativeInboxNotificationsSSR(actor: WorkContext, search: string): Promise<NativeInboxNotificationsPage> {
   const config = configuration();
-  return asPage(await fetchNative(config, holdingSlug, `/notifications${search}`, await ssrHeaders()));
+  return asPage(await fetchNative(config, actor.holdingSlug, `/notifications${search}`, await ssrHeaders(actor)));
 }
 
-/** SSR variant of the native summary read, for server components without a
- * Request object. Same path, same forwarding, same errors. */
-export async function nativeInboxSummarySSR(holdingSlug: string): Promise<NativeInboxSummary> {
+export async function nativeInboxSummarySSR(actor: WorkContext): Promise<NativeInboxSummary> {
   const config = configuration();
-  return asSummary(await fetchNative(config, holdingSlug, '/summary', await ssrHeaders()));
+  return asSummary(await fetchNative(config, actor.holdingSlug, '/summary', await ssrHeaders(actor)));
 }
 
 export type NativeInboxNotificationsPage = {
@@ -170,18 +166,37 @@ function asSummary(data: unknown): NativeInboxSummary {
   return { unread, categories: categories as Record<string, number> };
 }
 
-export function nativeInboxSummary(request: Request, holdingSlug: string) {
-  return read(request, holdingSlug, '/summary');
+export function nativeInboxSummary(request: Request, actor: WorkContext) {
+  return read(request, actor, '/summary');
 }
 
-export function nativeInboxPeople(request: Request, holdingSlug: string, query: string) {
-  return read(request, holdingSlug, `/people?q=${encodeURIComponent(query)}`);
+export function nativeInboxPeople(request: Request, actor: WorkContext, query: string) {
+  return read(request, actor, `/people?q=${encodeURIComponent(query)}`);
 }
 
-export function nativeInboxNotices(request: Request, holdingSlug: string) {
-  return read(request, holdingSlug, '/notices');
+const noticeNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const noticeHeader = z.object({ id: z.string(), title: z.string(), created_at: noticeNumber });
+const noticeList = z.array(noticeHeader.extend({
+  accepted_count: noticeNumber, delivered_count: noticeNumber,
+})).max(50);
+const noticeDetail = noticeHeader.extend({
+  body: z.string(), recipient_count: noticeNumber, acceptedCount: noticeNumber, completedCount: noticeNumber,
+});
+
+export async function nativeInboxNotices(request: Request, actor: WorkContext) {
+  const reply = noticeList.safeParse(await read(request, actor, '/notices'));
+  if (!reply.success) throw failed();
+  return reply.data;
 }
 
-export function nativeInboxNotifications(request: Request, holdingSlug: string, search: string) {
-  return read(request, holdingSlug, `/notifications${search}`);
+export async function nativeInboxNotice(request: Request, actor: WorkContext, id: string) {
+  const data = await read(request, actor, `/notices/${encodeURIComponent(id)}`);
+  if (data === null) throw new ApiError(404, 'NOTICE_NOT_FOUND', 'Notice unavailable.');
+  const reply = noticeDetail.safeParse(data);
+  if (!reply.success || reply.data.id !== id) throw failed();
+  return reply.data;
+}
+
+export function nativeInboxNotifications(request: Request, actor: WorkContext, search: string) {
+  return read(request, actor, `/notifications${search}`);
 }
