@@ -298,6 +298,34 @@ impl HoldingWorkSourcePreparation for CollaborationSources {
     }
 }
 
+#[derive(Clone, Copy)]
+struct SocialCommandSources {
+    draft: bool,
+}
+
+impl HoldingWorkSourcePreparation for SocialCommandSources {
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        let draft = self.draft;
+        Box::pin(async move {
+            if draft {
+                drop(erpx_commercial_server::public::purchases::lock_purchase_read_sources(c).await?);
+                erpx_operations_server::public::record_source::lock_record_sources(c).await?;
+                lock_social_sources(c).await?;
+                sqlx::query(
+                    "LOCK TABLE social_post_drafts,social_post_sources,social_post_participants,
+                     messaging_teams,messaging_team_members,staff_projects,staff_project_members
+                     IN SHARE ROW EXCLUSIVE MODE NOWAIT",
+                )
+                .execute(&mut *c)
+                .await
+                .map_err(erpx_platform_runtime_server::public::postgres::PersistenceError::pre_snapshot_lock_conflict)?;
+                erpx_pms_server::public::record_source::lock_record_sources(c).await?;
+            }
+            Ok(())
+        })
+    }
+}
+
 /// Write preparation: Collaboration rows plus every owner record-source table
 /// are fenced before the first selected IAM snapshot.
 #[derive(Clone, Copy)]
@@ -719,7 +747,11 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
                     destination: "feed".into(),
                     api: true,
                 },
-                CollaborationSources,
+                SocialCommandSources {
+                    draft: matches!(&change,
+                        erpx_collaboration_server::public::social::Change::SavePostDraft { .. }
+                        | erpx_collaboration_server::public::social::Change::PublishDraft { .. }),
+                },
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -739,6 +771,7 @@ impl<C: Clock + Send + Sync + 'static> SocialService<C> {
                             display_name(connection, &company, current.user_id().as_str()).await;
                         let actor = crate::records::records_actor(current)?;
                         let scope = social_scope(current, &company, name, now, true)?;
+                        social_home::require_draft_purchase(connection, current, &scope, &change, &key).await?;
                         let mut records = SocialRecordsPort { actor, now };
                         let mut uploads = SocialUploadFilesPortImpl;
                         let mut unit =

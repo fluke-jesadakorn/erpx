@@ -8550,3 +8550,118 @@ async fn mounted_candidate_privacy_preserves_company_legal_authority_and_purchas
         }).await;
     }).await;
 }
+
+#[cfg(feature = "existing-business")]
+#[tokio::test]
+async fn native_social_draft_commands_require_new_work_and_preserve_native_history() {
+    use axum::{body::{Body, to_bytes}, http::{Request, StatusCode}};
+    use erpx_collaboration_server::public::social_http::social_router;
+    use erpx_platform_composition::collaboration::{SocialBackend, SocialConfiguration, SocialService, social_target};
+    use erpx_platform_composition::finance_journal_detail_http::FinanceJournalReadScopeHeaders;
+    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    account::with_system(|system| async move {
+        let p = finance_facts::setup_with_finance(system, false).await;
+        let db = p.system.holdings[0].raw();
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES('*','draft_purchase_fixture','Social draft fixture',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+               VALUES('*','draft_purchase_fixture',1,'["records.read","records.write","module.collaboration.read"]','[]','["holding"]','fixture',0);
+               UPDATE assignments SET role='draft_purchase_fixture',modules_json='["collaboration"]' WHERE id='finance-fixture-a';"#
+        ).execute(db).await.unwrap();
+
+        let backend = SocialBackend::new(
+            Arc::new(account::fixture::account::policy()),
+            Arc::new(FinanceJournalReadScopeHeaders),
+            Arc::new(SocialService::new(
+                p.authorizer.clone(),
+                SocialConfiguration::new(HoldingId::new("h001").unwrap(), CompanyId::new("company").unwrap()),
+                p.system.scenario.clock.clone(),
+            )),
+        );
+        let router = social_router(vec![social_target(
+            "acme.example.test".into(), "acme".into(), "https://acme.example.test".into(), Arc::new(backend),
+        )]).unwrap();
+        let cookie = format!("__Host-erpx-product={}", p.maker_token.expose());
+        let call = |path: &str, key: &str, body: Value| {
+            let request = Request::builder().method("POST")
+                .uri(format!("/api/v1/holdings/acme/feed/drafts{path}"))
+                .header("host","acme.example.test")
+                .header("origin","https://acme.example.test")
+                .header("cookie",&cookie)
+                .header("x-erpx-context-company","company")
+                .header("x-erpx-context-assignment","finance-fixture-a")
+                .header("x-erpx-context-assignment-version","3")
+                .header("x-erpx-context-revision","7")
+                .header("content-type","application/json")
+                .header("idempotency-key",key)
+                .body(Body::from(body.to_string())).unwrap();
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+                (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+            }
+        };
+        let draft = json!({"body":"Purchased draft","audience":{"kind":"company"},"expectedVersion":1});
+        let enforced = std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+        if enforced {
+            let (status, body) = call("", "draft-purchase-missing", draft.clone()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+        }
+
+        sqlx::raw_sql(
+            r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+               VALUES('company','work',1,'active',0,1,'Draft fixture','Synthetic tests',0),
+                     ('company','work-social',1,'active',0,1,'Draft fixture','Synthetic tests',0);
+               INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+               SELECT 'draft-history-'||package_id,company_id,package_id,'fixture-a','draft-fixture',NULL,
+                 jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                 'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+               FROM company_package_grants WHERE company_id='company' AND package_id IN ('work','work-social');
+               INSERT INTO company_package_history_rights(company_id,package_id,package_version,source_event_id,source_image,source_grant_version,retained_at)
+               VALUES('company','work',1,'draft-history-work','after',1,0),
+                     ('company','work-social',1,'draft-history-work-social','after',1,0);"#
+        ).execute(db).await.unwrap();
+        let (status, saved) = call("", "draft-purchase-active", draft.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let id = saved["data"]["id"].as_str().unwrap();
+        let path = format!("/{id}/publish");
+        let (status, published) = call(&path, "publish-purchase-active", json!({"version":1})).await;
+        assert_eq!(status, StatusCode::OK, "{published}");
+
+        if enforced {
+            sqlx::raw_sql(
+                r#"WITH previous AS MATERIALIZED (
+                    SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence) image
+                    FROM company_package_grants WHERE company_id='company' AND package_id='work-social'
+                  ), changed AS (
+                    UPDATE company_package_grants SET state='draining',version=2
+                    WHERE company_id='company' AND package_id='work-social'
+                    RETURNING *
+                  )
+                  INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                  SELECT 'draft-history-draining',company_id,package_id,'fixture-a','draft-fixture-draining',previous.image,
+                    jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),1
+                  FROM changed CROSS JOIN previous;"#
+            ).execute(db).await.unwrap();
+            let (status, body) = call("", "draft-purchase-draining", draft.clone()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+        }
+        let (replay_status, replayed) = call(&path, "publish-purchase-active", json!({"version":1})).await;
+        assert_eq!(replay_status, StatusCode::OK, "{replayed}");
+        assert_eq!(replayed, published);
+        let receipts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id IN ('draft-purchase-active','publish-purchase-active','draft-purchase-missing','draft-purchase-draining')"
+        ).fetch_one(db).await.unwrap();
+        assert_eq!(receipts, 2);
+    }).await;
+}

@@ -585,6 +585,11 @@ impl<'c> PgSocialUnit<'c> {
 fn decode_receipt(value: &Value) -> Result<Receipt, Error> {
     let status = match value["status"].as_str() {
         Some("published") => "published",
+        Some("draft") => "draft",
+        Some("cancelled") => "cancelled",
+        Some("archived") => "archived",
+        Some("reported") => "reported",
+        Some("moderated") => "moderated",
         Some("active") => "active",
         Some("inactive") => "inactive",
         Some("followed") => "followed",

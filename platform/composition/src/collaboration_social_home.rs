@@ -6,7 +6,7 @@ use super::{
 };
 use erpx_collaboration_server::public::inbox::{InboxPostFuture, InboxPostPolicy, encode_uri_component};
 use erpx_collaboration_server::public::social::{
-    SocialHomeAdditions, SocialHomeCandidate, SocialHomePolicy, SocialHomePolicyFuture,
+    Change, SocialHomeAdditions, SocialHomeCandidate, SocialHomePolicy, SocialHomePolicyFuture,
     SocialHomeSelection, read_social_thread_candidate, social_audience_teams,
 };
 use erpx_collaboration_server::public::social_http::{
@@ -33,7 +33,7 @@ use erpx_projects_server::public::staff_facts::{
     social_project_reference, staff_project,
 };
 use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
-use erpx_platform_shared_server::public::{AssignmentId, RecordId};
+use erpx_platform_shared_server::public::{AssignmentId, CommandKey, RecordId};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::Arc};
@@ -769,6 +769,126 @@ async fn included_source_entry(
         CapabilityPurpose::History,
         false,
     ))
+}
+
+pub(super) async fn require_draft_purchase(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    scope: &SocialScope,
+    change: &Change,
+    key: &CommandKey,
+) -> Result<(), Error> {
+    let (id, new_sources, new_audience, operation, publishing) = match change {
+        Change::SavePostDraft { id, sources_json, audience_kind, audience_id, .. } => (
+            id.as_deref(),
+            Some(sources_json.as_str()),
+            (audience_kind.as_deref() == Some("project")).then_some(audience_id.as_deref()).flatten(),
+            "social.draft.save",
+            false,
+        ),
+        Change::PublishDraft { id, .. } => (Some(id.as_str()), None, None, "social.draft.publish", true),
+        _ => return Ok(()),
+    };
+    let purchase = PagePurchase::load(connection, &scope.company_id, scope.now, "", false).await?;
+    if !(purchase.work || purchase.projects || purchase.pms) {
+        return Ok(());
+    }
+
+    let stored: Option<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT sources_json, audience_kind, audience_id, published_post_id
+         FROM social_post_drafts WHERE id=$1 AND company_id=$2 AND author_id=$3",
+    )
+    .bind(id)
+    .bind(scope.company_id.as_str())
+    .bind(scope.user_id.as_str())
+    .fetch_optional(&mut *connection)
+    .await?;
+    if id.is_some() && stored.is_none() {
+        // The Social owner settles missing/foreign drafts without revealing any purchase facts.
+        return Ok(());
+    }
+    let published = stored.as_ref().and_then(|row| row.3.as_deref()).filter(|_| publishing);
+    let receipt: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM command_receipts WHERE command_id=$1 AND operation=$2 AND actor_id=$3)",
+    )
+    .bind(key.as_str())
+    .bind(operation)
+    .bind(scope.user_id.as_str())
+    .fetch_one(&mut *connection)
+    .await?;
+    let purpose = if receipt || published.is_some() {
+        CapabilityPurpose::History
+    } else {
+        CapabilityPurpose::NewWork
+    };
+    let mut sources = Vec::new();
+    for image in stored.as_ref().map(|row| row.0.as_str()).into_iter().chain(new_sources) {
+        let parsed: Vec<_> = serde_json::from_str(image).map_err(|_| draft_purchase_denied())?;
+        for source in parsed {
+            if !sources.contains(&source) {
+                sources.push(source);
+            }
+        }
+    }
+    if let Some(post) = published {
+        let Some(post) = read_social_thread_candidate(connection, scope, post).await? else {
+            return Err(draft_purchase_denied().into());
+        };
+        for source in post.sources {
+            if !sources.contains(&source) {
+                sources.push(source);
+            }
+        }
+    }
+    let project_id = if publishing {
+        stored.as_ref().and_then(|row| {
+            if row.1.as_deref() == Some("project") { row.2.as_deref() } else { None }
+        })
+    } else {
+        new_audience
+    };
+    let project = if let Some(id) = project_id {
+        social_project_reference(
+            connection, scope.company_id.as_str(), scope.user_id.as_str(), id,
+            SocialProjectAccess::AudienceOrPreview,
+        ).await?.is_some()
+    } else {
+        false
+    };
+    if project_id.is_some() && !project {
+        return Err(draft_purchase_denied().into());
+    }
+    let candidate = SocialHomeCandidate {
+        id: id.unwrap_or_default().into(),
+        kind: "draft".into(),
+        version: 0,
+        author_id: scope.user_id.as_str().into(),
+        purpose: "update".into(),
+        audience_kind: project_id.map(|_| "project".into()),
+        audience_id: project_id.map(str::to_owned),
+        branch_id: scope.branch_id.clone(),
+        department_id: scope.department_id.clone(),
+        linked_module: None,
+        linked_record_id: None,
+        sources,
+        task_origin: None,
+        operational_handover: false,
+    };
+    let Some(sources) = read_sources(connection, scope, &candidate).await? else {
+        return Err(draft_purchase_denied().into());
+    };
+    if !admitted(SourcePermissions::from(current), &purchase, &candidate, project, &sources, purpose, false) {
+        return Err(draft_purchase_denied().into());
+    }
+    Ok(())
+}
+
+fn draft_purchase_denied() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "PACKAGE_REQUIRED",
+        "The current purchase or linked source does not allow this Social draft.",
+    )
 }
 
 /// Inbox only consumes the protected post identity, never its body or files.
