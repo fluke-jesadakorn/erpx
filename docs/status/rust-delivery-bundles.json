@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26467,
+    "revision": 26473,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:34:24.100Z",
-      "expiresAt": "2026-12-03T12:04:24.100Z",
+      "heartbeatAt": "2026-12-03T11:40:11.730Z",
+      "expiresAt": "2026-12-03T12:10:11.730Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285487,6 +285487,90 @@
           "reason": "handoff",
           "nextAction": "Apply the same existing retirement ceiling to the other affected finance dedupe suite."
         }
+      },
+      {
+        "id": "cutover.support.session-read-unused-application",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Delete the unused Support Workspace, Detail and Work TypeScript applications",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "retire.support.sessions"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/application/support-sessions.ts",
+          "modules/support/server/src/domain/support-sessions.ts",
+          "modules/support/server/src/public/support-sessions.ts",
+          "tests/unit/support/session-read-retirement.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.support.session-read-unused-application"
+        ],
+        "claim": null,
+        "baseSha": "292ec48c982590e40f902eefa14be59c98087e29",
+        "implementedCommit": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+        "lastPushedSha": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Removed four duplicate Support session application/projection functions. 1020 Next route files remain. Workspace and Detail DTOs are explicit and type-only.",
+            "sourceSha": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+            "result": "passed",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/support/server/src/application/support-sessions.ts#createSupportSessionWorkspace",
+              "modules/support/server/src/application/support-sessions.ts#createSupportSessionDetail",
+              "modules/support/server/src/application/support-sessions.ts#createSupportSessionWork",
+              "modules/support/server/src/domain/support-sessions.ts#supportSessionWorkItems"
+            ]
+          },
+          {
+            "command": "support_ticket_read_postgres session_reads_keep_request_subject_reviewer_expiry_and_capability_gates",
+            "note": "Leased PostgreSQL: native session workspace, detail, manager/requested colleague, expiry, scope and evidence ACL passed.",
+            "sourceSha": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+            "result": "passed"
+          },
+          {
+            "command": "Support service and retirement unit suites",
+            "note": "55/55, including native 403/404 transport and retained context oracle.",
+            "sourceSha": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+            "result": "passed"
+          },
+          {
+            "command": "Support typecheck baseline diagnostic comparison",
+            "note": "Identical seven Requests presenter errors on baseline and candidate. Full Support typecheck remains failing on these errors.",
+            "sourceSha": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+            "result": "passed"
+          },
+          {
+            "command": "Structure and test catalogue",
+            "note": "Both passed.",
+            "sourceSha": "ee7113ec16bb7f41348ebec542f1d36199161eee",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/support/server/src/application/support-sessions.ts",
+            "consumer": "createSupportSessionContext support-services.test.ts oracle",
+            "removalTaskId": "retire.support.session-reads",
+            "removalCondition": "Pin capability denial before evidence exposure in the native PostgreSQL fixture, then delete the remaining TypeScript application and its package export."
+          },
+          {
+            "path": "modules/support/server/src/domain/support-sessions.ts",
+            "consumer": "supportSessionProjection test oracle",
+            "removalTaskId": "retire.support.session-reads",
+            "removalCondition": "Pin the remaining pure projection cases in native owner tests. Keep the command schemas and public DTO types used by native callers."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Move Support context/projection-only oracles to native tests after the external PostgreSQL fixture WIP is clear. For Messaging files, fix registered Host/selected context transport and exact native room concealment and purchase parity before deleting the test-only TS metadata path.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -285495,21 +285579,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2626,
-      "migratedPackets": 1939,
+      "totalPackets": 2627,
+      "migratedPackets": 1940,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1939,
+        "migrated": 1940,
         "blocked": 639,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:37:51.521Z",
+    "updatedAt": "2026-12-03T11:42:14.644Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
