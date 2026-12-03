@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26398,
+    "revision": 26402,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:38:56.748Z",
-      "expiresAt": "2026-12-03T11:08:56.748Z",
+      "heartbeatAt": "2026-12-03T10:48:05.933Z",
+      "expiresAt": "2026-12-03T11:18:05.933Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284830,6 +284830,57 @@
           "routeAuthority": true,
           "presenterParity": true
         }
+      },
+      {
+        "id": "ports.organization.draft-relocation-snapshot-parity",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Unify Organization relocation evidence across Rust and Drafts",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/application/organization_nodes.rs",
+          "modules/organization/server/src/domain/organization_nodes.rs",
+          "modules/organization/server/src/adapters/postgres_organization_nodes.rs",
+          "tests/unit/organization/rust-organization-nodes.test.rs",
+          "tests/integration/organization/rust-organization-nodes-postgres.test.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.organization.draft-relocation-snapshot-parity"
+        ],
+        "claim": null,
+        "baseSha": "8628c0d805b7d383e38bbdf41f19c218badccc76",
+        "implementedCommit": "fe404c10f7d91270f1fb0a1c225a7039020ec7fc",
+        "lastPushedSha": "fe404c10f7d91270f1fb0a1c225a7039020ec7fc",
+        "checks": [
+          {
+            "command": "mounted_organization_preview_preserves_relocation_scope_and_evidence",
+            "note": "Signed 1/1. Populated department flow produces exact TS ordered JSON fingerprint including published steps serialized as PostgreSQL JSONB text; existing owner/session, origin, role, stable repeat and non-mutation assertions preserved.",
+            "result": "passed",
+            "sourceSha": "fe404c10f7d91270f1fb0a1c225a7039020ec7fc"
+          },
+          {
+            "command": "erpx-organization-server organization_nodes and organization_nodes_postgres",
+            "note": "8 unit plus 7 PostgreSQL cases pass. Old native digest with immutable unchanged flow ID/version remains recognized; new previews bind exact steps. Reserved position blocks fresh preview. Existing stale dependency, independent review and rollback coverage retained.",
+            "result": "passed",
+            "sourceSha": "fe404c10f7d91270f1fb0a1c225a7039020ec7fc"
+          },
+          {
+            "command": "structure and catalogue",
+            "note": "Both pass. This owner compatibility milestone removes no TypeScript; Drafts preview/submit still form one People transaction. Unrelated native Organization HTTP fixture WIP remains outside the milestone.",
+            "result": "passed",
+            "sourceSha": "fe404c10f7d91270f1fb0a1c225a7039020ec7fc"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port the Organization Drafts parent preview and submit transaction, wiring repo preview_change and save_change on the same connection with child request, reservations, lifecycle and parent receipt. Extend rust Organization Draft PostgreSQL coverage with a relocation child and forced parent receipt rollback, stable legacy draft token/replay and stale snapshots; remove TS preview and submit consumers together. No nested Axum HTTP call from the TS People transaction.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284852,7 +284903,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:45:40.337Z",
+    "updatedAt": "2026-12-03T10:51:10.474Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
