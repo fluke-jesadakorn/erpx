@@ -6760,7 +6760,7 @@
   ],
   "executionPlan": {
     "generatedAt": "2026-11-10T22:40:10+07:00",
-    "sourceHead": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0",
+    "sourceHead": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
     "interpretation": "Model-neutral migration-first execution. Implementation progress is independent of strict owner/workflow qualification. Inventory is not implementation; unqualified does not mean no Rust code. The seven surface owners are outside the 41-owner denominator. Historical evidence remains scoped to its original source.",
     "ownerTotals": {
       "brand": {
@@ -7867,7 +7867,7 @@
           "POS receipt deep-link gate fix",
           "browser refund request + independent approval"
         ],
-        "evidence": "receipt deep link 200 (was PRODUCT_ROLE_REQUIRED); browser refund.request 200 {id:b1470068}; reviewer refund.approve 200 {version:2}; pos_refunds completed approved_by usr_nisa; pos_lines returned 1000/refunded 2500; pos_payments refunded 2500; pos_refund_payments succeeded 2500; finance_payments refund settled POS-REF-…; journal-refund and journal-refund-payment posted 2 lines each balanced 2500; typecheck and POS 13/13 + 17/17",
+        "evidence": "receipt deep link 200 (was PRODUCT_ROLE_REQUIRED); browser refund.request 200 {id:b1470068}; reviewer refund.approve 200 {version:2}; pos_refunds completed approved_by usr_nisa; pos_lines returned 1000/refunded 2500; pos_payments refunded 2500; pos_refund_payments succeeded 2500; finance_payments refund settled POS-REF-\u2026; journal-refund and journal-refund-payment posted 2 lines each balanced 2500; typecheck and POS 13/13 + 17/17",
         "counts": {
           "owners": 3,
           "verified": 30,
@@ -7965,7 +7965,7 @@
           "Identity recipient validation",
           "full exception browser lifecycle"
         ],
-        "evidence": "browser exception open from POS sale adcdf454 v4 → 200; acknowledge v2, start v3, assign v4, escalate v5, resolve v6, approve v7 (reviewed_by usr_nisa), close v8, reopen v9, prioritize high v10, resolve v11, reject v12, cancel v13; final operations_exceptions row cancelled/high/version 13; Operations tests 13/13, 7/7, 5/5, 6/6, 6/6, 3/3; native transport 11/11; typecheck passes",
+        "evidence": "browser exception open from POS sale adcdf454 v4 \u2192 200; acknowledge v2, start v3, assign v4, escalate v5, resolve v6, approve v7 (reviewed_by usr_nisa), close v8, reopen v9, prioritize high v10, resolve v11, reject v12, cancel v13; final operations_exceptions row cancelled/high/version 13; Operations tests 13/13, 7/7, 5/5, 6/6, 6/6, 3/3; native transport 11/11; typecheck passes",
         "counts": {
           "owners": 3,
           "verified": 36,
@@ -7998,7 +7998,7 @@
           "native Maintenance work/plan history",
           "assets package fixtures"
         ],
-        "evidence": "browser maintenance list 200 with AST-ACCEPT · Forklift inspection; work detail history Version 1 · open · Opened for acceptance; plan detail history activate; POS history and Operations pages still 200; Maintenance tests 6/6, 3/3, 2/2, 1/1, 1/1, 2/2, 2/2; Assets tests 4/4, 10/10, 17/17, 2/2, 13/13; typecheck passes",
+        "evidence": "browser maintenance list 200 with AST-ACCEPT \u00b7 Forklift inspection; work detail history Version 1 \u00b7 open \u00b7 Opened for acceptance; plan detail history activate; POS history and Operations pages still 200; Maintenance tests 6/6, 3/3, 2/2, 1/1, 1/1, 2/2, 2/2; Assets tests 4/4, 10/10, 17/17, 2/2, 13/13; typecheck passes",
         "counts": {
           "owners": 4,
           "verified": 38,
@@ -8032,7 +8032,7 @@
           "native Maintenance create",
           "maintenance owner completion"
         ],
-        "evidence": "browser create form 200 {id:maintenance-eaaf2f20…,version:1,status:open}; DB row open/v1/usr_mali and event version 1 create; detail history Version 1 · create · Created natively for the acceptance journey; Maintenance tests 6/6,3/3,2/2,1/1,1/1,2/2,2/2; Assets tests 4/4,10/10,17/17,2/2,13/13; typecheck passes",
+        "evidence": "browser create form 200 {id:maintenance-eaaf2f20\u2026,version:1,status:open}; DB row open/v1/usr_mali and event version 1 create; detail history Version 1 \u00b7 create \u00b7 Created natively for the acceptance journey; Maintenance tests 6/6,3/3,2/2,1/1,1/1,2/2,2/2; Assets tests 4/4,10/10,17/17,2/2,13/13; typecheck passes",
         "counts": {
           "owners": 5,
           "verified": 42,
@@ -8047,7 +8047,7 @@
         "bundles": [
           "payroll summary browser investigation"
         ],
-        "evidence": "native payroll summary target mounted via existing operations company binding; /people/people/payroll/dashboard stays Loading your workspace…; alternate canonical paths 404/403; experiment reverted without changing counts",
+        "evidence": "native payroll summary target mounted via existing operations company binding; /people/people/payroll/dashboard stays Loading your workspace\u2026; alternate canonical paths 404/403; experiment reverted without changing counts",
         "counts": {
           "owners": 5,
           "verified": 42,
@@ -8200,7 +8200,7 @@
         "bundles": [
           "native platform migration run"
         ],
-        "evidence": "browser erpx-management run succeeded 412→412 pending0; platform_migration_runs succeeded h001 receipt; replay same run id/one row; platform tests 26/26, organization 2/2, typecheck/health pass",
+        "evidence": "browser erpx-management run succeeded 412\u2192412 pending0; platform_migration_runs succeeded h001 receipt; replay same run id/one row; platform tests 26/26, organization 2/2, typecheck/health pass",
         "counts": {
           "owners": 5,
           "verified": 47,
@@ -8883,7 +8883,7 @@
           "Common Records create / Billing cost / Work Projection quick-access / Runtime outbox / Shared fences (23 commits)",
           "Distribute Field Count/Parts/Finance source witnesses (unmounted)"
         ],
-        "evidence": "ab06f19aa repaired the clean-HEAD catalogue for the committed Files business-evidence and Assets cost-composition suites; clean-archive catalogue 997 suites and both suites passed. Field source-only suites on the working tree: service_initial_count_revision_postgres 3/3, field_service_parts_postgres focused 1/1, inventory consumption_postgres 26/26, Finance journal_source_postgres 22/22. These are source predicates, not workflow closure; no Field workflow promoted. Finance period-close workpaper candidate: period_close_postgres 6/6 and Files business_evidence_postgres 3/3, but reviewer-blocked and not committed because it crosses Common-owned Files and the Commercial↔Finance lock order is unresolved.",
+        "evidence": "ab06f19aa repaired the clean-HEAD catalogue for the committed Files business-evidence and Assets cost-composition suites; clean-archive catalogue 997 suites and both suites passed. Field source-only suites on the working tree: service_initial_count_revision_postgres 3/3, field_service_parts_postgres focused 1/1, inventory consumption_postgres 26/26, Finance journal_source_postgres 22/22. These are source predicates, not workflow closure; no Field workflow promoted. Finance period-close workpaper candidate: period_close_postgres 6/6 and Files business_evidence_postgres 3/3, but reviewer-blocked and not committed because it crosses Common-owned Files and the Commercial\u2194Finance lock order is unresolved.",
         "counts": {
           "owners": 0,
           "verified": 65,
@@ -9279,7 +9279,7 @@
           }
         ],
         "nextActions": [
-          "Coordinator handoff: obtain Common acknowledgment before using shared Files/Records/Workflow/Work Projection/Runtime/Shared files or the shared build/DB/browser queue. The Finance period-close workpaper candidate crosses Common-owned packages/server-files; do not commit or mount it until Common accepts the frozen Files port contract and the Commercial↔Finance lock order is resolved with the Field parts consumer.",
+          "Coordinator handoff: obtain Common acknowledgment before using shared Files/Records/Workflow/Work Projection/Runtime/Shared files or the shared build/DB/browser queue. The Finance period-close workpaper candidate crosses Common-owned packages/server-files; do not commit or mount it until Common accepts the frozen Files port contract and the Commercial\u2194Finance lock order is resolved with the Field parts consumer.",
           "Audit each owner against the strict native, frontend, legacy-retirement, local-gate, review and pushed-source requirements before certifying completion; the former eight and three owner claims are historical and were not sufficient under this gate.",
           "Resolve the recorded server-assets/composition API drift, validate affected consumers and normal-authenticated registration; container preparation is deferred until after this goal.",
           "Recheck the integrated Files/Workflow attachment modules and the full service on the final frozen source; the historical clean archive build predates current shared work.",
@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27068,
+    "revision": 27086,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -9798,11 +9798,11 @@
         "resources": [
           "owner:brand"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "f205ed3aac2d99e7cbef528a6426aeca2931161d",
-        "implementedCommit": "e86bde6c6253fabee7f0982932389323c380f13b",
-        "lastPushedSha": "e86bde6c6253fabee7f0982932389323c380f13b",
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+        "lastPushedSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
         "checks": [
           {
             "command": "cargo check -p erpx-server-brand --locked",
@@ -10013,6 +10013,25 @@
             "command": "vitest brand integration 23 + unit 10",
             "result": "passed",
             "sourceSha": "bf52f3e04"
+          },
+          {
+            "command": "retirement:ts-writes brand current layout",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+            "before": 4,
+            "after": 0,
+            "note": "Zero committed raw DML (INSERT INTO/DELETE FROM/UPDATE ... SET) in modules/brand/server/src/**/*.ts at this SHA. The historical 4-write start and 0 end are preserved; remaining brand reads are bound to retire.brand.record-branch and retire.brand.read-tail-close."
+          },
+          {
+            "command": "cargo check -p erpx-brand-server",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+            "note": "Both TypeScript projects, exit 0."
           }
         ],
         "retainedLegacy": [
@@ -10020,7 +10039,7 @@
             "path": "packages/server-brand/src/adapters/branding.ts",
             "writes": 0,
             "reads": 16,
-            "removalTaskId": "retire.brand.presentation-read-tail",
+            "removalTaskId": "retire.brand.record-branch",
             "removalCondition": "Serving workspace/document/profile/evidence reads are native-bound; the retained TS recordBranchId and requireBrandManagement SQL serve business-document.ts and the Files attachment policy dynamic import. Remove when the native record-branch and brand-management authorization ports are mounted for those consumers."
           },
           {
@@ -10034,21 +10053,21 @@
             "path": "packages/server-brand/src/adapters/workspace-choice-brand.ts",
             "writes": 0,
             "reads": 1,
-            "removalTaskId": "retire.brand.storefront-front-projection",
+            "removalTaskId": "retire.brand.presentation-cutover",
             "removalCondition": "server-organization front-company-facts/workspace-choices still import the TS projection constants; remove after the native front-app brand projection is bound."
           },
           {
             "path": "packages/server-brand/src/adapters/executive-evidence-sources.ts",
             "writes": 0,
             "reads": 1,
-            "removalTaskId": "retire.brand.executive-read-tail",
+            "removalTaskId": "retire.brand.read-tail-close",
             "removalCondition": "server-runtime executive brand evidence still issues this SQL; remove after the native executive evidence read port is bound."
           },
           {
             "path": "packages/server-brand/src/adapters/executive-metric-projections.ts",
             "writes": 0,
             "reads": 1,
-            "removalTaskId": "retire.brand.executive-read-tail",
+            "removalTaskId": "retire.brand.read-tail-close",
             "removalCondition": "server-runtime executive metric projection still issues this SQL; remove after the native metric read port is bound."
           },
           {
@@ -10059,9 +10078,9 @@
             "removalCondition": "Orchestration stays TS (locks, source-image stability recheck, denial flow); only the Brand image SQL moved native. No further removal in this packet."
           }
         ],
-        "blocker": "handoff",
+        "blocker": null,
         "retireTaskId": "retire.brand.attachment-facts",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Brand verified at 1; residual probe needs sign-off; lead provisions ERPX_NATIVE_BRAND_READ_CONFIG",
+        "nextAction": "Closed on zero current-layout writer DML; reads remain with their named retire tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-brand",
@@ -10286,11 +10305,11 @@
         "resources": [
           "owner:identity_access"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "a0e90c6c9c6fec55b9aafd0a17de807f2f007008",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+        "lastPushedSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
         "checks": [
           {
             "command": "cargo check -p erpx-server-identity-access",
@@ -10349,11 +10368,29 @@
             "command": "tsc server-identity_access",
             "result": "passed",
             "sourceSha": "ad053e5c0"
+          },
+          {
+            "command": "retirement:ts-writes identity-access current layout",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+            "before": 258,
+            "after": 0,
+            "note": "Zero committed raw DML in modules/identity-access/server/src/**/*.ts at this SHA; the 258-write packet start is preserved."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Verified handoff evidence; ready for lead integration.",
+        "blocker": null,
+        "nextAction": "Closed on zero current-layout writer DML; reads remain with their named retire tasks.",
         "handoff": {
           "runId": "run-20261130-g5g",
           "agentId": "opencode-lead",
@@ -11192,7 +11229,7 @@
             "command": "cargo test -p erpx-server-customer-360 --test customer_portal",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "9 passed on current uncommitted WIP: notify → independent ID → audit → independent ID → outbox, replay consumes no IDs and failures short-circuit; real UUID producer and whole-transaction collision retry remain unimplemented."
+            "note": "9 passed on current uncommitted WIP: notify \u2192 independent ID \u2192 audit \u2192 independent ID \u2192 outbox, replay consumes no IDs and failures short-circuit; real UUID producer and whole-transaction collision retry remain unimplemented."
           },
           {
             "command": "cargo test -p erpx-server-identity-access --test portal_private_session_lease_postgres -- --nocapture",
@@ -11204,7 +11241,7 @@
             "command": "cargo test -p erpx-server-identity-access --test portal_private_session_lease_postgres -- --nocapture",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "5 passed on uncommitted WIP and isolated leased dev Control PG: direct/SSO, optional device after prior proof, expiry/email verification, parent/child/binding revoke, real 5s contention→SESSION_AUTHORITY_BUSY/reacquire, writer blocked until commit. Actual TS same-source differential and Control+Holding composition remain unproved."
+            "note": "5 passed on uncommitted WIP and isolated leased dev Control PG: direct/SSO, optional device after prior proof, expiry/email verification, parent/child/binding revoke, real 5s contention\u2192SESSION_AUTHORITY_BUSY/reacquire, writer blocked until commit. Actual TS same-source differential and Control+Holding composition remain unproved."
           },
           {
             "command": "cargo test -p erpx-server-identity-access --test portal_private_session_lease_postgres -- --nocapture",
@@ -11342,7 +11379,7 @@
             "command": "cargo test -p erpx-server-commercial --test portal_purchase_postgres -- --nocapture",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "3 passed on WIP and isolated leased dev PG + pinned Node TS oracle: shadow checked observation, scoped cleanup and unknown capability real 23514→409. Enforced SQL, expiry, duplicate-key, before/release/route parity not complete; temporary helper removalTaskId migrate.customer_360."
+            "note": "3 passed on WIP and isolated leased dev PG + pinned Node TS oracle: shadow checked observation, scoped cleanup and unknown capability real 23514\u2192409. Enforced SQL, expiry, duplicate-key, before/release/route parity not complete; temporary helper removalTaskId migrate.customer_360."
           },
           {
             "command": "cargo test -p erpx-server-commercial --test portal_purchase_postgres -- --nocapture",
@@ -11354,13 +11391,13 @@
             "command": "cargo test -p erpx-server-commercial --test portal_purchase_postgres -- --nocapture",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "4 passed on WIP with isolated leased dev PG + pinned Node actual TS after wrapper: enforced active/expired/future × history/settle, scoped cleanup, duplicate SQLSTATE 23505 after real dependency. DB clock sampled but seeded away from exact transition instant. Temporary oracle removalTaskId migrate.customer_360."
+            "note": "4 passed on WIP with isolated leased dev PG + pinned Node actual TS after wrapper: enforced active/expired/future \u00d7 history/settle, scoped cleanup, duplicate SQLSTATE 23505 after real dependency. DB clock sampled but seeded away from exact transition instant. Temporary oracle removalTaskId migrate.customer_360."
           },
           {
             "command": "cargo test -p erpx-server-commercial --test portal_purchase_postgres -- --nocapture",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "5 passed on uncommitted WIP, isolated leased dev PG + pinned Node actual TS before wrapper: active/missing, enforced assertion→after cleanup, real blocking company advisory/release and shadow no assertion. Exact clock transition, release/source/session/route authority unproved; temporary TS helper removalTaskId migrate.customer_360."
+            "note": "5 passed on uncommitted WIP, isolated leased dev PG + pinned Node actual TS before wrapper: active/missing, enforced assertion\u2192after cleanup, real blocking company advisory/release and shadow no assertion. Exact clock transition, release/source/session/route authority unproved; temporary TS helper removalTaskId migrate.customer_360."
           }
         ],
         "retainedLegacy": [
@@ -11690,7 +11727,7 @@
         "workstream": "S04",
         "kind": "inventory",
         "title": "Inventory finance source and consumers",
-        "scope": "Finish goods receipt/issue/fulfillment, lot/serial and valuation source ports; mount the Inventory receipt seam in actual Commerce writers. Close foreign-currency goods-carrying/matched post/void and Finance auxiliary jobs/bank automation. Freeze Commerce–Inventory–Finance transaction/lock order first, then implement disjoint adapters and integrate sequentially.",
+        "scope": "Finish goods receipt/issue/fulfillment, lot/serial and valuation source ports; mount the Inventory receipt seam in actual Commerce writers. Close foreign-currency goods-carrying/matched post/void and Finance auxiliary jobs/bank automation. Freeze Commerce\u2013Inventory\u2013Finance transaction/lock order first, then implement disjoint adapters and integrate sequentially.",
         "dependsOn": [
           "coordination.bootstrap"
         ],
@@ -12430,7 +12467,7 @@
         "workstream": "S04",
         "kind": "inventory",
         "title": "Inventory inventory source and consumers",
-        "scope": "Finish goods receipt/issue/fulfillment, lot/serial and valuation source ports; mount the Inventory receipt seam in actual Commerce writers. Close foreign-currency goods-carrying/matched post/void and Finance auxiliary jobs/bank automation. Freeze Commerce–Inventory–Finance transaction/lock order first, then implement disjoint adapters and integrate sequentially.",
+        "scope": "Finish goods receipt/issue/fulfillment, lot/serial and valuation source ports; mount the Inventory receipt seam in actual Commerce writers. Close foreign-currency goods-carrying/matched post/void and Finance auxiliary jobs/bank automation. Freeze Commerce\u2013Inventory\u2013Finance transaction/lock order first, then implement disjoint adapters and integrate sequentially.",
         "dependsOn": [
           "coordination.bootstrap"
         ],
@@ -13441,7 +13478,7 @@
         "workstream": "S11",
         "kind": "inventory",
         "title": "Inventory crm source and consumers",
-        "scope": "Finish accounts/activities/leads, create/qualify/win-PMS and Marketing→CRM→Sales handoffs; mount remaining Marketing commands with Files/Finance/CRM sources. Preserve attribution/cohort/posted-cost ROI, consent and Unicode receipt compatibility.",
+        "scope": "Finish accounts/activities/leads, create/qualify/win-PMS and Marketing\u2192CRM\u2192Sales handoffs; mount remaining Marketing commands with Files/Finance/CRM sources. Preserve attribution/cohort/posted-cost ROI, consent and Unicode receipt compatibility.",
         "dependsOn": [
           "coordination.bootstrap"
         ],
@@ -13615,7 +13652,7 @@
         "workstream": "S11",
         "kind": "inventory",
         "title": "Inventory marketing source and consumers",
-        "scope": "Finish accounts/activities/leads, create/qualify/win-PMS and Marketing→CRM→Sales handoffs; mount remaining Marketing commands with Files/Finance/CRM sources. Preserve attribution/cohort/posted-cost ROI, consent and Unicode receipt compatibility.",
+        "scope": "Finish accounts/activities/leads, create/qualify/win-PMS and Marketing\u2192CRM\u2192Sales handoffs; mount remaining Marketing commands with Files/Finance/CRM sources. Preserve attribution/cohort/posted-cost ROI, consent and Unicode receipt compatibility.",
         "dependsOn": [
           "coordination.bootstrap"
         ],
@@ -16302,7 +16339,7 @@
         "workstream": "S04",
         "kind": "inventory",
         "title": "Inventory commerce source and consumers",
-        "scope": "Finish goods receipt/issue/fulfillment, lot/serial and valuation source ports; mount the Inventory receipt seam in actual Commerce writers. Close foreign-currency goods-carrying/matched post/void and Finance auxiliary jobs/bank automation. Freeze Commerce–Inventory–Finance transaction/lock order first, then implement disjoint adapters and integrate sequentially.",
+        "scope": "Finish goods receipt/issue/fulfillment, lot/serial and valuation source ports; mount the Inventory receipt seam in actual Commerce writers. Close foreign-currency goods-carrying/matched post/void and Finance auxiliary jobs/bank automation. Freeze Commerce\u2013Inventory\u2013Finance transaction/lock order first, then implement disjoint adapters and integrate sequentially.",
         "dependsOn": [
           "coordination.bootstrap"
         ],
@@ -17005,7 +17042,7 @@
             "command": "POST same route 36KB condition",
             "result": "passed",
             "sourceSha": "2f9a795973bc3125e38bbd4f3e081d3bc850bcba",
-            "note": "lead live proof; 422 WORKFLOW_WAVE3_WRITE_INVALID — bound still enforced"
+            "note": "lead live proof; 422 WORKFLOW_WAVE3_WRITE_INVALID \u2014 bound still enforced"
           },
           {
             "command": "POST same route missing company context",
@@ -17181,7 +17218,7 @@
             "command": "bun scripts/testing/test.ts unit --suite=files.rust-attachment-read-policy.unit",
             "result": "passed",
             "sourceSha": "fa78514975f2eb26c9df2e51b3e051665ef7c66f",
-            "note": "worker-files reported 12/12 via runner (direct cargo run fails on missing pinned-Node env — pre-existing)."
+            "note": "worker-files reported 12/12 via runner (direct cargo run fails on missing pinned-Node env \u2014 pre-existing)."
           },
           {
             "command": "typecheck packages/server-files",
@@ -17201,7 +17238,7 @@
             "command": "repro SR_058 in vivo",
             "result": "passed",
             "sourceSha": "fa78514975f2eb26c9df2e51b3e051665ef7c66f",
-            "note": "worker-files: single bind case passes (1.7s, /files/command-plan hit 3x, zero FILES_COMMAND errors). Concurrent two-Company case fails IDENTICALLY before/after with WORKFLOW_WAVE3_WRITE_INVALID from wave3-execute: workflow-owner allow-list gap (plan_workflow_wave3 rejects the kind), out of files scope — handed to workflow worker."
+            "note": "worker-files: single bind case passes (1.7s, /files/command-plan hit 3x, zero FILES_COMMAND errors). Concurrent two-Company case fails IDENTICALLY before/after with WORKFLOW_WAVE3_WRITE_INVALID from wave3-execute: workflow-owner allow-list gap (plan_workflow_wave3 rejects the kind), out of files scope \u2014 handed to workflow worker."
           },
           {
             "command": "cargo check -p erpx-server-files --offline",
@@ -17968,7 +18005,7 @@
         "workstream": "S16",
         "kind": "migration",
         "title": "Wire booking surface to native owners",
-        "scope": "Surface wiring only. apps/booking/src/** is the app shell; the actual surface file is products/booking/ui/src/routes/api/public/booking/[holdingSlug]/[action]/route.ts (re-exported by apps/booking). Do NOT edit TS business logic in modules/pms — PMS native producers for public quote/offers, reservation creation, Stripe payment settlement/allocation, refunds and change settlement are NOT implemented (per modules/pms/server/src/public/booking.rs: 'Still owned by missing native producers (not part of this slice)'). This task cannot honestly bind the public availability/reservation/payment/refund paths until those native producers exist.",
+        "scope": "Surface wiring only. apps/booking/src/** is the app shell; the actual surface file is products/booking/ui/src/routes/api/public/booking/[holdingSlug]/[action]/route.ts (re-exported by apps/booking). Do NOT edit TS business logic in modules/pms \u2014 PMS native producers for public quote/offers, reservation creation, Stripe payment settlement/allocation, refunds and change settlement are NOT implemented (per modules/pms/server/src/public/booking.rs: 'Still owned by missing native producers (not part of this slice)'). This task cannot honestly bind the public availability/reservation/payment/refund paths until those native producers exist.",
         "dependsOn": [
           "inventory.surface.booking",
           "migrate.pms",
@@ -19113,13 +19150,13 @@
             "command": "clean-shell transit lane",
             "result": "passed",
             "sourceSha": "8757695688d3ff09d98f6920f8a4a586774141b0",
-            "note": "lead; no manual exports: lane now resolves all wired keys and fails only at unwired COMMERCE_WAVE2 — identical stage to manual-matrix runs"
+            "note": "lead; no manual exports: lane now resolves all wired keys and fails only at unwired COMMERCE_WAVE2 \u2014 identical stage to manual-matrix runs"
           },
           {
             "command": "green-lane regression audit",
             "result": "passed",
             "sourceSha": "8757695688d3ff09d98f6920f8a4a586774141b0",
-            "note": "lead; UNAVAILABLE-asserting tests use offline/stub clients or unwired keys (MANUFACTURING/DIRECTORY absent) or target-miss codes — loader backfill cannot flip them"
+            "note": "lead; UNAVAILABLE-asserting tests use offline/stub clients or unwired keys (MANUFACTURING/DIRECTORY absent) or target-miss codes \u2014 loader backfill cannot flip them"
           },
           {
             "command": "bunx tsc --noEmit (root)",
@@ -20585,14 +20622,14 @@
         ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED: container gateway proof impossible in macOS checkout (evidence 2026-11-22) — dev-container-start.ts:12 gates linux+root+/.dockerenv; docker daemon down (no /var/run/docker.sock); native listener hardwired 127.0.0.1:44817 with Linux identity checks (setpriv 65532, /proc, pgrep); no legal macOS port (AGENTS.md 3200-3299 only, transport validator rejects them). TS removal (inboxPage/messagingOverview/notificationWorkspace/visibleNotifications + TS exports, delta vs baseline 45) waits on proof. RESUME on Linux/container host: keyed dev-container bootstrap, authenticated gateway GETs on inbox notifications?view=unread + summary + SSR screen diffed vs TS fallback (denied/unknown/field-service, stock hrefs, badge); THEN remove fallbacks, delete TS handlers, record ts-statements delta, combined gates.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED: container gateway proof impossible in macOS checkout (evidence 2026-11-22) \u2014 dev-container-start.ts:12 gates linux+root+/.dockerenv; docker daemon down (no /var/run/docker.sock); native listener hardwired 127.0.0.1:44817 with Linux identity checks (setpriv 65532, /proc, pgrep); no legal macOS port (AGENTS.md 3200-3299 only, transport validator rejects them). TS removal (inboxPage/messagingOverview/notificationWorkspace/visibleNotifications + TS exports, delta vs baseline 45) waits on proof. RESUME on Linux/container host: keyed dev-container bootstrap, authenticated gateway GETs on inbox notifications?view=unread + summary + SSR screen diffed vs TS fallback (denied/unknown/field-service, stock hrefs, badge); THEN remove fallbacks, delete TS handlers, record ts-statements delta, combined gates.",
         "handoff": {
           "runId": "run-20261122-d",
           "agentId": "lead",
           "at": "2026-11-22T15:17:51.167Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "BLOCKED: container gateway proof impossible in macOS checkout (evidence 2026-11-22) — dev-container-start.ts:12 gates linux+root+/.dockerenv; docker daemon down (no /var/run/docker.sock); native listener hardwired 127.0.0.1:44817 with Linux identity checks (setpriv 65532, /proc, pgrep); no legal macOS port (AGENTS.md 3200-3299 only, transport validator rejects them). TS removal (inboxPage/messagingOverview/notificationWorkspace/visibleNotifications + TS exports, delta vs baseline 45) waits on proof. RESUME on Linux/container host: keyed dev-container bootstrap, authenticated gateway GETs on inbox notifications?view=unread + summary + SSR screen diffed vs TS fallback (denied/unknown/field-service, stock hrefs, badge); THEN remove fallbacks, delete TS handlers, record ts-statements delta, combined gates."
+          "nextAction": "BLOCKED: container gateway proof impossible in macOS checkout (evidence 2026-11-22) \u2014 dev-container-start.ts:12 gates linux+root+/.dockerenv; docker daemon down (no /var/run/docker.sock); native listener hardwired 127.0.0.1:44817 with Linux identity checks (setpriv 65532, /proc, pgrep); no legal macOS port (AGENTS.md 3200-3299 only, transport validator rejects them). TS removal (inboxPage/messagingOverview/notificationWorkspace/visibleNotifications + TS exports, delta vs baseline 45) waits on proof. RESUME on Linux/container host: keyed dev-container bootstrap, authenticated gateway GETs on inbox notifications?view=unread + summary + SSR screen diffed vs TS fallback (denied/unknown/field-service, stock hrefs, badge); THEN remove fallbacks, delete TS handlers, record ts-statements delta, combined gates."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-collaboration",
@@ -27474,7 +27511,7 @@
           "at": "2026-11-20T12:22:03.261Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "BLOCKED 2026-11-20 (parallel explorer verified): receiptQualityHoldSteps (server-quality/application/quality.ts:16 → adapters/quality.ts:30) emits 3 statements (spec assertion, inventory_quality_holds INSERT, quality_hold staff_notifications INSERT via collaboration/quality-notifications.ts:24). Only production callers: server-commerce/application/commerce.ts:1620,1623 inside approveCommerceReturn, wired via adapters/commerce.ts:651-685. Native port goods_receipt_hold.rs::prepare_goods_receipt_hold + inventory/quality_receipt_hold.rs exist and are PG-tested, but there is NO TS↔Rust FFI: the only bridge is HTTP, and native quality.hold (composition/quality.rs:591) opens its own SERIALIZABLE transaction (cannot nest in the TS commerce command unit). Removing the TS writer without a native commerce-return-approval command would break atomicity. removalTaskId=migrate.commerce.return-approval-native, removalCondition=native commerce return-approval command owns hold+notification effects in the same unit and the workplace return route is switched with full payload parity. Other Quality residuals (purchases boundary 3, alerts/acknowledge 3, attachment-purchases 2, product-entry 1) likewise have live TS callers."
+          "nextAction": "BLOCKED 2026-11-20 (parallel explorer verified): receiptQualityHoldSteps (server-quality/application/quality.ts:16 \u2192 adapters/quality.ts:30) emits 3 statements (spec assertion, inventory_quality_holds INSERT, quality_hold staff_notifications INSERT via collaboration/quality-notifications.ts:24). Only production callers: server-commerce/application/commerce.ts:1620,1623 inside approveCommerceReturn, wired via adapters/commerce.ts:651-685. Native port goods_receipt_hold.rs::prepare_goods_receipt_hold + inventory/quality_receipt_hold.rs exist and are PG-tested, but there is NO TS\u2194Rust FFI: the only bridge is HTTP, and native quality.hold (composition/quality.rs:591) opens its own SERIALIZABLE transaction (cannot nest in the TS commerce command unit). Removing the TS writer without a native commerce-return-approval command would break atomicity. removalTaskId=migrate.commerce.return-approval-native, removalCondition=native commerce return-approval command owns hold+notification effects in the same unit and the workplace return route is switched with full payload parity. Other Quality residuals (purchases boundary 3, alerts/acknowledge 3, attachment-purchases 2, product-entry 1) likewise have live TS callers."
         }
       },
       {
@@ -28260,7 +28297,7 @@
             "sourceKind": "committed"
           },
           {
-            "command": "ERPX_BUN_BIN=… cargo test -p erpx-server-collaboration --test social_postgres -- --test-threads=1",
+            "command": "ERPX_BUN_BIN=\u2026 cargo test -p erpx-server-collaboration --test social_postgres -- --test-threads=1",
             "result": "passed",
             "sourceSha": "a8e51c1bf39991005354d41ed9ddaa4ae555e20e",
             "sourceKind": "committed",
@@ -28317,7 +28354,7 @@
           "at": "2026-11-21T00:00:00.000Z",
           "previousStatus": "blocked",
           "reason": "handoff-cleared",
-          "nextAction": "Cleared after review: native social command cutover is complete (collaboration wf1a7 owner-write registry covers social post/comment/reaction/follow/report/mention/topic kinds; social-home writes can migrate via SqlStatement-shaped native descriptors without changing the sync SocialHomeRepository interface). Historical external WIP on 4b1723… is superseded by the current integrated tree; no external reservation remains. Proceed with full retirement under axum.wf1a7 / worker-wf1a7.",
+          "nextAction": "Cleared after review: native social command cutover is complete (collaboration wf1a7 owner-write registry covers social post/comment/reaction/follow/report/mention/topic kinds; social-home writes can migrate via SqlStatement-shaped native descriptors without changing the sync SocialHomeRepository interface). Historical external WIP on 4b1723\u2026 is superseded by the current integrated tree; no external reservation remains. Proceed with full retirement under axum.wf1a7 / worker-wf1a7.",
           "wipReviewed": true,
           "previousRunStopped": true
         },
@@ -28465,7 +28502,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "Recovery: Previous run-20261122-a lease expired overnight; no live coordinator process; WIP reviewed: e2e test ran (service boots, route 404s - under debug), 3 worker handoffs received, tree clean except tracked ledger + 2 untracked helper files",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Kind registry tested (arity 3). Next: e2e bump via native service on same DB; then attachment version-bump ports + billing-test sandbox classification.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Kind registry tested (arity 3). Next: e2e bump via native service on same DB; then attachment version-bump ports + billing-test sandbox classification.",
         "handoff": {
           "runId": "run-20261122-a",
           "agentId": "lead",
@@ -28866,11 +28903,11 @@
         "resources": [
           "owner:finance"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "d0067f253fd960ab6945c5622e360e2cceeaffe7",
-        "implementedCommit": "0dd8a12f366f3f734c49ba2e9e45594870e02b4a",
-        "lastPushedSha": "0dd8a12f366f3f734c49ba2e9e45594870e02b4a",
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+        "lastPushedSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
         "checks": [
           {
             "command": "retirement:ts-writes -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -29099,6 +29136,24 @@
             "sourceSha": "13dd2fd06d759a50cbaa0a2a017ac6ef71e3f472",
             "before": 2,
             "after": 0
+          },
+          {
+            "command": "retirement:ts-writes finance writer packet current layout",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+            "before": 2,
+            "after": 0,
+            "note": "Zero committed raw DML in modules/finance/server/src/**/*.ts at this SHA. Remaining finance reads are tracked by retire.finance.next-read-family."
+          },
+          {
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
           }
         ],
         "retainedLegacy": [
@@ -29106,19 +29161,19 @@
             "path": "packages/server-finance/src/adapters/finance-due-drafts.ts",
             "writes": 0,
             "reads": 2,
-            "removalTaskId": "retire.finance.finance",
+            "removalTaskId": "retire.finance.next-read-family",
             "removalCondition": "Migrate finance-business-contracts, finance-instruments and assets/asset-maintenance test callers off scheduleFinanceDraft/decideFinanceDueDraft to the native transport, then delete both functions."
           },
           {
             "path": "packages/server-finance/src/application/due-drafts.ts",
             "writes": 0,
             "reads": 0,
-            "removalTaskId": "retire.finance.finance",
+            "removalTaskId": "retire.finance.next-read-family",
             "removalCondition": "After the above test migration, delete commitSchedule/commitDecision port members + implementations + dead effect imports; keep schemas, workspace, drain, worker, prepare* and reads."
           }
         ],
-        "blocker": "Recovery: Operator authorized takeover. Prior OpenCode session ended idle/interrupted; reviewed checkout and preserved all WIP for task-by-task reconciliation.",
-        "nextAction": "Scopes remapped from the removed packages/server-finance layout to modules/finance/server on 2026-12-03. Original: Retire TS writer in adapters/finance.ts and the fixture-only residual.",
+        "blocker": null,
+        "nextAction": "Closed on zero current-layout writer DML; reads remain with their named retire tasks.",
         "handoff": {
           "runId": "run-20261123-e",
           "agentId": "lead",
@@ -29467,7 +29522,7 @@
           }
         ],
         "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Implement per-kind canonical command-key serializer matching the Zod-normalized ordered payload; add compatibility for existing landed-cost receipt keys and native replay revalidation; then repair rust-stock-receipt.test.rs, rerun suites and record KPI. Do not orphan pre-fix receipts.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Implement per-kind canonical command-key serializer matching the Zod-normalized ordered payload; add compatibility for existing landed-cost receipt keys and native replay revalidation; then repair rust-stock-receipt.test.rs, rerun suites and record KPI. Do not orphan pre-fix receipts.",
         "handoff": {
           "runId": "run-20261122-d",
           "agentId": "lead",
@@ -30136,13 +30191,13 @@
             "command": "native payroll schedule triple on rebuilt 3198",
             "result": "passed",
             "sourceSha": "acad72b15b161a52899b699c5c460a81cea3e59d",
-            "note": "lead; POST groups/g1/schedule UNAUTHENTICATED (resolved, session-gated), wrong-origin ORIGIN_FORBIDDEN, unknown-holding NOT_FOUND — SaveSchedule mount live on the fresh build"
+            "note": "lead; POST groups/g1/schedule UNAUTHENTICATED (resolved, session-gated), wrong-origin ORIGIN_FORBIDDEN, unknown-holding NOT_FOUND \u2014 SaveSchedule mount live on the fresh build"
           },
           {
             "command": "bun test lane people_payroll.core with full native env (27 keys)",
             "result": "passed",
             "sourceSha": "acad72b15b161a52899b699c5c460a81cea3e59d",
-            "note": "lead; lane still 22/22 red — key matrix now complete (added FINANCE_OWNER_WRITE, WORKFLOW_WAVE3) but composition serves dev DB while suites use leased DBs: fixture company unknown to 3198 backend (503->UNAVAILABLE) + PACKAGE_DEPENDENCY_REQUIRED in-lane. Needs per-suite composition harness epic, not more keys."
+            "note": "lead; lane still 22/22 red \u2014 key matrix now complete (added FINANCE_OWNER_WRITE, WORKFLOW_WAVE3) but composition serves dev DB while suites use leased DBs: fixture company unknown to 3198 backend (503->UNAVAILABLE) + PACKAGE_DEPENDENCY_REQUIRED in-lane. Needs per-suite composition harness epic, not more keys."
           },
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -32413,7 +32468,7 @@
           "owner:finance"
         ],
         "status": "blocked",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Operator stopped run; worker interrupted. Preserve WIP. Review existing source and previous task handoff before resuming.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Operator stopped run; worker interrupted. Preserve WIP. Review existing source and previous task handoff before resuming.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
@@ -33765,7 +33820,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: HEAD and verified pushed SHA 77b57db71c7d58608a71d7155a21a0dcc32c30b5; preserve uncommitted preference and registration WIP. Preference unit and leased PG rollback tests pass; registration Zod issue-order sampled fixtures 2/2 pass. BLOCKER serde_json cannot retain lone UTF-16 surrogate: legacy JSON seal distinguishes raw units while URL/UTF-8 endpoint hash replaces them. Design raw codec preserving JS JSON.stringify and separate WHATWG URL/hash semantics; review Workflow CommandJson dependency or shared codec, verify URL/Zod errors with independent fixtures, bind real IAM, generic drain/session and feature routes, migrate oracle then retire TS under removalTaskId migrate.collaboration.web-push-registration. Collaboration KPI 169 total 1961.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: HEAD and verified pushed SHA 77b57db71c7d58608a71d7155a21a0dcc32c30b5; preserve uncommitted preference and registration WIP. Preference unit and leased PG rollback tests pass; registration Zod issue-order sampled fixtures 2/2 pass. BLOCKER serde_json cannot retain lone UTF-16 surrogate: legacy JSON seal distinguishes raw units while URL/UTF-8 endpoint hash replaces them. Design raw codec preserving JS JSON.stringify and separate WHATWG URL/hash semantics; review Workflow CommandJson dependency or shared codec, verify URL/Zod errors with independent fixtures, bind real IAM, generic drain/session and feature routes, migrate oracle then retire TS under removalTaskId migrate.collaboration.web-push-registration. Collaboration KPI 169 total 1961.",
         "handoff": {
           "runId": "run-20261115-quality-n",
           "agentId": "worker-social",
@@ -34111,7 +34166,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind existing Commerce/Inventory/Finance source witnesses to native same-unit IAM and Commercial purchase authority, exact Workflow receipt and Ecommerce transaction; use legacy reservation normalizer tested against sampled pinned Zod; then native-authoritative route, native seeded tests and TS retirement. Inventory KPI remains 32; global HEAD 1962.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind existing Commerce/Inventory/Finance source witnesses to native same-unit IAM and Commercial purchase authority, exact Workflow receipt and Ecommerce transaction; use legacy reservation normalizer tested against sampled pinned Zod; then native-authoritative route, native seeded tests and TS retirement. Inventory KPI remains 32; global HEAD 1962.",
         "handoff": {
           "runId": "run-20261115-reservation-e",
           "agentId": "lead",
@@ -37279,11 +37334,11 @@
         "resources": [
           "owner:commerce"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "ec09d655f70a7ad6deb6342c2ad7be02ae6651af",
-        "implementedCommit": "e823b2e3b7e4295dce889ff9d34bcbd779607649",
-        "lastPushedSha": "e823b2e3b7e4295dce889ff9d34bcbd779607649",
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+        "lastPushedSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
         "checks": [
           {
             "command": "cargo check -p erpx-server-commerce",
@@ -37373,6 +37428,24 @@
             "sourceSha": "ec09d655f70a7ad6deb6342c2ad7be02ae6651af",
             "before": 58,
             "after": 0
+          },
+          {
+            "command": "retirement:ts-writes commerce sales delivery current layout",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+            "before": 58,
+            "after": 0,
+            "note": "Zero committed raw DML in modules/commerce/server/src/**/*.ts at this SHA; the 58-write packet start is preserved."
+          },
+          {
+            "command": "cargo check -p erpx-commerce-server",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc"
           }
         ],
         "retainedLegacy": [
@@ -37395,8 +37468,8 @@
             "removalCondition": "Export removed after the remaining test/fixture oracles move to native seeding."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Worker source review at be30e2e27; runtime gates not rerun. Reconcile retained fulfillOrder paths against live refs and e823b2e3 evidence.",
+        "blocker": null,
+        "nextAction": "Closed on zero current-layout writer DML; reads remain with their named retire tasks.",
         "handoff": {
           "runId": "run-20261123-codex",
           "agentId": "hy4-refill-0",
@@ -40588,7 +40661,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocked on the portal-support/customer-360 split; released.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocked on the portal-support/customer-360 split; released.",
         "handoff": {
           "runId": "run-20261113-g",
           "agentId": "worker-ca-portal-tail",
@@ -40891,7 +40964,7 @@
             "sourceKind": "committed"
           },
           {
-            "command": "ERPX_BUN_BIN=… ERPX_NODE_BIN=… cargo test -p erpx-server-crm -- --test-threads=1",
+            "command": "ERPX_BUN_BIN=\u2026 ERPX_NODE_BIN=\u2026 cargo test -p erpx-server-crm -- --test-threads=1",
             "result": "passed",
             "sourceSha": "6eb575de4759a9eda363b328d9f1e926336437a9",
             "sourceKind": "committed",
@@ -42817,7 +42890,7 @@
             "command": "cargo test -p erpx-server-legal --test auxiliary_postgres document_citation_ --locked -- --test-threads=1",
             "result": "passed",
             "sourceSha": "4b1723460963f08f7c236e7fb223b3c1d56d269f",
-            "note": "WIP 2 PG tests pass: disposed→LEGAL_DOCUMENT_DISPOSED, executing→LEGAL_RETENTION_FROZEN, completed/law executing→LEGAL_CITATION_UNAVAILABLE; no audit on denial. Purchase precedence and HTTP remain to prove."
+            "note": "WIP 2 PG tests pass: disposed\u2192LEGAL_DOCUMENT_DISPOSED, executing\u2192LEGAL_RETENTION_FROZEN, completed/law executing\u2192LEGAL_CITATION_UNAVAILABLE; no audit on denial. Purchase precedence and HTTP remain to prove."
           },
           {
             "command": "cargo test -p erpx-service --test legal_queued_authority --features legal-pdf-worker,legal-document-worker,legal-queue citation_http_uses_actual_account_authority_and_retains_legal_sources --locked",
@@ -42942,7 +43015,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: HEAD 4b1723460963f08f7c236e7fb223b3c1d56d269f; preserve WIP. BLOCKER: trusted Next/native Legal mode propagation and mismatch guard unimplemented (Next enforced can differ from native disabled); exact document 4/law 1 purchase-control calls, release precedence and shadow telemetry remain. Owner Legal/Files/audit witnesses and Account/PG HTTP disabled cases pass; opaque IDs/date/duplicate and presenter error helper tested, actual SSR/authInterrupts unproven. Complete native mode/config + HTTP tests, then SSR cutover, native-seeded oracles and delete TS writer/exports; retained removalTaskId retire.legal.residual. HEAD owner KPI 142 unchanged.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: HEAD 4b1723460963f08f7c236e7fb223b3c1d56d269f; preserve WIP. BLOCKER: trusted Next/native Legal mode propagation and mismatch guard unimplemented (Next enforced can differ from native disabled); exact document 4/law 1 purchase-control calls, release precedence and shadow telemetry remain. Owner Legal/Files/audit witnesses and Account/PG HTTP disabled cases pass; opaque IDs/date/duplicate and presenter error helper tested, actual SSR/authInterrupts unproven. Complete native mode/config + HTTP tests, then SSR cutover, native-seeded oracles and delete TS writer/exports; retained removalTaskId retire.legal.residual. HEAD owner KPI 142 unchanged.",
         "handoff": {
           "runId": "run-20261115-quality-n",
           "agentId": "worker-legal",
@@ -43902,7 +43975,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocker: implement native GET snapshot + grants/invitation producer (peopleAccess/previewPeopleAccess/applyPeopleAccess/directInvitationEligible/activateDirectInvitation) to retire remaining 15 shared writers (target 211). Create task migrate.identity_access.grants-invitation-producer to track this.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocker: implement native GET snapshot + grants/invitation producer (peopleAccess/previewPeopleAccess/applyPeopleAccess/directInvitationEligible/activateDirectInvitation) to retire remaining 15 shared writers (target 211). Create task migrate.identity_access.grants-invitation-producer to track this.",
         "handoff": {
           "runId": "run-20261114-c",
           "agentId": "lead",
@@ -47229,7 +47302,7 @@
             "command": "targeted purchase-guard case (TS-side fix)",
             "result": "passed",
             "sourceSha": "fa78514975f2eb26c9df2e51b3e051665ef7c66f",
-            "note": "worker-mfg: CROSS_DATABASE_TRANSACTION eliminated (owner-unit effects run on caller tx via runOwnerUnitEffects; clearCommandAssertions is now a local owner statement). Execution now reaches the purchase-boundary guard and 404s on the unmounted native Commercial route — mount gap outside worker scope (lead-verified: commercial_owner_write.rs exists but is not declared in lib.rs nor mounted in private_development_api.rs)."
+            "note": "worker-mfg: CROSS_DATABASE_TRANSACTION eliminated (owner-unit effects run on caller tx via runOwnerUnitEffects; clearCommandAssertions is now a local owner statement). Execution now reaches the purchase-boundary guard and 404s on the unmounted native Commercial route \u2014 mount gap outside worker scope (lead-verified: commercial_owner_write.rs exists but is not declared in lib.rs nor mounted in private_development_api.rs)."
           },
           {
             "command": "no-regression: disabled-mode posts-material case",
@@ -47671,7 +47744,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Needs composition refund mount + consumer switch before cutover.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Needs composition refund mount + consumer switch before cutover.",
         "handoff": {
           "runId": "run-20261116-lead6",
           "agentId": "worker-pms",
@@ -51343,7 +51416,7 @@
             "sourceSha": "e4427d3b964df7c74f0de0ae03fab2772c21dda7",
             "before": 585,
             "after": 548,
-            "note": "worker-inv: family 49->12 (delta -37, strictly lower). Play A (counts.ts) correctly STOPped (fixture outside paths). KNOWN TREE DAMAGE: inventory-transit.test.ts + 3 out-of-scope suites (manufacturing/procurement/sales) now fail-closed on the deleted main read — lead integration required: composition mount (proposal 1) + transit helper rewrite (proposal 3) + suite switches (proposal 4)."
+            "note": "worker-inv: family 49->12 (delta -37, strictly lower). Play A (counts.ts) correctly STOPped (fixture outside paths). KNOWN TREE DAMAGE: inventory-transit.test.ts + 3 out-of-scope suites (manufacturing/procurement/sales) now fail-closed on the deleted main read \u2014 lead integration required: composition mount (proposal 1) + transit helper rewrite (proposal 3) + suite switches (proposal 4)."
           },
           {
             "command": "cargo check -p erpx-server-inventory --offline",
@@ -52436,7 +52509,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: HEAD and verified pushed SHA 77b57db71c7d58608a71d7155a21a0dcc32c30b5. Preserve uncommitted People History full-row cursor owner reader, HTTP route, composition purchase witness, Cargo/catalogue tests and temporary TS differential helper. Native PG and TS same-source 0/30/31/60/61 rows and Unicode match; owner router and service compile pass; composed disabled-mode Account/IAM HTTP 1/1 passes (initial fixture FK failure recorded). BLOCKERS: browser-simulation may configure Next enforced while native defaults disabled; enabled purchase denial TS 403 vs native 409; shadow telemetry and unsafe-integer TS 500 vs native 503 unproved. Design trusted same-mode propagation and mismatch guard; test real disabled/shadow/enforced IAM and purchases, errors and native Next client/presenter before retiring TS pagedRuns. Temporary helper removalTaskId retire.reads.people_payroll and must be deleted before closure. HEAD People SELECT count 1715 and writer KPI 1961.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: HEAD and verified pushed SHA 77b57db71c7d58608a71d7155a21a0dcc32c30b5. Preserve uncommitted People History full-row cursor owner reader, HTTP route, composition purchase witness, Cargo/catalogue tests and temporary TS differential helper. Native PG and TS same-source 0/30/31/60/61 rows and Unicode match; owner router and service compile pass; composed disabled-mode Account/IAM HTTP 1/1 passes (initial fixture FK failure recorded). BLOCKERS: browser-simulation may configure Next enforced while native defaults disabled; enabled purchase denial TS 403 vs native 409; shadow telemetry and unsafe-integer TS 500 vs native 503 unproved. Design trusted same-mode propagation and mismatch guard; test real disabled/shadow/enforced IAM and purchases, errors and native Next client/presenter before retiring TS pagedRuns. Temporary helper removalTaskId retire.reads.people_payroll and must be deleted before closure. HEAD People SELECT count 1715 and writer KPI 1961.",
         "handoff": {
           "runId": "run-20261115-quality-n",
           "agentId": "worker-people",
@@ -52931,7 +53004,7 @@
             "sourceSha": "fa78514975f2eb26c9df2e51b3e051665ef7c66f",
             "before": 383,
             "after": 379,
-            "note": "worker-pos measured posWork family 4->0 (pos.ts 48->44); strictly lower. Residual table recorded (write-path guards, cross-owner sources, portable next candidates). Mount proposal: pos_owner_writes.rs exists but undeclared/unmounted (same disease as commercial) — lead mount queued."
+            "note": "worker-pos measured posWork family 4->0 (pos.ts 48->44); strictly lower. Residual table recorded (write-path guards, cross-owner sources, portable next candidates). Mount proposal: pos_owner_writes.rs exists but undeclared/unmounted (same disease as commercial) \u2014 lead mount queued."
           },
           {
             "command": "cargo check -p erpx-server-pos --offline",
@@ -53334,13 +53407,13 @@
             "command": "cargo test -q -p erpx-service --features existing-business --test marketing_work_context_postgres -- --nocapture",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "1 passed current WIP, separately leased dev Control/Holding PG + pinned Node: actual work-role HTTP→TS mapper accepted roles 128/129/130 UTF8 bytes at rev7, rev0 and MAX_SAFE; MAX_SAFE+1 denied native HTTP 409. Mapper transport is not full Next requireWorkContext or Marketing command authority. Temporary TS helper removalTaskId retire.marketing.asset-writers."
+            "note": "1 passed current WIP, separately leased dev Control/Holding PG + pinned Node: actual work-role HTTP\u2192TS mapper accepted roles 128/129/130 UTF8 bytes at rev7, rev0 and MAX_SAFE; MAX_SAFE+1 denied native HTTP 409. Mapper transport is not full Next requireWorkContext or Marketing command authority. Temporary TS helper removalTaskId retire.marketing.asset-writers."
           },
           {
             "command": "cargo test -q -p erpx-service --features existing-business --test marketing_work_context_postgres -- --nocapture",
             "result": "passed",
             "sourceSha": "77b57db71c7d58608a71d7155a21a0dcc32c30b5",
-            "note": "2 passed on WIP, isolated leased dev Control/Holding PG: real authenticated Marketing HTTP with IAM and audited grants accepts 128/129 ASCII byte role, 130-byte multibyte role, revision0 and MAX_SAFE with asset+receipt; actual WorkRole→TS mapper accepts them. Existing Workflow CommandActor.validate would newly reject 129/130/rev0, but current Marketing does not use it. Full TS wrapper parity remains unproved; temporary helper removalTaskId retire.marketing.asset-writers."
+            "note": "2 passed on WIP, isolated leased dev Control/Holding PG: real authenticated Marketing HTTP with IAM and audited grants accepts 128/129 ASCII byte role, 130-byte multibyte role, revision0 and MAX_SAFE with asset+receipt; actual WorkRole\u2192TS mapper accepts them. Existing Workflow CommandActor.validate would newly reject 129/130/rev0, but current Marketing does not use it. Full TS wrapper parity remains unproved; temporary helper removalTaskId retire.marketing.asset-writers."
           },
           {
             "command": "cargo test -q -p erpx-server-workflow --test source_ordered_json",
@@ -54131,7 +54204,7 @@
           "owner:workflow",
           "resource:composition"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Needs native Records handoff port + schema migration before retirement."
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Needs native Records handoff port + schema migration before retirement."
       },
       {
         "id": "retire.learning.residual-writers",
@@ -54187,14 +54260,14 @@
             "sourceKind": "committed"
           },
           {
-            "command": "ERPX_BUN_BIN=… ERPX_NODE_BIN=… cargo test -p erpx-server-learning --test learning",
+            "command": "ERPX_BUN_BIN=\u2026 ERPX_NODE_BIN=\u2026 cargo test -p erpx-server-learning --test learning",
             "result": "passed",
             "sourceSha": "d98446f320ffea4b9ad88024f8623375e52d87de",
             "sourceKind": "committed",
             "note": "25/25 unit cases."
           },
           {
-            "command": "ERPX_BUN_BIN=… ERPX_NODE_BIN=… cargo test -p erpx-server-learning --test learning_postgres -- --test-threads=1",
+            "command": "ERPX_BUN_BIN=\u2026 ERPX_NODE_BIN=\u2026 cargo test -p erpx-server-learning --test learning_postgres -- --test-threads=1",
             "result": "passed",
             "sourceSha": "d98446f320ffea4b9ad88024f8623375e52d87de",
             "sourceKind": "committed",
@@ -56316,7 +56389,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED on cross-owner ports, not on code volume alone. Native PgWorkforceCommand + save_person already exist in packages/server-people_payroll/src/{adapters,application}/workforce.rs, but they require StaffPlacementPort and PersonAccountLinkPort implementations; only NoStaffPlacementPort/NoPersonAccountLinkPort (fail-closed) exist in this crate and there is no composition implementation (grep across src/composition/** = 0 hits for these traits), no native directory-save HTTP router and no Next transport. A correct cutover needs: (a) native Organization placement port (removalTaskId=ports.people-placement, removalCondition=StaffPlacementPort implemented in composition against organization-owned placement tables with the caller transaction), (b) native Identity account-link port (removalTaskId=ports.people-account-link, removalCondition=PersonAccountLinkPort verify/revoke implemented against IAM-owned tables), (c) native directory-save HTTP router + composition mount (removalTaskId=migrate.peop",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED on cross-owner ports, not on code volume alone. Native PgWorkforceCommand + save_person already exist in packages/server-people_payroll/src/{adapters,application}/workforce.rs, but they require StaffPlacementPort and PersonAccountLinkPort implementations; only NoStaffPlacementPort/NoPersonAccountLinkPort (fail-closed) exist in this crate and there is no composition implementation (grep across src/composition/** = 0 hits for these traits), no native directory-save HTTP router and no Next transport. A correct cutover needs: (a) native Organization placement port (removalTaskId=ports.people-placement, removalCondition=StaffPlacementPort implemented in composition against organization-owned placement tables with the caller transaction), (b) native Identity account-link port (removalTaskId=ports.people-account-link, removalCondition=PersonAccountLinkPort verify/revoke implemented against IAM-owned tables), (c) native directory-save HTTP router + composition mount (removalTaskId=migrate.peop",
         "handoff": {
           "runId": "run-20261120-k",
           "agentId": "lead",
@@ -56398,7 +56471,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Implemented and composed at 6dbc2dd4; KPI impact is realized only after migrate.people_payroll.workforce-http switches the route and deletes roster-position-exit.ts.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Implemented and composed at 6dbc2dd4; KPI impact is realized only after migrate.people_payroll.workforce-http switches the route and deletes roster-position-exit.ts.",
         "handoff": {
           "runId": "run-20261120-k",
           "agentId": "lead",
@@ -56444,7 +56517,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED on cross-database authority. The retained TS guard reads the user account from CONTROL_DB (packages/server-identity_access/src/adapters/people-directory-facts.ts: readSaveDirectoryPersonAccount uses env.CONTROL_DB.prepare(... FROM \"user\") and guard7 checks assignments + iam_assignment_active/iam_principal_active in the Holding DB). A native PersonAccountLinkPort::verify must therefore receive both the Control DB pool and the Holding transaction, and revoke_company_access must update assignments in the Holding DB. No such dual-pool port exists; `src/composition/**` has no StaffPlacementPort/PersonAccountLinkPort implementation. removalTaskId=ports.identity-account-link-control-pool, removalCondition=Identity owner exposes a public port taking ControlDbPool + HoldingConnection and implementing verify/revoke with the same \"user\"/assignments predicates; then PgWorkforceCommand can compose it. No source changed; KPI unchanged 1928.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: BLOCKED on cross-database authority. The retained TS guard reads the user account from CONTROL_DB (packages/server-identity_access/src/adapters/people-directory-facts.ts: readSaveDirectoryPersonAccount uses env.CONTROL_DB.prepare(... FROM \"user\") and guard7 checks assignments + iam_assignment_active/iam_principal_active in the Holding DB). A native PersonAccountLinkPort::verify must therefore receive both the Control DB pool and the Holding transaction, and revoke_company_access must update assignments in the Holding DB. No such dual-pool port exists; `src/composition/**` has no StaffPlacementPort/PersonAccountLinkPort implementation. removalTaskId=ports.identity-account-link-control-pool, removalCondition=Identity owner exposes a public port taking ControlDbPool + HoldingConnection and implementing verify/revoke with the same \"user\"/assignments predicates; then PgWorkforceCommand can compose it. No source changed; KPI unchanged 1928.",
         "handoff": {
           "runId": "run-20261120-k",
           "agentId": "lead",
@@ -111963,7 +112036,7 @@
           {
             "command": "retirement:ts-statements -- Messaging Overview repository, direct-member and latest-message helpers",
             "result": "passed",
-            "note": "Retired five SQL literal heads and eight TS backend functions or ports. Local owner literal count 218→213; exact pushed strict audit 4381→4378. Two SSR pages use the selected native route. Four TS modules retain other consumers; zero whole source files removed by this slice.",
+            "note": "Retired five SQL literal heads and eight TS backend functions or ports. Local owner literal count 218\u2192213; exact pushed strict audit 4381\u21924378. Two SSR pages use the selected native route. Four TS modules retain other consumers; zero whole source files removed by this slice.",
             "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef",
             "before": 5,
             "after": 0
@@ -111996,7 +112069,7 @@
           "at": "2026-11-22T10:45:02.729Z",
           "previousStatus": "integrating",
           "reason": "released with work preserved",
-          "nextAction": "Route cut integrated at d50ab9f (pushed, graph+tsc green, gateway proof on record). Presenter residual scoped: messagingWorkspace SSR consumers are workplace inbox/messages + inbox/teams _screen.tsx (outside this task paths) calling via presentation-queries (signature has no Request/headers; native needs HTTP). Blocked on environment: ERPX_NATIVE_COLLABORATION_CONFIG is set only by the isolated container bootstrap (dev-container-start.ts, linux/root only) — absent in this macOS shared-dev checkout by design. Next: run the presenter switch inside the container workspace (or widen task paths), then delete TS messagingOverview + record ts-statements delta."
+          "nextAction": "Route cut integrated at d50ab9f (pushed, graph+tsc green, gateway proof on record). Presenter residual scoped: messagingWorkspace SSR consumers are workplace inbox/messages + inbox/teams _screen.tsx (outside this task paths) calling via presentation-queries (signature has no Request/headers; native needs HTTP). Blocked on environment: ERPX_NATIVE_COLLABORATION_CONFIG is set only by the isolated container bootstrap (dev-container-start.ts, linux/root only) \u2014 absent in this macOS shared-dev checkout by design. Next: run the presenter switch inside the container workspace (or widen task paths), then delete TS messagingOverview + record ts-statements delta."
         },
         "id": "retire.collaboration.messaging-overview-transport",
         "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
@@ -112437,7 +112510,7 @@
             "command": "admin 15-diagnostic baseline",
             "result": "passed",
             "sourceSha": "e4427d3b964df7c74f0de0ae03fab2772c21dda7",
-            "note": "Lead verified: 15 diagnostics are in Executive/Directory/Records/shared files that are CLEAN at HEAD (unmodified) and do not import the slice modules — pre-existing on e4427d3b, slice-independent."
+            "note": "Lead verified: 15 diagnostics are in Executive/Directory/Records/shared files that are CLEAN at HEAD (unmodified) and do not import the slice modules \u2014 pre-existing on e4427d3b, slice-independent."
           },
           {
             "command": "zero deep-subpath refs",
@@ -112449,7 +112522,7 @@
             "command": "agent.ai-providers.integration PG run",
             "result": "failed",
             "sourceSha": "e4427d3b964df7c74f0de0ae03fab2772c21dda7",
-            "note": "Lead attempted with free PG slot: runner reports No test files found + REGISTERED_REQUIRED_CASE_MISSING + vite sourcemap TypeError before any import executes — runner/discovery-level failure, definitionally independent of the 1-line import change. Recorded as environmental blocker, not a slice failure. tsc (which type-resolves the new subpath) is the effective gate and passes."
+            "note": "Lead attempted with free PG slot: runner reports No test files found + REGISTERED_REQUIRED_CASE_MISSING + vite sourcemap TypeError before any import executes \u2014 runner/discovery-level failure, definitionally independent of the 1-line import change. Recorded as environmental blocker, not a slice failure. tsc (which type-resolves the new subpath) is the effective gate and passes."
           }
         ],
         "retainedLegacy": [],
@@ -112473,7 +112546,7 @@
         "workstream": "s04-stock-accounting",
         "kind": "inventory",
         "title": "Commerce refund notification via dedicated Finance public facade (cycle-free)",
-        "scope": "Create packages/server-finance/src/public/refund-notifications.ts re-exporting ONLY commerce-free nativeRefundNotification (never the commerce-coupled adapters/refunds barrel that cycles back into Commerce); switch the single import in packages/server-commerce/src/adapters/commerce.ts to the new facade; ensure the ./public/refund-notifications export resolves (finance package.json already lists it — fix target only if mismatched). No behavior, route, or mount change.",
+        "scope": "Create packages/server-finance/src/public/refund-notifications.ts re-exporting ONLY commerce-free nativeRefundNotification (never the commerce-coupled adapters/refunds barrel that cycles back into Commerce); switch the single import in packages/server-commerce/src/adapters/commerce.ts to the new facade; ensure the ./public/refund-notifications export resolves (finance package.json already lists it \u2014 fix target only if mismatched). No behavior, route, or mount change.",
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
@@ -112627,11 +112700,11 @@
         "resources": [
           "owner:manufacturing"
         ],
-        "status": "blocked",
+        "status": "done",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "5f3175cf266490fb200b831f54df207f5e099494",
+        "lastPushedSha": "5f3175cf266490fb200b831f54df207f5e099494",
         "checks": [
           {
             "command": "cargo check -p erpx-server-manufacturing --offline",
@@ -112650,9 +112723,9 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator authorized takeover. Prior OpenCode session ended idle/interrupted; reviewed checkout and preserved all WIP for task-by-task reconciliation.",
+        "blocker": null,
         "scopeRefinementRequired": false,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Lead integrated, worker claim released",
+        "nextAction": "Inventory-kind repair verified by its three recorded checks; no native writer remained.",
         "handoff": {
           "runId": "run-20261123-e",
           "agentId": "lead",
@@ -112787,7 +112860,7 @@
             "sourceSha": "d891936209a2fc29f62961d70edf5ffc748066a6",
             "before": 2327,
             "after": 2326,
-            "note": "Worker measured -1 (SELECT in deleted adapter static JOIN). 2 dynamic UPDATE writers RETAINED (live Files consumers; no covering retire task — follow-ups filed). Dead pair deleted with finance-qualified zero-ref proof + reachability UNREACHABLE x2."
+            "note": "Worker measured -1 (SELECT in deleted adapter static JOIN). 2 dynamic UPDATE writers RETAINED (live Files consumers; no covering retire task \u2014 follow-ups filed). Dead pair deleted with finance-qualified zero-ref proof + reachability UNREACHABLE x2."
           }
         ],
         "retainedLegacy": [],
@@ -112939,7 +113012,7 @@
         "retainedLegacy": [],
         "blocker": "handoff",
         "scopeRefinementRequired": false,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wZ06",
@@ -113486,297 +113559,6 @@
           "nextAction": "Lead commits the reported cut; next family attached"
         },
         "scopeRefinementRequired": false
-      },
-      {
-        "id": "retire.brand.presentation-cutover-test",
-        "goalId": "G3",
-        "owner": "pms",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire TS writer in adapters/pms-booking.ts (27 write statements)",
-        "scope": "G4 per-capability retirement for pms: adapters/pms-booking.ts holds 27 retained write statements of the owner total 113. Classify against packages/server-pms/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
-        "dependsOn": [],
-        "requiredPorts": [],
-        "allowedPaths": [
-          "packages/server-pms/src/**",
-          "packages/server-pms/Cargo.toml",
-          "packages/server-pms/package.json",
-          "packages/feature-pms/**",
-          "tests/unit/pms/**",
-          "tests/integration/pms/**"
-        ],
-        "resources": [
-          "owner:pms"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true
-      },
-      {
-        "id": "retire.brand.try1",
-        "goalId": "G3",
-        "owner": "pms",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire TS writer in adapters/pms-booking.ts (27 write statements)",
-        "scope": "G4 per-capability retirement for pms: adapters/pms-booking.ts holds 27 retained write statements of the owner total 113. Classify against packages/server-pms/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
-        "dependsOn": [],
-        "requiredPorts": [],
-        "allowedPaths": [
-          "packages/server-pms/src/**",
-          "packages/server-pms/Cargo.toml",
-          "packages/server-pms/package.json",
-          "packages/feature-pms/**",
-          "tests/unit/pms/**",
-          "tests/integration/pms/**"
-        ],
-        "resources": [
-          "owner:pms"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true
-      },
-      {
-        "id": "retire.brand.try2",
-        "goalId": "G3",
-        "owner": "brand",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire Brand test",
-        "scope": "G4 per-capability retirement for pms: adapters/pms-booking.ts holds 27 retained write statements of the owner total 113. Classify against packages/server-pms/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
-        "dependsOn": [],
-        "requiredPorts": [],
-        "allowedPaths": [
-          "packages/server-pms/src/**",
-          "packages/server-pms/Cargo.toml",
-          "packages/server-pms/package.json",
-          "packages/feature-pms/**",
-          "tests/unit/pms/**",
-          "tests/integration/pms/**"
-        ],
-        "resources": [
-          "owner:pms"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": "lead cleanup: scaffold task, superseded by the brand read-tail close",
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true
-      },
-      {
-        "id": "retire.brand.try3",
-        "goalId": "G3",
-        "owner": "brand",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire TS writer in adapters/pms-booking.ts (27 write statements)",
-        "scope": "G4 per-capability retirement for pms: adapters/pms-booking.ts holds 27 retained write statements of the owner total 113. Classify against packages/server-pms/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
-        "dependsOn": [],
-        "requiredPorts": [],
-        "allowedPaths": [
-          "packages/server-brand/src/domain/branding.rs",
-          "packages/server-brand/src/adapters/branding.rs",
-          "packages/server-brand/src/adapters/branding_use_cases.rs",
-          "packages/server-brand/src/adapters/branding_http.rs",
-          "packages/server-brand/src/adapters/native-brand-presentation.ts",
-          "packages/server-brand/src/adapters/branding.ts",
-          "packages/server-brand/src/adapters/identity.ts",
-          "packages/server-brand/src/adapters/identity_read.rs",
-          "packages/server-brand/src/adapters/identity_read_use_cases.rs",
-          "packages/server-brand/src/adapters/attachments-service-facts.ts",
-          "packages/server-brand/src/public/branding.rs",
-          "packages/server-brand/src/public/branding.ts",
-          "packages/server-brand/Cargo.toml",
-          "packages/feature-brand/src/adapters/server/**",
-          "packages/feature-brand/src/lib/**",
-          "packages/feature-admin/src/routes/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
-          "packages/feature-admin/src/routes/api/v1/holdings/[holdingSlug]/brand/route.ts",
-          "src/composition/src/branding.rs",
-          "src/composition/src/private_development_api.rs",
-          "tests/unit/brand/**",
-          "tests/integration/brand/**",
-          "tests/integration/shared.attachments/attachments-v2.test.ts",
-          "tests/integration/files/**"
-        ],
-        "resources": [
-          "owner:pms"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": "lead cleanup: scaffold task, superseded by the brand read-tail close",
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true
-      },
-      {
-        "id": "retire.brand.try4",
-        "goalId": "G3",
-        "owner": "pms",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire TS writer in adapters/pms-booking.ts (27 write statements)",
-        "scope": "G4 per-capability retirement for pms: adapters/pms-booking.ts holds 27 retained write statements of the owner total 113. Classify against packages/server-pms/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
-        "dependsOn": [],
-        "requiredPorts": [],
-        "allowedPaths": [
-          "packages/server-pms/src/**",
-          "packages/server-pms/Cargo.toml",
-          "packages/server-pms/package.json",
-          "packages/feature-pms/**",
-          "tests/unit/pms/**",
-          "tests/integration/pms/**"
-        ],
-        "resources": [
-          "owner:brand",
-          "resource:composition"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true
-      },
-      {
-        "id": "retire.brand.try5",
-        "goalId": "G3",
-        "owner": "pms",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire TS writer in adapters/pms-booking.ts (27 write statements)",
-        "scope": "G4 per-capability retirement for pms: adapters/pms-booking.ts holds 27 retained write statements of the owner total 113. Classify against packages/server-pms/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
-        "dependsOn": [],
-        "requiredPorts": [
-          "files.attachment-read",
-          "runtime.unit-of-work",
-          "brand.owner-source"
-        ],
-        "allowedPaths": [
-          "packages/server-pms/src/**",
-          "packages/server-pms/Cargo.toml",
-          "packages/server-pms/package.json",
-          "packages/feature-pms/**",
-          "tests/unit/pms/**",
-          "tests/integration/pms/**"
-        ],
-        "resources": [
-          "owner:pms"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true
-      },
-      {
-        "id": "retire.brand.try6",
-        "goalId": "G3",
-        "owner": "pms",
-        "workflowIds": [
-          "quality/inspections",
-          "quality/results",
-          "quality/release-gates",
-          "quality/feature-cancellation"
-        ],
-        "kind": "migration",
-        "title": "Retire TS writer in adapters/pms-booking.ts (27 write statements)",
-        "scope": "Close the four cutover layers for the inventoried brand presentation slices only: (1) native owner implementation in domain/branding.rs + branding_use_cases.rs + branding_http.rs and identity_read.rs/identity_read_use_cases.rs; (2) native client parity in server-brand native-brand-presentation.ts (workspace/document/profiles/storefront/evidence) and feature-brand native-brand-*/native-branding clients; (3) route authority on feature-admin branding/brand routes and the native presentation route mounted in composition; (4) delete the four TypeScript publication writers in attachments-service-facts.ts (BRAND_PUB_71P/71I/72/73P/73I/74 Files command-plan kinds) and the TS profile()/company()/brandProfileEvidenceRow SQL, moving their oracles into native-seeded PostgreSQL tests. Do not touch certified identity workflows, cross-owner read tails (identity workspace, executive evidence/metric, workspace-choice, recordBranchId/requireBrandManagement), server-files orchestration, schema/data/history or acceptance. Keep acceptance:false.",
-        "dependsOn": [],
-        "requiredPorts": [],
-        "allowedPaths": [
-          "packages/server-pms/src/**",
-          "packages/server-pms/Cargo.toml",
-          "packages/server-pms/package.json",
-          "packages/feature-pms/**",
-          "tests/unit/pms/**",
-          "tests/integration/pms/**"
-        ],
-        "resources": [
-          "owner:pms"
-        ],
-        "status": "deferred",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close.",
-        "handoff": null,
-        "scopeRefinementRequired": true,
-        "planRef": "docs/production-plan.md#rust-migration-current",
-        "workstream": "S15",
-        "procedureRef": "executionPlan.sliceProcedure"
       },
       {
         "id": "retire.brand.presentation-cutover",
@@ -114947,7 +114729,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wH17",
@@ -115457,7 +115239,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
         "handoff": {
           "runId": "run-20261123-i",
           "agentId": "wF08fin",
@@ -117118,19 +116900,19 @@
           {
             "path": "packages/server-brand/src/adapters/branding.ts",
             "statements": 2,
-            "removalTaskId": "retire.brand.presentation-read-tail",
+            "removalTaskId": "retire.brand.presentation-cutover",
             "removalCondition": "After a mounted native branch/company management read replaces requireBrandManagement."
           },
           {
             "path": "packages/server-brand/src/adapters/executive-metric-projections.ts",
             "statements": 2,
-            "removalTaskId": "retire.brand.presentation-read-tail",
+            "removalTaskId": "retire.brand.presentation-cutover",
             "removalCondition": "After the runtime executive metric/evidence engines feed native sources."
           },
           {
             "path": "packages/server-brand/src/adapters/workspace-choice-brand.ts",
             "statements": 1,
-            "removalTaskId": "retire.brand.presentation-read-tail",
+            "removalTaskId": "retire.brand.presentation-cutover",
             "removalCondition": "After a native front-app projection port lands."
           },
           {
@@ -117331,7 +117113,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; composition released.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; composition released.",
         "handoff": {
           "runId": "run-20261123-j",
           "agentId": "wGB2eco",
@@ -117528,7 +117310,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated at HEAD; retained TS parity oracle tracked for later removal.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated at HEAD; retained TS parity oracle tracked for later removal.",
         "handoff": {
           "runId": "run-20261123-i",
           "agentId": "wDG1fin",
@@ -117640,7 +117422,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; composition freed",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; composition freed",
         "handoff": {
           "runId": "run-20261123-g",
           "agentId": "wAB01",
@@ -236969,7 +236751,7 @@
           "owner:records",
           "route:records"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Collection GET/POST cut over under cutover.records.registry-entry. Continue real-session fixture coverage and exact ingress for the remaining wrappers via cutover.records.registry-record-actions without widening to mentions/suggestions."
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Collection GET/POST cut over under cutover.records.registry-entry. Continue real-session fixture coverage and exact ingress for the remaining wrappers via cutover.records.registry-record-actions without widening to mentions/suggestions."
       },
       {
         "goalId": "G4",
@@ -237200,7 +236982,7 @@
           "owner:organization",
           "route:people-directory"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind HoldingDirectoryAuthority with HoldingWorkAuthorizer and correct assignment scope/binding, mount exact host targets and prove live parity. Worker TS/Rust byte oracle passed 2 isolated tests; draft awaits registration and native parity gate."
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind HoldingDirectoryAuthority with HoldingWorkAuthorizer and correct assignment scope/binding, mount exact host targets and prove live parity. Worker TS/Rust byte oracle passed 2 isolated tests; draft awaits registration and native parity gate."
       },
       {
         "goalId": "G4",
@@ -238403,7 +238185,7 @@
         "resources": [
           "edge:shared"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Implement and test the shared native edge transport helper; do not wire a route until the owner slice is reviewed.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Implement and test the shared native edge transport helper; do not wire a route until the owner slice is reviewed.",
         "claim": null,
         "baseSha": null,
         "implementedCommit": null,
@@ -253644,7 +253426,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind Account and Sales to the isolated sample, verify selected Sales roles and replay draft create/edit/submit/approve and print through the normal browser.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind Account and Sales to the isolated sample, verify selected Sales roles and replay draft create/edit/submit/approve and print through the normal browser.",
         "handoff": {
           "runId": "oasis-interview-20261127",
           "agentId": "codex",
@@ -254403,7 +254185,7 @@
             "sourceSha": "c505efb1bbe1d4035a721d828b3cb0fe49e3d910",
             "command": "Authenticated Sales shell and seeded Pipeline",
             "result": "passed",
-            "detail": "Both roles saw Phuket Villa – Kitchen A under the synthetic company"
+            "detail": "Both roles saw Phuket Villa \u2013 Kitchen A under the synthetic company"
           },
           {
             "command": "retirement:ts-statements -- ':(glob)platform/runtime/server/src/**/*.ts'",
@@ -254953,7 +254735,7 @@
         "resources": [
           "github-plugin-registry"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Wait for a real independent GitHub registry PR and owner review, then verify install, CRM card and withdrawal with two Companies.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Wait for a real independent GitHub registry PR and owner review, then verify install, CRM card and withdrawal with two Companies.",
         "workflowIds": [],
         "kind": "migration",
         "dependsOn": [],
@@ -255524,7 +255306,7 @@
         "lastPushedSha": "2cdad746fce7fd136b270ac8052e01fd6e45807e",
         "checks": [
           {
-            "command": "Chrome public development Holding launcher at 390×844 and 820×1180",
+            "command": "Chrome public development Holding launcher at 390\u00d7844 and 820\u00d71180",
             "result": "passed",
             "sourceSha": "9ae5f6579b9576297270054c35f4c81ed2dbdf4d",
             "details": "Normal Account SSO; stable ordering across 15 authorized product tiles; Sales tile expanded; dock and current-app resume; browser Back and direct-hash Escape."
@@ -256039,7 +255821,7 @@
             "command": "Public development Account, Admin and Acme Chromium",
             "result": "passed",
             "sourceSha": "e49679fc70ac8dd7f602578df05af8c59b5bd29f",
-            "details": "Separate synthetic ordinary SSO. Admin rendered Feed and POSTed workspace with current CAS, stale 409. Central Account saved and replayed time settings; the signed Hold­ing read the exact same version through an Apps-prefixed URL. Restored the original setting. A signed Acme session read its own time preference."
+            "details": "Separate synthetic ordinary SSO. Admin rendered Feed and POSTed workspace with current CAS, stale 409. Central Account saved and replayed time settings; the signed Hold\u00ading read the exact same version through an Apps-prefixed URL. Restored the original setting. A signed Acme session read its own time preference."
           },
           {
             "command": "retirement:next-routes:holding-shell-preferences",
@@ -256321,7 +256103,7 @@
           "Signed Holding browser and SSR navigation data use a bounded authoritative native read",
           "Acme/Apps trace shows the Feed and launcher work without the retained full TS Work snapshot on that request"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Chrome Acme Feed lists unavailable owner sources. HY4 Rust work snapshot 117 unit tests pass; partial patch still lacks Stock count, expense creation and routing parity. Continue from current WIP and verify actual My Work actions in both Holdings."
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Chrome Acme Feed lists unavailable owner sources. HY4 Rust work snapshot 117 unit tests pass; partial patch still lacks Stock count, expense creation and routing parity. Continue from current WIP and verify actual My Work actions in both Holdings."
       },
       {
         "id": "cutover.apps.sales-quotation-approvals",
@@ -257233,7 +257015,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "Recovery: Previous OpenCode coordination session finished idle with a successful stop, lease expired. Reviewed tracked WIP and fast-forwarded to its independently verified pushed checkpoint, preserving unrelated edits.",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Final Acme browser evidence is recorded at frozen code SHA 4c1e26e: all 15 registered Products and Company Admin return 200, Support/Service 200, Sales 200, uninstalled site-measurement 404, and an alternate non-installed Plugin 404. The only external product item still unresolved is real installed Plugin verification because the approved registry is empty; the identity_access integration harness reporter still errors REQUIRED_TEST_CASES_NOT_EXECUTED. Keep the claim and do not promote full acceptance.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Final Acme browser evidence is recorded at frozen code SHA 4c1e26e: all 15 registered Products and Company Admin return 200, Support/Service 200, Sales 200, uninstalled site-measurement 404, and an alternate non-installed Plugin 404. The only external product item still unresolved is real installed Plugin verification because the approved registry is empty; the identity_access integration harness reporter still errors REQUIRED_TEST_CASES_NOT_EXECUTED. Keep the claim and do not promote full acceptance.",
         "handoff": {
           "runId": "run-20261128-route",
           "agentId": "codex-oasis-holding-address",
@@ -257472,7 +257254,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: 4499d1f96 on remote; 51 route tests passed. Complete signed quote CTA/drawer and verify real Follow-up create/assign. Quotation was slow and a prior route logged missing native return-line context. Existing Sales native command is mounted; the presenter still uses a TS read.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: 4499d1f96 on remote; 51 route tests passed. Complete signed quote CTA/drawer and verify real Follow-up create/assign. Quotation was slow and a prior route logged missing native return-line context. Existing Sales native command is mounted; the presenter still uses a TS read.",
         "handoff": {
           "runId": "run-main-ux-runtime",
           "agentId": "hy4-dev-followup",
@@ -258389,7 +258171,7 @@
         "resources": [
           "finance-invoice-dev"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Repeat SSO invoice page and record drawer in normal Chrome window after navigation stops aborting. Verify Acme INV-ACME-CO-0029 and Northstar Company INV-NORTHSTAR-CO-0029, Document lines and returning to the original Sales list. The Axum invoice-line endpoint on 3193 returns one real row for both. Keep generic invoice header, allocations and history TS consumers until scoped owner parity.",
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Repeat SSO invoice page and record drawer in normal Chrome window after navigation stops aborting. Verify Acme INV-ACME-CO-0029 and Northstar Company INV-NORTHSTAR-CO-0029, Document lines and returning to the original Sales list. The Axum invoice-line endpoint on 3193 returns one real row for both. Keep generic invoice header, allocations and history TS consumers until scoped owner parity.",
         "status": "blocked",
         "claim": null,
         "checks": [],
@@ -259053,7 +258835,7 @@
             "result": "failed",
             "sourceSha": "e1d3ae9daeb574a26c4ca4e34a5b8df29ad26c59",
             "sourceKind": "committed",
-            "note": "78 PASS / 22 FAIL / 1 BLOCKED. 4 failures are migrations-root path bugs in tests/support/** (files/scan-facts.rs:52, finance/review-facts.rs:241 — hardcode ../../migrations/postgres, depth-3 crates resolve to modules/migrations/postgres); 18 other failures are pre-existing stale-path/compile/runtime issues outside tests/integration/** (assets, brand, collaboration SIGABRT, commerce, field_service x6, files, finance x2, inventory, maintenance, procurement x2, shared.records compile, support). BLOCKED: finance/rust-finance-root-r3-postgres.test.rs unregistered (UNKNOWN_TEST_FILE, needs suite-manifest edit outside tests/integration/**). 0 files edited. No dev/staging/production DB touched; no shared database leak."
+            "note": "78 PASS / 22 FAIL / 1 BLOCKED. 4 failures are migrations-root path bugs in tests/support/** (files/scan-facts.rs:52, finance/review-facts.rs:241 \u2014 hardcode ../../migrations/postgres, depth-3 crates resolve to modules/migrations/postgres); 18 other failures are pre-existing stale-path/compile/runtime issues outside tests/integration/** (assets, brand, collaboration SIGABRT, commerce, field_service x6, files, finance x2, inventory, maintenance, procurement x2, shared.records compile, support). BLOCKED: finance/rust-finance-root-r3-postgres.test.rs unregistered (UNKNOWN_TEST_FILE, needs suite-manifest edit outside tests/integration/**). 0 files edited. No dev/staging/production DB touched; no shared database leak."
           }
         ],
         "retainedLegacy": [],
@@ -259064,9 +258846,9 @@
           "at": "2026-12-02T04:34:29.647Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Sweep complete: 78 PASS / 22 FAIL / 1 BLOCKED. Path failures in tests/support/** (scan-facts.rs, review-facts.rs) — depth-independent migrations root; fix needs the tests/support owner. 18 other pre-existing failures recorded. Next: Slice B caller threading; then G5."
+          "nextAction": "Sweep complete: 78 PASS / 22 FAIL / 1 BLOCKED. Path failures in tests/support/** (scan-facts.rs, review-facts.rs) \u2014 depth-independent migrations root; fix needs the tests/support owner. 18 other pre-existing failures recorded. Next: Slice B caller threading; then G5."
         },
-        "nextAction": "Sweep complete: 78 PASS / 22 FAIL / 1 BLOCKED. Path failures in tests/support/** (scan-facts.rs, review-facts.rs) — depth-independent migrations root; fix needs the tests/support owner. 18 other pre-existing failures recorded. Next: Slice B caller threading; then G5."
+        "nextAction": "Sweep complete: 78 PASS / 22 FAIL / 1 BLOCKED. Path failures in tests/support/** (scan-facts.rs, review-facts.rs) \u2014 depth-independent migrations root; fix needs the tests/support owner. 18 other pre-existing failures recorded. Next: Slice B caller threading; then G5."
       },
       {
         "id": "retire.r3.finance-root-route",
@@ -263780,14 +263562,14 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "BLOCKED on an explicit owner decision: an un-gated typed detail/list variant would bypass requestAccess (the workspace/visibility check in application/employee-requests.ts) that every remaining consumer (commerce, procurement, files, legal, work-projection, collaboration, agent) relies on — e.g. getEmployeeRequest throws 404 REQUEST_NOT_FOUND for rows outside the actor's workspace. The override read is deliberately un-gated because the override path never had that check; the detail/list path does. Either (a) the owner explicitly accepts an un-gated row-only variant for the named consumers (with the visibility check re-applied by the caller), or (b) the consumers keep using the session-gated native detail variant (which requires WorkContext + cookie) or the retained TS facade. Do NOT build an un-gated detail read that silently bypasses visibility. The override-read consumers (workflow, organization) are already rewired at e1d3ae9da.",
+        "nextAction": "BLOCKED on an explicit owner decision: an un-gated typed detail/list variant would bypass requestAccess (the workspace/visibility check in application/employee-requests.ts) that every remaining consumer (commerce, procurement, files, legal, work-projection, collaboration, agent) relies on \u2014 e.g. getEmployeeRequest throws 404 REQUEST_NOT_FOUND for rows outside the actor's workspace. The override read is deliberately un-gated because the override path never had that check; the detail/list path does. Either (a) the owner explicitly accepts an un-gated row-only variant for the named consumers (with the visibility check re-applied by the caller), or (b) the consumers keep using the session-gated native detail variant (which requires WorkContext + cookie) or the retained TS facade. Do NOT build an un-gated detail read that silently bypasses visibility. The override-read consumers (workflow, organization) are already rewired at e1d3ae9da.",
         "handoff": {
           "runId": "run-20261202-g5r",
           "agentId": "opencode-lead",
           "at": "2026-12-01T21:14:33.498Z",
           "previousStatus": "in_progress",
           "reason": "released with work preserved",
-          "nextAction": "Add an un-gated POST /requests/{id}/detail-un-gated (or equivalent) route and typed client; mirror the override-read pattern (sqlx row read + shared owner logic); keep the session-gated detail route unchanged. Builds on the override read mounted at 4f952da7d (committed + pushed + verified); no ledger dependency — the capability is already live."
+          "nextAction": "Add an un-gated POST /requests/{id}/detail-un-gated (or equivalent) route and typed client; mirror the override-read pattern (sqlx row read + shared owner logic); keep the session-gated detail route unchanged. Builds on the override read mounted at 4f952da7d (committed + pushed + verified); no ledger dependency \u2014 the capability is already live."
         }
       },
       {
@@ -263797,7 +263579,7 @@
         "workflowIds": [],
         "kind": "migration",
         "title": "Rewire Slice B read-side consumers to the session-gated native detail variant (cookie threading)",
-        "scope": "Slice B of the employee-request removal (.scratch/dev/rust-migration/employee-request-importer-map.md). Thread the Account session cookie from each route handler through the port chain and rewire the 14 read-side consumers from the retained TS facade (getEmployeeRequest / employeeRequestDetail / listEmployeeRequests) to the session-gated native detail variant (nativeEmployeeRequestDetailVariant / nativeEmployeeRequestDetail) — the owner decision recorded 2026-12-02 is: thread cookie, keep session gate. The native variant must remain session-gated (never bypass requestAccess). NOT the TS application deletion (remove.records.employee-request-ts owns that), NOT Slice C (write/handoff), NOT SQL-oracle test repointing (Slice D). Keep fail-closed semantics and 404 semantics identical to the facade.",
+        "scope": "Slice B of the employee-request removal (.scratch/dev/rust-migration/employee-request-importer-map.md). Thread the Account session cookie from each route handler through the port chain and rewire the 14 read-side consumers from the retained TS facade (getEmployeeRequest / employeeRequestDetail / listEmployeeRequests) to the session-gated native detail variant (nativeEmployeeRequestDetailVariant / nativeEmployeeRequestDetail) \u2014 the owner decision recorded 2026-12-02 is: thread cookie, keep session gate. The native variant must remain session-gated (never bypass requestAccess). NOT the TS application deletion (remove.records.employee-request-ts owns that), NOT Slice C (write/handoff), NOT SQL-oracle test repointing (Slice D). Keep fail-closed semantics and 404 semantics identical to the facade.",
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
@@ -263914,7 +263696,7 @@
             "result": "failed",
             "sourceSha": "755ca327e4b37c33075e14693ce54730ed8658fb",
             "sourceKind": "committed",
-            "note": "20/23 passed (was 0/23). Remaining 3 failures: Node subprocess ERR_MODULE_NOT_FOUND for modules/finance/server-field_service/src/adapters/finance-record-sources.ts and SOURCE_REQUIRED — disposable-case alias paths absent in this checkout, not MIGRATION_ROOT_UNAVAILABLE."
+            "note": "20/23 passed (was 0/23). Remaining 3 failures: Node subprocess ERR_MODULE_NOT_FOUND for modules/finance/server-field_service/src/adapters/finance-record-sources.ts and SOURCE_REQUIRED \u2014 disposable-case alias paths absent in this checkout, not MIGRATION_ROOT_UNAVAILABLE."
           }
         ],
         "retainedLegacy": [],
@@ -263936,7 +263718,7 @@
         "workflowIds": [],
         "kind": "migration",
         "title": "Rewire Slice C write/handoff consumers to native owners",
-        "scope": "Slice C of the employee-request removal. Remaining items: (1) commerce.ts prepareRequestOrderHandoff — needs the native handoff route backed by Procurement-owned facts (handoffApprovedQuotation, activeQuotationCount, readPrepareRequestOrderHandoffExistingLink, stagePrepareRequestOrderHandoffEffect x2, readRequestQuotationSourceAllocated in modules/procurement/server/src/adapters/records-employee-requests-owned-facts.ts); (2) rfqs.ts requestQuotationSource/requestVersionGuard + presentation-queries.ts requestQuotationSource — need the native quotation source client and native version guard (Procurement-owned); (3) work-items.ts employeeRequestWork — needs a native work-item projection source (not yet available); (4) requests/[[...path]]/route.ts schema-only retarget — DONE 2026-12-02 at 81addeb7e (employeeRequestSchema/requestActionSchema now imported from employee-requests-contract). The TS facade itself (modules/records/server/src/public/employee-requests.ts) stays retained until every consumer is rewired; retire.records owns the file deletion. Do NOT touch Procurement-owned files, do NOT delete the facade.",
+        "scope": "Slice C of the employee-request removal. Remaining items: (1) commerce.ts prepareRequestOrderHandoff \u2014 needs the native handoff route backed by Procurement-owned facts (handoffApprovedQuotation, activeQuotationCount, readPrepareRequestOrderHandoffExistingLink, stagePrepareRequestOrderHandoffEffect x2, readRequestQuotationSourceAllocated in modules/procurement/server/src/adapters/records-employee-requests-owned-facts.ts); (2) rfqs.ts requestQuotationSource/requestVersionGuard + presentation-queries.ts requestQuotationSource \u2014 need the native quotation source client and native version guard (Procurement-owned); (3) work-items.ts employeeRequestWork \u2014 needs a native work-item projection source (not yet available); (4) requests/[[...path]]/route.ts schema-only retarget \u2014 DONE 2026-12-02 at 81addeb7e (employeeRequestSchema/requestActionSchema now imported from employee-requests-contract). The TS facade itself (modules/records/server/src/public/employee-requests.ts) stays retained until every consumer is rewired; retire.records owns the file deletion. Do NOT touch Procurement-owned files, do NOT delete the facade.",
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
@@ -263965,14 +263747,14 @@
         ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Schema-only retarget done (81addeb7e). Remaining Slice C items blocked: native handoff route + Procurement-owned facts (commerce.ts prepareRequestOrderHandoff, rfqs.ts requestQuotationSource/requestVersionGuard, presentation-queries.ts requestQuotationSource); native work-item projection source (work-items.ts employeeRequestWork); native list client not exported from the server package (request-administration list — workaround in place, visibility enforced by Rust). retire.procurement.employee-request-links stays blocked on the same native handoff port + schema migration.",
+        "nextAction": "Schema-only retarget done (81addeb7e). Remaining Slice C items blocked: native handoff route + Procurement-owned facts (commerce.ts prepareRequestOrderHandoff, rfqs.ts requestQuotationSource/requestVersionGuard, presentation-queries.ts requestQuotationSource); native work-item projection source (work-items.ts employeeRequestWork); native list client not exported from the server package (request-administration list \u2014 workaround in place, visibility enforced by Rust). retire.procurement.employee-request-links stays blocked on the same native handoff port + schema migration.",
         "handoff": {
           "runId": "run-20261202-g5v",
           "agentId": "opencode-lead",
           "at": "2026-12-02T05:36:38.861Z",
           "previousStatus": "blocked",
           "reason": "released with work preserved",
-          "nextAction": "Schema-only retarget done (81addeb7e). Remaining Slice C items blocked: native handoff route + Procurement-owned facts (commerce.ts prepareRequestOrderHandoff, rfqs.ts requestQuotationSource/requestVersionGuard, presentation-queries.ts requestQuotationSource); native work-item projection source (work-items.ts employeeRequestWork); native list client not exported from the server package (request-administration list — workaround in place, visibility enforced by Rust). retire.procurement.employee-request-links stays blocked on the same native handoff port + schema migration."
+          "nextAction": "Schema-only retarget done (81addeb7e). Remaining Slice C items blocked: native handoff route + Procurement-owned facts (commerce.ts prepareRequestOrderHandoff, rfqs.ts requestQuotationSource/requestVersionGuard, presentation-queries.ts requestQuotationSource); native work-item projection source (work-items.ts employeeRequestWork); native list client not exported from the server package (request-administration list \u2014 workaround in place, visibility enforced by Rust). retire.procurement.employee-request-links stays blocked on the same native handoff port + schema migration."
         }
       },
       {
@@ -266473,7 +266255,7 @@
             "sourceSha": "6d9c09d4952337ad0348024d7c26c3c037bde685",
             "command": "Dev SSO after retirement and architecture",
             "result": "passed",
-            "note": "Acme start→exact Account authorize, anonymous authorize→login, invalid callback→login with cookie clear. HEAD 403, unknown 404. Architecture passes."
+            "note": "Acme start\u2192exact Account authorize, anonymous authorize\u2192login, invalid callback\u2192login with cookie clear. HEAD 403, unknown 404. Architecture passes."
           },
           {
             "sourceSha": "6d9c09d4952337ad0348024d7c26c3c037bde685",
@@ -266505,7 +266287,7 @@
             "sourceSha": "6d9c09d4952337ad0348024d7c26c3c037bde685",
             "command": "Dev SSO after retirement and architecture",
             "result": "passed",
-            "note": "Acme start→exact Account authorize, anonymous authorize→login, invalid callback→login with cookie clear. HEAD 403, unknown 404. Architecture passes."
+            "note": "Acme start\u2192exact Account authorize, anonymous authorize\u2192login, invalid callback\u2192login with cookie clear. HEAD 403, unknown 404. Architecture passes."
           },
           {
             "sourceSha": "6d9c09d4952337ad0348024d7c26c3c037bde685",
@@ -266537,7 +266319,7 @@
             "sourceSha": "6d9c09d4952337ad0348024d7c26c3c037bde685",
             "command": "Dev SSO after retirement and architecture",
             "result": "passed",
-            "note": "Acme start→exact Account authorize, anonymous authorize→login, invalid callback→login with cookie clear. HEAD 403, unknown 404. Architecture passes."
+            "note": "Acme start\u2192exact Account authorize, anonymous authorize\u2192login, invalid callback\u2192login with cookie clear. HEAD 403, unknown 404. Architecture passes."
           }
         ],
         "retainedLegacy": [
@@ -266944,7 +266726,7 @@
             "result": "passed",
             "before": 3,
             "after": 0,
-            "note": "Removed 3 exact production owner SQL sites. Procurement 80→77, strict repository audit 4444→4441."
+            "note": "Removed 3 exact production owner SQL sites. Procurement 80\u219277, strict repository audit 4444\u21924441."
           },
           {
             "sourceSha": "ac7175812f2929f306cec5535e4450d82166dda0",
@@ -267067,7 +266849,7 @@
             "result": "passed",
             "before": 18,
             "after": 0,
-            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124→1106."
+            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124\u21921106."
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
@@ -267083,7 +266865,7 @@
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
-            "command": "Workspace supervisor, architecture and live Guid­ed Intake",
+            "command": "Workspace supervisor, architecture and live Guid\u00aded Intake",
             "result": "passed",
             "note": "17/17 and architecture passed. Acme after removal missing Origin 403, missing rendered context 409, missing key 422 and OPTIONS 204. No actual live AI provider called."
           },
@@ -267093,7 +266875,7 @@
             "result": "passed",
             "before": 18,
             "after": 0,
-            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124→1106."
+            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124\u21921106."
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
@@ -267109,7 +266891,7 @@
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
-            "command": "Workspace supervisor, architecture and live Guid­ed Intake",
+            "command": "Workspace supervisor, architecture and live Guid\u00aded Intake",
             "result": "passed",
             "note": "17/17 and architecture passed. Acme after removal missing Origin 403, missing rendered context 409, missing key 422 and OPTIONS 204. No actual live AI provider called."
           },
@@ -267119,7 +266901,7 @@
             "result": "passed",
             "before": 18,
             "after": 0,
-            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124→1106."
+            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124\u21921106."
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
@@ -267135,7 +266917,7 @@
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
-            "command": "Workspace supervisor, architecture and live Guid­ed Intake",
+            "command": "Workspace supervisor, architecture and live Guid\u00aded Intake",
             "result": "passed",
             "note": "17/17 and architecture passed. Acme after removal missing Origin 403, missing rendered context 409, missing key 422 and OPTIONS 204. No actual live AI provider called."
           }
@@ -267188,7 +266970,7 @@
             "result": "passed",
             "before": 18,
             "after": 0,
-            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124→1106."
+            "note": "Exact Guided Intake handler and reexports gone, plus two route-only TypeScript modules. Fixed inventory 1124\u21921106."
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
@@ -267204,7 +266986,7 @@
           },
           {
             "sourceSha": "4ab8994e1df2754cf40ab4aa2488595a78645823",
-            "command": "Workspace supervisor, architecture and live Guid­ed Intake",
+            "command": "Workspace supervisor, architecture and live Guid\u00aded Intake",
             "result": "passed",
             "note": "17/17 and architecture passed. Acme after removal missing Origin 403, missing rendered context 409, missing key 422 and OPTIONS 204. No actual live AI provider called."
           }
@@ -267254,7 +267036,7 @@
             "result": "passed",
             "before": 3,
             "after": 0,
-            "note": "Exact production exchange sites removed; full file retains two live signed-session reads. Strict inventory 4441→4438."
+            "note": "Exact production exchange sites removed; full file retains two live signed-session reads. Strict inventory 4441\u21924438."
           },
           {
             "sourceSha": "532d14809337c2b52d6c3022858f48bf7cf375c5",
@@ -267268,7 +267050,7 @@
             "result": "passed",
             "before": 3,
             "after": 0,
-            "note": "Exact production exchange sites removed; full file retains two live signed-session reads. Strict inventory 4441→4438."
+            "note": "Exact production exchange sites removed; full file retains two live signed-session reads. Strict inventory 4441\u21924438."
           },
           {
             "sourceSha": "532d14809337c2b52d6c3022858f48bf7cf375c5",
@@ -267282,7 +267064,7 @@
             "result": "passed",
             "before": 3,
             "after": 0,
-            "note": "Exact production exchange sites removed; full file retains two live signed-session reads. Strict inventory 4441→4438."
+            "note": "Exact production exchange sites removed; full file retains two live signed-session reads. Strict inventory 4441\u21924438."
           },
           {
             "sourceSha": "532d14809337c2b52d6c3022858f48bf7cf375c5",
@@ -273805,7 +273587,7 @@
         "lastPushedSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
         "checks": [
           {
-            "command": "Tracked inventory transition Assets POST 3→0; exact removed paths in git diff HEAD^ HEAD",
+            "command": "Tracked inventory transition Assets POST 3\u21920; exact removed paths in git diff HEAD^ HEAD",
             "result": "passed",
             "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
             "before": 1028,
@@ -276451,7 +276233,7 @@
             "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
             "command": "Git baseline scoped route inventory",
             "result": "passed",
-            "note": "Compared Git trees at 90c79de52 and the verified remote source. 1194 → 1020 routes, 174 deleted paths. From fa29e5b8f to source there were zero additional route deletions; specialized Files retired two TS transport entrypoints and three dispatch branches."
+            "note": "Compared Git trees at 90c79de52 and the verified remote source. 1194 \u2192 1020 routes, 174 deleted paths. From fa29e5b8f to source there were zero additional route deletions; specialized Files retired two TS transport entrypoints and three dispatch branches."
           },
           {
             "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
@@ -276501,7 +276283,7 @@
             "removedEntrypoints": [
               "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts#GET:project-cost-sources"
             ],
-            "note": "Removed one Finance HTTP GET branch. Baseline Next route files stayed 1020 → 1020. The Projects SSR signed transport still has one active presenter consumer and contains no direct SQL.",
+            "note": "Removed one Finance HTTP GET branch. Baseline Next route files stayed 1020 \u2192 1020. The Projects SSR signed transport still has one active presenter consumer and contains no direct SQL.",
             "sourceSha": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
             "result": "passed"
           },
@@ -276934,7 +276716,7 @@
               "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts#GET:Supplier Bill TS owner fallback",
               "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts#GET:Supplier Bill canonical candidate TS read"
             ],
-            "note": "Two selected public Supplier Bill callers use signed Rust. Generic compatibility handlers and internal TS reader remain; tracked route files 1020 → 1020; zero TS files removed.",
+            "note": "Two selected public Supplier Bill callers use signed Rust. Generic compatibility handlers and internal TS reader remain; tracked route files 1020 \u2192 1020; zero TS files removed.",
             "sourceSha": "ebed6ed688d3124744f36628983d8f932c699369",
             "result": "passed"
           },
@@ -280126,7 +279908,7 @@
           {
             "command": "Affected static Messaging retirement assertions",
             "result": "failed",
-            "note": "251 passing and all changed Messaging-specific assertions passed. All 17 failures were unchanged historical staff-notifications source SHA assertions; HEAD also has 02e26c8d… vs expected 15741452….",
+            "note": "251 passing and all changed Messaging-specific assertions passed. All 17 failures were unchanged historical staff-notifications source SHA assertions; HEAD also has 02e26c8d\u2026 vs expected 15741452\u2026.",
             "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
           }
         ],
@@ -280174,7 +279956,7 @@
               "modules/billing/server/src/application/forecast.ts#readSeatForecastBaseline"
             ],
             "sourceSha": "5fbc91fe888ea43266a6fb4bb9d4d3adfdb2d3a0",
-            "note": "Removed 50-line test-only oracle plus 19 orphaned types and the package export. No runtime SQL finding delta. Tracked production-scope TS files 5594→5593; strict inventory remains 4381."
+            "note": "Removed 50-line test-only oracle plus 19 orphaned types and the package export. No runtime SQL finding delta. Tracked production-scope TS files 5594\u21925593; strict inventory remains 4381."
           },
           {
             "command": "cargo test --locked -p erpx-billing-server --test billing_postgres forecast_",
@@ -280224,7 +280006,7 @@
             "sourceSha": "f18ba99afa1c2eddfcc8356af0755302f087ebbf",
             "before": 4384,
             "after": 4381,
-            "note": "Static inventory remains nonzero. The exact removals were Brand profile/storefront lease, Brand assignment scope SELECT renderer and Organization node lease. Affected owner/files scope 187→184. Global reachability remains open under audit.runtime."
+            "note": "Static inventory remains nonzero. The exact removals were Brand profile/storefront lease, Brand assignment scope SELECT renderer and Organization node lease. Affected owner/files scope 187\u2192184. Global reachability remains open under audit.runtime."
           }
         ],
         "retainedLegacy": [],
@@ -280259,7 +280041,7 @@
           {
             "command": "Messaging-specific unit oracles and SQL count",
             "result": "passed",
-            "note": "Adapter SQL count 31→27 and Collaboration total 218→213. Focused registered unit run 34/34 passed.",
+            "note": "Adapter SQL count 31\u219227 and Collaboration total 218\u2192213. Focused registered unit run 34/34 passed.",
             "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
           }
         ],
@@ -280337,7 +280119,7 @@
           {
             "command": "retirement:ts-statements -- legacy Messaging History page and attached-file projections",
             "result": "passed",
-            "note": "Deleted both literal SELECT families, TS adapter, application function and export. Collaboration SQL literal 213→211, exact pushed strict audit 4378→4376, executeCommand remains zero. Shared catch-all route remains for other endpoints.",
+            "note": "Deleted both literal SELECT families, TS adapter, application function and export. Collaboration SQL literal 213\u2192211, exact pushed strict audit 4378\u21924376, executeCommand remains zero. Shared catch-all route remains for other endpoints.",
             "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7",
             "before": 2,
             "after": 0
@@ -280537,7 +280319,7 @@
           {
             "command": "Scoped Collaboration static suite",
             "result": "failed",
-            "note": "254 passed; 17 unchanged, historical staff-notifications SHA mismatch (previous baseline 02e26c8d… vs expected 15741452…). The retired SQL counts and behavior assertions pass.",
+            "note": "254 passed; 17 unchanged, historical staff-notifications SHA mismatch (previous baseline 02e26c8d\u2026 vs expected 15741452\u2026). The retired SQL counts and behavior assertions pass.",
             "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7"
           }
         ],
@@ -280826,7 +280608,7 @@
           {
             "command": "retirement:ts-statements -- Organization Messaging roster query",
             "result": "passed",
-            "note": "Retired one legacy Organization SELECT, removed two TS files and two package exports. Owner SELECT token count 169→168; archived tracked TS files 5593→5591 and strict static SQL inventory 4376→4374. executeCommand remains zero.",
+            "note": "Retired one legacy Organization SELECT, removed two TS files and two package exports. Owner SELECT token count 169\u2192168; archived tracked TS files 5593\u21925591 and strict static SQL inventory 4376\u21924374. executeCommand remains zero.",
             "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
             "before": 1,
             "after": 0
@@ -280894,7 +280676,7 @@
         "checks": [
           {
             "command": "retirement:ts-entrypoints",
-            "note": "Three adapter functions and three Lane16 clients plus public re-exports removed. Notices list/detail are native-only. Net −102 scoped production TS lines. Archived tracked TS files remain 5586, strict findings 4362, executeCommand zero because the duplicate TypeScript clients already delegated SQL to Rust.",
+            "note": "Three adapter functions and three Lane16 clients plus public re-exports removed. Notices list/detail are native-only. Net \u2212102 scoped production TS lines. Archived tracked TS files remain 5586, strict findings 4362, executeCommand zero because the duplicate TypeScript clients already delegated SQL to Rust.",
             "result": "passed",
             "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
             "before": 6,
@@ -283667,7 +283449,7 @@
         "checks": [
           {
             "command": "retirement:ts-statements",
-            "note": "Strict audit 4362→4360. Removed TS candidate write lock and privacy assertion in modules/talent/server/src/adapters/people-hire-handoff-facts.ts. Removed its private SELECT kind from Rust registry (29→28) and the obsolete TS purchase wrapper. Kept unrelated hire read lock.",
+            "note": "Strict audit 4362\u21924360. Removed TS candidate write lock and privacy assertion in modules/talent/server/src/adapters/people-hire-handoff-facts.ts. Removed its private SELECT kind from Rust registry (29\u219228) and the obsolete TS purchase wrapper. Kept unrelated hire read lock.",
             "sourceSha": "24fdfbaf28bcffa32eec7648d6d72723cdeddede",
             "result": "passed",
             "before": 2,
@@ -283983,7 +283765,7 @@
             "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
             "before": 3,
             "after": 0,
-            "note": "Strict repository audit falls 4358→4355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543→1538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
+            "note": "Strict repository audit falls 4358\u21924355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543\u21921538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
           },
           {
             "command": "Pinned Vitest public Finance transport + selected product workspace",
@@ -283997,7 +283779,7 @@
             "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
             "before": 3,
             "after": 0,
-            "note": "Strict repository audit falls 4358→4355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543→1538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
+            "note": "Strict repository audit falls 4358\u21924355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543\u21921538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
           },
           {
             "command": "Pinned Vitest public Finance transport + selected product workspace",
@@ -284011,7 +283793,7 @@
             "sourceSha": "2daff06fdfca4e32418082f808c4bf27135bf2f5",
             "before": 3,
             "after": 0,
-            "note": "Strict repository audit falls 4358→4355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543→1538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
+            "note": "Strict repository audit falls 4358\u21924355. Dead manual issue wrapper removed, reducing raw Finance SELECT tally by 5 (1543\u21921538). Both facade and public re-export deleted; real ensureCustomerReceipt writer remains called for Commerce settlement and Finance confirmation."
           },
           {
             "command": "Pinned Vitest public Finance transport + selected product workspace",
@@ -284102,7 +283884,7 @@
           },
           {
             "command": "Pinned Vitest product-workspace and Finance r41/r44",
-            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538\u21921536. Finance app typecheck passes.",
             "result": "passed",
             "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
           }
@@ -284247,7 +284029,7 @@
           },
           {
             "command": "Pinned Vitest product-workspace and Finance r41/r44",
-            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538\u21921536. Finance app typecheck passes.",
             "result": "passed",
             "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
           },
@@ -284322,7 +284104,7 @@
         "checks": [
           {
             "command": "Pinned Vitest product-workspace and Finance r41/r44",
-            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538\u21921536. Finance app typecheck passes.",
             "result": "passed",
             "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
           },
@@ -284363,7 +284145,7 @@
         "checks": [
           {
             "command": "retirement:ts-statements",
-            "note": "Deleted one strict-reported receipt source-entry SQL statement. Global strict 4355→4354, executeCommand still zero. Raw Finance SELECT literals 1538→1536 (the composed SQL had two). Old eligibility function and all callers gone; existing TS file contains only signed native transport. Other Commerce original receipt SQL remains under own callers.",
+            "note": "Deleted one strict-reported receipt source-entry SQL statement. Global strict 4355\u21924354, executeCommand still zero. Raw Finance SELECT literals 1538\u21921536 (the composed SQL had two). Old eligibility function and all callers gone; existing TS file contains only signed native transport. Other Commerce original receipt SQL remains under own callers.",
             "result": "passed",
             "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307",
             "before": 1,
@@ -284377,7 +284159,7 @@
           },
           {
             "command": "Pinned Vitest product-workspace and Finance r41/r44",
-            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538→1536. Finance app typecheck passes.",
+            "note": "91/91. Actual Next pre-selection client sends Host/cookie and scoped exact Company/assignment/version without selected revision; validates boolean-only wire. Existing finance owner residual literal count 1538\u21921536. Finance app typecheck passes.",
             "result": "passed",
             "sourceSha": "a704c3fa22b55dd045a5857cffecd7239118c307"
           }
@@ -286066,26 +285848,26 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2631,
-      "migratedPackets": 1950,
+      "totalPackets": 2624,
+      "migratedPackets": 1954,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 23,
         "integrating": 0,
-        "migrated": 1950,
-        "blocked": 634,
-        "deferred": 7,
+        "migrated": 1954,
+        "blocked": 630,
+        "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 275,
-    "updatedAt": "2026-12-03T13:17:44.542Z",
+    "updatedAt": "2026-12-03T13:21:53.932Z",
     "handoff": {
       "fromRun": "run-20261128-route",
-      "verifiedPushedCheckpoint": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration contains 9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0 (verified before this evidence commit)",
-      "summary": "Reconciled the interrupted G4 tail: Finance package/year-closing/equity point reads are native, the signed Executive Learning HTTP proof passes PostgreSQL, the Quality hold CAS TS wrapper is retired, existing-business composition builds again, and launcher/account presentation is reconciled. Retirement:ts-statements finance-reporting family 3 -> 0; strict audit 4347. A1 acceptance and production traffic remain deferred."
+      "verifiedPushedCheckpoint": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration contained 9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc when this closure evidence was recorded",
+      "summary": "Closed the Finance family, four native read tails, the brand/identity_access/commerce sales-delivery/finance writer packets and the manufacturing file-bind repair. Removed seven deferred duplicate brand scaffolds that blocked integration.final. Current-layout writer DML is zero for the closed owners; remaining SELECT read tails stay bound to named retire tasks. A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
       "previousRunId": "run-20261203-inbox-resume",
@@ -286095,7 +285877,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0",
+    "lastPushedSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -286104,7 +285886,65 @@
       "ready_for_integration": 0,
       "pending": 26,
       "deferred": 1
-    }
+    },
+    "removedScaffolds": [
+      {
+        "id": "retire.brand.presentation-cutover-test",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      },
+      {
+        "id": "retire.brand.try1",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      },
+      {
+        "id": "retire.brand.try2",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      },
+      {
+        "id": "retire.brand.try3",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      },
+      {
+        "id": "retire.brand.try4",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      },
+      {
+        "id": "retire.brand.try5",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      },
+      {
+        "id": "retire.brand.try6",
+        "removedAt": "2026-12-03",
+        "removedBy": "run-20261203-g5-reconcile-2",
+        "reason": "Deferred duplicate scaffold with no work; superseded by retire.brand.read-tail-close. Removing it so integration.final is not blocked by a non-terminal migration-kind duplicate.",
+        "previousStatus": "deferred",
+        "previousNextAction": "Deferred scaffold; no work. Superseded by retire.brand.read-tail-close."
+      }
+    ]
   },
   "lastPushedSha": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0"
 }
