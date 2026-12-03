@@ -1,6 +1,6 @@
 //! PostgreSQL integration test for the native Records owner read families.
 //!
-//! Two owner routes are covered over a real migrated Holding database:
+//! Three owner paths are covered over a real migrated Holding database:
 //!
 //! 1. The command-plan read `records_rd_legal_request_source_image`. The owner
 //!    HTTP router plans the exact allow-listed statement, which is then executed
@@ -9,7 +9,12 @@
 //!    The returned `image` must contain the request, its time-ordered events,
 //!    company-scoped children and approvals with id-ordered steps and decisions,
 //!    and must exclude foreign-company rows. Nothing commits.
-//! 2. The department override pending read. The owner route executes the
+//! 2. The mounted caller-bound composition path: the employee-evidence and
+//!    Legal-preservation content owners take the Records leases and read the
+//!    before/after witness on the caller's already-open serializable connection,
+//!    never on a second transaction. This suite pins the lease placement, the
+//!    serializable requirement and the witness pair that path relies on.
+//! 3. The department override pending read. The owner route executes the
 //!    statement on the Holding pool and returns typed rows: only the company's
 //!    pending department-approval requests, in `updated_at` order, with the
 //!    PostgreSQL `bigint` columns kept as exact numbers and the JSON payloads
@@ -138,6 +143,35 @@ async fn setup(pool: &DatabasePool) {
         .unwrap();
 }
 
+/// One uncommitted source tree plus a whole foreign-company tree the read must
+/// never observe. Both tests insert it on their own caller-owned unit.
+async fn seed_source_rows(tx: &mut sqlx::PgConnection) {
+    sqlx::raw_sql(
+        "INSERT INTO employee_requests(id,company_id,kind,category,title,description,requester_user_id,created_by,parent_request_id,state,created_at,updated_at,version) VALUES \
+         ('req-main','company','service','legal','Source request','main','maker','maker',NULL,'awaiting_approval',100,200,2),\
+         ('req-child','company','purchase','legal','Child request','child','maker','maker','req-main','draft',110,210,1),\
+         ('req-foreign','foreign','service','legal','Foreign request','foreign','maker','maker',NULL,'draft',120,220,1);\
+         INSERT INTO employee_request_events(id,company_id,request_id,request_version,action,actor_id,note,created_at) VALUES \
+         ('evt-2','company','req-main',2,'approve','reviewer','second',200),\
+         ('evt-1','company','req-main',1,'submit','maker','first',100),\
+         ('evt-foreign','foreign','req-foreign',1,'submit','maker','foreign',50);\
+         INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,state,created_at,updated_at) VALUES \
+         ('appr-2','company','task','req-main','request',2,'maker','approved',150,250),\
+         ('appr-1','company','task','req-main','request',1,'maker','pending',120,220),\
+         ('appr-foreign','foreign','task','req-foreign','request',1,'maker','pending',130,230);\
+         INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state) VALUES \
+         ('step-2','appr-1',2,'reviewer','named','pending'),\
+         ('step-1','appr-1',1,'maker','named','approved'),\
+         ('step-3','appr-2',1,'reviewer','named','approved');\
+         INSERT INTO approval_decisions(id,instance_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) VALUES \
+         ('dec-2','appr-1','approve','reviewer','approved',2,'cmd-2',210),\
+         ('dec-1','appr-1','initialize','maker','started',1,'cmd-1',110);",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
     if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
@@ -163,30 +197,7 @@ async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
 
         // Every fixture row lives in this one uncommitted unit; the planned read
         // must observe it all in the same snapshot.
-        sqlx::raw_sql(
-            "INSERT INTO employee_requests(id,company_id,kind,category,title,description,requester_user_id,created_by,parent_request_id,state,created_at,updated_at,version) VALUES \
-             ('req-main','company','service','legal','Source request','main','maker','maker',NULL,'awaiting_approval',100,200,2),\
-             ('req-child','company','purchase','legal','Child request','child','maker','maker','req-main','draft',110,210,1),\
-             ('req-foreign','foreign','service','legal','Foreign request','foreign','maker','maker',NULL,'draft',120,220,1);\
-             INSERT INTO employee_request_events(id,company_id,request_id,request_version,action,actor_id,note,created_at) VALUES \
-             ('evt-2','company','req-main',2,'approve','reviewer','second',200),\
-             ('evt-1','company','req-main',1,'submit','maker','first',100),\
-             ('evt-foreign','foreign','req-foreign',1,'submit','maker','foreign',50);\
-             INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,state,created_at,updated_at) VALUES \
-             ('appr-2','company','task','req-main','request',2,'maker','approved',150,250),\
-             ('appr-1','company','task','req-main','request',1,'maker','pending',120,220),\
-             ('appr-foreign','foreign','task','req-foreign','request',1,'maker','pending',130,230);\
-             INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state) VALUES \
-             ('step-2','appr-1',2,'reviewer','named','pending'),\
-             ('step-1','appr-1',1,'maker','named','approved'),\
-             ('step-3','appr-2',1,'reviewer','named','approved');\
-             INSERT INTO approval_decisions(id,instance_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) VALUES \
-             ('dec-2','appr-1','approve','reviewer','approved',2,'cmd-2',210),\
-             ('dec-1','appr-1','initialize','maker','started',1,'cmd-1',110);",
-        )
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+        seed_source_rows(&mut tx).await;
 
         let planned = plan().await;
         let statements = planned["data"]["statements"].as_array().expect("statements");
@@ -282,6 +293,120 @@ async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
             None
         );
         tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Relations the composed employee-evidence and Legal-preservation fences take
+/// on the caller's unit, in the order both retired TypeScript callers used.
+const EVIDENCE_LEASE_RELATIONS: &[&str] = &[
+    "employee_requests",
+    "employee_request_events",
+    "approval_instances",
+    "approval_steps",
+    "approval_decisions",
+];
+
+/// The mounted caller-bound composition path: the Records leases land on the
+/// caller's already-open serializable connection and the before/after witness
+/// is observed in that one unit, so no separate transaction is opened.
+#[tokio::test]
+async fn caller_bound_composition_witnesses_the_callers_serializable_unit() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping Records caller-bound composition: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
+    fixture::with_database(1, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().acquire().await.unwrap();
+        let company = CompanyId::new(COMPANY).unwrap();
+        let request = RecordId::new(ID).unwrap();
+
+        // A plain unit is not the caller's serializable evidence transaction:
+        // the leases are transportable, the witness read is not.
+        let mut plain = connection.begin().await.unwrap();
+        assert!(lock_legal_request_attachment_sources(&mut plain).await.is_ok());
+        assert!(
+            legal_request_attachment_source_image(&mut plain, &company, &request)
+                .await
+                .is_err()
+        );
+        plain.rollback().await.unwrap();
+
+        // The caller's own serializable unit, opened before any fence.
+        let mut tx = connection
+            .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+            .await
+            .unwrap();
+        lock_legal_request_attachment_sources(&mut tx).await.unwrap();
+
+        // Every lease belongs to this caller's transaction, proven by the
+        // session's own locks: no second connection or transaction was opened.
+        let leases = sqlx::query(
+            "SELECT c.relname,mode FROM pg_locks l \
+             JOIN pg_class c ON c.oid=l.relation \
+             WHERE l.pid=pg_backend_pid() AND l.locktype='relation'",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        for relation in EVIDENCE_LEASE_RELATIONS {
+            let held = leases.iter().any(|row| {
+                row.get::<String, _>("relname") == *relation
+                    && row.get::<String, _>("mode") == "ShareRowExclusiveLock"
+            });
+            assert!(held, "the caller unit must hold the lease on {relation}");
+        }
+
+        seed_source_rows(&mut tx).await;
+        let before = legal_request_attachment_source_image(&mut tx, &company, &request)
+            .await
+            .unwrap()
+            .expect("uncommitted caller-bound source image");
+
+        // The unchanged witness: the composition's before/after pair accepts.
+        assert_eq!(
+            legal_request_attachment_source_image(&mut tx, &company, &request)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(before.as_str())
+        );
+
+        // A source change inside the caller's own unit is the witness refusal.
+        sqlx::query("UPDATE employee_requests SET title=$1 WHERE id=$2")
+            .bind("Changed in the caller transaction")
+            .bind(ID)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_ne!(
+            legal_request_attachment_source_image(&mut tx, &company, &request)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(before.as_str())
+        );
+
+        tx.rollback().await.unwrap();
+        // The Legal preservation guard: an absent original evidence owner is
+        // never witnessed, exactly like the retired 404 refusal.
+        let mut empty = connection
+            .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+            .await
+            .unwrap();
+        lock_legal_request_attachment_sources(&mut empty).await.unwrap();
+        assert_eq!(
+            legal_request_attachment_source_image(
+                &mut empty,
+                &company,
+                &RecordId::new("req-absent").unwrap(),
+            )
+            .await
+            .unwrap(),
+            None
+        );
+        empty.rollback().await.unwrap();
     })
     .await;
 }
