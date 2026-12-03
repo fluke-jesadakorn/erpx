@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27112,
+    "revision": 27117,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -286284,6 +286284,96 @@
         "resources": [
           "owner:identity_access"
         ],
+        "status": "migrated",
+        "claim": null,
+        "baseSha": "306ef4d74c399cd39146d35a5a624232e2139287",
+        "implementedCommit": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+        "lastPushedSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+        "checks": [
+          {
+            "command": "cargo build -p erpx-platform-composition --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+            "note": "Public account profile router and composition backend compile."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t reads and changes a central Account profile",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+            "note": "Includes the new public Axum GET assertion with the real Account cookie."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t public Axum route",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+            "note": "Public Axum PATCH changed the profile and preference version with the real Account cookie."
+          },
+          {
+            "command": "bun scripts/testing/layout.ts",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb"
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+            "note": "TEST_CATALOGUE_VALID:33 modules, 2473 suites."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+            "before": 1017,
+            "after": 1015,
+            "note": "The Account and compat /api/v1/account/profile route.ts entries are absent from the pushed tree."
+          },
+          {
+            "command": "dev.account-profile-public",
+            "result": "passed",
+            "sourceSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+            "note": "https://account-dev-erpx.jesadakorn.com/api/v1/account/profile without a session returns 401 from Axum; local/console-dev/private-production health remain 200 and the retired Console root remains 404."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "products/account/ui/src/routes/api/v1/account/profile/route.ts",
+            "reason": "Shared package handler retained only as the profile test oracle after the public Axum cutover.",
+            "removalTaskId": "retire.identity_access.account-profile-shared-oracle",
+            "removalCondition": "Switch the remaining profile tests to nativePublicProfile and delete the shared route file plus package export."
+          }
+        ],
+        "blocker": null,
+        "nextAction": "Public Account profile is Axum-only; two app entries deleted (1017 to 1015). Delete the shared package oracle under retire.identity_access.account-profile-shared-oracle next.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity_access.account-profile-shared-oracle",
+        "goalId": "G4",
+        "planRef": "docs/production-plan.md#rust-migration-current",
+        "owner": "identity_access",
+        "workflowIds": [],
+        "workstream": "surface",
+        "kind": "migration",
+        "title": "Delete the shared Account profile package route and its test oracle",
+        "scope": "The public /api/v1/account/profile path is Axum-only and the two app route entries are deleted. The shared products/account/ui route still serves profile tests as an oracle. Switch those tests to the public Axum route, remove the package export and delete the shared route file.",
+        "dependsOn": [
+          "cutover.identity_access.account-profile-public-route"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "products/account/ui/src/routes/api/v1/account/profile/route.ts",
+          "products/account/ui/package.json",
+          "tests/integration/identity_access/product-sso-auth.test.ts"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
         "status": "pending",
         "claim": null,
         "baseSha": null,
@@ -286292,7 +286382,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Reuse the provider-context public backend pattern: parse the Account cookie, verify the Account session, call the native profile read or save command, add the gateway path, then delete the two app route entries and the shared route export.",
+        "nextAction": "Replace the remaining shared-route profile test calls with nativePublicProfile, delete the package export and shared route file, then rerun the profile suite and the route count.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -286303,21 +286393,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2629,
-      "migratedPackets": 1956,
+      "totalPackets": 2630,
+      "migratedPackets": 1957,
       "statusCounts": {
         "pending": 20,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1956,
+        "migrated": 1957,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 280,
-    "updatedAt": "2026-12-03T17:26:54.123Z",
+    "updatedAt": "2026-12-03T17:33:56.138Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
