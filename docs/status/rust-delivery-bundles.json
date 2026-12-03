@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27136,
+    "revision": 27137,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -286570,8 +286570,15 @@
         "owner": "shared",
         "kind": "migration",
         "title": "Retire unreferenced TypeScript SQL exports",
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261204-g5-lead-a",
+          "agentId": "worker-unused-exports",
+          "claimedAt": "2026-12-03T21:37:22.762Z",
+          "heartbeatAt": "2026-12-03T21:37:22.762Z",
+          "expiresAt": "2026-12-03T22:07:22.762Z",
+          "generation": 281
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -286643,8 +286650,8 @@
       "totalPackets": 2632,
       "migratedPackets": 1959,
       "statusCounts": {
-        "pending": 19,
-        "in_progress": 1,
+        "pending": 18,
+        "in_progress": 2,
         "ready_for_integration": 24,
         "integrating": 0,
         "migrated": 1959,
@@ -286654,7 +286661,7 @@
       }
     },
     "lastCoordinatorGeneration": 281,
-    "updatedAt": "2026-12-03T21:36:34.065Z",
+    "updatedAt": "2026-12-03T21:37:22.770Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
