@@ -287,7 +287,7 @@ impl LeaveRequestsBackend for ScopedBackend {
     }
 }
 
-fn package_mode(config: &DevelopmentApiConfiguration) -> Result<PackageEnforcementMode, &'static str> {
+fn package_mode(_config: &DevelopmentApiConfiguration) -> Result<PackageEnforcementMode, &'static str> {
     let mode = match std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT")
         .unwrap_or_else(|_| "disabled".to_owned())
         .as_str()
@@ -297,7 +297,9 @@ fn package_mode(config: &DevelopmentApiConfiguration) -> Result<PackageEnforceme
         "enforced" => PackageEnforcementMode::Enforced,
         _ => return Err("PRIVATE_API_LEAVE_R3_PACKAGE_MODE_INVALID"),
     };
-    if mode != PackageEnforcementMode::Disabled && config.environment() != "local" {
+    if mode != PackageEnforcementMode::Disabled
+        && std::env::var("ERPX_ENVIRONMENT").unwrap_or_else(|_| "production".to_owned()) != "local"
+    {
         return Err("PRIVATE_API_LEAVE_R3_PACKAGE_ENVIRONMENT");
     }
     Ok(mode)
