@@ -399,6 +399,19 @@ export async function startNativeAccountSsoProxy(): Promise<void> {
       holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
       origin: `https://${HOLDING_HOSTS[slot.id]}`,
     })),
+    // The Legal command transport is owner-owned and is not published anywhere
+    // else in the test harness; without it every legal.* lane fails closed with
+    // NATIVE_LEGAL_COMMAND_UNAVAILABLE before any behavioural assertion runs.
+  });
+  process.env.ERPX_NATIVE_LEGAL_COMMAND_CONFIG = JSON.stringify({
+    privateBaseUrl: proxyBaseUrl,
+    timeoutMs: 10_000,
+    holdings: holdings.map(slot => ({
+      holdingId: slot.id,
+      holdingSlug: slot.id === 'h003' ? 'erpx' : slot.id === 'h002' ? 'northstar' : 'acme',
+      origin: `https://${HOLDING_HOSTS[slot.id]}`,
+      companyId: 'acme-co',
+    })),
   });
   process.env.ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG = JSON.stringify({
     privateBaseUrl: proxyBaseUrl,
