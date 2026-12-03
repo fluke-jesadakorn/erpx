@@ -4097,12 +4097,17 @@ async fn assemble_checked(
         );
     }
     if let Some(catalogue) = business_catalogue {
-        let workflow_companies: Vec<String> = config
+        // One Company may be registered under several Holdings; the
+        // Company-keyed router admits each Company exactly once, so the
+        // per-Holding sets are unioned and deduplicated before mounting.
+        let mut workflow_companies: Vec<String> = config
             .operations_companies
             .values()
             .flatten()
             .map(|company| company.as_str().to_owned())
             .collect();
+        workflow_companies.sort();
+        workflow_companies.dedup();
         if !workflow_companies.is_empty() {
             router = router.merge(
                 crate::workflow_wave3::workflow_wave3_company(
@@ -8495,11 +8500,19 @@ async fn assemble_checked(
             );
         }
         if !notification_statement_companies.is_empty() {
-            let pairs = notification_statement_companies
+            // One Company may be registered under several Holdings; the
+            // Company-keyed route admits each Company exactly once, so pairs
+            // are keyed by Company and the first registered target wins.
+            let mut by_company: BTreeMap<String, _> = BTreeMap::new();
+            for (company, target) in notification_statement_companies
                 .into_iter()
-                .map(|company| company.as_str().to_owned())
                 .zip(notification_statement_system_targets.clone().into_iter())
-                .collect::<Vec<_>>();
+            {
+                by_company
+                    .entry(company.as_str().to_owned())
+                    .or_insert(target);
+            }
+            let pairs = by_company.into_iter().collect::<Vec<_>>();
             router = router.merge(
                 erpx_collaboration_server::public::notification_statement_http::system_notification_statement_router(
                     pairs,

@@ -29,6 +29,9 @@ const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 const CONTEXT_SESSION: HeaderName = HeaderName::from_static("x-erpx-context-session");
 const PREFERENCE_AUDIENCE: HeaderName = HeaderName::from_static("x-erpx-preference-audience");
 const PREFERENCE_HOST: HeaderName = HeaderName::from_static("x-erpx-preference-host");
+const PREFERENCE_EMAIL: HeaderName = HeaderName::from_static("x-erpx-preference-email");
+const PREFERENCE_VERIFIED_RECIPIENT: HeaderName =
+    HeaderName::from_static("x-erpx-preference-verified-recipient");
 const ORIGIN: HeaderName = HeaderName::from_static("origin");
 const COMMAND_BODY_LIMIT: usize = 8 * 1024;
 /// `sso_session_bindings.environment` carries a `CHECK(...='development')`, so
@@ -47,6 +50,12 @@ pub struct SessionPreferenceActor {
     pub user_id: String,
     pub session_id: String,
     pub audience: Option<String>,
+    /// Set only by the Legal portal surface, whose recipient identity must stay
+    /// currently verified. The owner re-reads the verified email at every
+    /// authorization inside the same transaction, so a deferred verification
+    /// withdrawal rolls the whole command back.
+    pub verified_recipient: bool,
+    pub email: Option<String>,
 }
 
 /// The catalogue scope of one personal picker. The caller owns the exact
@@ -298,11 +307,25 @@ async fn command_actor(
         Some(value) => Some(value.to_owned()),
         None => None,
     };
+    let verified_recipient = unique_header(headers, PREFERENCE_VERIFIED_RECIPIENT)?
+        .filter(|value| !value.is_empty())
+        .is_some_and(|value| value == "1" || value == "true");
+    let email = if verified_recipient {
+        Some(
+            unique_header(headers, PREFERENCE_EMAIL)?
+                .filter(|value| !value.is_empty() && value.len() <= 320)
+                .ok_or_else(malformed)?,
+        )
+    } else {
+        None
+    };
     Ok((
         SessionPreferenceActor {
             user_id: user_id.to_owned(),
             session_id: session_id.to_owned(),
             audience,
+            verified_recipient,
+            email: email.map(str::to_owned),
         },
         command,
     ))
@@ -595,6 +618,26 @@ pub async fn assert_session_preference_authority(
     now: i64,
 ) -> Result<(), BusinessError> {
     let invalid = session_revoked;
+    // The Legal portal surface additionally requires the currently verified
+    // recipient email. This is re-read at every authorization the caller makes,
+    // so a deferred verification withdrawal inside the same transaction rolls
+    // the whole command back exactly like the retired TypeScript unit.
+    if actor.verified_recipient {
+        let expected = actor.email.as_deref().ok_or_else(malformed)?;
+        let row = sqlx::query_as::<_, (String, i64)>(
+            "SELECT email,\"emailVerified\" FROM \"user\" WHERE id=$1",
+        )
+        .bind(&actor.user_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(persistence_of)?;
+        let Some((email, verified)) = row else {
+            return Err(invalid());
+        };
+        if verified == 0 || !email.eq_ignore_ascii_case(expected) {
+            return Err(invalid());
+        }
+    }
     let first = binding_probe(connection, &actor.session_id).await?;
     if (actor.audience.is_none() && first.is_some())
         || (actor.audience.is_some() && first.is_none())
