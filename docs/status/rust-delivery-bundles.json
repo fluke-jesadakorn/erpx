@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27117,
+    "revision": 27121,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -286374,15 +286374,63 @@
         "resources": [
           "owner:identity_access"
         ],
-        "status": "pending",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "c5c44030c92f07a09fca2311791f9dcf30ba5dbb",
+        "implementedCommit": "a952d694aa54d2f9304196f68c1d081623842181",
+        "lastPushedSha": "a952d694aa54d2f9304196f68c1d081623842181",
+        "checks": [
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a952d694aa54d2f9304196f68c1d081623842181"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t profile",
+            "result": "passed",
+            "sourceSha": "a952d694aa54d2f9304196f68c1d081623842181",
+            "before": 9,
+            "after": 10,
+            "tests": 10,
+            "note": "Ten profile/settings cases pass, including public Axum GET/PATCH, forged origin/body rejection, competing saves, deferred rollback, revocation and stale-account checks."
+          },
+          {
+            "command": "bun scripts/testing/layout.ts",
+            "result": "passed",
+            "sourceSha": "a952d694aa54d2f9304196f68c1d081623842181"
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "a952d694aa54d2f9304196f68c1d081623842181",
+            "note": "TEST_CATALOGUE_VALID:33 modules, 2473 suites."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "a952d694aa54d2f9304196f68c1d081623842181",
+            "before": 1,
+            "after": 0,
+            "removedPaths": [
+              "products/account/ui/src/routes/api/v1/account/profile/route.ts"
+            ],
+            "note": "Task-scoped route count for the deleted shared oracle; repository route count falls from 1015 to 1014."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a952d694aa54d2f9304196f68c1d081623842181",
+            "before": 1,
+            "after": 0,
+            "removedPaths": [
+              "products/account/ui/src/routes/api/v1/account/profile/route.ts"
+            ],
+            "note": "The shared package route export is deleted; the remaining profile tests call the public Axum route."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Replace the remaining shared-route profile test calls with nativePublicProfile, delete the package export and shared route file, then rerun the profile suite and the route count.",
+        "nextAction": "Shared Account profile oracle is deleted; all profile tests run on public Axum. Continue owner-by-owner.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -286394,20 +286442,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2630,
-      "migratedPackets": 1957,
+      "migratedPackets": 1958,
       "statusCounts": {
-        "pending": 20,
+        "pending": 19,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1957,
+        "migrated": 1958,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 280,
-    "updatedAt": "2026-12-03T17:33:56.138Z",
+    "updatedAt": "2026-12-03T17:38:18.599Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
