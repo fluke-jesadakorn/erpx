@@ -4724,7 +4724,7 @@ async fn mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek() 
                INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
                  grantable_json,scopes_json,created_by,created_at)
                  VALUES('*','mixed_inbox_reader',1,'["records.read","records.write","records.review",
-                   "module.field_service.read","module.operations.read","module.collaboration.read"]',
+                   "module.field_service.read","module.operations.read","module.collaboration.read","manage_erpx.access"]',
                    '[]','["holding"]','fixture-a',0);
                UPDATE assignments SET role='mixed_inbox_reader',
                  modules_json='["field_service","operations","collaboration"]',version=4
@@ -4895,6 +4895,54 @@ async fn mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek() 
             assert!(removed["items"][0]["source"].is_null());
             assert_eq!(removed["hasMore"], false);
             assert!(removed["nextCursor"].is_null());
+            sqlx::raw_sql(
+                "INSERT INTO handbook_articles(id,company_id,draft_revision,published_revision,archived,created_by,created_at,updated_at)
+                 VALUES('mixed-handbook','company',3,2,0,'fixture-b',1,1),
+                       ('mixed-handbook-draft','company',1,NULL,0,'fixture-b',1,1);
+                 INSERT INTO handbook_revisions(company_id,article_id,revision,title,category,body,created_by,created_at,published_by,published_at)
+                 VALUES('company','mixed-handbook',2,'Published','general','Fixture','fixture-b',1,'fixture-b',1),
+                       ('company','mixed-handbook',3,'Draft update','general','Fixture','fixture-b',1,NULL,NULL),
+                       ('company','mixed-handbook-draft',1,'Unpublished','general','Fixture','fixture-b',1,NULL,NULL);
+                 INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                 VALUES('mixed-handbook-event','company','mixed-handbook-event','handbook','mixed-handbook',1,'work','Signed Handbook fixture',1),
+                       ('mixed-draft-event','company','mixed-draft-event','handbook_article','mixed-handbook-draft',1,'work','Signed Handbook fixture',2);
+                 INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)
+                 VALUES('mixed-handbook-delivery','mixed-handbook-event','company','fixture-a',1),
+                       ('mixed-draft-delivery','mixed-draft-event','company','fixture-a',2);"
+            ).execute(db).await.unwrap();
+            let handbook_path = format!("{NOTIFICATIONS}?view=all&search=Signed%20Handbook");
+            let enforced = std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforced {
+                let denied = data(read(&handbook_path).await.unwrap()).await;
+                assert_eq!(denied["items"], json!([]));
+                sqlx::raw_sql(
+                    r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                      VALUES('company','work',1,'active',0,1,'Handbook Inbox fixture','Synthetic evidence',0);
+                      INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                      SELECT 'inbox-handbook-grant',company_id,package_id,'fixture-a','fixture',NULL,
+                        jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                        'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                      FROM company_package_grants WHERE company_id='company' AND package_id='work';
+                      INSERT INTO company_package_history_rights(company_id,package_id,package_version,source_event_id,source_image,source_grant_version,retained_at)
+                      VALUES('company','work',1,'inbox-handbook-grant','after',1,0);"#,
+                ).execute(db).await.unwrap();
+            }
+
+            let reader = data(read(&handbook_path).await.unwrap()).await;
+            assert_eq!(reader["items"].as_array().unwrap().len(), 1);
+            assert_eq!(reader["items"][0]["sourceType"], "handbook");
+            assert_eq!(reader["items"][0]["source"]["kind"], "handbook_article");
+            assert_eq!(reader["items"][0]["source"]["version"], 2);
+            assert_eq!(reader["items"][0]["href"], "/handbook/mixed-handbook");
+            sqlx::query(
+                "INSERT INTO handbook_editors(company_id,user_id,granted_by,granted_at)
+                 VALUES('company','fixture-a','fixture-b',1)"
+            ).execute(db).await.unwrap();
+            let editor = data(read(&handbook_path).await.unwrap()).await;
+            assert_eq!(editor["items"].as_array().unwrap().len(), 2);
+            assert_eq!(editor["items"][0]["sourceId"], "mixed-handbook-draft");
+            assert_eq!(editor["items"][1]["source"]["version"], 3);
+            assert_eq!(editor["items"][1]["href"], "/handbook/mixed-handbook?edit=1");
         }).await;
     }).await;
 }

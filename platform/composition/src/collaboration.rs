@@ -2396,7 +2396,13 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                                         workspace.branch_id.as_ref().map(|id| id.as_str()),
                                         workspace.department_id.as_ref().map(|id| id.as_str()),
                                     )
-                                    .assignment(Some(selected.assignment().id.as_str())),
+                                    .assignment(Some(selected.assignment().id.as_str()))
+                                    .selected_at(now)
+                                    .selected_handbook_access(
+                                        current.has_permission("module.collaboration.read")
+                                            && current.modules().iter().any(|module| module == "collaboration"),
+                                        selected.assignment().role == "holding_owner",
+                                    ),
                                 ),
                             ]),
                         )

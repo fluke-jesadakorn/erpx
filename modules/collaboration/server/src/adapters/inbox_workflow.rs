@@ -359,6 +359,8 @@ pub struct WorkflowInboxTargets {
     branch_id: Option<String>,
     department_id: Option<String>,
     assignment_id: Option<String>,
+    handbook_access: Option<(bool, bool)>,
+    selected_at: Option<i64>,
     apps_enforcement: Option<PackageEnforcementMode>,
     projects_enforcement: Option<PackageEnforcementMode>,
     assets_enforcement: Option<PackageEnforcementMode>,
@@ -371,6 +373,8 @@ impl WorkflowInboxTargets {
             branch_id: branch_id.map(str::to_owned),
             department_id: department_id.map(str::to_owned),
             assignment_id: None,
+            handbook_access: None,
+            selected_at: None,
             apps_enforcement: None,
             projects_enforcement: None,
             assets_enforcement: None,
@@ -384,6 +388,17 @@ impl WorkflowInboxTargets {
         self.assignment_id = assignment_id
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
+        self
+    }
+
+    /// Carry effective Handbook admission and the selected owner's role from IAM.
+    pub fn selected_handbook_access(mut self, can_read: bool, is_holding_owner: bool) -> Self {
+        self.handbook_access = Some((can_read, is_holding_owner));
+        self
+    }
+
+    pub fn selected_at(mut self, now: i64) -> Self {
+        self.selected_at = Some(now);
         self
     }
 
@@ -1000,7 +1015,11 @@ async fn handbook_target(
     c: &mut PgConnection,
     gate: &WorkflowGate,
     source_id: &str,
+    selected_access: Option<(bool, bool)>,
 ) -> Result<Option<InboxTarget>, BusinessError> {
+    if matches!(selected_access, Some((false, _))) {
+        return Err(permission_required());
+    }
     if gate.apps_enforced() {
         purchase_require(c, &gate.company, "work.handbook", gate.apps_mode, gate.now).await?;
     }
@@ -1019,35 +1038,39 @@ async fn handbook_target(
     if !member {
         return Err(membership_required());
     }
-    // Editor proof, literal mirror of the oracle: the holding-owner
-    // authority (`manage_erpx.access`) or a handbook-editor row.
-    let assignment = resolve_assignment(
-        c,
-        gate.company.as_str(),
-        &gate.user_id,
-        gate.assignment_id.as_deref(),
-        gate.now,
-    )
-    .await?;
-    let owner = match &assignment {
-        Some((id, _)) => {
-            let hit: Option<String> = sqlx::query_scalar(
-                "SELECT a.id FROM assignments a WHERE a.id=$1 AND a.company_id=$2 \
-                  AND a.scope_kind='holding' AND a.revoked_at IS NULL \
-                  AND iam_assignment_active(a.id,$3) \
-                  AND iam_principal_active(a.user_id,a.company_id,$3) \
-                  AND iam_role_allows(a.role,a.company_id,'manage_erpx.access') \
-                  AND a.valid_from<=$3 AND a.valid_until>$3 LIMIT 1",
-            )
-            .bind(id)
-            .bind(gate.company.as_str())
-            .bind(gate.now)
-            .fetch_optional(&mut *c)
-            .await
-            .map_err(|_| storage())?;
-            hit.is_some()
+    // Mounted Inbox uses the selected role from IAM. Standalone Workspace
+    // port callers without that context resolve the selected role locally.
+    let owner = if let Some((_, owner)) = selected_access {
+        owner
+    } else {
+        let assignment = resolve_assignment(
+            c,
+            gate.company.as_str(),
+            &gate.user_id,
+            gate.assignment_id.as_deref(),
+            gate.now,
+        )
+        .await?;
+        match &assignment {
+            Some((id, _)) => {
+                let hit: Option<String> = sqlx::query_scalar(
+                    "SELECT a.id FROM assignments a WHERE a.id=$1 AND a.company_id=$2 \
+                      AND a.scope_kind='holding' AND a.revoked_at IS NULL \
+                      AND iam_assignment_active(a.id,$3) \
+                      AND iam_principal_active(a.user_id,a.company_id,$3) \
+                      AND a.role='holding_owner' \
+                      AND a.valid_from<=$3 AND a.valid_until>$3 LIMIT 1",
+                )
+                .bind(id)
+                .bind(gate.company.as_str())
+                .bind(gate.now)
+                .fetch_optional(&mut *c)
+                .await
+                .map_err(|_| storage())?;
+                hit.is_some()
+            }
+            None => false,
         }
-        None => false,
     };
     let listed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM handbook_editors WHERE company_id=$1 AND user_id=$2)",
@@ -1080,7 +1103,7 @@ async fn handbook_target(
     let Some(row) = row else {
         return Err(article_not_found());
     };
-    if !editor && (row.archived != 0 || row.published_revision.is_none()) {
+    if !editor && (row.archived != 0 || row.published_revision.is_none_or(|revision| revision < 1)) {
         return Err(article_not_found());
     }
     let wanted = if editor {
@@ -1160,12 +1183,16 @@ impl InboxTargetPort for WorkflowInboxTargets {
             };
             // The operations task proof reads the same apps/projects keys
             // with the same logic, so the shared modes stay byte-identical.
-            let now: i64 = sqlx::query_scalar(
-                "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-            )
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(|_| storage())?;
+            let now: i64 = if let Some(now) = self.selected_at {
+                now
+            } else {
+                sqlx::query_scalar(
+                    "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
+                )
+                .fetch_one(&mut *connection)
+                .await
+                .map_err(|_| storage())?
+            };
             let gate = WorkflowGate {
                 company,
                 user_id: user_id.to_owned(),
@@ -1205,7 +1232,7 @@ impl InboxTargetPort for WorkflowInboxTargets {
                 }
                 "supplier_batch" => supplier_batch_target(connection, &gate, source_id).await,
                 "handbook" | "handbook_article" => {
-                    handbook_target(connection, &gate, source_id).await
+                    handbook_target(connection, &gate, source_id, self.handbook_access).await
                 }
                 _ if retained_inbox_destination(source_type, source_id).is_some() => {
                     Err(owner_unavailable())
