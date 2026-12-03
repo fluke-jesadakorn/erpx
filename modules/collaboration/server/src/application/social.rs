@@ -591,7 +591,7 @@ pub async fn execute<P: SocialUnit>(
                 let draft = p.draft(&id).await?.ok_or_else(draft_not_found)?;
                 if draft.author_id != actor.user_id
                     || draft.company_id != actor.company_id
-                    || draft.published_post_id.is_some()
+                    || !draft.is_open_post_draft()
                 {
                     return Err(draft_not_found().into());
                 }
@@ -680,7 +680,7 @@ pub async fn execute<P: SocialUnit>(
                         let draft = p.draft(current_id).await?.ok_or_else(draft_not_found)?;
                         if draft.author_id != actor.user_id
                             || draft.company_id != actor.company_id
-                            || draft.published_post_id.is_some()
+                            || !draft.is_open_post_draft()
                         {
                             return Err(draft_not_found().into());
                         }

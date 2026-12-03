@@ -559,6 +559,18 @@ pub struct DraftSnapshot {
     pub edit_saved_version: Option<i64>,
 }
 
+impl DraftSnapshot {
+    pub fn is_open_post_draft(&self) -> bool {
+        self.cancelled_at.is_none()
+            && self.published_post_id.is_none()
+            && self.comment_parent_post_id.is_none()
+            && self.published_comment_id.is_none()
+            && self.edit_post_id.is_none()
+            && self.edit_post_version.is_none()
+            && self.edit_saved_version.is_none()
+    }
+}
+
 fn invalid() -> BusinessError {
     BusinessError::invalid("SOCIAL_INPUT_INVALID", "Provide a valid collaboration value.")
 }

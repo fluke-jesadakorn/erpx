@@ -1524,6 +1524,61 @@ async fn edits_and_retracts_the_authors_post_with_immutable_revisions() {
 }
 
 #[tokio::test]
+async fn generic_post_draft_commands_leave_upload_drafts_and_cancelled_rows_untouched() {
+    fixture::with_database(4, |pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO social_posts(id,company_id,author_id,author_name,body,state,version,created_at,updated_at)
+             VALUES('kind-parent','company','author','Fixture','Upload target','published',1,0,0);
+             INSERT INTO social_post_drafts(id,author_id,company_id,body,version,created_at,updated_at,
+                audience_kind,cancelled_at,comment_parent_post_id,edit_post_id,edit_post_version)
+             VALUES('kind-comment','author','company','Typed draft',1,0,0,'company',NULL,'kind-parent',NULL,NULL),
+                   ('kind-edit','author','company','Typed draft',1,0,0,'company',NULL,NULL,'kind-parent',1),
+                   ('kind-cancelled','author','company','Typed draft',1,0,0,'company',1,NULL,NULL,NULL);"
+        ).execute(pool.raw()).await.unwrap();
+        for id in ["kind-comment", "kind-edit", "kind-cancelled"] {
+            let save_key = format!("generic-save-{id}");
+            let saved = run(
+                &pool, "author", "company", &save_key,
+                Change::SavePostDraft {
+                    id: Some(id.into()),
+                    body: "Generic post".into(),
+                    audience_kind: Some("company".into()),
+                    audience_id: None,
+                    participants: vec![],
+                    sources_json: "[]".into(),
+                    purpose: "update".into(),
+                    mentions: vec![],
+                    content_json: None,
+                    rich_content_json: None,
+                    expected_version: 1,
+                },
+            ).await;
+            assert!(matches!(saved, Err(PgTransactionError::Business(error)) if error.code == "DRAFT_NOT_FOUND"));
+            let publish_key = format!("generic-publish-{id}");
+            let published = run(
+                &pool, "author", "company", &publish_key,
+                Change::PublishDraft { id: id.into(), version: 1 },
+            ).await;
+            assert!(matches!(published, Err(PgTransactionError::Business(error)) if error.code == "DRAFT_NOT_FOUND"));
+        }
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM social_post_drafts
+             WHERE id LIKE 'kind-%' AND version=1 AND body='Typed draft' AND published_post_id IS NULL",
+        ).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(rows, 3);
+        let receipts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id LIKE 'generic-%'",
+        ).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(receipts, 0);
+        let posts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM social_posts WHERE id LIKE 'post-kind-%'",
+        ).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(posts, 0);
+    }).await;
+}
+
+#[tokio::test]
 async fn upload_drafts_create_and_cancel_comment_and_edit_targets() {
     fixture::with_database(8, |pool| async move {
         setup(&pool).await;
