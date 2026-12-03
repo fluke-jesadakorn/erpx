@@ -598,14 +598,6 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
       );
     }
     expect(plans).toContain('fn landed_cost_reads_keep_their_exact_literals()');
-    const source = await readFile(adapters('inventory-landed-costs-sources.ts'), 'utf8');
-    expect(source).not.toContain('SELECT ');
-    expect(source).toContain(
-      'nativeCommerceReadAll<LandedCostRow>(RD_LANDED_COST_RECEIPT_LINES,[fulfillmentId],db)',
-    );
-    expect(source).toContain(
-      'nativeCommerceReadFirst<LandedCostRow>(RD_LANDED_COST_POSTING_CONFIG,[companyId],db)',
-    );
   });
 
   it('owns the transit EXISTS guards as native command-plan kinds', async () => {

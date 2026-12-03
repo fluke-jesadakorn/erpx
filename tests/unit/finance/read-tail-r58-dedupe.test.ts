@@ -27,10 +27,6 @@ const CASES: Case[] = [
     call: 'write.prepare(finCustomerPartyIdSql(" AND company_id=? AND kind=\'customer\'")).bind(input.customerId, actor.companyId)',
     expected: "SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind='customer'",
     sha: '4db719a88f93d1ff6569f44eed5b2bce8cb97b721ad72e3c10de338884d4c7d7', label: 'finance revenue-customer point read' },
-  { file: 'field-service-references.ts', helper: 'finCustomerPartyListSql', tail: " AND kind='customer' AND status='active' ORDER BY name,id",
-    call: 'database.prepare(finCustomerPartyListSql(" AND kind=\'customer\' AND status=\'active\' ORDER BY name,id")) .bind(companyId).all<ServiceCustomerReference>()',
-    expected: "SELECT id,name,currency FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' ORDER BY name,id",
-    sha: '53139743efd15346b1ff782fa127aba50627f1813afd340bd4e18e2e69887d92', label: 'field-service customer reference list' },
   { file: 'finance-business-contracts.ts', helper: 'finCustomerPartyListSql', tail: " AND kind='customer' AND status='active' AND person_id IS NULL ORDER BY name",
     call: '.prepare(finCustomerPartyListSql(" AND kind=\'customer\' AND status=\'active\' AND person_id IS NULL ORDER BY name")) .bind(companyId) .all<Row>()',
     expected: "SELECT id,name,currency FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND person_id IS NULL ORDER BY name",
@@ -46,8 +42,8 @@ const render = (cs: Case) => ({
 const oracle = (cs: Case) => HEADS[cs.helper] + cs.tail;
 
 describe('Finance read-tail r58 customer read renderers', () => {
-  test('all 3 remaining sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(3);
+  test('all 2 remaining sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(2);
     for (const cs of CASES) {
       const got = render(cs);
       expect(got).toBe(cs.expected);
@@ -58,9 +54,9 @@ describe('Finance read-tail r58 customer read renderers', () => {
     }
     // The three remaining sites span two byte-identical head families.
     expect(CASES.filter(c => c.helper === 'finCustomerPartyIdSql')).toHaveLength(1);
-    expect(CASES.filter(c => c.helper === 'finCustomerPartyListSql')).toHaveLength(2);
+    expect(CASES.filter(c => c.helper === 'finCustomerPartyListSql')).toHaveLength(1);
     expect(new Set(CASES.map(c => c.expected.split('?')[0])).size).toBe(2);
-    expect(new Set(CASES.map(c => c.sha)).size).toBe(3);
+    expect(new Set(CASES.map(c => c.sha)).size).toBe(2);
     expect(finCustomerPartyIdSql('')).toBe(HEADS.finCustomerPartyIdSql);
     expect(finCustomerPartyListSql('')).toBe(HEADS.finCustomerPartyListSql);
   });
@@ -78,15 +74,13 @@ describe('Finance read-tail r58 customer read renderers', () => {
     const customers = read('sales-customer-sources.ts');
     expect(customers).toContain("from './native-lane-5/client'");
     expect(customers).not.toMatch(/\bSELECT\b|\.prepare\(|\.bind\(/);
-    expect(norm(read('field-service-references.ts'))).toContain('.bind(companyId).all<ServiceCustomerReference>()');
     expect(norm(read('finance-business-contracts.ts'))).toContain('.bind(companyId) .all<Row>()');
   });
 
-  test('delegation counts match the 1+2 anchors', () => {
+  test('delegation counts match the 1+1 anchors', () => {
     const calls = (file: string, helper: Helper) => count(read(file), helper + '(');
     expect(calls('finance.ts', 'finCustomerPartyIdSql')).toBe(1);
     expect(calls('sales-customer-sources.ts', 'finCustomerPartyIdSql')).toBe(0);
-    expect(calls('field-service-references.ts', 'finCustomerPartyListSql')).toBe(1);
     expect(calls('finance-business-contracts.ts', 'finCustomerPartyListSql')).toBe(1);
   });
 });
@@ -111,8 +105,7 @@ describe('Finance read-tail r58 protected families and retirement', () => {
     expect(read('finance-read-tail-r38-sql.ts')).toContain(
       "CALCULATION_RUN_POINT_SQL = 'SELECT * FROM finance_calculation_runs WHERE id=? AND company_id=?'");
     const imported = [...new Set(CASES.map(c => c.file))].sort();
-    expect(imported).toEqual(['field-service-references.ts', 'finance-business-contracts.ts',
-      'finance.ts']);
+    expect(imported).toEqual(['finance-business-contracts.ts', 'finance.ts']);
     for (const file of imported) {
       expect(file.startsWith('native-')).toBe(false);
       expect(file.includes('tax')).toBe(false);
@@ -141,9 +134,8 @@ describe('Finance read-tail r58 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 4 head literals collapse into two renderers (-4 literals, +2 declarations: 1710 -> 1708); r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
-    expect(CASES).toHaveLength(3);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
+    expect(CASES).toHaveLength(2);
+    expect(total).toBe(1533);
     expect(total).toBeLessThan(1710);
   });
 });

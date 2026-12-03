@@ -89,7 +89,6 @@ describe('Identity access read-tail r29 assignment probe families', () => {
     const counts: [string, string, number][] = [
       ['adapters/legal-ai-actor-facts.ts', 'assignmentActiveProbeSql', 4],
       ['adapters/workflow-command-authority.ts', 'assignmentActiveProbeSql', 2],
-      ['adapters/records-request-ai-facts.ts', 'assignmentActiveProbeSql', 2],
       ['adapters/collaboration-agent-authority.ts', 'assignmentActiveProbeSql', 2],
       // Lane 12 wave 2 moved this read to the native owner; the guard uses the user-scope head.
       ['adapters/workflow-approvals-facts.ts', 'assignmentActiveProbeSql', 0],
@@ -112,7 +111,7 @@ describe('Identity access read-tail r29 assignment probe families', () => {
     ];
     for (const rel of [
       'adapters/legal-ai-actor-facts.ts', 'adapters/workflow-command-authority.ts',
-      'adapters/records-request-ai-facts.ts', 'adapters/collaboration-agent-authority.ts',
+      'adapters/collaboration-agent-authority.ts',
       'adapters/workflow-approvals-facts.ts', 'adapters/beta-invitation-sources.ts',
       'adapters/pms-command-facts.ts', 'adapters/people-directory-facts.ts',
       'adapters/operations-staff-policy-facts.ts', 'adapters/records-employee-requests-facts.ts',

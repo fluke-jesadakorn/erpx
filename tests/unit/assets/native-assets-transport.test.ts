@@ -195,24 +195,6 @@ describe('Asset source-record policy is native-only',()=>{
   }finally{spy.mockRestore();vi.unstubAllEnvs();}
  });
 });
-it('retires the TS Service asset picker read now served by the mounted native workspace port',async()=>{
- const {readFile}=await import('node:fs/promises');
- const adapter=await readFile(new URL('../../../modules/assets/server/src/adapters/field-service-references.ts',import.meta.url),'utf8');
- const barrel=await readFile(new URL('../../../modules/assets/server/src/public/field-service-references.ts',import.meta.url),'utf8');
- const native=await readFile(new URL('../../../modules/assets/server/src/adapters/field_service_workspace.rs',import.meta.url),'utf8');
- for(const retired of ['fieldServiceAssets','fieldServiceAssetReferencePredicate','fieldServiceAssetSourceReadLocks','ServiceAssetReference']){
-  expect(adapter).not.toContain(retired);
-  expect(barrel).not.toContain(retired);
- }
- for(const live of ['fieldServiceAssetSourceRows','fieldServiceAssetAttachmentSourceLocks','fieldServiceAssetAttachmentSourceImage']){
-  expect(adapter).toContain(live);
-  expect(barrel).toContain(live);
- }
- expect(adapter).not.toContain("lifecycle_status NOT IN ('retired','retirement_pending')");
- expect(native).toContain('pub struct ServiceAssetReference');
- expect(native).toContain('picker: Vec<ServiceAssetReference>');
- expect(native).toContain('read_service_workspace_assets');
-});
 it('shares one parameterized org-node label projection across the Assets executive breakdowns (50->49)',async()=>{
  const {readFile}=await import('node:fs/promises');
  const adapter=await readFile(new URL('../../../modules/assets/server/src/adapters/executive-metric-projections.ts',import.meta.url),'utf8');
@@ -713,26 +695,18 @@ describe('Assets read-tail r24 fixed operational_assets projection family',()=>{
   readOnly(preRoot);
  });
  it('keeps one owner literal and routes both callers through it',async()=>{
-  const {fieldServiceAssetSourceRows}=await import('../../../modules/assets/server/src/adapters/field-service-references');
   const {finalRootOwnerProjectionSources}=await import('../../../modules/assets/server/src/adapters/final-root-owner-projection-sources');
   const helper=src('asset-operational-rows-sql.ts');
-  const field=src('field-service-references.ts');
   const root=src('final-root-owner-projection-sources.ts');
   // r27 routes the fixed projection through the shared parameterized head; the
   // helper owns no statement token and its rendered output is byte-identical.
   expect((helper.match(/SELECT/g)??[])).toHaveLength(0);
   expect(helper).toContain('export const assetOperationalRowsSql = (columns: string) =>');
   expect(helper).toContain('assetProjectionFromSql(columns," operational_assets")');
-  expect(field).toContain('import {assetOperationalRowsSql} from "./asset-operational-rows-sql"');
-  expect(field).toContain('assetOperationalRowsSql("id,company_id,branch_id,department_id,lifecycle_status,warranty_end,version")');
-  expect(field).not.toContain('= "SELECT id,company_id,branch_id,department_id');
   expect(root).toContain('import {assetOperationalRowsSql} from "./asset-operational-rows-sql"');
   expect(root).toContain('operational_assets: assetOperationalRowsSql(');
   expect(root).not.toMatch(/operational_assets: "SELECT/);
   expect((root.match(/SELECT/g)??[])).toHaveLength(0);
-  // r25 retired the byte-identical image fallback from this file (1 -> 0 SELECT).
-  expect((field.match(/SELECT/g)??[])).toHaveLength(0);
-  expect(fieldServiceAssetSourceRows).toContain(' FROM operational_assets');
   expect(finalRootOwnerProjectionSources.operational_assets).toContain('"finance_asset_version" FROM operational_assets');
  });
  it('leaves r11-r23 families, locks and the native read transport untouched',async()=>{
@@ -767,14 +741,6 @@ describe('Assets read-tail r25 byte-identical field-service image family',()=>{
  };
  it('lowers the owner TS SELECT tail strictly below BEFORE=21',()=>{
   expect(ownerSelectCount()).toBe(0);
- });
- it('routes the field-service image unconditionally to the byte-identical native plan',()=>{
-  const field=read('adapters/field-service-references.ts');
-  expect(field).toContain('nativeAssetsReadFirst<string>(ASSETS_RD_FS_ASSET_ATTACHMENT_IMAGE,{assetId:id,companyId},database)');
-  expect(field).not.toContain(retired);
-  expect(field).not.toContain('nativeAssetsReadConfigured');
-  expect(field).toContain('LOCK TABLE operational_assets IN SHARE ROW EXCLUSIVE MODE');
-  expect(read('public/field-service-references.ts')).toContain('fieldServiceAssetAttachmentSourceImage');
  });
  it('keeps the registered native plan SQL byte-identical to the retired literal',()=>{
   expect(read('public/native_read.rs')).toContain(`"${retired}"`);

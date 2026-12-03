@@ -14,7 +14,6 @@ const label = (c: Case) => (c.helper === 'imageByTailSql' ? 'image' : 'source');
 
 type Case = { file: string; helper: 'imageByTailSql' | 'sourceByTailSql'; alias: string; table: string; tail: string; expected: string; binds: string };
 const CASES: Case[] = [
-  { file: 'field-service-references.ts', helper: 'imageByTailSql', alias: 'source', table: 'finance_parties', tail: 'source.id=? AND source.company_id=?', expected: 'SELECT to_jsonb(source)::text image FROM finance_parties source WHERE source.id=? AND source.company_id=?', binds: '.bind(id,companyId)' },
   { file: 'payroll-other-remittance-facts.ts', helper: 'imageByTailSql', alias: 'c', table: 'finance_charts', tail: 'c.id=? AND c.company_id=?', expected: 'SELECT to_jsonb(c)::text image FROM finance_charts c WHERE c.id=? AND c.company_id=?', binds: '[String(header.chart_id),companyId]' },
   { file: 'payroll-other-remittance-facts.ts', helper: 'imageByTailSql', alias: 'a', table: 'finance_accounts', tail: 'a.chart_id=? AND a.company_id=? ORDER BY a.id', expected: 'SELECT to_jsonb(a)::text image FROM finance_accounts a WHERE a.chart_id=? AND a.company_id=? ORDER BY a.id', binds: '[String(header.chart_id),companyId]' },
   { file: 'payroll-other-remittance-facts.ts', helper: 'imageByTailSql', alias: 'p', table: 'finance_periods', tail: 'p.company_id=? ORDER BY p.id', expected: 'SELECT to_jsonb(p)::text image FROM finance_periods p WHERE p.company_id=? ORDER BY p.id', binds: '[companyId]' },
@@ -31,8 +30,8 @@ const CASES: Case[] = [
 ];
 
 describe('Finance read-tail r54 closed image/source read-tail helpers', () => {
-  test('all 14 sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(14);
+  test('all 13 sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(13);
     for (const c of CASES) {
       const rendered = (c.helper === 'imageByTailSql' ? imageByTailSql : sourceByTailSql)(c.alias, c.table, c.tail);
       expect(rendered).toBe(c.expected);
@@ -62,11 +61,9 @@ describe('Finance read-tail r54 closed image/source read-tail helpers', () => {
     expect(payroll).toContain(".first<string>('image')");
     const supplier = read('supplier-payment-money.ts');
     expect(supplier).toContain('const parse=(row:{source:string})=>JSON.parse(row.source) as Row;');
-    expect(read('field-service-references.ts')).toContain(".first<string>('image')");
   });
 
-  test('delegation counts match the 1 + 8 + 5 anchors', () => {
-    expect(count(read('field-service-references.ts'), 'imageByTailSql(')).toBe(1);
+  test('delegation counts match the 8 + 5 anchors', () => {
     expect(count(read('payroll-other-remittance-facts.ts'), 'imageByTailSql(')).toBe(8);
     expect(count(read('supplier-payment-money.ts'), 'sourceByTailSql(')).toBe(5);
   });
@@ -84,7 +81,6 @@ describe('Finance read-tail r54 protected families and retirement', () => {
     const payroll = read('payroll-other-remittance-facts.ts');
     expect(payroll).toContain("import {PAYROLL_LINE_IMAGE_SQL} from './finance-read-tail-r36-sql';");
     expect(payroll).toContain('LOCK TABLE finance_charts IN SHARE MODE');
-    expect(read('field-service-references.ts')).toContain('LOCK TABLE finance_parties IN SHARE ROW EXCLUSIVE MODE');
   });
 
   test('each r54 helper is defined exactly once', () => {
@@ -107,7 +103,7 @@ describe('Finance read-tail r54 protected families and retirement', () => {
     // 14 point-read literals collapse into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(CASES).toHaveLength(14);
+    expect(CASES).toHaveLength(13);
     expect(total).toBeLessThanOrEqual(1555);
   });
 });

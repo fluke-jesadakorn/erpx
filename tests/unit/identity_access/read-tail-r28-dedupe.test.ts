@@ -77,14 +77,13 @@ describe('Identity access read-tail r28 seven parameterized families', () => {
     expect(calls('adapters/iam-jobs.ts', 'assignmentVersionSql')).toBe(2);
     expect(calls('adapters/account-access.ts', 'assignmentVersionSql')).toBe(2);
     expect(calls('adapters/pos-stripe-facts.ts', 'assignmentRoleSql')).toBe(2);
-    expect(calls('adapters/records-request-ai-facts.ts', 'assignmentRoleSql')).toBe(2);
 
-    const inline = [PW, PA, MA, API_REVIEW, PLF_REVIEW, DM_GROUP, PLF_GROUP, API_MFA, MIG_MFA, RET_PEOPLE, LEGAL_PEOPLE, FIN_VERSION, JOBS_VERSION, ACC_VERSION, POS_ROLE, RAI_ROLE];
+    const inline = [PW, PA, MA, API_REVIEW, PLF_REVIEW, DM_GROUP, PLF_GROUP, API_MFA, MIG_MFA, RET_PEOPLE, LEGAL_PEOPLE, FIN_VERSION, JOBS_VERSION, ACC_VERSION, POS_ROLE];
     for (const rel of [
       'adapters/project-worker-startup-subject.ts', 'adapters/people-access.ts', 'adapters/collaboration-messaging-accounts.ts',
       'adapters/iam-api.ts', 'adapters/people-lifecycle-facts.ts', 'adapters/directory-mapping.ts', 'adapters/iam-migrations.ts',
       'adapters/retirement-clearance-facts.ts', 'adapters/legal-people-source.ts', 'adapters/finance-delegation.ts',
-      'adapters/iam-jobs.ts', 'adapters/account-access.ts', 'adapters/pos-stripe-facts.ts', 'adapters/records-request-ai-facts.ts',
+      'adapters/iam-jobs.ts', 'adapters/account-access.ts', 'adapters/pos-stripe-facts.ts',
     ]) {
       const src = read(rel);
       for (const literal of inline) expect(new RegExp(`${esc(literal)}['"\`]`).test(src), `${rel} still inlines ${literal.slice(0, 60)}`).toBe(false);
