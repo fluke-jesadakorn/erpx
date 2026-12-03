@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27064,
+    "revision": 27068,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -114235,14 +114235,14 @@
         "resources": [
           "owner:learning"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "nextAction": "Command witnesses stay with the learning command retire tasks.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "89a7b760399942573aa884c8b57c0946606f7cb3",
+        "lastPushedSha": "89a7b760399942573aa884c8b57c0946606f7cb3",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -114270,10 +114270,34 @@
             "command": "vitest learning units 169/169",
             "result": "passed",
             "sourceSha": "bb0fd4291"
+          },
+          {
+            "command": "retirement:ts-statements learning workspace/detail reads",
+            "result": "passed",
+            "sourceSha": "89a7b760399942573aa884c8b57c0946606f7cb3",
+            "before": 7,
+            "after": 0,
+            "note": "The workspace/detail 7 owner reads were replaced by the native Learning HTTP read/detail paths. The remaining 5 SQL sites in learning.ts are the assignment-command witnesses tracked by the separate learning command/work-port retire tasks, not this read scope."
+          },
+          {
+            "command": "learning.native-learning-transport.unit",
+            "result": "passed",
+            "sourceSha": "89a7b760399942573aa884c8b57c0946606f7cb3",
+            "note": "19/19 transport cases passed."
+          },
+          {
+            "command": "cargo check -p erpx-learning-server",
+            "result": "passed",
+            "sourceSha": "89a7b760399942573aa884c8b57c0946606f7cb3"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "89a7b760399942573aa884c8b57c0946606f7cb3"
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wD01",
@@ -286043,20 +286067,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2631,
-      "migratedPackets": 1949,
+      "migratedPackets": 1950,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 23,
         "integrating": 0,
-        "migrated": 1949,
-        "blocked": 635,
+        "migrated": 1950,
+        "blocked": 634,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 275,
-    "updatedAt": "2026-12-03T13:17:11.976Z",
+    "updatedAt": "2026-12-03T13:17:44.542Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0",
