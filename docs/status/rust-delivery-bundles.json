@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27144,
+    "revision": 27145,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -268229,7 +268229,7 @@
           "generation": 281
         },
         "baseSha": null,
-        "implementedCommit": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09",
+        "implementedCommit": "43f6b24dbfb16ec5bf20579624836561a9cab9cb",
         "lastPushedSha": null,
         "checks": [
           {
@@ -268254,6 +268254,29 @@
             "result": "passed",
             "sourceSha": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09",
             "detail": "HTTP 200 with retired payload on acme/h001; missing context 422; wrong Holding Host 404"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib native_r3_leave_summary",
+            "result": "passed",
+            "sourceSha": "43f6b24dbfb16ec5bf20579624836561a9cab9cb",
+            "detail": "12/12"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --test native_leave_summary_postgres",
+            "result": "passed",
+            "sourceSha": "43f6b24dbfb16ec5bf20579624836561a9cab9cb",
+            "detail": "4/4 leased PostgreSQL: disabled omit, active purchase, revoked assignment, missing grant"
+          },
+          {
+            "command": "cargo test -p erpx-platform-composition --lib --features private-development-api leave_r3",
+            "result": "passed",
+            "sourceSha": "43f6b24dbfb16ec5bf20579624836561a9cab9cb",
+            "detail": "3/3"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "43f6b24dbfb16ec5bf20579624836561a9cab9cb"
           }
         ],
         "retainedLegacy": [],
@@ -268287,7 +268310,7 @@
           "shared-integration",
           "database-browser"
         ],
-        "nextAction": "Mount is verified but not parity-complete. Add native Workforce purchase controls and the revoked-assignment PEOPLE_ACCESS_CHANGED refusal to the summary, then switch the Next transport/SSR callers and delete the TS read SQL. Attestation/media R3 mounts remain unwired."
+        "nextAction": "Parity is complete and proven on leased PostgreSQL. Next: add the native Leave transport, switch the Next summary/list callers, delete the four summary route files and the TS read SQL, then close the packet."
       },
       {
         "goalId": "G4",
@@ -286657,7 +286680,7 @@
       }
     },
     "lastCoordinatorGeneration": 281,
-    "updatedAt": "2026-12-03T21:47:42.813Z",
+    "updatedAt": "2026-12-03T22:01:17.068Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
