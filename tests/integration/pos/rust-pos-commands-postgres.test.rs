@@ -1355,6 +1355,36 @@ fn sale_complete_consumes_stock_and_marks_the_bill_completed() {
 }
 
 #[test]
+fn refused_completion_keeps_the_bill_on_its_table() {
+    with_database(|pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO pos_tables(id,register_id,name,seats) VALUES('table','register','T1',2);\
+             INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,table_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-unpaid','company','branch','register','shift','table','POS-U','THB','2027-01-15','open',10000,0,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'dine_in',1);\
+             INSERT INTO pos_fulfillments(id,company_id,branch_id,warehouse_id,product_id,quantity_milli,kind,station,recipe_json,accounts_json,currency,business_date,created_at,state,reserved) VALUES('unpaid-fulfilment','company','branch','warehouse','product',1000,'stock','Shop','[{\"productId\":\"product\",\"quantityMilli\":1000}]','{}','THB','2027-01-15',0,'draft',true);\
+             INSERT INTO pos_lines(id,sale_id,fulfillment_id,product_id,name,quantity_milli,price_minor,tax_bps,tax_inclusive,discount_minor,subtotal_minor,tax_minor,modifiers_json) VALUES('unpaid-line','sale-unpaid','unpaid-fulfilment','product','Product',1000,10000,0,false,0,10000,0,'[]');"
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let complete = command(
+            PosOperation::SaleComplete,
+            "sale-unpaid-key-1",
+            serde_json::json!({"id":"sale-unpaid","expectedVersion":1}),
+        );
+        let refused = business(run(&pool, actor("manager"), complete).await.unwrap_err());
+        assert_eq!(refused.code, "POS_NOT_PAID");
+        let sale: (String, i64, Option<String>) = sqlx::query_as(
+            "SELECT state,version,table_id FROM pos_sales WHERE id='sale-unpaid'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(sale, ("open".into(), 1, Some("table".into())));
+    });
+}
+
+#[test]
 fn payment_verify_transfer_matches_bank_evidence_and_settles() {
     with_database(|pool| async move {
         setup(&pool).await;
