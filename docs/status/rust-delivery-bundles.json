@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26389,
+    "revision": 26393,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:33:03.430Z",
-      "expiresAt": "2026-12-03T11:03:03.430Z",
+      "heartbeatAt": "2026-12-03T10:38:56.748Z",
+      "expiresAt": "2026-12-03T11:08:56.748Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284709,6 +284709,49 @@
         "nextAction": "Port linked Records authority into collaboration_action and operational_exception Inbox targets. Qualify specialist and employee sources and compare production rollout policy before removing the one GET Notifications fallback. Confirm task/post authority in team, project and real PMS signed fixtures.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-task-linked-records",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Prove task-linked Inbox card and exception source authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/inbox_targets.rs",
+          "modules/collaboration/server/src/adapters/inbox_operations.rs",
+          "platform/composition/src/collaboration.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-task-linked-records"
+        ],
+        "claim": null,
+        "baseSha": "86bc02087727bbca8dac1e8c0dfaa5f22db7a223",
+        "implementedCommit": "64d0e2eb3c96d518ae7503c8dc417eb55d0c159d",
+        "lastPushedSha": "64d0e2eb3c96d518ae7503c8dc417eb55d0c159d",
+        "checks": [
+          {
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Signed PostgreSQL in Enforced and Disabled. Mounted task-backed collaboration action and operational exception keep their existing destinations when the task is readable; both are suppressed when the same task participant cannot see its linked Social post. Earlier direct tasks, post, Calendar, Handbook and Field cases preserved. Other Records source types still need equivalent checks.",
+            "sourceSha": "64d0e2eb3c96d518ae7503c8dc417eb55d0c159d",
+            "result": "passed"
+          },
+          {
+            "command": "bun run structure:check and test:catalogue",
+            "note": "Both pass. No TypeScript execution or strict SQL reduction at this authority milestone.",
+            "sourceSha": "64d0e2eb3c96d518ae7503c8dc417eb55d0c159d",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "For remaining linked source kinds, start Commerce order with Records commerce.read and exact selected Company/frame using Commerce record source; preserve legacy Records boundary without adding Commerce order-list purchase gates. Then qualify Assets, Maintenance, POS, PMS and Support, and prioritize already-proven independent cutovers with actual TypeScript removal.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284731,7 +284774,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:37:42.215Z",
+    "updatedAt": "2026-12-03T10:41:30.619Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
