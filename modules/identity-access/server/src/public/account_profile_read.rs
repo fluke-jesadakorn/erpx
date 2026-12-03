@@ -1,11 +1,19 @@
-//! Stable owner surface for the native Account profile read.
+//! Stable owner surface for the native Account profile read and command.
 //!
 //! Composition mounts [`account_profile_read_router`] on the private service
 //! with one `AccountProfileReadTarget` per registered Holding Host, and builds
-//! each reader from [`PgAccountProfileReader`] with the Control pool.
+//! each reader from [`PgAccountProfileReader`] with the Control pool. The
+//! profile/preferences command is mounted from
+//! [`account_profile_command_router`] with one
+//! [`AccountProfileCommandTarget`] per registered Holding Host; the
+//! composition backend opens the single serializable Control transaction and
+//! delegates to [`save_account_profile`].
 
 pub use crate::adapters::account_profile_http::{
-    AccountProfileReadTarget, account_profile_read_router,
+    AccountProfileCommandFuture, AccountProfileCommandInput, AccountProfileCommandPort,
+    AccountProfileCommandTarget, AccountProfileReadTarget, CommandActor, PreferenceCommand,
+    ProfileCommand, account_profile_command_router, account_profile_read_router,
+    save_account_profile,
 };
 pub use crate::adapters::account_profile_postgres::PgAccountProfileReader;
 pub use crate::application::account_profile::{

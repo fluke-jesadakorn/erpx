@@ -98,6 +98,11 @@ use erpx_identity_access_server::public::{
     account_holding_bindings::{
         ConfiguredAccountHolding, ConfiguredHoldingRegistry, lock_holding_binding_sources,
     },
+    account_profile_read::{
+        AccountProfile, AccountProfileCommandInput, AccountProfileCommandPort,
+        AccountProfileCommandTarget, CommandActor, account_profile_command_router,
+        save_account_profile,
+    },
     account_invitations_router,
     account_revocation::{AccountHoldingWriter, PostgresAccountWorkContextInvalidation},
     account_session_router,
@@ -110,7 +115,8 @@ use erpx_platform_runtime_server::public::{
     foundation_router,
     postgres::{
         DatabaseConfig, DatabasePool, LeasedDevelopmentDatabase, MigrationTrack, PgRequestLease,
-        PoolLimits, WorkerAttestationRequest, attest_worker_database, load_migrations,
+        PgTransactionError, PgUnitOfWork, PoolLimits, TransactionOptions,
+        WorkerAttestationRequest, attest_worker_database, load_migrations,
         verify_current_migration_inventory,
     },
     validate_foundation_address,
@@ -775,6 +781,64 @@ fn direct_development_database(url: &str) -> Result<RuntimeDatabase, &'static st
 const OASIS_DEMO_ACCOUNT_HOST: &str = "account-oasisdreamhouse-demo.jesadakorn.com";
 const OASIS_DEMO_HOLDING_HOST: &str = "oasisdreamhouse-demo.jesadakorn.com";
 const OASIS_DEMO_INERT_HOST: &str = "oasisdreamhouse-demo-internal.invalid";
+
+/// Composition backend for the native Account profile/preferences command.
+///
+/// It resolves no identity, opens no second transaction and holds no business
+/// rule: it opens exactly one serializable Control transaction per command and
+/// delegates the whole command - session authority, the user-row lock, CAS on
+/// name and version, the preference and user-name writes, the deferred
+/// constraint flush and the second authorization - to the owner's
+/// `save_account_profile`. A persistence fault inside that unit is reported as
+/// the owner's `ACCOUNT_PREFERENCES_FAILED` so a declared deferred failure
+/// keeps the retired TypeScript 500 instead of a transport 503.
+pub struct AccountProfileCommandBackend {
+    control: DatabasePool,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl AccountProfileCommandBackend {
+    pub fn new(control: DatabasePool, clock: Arc<dyn Clock + Send + Sync>) -> Self {
+        Self { control, clock }
+    }
+}
+
+impl AccountProfileCommandPort for AccountProfileCommandBackend {
+    fn save<'a>(
+        &'a self,
+        actor: CommandActor,
+        input: AccountProfileCommandInput,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<AccountProfile, BusinessError>> + Send + 'a>>
+    {
+        let control = self.control.clone();
+        let clock = self.clock.clone();
+        Box::pin(async move {
+            let now = clock.now().get();
+            PgUnitOfWork::new(control)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let actor = actor.clone();
+                    let input = input.clone();
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        save_account_profile(&mut *connection, actor, input, now, move || {
+                            clock.now().get()
+                        })
+                        .await
+                        .map_err(PgTransactionError::Business)
+                    })
+                })
+                .await
+                .map_err(|error| match error {
+                    PgTransactionError::Business(error) => error,
+                    PgTransactionError::Persistence(_) => BusinessError::new(
+                        FailureKind::Unavailable,
+                        "ACCOUNT_PREFERENCES_FAILED",
+                        "Your account settings could not be saved.",
+                    ),
+                })
+        })
+    }
+}
 
 fn check_oasis_database(
     database: &RuntimeDatabase,
@@ -3978,6 +4042,7 @@ async fn assemble_checked(
         // Wave-1 native axum command routers.
         let mut billing_access_event_targets = Vec::new();
         let mut account_time_preference_targets = Vec::new();
+        let mut account_profile_command_targets = Vec::new();
         let mut pms_import_targets = Vec::new();
         let mut pos_day_close_targets = Vec::new();
         let mut member_profile_targets = Vec::new();
@@ -6587,6 +6652,14 @@ async fn assemble_checked(
                         ),
                     },
                 );
+                account_profile_command_targets.push(AccountProfileCommandTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    command: Arc::new(AccountProfileCommandBackend::new(
+                        pools[0].clone(),
+                        clock.clone(),
+                    )),
+                });
                 let pms_import_backend = Arc::new(crate::pms_import_http::PmsImportBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
@@ -7776,6 +7849,12 @@ async fn assemble_checked(
                     account_time_preference_targets,
                 )
                 .map_err(|_| "PRIVATE_API_ACCOUNT_TIME_PREFERENCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !account_profile_command_targets.is_empty() {
+            router = router.merge(
+                account_profile_command_router(account_profile_command_targets)
+                    .map_err(|_| "PRIVATE_API_ACCOUNT_PROFILE_COMMAND_INVALID")?,
             );
         }
         router = router.merge(
