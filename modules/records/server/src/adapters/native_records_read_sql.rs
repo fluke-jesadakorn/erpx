@@ -25,16 +25,13 @@ pub struct NativeReadStatement {
 /// with the unchanged `[id, company_id]` bind, so the request, its children,
 /// events, approvals, steps and decisions come from one snapshot.
 pub const RD_LEGAL_REQUEST_SOURCE_IMAGE: &str = "records_rd_legal_request_source_image";
-macro_rules! legal_request_image_sql {
-    ($predicate:literal) => {
-        concat!(
-            r#"SELECT jsonb_build_object('request',to_jsonb(r),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.created_at,e.id) FROM employee_request_events e WHERE e.request_id=r.id AND e.company_id=r.company_id),'children',(SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM employee_requests child WHERE child.parent_request_id=r.id AND child.company_id=r.company_id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=r.id AND i.company_id=r.company_id))::text image FROM employee_requests r WHERE "#,
-            $predicate
-        )
-    };
-}
-const SQL_LEGAL_REQUEST_SOURCE_IMAGE: &str = legal_request_image_sql!("r.id=? AND r.company_id=?");
-const PG_LEGAL_REQUEST_SOURCE_IMAGE: &str = legal_request_image_sql!("r.id=$1 AND r.company_id=$2");
+/// One statement in two bind dialects: the retained `records/command-plan`
+/// route answers the `?` dialect for the remaining TypeScript callers, and
+/// native consumers execute the `$` dialect on their own connection.
+/// `both_bind_dialects_stay_one_statement` pins them together, and the
+/// TypeScript SHA-256 oracle reads the `?` literal byte-for-byte.
+const SQL_LEGAL_REQUEST_SOURCE_IMAGE: &str = r#"SELECT jsonb_build_object('request',to_jsonb(r),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.created_at,e.id) FROM employee_request_events e WHERE e.request_id=r.id AND e.company_id=r.company_id),'children',(SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM employee_requests child WHERE child.parent_request_id=r.id AND child.company_id=r.company_id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=r.id AND i.company_id=r.company_id))::text image FROM employee_requests r WHERE r.id=? AND r.company_id=?"#;
+const PG_LEGAL_REQUEST_SOURCE_IMAGE: &str = r#"SELECT jsonb_build_object('request',to_jsonb(r),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.created_at,e.id) FROM employee_request_events e WHERE e.request_id=r.id AND e.company_id=r.company_id),'children',(SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM employee_requests child WHERE child.parent_request_id=r.id AND child.company_id=r.company_id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=r.id AND i.company_id=r.company_id))::text image FROM employee_requests r WHERE r.id=$1 AND r.company_id=$2"#;
 const READ_LEGAL_REQUEST_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement {
     kind: RD_LEGAL_REQUEST_SOURCE_IMAGE,
     sql: SQL_LEGAL_REQUEST_SOURCE_IMAGE,
@@ -126,5 +123,28 @@ mod tests {
         assert!(read.sql.contains("ORDER BY s.id"));
         assert!(read.sql.contains("ORDER BY d.id"));
         assert!(read.sql.contains("WHERE r.id=? AND r.company_id=?"));
+    }
+
+    #[test]
+    fn both_bind_dialects_stay_one_statement() {
+        let legacy = read_statement(RD_LEGAL_REQUEST_SOURCE_IMAGE).expect("read kind");
+        let mut positional = String::with_capacity(legacy.sql.len());
+        let mut binds = 0usize;
+        for segment in legacy.sql.split('?') {
+            if binds > 0 {
+                positional.push('$');
+                positional.push_str(&binds.to_string());
+            }
+            binds += 1;
+            positional.push_str(segment);
+        }
+        assert_eq!(binds - 1, legacy.bind_count);
+        assert_eq!(positional, PG_LEGAL_REQUEST_SOURCE_IMAGE);
+        assert_eq!(legacy.sql, SQL_LEGAL_REQUEST_SOURCE_IMAGE);
+        assert!(!legacy.sql.contains('$'), "the planned dialect keeps `?`");
+        assert!(
+            !PG_LEGAL_REQUEST_SOURCE_IMAGE.contains('?'),
+            "the executed dialect keeps `$`"
+        );
     }
 }
