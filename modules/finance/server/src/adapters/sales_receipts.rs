@@ -127,9 +127,36 @@ pub async fn read_sales_receipt_original_sales_witness(
     let witness: Option<(String, bool)> = sqlx::query_as(ORIGINAL_SALES_WITNESS_SQL)
         .bind(company.as_str())
         .bind(receipt.as_str())
+        .bind(Option::<&str>::None)
+        .bind(Option::<&str>::None)
+        .bind(true)
         .fetch_optional(&mut *c)
         .await?;
     Ok(witness.map(|(image, sales)| SalesReceiptOriginalSalesWitness { image, sales }))
+}
+
+/// Prove original Sales lineage in the proposed workspace before work selection.
+/// The caller owns account, assignment, purchase and release checks.
+pub async fn sales_receipt_is_original_sales_in_workspace(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    receipt: &RecordId,
+    branch: Option<&RecordId>,
+    department: Option<&RecordId>,
+) -> Result<bool, Error> {
+    serializable(c).await?;
+    let result = sqlx::query(ORIGINAL_SALES_WITNESS_SQL)
+        .bind(company.as_str())
+        .bind(receipt.as_str())
+        .bind(branch.map(RecordId::as_str))
+        .bind(department.map(RecordId::as_str))
+        .bind(false)
+        .fetch_optional(&mut *c)
+        .await?;
+    let Some(row) = result else {
+        return Ok(false);
+    };
+    Ok(row.try_get("sales")?)
 }
 
 // Keep the original settled Treasury source and the original-payment reversal
@@ -151,11 +178,13 @@ WITH original_receipt AS (
   AND captured.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=journal.id)
   AND NOT EXISTS(SELECT 1 FROM finance_allocations other WHERE other.payment_id=p.id AND other.id<>allocation.id)
 )
-SELECT to_jsonb(receipt)::text AS image, EXISTS (
+SELECT CASE WHEN $5::boolean THEN to_jsonb(receipt)::text END AS image, EXISTS (
   SELECT 1 FROM original_receipt
   JOIN commerce_fulfillments f ON f.invoice_id=original_receipt.invoice_id
   JOIN commerce_orders o ON o.id=f.order_id
     AND o.company_id=original_receipt.company_id AND o.kind='sales'
+    AND ($3::text IS NULL OR o.branch_id=$3)
+    AND ($4::text IS NULL OR o.department_id=$4)
   WHERE original_receipt.status='settled' OR EXISTS (
       SELECT 1
       FROM finance_payments payment JOIN finance_payment_reversals reversal ON reversal.payment_id=payment.id

@@ -7563,11 +7563,25 @@ async fn assemble_checked(
                         clock: Arc::new(SharedClock(clock.clone())),
                     });
                 }
-                let journal_service = Arc::new(FinanceJournalDetailService::new(
-                    authorizer.clone(),
-                    configuration.clone(),
-                    Arc::new(SharedClock(clock.clone())),
-                ));
+                let receipt_entry_inspector = Arc::new(
+                    erpx_identity_access_server::public::work_context::HoldingWorkContextInspector::new(
+                        pools[0].clone(),
+                        pools[i + 1].clone(),
+                        holding.registration.holding_id.clone(),
+                        (*config.policy).clone(),
+                        clock.clone(),
+                        config.holdings_registry.clone(),
+                    )
+                    .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
+                );
+                let journal_service = Arc::new(
+                    FinanceJournalDetailService::new(
+                        authorizer.clone(),
+                        configuration.clone(),
+                        Arc::new(SharedClock(clock.clone())),
+                    )
+                    .with_receipt_entry_inspector(receipt_entry_inspector),
+                );
                 targets.push(FinanceJournalReadTarget {
                     host: holding.host.clone(),
                     holding_slug: holding.registration.slug.clone(),
@@ -13265,7 +13279,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 "sales",
                 "receipts",
                 _,
-                "export",
+                "export" | "source-entry",
             ] => state
                 .finance_targets
                 .contains(&(host.to_owned(), (*slug).to_owned())),

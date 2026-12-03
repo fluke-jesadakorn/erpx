@@ -10,7 +10,7 @@ use crate::{
 use axum::{
     Json, Router,
     body::to_bytes,
-    extract::{Path, RawQuery, Request, State},
+    extract::{Path, Query, RawQuery, Request, State, rejection::QueryRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -24,7 +24,9 @@ use erpx_identity_access_server::public::{
     work_context::HoldingWorkspaceRequest,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CommandKey, FailureKind, RecordId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, RecordId,
+};
 use std::{collections::BTreeMap, sync::Arc};
 /// Explicit requested workspace path selectors only. Organization/IAM checks
 /// their actual current lineage after the retained Account proof.
@@ -186,6 +188,10 @@ pub fn finance_journal_read_router<C: Clock + Send + Sync + 'static>(
         .route(
             "/api/v1/holdings/{holding_slug}/finance/sales/receipts/{id}",
             get(sales_receipt::<C>),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/finance/sales/receipts/{id}/source-entry",
+            get(sales_receipt_source_entry::<C>),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/finance/sales/receipts/{id}/export",
@@ -1242,6 +1248,80 @@ async fn void_sales_invoice<C: Clock + Send + Sync + 'static>(
     let mut response = match result {
         Ok(Some(reply)) => (StatusCode::OK, Json(reply)).into_response(),
         Ok(None) => not_owned(),
+        Err(PgTransactionError::Business(error)) => business_error(error),
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    no_store(&mut response);
+    response
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SalesReceiptSourceEntryQuery {
+    company_id: String,
+    assignment_id: String,
+    assignment_version: i64,
+}
+
+async fn sales_receipt_source_entry<C: Clock + Send + Sync + 'static>(
+    State(state): State<Arc<ReadState<C>>>,
+    Path((slug, id)): Path<(String, String)>,
+    query: Result<Query<SalesReceiptSourceEntryQuery>, QueryRejection>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let host = unique_request_header(&headers, "host")?.ok_or_else(missing)?;
+        let inbound = parse_inbound_account_request(&state.policy, &headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+            return Err(missing().into());
+        }
+        if unique_request_header(&headers, "origin")?
+            .is_some_and(|value| value != inbound.expected_origin())
+        {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            )
+            .into());
+        }
+        let invalid = || {
+            BusinessError::invalid(
+                "SALES_RECEIPT_SOURCE_ENTRY_INVALID",
+                "Use an exact Company and candidate assignment.",
+            )
+        };
+        let Query(query) = query.map_err(|_| invalid())?;
+        if !(1..=9_007_199_254_740_991).contains(&query.assignment_version) {
+            return Err(invalid().into());
+        }
+        let company = CompanyId::new(query.company_id)?;
+        let assignment = AssignmentId::new(query.assignment_id)?;
+        let receipt = RecordId::new(id)?;
+        let target = state
+            .targets
+            .get(&(host.to_owned(), slug, company.as_str().to_owned()))
+            .ok_or_else(missing)?;
+        let (branch_slug, department_slug) = state.scopes.slugs(&headers)?;
+        let workspace = HoldingWorkspaceRequest {
+            company_id: company,
+            branch_slug,
+            department_slug,
+            expected: None,
+            mutation: false,
+        };
+        target.service.sales_receipt_source_entry(
+            host,
+            inbound.into_proof(),
+            workspace,
+            receipt,
+            assignment,
+            query.assignment_version,
+        ).await
+    }
+    .await;
+    let mut response = match result {
+        Ok(eligible) => Json(serde_json::json!({"data": {"eligible": eligible}})).into_response(),
         Err(PgTransactionError::Business(error)) => business_error(error),
         Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };

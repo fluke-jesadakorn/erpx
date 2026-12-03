@@ -1533,6 +1533,33 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
         .await
         .unwrap();
         let router = runtime.router();
+        let central = account::login(system, "b@example.test", None).await;
+        let candidate = account::child(system, &central, account::ACME).await;
+        let candidate_cookie = format!("__Host-erpx-product={}", candidate.token.expose());
+        let entry = |id: &str, assignment: &str, version: i64, signed: bool, scoped: bool| {
+            let mut request = Request::builder()
+                .uri(format!("{RECEIPTS}/{id}/source-entry?companyId=company&assignmentId={assignment}&assignmentVersion={version}"))
+                .header("host", "acme.example.test");
+            if signed {
+                request = request.header("cookie", &candidate_cookie);
+            }
+            if scoped {
+                request = request.header("x-erpx-workspace-branch", "receipt-branch")
+                    .header("x-erpx-workspace-department", "receipt-department");
+            }
+            router.clone().oneshot(request.body(Body::empty()).unwrap())
+        };
+        let eligible = |response: axum::response::Response, expected| async move {
+            let status = response.status();
+            let cache = response.headers().get("cache-control").cloned();
+            let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+            assert_eq!(cache.unwrap(), "private, no-store");
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+                serde_json::json!({"data":{"eligible":expected}}),
+            );
+        };
         let request = |method: &str, id: &str, export: bool, signed: bool, revision: &str| {
             let suffix = if export { "/export" } else { "" };
             let mut request = Request::builder()
@@ -1565,6 +1592,13 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
         check_and_close(runtime, async {
             let enforced = std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT").as_deref()
                 == Ok("enforced");
+            let original = "mounted-sales-original";
+            let candidate_role = "finance-fixture-b";
+            assert_eq!(
+                entry(original, candidate_role, 3, false, false).await.unwrap().status(),
+                StatusCode::UNAUTHORIZED,
+            );
+            eligible(entry(original, candidate_role, 3, true, false).await.unwrap(), false).await;
             for export in [false, true] {
                 for id in ["missing", "mounted-foreign"] {
                     error(
@@ -1622,6 +1656,13 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
                 .execute(db.raw())
                 .await
                 .unwrap();
+                eligible(entry(original, candidate_role, 3, true, false).await.unwrap(), true).await;
+                for denied in ["missing", "mounted-ordinary", "mounted-foreign"] {
+                    eligible(entry(denied, candidate_role, 3, true, false).await.unwrap(), false).await;
+                }
+                eligible(entry(original, candidate_role, 2, true, false).await.unwrap(), false).await;
+                eligible(entry(original, "finance-fixture-a", 3, true, false).await.unwrap(), false).await;
+                eligible(entry(original, candidate_role, 3, true, true).await.unwrap(), false).await;
                 for export in [false, true] {
                     error(
                         send("GET", "mounted-ordinary", export, true, "7").await.unwrap(),
@@ -1696,6 +1737,7 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
                 .execute(db.raw())
                 .await
                 .unwrap();
+                eligible(entry(original, candidate_role, 3, true, false).await.unwrap(), true).await;
                 let cancelled = send("GET", "mounted-sales-original", false, true, "7").await.unwrap();
                 let status = cancelled.status();
                 let bytes = to_bytes(cancelled.into_body(), 64 * 1024).await.unwrap();
@@ -1711,8 +1753,16 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
                 assert_eq!(digest.as_ref().and_then(|h| h.to_str().ok()), Some(sha.as_str()));
                 assert_eq!(bytes.as_ref(), HTML.as_bytes());
 
+                sqlx::query("UPDATE assignments SET revoked_at=$1 WHERE id='finance-fixture-b'")
+                    .bind(system.scenario.clock.now().get())
+                    .execute(db.raw()).await.unwrap();
+                eligible(entry(original, candidate_role, 3, true, false).await.unwrap(), false).await;
                 finance_facts::grant(db, system.scenario.clock.now().get()).await;
             }
+            let selection_rows: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM active_work_contexts WHERE session_id=$1",
+            ).bind(&candidate.result.session_id).fetch_one(db.raw()).await.unwrap();
+            assert_eq!(selection_rows, 0);
             let detail = send("GET", "mounted-ordinary", false, true, "7").await.unwrap();
             let status = detail.status();
             let body = to_bytes(detail.into_body(), 64 * 1024).await.unwrap();

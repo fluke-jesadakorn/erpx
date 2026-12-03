@@ -33,13 +33,14 @@ use erpx_finance_server::public::{
 };
 use erpx_identity_access_server::public::{
     DeviceProof,
+    account_work_roles::{lock_account_work_roles, read_account_work_roles},
     command_metadata::project_command_iam,
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
     },
     selected_command_authority::require_selected_actor_current,
-    work_context::{HoldingWorkspaceRequest, WorkScopeKind},
+    work_context::{HoldingWorkContextInspector, HoldingWorkspaceRequest, WorkScopeKind},
 };
 use erpx_people_payroll_server::public::finance_journal_names::{
     lock_finance_journal_name_sources, read_finance_journal_names,
@@ -49,7 +50,7 @@ use erpx_records_server::public::business_evidence::{
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
-    BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, RecordId, TimestampMillis,
+    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, RecordId, TimestampMillis,
     UserId,
 };
 use serde::Serialize;
@@ -595,6 +596,18 @@ impl HoldingWorkSourcePreparation for SelectedSalesReceiptReadSources {
                 ).execute(&mut *c).await?;
             }
             Ok(())
+        })
+    }
+}
+
+#[derive(Clone)]
+struct SalesReceiptEntrySources(SelectedSalesReceiptReadSources);
+
+impl HoldingWorkSourcePreparation for SalesReceiptEntrySources {
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            lock_account_work_roles(c, false).await?;
+            self.0.prepare(c).await
         })
     }
 }
@@ -1356,6 +1369,7 @@ fn scope() -> BusinessError {
 }
 pub struct FinanceJournalDetailService<C> {
     authorizer: Arc<HoldingWorkAuthorizer>,
+    receipt_entry_inspector: Option<Arc<HoldingWorkContextInspector>>,
     configuration: FinanceJournalReadConfiguration,
     clock: Arc<C>,
 }
@@ -1431,10 +1445,17 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
     ) -> Self {
         Self {
             authorizer,
+            receipt_entry_inspector: None,
             configuration,
             clock,
         }
     }
+
+    pub fn with_receipt_entry_inspector(mut self, inspector: Arc<HoldingWorkContextInspector>) -> Self {
+        self.receipt_entry_inspector = Some(inspector);
+        self
+    }
+
     pub fn company_id(&self) -> &CompanyId {
         &self.configuration.company
     }
@@ -4441,6 +4462,88 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                 },
             )
             .await
+    }
+
+    pub async fn sales_receipt_source_entry(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        workspace: HoldingWorkspaceRequest,
+        receipt: RecordId,
+        assignment: AssignmentId,
+        assignment_version: i64,
+    ) -> Result<bool, Error> {
+        if workspace.company_id != self.configuration.company {
+            return Err(scope().into());
+        }
+        let inspector = self.receipt_entry_inspector.as_ref().ok_or_else(|| {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "FINANCE_RECEIPT_ENTRY_UNAVAILABLE",
+                "Receipt workspace eligibility is unavailable.",
+            )
+        })?;
+        let configuration = self.configuration.clone();
+        let scheduled_release = matches!(configuration.environment, FinanceJournalEnvironment::Production);
+        let clock = self.clock.clone();
+        inspector.with_account_work(
+            host,
+            proof,
+            workspace,
+            SalesReceiptEntrySources(SelectedSalesReceiptReadSources { scheduled_release }),
+            move |c, account| {
+                let configuration = configuration.clone();
+                let clock = clock.clone();
+                let receipt = receipt.clone();
+                let assignment = assignment.clone();
+                Box::pin(async move {
+                    if account.request().holding_id != configuration.holding {
+                        return Err(scope().into());
+                    }
+                    let now = clock.now();
+                    let roles = read_account_work_roles(c, account, now.get(), true).await?;
+                    let Some(permissions) = roles.eligible_role_permissions(
+                        c, &assignment, assignment_version, &["finance.read"],
+                    ).await? else {
+                        return Ok(false);
+                    };
+                    if permissions.as_slice() != [true] {
+                        return Ok(false);
+                    }
+                    let workspace = roles.workspace();
+                    let company = &workspace.company_id;
+                    if company != &configuration.company {
+                        return Ok(false);
+                    }
+                    if scheduled_release {
+                        for module in ["finance", "sales"] {
+                            if !crate::messaging_attachment_history::scheduled_pilot_module_released(
+                                c, company, module, now,
+                            ).await? {
+                                return Ok(false);
+                            }
+                        }
+                    }
+                    let purchase = PurchaseRequest {
+                        capabilities: vec!["finance.sales-posting".into()],
+                        purpose: CapabilityPurpose::History,
+                        mode: PackageEnforcementMode::Enforced,
+                    };
+                    let eligible = sales_receipt_is_original_sales_in_workspace(
+                        c, company, &receipt, workspace.branch_id.as_ref(), workspace.department_id.as_ref(),
+                    ).await?;
+                    if !eligible {
+                        return Ok(false);
+                    }
+                    let checked_at = clock.now();
+                    roles.require_current(c, account, checked_at.get()).await?;
+                    let purchase = PgCompanyPurchaseReader::new(
+                        configuration.holding.clone(), company.clone(), c, &configuration.purchases,
+                    ).inspect(&purchase, checked_at).await?;
+                    Ok(purchase.require_allowed().is_ok())
+                })
+            },
+        ).await
     }
 
     async fn require_selected_receipt_history(

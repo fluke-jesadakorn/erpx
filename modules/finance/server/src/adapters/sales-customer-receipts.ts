@@ -1,36 +1,84 @@
 import 'server-only';
-import { readPurchasedAccesses } from '@erpx/commercial-server/public/purchase-command-boundary';
-import { packageClockSql, purchasedCapabilityPredicate } from '@erpx/commercial-server/public/purchased-capability-sql';
-import { commerceFinanceSalesSources } from '@erpx/commerce-server/public/finance-sales-sources';
-import { loadIamAuthority } from '@erpx/identity-access-server/public/iam-store';
-import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
-import { scheduledFeaturePredicate } from '@erpx/pms-server/public/feature-availability';
+import type { AccountAccessContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import { financeSalesReceiptOriginalSources } from './sales-receipt-sources';
-import { materializedClockCteSql } from './finance-read-tail-r19-sql';
-import { ORIGINAL_PAYMENT_REVERSAL_GUARD } from './finance-read-tail-r41-sql';
-import { FINANCE_SCOPE_BIND_SQL } from './finance-read-tail-r44-sql';
-import type { SalesPostingSetupProductScope } from './sales-posting-setup';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 
-const sales='finance.sales-posting';
+const reservedPorts = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
-/** Exact immutable customer-receipt page discovery; no collection or private
- * actor/snapshot is returned to the caller before Work context selection. */
-export async function salesCustomerReceiptProductEntry(database:SqlDatabase,scope:SalesPostingSetupProductScope,receiptId:string){
- if(!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
- try{await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
- const access=(await readPurchasedAccesses(database,'enforced',scope.companyId,[sales]))[sales];if(!access.history)return null;
- const row=await database.prepare(`${materializedClockCteSql('receipt_entry_clock', packageClockSql)},receipt_scope AS MATERIALIZED(${FINANCE_SCOPE_BIND_SQL})
- SELECT receipt.id FROM finance_customer_receipts receipt CROSS JOIN receipt_scope CROSS JOIN receipt_entry_clock
- JOIN (${financeSalesReceiptOriginalSources}) original ON original.id=receipt.payment_id AND original.company_id=receipt.company_id
- JOIN (${commerceFinanceSalesSources.invoiceScope}) owned ON owned.invoice_id=original.invoice_id AND owned.company_id=original.company_id
- WHERE receipt.id=? AND receipt.company_id=receipt_scope.company_id AND (?::text IS NULL OR owned.branch_id=?) AND (?::text IS NULL OR owned.department_id=?)
- AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND user_id=? AND company_id=receipt_scope.company_id AND role=? AND version=?)
- AND ${assignmentReadSql('receipt_scope','finance.read')}
- AND ${scheduledFeaturePredicate('receipt_scope.company_id','finance')} AND ${scheduledFeaturePredicate('receipt_scope.company_id','sales')}
- AND ${purchasedCapabilityPredicate('receipt_scope.company_id',sales,'history','receipt_entry_clock.now_ms')}
- ${ORIGINAL_PAYMENT_REVERSAL_GUARD}`)
- .bind(scope.companyId,scope.branchId,scope.departmentId,receiptId,scope.branchId,scope.branchId,scope.departmentId,scope.departmentId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role).first();
- return row?{capability:sales,purchasePurpose:'history' as const}:null;
+function unavailable() {
+  return new ApiError(503, 'NATIVE_FINANCE_UNAVAILABLE', 'The native Finance service is unavailable.');
+}
+
+function configuration(raw: string) {
+  const invalid = () => new ApiError(503, 'NATIVE_FINANCE_CONFIGURATION_INVALID', 'Finance transport is misconfigured.');
+  let config: { privateBaseUrl?: string; timeoutMs?: number } | null;
+  let base: URL;
+  try {
+    config = JSON.parse(raw);
+    if (typeof config?.privateBaseUrl !== 'string') throw invalid();
+    base = new URL(config.privateBaseUrl);
+  } catch {
+    throw invalid();
+  }
+  const { timeoutMs } = config;
+  const port = Number(base.port);
+  if (base.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(base.hostname) ||
+      !base.port || reservedPorts.has(port) || (port >= 3200 && port <= 3299) ||
+      base.origin !== config.privateBaseUrl || typeof timeoutMs !== 'number' ||
+      !Number.isInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 30_000) {
+    throw invalid();
+  }
+  return { base, timeoutMs };
+}
+
+/** Check an eligible Account assignment before selecting its Work context. */
+export async function nativeSalesCustomerReceiptSourceEntry(
+  { scope, requestHeaders }: Pick<AccountAccessContext, 'scope' | 'requestHeaders'>,
+  assignment: { id: string; version?: number },
+  receiptId: string,
+): Promise<{ capability: 'finance.sales-posting'; purchasePurpose: 'history' } | null> {
+  const version = assignment.version;
+  if (version === undefined || !Number.isSafeInteger(version) || version < 1) return null;
+
+  const host = requestHeaders.get('host');
+  if (!host) throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+  const raw = process.env.ERPX_NATIVE_FINANCE_JOURNAL_CONFIG;
+  if (raw === undefined) throw unavailable();
+  const { base, timeoutMs } = configuration(raw);
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(scope.holdingSlug)}/finance/sales/receipts/${encodeURIComponent(receiptId)}/source-entry`,
+    base,
+  );
+  url.search = new URLSearchParams({
+    companyId: scope.companyId,
+    assignmentId: assignment.id,
+    assignmentVersion: String(version),
+  }).toString();
+  const headers: Record<string, string> = { host, accept: 'application/json' };
+  const cookie = requestHeaders.get('cookie');
+  if (cookie) headers.cookie = cookie;
+  if (scope.kind !== 'holding' && scope.branchSlug) headers['x-erpx-workspace-branch'] = scope.branchSlug;
+  if (scope.kind === 'department') headers['x-erpx-workspace-department'] = scope.departmentSlug;
+
+  let response: Response;
+  try {
+    response = await nativeRequest(url, { headers }, timeoutMs);
+  } catch {
+    throw unavailable();
+  }
+  const payload = await response.json().catch(() => null) as {
+    data?: { eligible?: unknown };
+    error?: { code?: string; message?: string };
+  } | null;
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'NATIVE_FINANCE_FAILED',
+      payload?.error?.message ?? 'The Finance request failed.',
+    );
+  }
+  if (typeof payload?.data?.eligible !== 'boolean') {
+    throw new ApiError(503, 'NATIVE_FINANCE_RESPONSE_INVALID', 'The Finance response is invalid.');
+  }
+  return payload.data.eligible ? { capability: 'finance.sales-posting', purchasePurpose: 'history' } : null;
 }

@@ -6,8 +6,8 @@ import {qualitySourceEntry} from "@erpx/quality-server/public/rules/product-entr
 import { beforeEach,afterEach, expect, it, vi } from "vitest";
 import type { AccountAccessContext } from "@erpx/identity-access-server/public/authorization";
 vi.mock("server-only", () => ({}));
-const mocks = vi.hoisted(() => ({ access: vi.fn(), modules: vi.fn(), grants: vi.fn(), history: vi.fn(), ready: vi.fn(), selection: vi.fn(), select: vi.fn(),front:vi.fn(),legal:vi.fn(),posting:vi.fn(),salesPosting:vi.fn(),salesReceipt:vi.fn() }));
-vi.mock("@erpx/finance-server/public/sales-receipt-sources",async importOriginal=>({...await importOriginal<typeof import("@erpx/finance-server/public/sales-receipt-sources")>(),salesCustomerReceiptProductEntry:mocks.salesReceipt}));
+const mocks = vi.hoisted(() => ({ access: vi.fn(), modules: vi.fn(), grants: vi.fn(), history: vi.fn(), ready: vi.fn(), selection: vi.fn(), select: vi.fn(),front:vi.fn(),legal:vi.fn(),posting:vi.fn(),salesPosting:vi.fn(),nativeRequest:vi.fn() }));
+vi.mock("@erpx/platform-runtime-server/public/native-http",()=>({nativeRequest:mocks.nativeRequest}));
 vi.mock("@erpx/finance-server/public/sales-posting-setup",()=>({salesPostingSetupProductEntry:mocks.salesPosting}));
 vi.mock("@erpx/commerce-server/public/posting-setup",()=>({commercePostingSetupProductEntry:mocks.posting}));
 vi.mock("@erpx/finance-server/public/legal-setup",()=>({financeProductLegalSetupEntry:mocks.legal}));
@@ -27,6 +27,7 @@ vi.mock("@erpx/work-projection-server/public/front-app",()=>({frontCompanyApp:mo
 vi.mock("@erpx/platform-runtime-ui/lib/product-hosts", () => ({ productHostForHost: (host: string) => host === "finance-dev-erpx.jesadakorn.com" ? "finance" : host==="pms-dev-erpx.jesadakorn.com"?"pms":host==="pos-dev-erpx.jesadakorn.com"?"pos":host==="supply-dev-erpx.jesadakorn.com"?"supply":host==="sales-dev-erpx.jesadakorn.com"?"sales":null,
   requestProductOrigin:(key:string)=>`https://${key}-dev-erpx.jesadakorn.com`,configuredProductOrigin: (key:string) => `https://${key}-dev-erpx.jesadakorn.com` }));
 import { productWorkspaceRequest } from "@erpx/identity-access-server/adapters/product-workspace";
+import { nativeSalesCustomerReceiptSourceEntry } from "@erpx/finance-server/public/sales-receipt-sources";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createProductWorkspace } from "@erpx/identity-access-server/application/product-workspace";
 import { productWorkspaceTarget } from "@erpx/identity-access-server/domain/product-workspace";
@@ -454,11 +455,55 @@ it('retains only owner-proven Sales receipt entry with current Finance permissio
  expect(mocks.select).not.toHaveBeenCalled();expect(account.assignments[0].modules).toEqual([]);
 });
 it('uses normal Finance launch for a Sales receipt with the actual Account session and no private source disclosure',async()=>{
- mocks.grants.mockResolvedValue([]);mocks.salesReceipt.mockResolvedValue({capability:'finance.sales-posting',purchasePurpose:'history',privateReceipt:'private-owner-snapshot'});
+ mocks.grants.mockResolvedValue([]);
+ const account=access();
+ account.requestHeaders.set('host','acme.jesadakorn.com');
+ account.requestHeaders.set('cookie','account=fixture');
+ mocks.access.mockResolvedValue(account);
+ vi.stubEnv('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:3197',timeoutMs:1000}));
+ mocks.nativeRequest.mockResolvedValueOnce(Response.json({data:{eligible:true,privateReceipt:'private-owner-snapshot'}}));
  const target='/holdings/acme/finance/documents/sales/receipts/original?tag=one&tag=two#history';
  const response=await productWorkspaceRequest(new Request('https://finance-dev-erpx.jesadakorn.com/launch?'+new URLSearchParams({companyId:'c2',next:target}),{headers:{host:'finance-dev-erpx.jesadakorn.com'}}));
  expect(response.status).toBe(303);expect(response.headers.get('location')).toBe('https://finance-dev-erpx.jesadakorn.com'+target);expect(response.headers.get('cache-control')).toBe('private, no-store');expect(await response.text()).not.toContain('private-owner-snapshot');
- expect(mocks.salesReceipt).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({companyId:'c2',userId:'user',assignmentId:'assignment',assignmentVersion:1,sessionId:'session',branchId:null,departmentId:null}),'original');expect(mocks.select).not.toHaveBeenCalled();
+ expect(mocks.nativeRequest).toHaveBeenCalledExactlyOnceWith(
+   new URL('http://127.0.0.1:3197/api/v1/holdings/acme/finance/sales/receipts/original/source-entry?companyId=c2&assignmentId=assignment&assignmentVersion=1'),
+   {headers:{host:'acme.jesadakorn.com',accept:'application/json',cookie:'account=fixture'}},1000,
+ );
+ expect(mocks.select).not.toHaveBeenCalled();
+});
+
+it('forwards pre-work Account credentials and derived receipt scope without sending a current role',async()=>{
+ const account=access(), headers=new Headers({
+   host:'acme.jesadakorn.com',cookie:'account=fixture',origin:'https://unrelated.example',
+   'x-erpx-workspace-branch':'untrusted','x-erpx-context-assignment':'selected-other',
+   'x-erpx-context-revision':'7',
+ });
+ const scope: AccountAccessContext['scope']={
+   ...account.scope,kind:'department',branchId:'branch-id',branchSlug:'active-branch',branchName:'Branch',
+   departmentId:'department-id',departmentSlug:'active-department',departmentName:'Department',
+ };
+ const preWork={scope,requestHeaders:headers}, candidate={id:'secondary+assignment',version:4};
+ vi.stubEnv('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:3197',timeoutMs:1000}));
+ mocks.nativeRequest.mockResolvedValueOnce(Response.json({data:{eligible:true,privateReceipt:'private'}}))
+   .mockResolvedValueOnce(Response.json({data:{eligible:false}}))
+   .mockResolvedValueOnce(Response.json({data:{eligible:'true'}}))
+   .mockResolvedValueOnce(Response.json({error:{code:'SESSION_EXPIRED',message:'Sign in again.'}},{status:401}));
+ expect(await nativeSalesCustomerReceiptSourceEntry(preWork,candidate,'receipt+id')).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
+ expect(mocks.nativeRequest).toHaveBeenLastCalledWith(
+   new URL('http://127.0.0.1:3197/api/v1/holdings/acme/finance/sales/receipts/receipt%2Bid/source-entry?companyId=c2&assignmentId=secondary%2Bassignment&assignmentVersion=4'),
+   {headers:{host:'acme.jesadakorn.com',accept:'application/json',cookie:'account=fixture',
+     'x-erpx-workspace-branch':'active-branch','x-erpx-workspace-department':'active-department'}},1000,
+ );
+ expect(await nativeSalesCustomerReceiptSourceEntry(preWork,candidate,'receipt+id')).toBeNull();
+ await expect(nativeSalesCustomerReceiptSourceEntry(preWork,candidate,'receipt+id')).rejects.toMatchObject({status:503,code:'NATIVE_FINANCE_RESPONSE_INVALID'});
+ await expect(nativeSalesCustomerReceiptSourceEntry(preWork,candidate,'receipt+id')).rejects.toMatchObject({status:401,code:'SESSION_EXPIRED'});
+ const calls=mocks.nativeRequest.mock.calls.length;
+ vi.stubEnv('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG',undefined);
+ expect(await nativeSalesCustomerReceiptSourceEntry(preWork,{id:candidate.id,version:0},'receipt+id')).toBeNull();
+ await expect(nativeSalesCustomerReceiptSourceEntry(preWork,candidate,'receipt+id')).rejects.toMatchObject({status:503,code:'NATIVE_FINANCE_UNAVAILABLE'});
+ vi.stubEnv('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:3101',timeoutMs:1000}));
+ await expect(nativeSalesCustomerReceiptSourceEntry(preWork,candidate,'receipt+id')).rejects.toMatchObject({status:503,code:'NATIVE_FINANCE_CONFIGURATION_INVALID'});
+ expect(mocks.nativeRequest).toHaveBeenCalledTimes(calls);
 });
 
 const initialStockEntryMock=vi.hoisted(()=>vi.fn());

@@ -57,18 +57,23 @@ describe('Finance read-tail r41 byte-identical NEW families', () => {
     expect(packageObligations).toContain("JOIN finance_withholding_remittances m ON m.id=i.remittance_id WHERE i.assessment_id=r.id AND m.status='confirmed'");
   });
 
-  test('original payment-reversal existence guard renders byte-identically at four sites', () => {
+  test('original payment-reversal existence guard renders byte-identically at both retained TypeScript sites', () => {
     expect(ORIGINAL_PAYMENT_REVERSAL_GUARD).toBe(PAYMENT_REVERSAL_LITERAL);
     expect(ORIGINAL_PAYMENT_REVERSAL_GUARD).toContain('AND (original.status=\'settled\' OR EXISTS(SELECT 1 FROM (');
     expect(ORIGINAL_PAYMENT_REVERSAL_GUARD).toContain(') reversal WHERE reversal.id=original.id AND reversal.company_id=original.company_id))');
-    expect(salesReceipts.split('${ORIGINAL_PAYMENT_REVERSAL_GUARD}').length - 1).toBe(2);
     expect(salesReversal.split('${ORIGINAL_PAYMENT_REVERSAL_GUARD}').length - 1).toBe(1);
     expect(supplierCorrections.split('${ORIGINAL_PAYMENT_REVERSAL_GUARD}').length - 1).toBe(1);
-    for (const src of [salesReceipts, salesReversal, supplierCorrections]) {
+    for (const src of [salesReversal, supplierCorrections]) {
       expect(src).not.toContain("AND (original.status='settled' OR EXISTS(SELECT 1 FROM (${financePaymentReversalSources}) reversal WHERE reversal.id=original.id AND reversal.company_id=original.company_id))");
     }
-    // Non-byte-identical fifth sibling stays inline (skipped).
+    // The non-byte-identical package reader keeps its inline witness.
     expect(supplyObligations).toContain('EXISTS(SELECT 1 FROM (${financePaymentReversalSources})');
+  });
+
+  test('receipt product entry reads the native source and owns no reversal SQL', () => {
+    expect(salesReceipts).toContain('nativeRequest(url, { headers }, timeoutMs)');
+    expect(salesReceipts).toContain('/source-entry');
+    expect(salesReceipts).not.toMatch(/ORIGINAL_PAYMENT_REVERSAL_GUARD|\.prepare\(|SELECT /);
   });
 
   test('each r41 family is defined exactly once and r15-r40 helpers stay in place', () => {

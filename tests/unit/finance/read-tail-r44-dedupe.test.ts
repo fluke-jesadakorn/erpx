@@ -21,14 +21,14 @@ const BANK_UNMATCHED = "SELECT count(*) FROM finance_bank_transactions WHERE com
 const AI_USAGE = 'SELECT company_id,month FROM finance_ai_usage';
 
 describe('Finance read-tail r44 byte-identical NEW families', () => {
-  test('workforce scope bind renders byte-identically at all five non-assertion sites', () => {
+  test('workforce scope bind renders byte-identically at all four retained non-assertion sites', () => {
     expect(FINANCE_SCOPE_BIND_SQL).toBe(SCOPE);
     const doc = read('document-purchases.ts');
-    const src = [doc, read('legal-setup.ts'), read('source-purchases.ts'), read('sales-customer-receipts.ts')];
+    const src = [doc, read('legal-setup.ts'), read('source-purchases.ts')];
     expect(count(doc, '${FINANCE_SCOPE_BIND_SQL}')).toBe(2);
     expect(count(src[1], '${FINANCE_SCOPE_BIND_SQL}')).toBe(1);
     expect(count(src[2], '${FINANCE_SCOPE_BIND_SQL}')).toBe(1);
-    expect(count(src[3], '${FINANCE_SCOPE_BIND_SQL}')).toBe(1);
+    expect(read('sales-customer-receipts.ts')).not.toContain('FINANCE_SCOPE_BIND_SQL');
     for (const s of src) expect(s).not.toContain(SCOPE);
     // Assertion guard and r35 helper stay inline (skipped).
     expect(read('attachment-purchases.ts')).toContain(SCOPE);
@@ -102,7 +102,7 @@ describe('Finance read-tail r44 retirement check', () => {
     // r44 collapsed 21 inline into five helpers (1884 -> 1868); r45 removes eight more (-> 1860); r46 removes nine more (-> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805); r51 removes 22 (-> 1783); r52 removes 19 (-> 1764); r53 removes 10 (-> 1754); r54 routes 14 point reads into two helpers (-> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1555);
+    expect(total).toBe(1536);
     expect(total).toBeLessThanOrEqual(1718);
     expect(total).toBeLessThan(1884);
   });

@@ -314,8 +314,7 @@ it('Sales-only service startup creates its empty ledger and independently review
   const receiptId=String(await db.prepare('SELECT id FROM finance_customer_receipts WHERE payment_id=?').bind(payment.paymentId).first('id')),exported=await retainedReceiptCopy(z.company,receiptId);
   expect(JSON.parse(exported.snapshot_json)).toMatchObject({documentNumber:'RC-2026-000001',amountMinor:'5000',allocations:[{invoiceId,invoiceNumber:'INV-2026-000001',amountMinor:'5000'}]});
   expect((await getInvoice(z.reviewer,invoiceId)).invoice.outstanding_minor).toBe(5700);
-  const {getPayment}=await import('@erpx/finance-server/public/finance'),{salesCustomerReceiptProductEntry}=await import('@erpx/finance-server/public/sales-receipt-sources'),receiptScope={companyId:z.company,branchId:null,departmentId:null,userId:z.manager.userId,assignmentId:z.manager.assignmentId,assignmentVersion:1,role:z.manager.role,sessionId:key()};
-  expect(await salesCustomerReceiptProductEntry(db,receiptScope,receiptId)).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
+  const {getPayment}=await import('@erpx/finance-server/public/finance'),receiptScope={companyId:z.company,branchId:null,departmentId:null,userId:z.manager.userId,assignmentId:z.manager.assignmentId,assignmentVersion:1,role:z.manager.role,sessionId:key()};
   expect(await getPayment(z.manager,String(payment.paymentId))).toMatchObject({payment:{status:'settled'},sourcePurchase:{capability:'finance.sales-posting',settleExisting:true},invoices:[],bankTransactions:[],fxAccounts:[]});
   const reversalBody={expectedVersion:1,periodId:refs.period.id,entryDate:'2026-09-06',reason:'Actual independent original reviewer corrects the misidentified customer bank receipt'};
   await expect(reversePayment(z.treasury,String(payment.paymentId),reversalBody,key())).rejects.toMatchObject({code:'INDEPENDENT_CORRECTION_REQUIRED'});
@@ -359,7 +358,6 @@ it('Sales-only service startup creates its empty ledger and independently review
   expect(retainedPayment).toMatchObject({payment:{status:'voided'},sourcePurchase:{capability:'finance.sales-posting',settleExisting:false}});
   const recordTargets=[{kind:'payment' as const,id:String(payment.paymentId)},{kind:'journal' as const,id:String(retainedPayment.payment.journal_id)},{kind:'journal' as const,id:String(reversed.reversalJournalId)}];
   for(const target of recordTargets)expect(await financeProductDocumentEntry(db,receiptScope,target)).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
-  expect(await salesCustomerReceiptProductEntry(db,receiptScope,receiptId)).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
   expect(await retainedReceiptCopy(z.company,receiptId)).toEqual(exported);
   expect((await getInvoice(z.reviewer,invoiceId)).invoice.outstanding_minor).toBe(10700);
   expect((await readCompanyPackageGrants(db,z.company)).map(row=>row.packageId)).toEqual(['sales']);
@@ -374,7 +372,7 @@ it('Sales-only service startup creates its empty ledger and independently review
   expect(await api.prepareSalesPostingDefaults(z.reviewer,body,prepareKey)).toEqual(edition);
   expect(await api.decideSalesPostingDefaults(z.manager,String(edition.id),decision,reviewKey)).toEqual(approved);
   await db.prepare('UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?').bind(z.manager.assignmentId).run();
-  expect(await salesCustomerReceiptProductEntry(db,receiptScope,receiptId)).toBeNull();
+  expect(await retainedReceiptCopy(z.company,receiptId)).toEqual(exported);
   for(const target of recordTargets)expect(await financeProductDocumentEntry(db,receiptScope,target)).toBeNull();
   for(const evidence of [ordinaryFile,retainedFile])await expect(fileApi.attachmentContent(db,env.H001_FILES,z.manager,evidence.linkId,'original')).rejects.toMatchObject({status:404,code:'ATTACHMENT_TARGET_NOT_FOUND'});
   expect(await(await env.H001_FILES.get(ordinaryObjectKey))!.text()).toBe('%PDF-1.7');expect(await(await env.H001_FILES.get(retainedObjectKey))!.text()).toBe('%PDF-1.7');
@@ -476,8 +474,8 @@ it('Sales-only service startup retains Company authority exact bodies current re
   await expect(salesEditorOptions(f.head,'quote')).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
   const {receiptId:legacyReceipt,paymentId:legacyPayment}=await legacyServiceReceiptWithoutPurchase();
   expect(await readCompanyPackageGrants(db,f.company)).toEqual([]);
-  const {salesCustomerReceiptProductEntry}=await import('@erpx/finance-server/public/sales-receipt-sources');
-  expect(await salesCustomerReceiptProductEntry(db,{companyId:f.company,branchId:null,departmentId:null,userId:f.owner.userId,assignmentId:f.owner.assignmentId,assignmentVersion:Number(await db.prepare('SELECT version FROM assignments WHERE id=?').bind(f.owner.assignmentId).first('version')),role:f.owner.role,sessionId:key()},legacyReceipt)).toBeNull();
+  // Signed Rust source-entry tests check an issued receipt without a Sales purchase.
+  expect(JSON.parse((await retainedReceiptCopy(f.company,legacyReceipt)).snapshot_json)).toMatchObject({documentNumber:expect.any(String)});
   await expect(api.createSalesPostingChart(z.reviewer,{...empty,input:chartInput},key())).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
   await expect(prepareSalesDefaults(f.owner,{chartId:f.chart,currency:'THB',receivableAccountId:`${f.company}-ar`,revenueAccountId:f.accounts.revenue,taxAccountId:f.accounts.tax,reason:'Original default route must retain actual package authority'},key())).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
   await z.purchase();const initial=await zeroSalesEnvelope(z.reviewer);
