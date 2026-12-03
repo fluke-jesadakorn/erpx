@@ -3,7 +3,8 @@ import {beforeAll,beforeEach,expect,it,vi} from "vitest";
 import {env,applyMigrations} from "../../support/runtime-env";
 import {seedExpenseCompany} from "../../../fixtures/expenses/company";
 import {calendarCommand} from "@erpx/work-projection-server/public/calendar/index";
-import {publishInboxEvent,inboxPage,inboxSummary,changeInboxState,sendNotice,markStaffNotificationRead} from "@erpx/collaboration-server/public/inbox";
+import {publishInboxEvent,inboxPage,changeInboxState,sendNotice,markStaffNotificationRead} from "@erpx/collaboration-server/public/inbox";
+import {nativeInboxSummarySSR} from "@erpx/collaboration-server/public/native-inbox-page";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 const nativeInbox=vi.hoisted(()=>({read:vi.fn(async()=>[] as import("@erpx/collaboration-server/domain/inbox").Candidate[]),state:vi.fn(async(...args:unknown[])=>{void args;return{id:"",readAt:null as number|null,archivedAt:null as number|null};})}));
@@ -26,7 +27,7 @@ it("pages past inaccessible deliveries and counts only visible unread items",asy
   const page=await inboxPage(db,f.claimant,{view:"unread",limit:10});
   expect(page.items.some(item=>item.message==="Meeting changed")).toBe(true);
   expect(page.items.every(item=>item.message!=="Hidden update")).toBe(true);
-  const summary=await inboxSummary(db,f.claimant);
+  const summary=await nativeInboxSummarySSR(f.claimant);
   expect(summary.unread).toBeGreaterThanOrEqual(1);
   expect(summary.categories.work).toBe(0);
   const visible=page.items.find(item=>item.message==="Meeting changed")!;
@@ -60,7 +61,7 @@ it("keeps the Inbox page available when the selected role cannot read a delivere
   const page=await inboxPage(db,{...f.claimant,pageRequest:true},{view:"unread"});
   expect(page.items.some(item=>item.message==="Visible meeting update")).toBe(true);
   expect(page.items.some(item=>item.message==="Restricted quality evidence")).toBe(false);
-  expect((await inboxSummary(db,{...f.claimant,pageRequest:true})).categories.work).toBe(0);
+  expect((await nativeInboxSummarySSR({...f.claimant,pageRequest:true})).categories.work).toBe(0);
 });
 it("fans out a scoped manager notice once when the worker retries",async()=>{
   const manager=await f.member("notice-manager","people_manager");
@@ -97,7 +98,7 @@ it("merges the native Field read model in PostgreSQL tuple order with exact pagi
   expect(second.items.map(item=>item.id)).toEqual([legacyId]);
   const third=await inboxPage(db,f.claimant,{view:"unread",limit:1,cursor:second.nextCursor!});
   expect(third.items.map(item=>item.id)).toEqual([rows[1].id]);expect(third.hasMore).toBe(false);
-  expect(await inboxSummary(db,f.claimant)).toMatchObject({unread:3,categories:{work:2,calendar:1}});
+  expect(await nativeInboxSummarySSR(f.claimant)).toMatchObject({unread:3,categories:{work:2,calendar:1}});
   expect((await inboxPage(db,f.claimant,{view:"all",category:"work"})).items.map(item=>item.id)).toEqual(rows.map(row=>row.id));
   const routed=await db.prepare("SELECT d.id,d.read_at FROM inbox_deliveries d JOIN inbox_events e ON e.id=d.event_id WHERE d.company_id=? AND d.user_id=? AND e.source_id='unreadable-field'").bind(companyId,userId).first<{id:string;read_at:number|null}>();expect(routed).not.toBeNull();
   nativeInbox.state.mockResolvedValue({id:routed!.id,readAt:stamp,archivedAt:null});

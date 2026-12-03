@@ -11,9 +11,9 @@ const presentation = src('adapters/presentation-queries.ts');
 const transport = src('public/native-inbox-page.ts');
 
 describe('native-only inbox summary cutover', () => {
-  it('replaces the TS page-loop aggregation in the inbox shared helper', () => {
-    expect(inbox).toContain('import { nativeInboxSummarySSR }');
-    expect(inbox).toContain('export function inboxSummary(_db: SqlDatabase, actor: WorkContext) { return exposed(() => nativeInboxSummarySSR(actor)); }');
+  it('removes the duplicate Summary adapter and its obsolete TS aggregation', () => {
+    expect(inbox).not.toContain('nativeInboxSummarySSR');
+    expect(inbox).not.toContain('export function inboxSummary');
     expect(inbox).not.toContain('application(db).inboxSummary');
     expect(application).not.toContain('async function inboxSummary');
     expect(application).not.toContain('return { publishInboxEvent, inboxPage, inboxSummary,');
@@ -26,14 +26,14 @@ describe('native-only inbox summary cutover', () => {
     expect(presentation).toContain('inboxSummary: async (actor: WorkContext) => nativeInboxSummarySSR(actor)');
   });
 
-  it('keeps the shared export but routes it through the native transport', () => {
-    expect(src('public/inbox.ts')).toContain('inboxSummary');
+  it('uses the native SSR export directly', () => {
+    expect(src('public/inbox.ts')).not.toContain('inboxSummary');
     expect(transport).toContain('export async function nativeInboxSummarySSR(actor: WorkContext): Promise<NativeInboxSummary>');
     expect(transport).toContain("NATIVE_COLLABORATION_UNAVAILABLE");
     expect(transport).toContain('NATIVE_COLLABORATION_CONFIGURATION_INVALID');
   });
 
-  it('retirement:ts-statements: no TS summary aggregation branch remains', () => {
+  it('keeps Inbox Summary aggregation out of the TypeScript application', () => {
     const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
     expect(count(inbox, /application\(db\)\.inboxSummary/g)).toBe(0);
     expect(count(application, /async function inboxSummary/g)).toBe(0);

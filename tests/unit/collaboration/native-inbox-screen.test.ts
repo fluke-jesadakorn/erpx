@@ -150,6 +150,41 @@ describe('native inbox SSR transport', () => {
 });
 
 
+describe('public Inbox Summary native transport', () => {
+  const request = () => new Request('https://acme.example.test/inbox/summary', { headers: {
+    ...Object.fromEntries(incoming.headers), cookie: incoming.cookie,
+  } });
+  const context = () => ({ params: Promise.resolve({ holdingSlug: 'acme', path: ['summary'] }) });
+
+  it('forwards the signed scope and reads the owner directly without looking up Holding resources', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockResolvedValue(ok(summary));
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
+    const response = await GET(request(), context());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ data: summary });
+    expect(requireWorkContext).toHaveBeenCalledWith('acme');
+    expect(nativeRequest).toHaveBeenCalledOnce();
+    const [url, init] = nativeRequest.mock.calls[0]!;
+    expect(url.pathname).toBe('/api/v1/holdings/acme/inbox/summary');
+    expect(init.headers).toEqual(selectedHeaders);
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+
+  it('returns a native 503 when configuration is missing without opening Holding resources', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    delete process.env[ENV];
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: 'NATIVE_COLLABORATION_UNAVAILABLE' } });
+    expect(requireWorkContext).toHaveBeenCalledWith('acme');
+    expect(nativeRequest).not.toHaveBeenCalled();
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+});
+
 describe('public Inbox Notices native transport', () => {
   const list = [{ id: 'notice-1', title: 'Title', created_at: 5, accepted_count: 3, delivered_count: 2 }];
   const detail = {

@@ -29,7 +29,6 @@ import type { InboxCategory, InboxEventInput, Candidate, InboxItem } from '@erpx
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { visibleNotifications } from '@erpx/collaboration-server/public/staff-notifications';
-import { nativeInboxSummarySSR } from '@erpx/collaboration-server/public/native-inbox-page';
 import { createInboxApplication, createInboxNoticeApplication, type InboxFailedScope, type InboxRepository } from '@erpx/collaboration-server/application/inbox';
 import { collaborationInboxSources as owner0 } from '@erpx/work-projection-server/public/collaboration-inbox-sources';
 import { collaborationInboxSources as owner1 } from '@erpx/identity-access-server/public/collaboration-inbox-sources';
@@ -147,7 +146,6 @@ export function inboxPage(db: SqlDatabase, actor: WorkContext, query: {
 /** Native-only summary read. The owner /inbox/summary projection replaces the
  * TS page-loop aggregation; there is no TS read fallback. Missing native
  * transport fails closed (503) inside the owner transport. */
-export function inboxSummary(_db: SqlDatabase, actor: WorkContext) { return exposed(() => nativeInboxSummarySSR(actor)); }
 async function nativeInboxDelivery(db:SqlDatabase,actor:WorkContext,id:string){
     const row=await (await nativeInboxStatements(db,actor.companyId).deliveryNativeOwned(actor.companyId,id,actor.userId)).first<{source_type:string;native_owned:number}>();
         return row?.native_owned===1;
