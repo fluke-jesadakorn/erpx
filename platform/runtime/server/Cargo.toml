@@ -15,7 +15,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "erpx-operator-readiness"
-path = "src/bin/operator_readiness.rs"
+path = "src/adapters/operator_readiness_main.rs"
 
 [features]
 owned-process = ["dep:nix", "dep:rustix", "dep:tempfile", "dep:sysinfo"]
