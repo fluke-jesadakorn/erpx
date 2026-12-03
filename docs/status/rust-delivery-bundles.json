@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26420,
+    "revision": 26424,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:03:43.490Z",
-      "expiresAt": "2026-12-03T11:33:43.490Z",
+      "heartbeatAt": "2026-12-03T11:08:05.989Z",
+      "expiresAt": "2026-12-03T11:38:05.989Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285087,6 +285087,50 @@
         "nextAction": "Preserve legacy Social draft save replay with the ordered TS schema shape (including optional/null distinctions and default expectedVersion), qualify purchase/source and gateway route parity, then delete Apps Beta POST draft fallbacks. Retain Handover and PMS shared callers under their own retirement scope.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.social-draft-legacy-save-replay",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Recover saved Social drafts with legacy Workflow receipts",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "platform/composition/src/collaboration_social_home.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "modules/collaboration/server/src/adapters/http_ingress.rs",
+          "modules/collaboration/server/src/adapters/social_http.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.social-draft-legacy-save-replay"
+        ],
+        "claim": null,
+        "baseSha": "5dcf826e64c21e069506e937171e3a1247d30693",
+        "implementedCommit": "82db5ae2ac65bd6acc48122c712cb3f5af25a73c",
+        "lastPushedSha": "82db5ae2ac65bd6acc48122c712cb3f5af25a73c",
+        "checks": [
+          {
+            "command": "native_social_draft_commands_require_new_work_and_preserve_native_history",
+            "note": "Signed directly composed Axum/PostgreSQL Enforced and Disabled. Synthetic receipt matches the exact ordered legacy DTO with nested rich doc, normalized text blocks, discarded keys and omitted expectedVersion default. After a newer edit, old save key returns old result version without changing current row or writing audit/outbox; changed input conflicts. Legacy and native publish evidence retained.",
+            "result": "passed",
+            "sourceSha": "82db5ae2ac65bd6acc48122c712cb3f5af25a73c"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Pass. This change removes no TypeScript runtime path.",
+            "result": "passed",
+            "sourceSha": "82db5ae2ac65bd6acc48122c712cb3f5af25a73c"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Prove signed Social draft save/update/publish via the assembled private gateway and exact selected Work authority. Align create body id stripping, update path identity and validation, explicit audience null and selected branch/department, then cut the three Apps Beta TS fallback branches with purchase and historical receipt checks. Handover and PMS remain separate consumers.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -285109,7 +285153,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:06:34.509Z",
+    "updatedAt": "2026-12-03T11:12:16.055Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
