@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27103,
+    "revision": 27104,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230579,6 +230579,18 @@
               }
             ],
             "note": "The runtime store and its six SQL call sites are deleted. One hint SELECT remains under its recorded follow-up task."
+          },
+          {
+            "command": "dev.admin-provider-context.authenticated",
+            "result": "passed",
+            "sourceSha": "2750f9d180c5fbcb26d2afb297e335150670225c",
+            "note": "Signed in through the normal Account SSO flow with the saved development profile. https://admin.jesadakorn.com/provider rendered the Provider page; GET /api/v1/platform/context returned 200 with accountKey, contextKey, selectedId, revision and choices (3), selected bootstrap-admin. Unauthenticated admin API is 401, acme API is 404, retired Console root is 404."
+          },
+          {
+            "command": "dev.health",
+            "result": "passed",
+            "sourceSha": "2750f9d180c5fbcb26d2afb297e335150670225c",
+            "note": "HTTP 200 from http://127.0.0.1:3100/api/health, https://console-dev-erpx.jesadakorn.com/api/health and http://127.0.0.1:3101/api/health. Development native provider route on 127.0.0.1:3130 returns 401 without session headers and is mounted; gateway on 3100 serves the admin page."
           }
         ],
         "retainedLegacy": [],
@@ -230611,7 +230623,7 @@
         "resources": [
           "owner:identity_access"
         ],
-        "nextAction": "Code SHA 2750f9d is verified on origin/codex/rust-backend-migration. Review the native provider-context transaction and the six fixed product-sso cases. Remaining slice work: replace provider-context-selection.ts with a native selected-assignment read under retire.identity_access.provider-context-selected-hint, then rerun the suite. The 7 MFA throttle and one Admin workspace failures are pre-existing at parent c4989c1."
+        "nextAction": "Code SHA 2750f9d is verified on origin and in development: authenticated /provider returns the native seed with 3 choices, the retired Console stays 404, and 3100/console-dev/3101 health are 200. Review the native transaction. Remaining slice work: replace provider-context-selection.ts with a native selected-assignment read under retire.identity_access.provider-context-selected-hint; then rerun the suite. The 7 MFA throttle and one Admin workspace failures are pre-existing at parent c4989c1."
       },
       {
         "goalId": "G4",
@@ -286141,7 +286153,7 @@
       }
     },
     "lastCoordinatorGeneration": 279,
-    "updatedAt": "2026-12-03T16:37:23.047Z",
+    "updatedAt": "2026-12-03T16:47:36.894Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
