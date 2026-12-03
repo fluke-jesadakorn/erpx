@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26402,
+    "revision": 26406,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:48:05.933Z",
-      "expiresAt": "2026-12-03T11:18:05.933Z",
+      "heartbeatAt": "2026-12-03T10:54:02.520Z",
+      "expiresAt": "2026-12-03T11:24:02.520Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284881,6 +284881,48 @@
         "nextAction": "Port the Organization Drafts parent preview and submit transaction, wiring repo preview_change and save_change on the same connection with child request, reservations, lifecycle and parent receipt. Extend rust Organization Draft PostgreSQL coverage with a relocation child and forced parent receipt rollback, stable legacy draft token/replay and stale snapshots; remove TS preview and submit consumers together. No nested Axum HTTP call from the TS People transaction.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.social-draft-kind-fence",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Preserve Social draft kind isolation in native save and publish",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/application/social.rs",
+          "modules/collaboration/server/src/domain/social.rs",
+          "tests/integration/collaboration/rust-social-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.social-draft-kind-fence"
+        ],
+        "claim": null,
+        "baseSha": "041550f8ee03d4bf42a3a4bda7bf7a74227bebfb",
+        "implementedCommit": "dd7f6e804336e9dbae0d6fc01745b2444949b7d7",
+        "lastPushedSha": "dd7f6e804336e9dbae0d6fc01745b2444949b7d7",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-collaboration-server --test social_postgres -- draft --test-threads=1",
+            "note": "5/5 leased PostgreSQL. Comment, edit and cancelled upload drafts cannot be submitted through generic save or publish, even with valid Company, owner, audience, text and expected version. No version change, receipt or published post. Existing generic and typed upload cases retained.",
+            "result": "passed",
+            "sourceSha": "dd7f6e804336e9dbae0d6fc01745b2444949b7d7"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Both pass. No TypeScript paths retired.",
+            "result": "passed",
+            "sourceSha": "dd7f6e804336e9dbae0d6fc01745b2444949b7d7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port legacy Work/Projects/PMS purchase and linked-source checks into same-transaction Social draft save/publish, then preserve Workflow receipt replay for existing social.draft.save and social.post.publish with exact payload binding and re-authorization (including original published draft readback). Qualify private exact POST feed/drafts mount and publish through signed PostgreSQL before deleting the three Apps Beta fallback branches. Keep Operations Handover and PMS shared TS callers tracked separately.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284903,7 +284945,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:51:10.474Z",
+    "updatedAt": "2026-12-03T10:55:37.854Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
