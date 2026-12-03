@@ -2,6 +2,7 @@ import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
 import { headers } from 'next/headers';
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import {
   directHttp,
   NativeFinanceReadError,
@@ -42,7 +43,8 @@ const text = (value: unknown, max = 200): value is string =>
   typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= max;
 const integer = (value: unknown, min = 0): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
-const sameSet = (left: readonly string[], right: readonly string[]) => {
+const sameSet = (left: readonly string[], right: unknown) => {
+  if (!Array.isArray(right) || !right.every((item) => typeof item === 'string')) return false;
   const a = new Set(left);
   const b = new Set(right);
   return a.size === b.size && [...a].every((value) => b.has(value));
@@ -125,8 +127,8 @@ function validate(
     context.assignmentVersion !== actor.authority?.assignmentVersion ||
     context.revision !== actor.authority?.revision ||
     !integer(context.expiresAt, 1) ||
-    !sameSet(actor.modules, context.modules as string[]) ||
-    !sameSet(actor.iam?.permissions ?? [], context.permissions as string[])
+    !sameSet(actor.modules, context.modules) ||
+    !sameSet(actor.iam?.permissions ?? [], context.permissions)
   ) {
     return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
   }
@@ -163,8 +165,6 @@ function requestHeaders(
     }
     out.set('cookie', cookie);
   }
-  const origin = incoming.get('origin');
-  if (origin) out.set('origin', origin);
   out.set('x-erpx-context-company', actor.companyId);
   out.set('x-erpx-context-assignment', actor.assignmentId);
   out.set('x-erpx-context-revision', String(actor.authority!.revision));
@@ -172,64 +172,6 @@ function requestHeaders(
   if (branchSlug) out.set('x-erpx-workspace-branch', branchSlug);
   if (departmentSlug) out.set('x-erpx-workspace-department', departmentSlug);
   return out;
-}
-
-export function createNativeSalesReceiptReader(
-  raw: string,
-  transport: NativeFinanceReadTransport = directHttp,
-) {
-  const config = configuration(raw);
-  return async (
-    incoming: Pick<Headers, 'get'>,
-    actor: NativeJournalPageContext,
-    holdingSlug: string,
-    id: string,
-  ): Promise<NativeSalesReceipt | undefined> => {
-    if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug) {
-      return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
-    }
-    const host = incoming.get('host');
-    const holding = config.holdings.find(
-      (entry) => new URL(entry.origin).host === host && entry.holdingSlug === holdingSlug,
-    );
-    if (!holding || holding.holdingId !== actor.holdingId) {
-      return fail('NATIVE_FINANCE_AUTHORITY_INVALID');
-    }
-    const branchSlug = actor.scope.kind === 'holding' ? undefined : actor.scope.branchSlug;
-    const departmentSlug =
-      actor.scope.kind === 'department' ? actor.scope.departmentSlug : undefined;
-    const out = requestHeaders(incoming, actor, branchSlug, departmentSlug);
-    const url = new URL(
-      `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/finance/sales/receipts/${encodeURIComponent(id)}`,
-      config.privateBaseUrl,
-    );
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), config.timeoutMs);
-    try {
-      const response = await transport(url, out, controller.signal);
-      if (response.status === 404) {
-        void response.body?.cancel().catch(() => undefined);
-        return undefined;
-      }
-      if (response.redirected || response.status !== 200) {
-        void response.body?.cancel().catch(() => undefined);
-        return fail('NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE', response.status);
-      }
-      if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-        return fail('NATIVE_FINANCE_SALES_RECEIPT_RESPONSE_INVALID');
-      }
-      return validate(await response.json(), actor, branchSlug, departmentSlug);
-    } catch (error) {
-      if (error instanceof NativeFinanceReadError) throw error;
-      return fail(
-        controller.signal.aborted
-          ? 'NATIVE_FINANCE_SALES_RECEIPT_ABORTED'
-          : 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE',
-      );
-    } finally {
-      clearTimeout(timer);
-    }
-  };
 }
 
 async function bytes(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array> {
@@ -407,68 +349,137 @@ export async function nativeSalesReceiptIssue(
   }
 }
 
-export async function nativeSalesReceipt(
-  actor: NativeJournalPageContext | undefined,
-  holdingSlug: string,
-  id: string,
-): Promise<NativeSalesReceipt | undefined> {
-  const raw = process.env.ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG;
-  if (raw === undefined) return undefined;
-  if (!actor) return fail('NATIVE_FINANCE_CONTEXT_CHANGED');
-  return createNativeSalesReceiptReader(raw)(await headers(), actor, holdingSlug, id);
+const receiptUnavailable = () => new ApiError(
+  503, 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE', 'Unable to load the receipt.',
+);
+
+async function receiptBusinessError(response: Response): Promise<ApiError> {
+  if ([401, 403, 404, 409, 422].includes(response.status)) {
+    try {
+      const value: unknown = JSON.parse(new TextDecoder().decode(await bytes(response.body, 8192)));
+      if (object(value) && object(value.error) &&
+          text(value.error.code, 120) && /^[A-Z][A-Z0-9_]+$/.test(value.error.code) &&
+          text(value.error.message, 512)) {
+        return new ApiError(response.status, value.error.code, value.error.message);
+      }
+    } catch { /* The owner error envelope is optional. */ }
+    if (response.status === 404)
+      return new ApiError(404, 'RECEIPT_NOT_FOUND', 'Receipt not found in this workspace.');
+  } else {
+    void response.body?.cancel().catch(() => undefined);
+  }
+  return receiptUnavailable();
 }
 
-export async function nativeSalesReceiptExportReadback(
+export function createStrictNativeSalesReceiptTransport(
+  raw: string,
+  transport: NativeFinanceReadTransport = directHttp,
+) {
+  const config = configuration(raw);
+  async function request<Result>(
+    incoming: Pick<Headers, 'get'>,
+    actor: NativeJournalPageContext,
+    holdingSlug: string,
+    id: string,
+    exportCopy: boolean,
+    decode: (response: Response, branch?: string, department?: string) => Promise<Result>,
+  ): Promise<Result> {
+    const host = incoming.get('host');
+    const target = config.holdings.find((holding) =>
+      new URL(holding.origin).host === host && holding.holdingSlug === holdingSlug);
+    if (!target || target.holdingId !== actor.holdingId)
+      throw new ApiError(404, 'RECEIPT_NOT_FOUND', 'Receipt not found in this workspace.');
+    if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
+      throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
+    const branch = actor.scope.kind === 'holding' ? undefined : actor.scope.branchSlug;
+    const department = actor.scope.kind === 'department' ? actor.scope.departmentSlug : undefined;
+    const url = new URL(
+      `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/finance/sales/receipts/${encodeURIComponent(id)}${exportCopy ? '/export' : ''}`,
+      config.privateBaseUrl,
+    );
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+    try {
+      const outgoing = requestHeaders(incoming, actor, branch, department);
+      if (exportCopy) outgoing.set('accept', 'text/html');
+      const response = await transport(url, outgoing, controller.signal);
+      if (response.redirected) {
+        void response.body?.cancel().catch(() => undefined);
+        throw receiptUnavailable();
+      }
+      if (response.status !== 200) throw await receiptBusinessError(response);
+      return await decode(response, branch, department);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (error instanceof NativeFinanceReadError && error.code === 'NATIVE_FINANCE_CONTEXT_CHANGED')
+        throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
+      throw receiptUnavailable();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    detail(incoming: Pick<Headers, 'get'>, actor: NativeJournalPageContext, holdingSlug: string, id: string) {
+      return request(incoming, actor, holdingSlug, id, false, async (response, branch, department) => {
+        if (response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+          void response.body?.cancel().catch(() => undefined);
+          throw receiptUnavailable();
+        }
+        const result = validate(await response.json(), actor, branch, department);
+        if (result.receipt.id !== id || result.receipt.company_id !== actor.companyId ||
+            result.receipt.payment_id !== result.snapshot.paymentId ||
+            result.receipt.export_sha256 !== result.sha256 ||
+            typeof result.receipt.snapshot_json !== 'string' || 'export_html' in result.receipt)
+          throw receiptUnavailable();
+        return result;
+      });
+    },
+    export(incoming: Pick<Headers, 'get'>, actor: NativeJournalPageContext, holdingSlug: string, id: string) {
+      return request(incoming, actor, holdingSlug, id, true, async (response) => {
+        const sha256 = response.headers.get('x-document-sha256');
+        if (response.headers.get('content-type')?.split(';')[0] !== 'text/html' ||
+            !sha256 || !/^[a-f0-9]{64}$/.test(sha256) || !response.body) {
+          void response.body?.cancel().catch(() => undefined);
+          throw receiptUnavailable();
+        }
+        return new Response(response.body, { headers: {
+          'Cache-Control': 'private, no-store',
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+          'X-Content-Type-Options': 'nosniff',
+          'X-Document-SHA256': sha256,
+        } });
+      });
+    },
+  };
+}
+
+function strictSalesReceiptTransport() {
+  const raw = process.env.ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG
+    ?? process.env.ERPX_NATIVE_FINANCE_JOURNAL_CONFIG;
+  if (!raw) throw receiptUnavailable();
+  try {
+    return createStrictNativeSalesReceiptTransport(raw);
+  } catch {
+    throw receiptUnavailable();
+  }
+}
+
+export async function requireNativeSalesReceipt(
+  actor: NativeJournalPageContext,
+  holdingSlug: string,
+  id: string,
+  incoming?: Pick<Headers, 'get'>,
+): Promise<NativeSalesReceipt> {
+  return strictSalesReceiptTransport().detail(incoming ?? await headers(), actor, holdingSlug, id);
+}
+
+export async function requireNativeSalesReceiptExport(
   request: Request,
   actor: NativeJournalPageContext,
   holdingSlug: string,
   id: string,
-): Promise<Response | undefined> {
-  const raw = process.env.ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG;
-  if (raw === undefined) return undefined;
-  const settings = configuration(raw);
-  const host = request.headers.get('host');
-  const target = settings.holdings.find(
-    (holding) => new URL(holding.origin).host === host && holding.holdingSlug === holdingSlug,
-  );
-  if (!target) return closed(404, 'NOT_FOUND', 'Not found.');
-  if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug) {
-    return closed(409, 'NATIVE_FINANCE_CONTEXT_CHANGED', 'Refresh the receipt workspace.');
-  }
-  const branchSlug = actor.scope.kind === 'holding' ? undefined : actor.scope.branchSlug;
-  const departmentSlug =
-    actor.scope.kind === 'department' ? actor.scope.departmentSlug : undefined;
-  const out = requestHeaders(request.headers, actor, branchSlug, departmentSlug);
-  out.set('accept', 'text/html');
-  const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/finance/sales/receipts/${encodeURIComponent(id)}/export`,
-    settings.privateBaseUrl,
-  );
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), settings.timeoutMs);
-  try {
-    const response = await directHttp(url, out, controller.signal);
-    if (response.status === 404) {
-      void response.body?.cancel();
-      return undefined;
-    }
-    if (response.status !== 200) {
-      void response.body?.cancel();
-      return closed(502, 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE', 'Unable to load the receipt.');
-    }
-    return new Response(response.body, {
-      status: 200,
-      headers: {
-        'Cache-Control': 'private, no-store',
-        'Content-Type': 'text/html; charset=utf-8',
-        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
-        'X-Content-Type-Options': 'nosniff',
-        'X-Document-SHA256': response.headers.get('x-document-sha256') ?? '',
-      },
-    });
-  } catch {
-    return closed(503, 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE', 'Unable to load the receipt.');
-  } finally {
-    clearTimeout(timer);
-  }
+): Promise<Response> {
+  return strictSalesReceiptTransport().export(request.headers, actor, holdingSlug, id);
 }

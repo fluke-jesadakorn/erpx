@@ -25,7 +25,7 @@ import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {createInvoice} from '@erpx/finance-server/public/finance';
-import {withSalesCustomerReceiptRead,withSalesCustomerReceiptIssue} from '@erpx/finance-server/adapters/sales-customer-receipts';
+import {withSalesCustomerReceiptIssue} from '@erpx/finance-server/adapters/sales-customer-receipts';
 import {salesDefaultsReferences,withSalesPostingCommand} from '@erpx/finance-server/adapters/sales-posting-setup';
 import { withFinancePurchasedCommand } from '@erpx/finance-server/adapters/purchase-boundary';
 import {standaloneSalesCompletionReceiptQuery} from '@erpx/finance-server/adapters/sales-completion-proof';
@@ -114,15 +114,6 @@ export async function issueCustomerReceipt(actor:WorkContext,paymentId:string,ke
   return receipt;
  });
 }
-async function receiptDetail(tx:SqlDatabase,actor:WorkContext,id:string){
- const row=await tx.prepare(`SELECT r.*,p.status payment_status,p.version payment_version FROM finance_customer_receipts r JOIN finance_payments p ON p.id=r.payment_id WHERE r.id=? AND r.company_id=? AND ${receiptScope}`).bind(id,actor.companyId,...receiptScopeArgs(actor)).first<Row>();
- if(!row)throw new ApiError(404,'RECEIPT_NOT_FOUND','Receipt not found in this workspace.');
- return {sha256:String(row.export_sha256),receipt:{...row,export_html:undefined},snapshot:JSON.parse(String(row.snapshot_json)) as ReceiptSnapshot,status:['cancelled','reversed','voided'].includes(String(row.payment_status))?'cancelled':'issued'};
-}
-export async function customerReceiptDetail(actor:WorkContext,id:string){return withSalesCustomerReceiptRead(actor,id,tx=>receiptDetail(tx,actor,id));}
-export async function customerReceiptExport(actor:WorkContext,id:string){return withSalesCustomerReceiptRead(actor,id,async tx=>{
- await receiptDetail(tx,actor,id);return (await tx.prepare('SELECT export_html content,export_sha256 sha256,document_number FROM finance_customer_receipts WHERE id=? AND company_id=?').bind(id,actor.companyId).first<{content:string;sha256:string;document_number:string}>())!;
-});}
 export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<typeof salesInvoiceDraftSchema>, key: string) {
   const db = await database(actor, "finance.write"); companyAuthority(actor); const input = salesInvoiceDraftSchema.parse(raw);
   const execute = async (tx: SqlDatabase) => {

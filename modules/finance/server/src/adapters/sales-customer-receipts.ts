@@ -25,49 +25,41 @@ import type {SalesPostingSetupProductScope} from '@erpx/finance-server/adapters/
 import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/command-assertion-effects";
 
 const sales='finance.sales-posting';
-async function receiptSource(database:SqlDatabase,actor:WorkContext,id:string,issue:boolean){
+async function receiptSource(database:SqlDatabase,actor:WorkContext,id:string){
  return database.prepare(`SELECT receipt.id,receipt.payment_id,to_jsonb(receipt)::text image,
  EXISTS(SELECT 1 FROM (${financeSalesReceiptOriginalSources}) original JOIN (${commerceFinanceRecordSources.sales.invoice}) owned ON owned.id=original.invoice_id AND owned.company_id=original.company_id
  WHERE original.id=receipt.payment_id AND original.company_id=receipt.company_id ${ORIGINAL_PAYMENT_REVERSAL_GUARD}) sales
- FROM finance_customer_receipts receipt WHERE receipt.${issue?'payment_id':'id'}=? AND receipt.company_id=?`).bind(id,actor.companyId).first<{id:string;payment_id:string;image:string;sales:boolean}>();
+ FROM finance_customer_receipts receipt WHERE receipt.payment_id=? AND receipt.company_id=?`).bind(id,actor.companyId).first<{id:string;payment_id:string;image:string;sales:boolean}>();
 }
-async function current(database:SqlDatabase,actor:WorkContext,issue:boolean,salesSource:boolean){
- requirePermission(actor,'finance.read');const authority=await requireQueuedCommandAuthority(database,actor,issue?'finance.write':'finance.read');requirePermission(authority,'finance.read');
+async function current(database:SqlDatabase,actor:WorkContext,salesSource:boolean){
+ requirePermission(actor,'finance.read');const authority=await requireQueuedCommandAuthority(database,actor,'finance.write');requirePermission(authority,'finance.read');
  await assertProductionModuleEnabled(database,actor.companyId,'finance');if(salesSource)await assertProductionModuleEnabled(database,actor.companyId,'sales');
  return createHash('sha256').update(JSON.stringify([authority.userId,authority.assignmentId,authority.role,authority.authority??null,authority.iam])).digest('hex');
 }
-async function owned<Result>(actor:WorkContext,id:string,issue:{key:string}|undefined,run:(database:SqlDatabase)=>Promise<Result>){
+export async function withSalesCustomerReceiptIssue<Result>(actor:WorkContext,id:string,_key:string,run:(database:SqlDatabase)=>Promise<Result>){
  requirePermission(actor,'finance.read');
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Customer receipt history requires its original Holding transaction.');
  const mode=await financePackageEnforcementMode();
  try{return await owner.transaction(async database=>{
   await database.batch([...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),database.prepare('LOCK TABLE finance_customer_receipts,finance_periods IN SHARE ROW EXCLUSIVE MODE')]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
-  // Non-Field receipt readers/manual issuers remain until their owners move.
-  // Native confirmation alone issues Field copies; internal TS callers cannot
-  // read or issue them by bypassing the HTTP source selector.
-  const native=await database.prepare(`SELECT EXISTS(SELECT 1 FROM finance_customer_receipts r WHERE r.company_id=? AND r.${issue?'payment_id':'id'}=? AND erpx_finance_field_payment_owned(r.payment_id))
-    OR (? AND EXISTS(SELECT 1 FROM finance_payments p WHERE p.company_id=? AND p.id=? AND erpx_finance_field_payment_owned(p.id))) native`).bind(actor.companyId,id,!!issue,actor.companyId,id).first<{native:boolean}>();
+  // Field confirmation owns its retained receipt; manual issue is unavailable.
+  const native=await database.prepare(`SELECT EXISTS(SELECT 1 FROM finance_customer_receipts r WHERE r.company_id=? AND r.payment_id=? AND erpx_finance_field_payment_owned(r.payment_id))
+    OR EXISTS(SELECT 1 FROM finance_payments p WHERE p.company_id=? AND p.id=? AND erpx_finance_field_payment_owned(p.id)) native`).bind(actor.companyId,id,actor.companyId,id).first<{native:boolean}>();
   if(native?.native)throw new ApiError(503,'NATIVE_FINANCE_RECEIPT_REQUIRED','Use the native Field receipt interface. Native confirmation retains its issued copy.');
-  // Preserve the original read-only record-scope 404 before checking a stale
-  // selected assignment. Values remain private until all final guards pass.
-  // These two readers have no audit, storage IO or mutation effects.
-  const read=issue?undefined:{result:await run(database)};
-  const before=await receiptSource(database,actor,id,!!issue),access=await readPurchasedAccesses(database,mode,actor.companyId,['finance.accounting',sales]);
+  const before=await receiptSource(database,actor,id),access=await readPurchasedAccesses(database,mode,actor.companyId,['finance.accounting',sales]);
   const capability=access['finance.accounting'].codes.history==='GRANTED'?'finance.accounting':before?.sales?sales:'finance.accounting';
-  const authority=await current(database,actor,!!issue,capability===sales);
+  const authority=await current(database,actor,capability===sales);
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose:'history'});
-  const guard=`sales-customer-receipt:${randomUUID()}`,boundary=issue?purchaseCommandBoundary(database,mode,guard,{companyId:actor.companyId,capability,purpose:'history'}):undefined;if(boundary)await database.batch(boundary.before);
-  const result=read?read.result:await run(database);await flushFinanceDeferredEffects(database);
-  const after=await receiptSource(database,actor,id,!!issue);
+  const guard=`sales-customer-receipt:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,guard,{companyId:actor.companyId,capability,purpose:'history'});if(boundary)await database.batch(boundary.before);
+  const result=await run(database);await flushFinanceDeferredEffects(database);
+  const after=await receiptSource(database,actor,id);
   if(before&&(!after||after.image!==before.image||after.sales!==before.sales)||capability===sales&&!after?.sales)throw new ApiError(409,'SALES_RECEIPT_SOURCE_CHANGED','The original immutable customer receipt source changed before completion.');
-  if(authority!==await current(database,actor,!!issue,capability===sales))throw new ApiError(409,'SALES_POSTING_CONTEXT_CHANGED','The selected Finance authority changed before customer receipt completion.');
+  if(authority!==await current(database,actor,capability===sales))throw new ApiError(409,'SALES_POSTING_CONTEXT_CHANGED','The selected Finance authority changed before customer receipt completion.');
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability,purpose:'history'});
   if(boundary){const observed=await database.batch([...boundary.after,clearWorkflowCommandAssertions(database,guard)]);boundary.observe?.(observed);}return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
-export function withSalesCustomerReceiptRead<Result>(actor:WorkContext,id:string,run:(database:SqlDatabase)=>Promise<Result>){return owned(actor,id,undefined,run);}
-export function withSalesCustomerReceiptIssue<Result>(actor:WorkContext,paymentId:string,key:string,run:(database:SqlDatabase)=>Promise<Result>){return owned(actor,paymentId,{key},run);}
 /** Exact immutable customer-receipt page discovery; no collection or private
  * actor/snapshot is returned to the caller before Work context selection. */
 export async function salesCustomerReceiptProductEntry(database:SqlDatabase,scope:SalesPostingSetupProductScope,receiptId:string){

@@ -1,6 +1,32 @@
 import {describe,it,expect,vi} from 'vitest';
 vi.mock('server-only',()=>({}));
+const publicReceipt = vi.hoisted(() => ({
+  field: vi.fn(), detail: vi.fn(), export: vi.fn(), workContext: vi.fn(),
+}));
+const { receiptHttp } = vi.hoisted(() => ({ receiptHttp: vi.fn() }));
+vi.mock('../../../modules/finance/ui/src/adapters/server/native-journal-detail', async (original) => ({
+  ...await original<typeof import('../../../modules/finance/ui/src/adapters/server/native-journal-detail')>(),
+  directHttp: receiptHttp,
+}));
+vi.mock('@erpx/identity-access-server/public/authorization', () => ({
+  requireWorkContext: publicReceipt.workContext,
+}));
+vi.mock('@erpx/identity-access-server/public/iam-permissions', () => ({
+  requirePermission: (actor: unknown) => actor,
+}));
+vi.mock('@erpx/finance-ui/public/server', () => ({
+  nativeServiceCustomerReceiptReadback: publicReceipt.field,
+  requireNativeSalesReceipt: publicReceipt.detail,
+  requireNativeSalesReceiptExport: publicReceipt.export,
+}));
+vi.mock('@erpx/finance-server/public/sales', () => ({
+  salesWorkspace: vi.fn(), salesDefaultsWorkspace: vi.fn(),
+}));
 import {createNativeSalesInvoiceListReader} from '../../../modules/finance/ui/src/adapters/server/native-sales-invoice-list';
+import {
+  createStrictNativeSalesReceiptTransport,
+  requireNativeSalesReceipt,
+} from '../../../modules/finance/ui/src/adapters/server/native-sales-receipt';
 import type {NativeJournalPageContext} from '../../../modules/finance/ui/src/adapters/server/native-journal-page';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
@@ -79,4 +105,149 @@ describe('native Finance sales-invoice list transport',()=>{
   await expect(createNativeSalesInvoiceListReader(config(),malformed)(headers(),actor,'acme',{tab:'invoices'}))
     .rejects.toMatchObject({code:'NATIVE_FINANCE_SALES_RESPONSE_INVALID'});
  });
+});
+
+describe('strict native Finance sales-receipt transport', () => {
+  const snapshot = {
+    schema: 'finance.customer-receipt.v1', documentNumber: 'REC-1',
+    companyName: 'Company', customerName: 'Customer', customerCode: 'C1',
+    date: '2026-01-01', currency: 'THB', amountMinor: '5000', paymentId: 'pay-1',
+    paymentVersion: 1, bankReference: 'reference', journalId: 'journal-1',
+    allocations: [{ invoiceId: 'inv-1', invoiceNumber: 'INV-1', amountMinor: '5000' }],
+  };
+  const sha256 = 'a'.repeat(64);
+  const receipt = {
+    id: 'receipt-1', company_id: 'company', payment_id: 'pay-1',
+    document_number: 'REC-1', receipt_date: '2026-01-01', currency: 'THB',
+    amount_minor: 5000, snapshot_json: JSON.stringify(snapshot, null, 2),
+    export_sha256: sha256, issued_by: 'issuer', issued_at: 10,
+    payment_status: 'voided', payment_version: 2,
+  };
+
+  it('reads detail with selected scope and returns the exact retained JSON row', async () => {
+    const data = { sha256, receipt, snapshot, status: 'cancelled' };
+    const transport = vi.fn().mockResolvedValue(Response.json({ context, data }));
+    const incoming = headers();
+    incoming.set('x-erpx-context-assignment', 'untrusted-assignment');
+    incoming.set('origin', 'https://external.example.test');
+    const reader = createStrictNativeSalesReceiptTransport(config(), transport);
+    expect(await reader.detail(incoming, actor, 'acme', receipt.id)).toEqual(data);
+    const [url, outgoing] = transport.mock.calls[0];
+    expect(url.pathname).toBe('/api/v1/holdings/acme/finance/sales/receipts/receipt-1');
+    expect(outgoing.get('host')).toBe('acme.example.com');
+    expect(outgoing.get('cookie')).toBe('__Host-erpx-product=session');
+    expect(outgoing.get('x-erpx-context-company')).toBe('company');
+    expect(outgoing.get('x-erpx-context-assignment')).toBe('assignment');
+    expect(outgoing.get('x-erpx-context-revision')).toBe('7');
+    expect(outgoing.get('x-erpx-context-assignment-version')).toBe('3');
+    expect(outgoing.has('origin')).toBe(false);
+  });
+
+  it('retains exact native business denials for detail and export', async () => {
+    const examples = [
+      [404, 'RECEIPT_NOT_FOUND', 'Receipt not found in this workspace.'],
+      [403, 'PACKAGE_REQUIRED', 'This package does not permit the requested work.'],
+      [409, 'WORK_CONTEXT_CHANGED', 'Your work role changed.'],
+    ] as const;
+    for (const [status, code, message] of examples) {
+      const transport = vi.fn(async () => Response.json({ error: { code, message } }, { status }));
+      const reader = createStrictNativeSalesReceiptTransport(config(), transport);
+      await expect(reader.detail(headers(), actor, 'acme', receipt.id))
+        .rejects.toMatchObject({ status, code, message });
+      await expect(reader.export(headers(), actor, 'acme', receipt.id))
+        .rejects.toMatchObject({ status, code, message });
+    }
+  });
+
+  it('serves the immutable HTML copy and standard headers and rejects a missing hash', async () => {
+    const html = '<!doctype html>ใบเสร็จ\n';
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response(html, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Document-SHA256': sha256 },
+      }))
+      .mockResolvedValueOnce(new Response(html, { headers: { 'Content-Type': 'text/html' } }));
+    const reader = createStrictNativeSalesReceiptTransport(config(), transport);
+    const response = await reader.export(headers(), actor, 'acme', receipt.id);
+    expect(transport.mock.calls[0][0].pathname).toBe('/api/v1/holdings/acme/finance/sales/receipts/receipt-1/export');
+    expect(transport.mock.calls[0][1].get('accept')).toBe('text/html');
+    expect(await response.text()).toBe(html);
+    expect(Object.fromEntries(response.headers)).toEqual({
+      'cache-control': 'private, no-store',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+      'content-type': 'text/html; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+      'x-document-sha256': sha256,
+    });
+    await expect(reader.export(headers(), actor, 'acme', receipt.id)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('fails closed on stale context, foreign receipt and unconfigured transport', async () => {
+    const data = { sha256, receipt, snapshot, status: 'issued' };
+    const transport = vi.fn()
+      .mockResolvedValueOnce(Response.json({ context: { ...context, revision: 6 }, data }))
+      .mockResolvedValueOnce(Response.json({
+        context, data: { ...data, receipt: { ...receipt, company_id: 'another-company' } },
+      }));
+    const reader = createStrictNativeSalesReceiptTransport(config(), transport);
+    await expect(reader.detail(headers(), actor, 'acme', receipt.id))
+      .rejects.toMatchObject({ status: 409, code: 'WORK_CONTEXT_CHANGED' });
+    await expect(reader.detail(headers(), actor, 'acme', receipt.id)).rejects.toMatchObject({ status: 503 });
+    vi.stubEnv('ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG', undefined);
+    vi.stubEnv('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG', undefined);
+    try {
+      await expect(requireNativeSalesReceipt(actor, 'acme', receipt.id, headers()))
+        .rejects.toMatchObject({ status: 503, code: 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('uses the journal mount for strict reads only when receipt configuration is absent', async () => {
+    const data = { sha256, receipt, snapshot, status: 'issued' };
+    receiptHttp.mockReset();
+    receiptHttp.mockImplementation(async () => Response.json({ context, data }));
+    vi.stubEnv('ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG', undefined);
+    vi.stubEnv('ERPX_NATIVE_FINANCE_JOURNAL_CONFIG', config());
+    try {
+      expect(await requireNativeSalesReceipt(actor, 'acme', receipt.id, headers())).toEqual(data);
+      expect(receiptHttp.mock.calls[0][0].port).toBe('44993');
+      vi.stubEnv('ERPX_NATIVE_FINANCE_SALES_RECEIPT_CONFIG', config({ privateBaseUrl: 'http://127.0.0.1:44994' }));
+      await expect(requireNativeSalesReceipt(actor, 'acme', receipt.id, headers())).resolves.toEqual(data);
+      expect(receiptHttp.mock.calls[1][0].port).toBe('44994');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('dispatches the actual browser GET to Field first, then the native generic owner', async () => {
+    vi.stubEnv('ERPX_NATIVE_FINANCE_SERVICE_PAYMENT_CONFIG', 'test-field-config');
+    try {
+      publicReceipt.field.mockReset();
+      publicReceipt.detail.mockReset();
+      publicReceipt.export.mockReset();
+      publicReceipt.workContext.mockResolvedValue(actor);
+      const { GET } = await import('../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/sales/[[...path]]/route');
+      const request = new Request('https://acme.example.com/finance/sales/receipts/receipt-1', { headers: headers() });
+      const params = { params: Promise.resolve({ holdingSlug: 'acme', path: ['receipts', receipt.id] }) };
+      publicReceipt.field.mockResolvedValueOnce(Response.json({ data: { owner: 'Field' } }));
+      expect(await (await GET(request, params)).json()).toEqual({ data: { owner: 'Field' } });
+      expect(publicReceipt.detail).not.toHaveBeenCalled();
+      const data = { sha256, receipt, snapshot, status: 'issued' };
+      publicReceipt.field.mockResolvedValueOnce(undefined);
+      publicReceipt.detail.mockResolvedValueOnce(data);
+      const response = await GET(request, params);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(await response.json()).toEqual({ data });
+      expect(publicReceipt.detail).toHaveBeenCalledWith(actor, 'acme', receipt.id, request.headers);
+      publicReceipt.field.mockResolvedValueOnce(undefined);
+      publicReceipt.export.mockResolvedValueOnce(new Response('immutable copy'));
+      const exported = await GET(request, {
+        params: Promise.resolve({ holdingSlug: 'acme', path: ['receipts', receipt.id, 'export'] }),
+      });
+      expect(await exported.text()).toBe('immutable copy');
+      expect(publicReceipt.export).toHaveBeenCalledWith(request, actor, 'acme', receipt.id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

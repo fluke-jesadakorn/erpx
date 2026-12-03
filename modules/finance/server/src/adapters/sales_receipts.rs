@@ -3,7 +3,9 @@
 //! the remaining Company receipts and keeps the immutable issued copy.
 use super::sales_invoice_create::{SalesInvoiceCommandActor, authority_json, fingerprint, receipt};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
+use erpx_platform_shared_server::public::{
+    BusinessError, CommandKey, CompanyId, FailureKind, RecordId,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -90,9 +92,96 @@ pub async fn lock_sales_receipt_sources(c: &mut PgConnection) -> Result<(), Erro
     Ok(())
 }
 
-fn parse(value: String) -> Result<Value, Error> {
-    serde_json::from_str(&value).map_err(|_| unavailable())
+/// Immutable copy plus the exact original Treasury and Commerce Sales proof.
+/// The receipt image is opaque to callers and to diagnostic output.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SalesReceiptOriginalSalesWitness {
+    image: String,
+    pub sales: bool,
 }
+
+/// Lock the additional source tables used by the original Sales witness.
+/// This belongs in caller source preparation before the first snapshot.
+pub async fn lock_sales_receipt_original_sales_sources(c: &mut PgConnection) -> Result<(), Error> {
+    sqlx::query(
+        "LOCK TABLE commerce_orders,commerce_fulfillments,finance_payment_reversals,\
+         finance_financial_events,finance_journal_lines,finance_book_postings,\
+         money_transaction_snapshots,command_receipts IN SHARE ROW EXCLUSIVE MODE",
+    )
+    .execute(&mut *c)
+    .await?;
+    sqlx::query("LOCK TABLE finance_book_rules,finance_book_account_mappings IN SHARE MODE")
+        .execute(&mut *c)
+        .await?;
+    Ok(())
+}
+
+/// Read on the caller's serializable Holding unit after source preparation.
+/// A false Sales flag keeps the ordinary Finance Accounting path available.
+pub async fn read_sales_receipt_original_sales_witness(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    receipt: &RecordId,
+) -> Result<Option<SalesReceiptOriginalSalesWitness>, Error> {
+    serializable(c).await?;
+    let witness: Option<(String, bool)> = sqlx::query_as(ORIGINAL_SALES_WITNESS_SQL)
+        .bind(company.as_str())
+        .bind(receipt.as_str())
+        .fetch_optional(&mut *c)
+        .await?;
+    Ok(witness.map(|(image, sales)| SalesReceiptOriginalSalesWitness { image, sales }))
+}
+
+// Keep the original settled Treasury source and the original-payment reversal
+// guard together. Neither a caller source label nor a voided payment is proof.
+const ORIGINAL_SALES_WITNESS_SQL: &str = r#"
+WITH original_receipt AS (
+  SELECT p.id, p.company_id, p.status, invoice.id AS invoice_id
+  FROM finance_payments p JOIN finance_customer_receipts receipt ON receipt.payment_id=p.id AND receipt.company_id=p.company_id AND receipt.currency=p.currency AND receipt.amount_minor=p.amount_minor AND receipt.issued_by=p.created_by
+  JOIN finance_allocations allocation ON allocation.payment_id=p.id AND allocation.company_id=p.company_id AND allocation.amount_minor=p.amount_minor
+  JOIN finance_invoices invoice ON invoice.id=allocation.invoice_id AND invoice.company_id=p.company_id AND invoice.party_id=p.party_id AND invoice.currency=p.currency AND invoice.kind='receivable'
+  JOIN command_receipts created ON created.record_id=invoice.id AND created.operation='commerce.invoice.settle' AND created.actor_id=p.created_by AND created.authority_json::jsonb->>'companyId'=p.company_id AND created.result_json::jsonb->>'paymentId'=p.id
+  JOIN finance_journals journal ON journal.id=p.journal_id AND journal.company_id=p.company_id AND journal.source_type='commerce_payment' AND journal.source_id=p.id AND journal.currency=p.currency AND journal.status IN ('posted','reversed')
+  JOIN finance_financial_events captured ON captured.journal_id=journal.id AND captured.company_id=p.company_id AND captured.source_type='commerce_payment' AND captured.source_id=p.id AND captured.legacy_snapshot=0
+  JOIN money_transaction_snapshots money ON money.company_id=p.company_id AND money.source_type='finance_payment' AND money.source_id=p.id AND money.amount_kind='settled' AND money.currency=p.currency AND money.currency_scale=2 AND money.amount_units=p.amount_minor
+  WHERE receipt.company_id=$1 AND receipt.id=$2 AND p.kind='receipt' AND p.amount_minor>0 AND ((p.status='settled' AND journal.status='posted') OR (p.status='voided' AND journal.status='reversed'))
+  AND receipt.snapshot_json::jsonb->>'paymentId'=p.id AND receipt.snapshot_json::jsonb->>'journalId'=p.journal_id
+  AND jsonb_array_length(receipt.snapshot_json::jsonb->'allocations')=1
+  AND receipt.snapshot_json::jsonb->'allocations' @> jsonb_build_array(jsonb_build_object('invoiceId',invoice.id,'amountMinor',allocation.amount_minor::text))
+  AND captured.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=journal.id)
+  AND NOT EXISTS(SELECT 1 FROM finance_allocations other WHERE other.payment_id=p.id AND other.id<>allocation.id)
+)
+SELECT to_jsonb(receipt)::text AS image, EXISTS (
+  SELECT 1 FROM original_receipt
+  JOIN commerce_fulfillments f ON f.invoice_id=original_receipt.invoice_id
+  JOIN commerce_orders o ON o.id=f.order_id
+    AND o.company_id=original_receipt.company_id AND o.kind='sales'
+  WHERE original_receipt.status='settled' OR EXISTS (
+      SELECT 1
+      FROM finance_payments payment JOIN finance_payment_reversals reversal ON reversal.payment_id=payment.id
+      JOIN command_receipts command ON command.operation='finance.payment.reverse' AND command.record_id=payment.id AND command.actor_id=reversal.reversed_by AND command.authority_json::jsonb->>'companyId'=payment.company_id AND command.result_json::jsonb->>'id'=payment.id AND command.result_json::jsonb->>'status'='voided' AND command.result_json::jsonb->>'reversalJournalId'=reversal.reversal_journal_id
+      JOIN finance_journals original ON original.id=payment.journal_id AND original.company_id=payment.company_id AND original.status='reversed'
+      JOIN finance_journals correction ON correction.id=reversal.reversal_journal_id AND correction.company_id=payment.company_id AND correction.chart_id=original.chart_id AND correction.currency=original.currency AND correction.source_type='payment_reversal' AND correction.source_id=payment.id AND correction.status='posted'
+      JOIN finance_financial_events original_capture ON original_capture.journal_id=original.id AND original_capture.company_id=payment.company_id AND original_capture.source_type=original.source_type AND original_capture.source_id IS NOT DISTINCT FROM original.source_id AND original_capture.legacy_snapshot=0
+      JOIN finance_financial_events correction_capture ON correction_capture.journal_id=correction.id AND correction_capture.company_id=payment.company_id AND correction_capture.source_type='payment_reversal' AND correction_capture.source_id=payment.id AND correction_capture.legacy_snapshot=0
+      WHERE payment.id=original_receipt.id AND payment.company_id=original_receipt.company_id
+      AND payment.status='voided' AND original.reversed_by=reversal.reversed_by AND original.reversed_at=reversal.reversed_at
+      AND original_capture.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=original.id)
+      AND correction_capture.evidence_json::jsonb->'lines'=(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.ordinal) FROM finance_journal_lines line WHERE line.journal_id=correction.id)
+      AND ((SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original.id))>=2
+      AND ((SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original.id))=((SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=correction.id))
+      AND NOT EXISTS(SELECT 1 FROM finance_journal_lines line LEFT JOIN finance_journal_lines mirror ON mirror.journal_id=correction.id AND mirror.ordinal=line.ordinal WHERE line.journal_id=original.id AND (mirror.id IS NULL OR mirror.account_id<>line.account_id OR (mirror.debit_minor,mirror.credit_minor,mirror.base_debit_minor,mirror.base_credit_minor,mirror.dimension_json) IS DISTINCT FROM (line.credit_minor,line.debit_minor,line.base_credit_minor,line.base_debit_minor,line.dimension_json)))
+      AND NOT EXISTS(SELECT 1 FROM finance_book_postings original_book LEFT JOIN finance_book_postings correction_book ON correction_book.primary_journal_id=correction.id AND correction_book.rule_id=original_book.rule_id AND correction_book.company_id=payment.company_id
+      LEFT JOIN finance_journals original_secondary ON original_secondary.id=original_book.secondary_journal_id LEFT JOIN finance_journals correction_secondary ON correction_secondary.id=correction_book.secondary_journal_id
+      LEFT JOIN finance_book_rules rule ON rule.id=original_book.rule_id WHERE original_book.primary_journal_id=original.id AND (original_book.company_id<>payment.company_id OR correction_book.secondary_journal_id IS NULL OR original_secondary.company_id IS DISTINCT FROM payment.company_id OR original_secondary.chart_id IS DISTINCT FROM correction_secondary.chart_id OR original_secondary.source_type IS DISTINCT FROM 'book_projection' OR original_secondary.source_id IS DISTINCT FROM original.id OR original_secondary.status IS DISTINCT FROM 'reversed' OR original_secondary.reversed_by IS DISTINCT FROM original.reversed_by OR original_secondary.reversed_at IS DISTINCT FROM original.reversed_at OR correction_secondary.source_type IS DISTINCT FROM 'book_projection' OR correction_secondary.source_id IS DISTINCT FROM correction.id OR correction_secondary.status IS DISTINCT FROM 'posted' OR rule.status IS DISTINCT FROM 'approved' OR rule.company_id IS DISTINCT FROM payment.company_id OR rule.primary_chart_id IS DISTINCT FROM original.chart_id OR rule.secondary_chart_id IS DISTINCT FROM original_secondary.chart_id OR rule.prepared_by IS NOT DISTINCT FROM rule.reviewed_by
+      OR ((SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=original_secondary.id))<>((SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=correction_secondary.id))
+      OR EXISTS(SELECT 1 FROM finance_journal_lines line LEFT JOIN finance_journal_lines mirror ON mirror.journal_id=correction_secondary.id AND mirror.ordinal=line.ordinal LEFT JOIN finance_book_account_mappings mapping ON mapping.rule_id=rule.id AND mapping.primary_account_id=(SELECT account_id FROM finance_journal_lines primary_line WHERE primary_line.journal_id=original.id AND primary_line.ordinal=line.ordinal)
+      WHERE line.journal_id=original_secondary.id AND (mirror.id IS NULL OR mirror.account_id<>line.account_id OR mapping.secondary_account_id IS DISTINCT FROM line.account_id OR (mirror.debit_minor,mirror.credit_minor,mirror.base_debit_minor,mirror.base_credit_minor) IS DISTINCT FROM (line.credit_minor,line.debit_minor,line.base_credit_minor,line.base_debit_minor)))))
+  )
+) AS sales
+FROM finance_customer_receipts receipt
+WHERE receipt.company_id=$1 AND receipt.id=$2
+"#;
 
 fn escape_html(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
@@ -214,7 +303,8 @@ pub async fn read_customer_receipt(
     if row.try_get::<bool, _>("field_owned")? {
         return Ok(None);
     }
-    let snapshot = parse(row.try_get("snapshot_json")?)?;
+    let snapshot_json: String = row.try_get("snapshot_json")?;
+    let snapshot = serde_json::from_str(&snapshot_json).map_err(|_| unavailable())?;
     let payment_status: String = row.try_get("payment_status")?;
     let status = if matches!(payment_status.as_str(), "cancelled" | "reversed" | "voided") {
         "cancelled"
@@ -229,6 +319,7 @@ pub async fn read_customer_receipt(
         "receipt_date": row.try_get::<String, _>("receipt_date")?,
         "currency": row.try_get::<String, _>("currency")?,
         "amount_minor": row.try_get::<i64, _>("amount_minor")?,
+        "snapshot_json": snapshot_json,
         "export_sha256": row.try_get::<String, _>("export_sha256")?,
         "issued_by": row.try_get::<String, _>("issued_by")?,
         "issued_at": row.try_get::<i64, _>("issued_at")?,

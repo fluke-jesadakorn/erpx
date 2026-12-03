@@ -9,8 +9,16 @@ import {markFinanceJournalPosted} from '../../support/helpers/finance-journal-se
 import {getInvoice} from '@erpx/finance-server/public/finance-invoice-read';
 import { deliveryEvidence } from "../../support/helpers/delivery-evidence";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
-import {invoiceSalesCompletion,prepareSalesDefaults,decideSalesDefaults,salesWorkspace,customerReceiptDetail,customerReceiptExport,createSalesInvoiceDraft} from '@erpx/finance-server/public/sales';
+import {invoiceSalesCompletion,prepareSalesDefaults,decideSalesDefaults,salesWorkspace,createSalesInvoiceDraft} from '@erpx/finance-server/public/sales';
 vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({ holdingResources: async () => ({ write: env.H001_DB, files: env.H001_FILES }), runtimeEnv: async () => env }));
+// Signed Rust receipt HTTP tests own the read policy and rendered wire shape.
+async function retainedReceiptCopy(companyId: string, id: string) {
+  const row = await db.prepare(
+    "SELECT snapshot_json,export_html,export_sha256 FROM finance_customer_receipts WHERE company_id=? AND id=?",
+  ).bind(companyId, id).first<{ snapshot_json: string; export_html: string; export_sha256: string }>();
+  if (!row) throw new Error("EXPECTED_RETAINED_CUSTOMER_RECEIPT");
+  return row;
+}
 let f: Awaited<ReturnType<typeof expenseFixture>>;
 beforeAll(async () => { await applyMigrations(db, env.STAFF_TEST_MIGRATIONS); });
 beforeEach(async () => {
@@ -68,10 +76,10 @@ it("completes and invoices services without warehouses, inventory or cost journa
   const payment = await settleInvoice(f.payer, invoiceId, paymentInput, settlementKey);
   expect(await settleInvoice(f.payer, invoiceId, paymentInput, settlementKey)).toEqual(payment);
   const receiptId = String(await db.prepare("SELECT id FROM finance_customer_receipts WHERE payment_id=?").bind(payment.paymentId).first("id"));
-  expect((await customerReceiptDetail(f.owner, receiptId)).snapshot).toMatchObject({ documentNumber: "RC-2026-000001", amountMinor: "5000", allocations: [{ invoiceId, invoiceNumber: "INV-2026-000001", amountMinor: "5000" }] });
-  const exported = await customerReceiptExport(f.owner, receiptId);
+  const exported = await retainedReceiptCopy(f.company, receiptId);
+  expect(JSON.parse(exported.snapshot_json)).toMatchObject({ documentNumber: "RC-2026-000001", amountMinor: "5000", allocations: [{ invoiceId, invoiceNumber: "INV-2026-000001", amountMinor: "5000" }] });
   await expect(db.prepare("UPDATE finance_customer_receipts SET document_number='rewrite' WHERE id=?").bind(receiptId).run()).rejects.toThrow("CUSTOMER_RECEIPT_IMMUTABLE");
-  expect((await customerReceiptExport(f.owner, receiptId)).sha256).toBe(exported.sha256);
+  expect(await retainedReceiptCopy(f.company, receiptId)).toEqual(exported);
   expect(await db.prepare("SELECT outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first("outstanding_minor")).toBe(16400);
   const balance = await db.prepare("SELECT SUM(l.base_debit_minor-l.base_credit_minor) balance FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=? AND j.status='posted'").bind(`${f.company}-ar`).first("balance");
   expect(balance).toBe(16400);
@@ -79,8 +87,8 @@ it("completes and invoices services without warehouses, inventory or cost journa
   expect(workspace.summary).toEqual([expect.objectContaining({ currency: "THB", awaiting_minor: 16400 })]);
   expect(workspace.received).toEqual([expect.objectContaining({ currency: "THB", received_minor: 5000 })]);
   await reversePayment(f.manager, String(payment.paymentId), { expectedVersion: 1, periodId: f.period, entryDate: "2026-09-06", reason: "Bank evidence independently confirms an incorrect customer receipt" }, key());
-  expect((await customerReceiptDetail(f.owner, receiptId)).status).toBe("cancelled");
-  expect((await customerReceiptExport(f.owner, receiptId)).sha256).toBe(exported.sha256);
+  expect(await db.prepare("SELECT status FROM finance_payments WHERE company_id=? AND id=?").bind(f.company,payment.paymentId).first("status")).toBe("voided");
+  expect(await retainedReceiptCopy(f.company, receiptId)).toEqual(exported);
   expect(await db.prepare("SELECT outstanding_minor FROM finance_invoices WHERE id=?").bind(invoiceId).first("outstanding_minor")).toBe(21400);
   const deliveryLine=String((await getOrder(f.owner,orderId)).fulfillmentLines.find(line=>line.fulfillment_id===first.fulfillmentId)!.id);
   const credit=await requestCommerceReturn(f.owner,String(first.fulfillmentId),returnRequestSchema.parse({expectedVersion:2,date:"2026-09-07",reason:"Customer and independent reviewer agreed to credit the completed installation",lines:[{lineId:deliveryLine,quantity:"1"}]}),key());
@@ -111,8 +119,6 @@ it("retains each installment receipt and rejects closed periods and out-of-scope
   expect(receiptRows.map(row=>[row.document_number,row.amount_minor])).toEqual([["RC-2026-000001",3333],["RC-2026-000002",7367]]);
   expect((await getInvoice(f.owner,id)).invoice).toMatchObject({status:"paid",outstanding_minor:0});
   const ar=await db.prepare("SELECT SUM(l.base_debit_minor-l.base_credit_minor) balance FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=? AND j.status='posted'").bind(`${f.company}-ar`).first("balance");expect(ar).toBe(0);
-  await expect(customerReceiptDetail({...f.owner,companyId:"another-company"},receiptRows[0].id)).rejects.toMatchObject({code:"RECEIPT_NOT_FOUND"});
-  await expect(customerReceiptDetail({...f.owner,branchId:f.branch},receiptRows[0].id)).rejects.toMatchObject({code:"RECEIPT_NOT_FOUND"});
   const searched=await salesWorkspace(f.owner,{tab:"receipts",q:String(draft.number),startDate:"",endDate:""});
   expect(searched.page?.items).toHaveLength(2);expect(searched.received).toEqual([expect.objectContaining({currency:"THB",received_minor:10700})]);
   expect(await db.prepare("SELECT COUNT(*) n FROM finance_customer_receipts WHERE payment_id=?").bind(first.paymentId).first("n")).toBe(1);
@@ -305,8 +311,8 @@ it('Sales-only service startup creates its empty ledger and independently review
   await assignZeroSales(z,'invoice',invoiceId,'posted',z.treasury);
   const receiptBody={expectedVersion:2,date:'2026-09-05',amount:'50',bankAccountId:refs.accounts.cashAccountId,reference:'Actual original Treasury service customer receipt'},receiptKey=key(),payment=await settleInvoice(z.treasury,invoiceId,receiptBody,receiptKey);
   expect(await settleInvoice(z.treasury,invoiceId,receiptBody,receiptKey)).toEqual(payment);
-  const receiptId=String(await db.prepare('SELECT id FROM finance_customer_receipts WHERE payment_id=?').bind(payment.paymentId).first('id')),receipt=await customerReceiptDetail(z.reviewer,receiptId),exported=await customerReceiptExport(z.reviewer,receiptId);
-  expect(receipt.snapshot).toMatchObject({documentNumber:'RC-2026-000001',amountMinor:'5000',allocations:[{invoiceId,invoiceNumber:'INV-2026-000001',amountMinor:'5000'}]});
+  const receiptId=String(await db.prepare('SELECT id FROM finance_customer_receipts WHERE payment_id=?').bind(payment.paymentId).first('id')),exported=await retainedReceiptCopy(z.company,receiptId);
+  expect(JSON.parse(exported.snapshot_json)).toMatchObject({documentNumber:'RC-2026-000001',amountMinor:'5000',allocations:[{invoiceId,invoiceNumber:'INV-2026-000001',amountMinor:'5000'}]});
   expect((await getInvoice(z.reviewer,invoiceId)).invoice.outstanding_minor).toBe(5700);
   const {getPayment}=await import('@erpx/finance-server/public/finance'),{salesCustomerReceiptProductEntry}=await import('@erpx/finance-server/public/sales-receipt-sources'),receiptScope={companyId:z.company,branchId:null,departmentId:null,userId:z.manager.userId,assignmentId:z.manager.assignmentId,assignmentVersion:1,role:z.manager.role,sessionId:key()};
   expect(await salesCustomerReceiptProductEntry(db,receiptScope,receiptId)).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
@@ -354,7 +360,7 @@ it('Sales-only service startup creates its empty ledger and independently review
   const recordTargets=[{kind:'payment' as const,id:String(payment.paymentId)},{kind:'journal' as const,id:String(retainedPayment.payment.journal_id)},{kind:'journal' as const,id:String(reversed.reversalJournalId)}];
   for(const target of recordTargets)expect(await financeProductDocumentEntry(db,receiptScope,target)).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
   expect(await salesCustomerReceiptProductEntry(db,receiptScope,receiptId)).toEqual({capability:'finance.sales-posting',purchasePurpose:'history'});
-  expect((await customerReceiptDetail(z.reviewer,receiptId)).status).toBe('cancelled');expect((await customerReceiptExport(z.reviewer,receiptId)).sha256).toBe(exported.sha256);
+  expect(await retainedReceiptCopy(z.company,receiptId)).toEqual(exported);
   expect((await getInvoice(z.reviewer,invoiceId)).invoice.outstanding_minor).toBe(10700);
   expect((await readCompanyPackageGrants(db,z.company)).map(row=>row.packageId)).toEqual(['sales']);
   expect(await db.prepare('SELECT count(*) n FROM commerce_settings WHERE company_id=?').bind(z.company).first('n')).toBe(0);
@@ -370,8 +376,6 @@ it('Sales-only service startup creates its empty ledger and independently review
   await db.prepare('UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?').bind(z.manager.assignmentId).run();
   expect(await salesCustomerReceiptProductEntry(db,receiptScope,receiptId)).toBeNull();
   for(const target of recordTargets)expect(await financeProductDocumentEntry(db,receiptScope,target)).toBeNull();
-  await expect(customerReceiptDetail(z.manager,receiptId)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});
-  await expect(customerReceiptExport(z.manager,receiptId)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});
   for(const evidence of [ordinaryFile,retainedFile])await expect(fileApi.attachmentContent(db,env.H001_FILES,z.manager,evidence.linkId,'original')).rejects.toMatchObject({status:404,code:'ATTACHMENT_TARGET_NOT_FOUND'});
   expect(await(await env.H001_FILES.get(ordinaryObjectKey))!.text()).toBe('%PDF-1.7');expect(await(await env.H001_FILES.get(retainedObjectKey))!.text()).toBe('%PDF-1.7');
 
@@ -455,7 +459,8 @@ async function legacyServiceReceiptWithoutPurchase(){
     const invoiced=await invoiceFulfillment(f.owner,String(completed.fulfillmentId),{expectedVersion:1,date:'2026-09-03',dueDate:'2026-09-10'},key()),invoiceId=String(invoiced.invoiceId);
     await assign('invoice',invoiceId,'draft',f.manager.userId);await postInvoice(f.manager,invoiceId,{expectedVersion:1,periodId:f.period,entryDate:'2026-09-03'},key());await assign('invoice',invoiceId,'posted',f.payer.userId);
     const paid=await settleInvoice(f.payer,invoiceId,{expectedVersion:2,date:'2026-09-04',amount:'10',bankAccountId:f.accounts.cash,reference:'Original normal legacy customer receipt'},key()),receiptId=String(await db.prepare('SELECT id FROM finance_customer_receipts WHERE payment_id=?').bind(paid.paymentId).first('id'));
-    expect((await customerReceiptDetail(f.owner,receiptId)).status).toBe('issued');
+    expect(await db.prepare('SELECT status FROM finance_payments WHERE company_id=? AND id=?').bind(f.company,paid.paymentId).first('status')).toBe('settled');
+    expect((await retainedReceiptCopy(f.company,receiptId)).export_sha256).toMatch(/^[0-9a-f]{64}$/);
     return {receiptId,paymentId:String(paid.paymentId)};
   }finally{vi.stubEnv('ERPX_COMMERCE_PACKAGE_ENFORCEMENT','enforced');vi.stubEnv('ERPX_FINANCE_PACKAGE_ENFORCEMENT','enforced');}
 }
@@ -471,8 +476,6 @@ it('Sales-only service startup retains Company authority exact bodies current re
   await expect(salesEditorOptions(f.head,'quote')).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
   const {receiptId:legacyReceipt,paymentId:legacyPayment}=await legacyServiceReceiptWithoutPurchase();
   expect(await readCompanyPackageGrants(db,f.company)).toEqual([]);
-  await expect(customerReceiptDetail(f.owner,legacyReceipt)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
-  await expect(customerReceiptExport(f.owner,legacyReceipt)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
   const {salesCustomerReceiptProductEntry}=await import('@erpx/finance-server/public/sales-receipt-sources');
   expect(await salesCustomerReceiptProductEntry(db,{companyId:f.company,branchId:null,departmentId:null,userId:f.owner.userId,assignmentId:f.owner.assignmentId,assignmentVersion:Number(await db.prepare('SELECT version FROM assignments WHERE id=?').bind(f.owner.assignmentId).first('version')),role:f.owner.role,sessionId:key()},legacyReceipt)).toBeNull();
   await expect(api.createSalesPostingChart(z.reviewer,{...empty,input:chartInput},key())).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});

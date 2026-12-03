@@ -38,6 +38,7 @@ use erpx_identity_access_server::public::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
     },
+    selected_command_authority::require_selected_actor_current,
     work_context::{HoldingWorkspaceRequest, WorkScopeKind},
 };
 use erpx_people_payroll_server::public::finance_journal_names::{
@@ -55,6 +56,14 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use std::sync::Arc;
 type Error = PgTransactionError<BusinessError>;
+fn receipt_source_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "SALES_RECEIPT_SOURCE_CHANGED",
+        "The original immutable customer receipt source changed before completion.",
+    )
+}
+
 #[derive(Clone)]
 pub struct FinanceJournalReadConfiguration {
     holding: HoldingId,
@@ -562,6 +571,29 @@ impl HoldingWorkSourcePreparation for SalesReceiptSources {
         Box::pin(async move {
             lock_commercial_authority_sources(c).await?;
             lock_sales_receipt_sources(c).await?;
+            Ok(())
+        })
+    }
+}
+
+#[derive(Clone)]
+struct SelectedSalesReceiptReadSources {
+    scheduled_release: bool,
+}
+
+impl HoldingWorkSourcePreparation for SelectedSalesReceiptReadSources {
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            lock_commercial_authority_sources(c).await?;
+            lock_sales_receipt_original_sales_sources(c).await?;
+            lock_sales_receipt_sources(c).await?;
+            if self.scheduled_release {
+                erpx_platform_administration_server::public::scheduled_release_sources::lock_scheduled_release_sources(c).await?;
+                erpx_platform_administration_server::public::scheduled_engineering_sources::lock_scheduled_engineering_sources(c).await?;
+                sqlx::query(
+                    "LOCK TABLE company_feature_rollouts,company_business_acceptance,finance_charts,commerce_settings,pos_settings,pms_properties,hr_pay_groups IN SHARE MODE NOWAIT",
+                ).execute(&mut *c).await?;
+            }
             Ok(())
         })
     }
@@ -4411,6 +4443,88 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
             .await
     }
 
+    async fn require_selected_receipt_history(
+        c: &mut PgConnection,
+        current: &AuthorizedWorkContext,
+        configuration: &FinanceJournalReadConfiguration,
+        scheduled_release: bool,
+        receipt: &RecordId,
+        clock: &C,
+    ) -> Result<(), Error> {
+        let now = clock.now();
+        let company = &configuration.company;
+        let witness = read_sales_receipt_original_sales_witness(c, company, receipt)
+            .await?
+            .ok_or_else(receipt_source_changed)?;
+        let mode = crate::finance_root_r3::finance_purchase_mode(if scheduled_release {
+            "production"
+        } else {
+            "development"
+        })?;
+        require_selected_actor_current(c, current, now.get()).await?;
+
+        let mut reader = PgCompanyPurchaseReader::new(
+            current.holding_id().clone(),
+            company.clone(),
+            c,
+            &configuration.purchases,
+        );
+        let accounting = reader.inspect(&PurchaseRequest {
+            capabilities: vec!["finance.accounting".into()],
+            purpose: CapabilityPurpose::History,
+            mode,
+        }, now).await?;
+        let use_sales = mode != PackageEnforcementMode::Disabled && witness.sales
+            && !accounting.access.iter().any(|access| access.decision.allowed);
+        let capability = if use_sales { "finance.sales-posting" } else { "finance.accounting" };
+
+        if scheduled_release {
+            let required = ["finance", "sales"];
+            for module in &required[..if use_sales { 2 } else { 1 }] {
+                if !crate::messaging_attachment_history::scheduled_pilot_module_released(
+                    c, company, module, now,
+                ).await? {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "FEATURE_COMING_SOON",
+                        "This company has not activated this workflow for the pilot",
+                    ).into());
+                }
+            }
+        }
+
+        let purchase = PurchaseRequest {
+            capabilities: vec![capability.into()],
+            purpose: CapabilityPurpose::History,
+            mode,
+        };
+        PgCompanyPurchaseReader::new(
+            current.holding_id().clone(),
+            company.clone(),
+            c,
+            &configuration.purchases,
+        )
+        .inspect(&purchase, now)
+        .await?
+        .require_allowed()?;
+        let after = read_sales_receipt_original_sales_witness(c, company, receipt).await?;
+        if after.as_ref() != Some(&witness) {
+            return Err(receipt_source_changed().into());
+        }
+        let checked_at = clock.now();
+        require_selected_actor_current(c, current, checked_at.get()).await?;
+        PgCompanyPurchaseReader::new(
+            current.holding_id().clone(),
+            company.clone(),
+            c,
+            &configuration.purchases,
+        )
+        .inspect(&purchase, checked_at)
+        .await?
+        .require_allowed()?;
+        Ok(())
+    }
+
     pub async fn sales_receipt<Input>(
         &self,
         host: &str,
@@ -4431,6 +4545,7 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
             Ok(request)
         };
         let configuration = self.configuration.clone();
+        let scheduled_release = matches!(configuration.environment, FinanceJournalEnvironment::Production);
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
@@ -4443,7 +4558,7 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                     destination: "finance/sales/receipts".into(),
                     api: true,
                 },
-                SalesReceiptSources,
+                SelectedSalesReceiptReadSources { scheduled_release },
                 move |c, current| {
                     let configuration = configuration.clone();
                     let clock = clock.clone();
@@ -4456,15 +4571,6 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                         }
                         current.require_permission("finance.read")?;
                         current.require_permission("module.finance.read")?;
-                        let now = clock.now();
-                        Self::require_sales_purchase(
-                            c,
-                            current,
-                            &configuration,
-                            CapabilityPurpose::History,
-                            now,
-                        )
-                        .await?;
                         let workspace = current.selection().workspace();
                         let data = read_customer_receipt(
                             c,
@@ -4474,6 +4580,12 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                             &id,
                         )
                         .await?;
+                        if data.is_some() {
+                            let receipt = RecordId::new(id).map_err(|_| receipt_source_changed())?;
+                            Self::require_selected_receipt_history(
+                                c, current, &configuration, scheduled_release, &receipt, clock.as_ref(),
+                            ).await?;
+                        }
                         let context = rendered(current)?;
                         Ok(data.map(|data| FinanceSalesReceiptReadResponse { data, context }))
                     })
@@ -4502,6 +4614,7 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
             Ok(request)
         };
         let configuration = self.configuration.clone();
+        let scheduled_release = matches!(configuration.environment, FinanceJournalEnvironment::Production);
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
@@ -4514,7 +4627,7 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                     destination: "finance/sales/receipts".into(),
                     api: true,
                 },
-                SalesReceiptSources,
+                SelectedSalesReceiptReadSources { scheduled_release },
                 move |c, current| {
                     let configuration = configuration.clone();
                     let clock = clock.clone();
@@ -4527,14 +4640,6 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                         }
                         current.require_permission("finance.read")?;
                         current.require_permission("module.finance.read")?;
-                        Self::require_sales_purchase(
-                            c,
-                            current,
-                            &configuration,
-                            CapabilityPurpose::History,
-                            clock.now(),
-                        )
-                        .await?;
                         let workspace = current.selection().workspace();
                         let data = export_customer_receipt(
                             c,
@@ -4544,6 +4649,12 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
                             &id,
                         )
                         .await?;
+                        if data.is_some() {
+                            let receipt = RecordId::new(id).map_err(|_| receipt_source_changed())?;
+                            Self::require_selected_receipt_history(
+                                c, current, &configuration, scheduled_release, &receipt, clock.as_ref(),
+                            ).await?;
+                        }
                         Ok(data.map(|data| FinanceSalesReceiptExportResponse { data }))
                     })
                 },

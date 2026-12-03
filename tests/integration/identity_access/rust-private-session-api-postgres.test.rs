@@ -1406,6 +1406,344 @@ async fn mounted_finance_root_preserves_signed_http_read_contract() {
 }
 
 #[tokio::test]
+async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
+    use erpx_finance_server::public::FinanceActor;
+    use erpx_finance_server::public::payment_correction::{PaymentReversalInput, reverse_payment};
+    use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId, UserId};
+    use sha2::{Digest, Sha256};
+
+    const RECEIPTS: &str = "/api/v1/holdings/acme/finance/sales/receipts";
+    const HTML: &str = "<!doctype html>\n<p>Original issued copy – ใบรับเงิน</p>\n";
+    const SNAPSHOT: &str = r#"{"schema":"finance.customer-receipt.v1","paymentId":"mounted-ordinary-payment","allocations":[]}"#;
+
+    finance_facts::account::with_system(|system| async move {
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let system = &prepared.system;
+        let db = &system.holdings[0];
+        let sha = format!("{:x}", Sha256::digest(HTML.as_bytes()));
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+               VALUES('receipt-other','company','receipt-other','Other Company','receipt-other','active');
+             INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+               VALUES('receipt-branch','branch','receipt-branch','Receipt Branch','company','company','receipt-branch','active'),
+                     ('receipt-department','department','receipt-department','Receipt Department',
+                         'receipt-branch','company','receipt-branch','active');
+             INSERT INTO finance_payments(id,company_id,kind,payment_number,payment_date,currency,
+                 amount_minor,outstanding_minor,status,created_by,created_at,updated_at)
+               VALUES('mounted-ordinary-payment','company','receipt','RCT-MOUNTED','2026-01-02',
+                         'THB',10000,0,'settled','fixture-a',0,0),
+                     ('mounted-foreign-payment','receipt-other','receipt','RCT-OTHER','2026-01-02',
+                         'THB',10000,0,'settled','fixture-a',0,0);",
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO finance_customer_receipts(id,company_id,payment_id,document_number,receipt_date,
+                 currency,amount_minor,snapshot_json,export_html,export_sha256,issued_by,issued_at)
+               VALUES('mounted-ordinary','company','mounted-ordinary-payment','RC-MOUNTED','2026-01-02',
+                         'THB',10000,$1,$2,$3,'fixture-a',0),
+                     ('mounted-foreign','receipt-other','mounted-foreign-payment','RC-OTHER','2026-01-02',
+                         'THB',10000,'{}',$2,$3,'fixture-a',0)",
+        )
+        .bind(SNAPSHOT)
+        .bind(HTML)
+        .bind(&sha)
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        // The deferred Finance journal event captures the actual lines below. Only this
+        // receipt has all of the original Treasury and Commerce relationship witnesses.
+        sqlx::raw_sql(
+            r#"INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,
+                 is_control,control_kind,status,version,created_at,updated_at)
+               VALUES('mounted-sales-ar','company','chart','1100','Trade receivables','asset',
+                         'THB',1,'receivable','active',1,0,0);
+               INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at)
+               VALUES('mounted-sales-customer','company','customer','RCPT-C','Receipt customer','THB','active',1,0,0);
+               INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,version,created_by,created_at,updated_at)
+               VALUES('mounted-sales-order','company','sales','MOUNTED-SO','mounted-sales-customer',
+                         'THB','2026-01-02','2026-01-31',10000,0,'fulfilled',1,'fixture-a',0,0);
+               INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,created_at,
+                 version,completion_kind,completion_note)
+               VALUES('mounted-sales-delivery','mounted-sales-order','MOUNTED-DN','2026-01-02',
+                         'fixture-a',0,1,'service','Customer accepted the service');
+               INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,due_date,
+                 currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,debit_account_id,
+                 credit_account_id,source_type,source_id,source_version,status,version,created_by,created_at,
+                 updated_at,base_total_minor,base_outstanding_minor)
+               VALUES('mounted-sales-invoice','company','mounted-sales-customer','receivable','MOUNTED-SI',
+                         '2026-01-02','2026-01-31','THB',10000,0,10000,0,'mounted-sales-ar','sales',
+                         'commerce_fulfillment','mounted-sales-delivery',1,'posted',1,'fixture-a',0,0,10000,0);
+               UPDATE commerce_fulfillments SET invoice_id='mounted-sales-invoice',version=version+1
+                 WHERE id='mounted-sales-delivery';
+               INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,
+                 currency,source_type,source_id,memo,status,version,created_by,posted_by,posted_at,created_at,updated_at)
+               VALUES('mounted-sales-journal','company','chart','period','MOUNTED-SJ','2026-01-02',
+                         'THB','commerce_payment','mounted-sales-payment','Sales receipt','posted',
+                         1,'fixture-a','fixture-b',0,0,0);
+               INSERT INTO finance_journal_lines(id,journal_id,account_id,debit_minor,credit_minor,
+                 base_debit_minor,base_credit_minor,ordinal)
+               VALUES('mounted-sales-debit','mounted-sales-journal','cash',10000,0,10000,0,0),
+                     ('mounted-sales-credit','mounted-sales-journal','mounted-sales-ar',0,10000,0,10000,1);
+               INSERT INTO finance_payments(id,company_id,party_id,kind,payment_number,payment_date,currency,
+                 amount_minor,outstanding_minor,status,journal_id,version,created_by,created_at,updated_at)
+               VALUES('mounted-sales-payment','company','mounted-sales-customer','receipt','MOUNTED-SP',
+                         '2026-01-02','THB',10000,0,'settled','mounted-sales-journal',1,'fixture-a',0,0);
+               INSERT INTO finance_allocations(id,company_id,payment_id,invoice_id,amount_minor,
+                 base_invoice_minor,base_payment_minor,realized_fx_minor,created_by,created_at)
+               VALUES('mounted-sales-allocation','company','mounted-sales-payment','mounted-sales-invoice',
+                         10000,10000,10000,0,'fixture-a',0);
+               INSERT INTO money_transaction_snapshots(company_id,source_type,source_id,amount_kind,
+                 transaction_date,currency,currency_scale,amount_units,usd_units,captured_at)
+               VALUES('company','finance_payment','mounted-sales-payment','settled','2026-01-02',
+                         'THB',2,10000,10000,0);
+               INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,
+                 authority_json,created_at)
+               VALUES('mounted-sales-settlement','commerce.invoice.settle','fixture-a','synthetic',
+                         'mounted-sales-invoice','{"paymentId":"mounted-sales-payment"}','{"companyId":"company"}',0);"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO finance_customer_receipts(id,company_id,payment_id,document_number,receipt_date,
+                 currency,amount_minor,snapshot_json,export_html,export_sha256,issued_by,issued_at)
+               VALUES('mounted-sales-original','company','mounted-sales-payment','RC-SALES','2026-01-02',
+                         'THB',10000,
+                         '{"schema":"finance.customer-receipt.v1","paymentId":"mounted-sales-payment","journalId":"mounted-sales-journal","allocations":[{"invoiceId":"mounted-sales-invoice","amountMinor":"10000"}]}',
+                         $1,$2,'fixture-a',0)"#,
+        )
+        .bind(HTML)
+        .bind(&sha)
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = document(system).await;
+        config["financeJournalReads"] =
+            serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        let request = |method: &str, id: &str, export: bool, signed: bool, revision: &str| {
+            let suffix = if export { "/export" } else { "" };
+            let mut request = Request::builder()
+                .method(method)
+                .uri(format!("{RECEIPTS}/{id}{suffix}"))
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "finance-fixture-a")
+                .header("x-erpx-context-revision", revision)
+                .header("x-erpx-context-assignment-version", "3");
+            if signed {
+                request = request.header(
+                    "cookie",
+                    format!("__Host-erpx-product={}", prepared.maker_token.expose()),
+                );
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        let send = |method, id, export, signed, revision| {
+            router.clone().oneshot(request(method, id, export, signed, revision))
+        };
+        let error = |response: axum::response::Response, status, code: &'static str| async move {
+            let actual = response.status();
+            let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+            assert_eq!(actual, status, "{}", String::from_utf8_lossy(&body));
+            let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(value["error"]["code"], code, "{value}");
+        };
+        check_and_close(runtime, async {
+            let enforced = std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT").as_deref()
+                == Ok("enforced");
+            for export in [false, true] {
+                for id in ["missing", "mounted-foreign"] {
+                    error(
+                        send("GET", id, export, true, "7").await.unwrap(),
+                        StatusCode::NOT_FOUND,
+                        "RECEIPT_NOT_FOUND",
+                    )
+                    .await;
+                }
+                let mut scoped = request("GET", "mounted-sales-original", export, true, "7");
+                scoped.headers_mut().insert(
+                    "x-erpx-workspace-branch",
+                    axum::http::HeaderValue::from_static("receipt-branch"),
+                );
+                scoped.headers_mut().insert(
+                    "x-erpx-workspace-department",
+                    axum::http::HeaderValue::from_static("receipt-department"),
+                );
+                error(
+                    router.clone().oneshot(scoped).await.unwrap(),
+                    StatusCode::NOT_FOUND,
+                    "RECEIPT_NOT_FOUND",
+                )
+                .await;
+                if enforced {
+                    error(
+                        send("GET", "mounted-ordinary", export, true, "7").await.unwrap(),
+                        StatusCode::FORBIDDEN,
+                        "PACKAGE_REQUIRED",
+                    )
+                    .await;
+                }
+            }
+            assert_eq!(
+                send("GET", "mounted-ordinary", false, false, "7").await.unwrap().status(),
+                StatusCode::UNAUTHORIZED,
+            );
+            assert_eq!(
+                send("GET", "mounted-ordinary", false, true, "8").await.unwrap().status(),
+                StatusCode::CONFLICT,
+            );
+
+            if enforced {
+                sqlx::raw_sql(
+                    r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                         starts_at,version,reason,evidence,updated_at)
+                       VALUES('company','sales',1,'active',0,1,'Receipt fixture','Synthetic evidence',0);
+                       INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                         before_json,after_json,created_at)
+                       SELECT 'mounted-receipt-sales-grant',company_id,package_id,'fixture-a','synthetic',NULL,
+                         jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                           'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                       FROM company_package_grants WHERE company_id='company' AND package_id='sales';"#,
+                )
+                .execute(db.raw())
+                .await
+                .unwrap();
+                for export in [false, true] {
+                    error(
+                        send("GET", "mounted-ordinary", export, true, "7").await.unwrap(),
+                        StatusCode::FORBIDDEN,
+                        "PACKAGE_REQUIRED",
+                    )
+                    .await;
+                    let original = send("GET", "mounted-sales-original", export, true, "7").await.unwrap();
+                    let status = original.status();
+                    let exported_sha = original.headers().get("x-document-sha256").cloned();
+                    let bytes = to_bytes(original.into_body(), 64 * 1024).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                    if export {
+                        assert_eq!(exported_sha.as_ref().and_then(|h| h.to_str().ok()), Some(sha.as_str()));
+                        assert_eq!(bytes.as_ref(), HTML.as_bytes());
+                    } else {
+                        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                        assert_eq!(body["data"]["receipt"]["id"], "mounted-sales-original", "{body}");
+                        assert_eq!(body["data"]["snapshot"]["allocations"][0]["invoiceId"], "mounted-sales-invoice", "{body}");
+                    }
+                }
+                let key = "mounted-sales-receipt-reversal";
+                let reviewer = FinanceActor {
+                    user_id: UserId::new("fixture-b").unwrap(),
+                    assignment_id: AssignmentId::new("finance-fixture-b").unwrap(),
+                    company_id: CompanyId::new("company").unwrap(),
+                    holding_id: HoldingId::new("h001").unwrap(),
+                };
+                let mut reversal = db.raw().begin().await.unwrap();
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                    .execute(&mut *reversal)
+                    .await
+                    .unwrap();
+                let outcome = reverse_payment(
+                    &mut reversal,
+                    &reviewer,
+                    "mounted-sales-payment",
+                    &PaymentReversalInput {
+                        expected_version: 1,
+                        period_id: "period".into(),
+                        entry_date: "2026-01-03".into(),
+                        reason: "Independent correction of the original Treasury receipt".into(),
+                    },
+                    key,
+                    system.scenario.clock.now().get(),
+                )
+                .await
+                .unwrap();
+                assert_eq!(outcome["status"], "voided");
+                reversal.commit().await.unwrap();
+
+                // The Finance primitive writes the reversal and deferred journal evidence.
+                // This fixture supplies the command receipt the outer command would persist;
+                // without it, the original Sales history right cannot recover this copy.
+                for export in [false, true] {
+                    error(
+                        send("GET", "mounted-sales-original", export, true, "7").await.unwrap(),
+                        StatusCode::FORBIDDEN,
+                        "PACKAGE_REQUIRED",
+                    )
+                    .await;
+                }
+                sqlx::query(
+                    r#"INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,
+                         result_json,authority_json,created_at)
+                       VALUES($1,'finance.payment.reverse','fixture-b','synthetic','mounted-sales-payment',
+                         $2,'{"companyId":"company"}',$3)"#,
+                )
+                .bind(key)
+                .bind(outcome.to_string())
+                .bind(system.scenario.clock.now().get())
+                .execute(db.raw())
+                .await
+                .unwrap();
+                let cancelled = send("GET", "mounted-sales-original", false, true, "7").await.unwrap();
+                let status = cancelled.status();
+                let bytes = to_bytes(cancelled.into_body(), 64 * 1024).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                let cancelled: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(cancelled["data"]["status"], "cancelled", "{cancelled}");
+                assert_eq!(cancelled["data"]["sha256"], sha, "{cancelled}");
+                let retained = send("GET", "mounted-sales-original", true, true, "7").await.unwrap();
+                let status = retained.status();
+                let digest = retained.headers().get("x-document-sha256").cloned();
+                let bytes = to_bytes(retained.into_body(), 64 * 1024).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                assert_eq!(digest.as_ref().and_then(|h| h.to_str().ok()), Some(sha.as_str()));
+                assert_eq!(bytes.as_ref(), HTML.as_bytes());
+
+                finance_facts::grant(db, system.scenario.clock.now().get()).await;
+            }
+            let detail = send("GET", "mounted-ordinary", false, true, "7").await.unwrap();
+            let status = detail.status();
+            let body = to_bytes(detail.into_body(), 64 * 1024).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            let detail: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(detail["data"]["sha256"], sha);
+            assert_eq!(detail["data"]["receipt"]["id"], "mounted-ordinary");
+            assert_eq!(detail["data"]["snapshot"], serde_json::from_str::<serde_json::Value>(SNAPSHOT).unwrap());
+            assert_eq!(detail["data"]["status"], "issued");
+            assert!(detail["context"].is_object(), "{detail}");
+            assert!(detail["data"]["receipt"].get("export_html").is_none(), "{detail}");
+
+            let export = send("GET", "mounted-ordinary", true, true, "7").await.unwrap();
+            assert_eq!(export.status(), StatusCode::OK);
+            assert_eq!(export.headers()["content-type"], "text/html; charset=utf-8");
+            assert_eq!(export.headers()["content-security-policy"], "default-src 'none'; style-src 'unsafe-inline'");
+            assert_eq!(export.headers()["cache-control"], "private, no-store");
+            assert_eq!(export.headers()["referrer-policy"], "no-referrer");
+            assert_eq!(export.headers()["x-content-type-options"], "nosniff");
+            assert_eq!(export.headers()["x-document-sha256"], sha.as_str());
+            assert_eq!(to_bytes(export.into_body(), 64 * 1024).await.unwrap().as_ref(), HTML.as_bytes());
+            let head = send("HEAD", "mounted-ordinary", true, true, "7").await.unwrap();
+            assert_eq!(head.status(), StatusCode::OK);
+            assert!(to_bytes(head.into_body(), 64 * 1024).await.unwrap().is_empty());
+        })
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn mounted_agents_root_preserves_signed_workspace_and_command_contract() {
     use serde_json::{Value, json};
 
