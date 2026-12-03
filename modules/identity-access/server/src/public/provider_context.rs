@@ -7,6 +7,7 @@
 
 pub use crate::adapters::provider_context::{
     ProviderContextActor, ProviderContextChoice, ProviderContextFuture, ProviderContextPort,
-    ProviderContextSeed, ProviderContextSelection, ProviderContextTarget, provider_context_router,
-    read_provider_context, select_provider_context,
+    ProviderContextPublicPort, ProviderContextPublicTarget, ProviderContextSeed,
+    ProviderContextSelection, ProviderContextTarget, provider_context_public_router,
+    provider_context_router, read_provider_context, select_provider_context,
 };

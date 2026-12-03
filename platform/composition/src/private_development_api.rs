@@ -4191,6 +4191,7 @@ async fn assemble_checked(
         let mut account_profile_command_targets = Vec::new();
         let mut session_preference_targets = Vec::new();
         let mut provider_context_targets = Vec::new();
+        let mut provider_context_public_targets: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
         let mut pms_import_targets = Vec::new();
         let mut pos_day_close_targets = Vec::new();
         let mut member_profile_targets = Vec::new();
@@ -4536,6 +4537,20 @@ async fn assemble_checked(
         // Assets mounts from its own Company scope so the keyed development
         // profile can expose the owner without mounting every Finance-linked
         // router. Production keeps the Finance-read fallback.
+        for product in &config.policy.products {
+            if product.audience == "admin" {
+                provider_context_public_targets
+                    .entry(product.host.clone())
+                    .or_insert_with(|| product.origin.clone());
+            }
+        }
+        for holding in &config.holdings {
+            if holding.registration.slug == "erpx" {
+                provider_context_public_targets
+                    .entry(holding.host.clone())
+                    .or_insert_with(|| format!("https://{}", holding.host));
+            }
+        }
         for (i, holding) in config.holdings.iter().enumerate() {
             let Some(companies) = config
                 .assets_companies
@@ -8056,6 +8071,18 @@ async fn assemble_checked(
             router = router.merge(
                 provider_context_router(provider_context_targets)
                     .map_err(|_| "PRIVATE_API_PROVIDER_CONTEXT_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !provider_context_public_targets.is_empty() {
+            router = router.merge(
+                crate::provider_context_http::provider_context_public_router(
+                    config.policy.clone(),
+                    config.holdings_registry.clone(),
+                    pools[0].clone(),
+                    clock.clone(),
+                    provider_context_public_targets.into_iter().collect(),
+                )
+                .map_err(|_| "PRIVATE_API_PROVIDER_CONTEXT_PUBLIC_CONFIGURATION_INVALID")?,
             );
         }
         router = router.merge(

@@ -600,6 +600,177 @@ pub async fn select_provider_context(
 }
 
 // ---------------------------------------------------------------------------
+// Public browser ingress for the admin provider context.
+// ---------------------------------------------------------------------------
+
+/// Composition-owned public browser boundary. The implementation parses the
+/// Account cookie, verifies the current session and delegates the owner
+/// transaction. The router below owns only Host/Origin/body/key validation.
+pub trait ProviderContextPublicPort: Send + Sync {
+    fn read<'a>(&'a self, headers: &'a HeaderMap) -> ProviderContextFuture<'a>;
+    fn select<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        input: ProviderContextSelection,
+        key: String,
+    ) -> ProviderContextFuture<'a>;
+}
+
+pub struct ProviderContextPublicTarget {
+    pub host: String,
+    pub origin: String,
+    pub port: Arc<dyn ProviderContextPublicPort>,
+}
+
+struct ProviderContextPublicState {
+    targets: BTreeMap<String, Arc<dyn ProviderContextPublicPort>>,
+    origins: BTreeMap<String, String>,
+}
+
+fn public_target<'a>(
+    state: &'a ProviderContextPublicState,
+    headers: &HeaderMap,
+) -> Result<(&'a Arc<dyn ProviderContextPublicPort>, &'a str), BusinessError> {
+    let host = unique_header(headers, header::HOST)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
+    let port = state
+        .targets
+        .get(host)
+        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
+    let origin = state
+        .origins
+        .get(host)
+        .map(String::as_str)
+        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
+    Ok((port, origin))
+}
+
+pub fn provider_context_public_router(
+    targets: Vec<ProviderContextPublicTarget>,
+) -> Result<Router, BusinessError> {
+    let mut configured = BTreeMap::new();
+    let mut origins = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty()
+            || target.origin.is_empty()
+            || configured
+                .insert(target.host.clone(), target.port)
+                .is_some()
+        {
+            return Err(BusinessError::invalid(
+                "PROVIDER_CONTEXT_PUBLIC_CONFIGURATION_INVALID",
+                "Use exact distinct public Host targets.",
+            ));
+        }
+        origins.insert(target.host, target.origin);
+    }
+    if configured.is_empty() {
+        return Err(BusinessError::invalid(
+            "PROVIDER_CONTEXT_PUBLIC_CONFIGURATION_INVALID",
+            "Use exact distinct public Host targets.",
+        ));
+    }
+    Ok(Router::new()
+        .route(
+            "/api/v1/platform/context",
+            get(public_read).post(public_select),
+        )
+        .with_state(Arc::new(ProviderContextPublicState {
+            targets: configured,
+            origins,
+        })))
+}
+
+async fn public_read(
+    State(state): State<Arc<ProviderContextPublicState>>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        let (port, _) = public_target(&state, &headers)?;
+        port.read(&headers).await
+    }
+    .await;
+    match result {
+        Ok(seed) => bounded(&seed),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn public_select(
+    State(state): State<Arc<ProviderContextPublicState>>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        let (port, expected_origin) = public_target(&state, &headers)?;
+        if unique_header(&headers, ORIGIN)?.filter(|value| !value.is_empty())
+            != Some(expected_origin)
+        {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Choose a Platform role from the current Administration application.",
+            ));
+        }
+        let key = selection_key(&headers)?;
+        if request.uri().query().is_some() {
+            return Err(malformed());
+        }
+        let content_type = unique_header(&headers, header::CONTENT_TYPE)?
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            .is_some_and(|value| value.eq_ignore_ascii_case("application/json"));
+        if !content_type {
+            return Ok(unsupported_media());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| malformed())?;
+        let input: ProviderContextSelection =
+            serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        port.select(&headers, input, key)
+            .await
+            .map(|seed| bounded_with_cookie(&seed))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
+fn unsupported_media() -> Response {
+    let mut response = (
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        Json(json!({"error":{"code":"JSON_REQUIRED","message":"Submit a Platform selection as JSON."}})),
+    )
+        .into_response();
+    for (name, value) in [
+        (header::CACHE_CONTROL, "private, no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+fn bounded_with_cookie(seed: &ProviderContextSeed) -> Response {
+    let mut response = bounded(seed);
+    if let Ok(value) = HeaderValue::from_str(&format!(
+        "erpx_assignment_platform={}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=43200; Priority=High",
+        seed.selected_id
+    )) {
+        response.headers_mut().insert(header::SET_COOKIE, value);
+    }
+    response
+}
+
+// ---------------------------------------------------------------------------
 // Private Axum ingress.
 // ---------------------------------------------------------------------------
 
