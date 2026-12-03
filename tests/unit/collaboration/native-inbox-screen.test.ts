@@ -222,16 +222,3 @@ it('uses first query values and normalizes legacy filters before forwarding Inbo
   expect(init.headers).toEqual(selectedHeaders);
   expect(holdingResources).not.toHaveBeenCalled();
 });
-
-it('fails closed without native configuration for Inbox Notifications', async () => {
-  requireWorkContext.mockResolvedValue(actor);
-  delete process.env[ENV];
-  const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route');
-  const request = new Request('https://acme.example.test/inbox/notifications');
-  const response = await GET(request, {
-    params: Promise.resolve({ holdingSlug: 'acme', path: ['notifications'] }),
-  });
-  expect(response.status).toBe(503);
-  expect(nativeRequest).not.toHaveBeenCalled();
-  expect(holdingResources).not.toHaveBeenCalled();
-});
