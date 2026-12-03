@@ -4842,6 +4842,59 @@ async fn mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek() 
                 assert_eq!(summary["categories"][category].as_i64(),
                     baseline["categories"][category].as_i64().map(|value| value + 1), "{summary}");
             }
+
+            sqlx::query(
+                "INSERT INTO hr_people(id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                 VALUES('mixed-calendar-organizer','company','Inbox fixture organizer','TH','active','fixture-b',$1,$1)"
+            ).bind(now).execute(db).await.unwrap();
+            sqlx::query(
+                "INSERT INTO calendar_appointments(id,company_id,organizer_person_id,title,starts_at,ends_at,
+                    timezone,status,version,created_by,created_at,updated_at)
+                 VALUES('mixed meeting/1','company','mixed-calendar-organizer','Invited',$1,$1+1000,'UTC',
+                    'scheduled',2,'fixture-b',$1,$1),
+                    ('mixed-private-meeting','company','mixed-calendar-organizer','Private',$1,$1+1000,'UTC',
+                    'scheduled',1,'fixture-b',$1,$1)"
+            ).bind(now).execute(db).await.unwrap();
+            sqlx::query(
+                "INSERT INTO calendar_attendees(company_id,appointment_id,user_id)
+                 VALUES('company','mixed meeting/1','fixture-a')"
+            ).execute(db).await.unwrap();
+
+            for (id, source_type, source_id) in [
+                ("mixed-calendar-z-hidden", "calendar_appointment", "mixed-private-meeting"),
+                ("mixed-calendar-y-invited", "calendar_appointment", "mixed meeting/1"),
+                ("mixed-calendar-x-removed", "calendar_removed", "mixed-private-meeting"),
+                ("mixed-calendar-w-missing", "calendar_removed", "mixed-missing-meeting"),
+            ] {
+                sqlx::query(
+                    "INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                     VALUES($1,'company',$1,$2,$3,1,'calendar','Signed Calendar fixture',$4)"
+                ).bind(id).bind(source_type).bind(source_id).bind(now)
+                    .execute(db).await.unwrap();
+                sqlx::query(
+                    "INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)
+                     VALUES($1,$1,'company','fixture-a',$2)"
+                ).bind(id).bind(now).execute(db).await.unwrap();
+            }
+
+            let calendar_path = format!("{NOTIFICATIONS}?view=all&category=calendar&search=Signed%20Calendar&limit=1");
+            let calendar = data(read(&calendar_path).await.unwrap()).await;
+            assert_eq!(calendar["items"].as_array().unwrap().len(), 1);
+            let appointment = &calendar["items"][0];
+            assert_eq!(appointment["id"], "mixed-calendar-y-invited");
+            assert_eq!(appointment["sourceId"], "mixed meeting/1");
+            assert_eq!(appointment["source"]["version"], 2);
+            assert_eq!(appointment["href"], "/calendar?event=appointment:mixed%20meeting%2F1");
+            assert_eq!(calendar["hasMore"], true);
+            let cursor = calendar["nextCursor"].as_str().expect("visible Calendar row cursor");
+            let removed_path = format!("{calendar_path}&cursor={cursor}");
+            let removed = data(read(&removed_path).await.unwrap()).await;
+            assert_eq!(removed["items"].as_array().unwrap().len(), 1);
+            assert_eq!(removed["items"][0]["id"], "mixed-calendar-x-removed");
+            assert!(removed["items"][0]["href"].is_null());
+            assert!(removed["items"][0]["source"].is_null());
+            assert_eq!(removed["hasMore"], false);
+            assert!(removed["nextCursor"].is_null());
         }).await;
     }).await;
 }
