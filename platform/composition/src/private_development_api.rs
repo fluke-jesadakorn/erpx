@@ -14512,6 +14512,10 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             &axum::http::Method::GET | &axum::http::Method::POST,
             ["", "api", "v1", "holdings", _, "talent", "requisitions", id],
         ) if !id.is_empty() => state.policy.audience(host).is_some(),
+        (
+            &axum::http::Method::POST,
+            ["", "api", "v1", "holdings", slug, "talent", "candidates", id, "privacy"],
+        ) if !slug.is_empty() && !id.is_empty() => state.policy.audience(host).is_some(),
         _ => false,
     };
     let identity_access = match request

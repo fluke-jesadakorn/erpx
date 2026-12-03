@@ -7507,3 +7507,145 @@ async fn retired_brand_statement_kinds_are_rejected_by_signed_ingress() {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_candidate_privacy_preserves_company_legal_authority_and_purchase() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        let db = system.holdings[0].raw();
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES ('*','candidate_privacy_fixture','Synthetic privacy role',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES ('*','candidate_privacy_fixture',1,'["legal.hold","legal.hold.release","legal.destroy","people.manage"]','[]','["holding"]','fixture',0);
+               UPDATE assignments SET role='candidate_privacy_fixture',modules_json='["legal"]'
+                 WHERE id IN ('finance-fixture-a','finance-fixture-b');
+               INSERT INTO talent_candidates(id,company_id,legal_name,email,phone,consent_evidence,
+                 consented_at,retention_until,created_by,created_at,updated_at)
+                 VALUES ('candidate-native','company','Synthetic candidate','candidate@example.test','12345',
+                           'Synthetic consent',0,'2028-01-01','fixture-a',0,0),
+                        ('candidate-foreign','foreign-company','Foreign candidate','foreign@example.test',NULL,
+                           'Synthetic consent',0,'2028-01-01','fixture-b',0,0);"#,
+        ).execute(db).await.unwrap();
+        let mut config = document(system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        let send = |reviewer: bool, candidate: &str, action: &str, version: i32, key: &str, revision: &str| {
+            let token = if reviewer { &prepared.reviewer_token } else { &prepared.maker_token };
+            let assignment = if reviewer { "finance-fixture-b" } else { "finance-fixture-a" };
+            let request = Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/holdings/acme/talent/candidates/{candidate}/privacy"))
+                .header("host", "acme.example.test")
+                .header("cookie", format!("__Host-erpx-product={}", token.expose()))
+                .header("content-type", "application/json")
+                .header("idempotency-key", key)
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", assignment)
+                .header("x-erpx-context-revision", revision)
+                .header("x-erpx-context-assignment-version", "3")
+                .body(Body::from(json!({
+                    "action":action, "expectedVersion":version, "reason":"Synthetic independent privacy witness",
+                }).to_string())).unwrap();
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                let value = serde_json::from_slice::<Value>(&bytes)
+                    .unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)));
+                (status, value)
+            }
+        };
+        check_and_close(runtime, async {
+            let (status, stale) = send(false, "candidate-native", "hold", 1, "privacy-stale", "999").await;
+            assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+            let (status, hidden) = send(false, "candidate-foreign", "hold", 1, "privacy-hidden", "7").await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+            let enforce = std::env::var("ERPX_TALENT_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforce {
+                let (status, denied) = send(false, "candidate-native", "hold", 1, "privacy-hold", "7").await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+                assert_eq!(denied["error"]["code"], "PACKAGE_REQUIRED");
+                sqlx::raw_sql(
+                    r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                          starts_at,version,reason,evidence,updated_at)
+                         VALUES('company','recruit',1,'active',0,1,'Recruit privacy fixture','Synthetic evidence',0);
+                       INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                         SELECT 'privacy-recruit-active',company_id,package_id,'fixture-a','fixture',NULL,
+                           jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                            'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                         FROM company_package_grants WHERE company_id='company' AND package_id='recruit';"#,
+                ).execute(db).await.unwrap();
+            }
+            let (status, held) = send(false, "candidate-native", "hold", 1, "privacy-hold", "7").await;
+            assert_eq!(status, StatusCode::OK, "{held}");
+            assert_eq!(held["context"]["assignmentId"], "finance-fixture-a");
+            assert_eq!(held["data"], json!({"id":"candidate-native","status":"active","version":2,"privacyHold":true}));
+            let (status, withdrawn) = send(false, "candidate-native", "withdraw", 2, "privacy-withdraw", "7").await;
+            assert_eq!(status, StatusCode::OK, "{withdrawn}");
+            let (status, blocked) = send(true, "candidate-native", "erase", 3, "privacy-blocked", "7").await;
+            assert_eq!(status, StatusCode::CONFLICT, "{blocked}");
+            assert_eq!(blocked["error"]["code"], "CANDIDATE_ERASURE_BLOCKED");
+            let (status, released) = send(true, "candidate-native", "release", 3, "privacy-release", "7").await;
+            assert_eq!(status, StatusCode::OK, "{released}");
+            let (status, same) = send(false, "candidate-native", "erase", 4, "privacy-self", "7").await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{same}");
+            assert_eq!(same["error"]["code"], "SELF_APPROVAL");
+            let (status, erased) = send(true, "candidate-native", "erase", 4, "privacy-erase", "7").await;
+            assert_eq!(status, StatusCode::OK, "{erased}");
+            assert_eq!(erased["data"], json!({"id":"candidate-native","status":"erased","version":5,"privacyHold":false}));
+            assert_eq!(send(true, "candidate-native", "erase", 4, "privacy-erase", "7").await, (status, erased));
+
+            let session: String = sqlx::query_scalar(
+                "SELECT session_id FROM active_work_contexts WHERE assignment_id='finance-fixture-a'",
+            ).fetch_one(db).await.unwrap();
+            let session_json = serde_json::to_string(&session).unwrap();
+            // Ordered JSON.stringify envelope written by the prior People Payroll Workflow ledger.
+            let legacy_identity = format!(
+                r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"candidate_privacy_fixture","authority":{{"sessionId":{session_json},"revision":7,"assignmentVersion":3}},"company":"company","branch":null,"department":null,"operation":"talent.privacy.hold","recordId":"candidate-native","input":{{"action":"hold","expectedVersion":1,"reason":"Synthetic independent privacy witness"}}}}"#,
+            );
+            let legacy_result = json!({"id":"candidate-native","status":"active","version":2,"privacyHold":true});
+            let legacy_authority = json!({
+                "role":"candidate_privacy_fixture", "assignmentId":"finance-fixture-a",
+                "sessionId":session, "revision":7, "assignmentVersion":3,
+                "companyId":"company", "branchId":null, "departmentId":null,
+            });
+            sqlx::query(
+                "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json)
+                 VALUES('privacy-legacy-hold','talent.privacy.hold','fixture-a',
+                   encode(sha256(convert_to($1,'UTF8')),'hex'),'candidate-native',$2,0,$3)",
+            )
+            .bind(legacy_identity)
+            .bind(legacy_result.to_string())
+            .bind(legacy_authority.to_string())
+            .execute(db).await.unwrap();
+            let (status, replayed) = send(false, "candidate-native", "hold", 1, "privacy-legacy-hold", "7").await;
+            assert_eq!(status, StatusCode::OK, "{replayed}");
+            assert_eq!(replayed["data"], legacy_result);
+            let (status, wrong) = send(false, "candidate-native", "hold", 2, "privacy-legacy-hold", "7").await;
+            assert_eq!(status, StatusCode::CONFLICT, "{wrong}");
+            assert_eq!(wrong["error"]["code"], "TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT");
+            let replay_write_counts: (i64, i64, i64, i64) = sqlx::query_as(
+                "SELECT (SELECT version FROM talent_candidates WHERE id='candidate-native'),
+                        (SELECT count(*) FROM command_receipts WHERE command_id='privacy-legacy-hold'),
+                        (SELECT count(*) FROM audit_events WHERE command_id='privacy-legacy-hold'),
+                        (SELECT count(*) FROM outbox_events WHERE command_id='privacy-legacy-hold')",
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(replay_write_counts, (5, 1, 0, 0));
+            let events: Vec<String> = sqlx::query_scalar(
+                "SELECT action FROM talent_candidate_privacy_events WHERE candidate_id='candidate-native' ORDER BY candidate_version",
+            ).fetch_all(db).await.unwrap();
+            assert_eq!(events, ["hold", "withdraw", "release", "erase"]);
+        }).await;
+    }).await;
+}

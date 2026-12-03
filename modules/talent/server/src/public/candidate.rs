@@ -2,7 +2,8 @@
 pub use crate::adapters::candidate::PgTalentCandidates;
 pub use crate::application::candidate::{
     CandidateFuture, TalentCandidateCommandRepository, TalentCandidateReadRepository,
-    candidate_privacy_workspace, change_candidate_privacy, create_candidate,
+    candidate_privacy_workspace, change_candidate_privacy,
+    change_candidate_privacy_with_legacy_session, create_candidate,
 };
 pub use crate::domain::candidate::{
     CREATE_OPERATION, CandidateReceipt, CandidateRequest, CandidateRow, CreatePlan,

@@ -7,7 +7,7 @@
 //! current Company business date.
 pub use super::requisition::TalentActor;
 use super::requisition::{chars_len, js_trim, normalize_text, valid_date};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -338,7 +338,7 @@ pub struct CandidateReceipt {
     pub id: String,
     pub status: String,
     pub version: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "privacyHold", alias = "privacy_hold")]
     pub privacy_hold: Option<bool>,
 }
 
@@ -433,6 +433,78 @@ pub fn privacy_identity(
         },
     })
     .to_string()
+}
+
+/// The former browser Workflow fingerprint used insertion-ordered JSON fields.
+/// Only trusted, currently selected authority can reproduce that fingerprint.
+pub(crate) fn legacy_privacy_identity(
+    actor: &TalentActor,
+    session: &RecordId,
+    id: &str,
+    input: &ValidatedPrivacy,
+) -> Result<Option<String>, BusinessError> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Authority<'a> {
+        session_id: &'a str,
+        revision: i64,
+        assignment_version: i64,
+    }
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Input<'a> {
+        action: &'a str,
+        expected_version: i64,
+        reason: &'a str,
+    }
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Identity<'a> {
+        actor: &'a str,
+        assignment: &'a str,
+        role: &'a str,
+        authority: Authority<'a>,
+        company: &'a str,
+        branch: Option<&'a str>,
+        department: Option<&'a str>,
+        operation: String,
+        record_id: &'a str,
+        input: Input<'a>,
+    }
+    let (Some(role), Some(revision), Some(assignment_version)) = (
+        actor.role.as_deref(), actor.authority_revision, actor.assignment_version,
+    ) else {
+        return Ok(None);
+    };
+    serde_json::to_string(&Identity {
+        actor: actor.user_id.as_str(),
+        assignment: actor.assignment_id.as_str(),
+        role,
+        authority: Authority { session_id: session.as_str(), revision, assignment_version },
+        company: actor.company_id.as_str(),
+        branch: actor.branch_id.as_ref().map(RecordId::as_str),
+        department: actor.department_id.as_ref().map(RecordId::as_str),
+        operation: input.action.operation(),
+        record_id: id,
+        input: Input {
+            action: input.action.as_str(),
+            expected_version: input.expected_version,
+            reason: &input.reason,
+        },
+    }).map(Some).map_err(|_| readback_invalid())
+}
+
+pub(crate) fn legacy_privacy_authority_matches(
+    actor: &TalentActor,
+    session: &RecordId,
+    authority: &Value,
+) -> bool {
+    authority["sessionId"].as_str() == Some(session.as_str())
+        && authority["role"].as_str() == actor.role.as_deref()
+        && authority["revision"].as_i64() == actor.authority_revision
+        && authority["assignmentVersion"].as_i64() == actor.assignment_version
+        && authority.get("branchId") == Some(&json!(actor.branch_id.as_ref().map(RecordId::as_str)))
+        && authority.get("departmentId") == Some(&json!(actor.department_id.as_ref().map(RecordId::as_str)))
 }
 
 pub fn create_plan(

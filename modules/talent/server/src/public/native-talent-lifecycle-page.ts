@@ -1,7 +1,9 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { talentPurchaseControls } from '@erpx/talent-server/public/purchases';
+import { z } from 'zod';
 
 export type NativeTalentConfiguration = Readonly<{
   privateBaseUrl: string;
@@ -9,6 +11,19 @@ export type NativeTalentConfiguration = Readonly<{
 }>;
 
 const reserved = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
+
+const privacyReply = z.object({
+  data: z.object({
+    id: z.string(),
+    status: z.enum(['active', 'withdrawn', 'erased']),
+    version: z.number().int().positive(),
+    privacyHold: z.boolean(),
+  }),
+  context: z.object({
+    holdingId: z.string(), companyId: z.string(), userId: z.string(),
+    assignmentId: z.string(), assignmentVersion: z.number(), revision: z.number(),
+  }),
+});
 
 function configuration(): NativeTalentConfiguration {
   const raw = process.env.ERPX_NATIVE_TALENT_CONFIG;
@@ -46,6 +61,65 @@ function configuration(): NativeTalentConfiguration {
 
 export function nativeTalentLifecycleAvailable(): boolean {
   return process.env.ERPX_NATIVE_TALENT_CONFIG !== undefined;
+}
+
+export async function nativeCandidatePrivacyCommand(
+  request: Request,
+  actor: WorkContext,
+  id: string,
+  input: Readonly<{ action: 'hold' | 'release' | 'withdraw' | 'erase'; expectedVersion: number; reason: string }>,
+  key: string,
+) {
+  const config = configuration();
+  const authority = actor.authority;
+  if (!authority)
+    throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before retrying.');
+  const host = request.headers.get('host');
+  if (!host)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
+  const headers: Record<string, string> = {
+    host,
+    accept: 'application/json',
+    'content-type': 'application/json',
+    'idempotency-key': key,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(authority.revision),
+    'x-erpx-context-assignment-version': String(authority.assignmentVersion),
+  };
+  const cookie = request.headers.get('cookie');
+  const origin = request.headers.get('origin');
+  if (cookie) headers.cookie = cookie;
+  if (origin) headers.origin = origin;
+  if (actor.scope.kind !== 'holding' && actor.scope.branchSlug)
+    headers['x-erpx-workspace-branch'] = actor.scope.branchSlug;
+  if (actor.scope.kind === 'department') headers['x-erpx-workspace-department'] = actor.scope.departmentSlug;
+  let response: Response;
+  try {
+    response = await nativeRequest(
+      new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/talent/candidates/${encodeURIComponent(id)}/privacy`, config.privateBaseUrl),
+      { method: 'POST', headers, body: JSON.stringify(input) },
+      config.timeoutMs,
+    );
+  } catch {
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
+  }
+  const body = await response.json().catch(() => null);
+  if (response.status === 409 && body?.error?.code === 'TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT')
+    throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'This command key belongs to a different request.');
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      body?.error?.code ?? 'NATIVE_TALENT_FAILED',
+      body?.error?.message ?? 'The Talent request failed.',
+    );
+  const result = privacyReply.safeParse(body);
+  if (!result.success || result.data.data.id !== id ||
+      result.data.context.holdingId !== actor.holdingId || result.data.context.companyId !== actor.companyId ||
+      result.data.context.userId !== actor.userId || result.data.context.assignmentId !== actor.assignmentId ||
+      result.data.context.assignmentVersion !== authority.assignmentVersion || result.data.context.revision !== authority.revision)
+    throw new ApiError(503, 'NATIVE_TALENT_FAILED', 'The Talent request failed.');
+  return result.data.data;
 }
 
 function nativeRoute(input: Record<string, unknown>): { path: string; id: string | null } | null {

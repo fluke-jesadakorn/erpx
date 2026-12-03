@@ -8,8 +8,8 @@ import {
   createTalentOffer,
 } from "@erpx/talent-server/public/talent";
 import {nativeTalentRequisitionCommand} from "@erpx/talent-ui/public/native-talent-page";
-import {nativeTalentLifecycleAvailable,nativeTalentLifecycleCommand} from "@erpx/talent-server/public/native-talent-lifecycle-page";
-import { candidatePrivacySchema,changeCandidatePrivacy } from "@erpx/people-payroll-server/public/people-handoffs";
+import {nativeCandidatePrivacyCommand,nativeTalentLifecycleAvailable,nativeTalentLifecycleCommand} from "@erpx/talent-server/public/native-talent-lifecycle-page";
+import { candidatePrivacySchema } from "@erpx/people-payroll-server/public/people-handoffs";
 type C = { params: Promise<{ holdingSlug: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const candidatePrivacyRequestSchema = candidatePrivacySchema
@@ -49,6 +49,11 @@ export async function POST(r: Request, c: C) {
       );
     const a = await requireWorkContext((await c.params).holdingSlug),
       i = await readInput(r);
+    if (i.entity === "candidate-privacy") {
+      const { id, action, expectedVersion, reason } = candidatePrivacyRequestSchema.parse(i);
+      const data = await nativeCandidatePrivacyCommand(r, a, id, { action, expectedVersion, reason }, key);
+      return Response.json(canonicalDestinationLinks({ data }), { headers });
+    }
     let data;
     const native = await nativeTalentRequisitionCommand(a, i, key);
     const lifecycle = native
@@ -58,19 +63,6 @@ export async function POST(r: Request, c: C) {
         : undefined;
     if (native) data = native;
     else if (lifecycle !== undefined) data = lifecycle;
-    else if (i.entity === "candidate-privacy") {
-      const privacy = candidatePrivacyRequestSchema.parse(i);
-      data = await changeCandidatePrivacy(
-        a,
-        privacy.id,
-        {
-          action: privacy.action,
-          expectedVersion: privacy.expectedVersion,
-          reason: privacy.reason,
-        },
-        key,
-      );
-    }
     else if (typeof i.id === "string") {
       if (
         i.entity !== "requisition" &&

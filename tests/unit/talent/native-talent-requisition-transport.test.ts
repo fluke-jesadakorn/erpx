@@ -3,6 +3,8 @@ import {describe,it,expect,vi} from 'vitest';
 vi.mock('server-only',()=>({}));
 vi.mock('next/headers',()=>({headers:async()=>new Headers({host:'acme.example.com',cookie:'__Host-erpx-product=session'})}));
 vi.mock('@erpx/talent-server/public/purchases',()=>({talentPurchaseControls:vi.fn(async()=>undefined)}));
+const { nativeRequest } = vi.hoisted(() => ({ nativeRequest: vi.fn() }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
 import {
   createNativeTalentClient,
   nativeTalentAvailable,
@@ -15,7 +17,7 @@ import {
   nativeTalentRequisitionCommand,
   nativeTalentWorkspace,
 } from '../../../modules/talent/ui/src/public/native-talent-page';
-import {nativeTalentLifecycleCommand} from '../../../modules/talent/server/src/public/native-talent-lifecycle-page';
+import {nativeCandidatePrivacyCommand,nativeTalentLifecycleCommand} from '../../../modules/talent/server/src/public/native-talent-lifecycle-page';
 import {nativeTalentPlan,nativeTalentReadAll,nativeTalentReadFirst} from '../../../modules/talent/server/src/adapters/native-talent-read';
 import {talentOwnerSourceImage,talentOwnerSourceWitnessAssertion} from '../../../modules/talent/server/src/adapters/purchases';
 import {SensitiveAttachmentTalentFacts} from '../../../modules/talent/server/src/adapters/attachments-sensitive-facts';
@@ -203,6 +205,57 @@ describe('native Talent requisition transport',()=>{
     'talent-lifecycle-command-1',
   )).rejects.toMatchObject({status:403,code:'TALENT_PURCHASE_REQUIRED'});
   if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
+ });
+
+ it('binds privacy changes to the selected Company and verifies the signed reply scope', async () => {
+  vi.stubEnv('ERPX_NATIVE_TALENT_CONFIG', config());
+  try {
+    nativeRequest.mockReset();
+    const legal = { ...actor, role: 'legal_manager', modules: ['legal'], branchId: null, scope: { kind: 'holding' } };
+    const headers = incoming();
+    headers.set('origin', 'https://acme.example.com');
+    headers.set('x-erpx-context-company', 'wrong-company');
+    headers.set('x-erpx-workspace-branch', 'wrong-branch');
+    const request = new Request('https://acme.example.com/api/v1/talent', { method: 'POST', headers });
+    const input = { action: 'hold', expectedVersion: 1, reason: 'Independent preservation evidence' } as const;
+    const data = { id: 'candidate-1', status: 'active', version: 2, privacyHold: true };
+    nativeRequest.mockResolvedValueOnce(Response.json({ data, context }));
+    nativeRequest.mockResolvedValueOnce(Response.json({ data, context: { ...context, companyId: 'wrong-company' } }));
+    expect(await nativeCandidatePrivacyCommand(request, legal as never, 'candidate-1', input, 'privacy-command')).toEqual(data);
+    const [url, options, timeout] = nativeRequest.mock.calls[0]!;
+    expect(url.href).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/candidates/candidate-1/privacy');
+    expect(options).toEqual({
+      method: 'POST', body: JSON.stringify(input), headers: {
+        host: 'acme.example.com', origin: 'https://acme.example.com', cookie: '__Host-erpx-product=session',
+        accept: 'application/json', 'content-type': 'application/json', 'idempotency-key': 'privacy-command',
+        'x-erpx-context-company': 'company', 'x-erpx-context-assignment': 'assignment',
+        'x-erpx-context-revision': '7', 'x-erpx-context-assignment-version': '3',
+      },
+    });
+    expect(timeout).toBe(1000);
+    await expect(nativeCandidatePrivacyCommand(request, legal as never, 'candidate-1', input, 'privacy-command'))
+      .rejects.toMatchObject({ status: 503, code: 'NATIVE_TALENT_FAILED' });
+    nativeRequest.mockResolvedValueOnce(Response.json({
+      error: { code: 'TALENT_CANDIDATE_IDEMPOTENCY_CONFLICT' },
+    }, { status: 409 }));
+    await expect(nativeCandidatePrivacyCommand(request, legal as never, 'candidate-1', input, 'privacy-command'))
+      .rejects.toMatchObject({
+        status: 409, code: 'IDEMPOTENCY_CONFLICT', message: 'This command key belongs to a different request.',
+      });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+ });
+
+ it('dispatches Candidate Privacy before the generic Recruit writers', async () => {
+  const source = await readFile(
+    'products/recruit/ui/src/routes/api/v1/holdings/[holdingSlug]/talent/route.ts',
+    'utf8',
+  );
+  const dispatch = source.indexOf('await nativeCandidatePrivacyCommand(');
+  expect(dispatch).toBeGreaterThan(source.indexOf('candidatePrivacyRequestSchema.parse(i)'));
+  expect(dispatch).toBeLessThan(source.indexOf('await nativeTalentRequisitionCommand('));
+  expect(source).not.toContain('changeCandidatePrivacy');
  });
 
  it('maps a malformed configured selector to a bounded 503 without fallback',async()=>{

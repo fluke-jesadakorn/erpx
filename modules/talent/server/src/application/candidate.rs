@@ -6,13 +6,14 @@
 use crate::domain::candidate::{
     CREATE_OPERATION, CandidateReceipt, CandidateRequest, CandidateRow, CreatePlan,
     MAX_PRIVACY_EVENTS, PrivacyEventRow, PrivacyPlan, PrivacyRequest, access_changed,
-    candidate_not_found, create_identity, create_plan, idempotency_conflict, privacy_identity,
+    candidate_not_found, create_identity, create_plan, idempotency_conflict,
+    legacy_privacy_authority_matches, legacy_privacy_identity, privacy_identity,
     privacy_plan, privacy_view, readback_invalid, require_privacy_permission,
     require_privacy_scope, require_privacy_view, source_invalid,
 };
 use crate::domain::receipt::ReceiptSnapshot;
 use crate::domain::requisition::TalentActor;
-use erpx_platform_shared_server::public::{BusinessError, CommandKey};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, RecordId};
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
@@ -174,6 +175,32 @@ pub async fn change_candidate_privacy<R: TalentCandidateCommandRepository>(
     input: &PrivacyRequest,
     now: i64,
 ) -> Result<Value, R::Error> {
+    change_candidate_privacy_with_receipt(repository, actor, key, id, input, now, None).await
+}
+
+/// Signed browser ingress supplies the same selected session as the retired
+/// Workflow writer. Historical receipts are reusable only for that authority.
+pub async fn change_candidate_privacy_with_legacy_session<R: TalentCandidateCommandRepository>(
+    repository: &mut R,
+    actor: &TalentActor,
+    key: &CommandKey,
+    id: &str,
+    input: &PrivacyRequest,
+    now: i64,
+    session: &RecordId,
+) -> Result<Value, R::Error> {
+    change_candidate_privacy_with_receipt(repository, actor, key, id, input, now, Some(session)).await
+}
+
+async fn change_candidate_privacy_with_receipt<R: TalentCandidateCommandRepository>(
+    repository: &mut R,
+    actor: &TalentActor,
+    key: &CommandKey,
+    id: &str,
+    input: &PrivacyRequest,
+    now: i64,
+    session: Option<&RecordId>,
+) -> Result<Value, R::Error> {
     require_privacy_scope(actor, now)?;
     require_privacy_permission(actor, input.action)?;
     let input = input.validate()?;
@@ -192,13 +219,24 @@ pub async fn change_candidate_privacy<R: TalentCandidateCommandRepository>(
     if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(readback_invalid().into());
     }
-    if let Some(prior) = receipt_value(
-        actor,
-        id,
-        &operation,
-        &hash,
-        repository.receipt(key.as_str()).await?,
-    )? {
+    let receipt = repository.receipt(key.as_str()).await?;
+    let mut legacy_hash = None;
+    if let (Some(receipt), Some(session)) = (receipt.as_ref(), session)
+        && receipt.request_hash != hash
+        && receipt.operation == operation
+        && receipt.actor_id == actor.user_id.as_str()
+        && receipt.record_id == id
+        && let Some(identity) = legacy_privacy_identity(actor, session, id, &input)?
+    {
+        let expected = repository.digest(&identity).await?;
+        if expected == receipt.request_hash {
+            let authority = serde_json::from_str(&receipt.authority_json).map_err(|_| readback_invalid())?;
+            if legacy_privacy_authority_matches(actor, session, &authority) {
+                legacy_hash = Some(expected);
+            }
+        }
+    }
+    if let Some(prior) = receipt_value(actor, id, &operation, legacy_hash.as_deref().unwrap_or(&hash), receipt)? {
         return Ok(prior);
     }
     let row = repository
@@ -208,9 +246,6 @@ pub async fn change_candidate_privacy<R: TalentCandidateCommandRepository>(
     row.validate_source()?;
     if row.company_id != actor.company_id.as_str() {
         return Err(candidate_not_found().into());
-    }
-    if row.requested_by_self && input.action == crate::domain::candidate::PrivacyAction::Erase {
-        return Err(crate::domain::candidate::self_approval().into());
     }
     let plan = privacy_plan(actor, &row, &input, key.as_str(), now)?;
     repository
