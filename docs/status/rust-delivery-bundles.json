@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27048,
+    "revision": 27064,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -114054,11 +114054,11 @@
         "resources": [
           "owner:files"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "d041e9312320d39d80db03e996ae9feb30147297",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+        "lastPushedSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
         "checks": [
           {
             "command": "cargo check -p erpx-server-files --locked --all-targets",
@@ -114093,11 +114093,35 @@
             "sourceSha": "d041e9312320d39d80db03e996ae9feb30147297",
             "before": 305,
             "after": 304
+          },
+          {
+            "command": "retirement:ts-statements supportAttachmentSetTarget read",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "before": 1,
+            "after": 0,
+            "note": "native-support-attachments.ts contains no SQL and the mounted attachment-set routes consume it; the replaced owner SELECT is gone. The stale plan oracle was repaired to the current FilesCommandInput envelope."
+          },
+          {
+            "command": "files.rust-files-wave1b-plan.unit",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "note": "18/18 cargo plan and HTTP cases passed after restoring the envelope fields."
+          },
+          {
+            "command": "cargo check -p erpx-files-server",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator authorized takeover. Prior OpenCode session ended idle/interrupted; reviewed checkout and preserved all WIP for task-by-task reconciliation.",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Lead recorded, worker claim released",
+        "blocker": null,
+        "nextAction": "Closed on the verified native owner; pick the next ready slice.",
         "handoff": {
           "runId": "run-20261123-e",
           "agentId": "lead",
@@ -114125,14 +114149,14 @@
         "resources": [
           "owner:benefits"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Consumers integrated; full deletion needs extended paths",
+        "nextAction": "Closed on the verified native owner; pick the next ready slice.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+        "lastPushedSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
         "checks": [
           {
             "command": "cargo check -p erpx-server-benefits",
@@ -114153,10 +114177,35 @@
             "command": "tsc feature-benefits",
             "result": "passed",
             "sourceSha": "0a83d2505"
+          },
+          {
+            "command": "retirement:ts-statements benefits workspace/detail reads",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "before": 7,
+            "after": 0,
+            "note": "Both target TypeScript files (adapters/benefits.ts, public/benefits.ts) are absent at this SHA; native workspace_http.rs/workspace.rs and benefits-native-read.ts serve the workspace/detail reads. Owner TS SELECT count for the retired files is 0."
+          },
+          {
+            "command": "benefits.native-benefits-workspace-transport.unit",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "note": "38/38 across the benefits native workspace transport and route cutover tests."
+          },
+          {
+            "command": "cargo check -p erpx-benefits-server",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "note": "Both TypeScript projects, exit 0."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wD03",
@@ -116025,7 +116074,7 @@
         "owner": "work_projection",
         "title": "Native work-card preference read for summary (2 SELECT -> 0)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -116041,9 +116090,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+        "lastPushedSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -116069,11 +116118,35 @@
             "command": "vitest work-cards + work-page (15)",
             "result": "passed",
             "sourceSha": "71709e0ce"
+          },
+          {
+            "command": "retirement:ts-statements work-card preferences read",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "before": 2,
+            "after": 0,
+            "note": "The TypeScript card-preferences adapter and application are absent at this SHA; work-summary uses readNativeWorkCardPreferences and the native HTTP/router owns the read."
+          },
+          {
+            "command": "shared.work.rust-work-card-preferences-postgres.integration",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "note": "5/5 signed PostgreSQL cases passed."
+          },
+          {
+            "command": "cargo check -p erpx-work-projection-server",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Closed on the verified native owner; pick the next ready slice.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wR01",
@@ -116253,7 +116326,7 @@
         "owner": "platform_administration",
         "title": "Expire residual platform executive generation-lock read (1 SELECT)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -116266,9 +116339,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "48395496af7ac0b49daeb14f317e1d3c1dc77455",
+        "implementedCommit": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+        "lastPushedSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
         "retainedLegacy": [],
         "checks": [
           {
@@ -116294,10 +116367,34 @@
             "command": "vitest shared.executive generation lock + runtime services (56)",
             "result": "passed",
             "sourceSha": "4b90d0e4e"
+          },
+          {
+            "command": "retirement:ts-statements platform executive generation lock read",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "before": 1,
+            "after": 0,
+            "note": "The residual platform-administration generation-source-lock adapter is absent; generation.ts uses nativeRuntimeStatement(runtime_stmt_23) for the lock."
+          },
+          {
+            "command": "shared.executive.executive-generation-source-lock.unit",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c",
+            "note": "8/8 generation lock cases passed within the 38-case benefits/executive unit run."
+          },
+          {
+            "command": "cargo check -p erpx-platform-runtime-server",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1685c6d6f5e5d7722d5ed32b4e24d36f112a0c6c"
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Closed on the verified native owner; pick the next ready slice.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wU04",
@@ -285946,20 +286043,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2631,
-      "migratedPackets": 1945,
+      "migratedPackets": 1949,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 23,
         "integrating": 0,
-        "migrated": 1945,
-        "blocked": 639,
+        "migrated": 1949,
+        "blocked": 635,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 275,
-    "updatedAt": "2026-12-03T12:53:46.669Z",
+    "updatedAt": "2026-12-03T13:17:11.976Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "9d5a09a44a1e740d75a958f5ad1c31fbcc4e91d0",
