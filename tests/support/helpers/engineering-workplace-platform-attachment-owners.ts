@@ -1,3 +1,4 @@
+import { seedMessagingTeam } from "./messaging-team-seed";
 import {expenseDb as db,expenseFixture,key} from "./expense-fixture";
 import {env} from "../runtime-env";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -15,7 +16,7 @@ import {seedSupportTicket} from './support-ticket-seed';
 import {seedSupportIncident} from './support-incident-seed';
 import {bindSupportEvidenceSeed} from "./support-evidence-seed";
 import {prepareAttachmentBinding} from '@erpx/files-server/public/attachments/service';
-import {createMessagingTeam,sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
+import {sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
 import {legalCommand} from "@erpx/legal-server/public/legal/service";
 import {customerPortalCommand} from "@erpx/customer-360-server/public/customer-portal";
 import {customerPortalWorkContext} from "@erpx/customer-360-server/public/customer-portal-attachments";
@@ -103,7 +104,7 @@ export async function workplaceAttachmentOwner(tuple:WorkplaceAttachmentTuple):P
   }};
  }
  if(tuple.targetType==='messaging_room'){
-  await controlAccount(f.claimant);const room=await createMessagingTeam(db,actor,{name:'Synthetic engineering file team',members:[f.claimant.userId]},key()),fileId=key();
+  await controlAccount(f.claimant);const room=await seedMessagingTeam(db,actor,{name:'Synthetic engineering file team',members:[f.claimant.userId]},key()),fileId=key();
   return {...base,targetId:room.roomId,table:'messaging_rooms',componentRef:fileId,bindingType:'message_attachment',bindAction:async(setId,command,sourceId)=>{
    const source=(await db.prepare('SELECT original_name,media_type,bytes,object_key,checksum_sha256 FROM attachments WHERE id=?').bind(sourceId).first())!,link=String(await db.prepare('SELECT id FROM attachment_links WHERE set_id=? AND attachment_id=?').bind(setId,sourceId).first('id'));
    await db.prepare('INSERT INTO messaging_files(id,room_id,created_by,original_name,media_type,bytes,object_key,checksum,created_at,attachment_set_id,attachment_link_id,attachment_source_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(fileId,room.roomId,actor.userId,source.original_name,source.media_type,source.bytes,source.object_key,source.checksum_sha256,Date.now(),setId,link,sourceId).run();

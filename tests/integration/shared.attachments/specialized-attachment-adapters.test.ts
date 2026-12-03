@@ -1,3 +1,4 @@
+import { seedMessagingTeam } from "../../support/helpers/messaging-team-seed";
 import {
   afterAll,
   beforeAll,
@@ -57,7 +58,7 @@ import {
   attachmentBindingState,
   seedAttachmentSet,
 } from "../../support/helpers/attachment-v2";
-import {createMessagingTeam,messageSchema,sendMessagingMessage} from '@erpx/collaboration-server/public/messaging';
+import {messageSchema,sendMessagingMessage} from '@erpx/collaboration-server/public/messaging';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import {
   attachmentContent,
@@ -332,7 +333,7 @@ describe("specialized canonical attachment adapters", () => {
     }finally{for(const [name,value] of [['ERPX_APPS_PACKAGE_ENFORCEMENT',previous.work],['ERPX_LEGAL_PACKAGE_ENFORCEMENT',previous.legal]] as const){if(value===undefined)delete process.env[name];else process.env[name]=value;}}
   });
   it("keeps Messaging CSV pending until clean, then binds it atomically and hides guessed links", async () => {
-    const wrongContextTeam = await createMessagingTeam(
+    const wrongContextTeam = await seedMessagingTeam(
       db,
       fixture.claimant,
       { name: "Wrong context evidence", members: [fixture.head.userId] },
@@ -350,7 +351,7 @@ describe("specialized canonical attachment adapters", () => {
     ).rejects.toMatchObject({ code: "ATTACHMENT_BINDING_CONTEXT" });
     expect(await attachmentBindingState(db, wrongContext.setId)).toMatchObject({ set_state: "draft", link_state: "draft" });
 
-    const pendingTeam = await createMessagingTeam(
+    const pendingTeam = await seedMessagingTeam(
       db,
       fixture.claimant,
       { name: "Pending evidence", members: [fixture.head.userId] },
@@ -370,7 +371,7 @@ describe("specialized canonical attachment adapters", () => {
       "draft",
     );
 
-    const team = await createMessagingTeam(
+    const team = await seedMessagingTeam(
       db,
       fixture.claimant,
       { name: "Clean evidence", members: [fixture.head.userId] },

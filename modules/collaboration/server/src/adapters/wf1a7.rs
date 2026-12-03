@@ -51,8 +51,6 @@ pub const AGENT_UNCLAIMABLE_FAIL: &str = "agent_unclaimable_fail";
 
 // --- Messaging ---------------------------------------------------------------
 pub const MSG_ROOM_INSERT: &str = "msg_room_insert";
-pub const MSG_TEAM_INSERT: &str = "msg_team_insert";
-pub const MSG_GENERAL_INSERT: &str = "msg_general_insert";
 pub const MSG_CHANNEL_INSERT: &str = "msg_channel_insert";
 pub const MSG_RENAME: &str = "msg_rename";
 pub const MSG_REMOVE_MEMBERS: &str = "msg_remove_members";
@@ -121,8 +119,8 @@ const KINDS: &[&str] = &[
     AI_DRAFT_ACTOR_BACKFILL, AGENT_RETRY_PREPARE, AGENT_LEASE_EXPIRE, AGENT_REPLY_CLAIM,
     AGENT_REPLY_DRAFT, AGENT_USAGE_RESERVE, AGENT_REPLY_COMMENT, AGENT_REPLY_FINISH,
     AGENT_DRAFT_FINISH, AGENT_USAGE_FINISH, AGENT_REPLY_FAIL, AGENT_DRAFT_FAIL,
-    AGENT_USAGE_FAIL, AGENT_UNCLAIMABLE_FAIL, MSG_ROOM_INSERT, MSG_TEAM_INSERT,
-    MSG_GENERAL_INSERT, MSG_CHANNEL_INSERT, MSG_RENAME, MSG_REMOVE_MEMBERS,
+    AGENT_USAGE_FAIL, AGENT_UNCLAIMABLE_FAIL, MSG_ROOM_INSERT,
+    MSG_CHANNEL_INSERT, MSG_RENAME, MSG_REMOVE_MEMBERS,
     MSG_REMOVE_CHANNEL_MEMBERS, MSG_MESSAGE_INSERT, MSG_FILE_BIND_MESSAGE,
     MSG_MEMBER_BIND, MSG_ADVANCE_ROOM_VERSIONED, MSG_ADVANCE_ROOM, PUSH_DISABLE_OWNER, PUSH_ENABLE_PREFERENCES, PUSH_SUBSCRIPTION_STORE,
     PUSH_PREFERENCES_SAVE, PUSH_ENDPOINT_REMOVE, PUSH_SESSION_REMOVE, PUSH_SUBSCRIPTION_REMOVE,
@@ -273,8 +271,6 @@ fn sql(kind: &str) -> Option<&'static str> {
         AGENT_DRAFT_FAIL => "UPDATE social_ai_drafts SET state='failed' WHERE id=?",
         AGENT_UNCLAIMABLE_FAIL => "UPDATE social_agent_replies SET state='failed',error='The conversation or original access is no longer available. Review access, then retry explicitly.',error_code='ACCESS_CHANGED',lease_until=0,updated_at=? WHERE id=? AND company_id=? AND actor_id=? AND post_id=? AND state='pending' AND actor_json=? AND attempt=? AND lease_token IS NOT DISTINCT FROM ?",
         MSG_ROOM_INSERT => "INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,direct_key,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-        MSG_TEAM_INSERT => "INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at) VALUES(?,?,?,?,?)",
-        MSG_GENERAL_INSERT => "INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,created_at) VALUES(?,?,'channel','General',?,?,?)",
         MSG_CHANNEL_INSERT => "INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,private,created_at) VALUES(?,?,'channel',?,?,?,?,?)",
         MSG_REMOVE_CHANNEL_MEMBERS => "DELETE FROM messaging_room_members WHERE room_id IN (SELECT id FROM messaging_rooms WHERE team_id=?) AND user_id NOT IN",
         MSG_ADVANCE_ROOM_VERSIONED => "UPDATE messaging_rooms SET last_seq=last_seq+1,version=version+1 WHERE id=?",

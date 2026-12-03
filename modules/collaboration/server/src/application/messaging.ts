@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { MessagingPerson, MessagingRoom, MessagingTeam } from "@erpx/collaboration-ui/lib/messaging";
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
-import { roomSchema, teamSchema, channelSchema, manageSchema, messageSchema } from '@erpx/collaboration-server/domain/messaging';
+import { roomSchema, channelSchema, manageSchema, messageSchema } from '@erpx/collaboration-server/domain/messaging';
 import type { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
 const accessArgs = (actor: WorkContext) => [actor.userId, actor.userId, actor.userId, actor.userId, actor.userId];
 export interface MessagingRepository<Effect> {
@@ -16,8 +16,6 @@ export interface MessagingRepository<Effect> {
     }>;
     guardMember(key: string, value: string, companyId: string, id: string, value2: string[], teamId: string | undefined): Effect;
     prepareRoom(id: string, companyId: string, kind: "direct" | "group", name: string, userId: string, directKey: string | null, now: number): Promise<Effect>;
-    prepareTeam(id: string, companyId: string, name: string, userId: string, now: number): Promise<Effect>;
-    prepareGeneral(roomId: string, companyId: string, userId: string, id: string, now: number): Promise<Effect>;
     guardTeamOwner(key: string, value: "team-owner", teamId: string, companyId: string, userId: string): Effect;
     prepareChannel(id: string, companyId: string, name: string, userId: string, teamId: string, privateRoom: boolean, now: number): Promise<Effect>;
     guardOwnerVersion(key: string, value: "owner-version", id: string, companyId: string, userId: string, expectedVersion: number, isTeam: boolean): Effect;
@@ -104,15 +102,6 @@ const{messagingRoom}=createMessagingRead(ports);
             ...(await insertMembers("room", id, members)),
         ]);
     }
-    async function createMessagingTeam(actor: WorkContext, input: z.infer<typeof teamSchema>, key: string) {
-        const id = `team-${key}`, roomId = `general-${key}`, members = [...new Set([actor.userId, ...input.members])];
-        return ports.commands.commit(actor, key, "messaging.team-create", input, id, 1, { id, roomId }, [
-            ...(await memberGuards(actor, key, members)),
-            await r.prepareTeam(id, actor.companyId, input.name, actor.userId, ports.clock.now()),
-            ...(await insertMembers("team", id, members)),
-            await r.prepareGeneral(roomId, actor.companyId, actor.userId, id, ports.clock.now()),
-        ]);
-    }
     async function createMessagingChannel(actor: WorkContext, teamId: string, input: z.infer<typeof channelSchema>, key: string) {
         await team(actor, teamId, true);
         const id = `channel-${key}`, members = [...new Set([actor.userId, ...input.members])];
@@ -188,7 +177,7 @@ const{messagingRoom}=createMessagingRead(ports);
         steps.push(...(prepared?.steps ?? []));
         return ports.commands.commit(actor, key, operation, input, roomId, Number(room.version) + (prepared ? 1 : 0), { id }, steps);
     }
-    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, manageMessaging, sendMessagingMessage };
+    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingChannel, manageMessaging, sendMessagingMessage };
 }
 
 export type createMessagingReadPorts<Effect>=Pick<MessagingPorts<Effect>,never>&{repository:Pick<MessagingRepository<Effect>,"room">};
