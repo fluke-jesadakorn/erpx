@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26393,
+    "revision": 26394,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -284752,6 +284752,36 @@
         "nextAction": "For remaining linked source kinds, start Commerce order with Records commerce.read and exact selected Company/frame using Commerce record source; preserve legacy Records boundary without adding Commerce order-list purchase gates. Then qualify Assets, Maintenance, POS, PMS and Support, and prioritize already-proven independent cutovers with actual TypeScript removal.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "cutover.organization.node-change-http-preview",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Remove TypeScript POST Organization preview fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people/[...path]/route.ts",
+          "modules/organization/ui/src/lib/native-organization.ts",
+          "tests/unit/organization/native-organization-setup.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:cutover.organization.node-change-http-preview"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Add signed mounted preview proof for Company scope, origin, stale work selection and relocation impact/hash, backed by relocation_moves_placement_authority_channels_and_rejects_stale_evidence. Then make preview fail closed in the native client and remove one live People route fallback. Organization Drafts still uses the TS preview application and remains under retire.organization.organization.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284760,10 +284790,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2624,
+      "totalPackets": 2625,
       "migratedPackets": 1937,
       "statusCounts": {
-        "pending": 18,
+        "pending": 19,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
@@ -284774,7 +284804,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:41:30.619Z",
+    "updatedAt": "2026-12-03T10:41:58.722Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
