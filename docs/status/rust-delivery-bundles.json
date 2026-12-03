@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27149,
+    "revision": 27152,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -268214,23 +268214,16 @@
       {
         "goalId": "G4",
         "owner": "people_payroll",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [
           "cutover.people_payroll.leave-calendar"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261204-g5-lead-b",
-          "agentId": "lead",
-          "claimedAt": "2026-12-03T22:10:43.788Z",
-          "heartbeatAt": "2026-12-03T22:10:43.788Z",
-          "expiresAt": "2026-12-03T22:40:43.788Z",
-          "generation": 282
-        },
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": "d0b0cd7815ee645578aace726df6ce7635356dc9",
-        "lastPushedSha": null,
+        "implementedCommit": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
+        "lastPushedSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
         "checks": [
           {
             "command": "cargo test -p erpx-people-payroll-server --lib native_r3_leave_summary",
@@ -268330,6 +268323,44 @@
             "before": 4,
             "after": 0,
             "detail": "Removed readLeaveSummaryTypes/Requests/Holidays and the paged list SQL from the application/adapter"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.native-leave-summary-postgres.integration",
+            "result": "passed",
+            "sourceSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
+            "detail": "4/4 leased PostgreSQL"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
+            "before": 4,
+            "after": 0,
+            "detail": "Removed the summary type/request/holiday and paged-list SQL readers"
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
+            "before": 3,
+            "after": 0,
+            "detail": "Three app re-exports deleted; shared workplace handler 63 -> 62"
+          },
+          {
+            "command": "native Leave summary HTTP",
+            "result": "passed",
+            "sourceSha": "481f5a7e76cd5bba462a2b449c206dd78daf1ea7",
+            "detail": "dev PostgreSQL 200; gateway forwards natively"
           }
         ],
         "retainedLegacy": [],
@@ -268370,7 +268401,7 @@
           "shared-integration",
           "database-browser"
         ],
-        "nextAction": "Callers now use the native summary/list and the TS readers are deleted. Remaining: mount leave/summary on the gateway and delete the four Next route files; the registered self-service suite needs a per-test native binding (current attempt reaches the server but native commands return 404)."
+        "nextAction": "Closed. Continue with the next ready native slice."
       },
       {
         "goalId": "G4",
@@ -286727,20 +286758,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2632,
-      "migratedPackets": 1960,
+      "migratedPackets": 1961,
       "statusCounts": {
         "pending": 18,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1960,
+        "migrated": 1961,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 282,
-    "updatedAt": "2026-12-03T22:24:31.208Z",
+    "updatedAt": "2026-12-03T22:26:55.819Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
