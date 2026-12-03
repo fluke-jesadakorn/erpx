@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26512,
+    "revision": 26519,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -285865,7 +285865,7 @@
         "owner": "collaboration",
         "title": "Delete retired Messaging Team TypeScript writer after replacing fixture callers",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "cutover.collaboration.messaging-team-create"
         ],
@@ -285877,21 +285877,62 @@
           "modules/collaboration/server/src/adapters/messaging.ts",
           "tests/integration/collaboration/messaging.test.ts",
           "tests/integration/shared.attachments/specialized-attachment-adapters.test.ts",
-          "tests/support/helpers/engineering-workplace-platform-attachment-owners.ts"
+          "tests/support/helpers/engineering-workplace-platform-attachment-owners.ts",
+          "tests/support/helpers/messaging-team-seed.ts",
+          "modules/collaboration/server/src/adapters/wf1a7.rs"
         ],
         "resources": [
           "lane:retire.collaboration.messaging-team-create-fixtures"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "4be8ae664844f1e3432f8f5f69fabd6dc34a538b",
+        "implementedCommit": "c4a6688b14a0e3e453e4abb8f46c9a841adaa013",
+        "lastPushedSha": "c4a6688b14a0e3e453e4abb8f46c9a841adaa013",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:messaging-team-create",
+            "note": "Deleted the legacy TypeScript adapter, public export and application method. Both dispatched SQL kinds and their compatibility planner arms are physically removed. Moved six setup calls to test-only seed.",
+            "sourceSha": "c4a6688b14a0e3e453e4abb8f46c9a841adaa013",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedStatementKinds": [
+              "msg_team_insert",
+              "msg_general_insert"
+            ],
+            "residual": []
+          },
+          {
+            "command": "mounted_messaging_file_validates_signed_selection_and_history_purchase",
+            "note": "Leased signed Axum/PostgreSQL parity passed with both obsolete statement kinds removed.",
+            "sourceSha": "c4a6688b14a0e3e453e4abb8f46c9a841adaa013",
+            "result": "passed"
+          },
+          {
+            "command": "collaboration-server lib wf1a7",
+            "note": "8 private statement planner tests passed.",
+            "sourceSha": "c4a6688b14a0e3e453e4abb8f46c9a841adaa013",
+            "result": "passed"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Both passed.",
+            "sourceSha": "c4a6688b14a0e3e453e4abb8f46c9a841adaa013",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Replace three test-only consumers with verified native or direct fixture setup, then delete the adapter export, application method and team-create-only SQL. Confirm no TypeScript name or SQL callers remain.",
+        "nextAction": "Prioritize cutover.runtime.public-operator-readiness, then retire.collaboration.native-inbox-read and migrate.operations.handover-publish once their mounted ingress or owner parity blockers are resolved. Legacy integration suite baseline needs native authority provisioning and Accounts test-project type error is outside this slice.",
         "blocker": null,
-        "handoff": null
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T12:14:29.084Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Include the fixture helper and two unused private statement arms."
+        }
       }
     ],
     "migrationProgress": {
@@ -285901,20 +285942,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2631,
-      "migratedPackets": 1943,
+      "migratedPackets": 1944,
       "statusCounts": {
-        "pending": 18,
+        "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1943,
+        "migrated": 1944,
         "blocked": 639,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T12:13:52.413Z",
+    "updatedAt": "2026-12-03T12:17:04.218Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
