@@ -67,6 +67,8 @@ export type ReachabilityReport = {
   topUnreachable: { path: string; callSites: number }[];
   topValueUnreachable: { path: string; callSites: number }[];
   topMutationReachable: { path: string; callSites: number }[];
+  reachableSources: string[];
+  mutationReachableSources: string[];
   typeOnlyOnly: string[];
   notMutationReachable: string[];
   limitation: string;
@@ -609,6 +611,8 @@ export function scanRepository(root = repositoryRoot): ReachabilityReport {
     topUnreachable: top(unreachableCalls),
     topValueUnreachable: top(valueUnreachableCalls),
     topMutationReachable: top(mutationReachableCalls, 25),
+    reachableSources: [...reachable].filter(path => path.startsWith("modules/")).sort(comparePaths),
+    mutationReachableSources: [...mutationReachableSet].filter(path => path.startsWith("modules/")).sort(comparePaths),
     typeOnlyOnly: typeOnlyOnlyCalls.map(call => call.path),
     notMutationReachable: notMutationReachableCalls.map(call => call.path),
     limitation: "Lexical analysis: exported-name and call-name attribution follows direct identifiers only; aliases, re-export chains beyond value edges, method/dynamic dispatch and control flow are not resolved.",
