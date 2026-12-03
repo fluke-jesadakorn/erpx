@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@erpx/platform-runtime-server/adapters/http";
 import { GET, POST } from "@erpx/product-account-ui/routes/api/v1/account/quick-access/[area]/route";
-import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
 const state = vi.hoisted(() => ({
   userId: "account-user",
@@ -11,12 +10,6 @@ const state = vi.hoisted(() => ({
   read: vi.fn(),
   save: vi.fn(),
   native: vi.fn(),
-  preferenceUnit: vi.fn(),
-  database: {
-    prepare() { throw new Error("Unexpected SQL outside the preference port fixture."); },
-    batch() { throw new Error("Unexpected SQL outside the preference port fixture."); },
-    exec() { throw new Error("Unexpected SQL outside the preference port fixture."); },
-  } satisfies SqlDatabase,
 }));
 
 vi.mock("@erpx/identity-access-server/adapters/authorization", () => ({
@@ -25,9 +18,6 @@ vi.mock("@erpx/identity-access-server/adapters/authorization", () => ({
     return { session: { user: { id: state.userId }, session: { id: "account-session" } },
       requestHeaders: new Headers({ host: "localhost:3100" }) };
   },
-}));
-vi.mock("@erpx/identity-access-server/adapters/private-session-preferences", () => ({
-  withCurrentSelfAccountPreferences: state.preferenceUnit,
 }));
 vi.mock("@erpx/organization-server/public/workspace-choices", () => ({ workspaceChoices: async () => state.choices }));
 vi.mock("@erpx/work-projection-server/public/work-role-options", () => ({
@@ -68,15 +58,6 @@ beforeEach(() => {
   state.read.mockReset().mockResolvedValue({ pinnedIds: null, version: 0 });
   state.save.mockReset().mockResolvedValue({ pinnedIds: ["access"], version: 1 });
   state.native.mockReset();
-  state.preferenceUnit.mockReset().mockImplementation(async (
-    _actor: { userId: string; sessionId: string; audience: string | null },
-    work: (database: SqlDatabase) => Promise<unknown>, assertContext: () => void,
-  ) => {
-    assertContext();
-    const result = await work(state.database);
-    assertContext();
-    return result;
-  });
 });
 
 it("scopes work-role preferences to the authorized workspace from the return path", async () => {
@@ -129,6 +110,5 @@ it("rejects invalid contexts and unauthenticated preference reads", async () => 
   expect((await GET(new Request(url("work-role", "/holdings/acme/home")), route("work-role"))).status).toBe(403);
   state.rejectSession = true;
   expect((await GET(new Request(url("security")), route("security"))).status).toBe(401);
-  expect(state.read).not.toHaveBeenCalled();
-  expect(state.preferenceUnit).not.toHaveBeenCalled();
+  expect(state.native).not.toHaveBeenCalled();
 });
