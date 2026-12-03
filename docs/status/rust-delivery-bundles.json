@@ -6760,7 +6760,7 @@
   ],
   "executionPlan": {
     "generatedAt": "2026-11-10T22:40:10+07:00",
-    "sourceHead": "4e7f6a65feb74383b96100fd13ac0f62758c1717",
+    "sourceHead": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
     "interpretation": "Model-neutral migration-first execution. Implementation progress is independent of strict owner/workflow qualification. Inventory is not implementation; unqualified does not mean no Rust code. The seven surface owners are outside the 41-owner denominator. Historical evidence remains scoped to its original source.",
     "ownerTotals": {
       "brand": {
@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27094,
+    "revision": 27096,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261203-g5-reconcile-3",
+      "runId": "run-20261203-g5-p0-1",
       "agentId": "codex-lead",
-      "startedAt": "2026-12-03T13:30:31.917Z",
-      "heartbeatAt": "2026-12-03T13:30:31.917Z",
-      "expiresAt": "2026-12-03T14:00:31.918Z",
-      "generation": 276,
-      "tokenHash": "51d3df5e1e11cd638f3e3802d19f1380cc0e5f65f2d2c82a5ea59dec94c3638b"
+      "startedAt": "2026-12-03T14:02:48.542Z",
+      "heartbeatAt": "2026-12-03T14:02:48.542Z",
+      "expiresAt": "2026-12-03T14:32:48.543Z",
+      "generation": 277,
+      "tokenHash": "21886fe906df58735d87948c6d052151dba98f67d38505a90db247c188ddaec2"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -230501,12 +230501,21 @@
         "title": "identity_access next read family 2",
         "allowedPaths": [
           "modules/identity-access/server/src/**",
-          "tests/unit/identity_access/**"
+          "platform/composition/src/provider_context_http.rs",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/native_lane_mounts.rs",
+          "products/admin/ui/src/routes/api/v1/platform/context/route.ts",
+          "products/admin/ui/src/routes/api/v1/platform/assignments/active/route.ts",
+          "modules/work-projection/server/src/adapters/account-switcher.ts",
+          "tests/unit/identity_access/**",
+          "tests/integration/identity_access/**",
+          "tests/support/native-account-sso.ts",
+          "scripts/local/dev.ts"
         ],
         "resources": [
           "owner:identity_access"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocked: 5 Control provider-context reads need a composition-mounted native read port; oracle pinned"
+        "nextAction": "P0 root cause confirmed on 4516ca047: providerContextStore.select opens a serializable Control transaction and calls nativePrepare, which makes a second HTTP transaction; the native identity owner-write waits on the caller's locks and the 10s nativeRequest timeout surfaces as IDENTITY_OWNER_WRITE_UNAVAILABLE (503). The test harness now uses the feature-enabled target/debug/erpx-server, so sign-in succeeds and the real select failure is isolated. Implement one native Axum provider-context read/select route that owns the whole Control transaction (leases, session/binding authority, platform assignment+role+authority snapshot, receipt replay, CAS writes, audit/outbox, re-snapshot), mount it in private_development_api, switch provider-context.ts/account-switcher.ts and delete provider-context-store.ts/provider-context-selection.ts; publish its config in dev/fixtures; verify with the signed HTTP unit and identity_access.product-sso.integration."
       },
       {
         "goalId": "G4",
@@ -286000,23 +286009,23 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 276,
-    "updatedAt": "2026-12-03T13:48:16.989Z",
+    "lastCoordinatorGeneration": 277,
+    "updatedAt": "2026-12-03T14:02:48.985Z",
     "handoff": {
       "fromRun": "run-20261128-route",
-      "verifiedPushedCheckpoint": "4e7f6a65feb74383b96100fd13ac0f62758c1717",
+      "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
       "remoteVerifiedAt": "origin/codex/rust-backend-migration contained 9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc when this closure evidence was recorded",
-      "summary": "Quick-access SSR now uses the mounted native session-preferences read across Account, Front, customer portal and Legal. The TypeScript quick-access adapter/public/application and its TS PostgreSQL oracle are deleted; strict audit 4347 -> 4344 and the native Rust quick-access suite passes 4/4. The pre-existing front-screen native POS failure remains tracked independently. A1 acceptance and production traffic remain deferred."
+      "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261203-g5-reconcile-2",
-      "runId": "run-20261203-g5-reconcile-3",
-      "at": "2026-12-03T13:30:31.918Z",
-      "reason": "Previous reconcile-2 lease expired during the reviewed Account/Admin scope refinement; no task claims were active, tree clean and pushed at 540d40884.",
+      "previousRunId": "run-20261203-g5-reconcile-3",
+      "runId": "run-20261203-g5-p0-1",
+      "at": "2026-12-03T14:02:48.543Z",
+      "reason": "Previous reconcile-3 lease expired during the reviewed provider-context P0 diagnosis; no task claims were active and the checkout is clean except the recorded private-API build fix.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "4e7f6a65feb74383b96100fd13ac0f62758c1717",
+    "lastPushedSha": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
