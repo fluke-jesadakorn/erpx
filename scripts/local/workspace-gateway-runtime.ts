@@ -445,9 +445,19 @@ const server = createServer(async (req, res) => {
       return url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) && url.pathname === '/' && !url.search ? url : undefined;
     } catch { return undefined; }
   })();
-  if (providerContextBase && req.headers.host === 'admin.jesadakorn.com'
-      && appUrl.split('?')[0] === '/api/v1/platform/context') {
-    try { await proxyNativeApi({ base: providerContextBase, environment, req, res, url: appUrl }); }
+  const accountProfileBase = (() => {
+    const raw = environment.ERPX_DEV_ACCOUNT_PROFILE_API;
+    if (!raw) return undefined;
+    try {
+      const url = new URL(raw);
+      return url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) && url.pathname === '/' && !url.search ? url : undefined;
+    } catch { return undefined; }
+  })();
+  if ((providerContextBase && req.headers.host === 'admin.jesadakorn.com'
+      && appUrl.split('?')[0] === '/api/v1/platform/context')
+      || (accountProfileBase && req.headers.host === 'account-dev-erpx.jesadakorn.com'
+      && appUrl.split('?')[0] === '/api/v1/account/profile')) {
+    try { await proxyNativeApi({ base: accountProfileBase ?? providerContextBase!, environment, req, res, url: appUrl }); }
     catch (error) { failed(res, error); }
     return;
   }

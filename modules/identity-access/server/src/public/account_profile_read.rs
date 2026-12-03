@@ -11,9 +11,10 @@
 
 pub use crate::adapters::account_profile_http::{
     AccountProfileCommandFuture, AccountProfileCommandInput, AccountProfileCommandPort,
-    AccountProfileCommandTarget, AccountProfileReadTarget, CommandActor, PreferenceCommand,
-    ProfileCommand, account_profile_command_router, account_profile_read_router,
-    save_account_profile,
+    AccountProfileCommandTarget, AccountProfilePublicPort, AccountProfilePublicTarget,
+    AccountProfileReadTarget, CommandActor, PreferenceCommand, ProfileCommand,
+    account_profile_command_router, account_profile_public_router, account_profile_read_router,
+    parse_profile_command, save_account_profile,
 };
 pub use crate::adapters::account_profile_postgres::PgAccountProfileReader;
 pub use crate::application::account_profile::{

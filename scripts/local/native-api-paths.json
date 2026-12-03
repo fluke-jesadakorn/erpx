@@ -304,6 +304,16 @@
       "host": "admin.jesadakorn.com",
       "method": "POST",
       "path": "/api/v1/platform/context"
+    },
+    {
+      "host": "account-dev-erpx.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/account/profile"
+    },
+    {
+      "host": "account-dev-erpx.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/account/profile"
     }
   ],
   "platformPrefixes": [

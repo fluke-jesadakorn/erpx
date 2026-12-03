@@ -8086,6 +8086,16 @@ async fn assemble_checked(
             );
         }
         router = router.merge(
+            crate::account_profile_public_http::account_profile_public_router(
+                pools[0].clone(),
+                config.policy.clone(),
+                config.holdings_registry.clone(),
+                clock.clone(),
+                vec![(config.account_host().to_owned(), config.policy.account_origin.clone())],
+            )
+            .map_err(|_| "PRIVATE_API_ACCOUNT_PROFILE_PUBLIC_CONFIGURATION_INVALID")?,
+        );
+        router = router.merge(
             crate::account_time_preference_http::identity_owner_write_router(
                 pools[0].clone(),
                 Arc::new(SharedClock(clock.clone())),

@@ -387,7 +387,7 @@ fn bounded_version(value: Option<&serde_json::Value>) -> Option<i64> {
     (version >= 0).then_some(version)
 }
 
-fn parse_profile_command(body: &serde_json::Value) -> Result<ProfileCommand, BusinessError> {
+pub fn parse_profile_command(body: &serde_json::Value) -> Result<ProfileCommand, BusinessError> {
     let object = body
         .as_object()
         .ok_or_else(|| invalid_input(PROFILE_INVALID))?;
@@ -911,7 +911,7 @@ fn command_status(kind: FailureKind, code: &str) -> StatusCode {
     }
 }
 
-fn command_error_response(error: BusinessError) -> Response {
+pub fn command_error_response(error: BusinessError) -> Response {
     (
         command_status(error.kind, error.code),
         Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
@@ -1026,6 +1026,96 @@ async fn preferences(
             .await
     }
     .await;
+    match result {
+        Ok(profile) => bounded(serde_json::json!({"data": profile})),
+        Err(error) => command_error_response(error),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Public browser Account profile ingress.
+// ---------------------------------------------------------------------------
+
+pub trait AccountProfilePublicPort: Send + Sync {
+    fn read<'a>(&'a self, headers: &'a HeaderMap) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<AccountProfile, BusinessError>> + Send + 'a>>;
+    fn save<'a>(&'a self, headers: &'a HeaderMap, body: serde_json::Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<AccountProfile, BusinessError>> + Send + 'a>>;
+}
+
+pub struct AccountProfilePublicTarget {
+    pub host: String,
+    pub origin: String,
+    pub port: Arc<dyn AccountProfilePublicPort>,
+}
+
+struct AccountProfilePublicState {
+    targets: BTreeMap<String, (String, Arc<dyn AccountProfilePublicPort>)>,
+}
+
+pub fn account_profile_public_router(targets: Vec<AccountProfilePublicTarget>) -> Result<Router, BusinessError> {
+    let mut configured = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty() || target.origin.is_empty()
+            || configured.insert(target.host, (target.origin, target.port)).is_some() {
+            return Err(BusinessError::invalid(
+                "ACCOUNT_PROFILE_PUBLIC_CONFIGURATION_INVALID",
+                "Use exact distinct public Host targets.",
+            ));
+        }
+    }
+    if configured.is_empty() {
+        return Err(BusinessError::invalid(
+            "ACCOUNT_PROFILE_PUBLIC_CONFIGURATION_INVALID",
+            "Use exact distinct public Host targets.",
+        ));
+    }
+    Ok(Router::new()
+        .route("/api/v1/account/profile", get(public_read).patch(public_save))
+        .with_state(Arc::new(AccountProfilePublicState { targets: configured })))
+}
+
+fn public_target<'a>(state: &'a AccountProfilePublicState, headers: &HeaderMap) -> Result<&'a (String, Arc<dyn AccountProfilePublicPort>), BusinessError> {
+    let host = unique_header(headers, header::HOST)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(missing)?;
+    state.targets.get(host).ok_or_else(missing)
+}
+
+async fn public_read(State(state): State<Arc<AccountProfilePublicState>>, request: Request) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        let (_, port) = public_target(&state, &headers)?;
+        port.read(&headers).await
+    }.await;
+    match result {
+        Ok(profile) => bounded(serde_json::json!({"data": profile})),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn public_save(State(state): State<Arc<AccountProfilePublicState>>, request: Request) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        let (origin, port) = public_target(&state, &headers)?;
+        if unique_header(&headers, header::ORIGIN)?.filter(|value| !value.is_empty()) != Some(origin.as_str()) {
+            return Err(BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use ERPX Account to change your settings."));
+        }
+        let content_type = unique_header(&headers, header::CONTENT_TYPE)?
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            .is_some_and(|value| value.eq_ignore_ascii_case("application/json"));
+        if !content_type {
+            return Err(BusinessError::invalid("JSON_REQUIRED", "Submit your account settings as JSON."));
+        }
+        if request.uri().query().is_some() {
+            return Err(invalid_input(PROFILE_INVALID));
+        }
+        let bytes = to_bytes(request.into_body(), 8192).await.map_err(|_| invalid_input(PROFILE_INVALID))?;
+        let body: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid_input(PROFILE_INVALID))?;
+        if !body.is_object() {
+            return Err(invalid_input(PROFILE_INVALID));
+        }
+        port.save(&headers, body).await
+    }.await;
     match result {
         Ok(profile) => bounded(serde_json::json!({"data": profile})),
         Err(error) => command_error_response(error),

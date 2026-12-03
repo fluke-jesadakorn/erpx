@@ -31,6 +31,21 @@ function request(origin: string, path: string, cookie = "", method = "GET", body
   return new Request(origin + path, { method, headers: { host: new URL(origin).host, origin, cookie, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 function cookies(response: Response) { return response.headers.getSetCookie().map(value => value.split(";")[0]).join("; "); }
+async function nativePublicProfile(request: Request) {
+  const raw = process.env.ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG;
+  if (!raw) throw Error('NATIVE_ACCOUNT_PROFILE_CONFIG_REQUIRED');
+  const config = JSON.parse(raw) as { privateBaseUrl: string; timeoutMs: number };
+  const { nativeRequest } = await import('@erpx/platform-runtime-server/public/native-http');
+  const headers: Record<string, string> = {
+    host: new URL(request.url).host,
+    origin: new URL(request.url).origin,
+    accept: 'application/json',
+    cookie: request.headers.get('cookie') ?? '',
+  };
+  const body = request.method === 'GET' ? undefined : await request.text();
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  return nativeRequest(new URL('/api/v1/account/profile', config.privateBaseUrl), { method: request.method, headers, ...(body === undefined ? {} : { body }) }, config.timeoutMs);
+}
 async function signIn(origin: string) {
   const { createAuth } = await import("@erpx/identity-access-server/adapters/auth");
   const response = await (await createAuth(origin)).handler(request(origin, "/api/auth/sign-in/email", "", "POST", { email, password: fixturePassword }));
@@ -149,6 +164,9 @@ it("reads and changes a central Account profile without Company or Platform auth
   const before = await GET(request(issuer, "/api/v1/account/profile", f.cookie));
   expect(before.status).toBe(200);
   expect(before.headers.get("cache-control")).toBe("private, no-store");
+  const native = await nativePublicProfile(request(issuer, "/api/v1/account/profile", f.cookie));
+  expect(native.status).toBe(200);
+  expect(await native.json()).toEqual({ data: { name: f.name, email: f.email, preferences: { language: "en", appearance: "system", version: 0 } } });
   expect(await before.json()).toEqual({ data: { name: f.name, email: f.email, preferences: { language: "en", appearance: "system", version: 0 } } });
   expect(await db.prepare("SELECT count(*) total FROM account_preferences WHERE user_id=?").bind(f.id).first("total")).toBe(0);
   const changed = await PATCH(request(issuer, "/api/v1/account/profile", f.cookie, "PATCH", f.input));
@@ -156,6 +174,14 @@ it("reads and changes a central Account profile without Company or Platform auth
   expect(await changed.json()).toEqual({ data: { name: f.input.name, email: f.email, preferences: { language: "th", appearance: "dark", version: 1 } } });
   expect(await db.prepare('SELECT name FROM "user" WHERE id=?').bind(f.id).first("name")).toBe(f.input.name);
   expect(await db.prepare("SELECT count(*) total FROM platform_assignments WHERE user_id=?").bind(f.id).first("total")).toBe(0);
+});
+
+it("serves Account profile PATCH through the public Axum route", async () => {
+  const f = await profileAccount();
+  const changed = await nativePublicProfile(request(issuer, "/api/v1/account/profile", f.cookie, "PATCH", f.input));
+  expect(changed.status).toBe(200);
+  expect(await changed.json()).toEqual({ data: { name: f.input.name, email: f.email, preferences: { language: "th", appearance: "dark", version: 1 } } });
+  expect(await db.prepare('SELECT name FROM "user" WHERE id=?').bind(f.id).first("name")).toBe(f.input.name);
 });
 
 it("rejects forged profile scope, foreign origins, another audience and copied legacy cookies", async () => {

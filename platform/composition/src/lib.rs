@@ -90,6 +90,8 @@ pub mod files_link_set;
 #[cfg(feature = "existing-business")]
 pub mod account_time_preference_http;
 #[cfg(feature = "existing-business")]
+pub mod account_profile_public_http;
+#[cfg(feature = "existing-business")]
 pub mod provider_context_http;
 pub mod agent_ai_gateway;
 pub mod agent_ai_providers;
