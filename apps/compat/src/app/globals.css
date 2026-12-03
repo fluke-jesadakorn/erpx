@@ -2526,8 +2526,8 @@
 @source "../../../../modules/identity-access/server/src/adapters/profile-membership.ts";
 @source "../../../../modules/identity-access/server/src/adapters/project-structure-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/project-worker-startup-subject.ts";
+@source "../../../../modules/identity-access/server/src/adapters/provider-context-native.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-context-selection.ts";
-@source "../../../../modules/identity-access/server/src/adapters/provider-context-store.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-context.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-entry.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-switcher.ts";
@@ -7654,7 +7654,6 @@
 @source "../../../../products/account/ui/src/routes/activate/page.tsx";
 @source "../../../../products/account/ui/src/routes/api/legal-portal/enroll/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/iam/[[...path]]/route.ts";
-@source "../../../../products/account/ui/src/routes/api/v1/account/profile/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/quick-access/[area]/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/join/route.ts";
 @source "../../../../products/account/ui/src/routes/forgot-password/page.tsx";
@@ -7682,7 +7681,6 @@
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/billing/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/billing/usage/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/commercial/[[...path]]/route.ts";
-@source "../../../../products/admin/ui/src/routes/api/v1/platform/context/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/iam/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/page-layouts/[pageKey]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/stripe/webhook/route.ts";

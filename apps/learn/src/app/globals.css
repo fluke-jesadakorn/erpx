@@ -1489,7 +1489,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-access.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-authority-snapshot.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-preference-key.ts";
-@source "../../../../modules/identity-access/server/src/adapters/account-preference-session.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-preference-snapshot.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-profile-native.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-profile.ts";
@@ -1590,8 +1589,8 @@
 @source "../../../../modules/identity-access/server/src/adapters/profile-membership.ts";
 @source "../../../../modules/identity-access/server/src/adapters/project-structure-sources.ts";
 @source "../../../../modules/identity-access/server/src/adapters/project-worker-startup-subject.ts";
+@source "../../../../modules/identity-access/server/src/adapters/provider-context-native.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-context-selection.ts";
-@source "../../../../modules/identity-access/server/src/adapters/provider-context-store.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-entry.ts";
 @source "../../../../modules/identity-access/server/src/adapters/provider-switcher.ts";
 @source "../../../../modules/identity-access/server/src/adapters/queued-command-authority.ts";

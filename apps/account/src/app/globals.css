@@ -3233,7 +3233,6 @@
 @source "../../../../products/account/ui/src/routes/activate/page.tsx";
 @source "../../../../products/account/ui/src/routes/api/legal-portal/enroll/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/iam/[[...path]]/route.ts";
-@source "../../../../products/account/ui/src/routes/api/v1/account/profile/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/quick-access/[area]/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/join/route.ts";
 @source "../../../../products/account/ui/src/routes/forgot-password/page.tsx";
