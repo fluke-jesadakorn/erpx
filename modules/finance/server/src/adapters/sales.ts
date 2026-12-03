@@ -11,7 +11,7 @@ import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import { calculateInvoiceLines } from "@erpx/finance-server/domain/finance-invoice-lines";
 import { financeSalesDefaults } from '@erpx/collaboration-server/public/native/native-finance-sales-defaults';
-import { salesInvoiceDraftSchema, salesDefaultsSchema, salesDefaultsDecisionSchema, salesQuerySchema, type SalesDefaults, type ReceiptSnapshot } from "@erpx/finance-server/domain/sales";
+import { salesInvoiceDraftSchema, salesDefaultsSchema, salesDefaultsDecisionSchema, salesQuerySchema, type SalesDefaults } from "@erpx/finance-server/domain/sales";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -25,7 +25,6 @@ import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {createInvoice} from '@erpx/finance-server/public/finance';
-import {withSalesCustomerReceiptIssue} from '@erpx/finance-server/adapters/sales-customer-receipts';
 import {salesDefaultsReferences,withSalesPostingCommand} from '@erpx/finance-server/adapters/sales-posting-setup';
 import { withFinancePurchasedCommand } from '@erpx/finance-server/adapters/purchase-boundary';
 import {standaloneSalesCompletionReceiptQuery} from '@erpx/finance-server/adapters/sales-completion-proof';
@@ -103,17 +102,6 @@ export async function salesWorkspace(actor: WorkContext, raw: z.input<typeof sal
   return { query, summary: summary.results, received: received.results, page, permissionRequired: null };
 }
 
-/** Called only inside the authorized settlement owner's PostgreSQL transaction. */
-
-export async function issueCustomerReceipt(actor:WorkContext,paymentId:string,key:string){
- requirePermission(actor,'finance.write');companyAuthority(actor);
- return withSalesCustomerReceiptIssue(actor,paymentId,key,async tx=>{
-  const input={paymentId},previous=await replayCommand(tx,actor,key,'finance.customer-receipt.issue',paymentId,input);if(previous)return previous;
-  const receipt=await ensureCustomerReceipt(tx,actor,paymentId);if(!receipt)throw new ApiError(409,'POSTED_RECEIPT_REQUIRED','A settled customer receipt with a posted journal is required.');
-  // ensureCustomerReceipt is idempotent and its native write carries the ledger.
-  return receipt;
- });
-}
 export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<typeof salesInvoiceDraftSchema>, key: string) {
   const db = await database(actor, "finance.write"); companyAuthority(actor); const input = salesInvoiceDraftSchema.parse(raw);
   const execute = async (tx: SqlDatabase) => {
