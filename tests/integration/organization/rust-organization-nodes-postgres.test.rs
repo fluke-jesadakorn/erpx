@@ -749,6 +749,55 @@ async fn relocation_moves_placement_authority_channels_and_rejects_stale_evidenc
         assert_eq!(preview.source_branch_id.as_deref(), Some("branch"));
         assert_eq!(preview.destination_branch_id.as_deref(), Some("destination"));
 
+        let old_evidence = RelocationSnapshot {
+            engagements: vec![("engagement-member".into(), 1, "active".into())],
+            positions: vec![("position-member".into(), 1)],
+            assignments: vec![("assignment-member".into(), 1)],
+            rules: vec![],
+            head: Some((2, None, Some("person-member".into()), Some(1))),
+            legacy_head: Some((2, "person-member".into())),
+            flow: Some(("source-flow".into(), 2, None)),
+        };
+        let old_snapshot = {
+            use sha2::{Digest, Sha256};
+            format!("{:x}", Sha256::digest(relocation_snapshot_json(&old_evidence)))
+        };
+        let old_check = old_snapshot.clone();
+        let accepted = PgUnitOfWork::new(pool.clone())
+            .run_once(TransactionOptions::default(), move |connection| {
+                let old_check = old_check.clone();
+                Box::pin(async move {
+                    let mut repo = PgOrganizationNodes::new(connection);
+                    let company = CompanyId::new("company")?;
+                    repo.relocation_snapshot(&company, "department", Some(&old_check)).await
+                })
+            }).await.unwrap();
+        assert_eq!(accepted, old_snapshot);
+        assert_ne!(preview.preview_snapshot, old_snapshot);
+
+        sqlx::raw_sql(
+            "INSERT INTO organization_drafts(id,company_id,owner_id,state,definition,created_at,updated_at)
+             VALUES('relocation-reservation-draft','company','owner','submitted','{}',1,1);
+             INSERT INTO organization_draft_requests(id,draft_id,company_id,item_keys,definition,baseline,
+                dependencies,state,actor_json,effective_at,created_at,updated_at)
+             VALUES('relocation-reservation-request','relocation-reservation-draft','company','[]','{}','{}',
+                '[]','scheduled','{}',1,1,1);
+             INSERT INTO organization_draft_reservations(company_id,kind,entity_id,request_id)
+             VALUES('company','position','position-member','relocation-reservation-request');"
+        ).execute(pool.raw()).await.unwrap();
+        let reserved = PgUnitOfWork::new(pool.clone())
+            .run_once(TransactionOptions::default(), |connection| {
+                Box::pin(async move {
+                    let mut repo = PgOrganizationNodes::new(connection);
+                    preview_change(&mut repo, owner(),
+                        existing("relocate", "department", "department", "Service", Some("destination"), 1, 0),
+                    ).await
+                })
+            }).await;
+        assert!(matches!(reserved, Err(PgTransactionError::Business(error)) if error.code == "ORGANIZATION_DRAFT_RESERVED"));
+        sqlx::query("DELETE FROM organization_draft_reservations WHERE request_id='relocation-reservation-request'")
+            .execute(pool.raw()).await.unwrap();
+
         let input = NodeChangeInput::parse(&json!({
             "action":"relocate","kind":"department","slug":null,"displayName":"Service",
             "branchId":"destination","targetNodeId":"department","expectedNodeVersion":1,

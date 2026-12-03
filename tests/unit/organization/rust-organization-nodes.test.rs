@@ -427,10 +427,10 @@ fn relocation_snapshot_json_keeps_the_retained_ordered_evidence() {
             Some(1_700_000_000_000),
         )),
         legacy_head: Some((1, "person".into())),
-        flow: Some(("flow".into(), 2)),
+        flow: Some(("flow".into(), 2, Some(r#"[{"kind": "person", "personId": "person"}]"#.into()))),
     };
     assert_eq!(
         relocation_snapshot_json(&snapshot),
-        "{\"engagements\":[{\"id\":\"engagement\",\"version\":3,\"status\":\"active\"}],\"positions\":[{\"id\":\"position\",\"version\":2}],\"assignments\":[{\"id\":\"assignment\",\"version\":4}],\"rules\":[{\"id\":\"rule\",\"version\":1}],\"head\":{\"version\":2,\"position_id\":\"head-position\",\"person_id\":\"person\",\"effective_at\":1700000000000},\"legacyHead\":{\"version\":1,\"person_id\":\"person\"},\"flow\":{\"id\":\"flow\",\"version\":2}}"
+        "{\"engagements\":[{\"id\":\"engagement\",\"version\":3,\"status\":\"active\"}],\"positions\":[{\"id\":\"position\",\"version\":2}],\"assignments\":[{\"id\":\"assignment\",\"version\":4}],\"rules\":[{\"id\":\"rule\",\"version\":1}],\"head\":{\"version\":2,\"position_id\":\"head-position\",\"person_id\":\"person\",\"effective_at\":1700000000000},\"legacyHead\":{\"version\":1,\"person_id\":\"person\"},\"flow\":{\"id\":\"flow\",\"version\":2,\"steps_json\":\"[{\\\"kind\\\": \\\"person\\\", \\\"personId\\\": \\\"person\\\"}]\"}}"
     );
 }

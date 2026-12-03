@@ -646,6 +646,7 @@ impl<'c> PgOrganizationNodes<'c> {
         &mut self,
         company: &CompanyId,
         node: &str,
+        expected: Option<&str>,
     ) -> Result<String, Error> {
         let engagements = sqlx::query(
             "SELECT id,version::bigint version,status FROM hr_engagements WHERE company_id=$1 AND department_id=$2 \
@@ -691,13 +692,13 @@ impl<'c> PgOrganizationNodes<'c> {
         .fetch_optional(&mut *self.connection)
         .await?;
         let flow = sqlx::query(
-            "SELECT id,version::bigint version FROM department_flow_versions WHERE company_id=$1 AND department_id=$2 ORDER BY version DESC LIMIT 1",
+            "SELECT id,version::bigint version,steps_json::text steps_json FROM department_flow_versions WHERE company_id=$1 AND department_id=$2 ORDER BY version DESC LIMIT 1",
         )
         .bind(company.as_str())
         .bind(node)
         .fetch_optional(&mut *self.connection)
         .await?;
-        let snapshot = RelocationSnapshot {
+        let mut snapshot = RelocationSnapshot {
             engagements: engagements
                 .into_iter()
                 .map(|row| {
@@ -746,14 +747,32 @@ impl<'c> PgOrganizationNodes<'c> {
                 .transpose()?,
             flow: flow
                 .map(|row| {
-                    Ok::<(String, i64), sqlx::Error>((row.try_get("id")?, row.try_get("version")?))
+                    Ok::<_, sqlx::Error>((
+                        row.try_get("id")?,
+                        row.try_get("version")?,
+                        Some(row.try_get("steps_json")?),
+                    ))
                 })
                 .transpose()?,
         };
-        Ok(format!(
-            "{:x}",
-            Sha256::digest(relocation_snapshot_json(&snapshot).as_bytes())
-        ))
+        let digest = |snapshot: &RelocationSnapshot| {
+            format!("{:x}", Sha256::digest(relocation_snapshot_json(snapshot).as_bytes()))
+        };
+        let current = digest(&snapshot);
+        if let Some(expected) = expected
+            && expected != current
+            && let Some((_, _, steps)) = snapshot.flow.as_mut()
+        {
+            // Older native previews committed to the immutable flow ID/version.
+            // Accept that digest only when the same published flow and other
+            // snapshot facts still match. New previews always bind the steps.
+            *steps = None;
+            let legacy = digest(&snapshot);
+            if expected == legacy {
+                return Ok(legacy);
+            }
+        }
+        Ok(current)
     }
 
     async fn apply_create(
@@ -1526,7 +1545,7 @@ impl OrganizationNodeRepository for PgOrganizationNodes<'_> {
                         .slug_conflict(&actor.company_id, destination, &slug)
                         .await?;
                     facts.relocation_snapshot = Some(
-                        self.relocation_snapshot(&actor.company_id, target.as_str())
+                        self.relocation_snapshot(&actor.company_id, target.as_str(), input.preview_snapshot.as_deref())
                             .await?,
                     );
                 }
@@ -1543,7 +1562,7 @@ impl OrganizationNodeRepository for PgOrganizationNodes<'_> {
         Box::pin(async move {
             self.transaction()?;
             let impact = self.impact(company, node).await?;
-            let snapshot = self.relocation_snapshot(company, node).await?;
+            let snapshot = self.relocation_snapshot(company, node, None).await?;
             Ok((impact, snapshot))
         })
     }
@@ -1593,10 +1612,11 @@ impl OrganizationNodeRepository for PgOrganizationNodes<'_> {
         &'a mut self,
         company: &'a CompanyId,
         node: &'a str,
+        expected: Option<&'a str>,
     ) -> OrganizationFuture<'a, String, Self::Error> {
         Box::pin(async move {
             self.transaction()?;
-            PgOrganizationNodes::relocation_snapshot(self, company, node).await
+            PgOrganizationNodes::relocation_snapshot(self, company, node, expected).await
         })
     }
 
@@ -1619,7 +1639,7 @@ impl OrganizationNodeRepository for PgOrganizationNodes<'_> {
                     .map(RecordId::as_str)
                     .unwrap_or_default();
                 let current = self
-                    .relocation_snapshot(&projection.company_id, target)
+                    .relocation_snapshot(&projection.company_id, target, command.input.preview_snapshot.as_deref())
                     .await?;
                 let saved = command.input.preview_snapshot.as_ref();
                 if let Some(saved) = saved

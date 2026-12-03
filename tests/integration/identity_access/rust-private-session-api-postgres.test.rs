@@ -7323,6 +7323,7 @@ async fn mounted_platform_provision_requires_the_current_holding_and_platform_as
 #[tokio::test]
 async fn mounted_organization_preview_preserves_relocation_scope_and_evidence() {
     use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
 
     account::with_system(|system| async move {
         let prepared = finance_facts::setup_with_finance(system, false).await;
@@ -7335,6 +7336,13 @@ async fn mounted_organization_preview_preserves_relocation_scope_and_evidence() 
                    ('preview-target','branch','preview-target','Target branch','company','company','preview-target','active'),
                    ('preview-department','department','preview-department','Test department','preview-source','company','preview-source','active');"
         ).execute(db).await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO department_flow_versions(id,company_id,department_id,version,steps_json,
+               published_by,reason,command_id,created_at)
+             VALUES('preview-flow','company','preview-department',2,$1::jsonb,'fixture-a','Preview route',
+               'preview-flow-command',1)"
+        ).bind(r#"[{"kind":"role","role":"people_manager"}]"#).execute(db).await.unwrap();
 
         let mut config = document(system).await;
         config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
@@ -7389,7 +7397,9 @@ async fn mounted_organization_preview_preserves_relocation_scope_and_evidence() 
             assert_eq!(first["destinationBranchId"], "preview-target");
             assert_eq!(first["impact"]["staff"], 0);
             assert_eq!(first["impact"]["positions"], 0);
-            assert!(!first["previewSnapshot"].as_str().unwrap().is_empty());
+            // The legacy Postgres adapter exposes jsonb as text before JSON.stringify.
+            let evidence = r#"{"engagements":[],"positions":[],"assignments":[],"rules":[],"head":null,"legacyHead":null,"flow":{"id":"preview-flow","version":2,"steps_json":"[{\"kind\": \"role\", \"role\": \"people_manager\"}]"}}"#;
+            assert_eq!(first["previewSnapshot"], format!("{:x}", Sha256::digest(evidence)));
             let repeat = preview(call(true, true, "7", origin, "company").await.unwrap()).await;
             assert_eq!(repeat, first);
             assert_eq!(call(false, true, "7", origin, "company").await.unwrap().status(), StatusCode::UNAUTHORIZED);

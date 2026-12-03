@@ -1037,7 +1037,7 @@ pub struct RelocationSnapshot {
     pub rules: Vec<(String, i64)>,
     pub head: Option<(i64, Option<String>, Option<String>, Option<i64>)>,
     pub legacy_head: Option<(i64, String)>,
-    pub flow: Option<(String, i64)>,
+    pub flow: Option<(String, i64, Option<String>)>,
 }
 
 pub fn relocation_snapshot_json(snapshot: &RelocationSnapshot) -> String {
@@ -1083,8 +1083,11 @@ pub fn relocation_snapshot_json(snapshot: &RelocationSnapshot) -> String {
     };
     let flow = match &snapshot.flow {
         None => "null".to_owned(),
-        Some((id, version)) => {
-            format!("{{\"id\":\"{}\",\"version\":{}}}", escape(id), version)
+        Some((id, version, steps)) => {
+            let steps = steps.as_ref().map_or_else(String::new, |steps| {
+                format!(",\"steps_json\":{}", Value::String(steps.clone()))
+            });
+            format!("{{\"id\":\"{}\",\"version\":{}{}}}", escape(id), version, steps)
         }
     };
     format!(

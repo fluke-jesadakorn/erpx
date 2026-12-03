@@ -370,6 +370,7 @@ pub trait OrganizationNodeRepository: Send {
         &'a mut self,
         company: &'a CompanyId,
         node_id: &'a str,
+        expected: Option<&'a str>,
     ) -> OrganizationFuture<'a, String, Self::Error>;
 
     fn persist_save<'a>(
@@ -638,6 +639,9 @@ pub async fn preview_change<R: OrganizationNodeRepository>(
     let facts = repository
         .save_target_facts(&projection, &input, None)
         .await?;
+    if input.expected_version == 0 {
+        validate_reserved_draft(facts.reserved_department)?;
+    }
     validate_target_facts(
         &input,
         facts
@@ -718,7 +722,7 @@ pub async fn review_change<R: OrganizationNodeRepository>(
             let submitted = repository.submitted_snapshot(id).await?;
             let target = change.target_node_id.clone().unwrap_or_default();
             let current = repository
-                .relocation_snapshot(&actor.command.company_id, &target)
+                .relocation_snapshot(&actor.command.company_id, &target, submitted.as_deref())
                 .await?;
             validate_review_before_apply(submitted.as_ref(), &current)?;
         }
