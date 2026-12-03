@@ -2266,6 +2266,7 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                                 .await?;
                             return Ok(InboxHttpReadReply::Page(Box::new(page)));
                         }
+                        let social_posts = Arc::new(social_home::InboxSocialPosts::new(current, now)?);
                         let mut targets = PgInboxTargets::with_delegate(
                             workspace.branch_id.as_ref().map(|id| id.as_str()),
                             workspace.department_id.as_ref().map(|id| id.as_str()),
@@ -2353,7 +2354,8 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                                         workspace.branch_id.as_ref().map(|id| id.as_str()),
                                         workspace.department_id.as_ref().map(|id| id.as_str()),
                                     )
-                                    .assignment(Some(selected.assignment().id.as_str())),
+                                    .assignment(Some(selected.assignment().id.as_str()))
+                                    .selected_post_policy(now, social_posts.clone()),
                                 ),
                                 // Records settles last: the people delegate earlier in the
                                 // chain keeps settling leave/expense as today, while the
@@ -2397,7 +2399,7 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                                         workspace.department_id.as_ref().map(|id| id.as_str()),
                                     )
                                     .assignment(Some(selected.assignment().id.as_str()))
-                                    .selected_at(now)
+                                    .selected_post_policy(now, social_posts)
                                     .selected_handbook_access(
                                         current.has_permission("module.collaboration.read")
                                             && current.modules().iter().any(|module| module == "collaboration"),

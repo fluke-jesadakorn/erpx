@@ -75,7 +75,7 @@ pub use crate::adapters::inbox_workflow::{
     workflow_history_capabilities,
 };
 pub use crate::adapters::inbox_operations::{
-    OperationsInboxTargets, is_operations_inbox_target, operational_exception_href,
+    InboxPostFuture, InboxPostPolicy, OperationsInboxTargets, is_operations_inbox_target, operational_exception_href,
     operations_history_capabilities, post_href, staff_task_href,
 };
 pub use crate::adapters::inbox_records::{

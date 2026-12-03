@@ -241,9 +241,23 @@ fn pivot(error: PgTransactionError<BusinessError>) -> BusinessError {
 /// Native Operations visibility delegate, composed via
 /// `PgInboxTargets::with_delegate`. Operations-only: every other source type
 /// defers to the existing fail-closed behavior instead of inventing a link.
+pub type InboxPostFuture<'a> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<bool, BusinessError>> + Send + 'a>,
+>;
+
+pub trait InboxPostPolicy: Send + Sync {
+    fn visible<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        post_id: &'a str,
+    ) -> InboxPostFuture<'a>;
+}
+
 pub struct OperationsInboxTargets {
     branch_id: Option<String>,
     department_id: Option<String>,
+    selected_at: Option<i64>,
+    posts: Option<std::sync::Arc<dyn InboxPostPolicy>>,
     assignment_id: Option<String>,
     enforcement: Option<PackageEnforcementMode>,
     projects_enforcement: Option<PackageEnforcementMode>,
@@ -255,6 +269,8 @@ impl OperationsInboxTargets {
             branch_id: branch_id.map(str::to_owned),
             department_id: department_id.map(str::to_owned),
             assignment_id: None,
+            selected_at: None,
+            posts: None,
             enforcement: None,
             projects_enforcement: None,
         }
@@ -266,6 +282,16 @@ impl OperationsInboxTargets {
         self.assignment_id = assignment_id
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
+        self
+    }
+
+    pub fn selected_post_policy(
+        mut self,
+        now: i64,
+        posts: std::sync::Arc<dyn InboxPostPolicy>,
+    ) -> Self {
+        self.selected_at = Some(now);
+        self.posts = Some(posts);
         self
     }
 
@@ -569,6 +595,7 @@ pub(crate) async fn task_target(
     c: &mut PgConnection,
     gate: &OperationsGate,
     source_id: &str,
+    posts: Option<&dyn InboxPostPolicy>,
 ) -> Result<Option<InboxTarget>, BusinessError> {
     let assignment = resolve_assignment(
         c,
@@ -701,7 +728,7 @@ pub(crate) async fn task_target(
     // read below, exactly like the oracle proving purchase authority
     // before the scoped application read.
     if !is_project && gate.work_gated() {
-        if has_origins && !social_origins_visible(c, gate, source_id).await? {
+        if has_origins && !social_origins_visible(c, gate, source_id, posts).await? {
             return Err(work_task_source_unavailable());
         }
         if gate.apps_enforced() {
@@ -740,8 +767,8 @@ pub(crate) async fn task_target(
     let Some(source_post_id) = row else {
         return Err(task_not_found());
     };
-    if let Some(post_id) = source_post_id {
-        post_visible(c, gate, &post_id).await?;
+    if source_post_id.is_some() && !social_origins_visible(c, gate, source_id, posts).await? {
+        return Err(post_not_found());
     }
     Ok(Some(InboxTarget {
         href: Some(staff_task_href(source_id)),
@@ -755,7 +782,23 @@ async fn social_origins_visible(
     c: &mut PgConnection,
     gate: &OperationsGate,
     source_id: &str,
+    posts: Option<&dyn InboxPostPolicy>,
 ) -> Result<bool, BusinessError> {
+    if let Some(policy) = posts {
+        let origins: Vec<String> = sqlx::query_scalar(
+            "SELECT post_id FROM social_task_origins WHERE task_id=$1 ORDER BY post_id",
+        )
+        .bind(source_id)
+        .fetch_all(&mut *c)
+        .await
+        .map_err(|_| storage())?;
+        for post_id in origins {
+            if !policy.visible(c, &post_id).await? {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
     let blocked: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM social_task_origins origin \
           LEFT JOIN social_posts post ON post.id=origin.post_id AND post.company_id=$2 \
@@ -805,7 +848,14 @@ async fn post_target(
     c: &mut PgConnection,
     gate: &OperationsGate,
     source_id: &str,
+    posts: Option<&dyn InboxPostPolicy>,
 ) -> Result<Option<InboxTarget>, BusinessError> {
+    if let Some(policy) = posts {
+        if !policy.visible(c, source_id).await? {
+            return Err(post_not_found());
+        }
+        return Ok(Some(InboxTarget { href: Some(post_href(source_id)), source: None }));
+    }
     if gate.apps_enforced() {
         let assignment = resolve_assignment(
             c,
@@ -864,12 +914,14 @@ impl InboxTargetPort for OperationsInboxTargets {
                 Some(mode) => mode,
                 None => enforcement_mode("ERPX_PROJECTS_PACKAGE_ENFORCEMENT")?,
             };
-            let now: i64 = sqlx::query_scalar(
-                "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-            )
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(|_| storage())?;
+            let now = if let Some(now) = self.selected_at {
+                now
+            } else {
+                sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
+                    .fetch_one(&mut *connection)
+                    .await
+                    .map_err(|_| storage())?
+            };
             let gate = OperationsGate {
                 company,
                 user_id: user_id.to_owned(),
@@ -882,8 +934,8 @@ impl InboxTargetPort for OperationsInboxTargets {
             };
             match source_type {
                 "operational_exception" => exception_target(connection, &gate, source_id).await,
-                "task" => task_target(connection, &gate, source_id).await,
-                "post" => post_target(connection, &gate, source_id).await,
+                "task" => task_target(connection, &gate, source_id, self.posts.as_deref()).await,
+                "post" => post_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 _ if retained_inbox_destination(source_type, source_id).is_some() => {
                     Err(owner_unavailable())
                 }

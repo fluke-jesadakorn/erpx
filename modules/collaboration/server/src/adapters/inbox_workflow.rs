@@ -100,7 +100,7 @@
 //! - Presentation joins and facts (names, histories, eligibility,
 //!   purchase controls, decisions, occurrences, threads) are not
 //!   visibility: rows passing the identity proof resolve without them.
-use crate::adapters::inbox_operations::{OperationsGate, task_target};
+use crate::adapters::inbox_operations::{InboxPostPolicy, OperationsGate, task_target};
 use crate::adapters::inbox_pg::{InboxTarget, InboxTargetFuture, InboxTargetPort};
 use crate::adapters::inbox_targets::{encode_uri_component, retained_inbox_destination, source_record_label};
 use erpx_commercial_server::public::capability_decision::PgCapabilityDecisionReader;
@@ -361,6 +361,7 @@ pub struct WorkflowInboxTargets {
     assignment_id: Option<String>,
     handbook_access: Option<(bool, bool)>,
     selected_at: Option<i64>,
+    posts: Option<std::sync::Arc<dyn InboxPostPolicy>>,
     apps_enforcement: Option<PackageEnforcementMode>,
     projects_enforcement: Option<PackageEnforcementMode>,
     assets_enforcement: Option<PackageEnforcementMode>,
@@ -375,6 +376,7 @@ impl WorkflowInboxTargets {
             assignment_id: None,
             handbook_access: None,
             selected_at: None,
+            posts: None,
             apps_enforcement: None,
             projects_enforcement: None,
             assets_enforcement: None,
@@ -397,8 +399,9 @@ impl WorkflowInboxTargets {
         self
     }
 
-    pub fn selected_at(mut self, now: i64) -> Self {
+    pub fn selected_post_policy(mut self, now: i64, posts: std::sync::Arc<dyn InboxPostPolicy>) -> Self {
         self.selected_at = Some(now);
+        self.posts = Some(posts);
         self
     }
 
@@ -693,6 +696,7 @@ async fn task_alert_target(
     c: &mut PgConnection,
     gate: &WorkflowGate,
     source_id: &str,
+    posts: Option<&dyn InboxPostPolicy>,
 ) -> Result<Option<InboxTarget>, BusinessError> {
     let operations = OperationsGate {
         company: gate.company.clone(),
@@ -704,7 +708,7 @@ async fn task_alert_target(
         projects_mode: gate.projects_mode,
         now: gate.now,
     };
-    task_target(c, &operations, source_id).await
+    task_target(c, &operations, source_id, posts).await
 }
 
 /// Retained handoff proof: the project purchase with the Project authority,
@@ -1206,7 +1210,7 @@ impl InboxTargetPort for WorkflowInboxTargets {
                 now,
             };
             match source_type {
-                "staff_task_alert" => task_alert_target(connection, &gate, source_id).await,
+                "staff_task_alert" => task_alert_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 "project_handoff" => project_handoff_target(connection, &gate, source_id).await,
                 "maintenance_work" => {
                     maintenance_target(

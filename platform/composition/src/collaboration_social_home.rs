@@ -4,7 +4,7 @@ use super::{
     SocialScope, SocialService, TimestampMillis, WorkAuthorizationRequest, WorkScopeKind, business,
     current_package_catalogue, display_name, scope_error, social_scope,
 };
-use erpx_collaboration_server::public::inbox::encode_uri_component;
+use erpx_collaboration_server::public::inbox::{InboxPostFuture, InboxPostPolicy, encode_uri_component};
 use erpx_collaboration_server::public::social::{
     SocialHomeAdditions, SocialHomeCandidate, SocialHomePolicy, SocialHomePolicyFuture,
     SocialHomeSelection, read_social_thread_candidate, social_audience_teams,
@@ -769,6 +769,77 @@ async fn included_source_entry(
         CapabilityPurpose::History,
         false,
     ))
+}
+
+/// Inbox only consumes the protected post identity, never its body or files.
+pub(super) struct InboxSocialPosts {
+    scope: SocialScope,
+    permissions: SourcePermissions,
+    purchase: tokio::sync::OnceCell<PagePurchase>,
+}
+
+impl InboxSocialPosts {
+    pub(super) fn new(current: &AuthorizedWorkContext, now: i64) -> Result<Self, BusinessError> {
+        let company = &current.selection().workspace().company_id;
+        Ok(Self {
+            scope: social_scope(current, company, current.user_id().as_str().to_owned(), now, false)?,
+            permissions: SourcePermissions::from(current),
+            purchase: tokio::sync::OnceCell::new(),
+        })
+    }
+
+    async fn check(&self, connection: &mut PgConnection, post_id: &str) -> Result<bool, Error> {
+        let scope = &self.scope;
+        let Some(candidate) = read_social_thread_candidate(connection, scope, post_id).await? else {
+            return Ok(false);
+        };
+        let project = if candidate.audience_kind.as_deref() == Some("project") {
+            let Some(id) = candidate.audience_id.as_deref() else {
+                return Ok(false);
+            };
+            if social_project_reference(
+                connection,
+                scope.company_id.as_str(),
+                scope.user_id.as_str(),
+                id,
+                SocialProjectAccess::AudienceOrPreview,
+            )
+            .await?
+            .is_none()
+            {
+                return Ok(false);
+            }
+            true
+        } else {
+            false
+        };
+        let Some(sources) = read_sources(connection, scope, &candidate).await? else {
+            return Ok(false);
+        };
+        let purchase = self.purchase
+            .get_or_try_init(|| PagePurchase::load(connection, &scope.company_id, scope.now, "", false))
+            .await?;
+        Ok(admitted(
+            self.permissions,
+            purchase,
+            &candidate,
+            project,
+            &sources,
+            CapabilityPurpose::History,
+            false,
+        ))
+    }
+}
+
+impl InboxPostPolicy for InboxSocialPosts {
+    fn visible<'a>(&'a self, connection: &'a mut PgConnection, post_id: &'a str) -> InboxPostFuture<'a> {
+        Box::pin(async move {
+            self.check(connection, post_id).await.map_err(|error| match error {
+                Error::Business(error) => error,
+                Error::Persistence(_) => super::unavailable(),
+            })
+        })
+    }
 }
 
 impl PagePolicy<'_> {

@@ -4943,6 +4943,70 @@ async fn mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek() 
             assert_eq!(editor["items"][0]["sourceId"], "mixed-handbook-draft");
             assert_eq!(editor["items"][1]["source"]["version"], 3);
             assert_eq!(editor["items"][1]["href"], "/handbook/mixed-handbook?edit=1");
+            if enforced {
+                sqlx::raw_sql(
+                    r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                      VALUES('company','work-social',1,'active',0,1,'Social Inbox fixture','Synthetic evidence',0);
+                      INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                      SELECT 'inbox-social-grant',company_id,package_id,'fixture-a','fixture',NULL,
+                        jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                        'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                      FROM company_package_grants WHERE company_id='company' AND package_id='work-social';
+                      INSERT INTO company_package_history_rights(company_id,package_id,package_version,source_event_id,source_image,source_grant_version,retained_at)
+                      VALUES('company','work-social',1,'inbox-social-grant','after',1,0);"#,
+                ).execute(db).await.unwrap();
+            }
+            sqlx::raw_sql(
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('inbox-social-department','department','inbox-social-department','Inbox fixture department',
+                    'branch','company','branch','active');
+                 INSERT INTO social_posts(id,company_id,author_id,author_name,body,state,version,created_at,updated_at,
+                    branch_id,department_id,audience_kind,purpose)
+                 VALUES('inbox-social-open','company','fixture-b','Fixture','Company','published',1,10,10,NULL,NULL,'company','update'),
+                       ('inbox-social-member','company','fixture-b','Fixture','Participants','published',1,10,10,NULL,NULL,'participants','update'),
+                       ('inbox-social-private','company','fixture-b','Fixture','Other participants','published',1,10,10,NULL,NULL,'participants','update'),
+                       ('inbox-social-dept','company','fixture-b','Fixture','Department','published',1,10,10,'branch','inbox-social-department','department','update'),
+                       ('inbox-social-origin','company','fixture-b','Fixture','Hidden task origin','published',1,10,10,NULL,NULL,'participants','update'),
+                       ('inbox-social-handover','company','fixture-b','Fixture','Unresolved handover','published',1,10,10,NULL,NULL,'participants','handover');
+                 INSERT INTO social_post_participants(post_id,user_id)
+                 VALUES('inbox-social-member','fixture-a'),('inbox-social-private','fixture-b'),('inbox-social-origin','fixture-b'),
+                       ('inbox-social-handover','fixture-a');
+                 INSERT INTO social_post_sources(post_id,ordinal,source_kind,source_id)
+                 VALUES('inbox-social-handover',0,'staff_task','missing-inbox-handover-task');
+                 INSERT INTO staff_tasks(id,company_id,title,creator_user_id,assignee_user_id,due_at,created_at,updated_at)
+                 VALUES('inbox-social-task','company','Task','fixture-a','fixture-b',10,10,10),
+                       ('inbox-social-hidden-task','company','Hidden task','fixture-a','fixture-b',10,10,10);
+                 INSERT INTO social_task_origins(post_id,task_id,source_version,source_hash,created_by,created_at)
+                 VALUES('inbox-social-open','inbox-social-task',1,'fixture','fixture-a',10),
+                       ('inbox-social-origin','inbox-social-hidden-task',1,'fixture','fixture-a',10);"
+            ).execute(db).await.unwrap();
+            for (id, source_type, source_id) in [
+                ("inbox-social-a", "post", "inbox-social-open"),
+                ("inbox-social-b", "post", "inbox-social-member"),
+                ("inbox-social-c", "post", "inbox-social-private"),
+                ("inbox-social-d", "post", "inbox-social-dept"),
+                ("inbox-social-e", "task", "inbox-social-task"),
+                ("inbox-social-f", "task", "inbox-social-hidden-task"),
+                ("inbox-social-g", "staff_task_alert", "inbox-social-task"),
+                ("inbox-social-h", "staff_task_alert", "inbox-social-hidden-task"),
+                ("inbox-social-i", "post", "inbox-social-handover"),
+            ] {
+                sqlx::query(
+                    "INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                     VALUES($1,'company',$1,$2,$3,1,'work','Signed Social fixture',10)"
+                ).bind(id).bind(source_type).bind(source_id).execute(db).await.unwrap();
+                sqlx::query(
+                    "INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)
+                     VALUES($1,$1,'company','fixture-a',10)"
+                ).bind(id).execute(db).await.unwrap();
+            }
+            let social_path = format!("{NOTIFICATIONS}?view=all&search=Signed%20Social");
+            let social = data(read(&social_path).await.unwrap()).await;
+            let ids = social["items"].as_array().unwrap().iter()
+                .map(|item| item["id"].as_str().unwrap()).collect::<Vec<_>>();
+            assert_eq!(ids, ["inbox-social-g", "inbox-social-e", "inbox-social-b", "inbox-social-a"], "{social}");
+            assert_eq!(social["items"][0]["href"], "/staff-tasks/inbox-social-task");
+            assert_eq!(social["items"][2]["href"], "/posts/inbox-social-member");
         }).await;
     }).await;
 }
