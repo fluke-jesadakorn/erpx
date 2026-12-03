@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26394,
+    "revision": 26398,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -284759,7 +284759,7 @@
         "owner": "organization",
         "title": "Remove TypeScript POST Organization preview fallback",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -284773,15 +284773,63 @@
           "lane:cutover.organization.node-change-http-preview"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "baseSha": "0a1d6a4c91a92a2d53278cad93a3c5cc3b26168f",
+        "implementedCommit": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+        "lastPushedSha": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Live People HTTP preview fallback removed; exact split leaves the shared route file and separate Organization Drafts TypeScript preview. Scope changes no SQL implementation.",
+            "sourceSha": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+            "result": "passed",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people/[...path]/route.ts#POST:organization/changes/preview(legacy)"
+            ]
+          },
+          {
+            "command": "mounted_organization_preview_preserves_relocation_scope_and_evidence",
+            "note": "Leased 1/1 signed Axum; exact relocation branches, impact, stable preview evidence, no persisted move, stale context 409, unsigned 401, wrong role/origin 403 and private no-store.",
+            "sourceSha": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+            "result": "passed"
+          },
+          {
+            "command": "People app typecheck and 13 Organization transport tests",
+            "note": "All passed. Signed Host/session/CAS and preview wire retained, missing config fails closed, route cannot invoke legacy preview.",
+            "sourceSha": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+            "result": "passed"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Both passed.",
+            "sourceSha": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+            "result": "passed"
+          },
+          {
+            "command": "relocation_moves_placement_authority_channels_and_rejects_stale_evidence",
+            "note": "Leased Organization owner relocation case passed on the unchanged Rust owner code.",
+            "sourceSha": "f0edf5cc696d6b4562810c7b23169950dbe975af",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/organization/server/src/adapters/organization-drafts.ts",
+            "consumer": "Organization Drafts previewRelocation",
+            "removalTaskId": "retire.organization.organization",
+            "removalCondition": "Move Drafts preview/snapshot and mutation consumers to the native Organization unit with signed parity, then delete the shared TypeScript preview application and export."
+          }
+        ],
         "scopeRefinementRequired": false,
-        "nextAction": "Add signed mounted preview proof for Company scope, origin, stale work selection and relocation impact/hash, backed by relocation_moves_placement_authority_channels_and_rejects_stale_evidence. Then make preview fail closed in the native client and remove one live People route fallback. Organization Drafts still uses the TS preview application and remains under retire.organization.organization.",
+        "nextAction": "Migrate Organization Drafts previewRelocation and saveDepartment through the native Organization owner, preserving schedule impact and snapshot freshness, then remove unreferenced legacy preview implementation and export. Continue independent Inbox source authority and remaining G4 retirement.",
         "blocker": null,
-        "handoff": null
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       }
     ],
     "migrationProgress": {
@@ -284791,20 +284839,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2625,
-      "migratedPackets": 1937,
+      "migratedPackets": 1938,
       "statusCounts": {
-        "pending": 19,
+        "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1937,
+        "migrated": 1938,
         "blocked": 638,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:41:58.722Z",
+    "updatedAt": "2026-12-03T10:45:40.337Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
