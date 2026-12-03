@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27148,
+    "revision": 27149,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -268229,7 +268229,7 @@
           "generation": 282
         },
         "baseSha": null,
-        "implementedCommit": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9",
+        "implementedCommit": "d0b0cd7815ee645578aace726df6ce7635356dc9",
         "lastPushedSha": null,
         "checks": [
           {
@@ -268305,6 +268305,31 @@
             "command": "bun run typecheck",
             "result": "passed",
             "sourceSha": "d220cd49dec242e16f08bcefe5f25c9aa6359ab9"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d0b0cd7815ee645578aace726df6ce7635356dc9"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.native-leave-summary-postgres.integration",
+            "result": "passed",
+            "sourceSha": "d0b0cd7815ee645578aace726df6ce7635356dc9",
+            "detail": "4/4 leased PostgreSQL"
+          },
+          {
+            "command": "native leave summary HTTP on dev PostgreSQL",
+            "result": "passed",
+            "sourceSha": "d0b0cd7815ee645578aace726df6ce7635356dc9",
+            "detail": "GET /api/v1/holdings/acme/leave/summary on current binary returned 200"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d0b0cd7815ee645578aace726df6ce7635356dc9",
+            "before": 4,
+            "after": 0,
+            "detail": "Removed readLeaveSummaryTypes/Requests/Holidays and the paged list SQL from the application/adapter"
           }
         ],
         "retainedLegacy": [],
@@ -268345,7 +268370,7 @@
           "shared-integration",
           "database-browser"
         ],
-        "nextAction": "Native HTTP parity is proven on leased databases. Remaining: bind the native server to the registered suite dynamic companies, switch leaveSummary/listOwnLeavePage and the four Next summary routes, then delete the TS read SQL."
+        "nextAction": "Callers now use the native summary/list and the TS readers are deleted. Remaining: mount leave/summary on the gateway and delete the four Next route files; the registered self-service suite needs a per-test native binding (current attempt reaches the server but native commands return 404)."
       },
       {
         "goalId": "G4",
@@ -286715,7 +286740,7 @@
       }
     },
     "lastCoordinatorGeneration": 282,
-    "updatedAt": "2026-12-03T22:10:44.246Z",
+    "updatedAt": "2026-12-03T22:24:31.208Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
