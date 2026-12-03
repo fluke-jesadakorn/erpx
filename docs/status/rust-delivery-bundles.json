@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26370,
+    "revision": 26376,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -284508,6 +284508,75 @@
         "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "cutover.collaboration.inbox-notifications-route",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Remove Next Inbox notifications list fallback",
+        "kind": "migration",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+          "tests/unit/collaboration/native-inbox-screen.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.collaboration.inbox-notifications-route"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Fix native Notifications selected ingress and per-source Field admission, then verify signed modules-empty employees and outstanding owner cases before removing fallback. Current route stays intact.",
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T10:18:34.149Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Fix native Notifications selected ingress and per-source Field admission, then verify signed modules-empty employees and outstanding owner cases before removing fallback. Current route stays intact."
+        }
+      },
+      {
+        "id": "verify.collaboration.inbox-calendar-signed",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Qualify Calendar notifications over signed mounted Inbox",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.collaboration.inbox-calendar-signed"
+        ],
+        "claim": null,
+        "baseSha": "96c4667610be9f9034ae0f9d2007110a324b0879",
+        "implementedCommit": "cb87880259203197836039d98f56cfeb54dae951",
+        "lastPushedSha": "cb87880259203197836039d98f56cfeb54dae951",
+        "checks": [
+          {
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "sourceSha": "cb87880259203197836039d98f56cfeb54dae951",
+            "result": "passed",
+            "note": "Signed mounted PostgreSQL fixture passes 1/1. Checks current Calendar version and escaped href, nonattendee and missing-row filtering, same-timestamp paging, removed event without target, mixed Field/ordinary delivery, signed CAS/anonymous denial and no-store."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Carry forward Calendar as signed parity evidence. Fix Notifications selected-only ingress with Office-independent notices and a Field eligibility skip before retrying live fallback cutover; qualify Legal, Marketing, Manufacturing, Handbook and employee owner rows.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284516,7 +284585,7 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2623,
+      "totalPackets": 2624,
       "migratedPackets": 1937,
       "statusCounts": {
         "pending": 18,
@@ -284524,13 +284593,13 @@
         "ready_for_integration": 24,
         "integrating": 0,
         "migrated": 1937,
-        "blocked": 637,
+        "blocked": 638,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:16:01.416Z",
+    "updatedAt": "2026-12-03T10:20:01.157Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
