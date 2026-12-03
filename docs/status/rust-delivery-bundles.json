@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26061,
+    "revision": 26192,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261202-withdraw-verified",
+      "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
-      "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T23:43:20.870Z",
-      "expiresAt": "2026-12-03T00:13:20.870Z",
-      "generation": 265,
-      "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
+      "startedAt": "2026-12-03T08:49:45.857Z",
+      "heartbeatAt": "2026-12-03T08:49:45.857Z",
+      "expiresAt": "2026-12-03T09:19:45.858Z",
+      "generation": 274,
+      "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -229161,7 +229161,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Inbox SELECTs 0 (316->308); next migrate integration oracles and other owner reads"
+        "nextAction": "Bind native Field inbox candidate merging for both page and summary on the selected Holding source unit. Existing PgInboxUnit::item returns NATIVE_FIELD_INBOX_REQUIRED for field_service_order. Port the signed Field candidate selection, filter the seven Field source kinds from generic rows, and preserve cursor/order and inventory destinations. Verify mounted Field/ordinary parity before retiring the singleton Next notifications fallback, one reachable TS prepare and three unique private fragment kinds. Continue separately for People identity parity."
       },
       {
         "goalId": "G4",
@@ -247131,7 +247131,7 @@
       {
         "goalId": "G3",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -247174,13 +247174,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "pos",
-          "at": "2026-12-02T12:52:33.654Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "handoff",
+          "runId": "run-20261203-g5",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T01:49:10.833Z",
+          "previousStatus": "integrating",
+          "reason": "released with work preserved",
           "nextAction": "Pushed 3b6461c45 and three routes absent. Exact native and gateway passed; broader Product SSO integration is red and needs scoped fixture reconciliation."
         },
         "scopeRefinementRequired": false,
@@ -264406,16 +264406,59 @@
         "baseSha": "3a40b77fd1d4704ec7de96f1f94f42badb9a7045",
         "implementedCommit": "558227f960837ba59c5c349578cc004d92866572",
         "lastPushedSha": "558227f960837ba59c5c349578cc004d92866572",
-        "checks": [],
+        "checks": [
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "tests": 99,
+            "note": "99 passed; 0 failed. Includes the new drift guard both_bind_dialects_stay_one_statement. Lead-verified. This also repairs the regression introduced at 558227f96, whose legal_request_image_sql! macro hid the raw-string bind dialects and broke records.native-records-read.unit (2 cases)."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --test legal_attachment_source_read_postgres",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "tests": 3,
+            "note": "3 passed against leased PostgreSQL: planned_source_image_reads_one_snapshot_without_foreign_rows, owner_route_returns_the_pending_department_rows, mounted_owner_router_serves_the_pending_route. Lead-verified."
+          },
+          {
+            "command": "cargo check -p erpx-records-server",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "note": "exit 0; the warnings are pre-existing in erpx-workflow-server."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "before": 20,
+            "after": 20,
+            "note": "No decrease and nothing deletable: the native transaction-bound port exists and passes, but both live TypeScript callers (modules/files .../employee-evidence-read.ts and modules/legal .../evidence-attachment-read.ts) still execute the plan on their own serializable connection, and neither is in this task's allowedPaths. The strict audit still records native-records-read.ts:211 sql-value:plan.sql."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file deleted."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "note": "None removed; no TypeScript entrypoint deleted by this packet."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261202-codex-continuation",
-          "agentId": "projects",
-          "at": "2026-12-02T08:25:16.124Z",
+          "runId": "run-20261203-g5",
+          "agentId": "worker-records",
+          "at": "2026-12-03T01:53:56.159Z",
           "previousStatus": "ready_for_integration",
-          "reason": "handoff",
-          "nextAction": "Bind typed Records public lease and source image on the same serializable connection in native Files employee evidence and Legal preservation transactions. Run records.legal-attachment-source-read-postgres.integration plus owner HTTP parity. Delete the old TS plan path only after both callers switch."
+          "reason": "released with work preserved",
+          "nextAction": "Blocked on caller binding: platform/composition/src/files.rs has no employee-evidence or Legal-preservation content owner, so both TS callers still run the prepared plan themselves. Dispatch a follow-up slice that composes lock_legal_request_attachment_sources/source_image on the caller open serializable connection, then switches those callers and deletes the TS plan path."
         },
         "scopeRefinementRequired": false,
         "id": "cutover.records.legal-attachment-source-port",
@@ -264431,7 +264474,7 @@
           "database-browser",
           "heavy-build"
         ],
-        "nextAction": "Bind typed Records public lease and source image on the same serializable connection in native Files employee evidence and Legal preservation transactions. Run records.legal-attachment-source-read-postgres.integration plus owner HTTP parity. Delete the old TS plan path only after both callers switch."
+        "nextAction": "Blocked on caller binding: platform/composition/src/files.rs has no employee-evidence or Legal-preservation content owner, so both TS callers still run the prepared plan themselves. Dispatch a follow-up slice that composes lock_legal_request_attachment_sources/source_image on the caller open serializable connection, then switches those callers and deletes the TS plan path."
       },
       {
         "id": "migrate.pos.sale-completion-table-release",
@@ -264457,17 +264500,62 @@
         "baseSha": "3a40b77fd1d4704ec7de96f1f94f42badb9a7045",
         "implementedCommit": "0281b762cdac44bcb725a63ada3195243aad47b5",
         "lastPushedSha": "0281b762cdac44bcb725a63ada3195243aad47b5",
-        "checks": [],
+        "checks": [
+          {
+            "command": "cargo test -p erpx-pos-server --test pos_commands_postgres",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "tests": 26,
+            "note": "26 passed; 0 failed; 0 ignored. Includes the new same-unit rollback witness refused_completion_keeps_the_bill_on_its_table: a dine-in bill refused with POS_NOT_PAID stays state='open', version=1, table_id='table', proving the table release is inside the atomic completion. Verified by the lead with ERPX_TEST_ADMIN_URL loaded from the ignored .env.local."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --test pos_commands",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "tests": 50,
+            "note": "50 passed; 0 failed."
+          },
+          {
+            "command": "cargo check -p erpx-pos-server",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "note": "exit 0; the 6 warnings are pre-existing and outside the changed test file."
+          },
+          {
+            "command": "retirement:ts-writes",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "before": 0,
+            "after": 0,
+            "note": "pos owner executeCommand/nativeExecuteCommand call sites already at 0; this slice is a Rust repository-method change plus its PostgreSQL witness, so no TypeScript was deletable. The replaced TS path (pos-core completeSale/posCommand sale.complete branch, writePosSales3, public re-export and the TS oracles) is explicitly owned by migrate.pos.retire-stripe-completion-typescript-branch."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "before": 22,
+            "after": 22,
+            "note": "strict SQL audit findings under modules/pos/ unchanged on purpose; repo-wide total 4370. Route authority is already native: sale.complete is in NATIVE_POS_COMMANDS so both POS Next routes resolve natively or fail closed with 503, leaving no reachable TypeScript business fallback."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "ebd21fafb4b7f88426bafa7eb238ec4a824fafbd",
+            "before": 1194,
+            "after": 1194,
+            "note": "Zero delta; no route file deleted by this packet. The current worktree total of 1020 reflects other workers' deletions."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Confirm table reuse with separate POS compatibility retirement; sale.settlement PostgreSQL table witness passed.",
+        "blocker": "released with work preserved",
+        "nextAction": "Lead integrates the verified Rust same-unit witness; the TypeScript deletion of the replaced sale.complete path belongs to migrate.pos.retire-stripe-completion-typescript-branch and needs its own dispatch",
         "handoff": {
-          "runId": "run-20261202-codex-continuation",
-          "agentId": "pos",
-          "at": "2026-12-02T08:26:09.650Z",
+          "runId": "run-20261203-g5",
+          "agentId": "worker-pos",
+          "at": "2026-12-03T01:55:26.556Z",
           "previousStatus": "ready_for_integration",
-          "reason": "handoff",
-          "nextAction": "Confirm table reuse with separate POS compatibility retirement; sale.settlement PostgreSQL table witness passed."
+          "reason": "released with work preserved",
+          "nextAction": "Lead integrates the verified Rust same-unit witness; the TypeScript deletion of the replaced sale.complete path belongs to migrate.pos.retire-stripe-completion-typescript-branch and needs its own dispatch"
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -271086,7 +271174,7 @@
         "owner": "files",
         "title": "Port Generic record and publication-source bind to Files Rust",
         "kind": "migration",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [
           "cutover.files.attachment-link-withdraw",
           "migrate.files.bind-generic-contract",
@@ -271105,17 +271193,23 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "scopeRefinementRequired": true,
+        "blocker": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, WIP reconciled and no force push performed.",
+        "handoff": {
+          "runId": "run-20261203-g5",
+          "agentId": "worker-files",
+          "at": "2026-12-03T02:34:58.439Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, WIP reconciled and no force push performed.",
+          "nextAction": "Worker-files: compose remaining Generic owner target authorization and per-owner CAS in attachment_command_postgres.rs only; composition mount delivered to the lead"
+        },
+        "scopeRefinementRequired": false,
         "allowedPaths": [
-          "modules/files/server/src/adapters/attachment_command_postgres.rs",
-          "platform/composition/src/files.rs"
+          "modules/files/server/src/adapters/attachment_command_postgres.rs"
         ],
         "resources": [
-          "migrate.files.bind-generic-owner"
+          "owner:files"
         ],
-        "nextAction": "Compose remaining target authorization and per-owner CAS on selected Rust Files units. The native Brand and PMS units are ready; PMS Front requires signed transport and caller cutover. Keep action evidence inside its owner command and preserve exact error fields."
+        "nextAction": "Worker-files: compose remaining Generic owner target authorization and per-owner CAS in attachment_command_postgres.rs only; composition mount delivered to the lead"
       },
       {
         "id": "cutover.files.attachment-set-bind",
@@ -280445,7 +280539,7 @@
         "owner": "collaboration",
         "title": "Bind selected Holding Inbox authority and retire one independent read",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -280454,23 +280548,68 @@
           "modules/collaboration/server/src/public/native-inbox-page.ts",
           "modules/collaboration/server/src/adapters/people-app-entrypoint-facts.ts",
           "modules/collaboration/server/src/public/people-app-entrypoint-facts.ts",
-          "modules/collaboration/server/src/adapters/native-lane-16/client.ts",
-          "platform/composition/src/collaboration.rs",
-          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+          "modules/collaboration/server/src/adapters/native-lane-16/client.ts"
         ],
         "resources": [
           "owner:collaboration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "scopeRefinementRequired": true,
-        "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks.",
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Three adapter functions and three Lane16 clients plus public re-exports removed. Notices list/detail are native-only. Net −102 scoped production TS lines. Archived tracked TS files remain 5586, strict findings 4362, executeCommand zero because the duplicate TypeScript clients already delegated SQL to Rust.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+            "before": 6,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/collaboration/server/src/adapters/people-app-entrypoint-facts.ts#sentNoticeRows",
+              "modules/collaboration/server/src/adapters/people-app-entrypoint-facts.ts#sentNoticeRow",
+              "modules/collaboration/server/src/adapters/people-app-entrypoint-facts.ts#sentNoticeDeliveryCount",
+              "modules/collaboration/server/src/adapters/native-lane-16/client.ts#sentNoticeRows",
+              "modules/collaboration/server/src/adapters/native-lane-16/client.ts#sentNoticeRow",
+              "modules/collaboration/server/src/adapters/native-lane-16/client.ts#sentNoticeDeliveryCount"
+            ]
+          },
+          {
+            "command": "mounted_inbox_notices_preserve_signed_sender_company_and_counts",
+            "note": "Exact archived candidate, leased PostgreSQL and selected signed Axum: disabled 1/1 (12.63s), enforced 1/1 (12.62s). Exact 50-row list, tie order, counts, sender/Company/control isolation, session and CAS, 404, selected secondary Company.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          },
+          {
+            "command": "Pinned app typecheck and focused Next Inbox Vitest",
+            "note": "Application typecheck passed and 23/23 focused tests passed with identical scoped source. Selected Host/session/CAS, no TS Notices reader call, exact 404 and output validation.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+            "removalTaskId": "retire.collaboration.native-inbox-read",
+            "removalCondition": "Qualify Notifications query and destination parity, and People account-name/email authority, before deleting those legacy branches. Notices GET has no retained TypeScript backend."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
         "blocker": null,
-        "handoff": null
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks."
+        },
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "ports.collaboration.messaging-members-native",
@@ -280728,6 +280867,1504 @@
         "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-selected-notices",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "ports.collaboration.inbox-selected-notices",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "modules/collaboration/server/src/adapters/inbox_http.rs",
+          "modules/collaboration/server/src/adapters/inbox_pg.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-selected-notices"
+        ],
+        "claim": null,
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "mounted_inbox_notices_preserve_signed_sender_company_and_counts",
+            "note": "Exact archived candidate, leased PostgreSQL and selected signed Axum: disabled 1/1 (12.63s), enforced 1/1 (12.62s). Exact 50-row list, tie order, counts, sender/Company/control isolation, session and CAS, 404, selected secondary Company.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "agent_audit",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks."
+        }
+      },
+      {
+        "id": "verify.collaboration.inbox-selected-notices",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "verify.collaboration.inbox-selected-notices",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.collaboration.inbox-selected-notices"
+        ],
+        "claim": null,
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "mounted_inbox_notices_preserve_signed_sender_company_and_counts",
+            "note": "Exact archived candidate, leased PostgreSQL and selected signed Axum: disabled 1/1 (12.63s), enforced 1/1 (12.62s). Exact 50-row list, tie order, counts, sender/Company/control isolation, session and CAS, 404, selected secondary Company.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_pg_audit",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks."
+        }
+      },
+      {
+        "id": "ports.collaboration.inbox-selected-next-tests",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Test selected Inbox Next transport and update SSR callers",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/native-inbox-screen.test.ts",
+          "tests/unit/collaboration/native-lane-16.test.ts",
+          "tests/unit/collaboration/native-inbox-summary-cutover.test.ts",
+          "modules/collaboration/server/src/adapters/notification-presentation.ts",
+          "modules/collaboration/server/src/adapters/inbox.ts",
+          "modules/collaboration/server/src/adapters/presentation-queries.ts"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-selected-next-tests"
+        ],
+        "claim": null,
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "Pinned app typecheck and focused Next Inbox Vitest",
+            "note": "Application typecheck passed and 23/23 focused tests passed with identical scoped source. Selected Host/session/CAS, no TS Notices reader call, exact 404 and output validation.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          },
+          {
+            "command": "TypeScript test-project typecheck",
+            "note": "Blocked by inherited Account Preferences test TS2322 at tests/unit/identity_access/account-preferences-native-boundary.test.ts:50, identical parent and candidate.",
+            "result": "failed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks."
+        }
+      },
+      {
+        "id": "retire.collaboration.lane16-duplicate-notice-reads",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Remove duplicate Rust notice wire kinds after Next cutover",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/native_lane_16/application.rs",
+          "modules/collaboration/server/src/adapters/native_lane_16/domain.rs",
+          "modules/collaboration/server/src/adapters/native_lane_16/http.rs",
+          "modules/collaboration/server/src/adapters/native_lane_16/mod.rs",
+          "modules/collaboration/server/src/adapters/native_lane_16/postgres.rs"
+        ],
+        "resources": [
+          "lane:retire.collaboration.lane16-duplicate-notice-reads"
+        ],
+        "claim": null,
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-collaboration-server --lib native_lane_16",
+            "note": "29/29 on archived candidate; task-origin and push preserved, three retired kinds rejected, no duplicate Rust SQL paths.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          },
+          {
+            "command": "retirement:duplicate-native-notice-kinds",
+            "note": "Removed notices, notice and delivery-count duplicates. Canonical Inbox Axum owns notices. Exact Task Origin route and Push remain.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+            "before": 3,
+            "after": 0
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Remove duplicate Rust notice wire kinds after Next cutover"
+        }
+      },
+      {
+        "id": "coordination.g4.inbox-notice-static-oracle",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Update exact obsolete Inbox notice call-site assertions",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/read-tail-r51-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.inbox-notice-static-oracle"
+        ],
+        "claim": null,
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "Pinned app typecheck and focused Next Inbox Vitest",
+            "note": "Application typecheck passed and 23/23 focused tests passed with identical scoped source. Selected Host/session/CAS, no TS Notices reader call, exact 404 and output validation.",
+            "result": "passed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Update exact obsolete Inbox notice call-site assertions"
+        }
+      },
+      {
+        "id": "coordination.g4.inbox-selected-inventory-hashes",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Reconcile exact historical Inbox adapter hashes after selected transport change",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/read-tail-r37-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r38-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r39-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r40-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r41-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r42-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r43-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r44-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r45-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r46-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r47-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r48-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r49-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r50-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r52-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r53-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.inbox-selected-inventory-hashes"
+        ],
+        "claim": null,
+        "baseSha": "9b1c46410455ea4e6d94c6e059333e2f8c228138",
+        "implementedCommit": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "lastPushedSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7",
+        "checks": [
+          {
+            "command": "Extended TypeScript oracle run",
+            "note": "155 pass; 17 unchanged pre-existing staff-notifications fingerprint failures. Scoped Inbox changes and updated hashes passed.",
+            "result": "failed",
+            "sourceSha": "80952e7418edb3d0a47b7a3abd10ae07662a95e7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retire.collaboration.native-inbox-read with mounted Notifications parity separately; People directory still needs exact Account identity DTO and sender-independent selected audience. Their legacy branches remain covered by that existing owner follow-up.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "at": "2026-12-03T01:02:04.047Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Previous run-20261202-withdraw-verified heartbeat expired at 2026-12-03T00:20Z; verified stopped: no live coordinator process, WIP preserved (300 modified files staged/unstaged) before choosing new work.",
+          "nextAction": "Update just the exact inbox.ts hash assertions; leave other protected sources untouched."
+        }
+      },
+      {
+        "id": "coordination.g4.account-profile-native-transport",
+        "goalId": "G4",
+        "owner": "platform",
+        "kind": "coordination",
+        "title": "Publish the native Account profile transport in the shared SSO test fixture",
+        "status": "ready_for_integration",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/support/native-account-sso.ts"
+        ],
+        "resources": [
+          "shared-integration"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [
+          {
+            "command": "identity_access.product-sso.integration profile native read transport",
+            "result": "passed",
+            "sourceSha": "HEAD",
+            "note": "The shared SSO fixture now publishes ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG, so the native-only Account profile read resolves the mounted account_profile_read_router instead of failing closed with 503. Confirmed by direct debug run: GET /api/v1/account/profile returned 200 with the exact {data:{name,email,preferences}} payload and the identity_access.product-sso.integration pass count rose from 31 to 32."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "HEAD",
+            "before": 45,
+            "after": 43,
+            "tests": 75,
+            "note": "43 of 75 still fail in four triaged clusters: (1) 14 x 503 IDENTITY_OWNER_WRITE_UNAVAILABLE on profile/preferences/provider-context writes - proven caller-side deadlock, the retained TypeScript transaction holds SELECT ... FOR UPDATE on the user row while the native write needs FOR KEY SHARE (account_preferences FK check) and FOR NO KEY UPDATE (ACCOUNT_USER_NAME_UPDATE) on that same row, aborting at the 10s transport timeout while the identical native call answers in 82ms outside the transaction; (2) 7 x 'Too many attempts' from iamThrottle in modules/identity-access/server/src/application/mfa.ts; (3) 13 quick-control failures at measureReads/quick-access preferences; (4) 5 unverified-account 500s. Cluster 1 is filed as cutover.identity.account-profile-command; clusters 2-4 need their own retire packets."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261203-g5",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T01:49:37.412Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Profile native read transport published; the remaining 43 failures are triaged - cluster 1 (caller-side lock deadlock) is cutover.identity.account-profile-command, clusters 2-4 need their own retire packets"
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Profile native read transport published; the remaining 43 failures are triaged - cluster 1 (caller-side lock deadlock) is cutover.identity.account-profile-command, clusters 2-4 need their own retire packets"
+      },
+      {
+        "id": "cutover.identity.account-profile-command",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "kind": "migration",
+        "title": "Execute the Account profile and preferences command in Rust and retire the TypeScript transaction",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/account-preferences.ts",
+          "modules/identity-access/server/src/application/account-preferences.ts",
+          "modules/identity-access/server/src/domain/account-preferences.ts",
+          "modules/identity-access/server/src/adapters/account-preference-session.ts",
+          "modules/identity-access/server/src/adapters/account-preference-key.ts",
+          "modules/identity-access/server/src/public/account-preferences.ts",
+          "modules/identity-access/server/src/adapters/account_profile_http.rs",
+          "modules/identity-access/server/src/public/account_profile_read.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/product-sso-auth.test.ts",
+          "tests/integration/identity_access/product-sso.test.ts"
+        ],
+        "resources": [
+          "owner:identity_access",
+          "shared-integration"
+        ],
+        "claim": null,
+        "baseSha": "bc9895c66c64d0cad445071ce70da17cd464863a",
+        "implementedCommit": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+        "lastPushedSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "tests": 179,
+            "note": "179 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported. The worker reported 178 passed / 1 failed because the postgres fixture panics without that variable; with it exported the suite is fully green."
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "note": "exit 0. Note that cargo check -p erpx-platform-composition with default features does not compile private_development_api.rs; the feature-gated build is the real check for this slice."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "before": 43,
+            "after": 31,
+            "tests": 75,
+            "passed": 44,
+            "note": "31 failed / 44 passed (was 43 failed / 32 passed). 12 tests fixed with 0 new failures. Remaining 31 all share the same lock/nativePrepare family in files outside this packet's paths: 16 quick-access/front in private-session-preferences.ts, 6 MFA in throttle.ts, 5 provider context in provider-context-store.ts, 2 account-switcher in work-projection."
+          },
+          {
+            "command": "identity_access.account-preferences.unit",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "tests": 57,
+            "note": "57/57."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "before": 387,
+            "after": 384,
+            "note": "identity_access owner strict SQL findings 387 -> 384, strictly lower. Repo-wide total 4370 -> 4367. tsFiles 5589 -> 5587 (2 backend files deleted)."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "note": "Deleted backend entrypoints: modules/identity-access/server/src/adapters/account-preferences.ts (readAccountProfile, commandPorts, accountProfileRequest, accountPreferencesRequest, type ProfileRow); modules/identity-access/server/src/application/account-preferences.ts (createAccountPreferencesApplication, createAccountPreferencePatch, type AccountPreferenceUnit); package.json exports ./adapters/account-preferences and ./application/account-preferences. Retained as the seam: modules/identity-access/server/src/public/account-preferences.ts, which the Next routes still import."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "5627eafd2035b0cb64625f133bffb5b8b1d3ee6a",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file deleted and none should be: public/account-preferences.ts remains the seam apps/account, apps/compat and products/account import."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261203-g5c",
+          "agentId": "worker-profile",
+          "at": "2026-12-03T03:37:23.811Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Retirement landed and verified: 2 TypeScript backend files deleted, identity_access strict findings 387 to 384, repo-wide 4370 to 4367, and identity_access.product-sso.integration improved from 43 failed to 31 failed with 12 tests fixed and 0 new failures. Blocked from the migrated transition because the coordinator requires every latest check at the implementation SHA to pass and identity_access.product-sso.integration still reports 31 failures, all outside this packet paths: 16 quick-access and front cases in private-session-preferences.ts, 6 MFA in throttle.ts, 5 provider context in provider-context-store.ts, 2 account-switcher in work-projection. Those three slices share the same lock and nativePrepare root cause and must land first."
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Retirement landed and verified: 2 TypeScript backend files deleted, identity_access strict findings 387 to 384, repo-wide 4370 to 4367, and identity_access.product-sso.integration improved from 43 failed to 31 failed with 12 tests fixed and 0 new failures. Blocked from the migrated transition because the coordinator requires every latest check at the implementation SHA to pass and identity_access.product-sso.integration still reports 31 failures, all outside this packet paths: 16 quick-access and front cases in private-session-preferences.ts, 6 MFA in throttle.ts, 5 provider context in provider-context-store.ts, 2 account-switcher in work-projection. Those three slices share the same lock and nativePrepare root cause and must land first."
+      },
+      {
+        "id": "cutover.records.legal-attachment-caller-binding",
+        "goalId": "G4",
+        "owner": "records",
+        "kind": "migration",
+        "title": "Bind the Legal attachment source image on the callers own serializable connection",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/files.rs",
+          "modules/records/server/src/adapters/native-records-read.ts",
+          "modules/records/server/src/adapters/legal-attachment-read-sources.ts",
+          "modules/records/server/src/public/legal-attachment-read-sources.ts",
+          "modules/records/server/src/public/native-records-read.ts",
+          "modules/records/server/package.json",
+          "modules/files/server/src/adapters/employee-evidence-read.ts",
+          "modules/legal/server/src/adapters/evidence-attachment-read.ts",
+          "tests/unit/records/**",
+          "tests/integration/records/legal-attachment-source-read-postgres.test.rs"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [
+          {
+            "command": "cargo test -p erpx-records-server --test legal_attachment_source_read_postgres",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 4,
+            "note": "4 passed, 0 failed, against leased PostgreSQL (3 -> 4). Includes the new caller_bound_composition_witnesses_the_callers_serializable_unit: a plain unit is refused for the witness but accepts the leases; the caller's own serializable unit holds all five lease relations; an in-unit source change flips the before/after pair; an absent original owner returns None. Lead-verified."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 99,
+            "note": "99 passed, 0 failed (unchanged)."
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "note": "exit 0; the 291 warnings are pre-existing. The new EmployeeEvidenceContentSources and LegalPreservationContentSources compositions compile clean with no new warnings."
+          },
+          {
+            "command": "cargo check -p erpx-records-server",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "note": "exit 0."
+          },
+          {
+            "command": "vitest run tests/unit/records/",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "note": "26 files / 138 tests passed; native-records-read.test.ts kept green at 3 tests."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "before": 20,
+            "after": 20,
+            "note": "NOT a retirement: nothing was deleted, so the records strict audit stays at 20 and the repo-wide total stays at 4370 from this slice. The composition is the prerequisite for the deletion, not the deletion itself."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, the integrated slices verified on their pushed SHAs, and no force push performed.",
+        "handoff": {
+          "runId": "run-20261203-g5b",
+          "agentId": "worker-records-b",
+          "at": "2026-12-03T03:34:23.949Z",
+          "previousStatus": "blocked",
+          "reason": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, the integrated slices verified on their pushed SHAs, and no force push performed.",
+          "nextAction": "Composition implemented and green (4/4 leased PostgreSQL, clean erpx-platform-composition check) but the retirement is blocked: the two TypeScript callers have no mounted native endpoint yet, and deleting native-records-read.ts / legal-attachment-read-sources.ts requires updating 13 read-tail-r* oracles plus the records package.json exports, none of which were in the original paths. allowedPaths extended; a mounted content_owner-family route is the next prerequisite."
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Composition implemented and green (4/4 leased PostgreSQL, clean erpx-platform-composition check) but the retirement is blocked: the two TypeScript callers have no mounted native endpoint yet, and deleting native-records-read.ts / legal-attachment-read-sources.ts requires updating 13 read-tail-r* oracles plus the records package.json exports, none of which were in the original paths. allowedPaths extended; a mounted content_owner-family route is the next prerequisite."
+      },
+      {
+        "id": "retire.legal.citation-metadata-oracle-repair",
+        "goalId": "G4",
+        "owner": "legal",
+        "kind": "migration",
+        "title": "Repair the Legal citation metadata parity oracle that cannot resolve its own predicate",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/files/rust-business-evidence-postgres.test.rs"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [
+          {
+            "command": "cargo test -p erpx-files-server --test business_evidence_postgres",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 5,
+            "note": "5 passed, 0 failed, against leased PostgreSQL with ERPX_BUN_BIN exported. Repairs the pre-existing failure legal_citation_metadata_matches_legacy_sql_and_retains_absence, which reported 'actual Legal TS predicate unavailable' on the pushed candidate. Two independent defects: (1) the Legal predicate template literal was refactored to compose legalAttachmentAvailableSql, legalDisposedGuardSql and legalActiveDestructionGuardHead from three sibling modules while the oracle still supplied only filesProjectionSources, so the evaluation threw ReferenceError; (2) the subprocess current_dir was CARGO_MANIFEST_DIR/../.. which resolves to modules/ instead of the repository root, so the Bun.file search paths could not resolve. Both corrected."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 133,
+            "note": "133 passed, 0 failed. Requires ERPX_BUN_BIN=~/.bun/bin/bun; without it the panning harness reports 'pinned Bun required: NotPresent' and 132 pass with 1 failure. This prerequisite must be exported for every files-server cargo invocation."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test attachment_command_postgres",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 10,
+            "note": "10 passed including generic_bind_requires_current_attestation_and_retains_serializable_files_evidence."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "before": 4370,
+            "after": 4370,
+            "note": "No decrease: this slice repairs a test oracle and touches no business execution. The strict SQL audit remains 4370 and is the standing G5 measure."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file deleted."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test business_evidence_postgres",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 5,
+            "note": "5 passed, 0 failed, against leased PostgreSQL with ERPX_BUN_BIN exported. Repairs the pre-existing failure legal_citation_metadata_matches_legacy_sql_and_retains_absence, which reported 'actual Legal TS predicate unavailable' on the pushed candidate. Two independent defects: (1) the Legal predicate template literal was refactored to compose legalAttachmentAvailableSql, legalDisposedGuardSql and legalActiveDestructionGuardHead from three sibling modules while the oracle still supplied only filesProjectionSources, so the evaluation threw ReferenceError; (2) the subprocess current_dir was CARGO_MANIFEST_DIR/../.. which resolves to modules/ instead of the repository root, so the Bun.file search paths could not resolve. Both corrected."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 133,
+            "note": "133 passed, 0 failed. Requires ERPX_BUN_BIN=~/.bun/bin/bun; without it the harness reports 'pinned Bun required: NotPresent' and 132 pass with 1 failure."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test attachment_command_postgres",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "tests": 10,
+            "note": "10 passed including generic_bind_requires_current_attestation_and_retains_serializable_files_evidence."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ef42dbb12f2e82894ca3e36e67cef2b406ee7707",
+            "before": 4370,
+            "after": 4370,
+            "note": "NOT a retirement: this slice repairs a test oracle and removes no business execution, so the strict SQL audit stays at 4370 and no migrate/packet transition is valid.",
+            "residual": [
+              {
+                "path": "modules/files/server/src/adapters/attachments/",
+                "writes": 107,
+                "removalTaskId": "retire.files.generic-bind-writers",
+                "removalCondition": "The retained TypeScript generic binder bindRecordAttachmentSet/bindCompatibilityAttachmentSet and its per-owner purchase-authorization and versionStep SQL stay reachable until every generic publication and record target has a native GenericBindOwner or fails closed with the exact error fields."
+              },
+              {
+                "path": "modules/finance/server/src/adapters/",
+                "writes": 1060,
+                "removalTaskId": "retire.finance.finance",
+                "removalCondition": "Finance owner strict static SQL findings; retire per owner slice."
+              },
+              {
+                "path": "modules/people-payroll/server/src/adapters/",
+                "writes": 851,
+                "removalTaskId": "retire.people_payroll.people-payroll",
+                "removalCondition": "People Payroll owner strict static SQL findings; retire per owner slice."
+              },
+              {
+                "path": "modules/identity-access/server/src/adapters/",
+                "writes": 373,
+                "removalTaskId": "retire.identity_access.residual-writers",
+                "removalCondition": "Identity Access owner strict static SQL findings; retire per owner slice."
+              }
+            ]
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test business_evidence_postgres",
+            "result": "passed",
+            "sourceSha": "b222ffae7ea6d8c15bd85f20b7db9fb97ba520b8",
+            "tests": 5,
+            "note": "5 passed, 0 failed, against leased PostgreSQL with ERPX_BUN_BIN exported, re-verified on the pushed SHA. Repairs the pre-existing failure legal_citation_metadata_matches_legacy_sql_and_retains_absence, which reported 'actual Legal TS predicate unavailable' on the previous candidate. Two independent defects fixed: the oracle evaluated the legalEvidenceDocumentAvailableSql template literal with only filesProjectionSources in scope although the literal now composes legalAttachmentAvailableSql, legalDisposedGuardSql and legalActiveDestructionGuardHead from three sibling modules (ReferenceError); and the subprocess current_dir was CARGO_MANIFEST_DIR/../.. which resolves to modules/ instead of the repository root, so the Bun.file search paths could not resolve."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "b222ffae7ea6d8c15bd85f20b7db9fb97ba520b8",
+            "tests": 133,
+            "note": "133 passed, 0 failed. Requires ERPX_BUN_BIN=~/.bun/bin/bun; without it the harness reports 'pinned Bun required: NotPresent'."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test attachment_command_postgres",
+            "result": "passed",
+            "sourceSha": "b222ffae7ea6d8c15bd85f20b7db9fb97ba520b8",
+            "tests": 10,
+            "note": "10 passed including generic_bind_requires_current_attestation_and_retains_serializable_files_evidence."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test business_evidence_postgres",
+            "result": "passed",
+            "sourceSha": "b222ffae7ea6d8c15bd85f20b7db9fb97ba520b8",
+            "tests": 5,
+            "note": "5 passed, 0 failed, against leased PostgreSQL with ERPX_BUN_BIN exported, re-verified on the pushed SHA. Repairs the pre-existing failure legal_citation_metadata_matches_legacy_sql_and_retains_absence, which reported 'actual Legal TS predicate unavailable' on the previous candidate. Two independent defects fixed: the oracle evaluated the legalEvidenceDocumentAvailableSql template literal with only filesProjectionSources in scope although the literal now composes legalAttachmentAvailableSql, legalDisposedGuardSql and legalActiveDestructionGuardHead from three sibling modules (ReferenceError); and the subprocess current_dir was CARGO_MANIFEST_DIR/../.. which resolves to modules/ instead of the repository root, so the Bun.file search paths could not resolve."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b222ffae7ea6d8c15bd85f20b7db9fb97ba520b8",
+            "before": 4370,
+            "after": 4370,
+            "note": "Unchanged and correctly so: this is a test-oracle repair, not a retirement, and the coordinator refuses a packet transition. The residual is classified in the blocked state of this task."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, the integrated slices verified on their pushed SHAs, and no force push performed.",
+        "handoff": {
+          "runId": "run-20261203-g5b",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T03:34:23.949Z",
+          "previousStatus": "blocked",
+          "reason": "Recovery: Continuous lead session continued past the 30-minute lease; all worker claims reviewed, the integrated slices verified on their pushed SHAs, and no force push performed.",
+          "nextAction": "Oracle repaired and verified 5/5 on leased PostgreSQL at b222ffae7, but this is not a retirement: the strict SQL audit stays at 4370. Blocked until the Legal and Files retire tails land. The four residual clusters are classified in the retirement check."
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Oracle repaired and verified 5/5 on leased PostgreSQL at b222ffae7, but this is not a retirement: the strict SQL audit stays at 4370. Blocked until the Legal and Files retire tails land. The four residual clusters are classified in the retirement check."
+      },
+      {
+        "id": "cutover.identity_access.private-session-preferences",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "kind": "migration",
+        "title": "Run the private-session preferences command in Rust and retire the TypeScript lock and nativePrepare path",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/private-session-preferences.ts",
+          "modules/identity-access/server/src/adapters/account-quick-access-request.ts",
+          "modules/identity-access/server/src/adapters/account-preference-session.ts",
+          "modules/identity-access/server/src/adapters/account-preference-key.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/application/private-session-preferences.ts",
+          "modules/identity-access/server/src/domain/private-session-preferences.ts",
+          "modules/identity-access/server/src/public/private-session-preferences.ts",
+          "modules/identity-access/server/src/adapters/private_session_preferences_http.rs",
+          "modules/identity-access/server/src/public/private_session_preferences.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/product-sso-auth.test.ts",
+          "tests/unit/identity_access/private-session-preferences.unit",
+          "tests/unit/identity_access/read-tail-r36-dedupe.test.ts"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": "e1164548deabd821c42e7315989c11c80da063eb",
+        "lastPushedSha": "e1164548deabd821c42e7315989c11c80da063eb",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported (179 before this slice, +4 new router tests)."
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "note": "exit 0. The default-feature cargo check does not compile private_development_api.rs, so this feature-gated build is the real check."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "before": 31,
+            "after": 27,
+            "tests": 75,
+            "passed": 48,
+            "note": "27 failed / 48 passed. 4 tests fixed with 0 new failures: accountQuickControlFamily, accountQuickControlExpiry, accountQuickControlUnverified, accountQuickControlScope. The remaining 27 are 13 front/front-company quick-access cases plus 14 MFA and provider-context cases, all outside this packet's paths and sharing the same root cause in their own callers."
+          },
+          {
+            "command": "identity_access.account-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 3,
+            "note": "3/3. The lead rewrote this oracle in the integration commit: it previously mocked the retired TypeScript port and failed 2 of 3 after the cutover. It now mocks the native transport boundary and asserts the request headers, the rendered scope and the native reply."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 19,
+            "note": "19/19; the stale owner SELECT pin was re-pinned to the measured 361."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 6,
+            "note": "6/6; kept green while the retained TS seam is still live."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "before": 370,
+            "after": 370,
+            "note": "NOT a retirement: nothing was deleted, so the identity_access strict count and the repo-wide 4367 are unchanged. The retained public/private-session-preferences.ts seam is still imported by modules/work-projection front-quick-access-request.ts, quick-access-preferences.ts and modules/customer-360 portal-quick-access-request.ts, none of which are in this packet's paths. Recorded as retained legacy."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported (179 before this slice, +4 new router tests)."
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "note": "exit 0. The default-feature cargo check does not compile private_development_api.rs, so this feature-gated build is the real check."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "before": 31,
+            "after": 27,
+            "tests": 75,
+            "passed": 48,
+            "note": "27 failed / 48 passed. 4 tests fixed with 0 new failures: accountQuickControlFamily, accountQuickControlExpiry, accountQuickControlUnverified, accountQuickControlScope. The remaining 27 are 13 front/front-company quick-access cases plus 14 MFA and provider-context cases, all outside this packet's paths and sharing the same root cause in their own callers."
+          },
+          {
+            "command": "identity_access.account-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 3,
+            "note": "3/3. The lead rewrote this oracle in the integration commit: it previously mocked the retired TypeScript port and failed 2 of 3 after the cutover. It now mocks the native transport boundary and asserts the request headers, the rendered scope and the native reply."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 19,
+            "note": "19/19; the stale owner SELECT pin was re-pinned to the measured 361."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "tests": 6,
+            "note": "6/6; kept green while the retained TS seam is still live."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e1164548deabd821c42e7315989c11c80da063eb",
+            "before": 370,
+            "after": 370,
+            "note": "NOT a retirement: nothing was deleted, so the identity_access strict count and the repo-wide 4367 are unchanged. The retained public/private-session-preferences.ts seam is still imported by modules/work-projection front-quick-access-request.ts, quick-access-preferences.ts and modules/customer-360 portal-quick-access-request.ts, none of which are in this packet's paths. Recorded as retained legacy."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261203-g5d",
+          "agentId": "worker-priv",
+          "at": "2026-12-03T04:47:16.611Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Native private-session preferences command verified and pushed at e1164548d: 4 more integration tests fixed (31 to 27 failures) and the account-quick-access oracle regression repaired in the integration commit. Blocked from the migrated transition because nothing was retired (the retained TS seam still serves three cross-owner callers) and identity_access.product-sso.integration still reports 27 failures. Next: cutover.work_projection.front-quick-access switches the three cross-owner callers and deletes the seam, which also closes the remaining 13 front and front-company failures."
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Native private-session preferences command verified and pushed at e1164548d: 4 more integration tests fixed (31 to 27 failures) and the account-quick-access oracle regression repaired in the integration commit. Blocked from the migrated transition because nothing was retired (the retained TS seam still serves three cross-owner callers) and identity_access.product-sso.integration still reports 27 failures. Next: cutover.work_projection.front-quick-access switches the three cross-owner callers and deletes the seam, which also closes the remaining 13 front and front-company failures."
+      },
+      {
+        "id": "cutover.work_projection.front-quick-access",
+        "goalId": "G4",
+        "owner": "work_projection",
+        "kind": "migration",
+        "title": "Repoint the front and portal quick-access callers on the native session-preferences command and retire the TypeScript seam",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/work-projection/server/src/adapters/front-quick-access-request.ts",
+          "modules/work-projection/server/src/adapters/quick-access-preferences.ts",
+          "modules/customer-360/server/src/adapters/portal-quick-access-request.ts",
+          "modules/identity-access/server/src/adapters/private-session-preferences.ts",
+          "modules/identity-access/server/src/public/private-session-preferences.ts",
+          "modules/identity-access/server/src/adapters/account-preference-session.ts",
+          "modules/identity-access/server/src/adapters/account-preference-key.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/read-tail-r14-dedupe.test.ts",
+          "tests/integration/identity_access/product-sso-auth.test.ts"
+        ],
+        "resources": [
+          "owner:work_projection"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+        "lastPushedSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported. Lead-verified."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 143,
+            "note": "143 passed, 0 failed. Lead-verified."
+          },
+          {
+            "command": "cargo test -p erpx-customer-360-server --lib",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 10,
+            "note": "10 passed, 0 failed. Lead-verified."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "before": 27,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed. 13 fixed, 0 new failures; every fixed case is a Front or Front-company quick-access control case. Lead-verified on the pushed SHA. The 14 remaining are provider-context and MFA callers outside this packet's paths."
+          },
+          {
+            "command": "identity_access.front-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 4,
+            "note": "4/4. (The worker reported this as work_projection.front-quick-access.unit; the real suite id is identity_access.front-quick-access.unit.)"
+          },
+          {
+            "command": "identity_access.account-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 3,
+            "note": "3/3. The lead rewrote this oracle in the integration commit: it carried a stale mock of the removed withCurrentSelfAccountPreferences export and a database guard with no reachable SQL path; both removed."
+          },
+          {
+            "command": "identity_access.product-sso.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 75,
+            "note": "75/75."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 6,
+            "note": "6/6; no re-pin needed because private-session-preferences.ts survives."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 19,
+            "note": "19/19."
+          },
+          {
+            "command": "identity_access.account-preferences.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 57,
+            "note": "57/57."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "before": 4367,
+            "after": 4367,
+            "note": "No decrease: no statement was deleted. identity_access owner findings 370 before and after; work-projection 42; customer-360 8; repo-wide 4367. The retained TypeScript unit, its public re-export, account-preference-session.ts and the PC_PREF_* plan kinds all survive for the Legal portal caller."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "note": "One backend entrypoint removed: withCurrentSelfAccountPreferences in modules/identity-access/server/src/adapters/private-session-preferences.ts, re-exported from modules/identity-access/server/src/public/private-session-preferences.ts. Its scoped consumers fall from 3 to 0. The public re-export is narrowed to the two symbols the remaining Legal portal caller still needs."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file deleted."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported. Lead-verified."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 143,
+            "note": "143 passed, 0 failed. Lead-verified."
+          },
+          {
+            "command": "cargo test -p erpx-customer-360-server --lib",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 10,
+            "note": "10 passed, 0 failed. Lead-verified."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "before": 27,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed. 13 fixed, 0 new failures; every fixed case is a Front or Front-company quick-access control case. Lead-verified on the pushed SHA. The 14 remaining are provider-context and MFA callers outside this packet's paths."
+          },
+          {
+            "command": "identity_access.front-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 4,
+            "note": "4/4. (The worker reported this as work_projection.front-quick-access.unit; the real suite id is identity_access.front-quick-access.unit.)"
+          },
+          {
+            "command": "identity_access.account-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 3,
+            "note": "3/3. The lead rewrote this oracle in the integration commit: it carried a stale mock of the removed withCurrentSelfAccountPreferences export and a database guard with no reachable SQL path; both removed."
+          },
+          {
+            "command": "identity_access.product-sso.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 75,
+            "note": "75/75."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 6,
+            "note": "6/6; no re-pin needed because private-session-preferences.ts survives."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 19,
+            "note": "19/19."
+          },
+          {
+            "command": "identity_access.account-preferences.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 57,
+            "note": "57/57."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "before": 4367,
+            "after": 4367,
+            "note": "No decrease: no statement was deleted. identity_access owner findings 370 before and after; work-projection 42; customer-360 8; repo-wide 4367. The retained TypeScript unit, its public re-export, account-preference-session.ts and the PC_PREF_* plan kinds all survive for the Legal portal caller."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "note": "One backend entrypoint removed: withCurrentSelfAccountPreferences in modules/identity-access/server/src/adapters/private-session-preferences.ts, re-exported from modules/identity-access/server/src/public/private-session-preferences.ts. Its scoped consumers fall from 3 to 0. The public re-export is narrowed to the two symbols the remaining Legal portal caller still needs."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "208dfbccd2ed4192d0e9f0cbb5c6700716e54efd",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file deleted."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261203-g5e",
+          "agentId": "worker-fqa",
+          "at": "2026-12-03T05:47:15.479Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Caller repoint verified and pushed at 208dfbccd: 13 more integration tests fixed (27 to 14 failures), withCurrentSelfAccountPreferences removed and its scoped consumers down from 3 to 0, and the account-quick-access oracle regression repaired in the integration commit. Blocked from the migrated transition because no statement was retired (identity_access 370 and repo-wide 4367 unchanged) and identity_access.product-sso.integration still reports 14 failures in the identity_access MFA and provider-context callers. Next: miggrate.surface.legal-portal deletes the retained TypeScript unit, its public re-export, account-preference-session.ts and the PC_PREF_* kinds, which is the actual retirement delta (identity_access 370 to 360, repo-wide 4367 to 4357)."
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Caller repoint verified and pushed at 208dfbccd: 13 more integration tests fixed (27 to 14 failures), withCurrentSelfAccountPreferences removed and its scoped consumers down from 3 to 0, and the account-quick-access oracle regression repaired in the integration commit. Blocked from the migrated transition because no statement was retired (identity_access 370 and repo-wide 4367 unchanged) and identity_access.product-sso.integration still reports 14 failures in the identity_access MFA and provider-context callers. Next: miggrate.surface.legal-portal deletes the retained TypeScript unit, its public re-export, account-preference-session.ts and the PC_PREF_* kinds, which is the actual retirement delta (identity_access 370 to 360, repo-wide 4367 to 4357)."
+      },
+      {
+        "id": "cutover.identity_access.legal-portal-quick-access",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "kind": "migration",
+        "title": "Repoint the Legal portal quick-access caller and retire the TypeScript private-session preference unit",
+        "status": "blocked",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/portal-quick-access-request.ts",
+          "modules/identity-access/server/src/adapters/private-session-preferences.ts",
+          "modules/identity-access/server/src/public/private-session-preferences.ts",
+          "modules/identity-access/server/src/adapters/account-preference-session.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/public/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/public/mod.rs",
+          "modules/identity-access/server/package.json",
+          "modules/work-projection/server/src/adapters/quick-access-preferences.ts",
+          "modules/identity-access/server/src/adapters/private_session_preferences_http.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/unit/identity_access/read-tail-r14-dedupe.test.ts",
+          "tests/unit/identity_access/read-tail-r36-dedupe.test.ts",
+          "tests/unit/identity_access/read-tail-r43-dedupe.test.ts",
+          "tests/unit/identity_access/read-tail-r44-dedupe.test.ts",
+          "tests/integration/legal/legal-portal-quick-access-session.test.ts",
+          "tests/integration/customer_authority/customer-access.test.ts"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": "d185de22a259b0d7deff357c832a295acd4c9be5",
+        "lastPushedSha": "d185de22a259b0d7deff357c832a295acd4c9be5",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "5909686091485ad0f4b45e405dec70fb97497a67",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported. Lead-verified."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "5909686091485ad0f4b45e405dec70fb97497a67",
+            "tests": 275,
+            "note": "275 passed, 0 failed. Covers the notification_statement router whose Company pairs are now deduplicated."
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --no-default-features --features private-development-api --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "5909686091485ad0f4b45e405dec70fb97497a67",
+            "note": "exit 0. The default-feature check does not compile private_development_api.rs, so this is the real check."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "5909686091485ad0f4b45e405dec70fb97497a67",
+            "before": 14,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed, unchanged with no regression. The composition change touches the private API assembly used by every proxied suite, so this is the regression gate; it held."
+          },
+          {
+            "command": "scoped tsc --noEmit",
+            "result": "passed",
+            "sourceSha": "5909686091485ad0f4b45e405dec70fb97497a67",
+            "note": "Clean for modules/identity-access/server, modules/legal/server and modules/work-projection/server."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5909686091485ad0f4b45e405dec70fb97497a67",
+            "before": 4367,
+            "after": 4367,
+            "note": "No decrease and nothing deleted, deliberately. The deletion target (private-session-preferences.ts, its public re-export, account-preference-session.ts and the PC_PREF_* kinds) is still reachable: modules/work-projection/server/src/adapters/quick-access-preferences.ts imports assertPrivateSessionPreferenceUnit, and account-preference-session.ts is still imported by private-session-read.ts and provider-context-store.ts, which are exactly the callers behind the 14 remaining integration failures."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 143,
+            "note": "143 passed, 0 failed."
+          },
+          {
+            "command": "scoped tsc --noEmit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "note": "Clean for identity-access, work-projection, customer-360 and legal server workspaces."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 14,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed, unchanged with no regression."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 6,
+            "note": "6/6; the verifiedUserEmailSql caller family was re-pinned after the deletion."
+          },
+          {
+            "command": "identity_access.read-tail-r43-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 7,
+            "note": "7/7; the stale 367 owner SELECT pin replaced with the measured 361."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 19,
+            "note": "19/19."
+          },
+          {
+            "command": "identity_access.front-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 4,
+            "note": "4/4."
+          },
+          {
+            "command": "identity_access.account-preferences.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 57,
+            "note": "57/57."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 4367,
+            "after": 4358,
+            "note": "Strict SQL execution audit falls from 4367 to 4358. identity-access owner TS files 457 to 455, work-projection 208 to 207, repository total 5587 to 5584. This is the first retirement on the pushed candidate that moves the audit."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "note": "Deleted backend entrypoints: withCurrentPrivateSessionPreferences, currentSessionPreferences and assertPrivateSessionPreferenceUnit from modules/identity-access/server/src/adapters/private-session-preferences.ts; readSessionQuickAccessPreferences and saveSessionQuickAccessPreferences from modules/work-projection/server/src/adapters/quick-access-preferences.ts. Stale package.json export entries removed for ./adapters/private-session-preferences, ./public/private-session-preferences and ./public/quick-access-session-preferences."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file was deletable from this slice because the three Next route wrappers still import the retained public/account-preferences.ts seam."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 143,
+            "note": "143 passed, 0 failed."
+          },
+          {
+            "command": "scoped tsc --noEmit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "note": "Clean for identity-access, work-projection, customer-360 and legal server workspaces."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 14,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed, unchanged with no regression."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 6,
+            "note": "6/6; the verifiedUserEmailSql caller family was re-pinned after the deletion."
+          },
+          {
+            "command": "identity_access.read-tail-r43-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 7,
+            "note": "7/7; the stale 367 owner SELECT pin replaced with the measured 361."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 19,
+            "note": "19/19."
+          },
+          {
+            "command": "identity_access.front-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 4,
+            "note": "4/4."
+          },
+          {
+            "command": "identity_access.account-preferences.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 57,
+            "note": "57/57."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 4367,
+            "after": 4358,
+            "note": "Strict SQL execution audit falls from 4367 to 4358. identity-access owner TS files 457 to 455, work-projection 208 to 207, repository total 5587 to 5584. This is the first retirement on the pushed candidate that moves the audit."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "note": "Deleted backend entrypoints: withCurrentPrivateSessionPreferences, currentSessionPreferences and assertPrivateSessionPreferenceUnit from modules/identity-access/server/src/adapters/private-session-preferences.ts; readSessionQuickAccessPreferences and saveSessionQuickAccessPreferences from modules/work-projection/server/src/adapters/quick-access-preferences.ts. Stale package.json export entries removed for ./adapters/private-session-preferences, ./public/private-session-preferences and ./public/quick-access-session-preferences."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file was deletable from this slice because the three Next route wrappers still import the retained public/account-preferences.ts seam."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 183,
+            "note": "183 passed, 0 failed, 7 ignored, with ERPX_TEST_ADMIN_URL exported."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 143,
+            "note": "143 passed, 0 failed."
+          },
+          {
+            "command": "scoped tsc --noEmit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "note": "Clean for identity-access, work-projection, customer-360 and legal server workspaces."
+          },
+          {
+            "command": "identity_access.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 14,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed, unchanged with no regression."
+          },
+          {
+            "command": "identity_access.read-tail-r14-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 6,
+            "note": "6/6; the verifiedUserEmailSql caller family was re-pinned after the deletion."
+          },
+          {
+            "command": "identity_access.read-tail-r43-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 7,
+            "note": "7/7; the stale 367 owner SELECT pin replaced with the measured 361."
+          },
+          {
+            "command": "identity_access.read-tail-r36-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 19,
+            "note": "19/19."
+          },
+          {
+            "command": "identity_access.front-quick-access.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 4,
+            "note": "4/4."
+          },
+          {
+            "command": "identity_access.account-preferences.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 57,
+            "note": "57/57."
+          },
+          {
+            "command": "identity_access.native-session-server.unit",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "tests": 36,
+            "note": "36/36."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 4367,
+            "after": 4358,
+            "note": "Strict SQL execution audit falls from 4367 to 4358. identity-access owner TS files 457 to 455, work-projection 208 to 207, repository total 5587 to 5584. This is the first retirement on the pushed candidate that moves the audit."
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "note": "Deleted backend entrypoints: withCurrentPrivateSessionPreferences, currentSessionPreferences and assertPrivateSessionPreferenceUnit from modules/identity-access/server/src/adapters/private-session-preferences.ts; readSessionQuickAccessPreferences and saveSessionQuickAccessPreferences from modules/work-projection/server/src/adapters/quick-access-preferences.ts. Stale package.json export entries removed for ./adapters/private-session-preferences, ./public/private-session-preferences and ./public/quick-access-session-preferences."
+          },
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "8942754994538e6390c71563b982eef5590c8197",
+            "before": 1020,
+            "after": 1020,
+            "note": "Zero delta; no route file was deletable from this slice because the three Next route wrappers still import the retained public/account-preferences.ts seam."
+          },
+          {
+            "command": "identity_account.product-sso.integration",
+            "result": "failed",
+            "sourceSha": "d185de22a259b0d7deff357c832a295acd4c9be5",
+            "before": 14,
+            "after": 14,
+            "tests": 75,
+            "passed": 61,
+            "note": "14 failed / 61 passed, unchanged with no regression. This is the regression gate for the proxy-published composition."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d185de22a259b0d7deff357c832a295acd4c9be5",
+            "before": 4358,
+            "after": 4358,
+            "note": "Unchanged: this slice adds a missing test-harness transport and retires nothing."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "Recovery: Previous lease expired and prior worker is stopped. Reviewed staged Inbox and unrelated Work Projection edits, and preserved external Legal task WIP; resume only exact Inbox scope.",
+        "handoff": {
+          "runId": "run-20261203-g5h",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T08:49:45.857Z",
+          "previousStatus": "blocked",
+          "reason": "Recovery: Previous lease expired and prior worker is stopped. Reviewed staged Inbox and unrelated Work Projection edits, and preserved external Legal task WIP; resume only exact Inbox scope.",
+          "nextAction": "Two verified increments landed. First, the TypeScript private-session preference unit, its public re-export and the two session-scoped port entrypoints were deleted after every caller moved to the mounted native command; the strict SQL audit fell from 4367 to 4358, identity-access owner TS files 457 to 455, work-projection 208 to 207, repository total 5587 to 5584. Second, the missing ERPX_NATIVE_LEGAL_COMMAND_CONFIG is now published by the shared native test proxy, which moves the legal lane past its unavailable-service failure to assertion-level failures. Blocked from migrated because identity_account.product-sso.integration still reports 14 failures and the coordinator requires every latest check at the implementation SHA to pass. Next: migrate.identity_access.provider-context-store, which is the only remaining importer of assertAccountPreferenceSession together with private-session-read.ts, so porting it starts the chain that makes account-preference-session.ts and the PC_PREF_* plan kinds deletable."
+        },
+        "scopeRefinementRequired": false,
+        "nextAction": "Two verified increments landed. First, the TypeScript private-session preference unit, its public re-export and the two session-scoped port entrypoints were deleted after every caller moved to the mounted native command; the strict SQL audit fell from 4367 to 4358, identity-access owner TS files 457 to 455, work-projection 208 to 207, repository total 5587 to 5584. Second, the missing ERPX_NATIVE_LEGAL_COMMAND_CONFIG is now published by the shared native test proxy, which moves the legal lane past its unavailable-service failure to assertion-level failures. Blocked from migrated because identity_account.product-sso.integration still reports 14 failures and the coordinator requires every latest check at the implementation SHA to pass. Next: migrate.identity_access.provider-context-store, which is the only remaining importer of assertAccountPreferenceSession together with private-session-read.ts, so porting it starts the chain that makes account-preference-session.ts and the PC_PREF_* plan kinds deletable."
       }
     ],
     "migrationProgress": {
@@ -280736,21 +282373,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2608,
-      "migratedPackets": 1928,
+      "totalPackets": 2614,
+      "migratedPackets": 1929,
       "statusCounts": {
-        "pending": 20,
+        "pending": 18,
         "in_progress": 0,
-        "ready_for_integration": 25,
+        "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1928,
-        "blocked": 628,
+        "migrated": 1929,
+        "blocked": 636,
         "deferred": 7,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:49:39.211Z",
+    "lastCoordinatorGeneration": 274,
+    "updatedAt": "2026-12-03T08:55:15.312Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -280758,10 +282395,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261202-g5-axum",
-      "runId": "run-20261202-withdraw-verified",
-      "at": "2026-12-02T16:19:53.171Z",
-      "reason": "Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+      "previousRunId": "run-20261203-g5h",
+      "runId": "run-20261203-inbox-resume",
+      "at": "2026-12-03T08:49:45.858Z",
+      "reason": "Previous lease expired and prior worker is stopped. Reviewed staged Inbox and unrelated Work Projection edits, and preserved external Legal task WIP; resume only exact Inbox scope.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
