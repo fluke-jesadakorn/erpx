@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27121,
+    "revision": 27136,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-public-1",
+      "runId": "run-20261204-g5-lead-a",
       "agentId": "lead",
-      "startedAt": "2026-12-03T17:14:35.977Z",
-      "heartbeatAt": "2026-12-03T17:14:35.977Z",
-      "expiresAt": "2026-12-03T17:44:35.977Z",
-      "generation": 280,
-      "tokenHash": "73c84fb4a3215361bf6766a38bcb254181ffa031cf4a66b1ddfb7c1c53331f95"
+      "startedAt": "2026-12-03T21:10:03.693Z",
+      "heartbeatAt": "2026-12-03T21:36:34.058Z",
+      "expiresAt": "2026-12-03T22:06:34.058Z",
+      "generation": 281,
+      "tokenHash": "c2e3428bc5941216ecdd7fe6db74081877c60fb5ffe669fd64d88488ecd34646"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -268214,33 +268214,80 @@
       {
         "goalId": "G4",
         "owner": "people_payroll",
-        "status": "pending",
+        "status": "in_progress",
         "dependsOn": [
           "cutover.people_payroll.leave-calendar"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-a",
+          "agentId": "lead",
+          "claimedAt": "2026-12-03T21:15:28.127Z",
+          "heartbeatAt": "2026-12-03T21:36:34.058Z",
+          "expiresAt": "2026-12-03T22:06:34.058Z",
+          "generation": 281
+        },
         "baseSha": null,
-        "implementedCommit": null,
+        "implementedCommit": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09",
         "lastPushedSha": null,
-        "checks": [],
+        "checks": [
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib native_r3_leave_summary",
+            "result": "passed",
+            "sourceSha": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09",
+            "detail": "12/12"
+          },
+          {
+            "command": "cargo test -p erpx-platform-composition --lib --features private-development-api leave_r3",
+            "result": "passed",
+            "sourceSha": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09",
+            "detail": "3/3"
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed",
+            "sourceSha": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09"
+          },
+          {
+            "command": "native leave summary real PostgreSQL GET",
+            "result": "passed",
+            "sourceSha": "b7c3fdc66019ebc3a79e48f9e1efe15d9f68de09",
+            "detail": "HTTP 200 with retired payload on acme/h001; missing context 422; wrong Holding Host 404"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "scopeRefinementRequired": true,
+        "scopeRefinementRequired": false,
         "id": "retire.people_payroll.leave-page-summary-and-list",
         "title": "Bind Leave SSR summary and paginated list to owner Rust readers",
         "kind": "migration",
         "allowedPaths": [
-          "modules/people-payroll/server/src/adapters/leave-page-snapshot.ts",
+          "platform/composition/src/leave_r3.rs",
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/native_lane_mounts.rs",
           "modules/people-payroll/server/src/adapters/leave-self-service.ts",
-          "modules/people-payroll/server/src/application/leave-self-service.ts"
+          "modules/people-payroll/server/src/application/leave-self-service.ts",
+          "modules/people-payroll/server/src/adapters/leave-page-snapshot.ts",
+          "modules/people-payroll/server/src/adapters/native-leave-summary.ts",
+          "modules/people-payroll/server/src/public/leave-self-service.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave/summary",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/leave/new/screen.tsx",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/tasks/people_payroll/[id]/screen.tsx",
+          "apps/people/src/app/api/v1/holdings/[holdingSlug]/leave",
+          "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/leave",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/leave",
+          "tests/unit/people_payroll",
+          "tests/integration/people_payroll"
         ],
         "resources": [
-          "prepare:retire.people_payroll.leave-page-summary-and-list"
+          "owner:people-payroll",
+          "shared-integration",
+          "database-browser"
         ],
-        "nextAction": "Preserve summary policy/balances, purchase presentation, list cursor/filter, redaction and independent retries with native authority. Remove TS summary/list statements after their callers switch."
+        "nextAction": "Mount is verified. Next: add a dedicated native Leave transport for SSR/API, switch leaveSummary/listOwnLeavePage and the four summary route files, then delete the TS read SQL. Attestation/media R3 mounts remain unwired."
       },
       {
         "goalId": "G4",
@@ -286433,6 +286480,158 @@
         "nextAction": "Shared Account profile oracle is deleted; all profile tests run on public Axum. Continue owner-by-owner.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.shared.unreachable-sql-20261204",
+        "goalId": "G4",
+        "owner": "shared",
+        "kind": "migration",
+        "title": "Retire five production-unreachable TypeScript SQL sources",
+        "status": "migrated",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": "73c3dca3387fd754ed18350e1f65016f45f2ea99",
+        "lastPushedSha": "076cdc8c141996c007651e2fc04e288b9ff1886a",
+        "checks": [
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "73c3dca3387fd754ed18350e1f65016f45f2ea99"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "73c3dca3387fd754ed18350e1f65016f45f2ea99"
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "73c3dca3387fd754ed18350e1f65016f45f2ea99",
+            "detail": "executeCommand call sites 0"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "73c3dca3387fd754ed18350e1f65016f45f2ea99",
+            "before": 9,
+            "after": 0,
+            "detail": "Five deleted adapters only"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261204-g5-lead-a",
+          "agentId": "worker-dead-sweep",
+          "at": "2026-12-03T21:36:05.931Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Only five files were production-unreachable; narrow scope to them and record the verified deletion."
+        },
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "workstream": "S01",
+        "scope": "Delete the five owner adapters and public barrels that no production root imports, prune package exports and whole-source assertions, and keep the remaining 86 listed candidates out of scope because tests, live aggregators or production roots still reach them.",
+        "allowedPaths": [
+          "modules/assets/server/src/adapters/field-service-references.ts",
+          "modules/assets/server/src/public/field-service-references.ts",
+          "modules/commerce/server/src/adapters/inventory-landed-costs-sources.ts",
+          "modules/commerce/server/src/adapters/sales-notification-sources.ts",
+          "modules/commerce/server/src/public/inventory-landed-costs-sources.ts",
+          "modules/commerce/server/src/public/sales-notification-sources.ts",
+          "modules/finance/server/src/adapters/field-service-references.ts",
+          "modules/finance/server/src/public/field-service-references.ts",
+          "modules/identity-access/server/src/adapters/records-request-ai-facts.ts",
+          "modules/identity-access/server/src/public/records-request-ai-facts.ts",
+          "modules/assets/server/package.json",
+          "modules/commerce/server/package.json",
+          "modules/finance/server/package.json",
+          "modules/identity-access/server/package.json",
+          "tests/unit/assets/native-assets-transport.test.ts",
+          "tests/unit/commerce/native-commerce-read.test.ts",
+          "tests/unit/finance/native-finance-read-plan.test.ts",
+          "tests/unit/finance/read-tail-r49-dedupe.test.ts",
+          "tests/unit/finance/read-tail-r54-dedupe.test.ts",
+          "tests/unit/finance/read-tail-r58-dedupe.test.ts",
+          "tests/unit/identity_access/read-tail-r28-dedupe.test.ts",
+          "tests/unit/identity_access/read-tail-r29-dedupe.test.ts"
+        ],
+        "resources": [
+          "owner:shared"
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Verified on pushed 73c3dca33; pick the next independently reachable slice.",
+        "procedureRef": "executionPlan.sliceProcedure"
+      },
+      {
+        "id": "retire.shared.unused-sql-exports-20261204",
+        "goalId": "G4",
+        "owner": "shared",
+        "kind": "migration",
+        "title": "Retire unreferenced TypeScript SQL exports",
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "workstream": "S01",
+        "scope": "Delete exported TypeScript functions and SQL constants that no production or test module imports and that are not referenced inside their own file. Each deletion removes unreachable owner SQL from a live module; no behavior is replaced because the symbols have no caller.",
+        "allowedPaths": [
+          "modules/procurement/server/src/adapters/supplier-bills.ts",
+          "modules/identity-access/server/src/adapters/operations-staff-policy-facts.ts",
+          "modules/learning/server/src/adapters/learning.ts",
+          "modules/commercial/server/src/adapters/projection.ts",
+          "modules/identity-access/server/src/adapters/directory-field-mapping.ts",
+          "modules/inventory/server/src/adapters/inventory-transfers.ts",
+          "modules/billing/server/src/adapters/billing-api.ts",
+          "modules/manufacturing/server/src/adapters/posting-profiles.ts",
+          "modules/records/server/src/adapters/records.ts",
+          "modules/talent/server/src/adapters/talent.ts",
+          "modules/customer-authority/server/src/adapters/portal-projection-unit.ts",
+          "modules/identity-access/server/src/adapters/directory-lookup.ts",
+          "modules/records/server/src/adapters/source-record-policy.ts",
+          "modules/organization/server/src/adapters/member-profile-view.ts",
+          "modules/pms/server/src/adapters/finance-record-sources.ts",
+          "modules/procurement/server/src/public",
+          "modules/identity-access/server/src/public",
+          "modules/learning/server/src/public",
+          "modules/commercial/server/src/public",
+          "modules/inventory/server/src/public",
+          "modules/billing/server/src/public",
+          "modules/manufacturing/server/src/public",
+          "modules/records/server/src/public",
+          "modules/talent/server/src/public",
+          "modules/customer-authority/server/src/public",
+          "modules/organization/server/src/public",
+          "modules/pms/server/src/public",
+          "tests/unit/procurement",
+          "tests/unit/learning",
+          "tests/unit/commercial",
+          "tests/unit/identity_access",
+          "tests/unit/inventory",
+          "tests/unit/billing",
+          "tests/unit/manufacturing",
+          "tests/unit/records",
+          "tests/unit/talent",
+          "tests/unit/customer_authority",
+          "tests/unit/organization",
+          "tests/unit/pms",
+          "tests/unit/support"
+        ],
+        "resources": [
+          "owner:shared-unused-exports"
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Delete each listed unreferenced export and its now-orphaned SQL helper; prune public barrel re-exports, then pass typecheck, strict SQL audit delta and unit tests.",
+        "procedureRef": "executionPlan.sliceProcedure"
       }
     ],
     "migrationProgress": {
@@ -286441,21 +286640,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2630,
-      "migratedPackets": 1958,
+      "totalPackets": 2632,
+      "migratedPackets": 1959,
       "statusCounts": {
         "pending": 19,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1958,
+        "migrated": 1959,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 280,
-    "updatedAt": "2026-12-03T17:38:18.599Z",
+    "lastCoordinatorGeneration": 281,
+    "updatedAt": "2026-12-03T21:36:34.065Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -286463,10 +286662,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261203-g5-p0-3",
-      "runId": "run-20261204-g5-public-1",
-      "at": "2026-12-03T17:14:35.977Z",
-      "reason": "run-20261203-g5-p0-3 lease expired after the public provider-context cutover; code bf9d595 is pushed and intact; no competing coordinator process",
+      "previousRunId": "run-20261204-g5-public-1",
+      "runId": "run-20261204-g5-lead-a",
+      "at": "2026-12-03T21:10:03.693Z",
+      "reason": "Prior run run-20261204-g5-public-1 lease expired; WIP inspected (globals.css source-list deletions, unmounted account_r3/leave_r3 and operations queue rust WIP) and preserved; no competing coordinator process",
       "wipReviewed": true,
       "previousRunStopped": true
     },
