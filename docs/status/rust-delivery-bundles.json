@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26343,
+    "revision": 26370,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T09:57:28.164Z",
-      "expiresAt": "2026-12-03T10:27:28.164Z",
+      "heartbeatAt": "2026-12-03T10:15:57.040Z",
+      "expiresAt": "2026-12-03T10:45:57.040Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284183,6 +284183,331 @@
         "nextAction": "Use signed generic receipt marker proof for missing-Field configuration. Keep configured Field owner /runtime and /workspace integration validation separate.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.projects.actuals-selected-read-store",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "ports projects actuals-selected-read-store",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/native_lane_27/postgres.rs",
+          "modules/projects/server/src/public/native_lane_27.rs"
+        ],
+        "resources": [
+          "lane:ports.projects.actuals-selected-read-store"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Enforced and Disabled each 1/1. Signed exact work logs and allocations preserve owner/member access, reviewer and creator access, decimal and source values, Finance branch concealment, stale context rejection and anonymous rejection.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          },
+          {
+            "command": "erpx-projects-server native lane 27 PostgreSQL tests",
+            "note": "5/5 and Projects server Cargo check passed.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.projects.actuals-selected-read-router",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "ports projects actuals-selected-read-router",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/project_actuals_http.rs",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:ports.projects.actuals-selected-read-router"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Enforced and Disabled each 1/1. Signed exact work logs and allocations preserve owner/member access, reviewer and creator access, decimal and source values, Finance branch concealment, stale context rejection and anonymous rejection.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.projects.actuals-selected-read-authority",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "ports projects actuals-selected-read-authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/projects.rs"
+        ],
+        "resources": [
+          "lane:ports.projects.actuals-selected-read-authority"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Enforced and Disabled each 1/1. Signed exact work logs and allocations preserve owner/member access, reviewer and creator access, decimal and source values, Finance branch concealment, stale context rejection and anonymous rejection.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.projects.actuals-selected-read-signed",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "verify projects actuals-selected-read-signed",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.projects.actuals-selected-read-signed"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Enforced and Disabled each 1/1. Signed exact work logs and allocations preserve owner/member access, reviewer and creator access, decimal and source values, Finance branch concealment, stale context rejection and anonymous rejection.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.projects.actuals-selected-ts-readers",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "cutover projects actuals-selected-ts-readers",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/actuals.ts",
+          "modules/projects/server/src/application/actuals.ts",
+          "modules/projects/server/src/adapters/native_lane_27/client.ts",
+          "tests/unit/projects/native-lane-27.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.projects.actuals-selected-ts-readers"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Two served TypeScript business readers removed. TS source count 5586 to 5585. Global strict SQL stays 4354, executeCommand stays zero. TS adapters now only invoke signed native reads.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/projects/server/src/application/actuals.ts#listProjectWorkLogs",
+              "modules/projects/server/src/application/actuals.ts#listProjectCostAllocations"
+            ]
+          },
+          {
+            "command": "mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Enforced and Disabled each 1/1. Signed exact work logs and allocations preserve owner/member access, reviewer and creator access, decimal and source values, Finance branch concealment, stale context rejection and anonymous rejection.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          },
+          {
+            "command": "Pinned Projects native lane 27 and actuals presenter/service tests; Projects and Finance app typechecks",
+            "note": "142 focused tests pass; both apps typecheck.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          },
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Both pass. Generated per-app Turbo and UX input inventories overlap external WIP and still need reconciliation under their owner; canonical ownership and package export are updated.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.projects.actuals-reader-oracles",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Replace trusting bridge tests with signed Projects actuals oracles",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/projects/project-actuals.test.ts",
+          "tests/integration/projects/project-structure.test.ts"
+        ],
+        "resources": [
+          "lane:verify.projects.actuals-reader-oracles"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Enforced and Disabled each 1/1. Signed exact work logs and allocations preserve owner/member access, reviewer and creator access, decimal and source values, Finance branch concealment, stale context rejection and anonymous rejection.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          },
+          {
+            "command": "Pinned Projects native lane 27 and actuals presenter/service tests; Projects and Finance app typechecks",
+            "note": "142 focused tests pass; both apps typecheck.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.projects.actuals-application-export-retirement",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Remove the retired Projects actuals application package export",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/package.json"
+        ],
+        "resources": [
+          "lane:verify.projects.actuals-application-export-retirement"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "Pinned Projects native lane 27 and actuals presenter/service tests; Projects and Finance app typechecks",
+            "note": "142 focused tests pass; both apps typecheck.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          },
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Both pass. Generated per-app Turbo and UX input inventories overlap external WIP and still need reconciliation under their owner; canonical ownership and package export are updated.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.projects.actuals-authoritative-ownership",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Drop retired Projects application source from ownership inventory",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/contracts/src/ownership.json"
+        ],
+        "resources": [
+          "lane:verify.projects.actuals-authoritative-ownership"
+        ],
+        "claim": null,
+        "baseSha": "959d7851d40a2e3275ce6b8ab3f77dc370ee31fa",
+        "implementedCommit": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "lastPushedSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639",
+        "checks": [
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Both pass. Generated per-app Turbo and UX input inventories overlap external WIP and still need reconciliation under their owner; canonical ownership and package export are updated.",
+            "result": "passed",
+            "sourceSha": "d2d09e2f36fd098ddb09e4b229d910f85166c639"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Run bun scripts/testing/rust-migration-work.ts status --json and prioritize the next mounted Axum route with live TS SQL, starting with platform Inbox remaining fallback. Regenerate the four affected Turbo and UX inventories when their external changes can be reconciled. Selected actuals TS readers and direct callers are gone. Existing lane 27 Rust worker endpoints remain.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284191,21 +284516,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2622,
-      "migratedPackets": 1936,
+      "totalPackets": 2623,
+      "migratedPackets": 1937,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1936,
+        "migrated": 1937,
         "blocked": 637,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:03:50.136Z",
+    "updatedAt": "2026-12-03T10:16:01.416Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
