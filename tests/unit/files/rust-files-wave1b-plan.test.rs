@@ -31,6 +31,11 @@ fn input(kind: &str, values: serde_json::Value, now: i64) -> FilesCommandInput {
         values,
         now,
         company_id: "company".into(),
+        operation: None,
+        record_id: None,
+        request_hash: None,
+        result: None,
+        authority: None,
     }
 }
 
