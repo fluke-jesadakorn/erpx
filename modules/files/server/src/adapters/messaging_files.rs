@@ -97,6 +97,16 @@ pub trait MessagingFilesAudience: Send + Sync {
         headers: &'a HeaderMap,
     ) -> MessagingFilesFuture<'a, MessagingFilesActor>;
 
+    fn current_read<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        host: &'a str,
+        holding_slug: &'a str,
+        headers: &'a HeaderMap,
+    ) -> MessagingFilesFuture<'a, MessagingFilesActor> {
+        self.current(connection, host, holding_slug, headers)
+    }
+
     fn require_room<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -530,7 +540,7 @@ async fn read_content<A: MessagingFilesAudience, S: OriginalByteStore>(
         return Err(not_found().into());
     }
     lock_read_sources(c).await?;
-    let actor = audience.current(c, host, holding_slug, headers).await?;
+    let actor = audience.current_read(c, host, holding_slug, headers).await?;
     let row = sqlx::query(
         "SELECT f.room_id,f.created_by,f.original_name file_name,f.media_type file_type,\
          f.bytes file_bytes,f.checksum file_checksum,f.message_id,l.id link_id,l.state link_state,\

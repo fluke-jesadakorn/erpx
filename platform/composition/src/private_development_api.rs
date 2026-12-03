@@ -5596,6 +5596,7 @@ async fn assemble_checked(
                                     authorizer.clone(),
                                     holding.registration.holding_id.clone(),
                                     company.clone(),
+                                    clock.clone(),
                                 ),
                             );
                             Some(Arc::new(

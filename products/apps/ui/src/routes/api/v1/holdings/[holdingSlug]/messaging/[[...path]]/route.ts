@@ -45,7 +45,7 @@ async function handle(request: Request, context: Context) {
         );
       const variant =
         url.searchParams.get("variant") === "preview" ? "preview" : "original";
-      return await nativeMessagingFileContent(request, holdingSlug, p[1], variant);
+      return await nativeMessagingFileContent(request, actor, p[1], variant);
     }
     if (request.method === "GET" && p[0] === "rooms" && p[2] === "messages" && p.length === 3) {
       const before = url.searchParams.get("before");

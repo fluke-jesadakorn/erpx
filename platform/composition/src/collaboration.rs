@@ -1880,6 +1880,7 @@ pub struct CompositionMessagingFilesAudience {
     authorizer: Arc<HoldingWorkAuthorizer>,
     holding: HoldingId,
     company: CompanyId,
+    clock: Arc<dyn Clock + Send + Sync>,
 }
 
 impl CompositionMessagingFilesAudience {
@@ -1889,6 +1890,7 @@ impl CompositionMessagingFilesAudience {
         authorizer: Arc<HoldingWorkAuthorizer>,
         holding: HoldingId,
         company: CompanyId,
+        clock: Arc<dyn Clock + Send + Sync>,
     ) -> Self {
         Self {
             policy,
@@ -1896,17 +1898,14 @@ impl CompositionMessagingFilesAudience {
             authorizer,
             holding,
             company,
+            clock,
         }
     }
-}
-
-impl MessagingFilesAudience for CompositionMessagingFilesAudience {
-    fn current<'a>(
+    fn resolve_actor<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
         host: &'a str,
-        _holding_slug: &'a str,
         headers: &'a HeaderMap,
+        verify_rendered_selection: bool,
     ) -> MessagingFilesFuture<'a, MessagingFilesActor> {
         Box::pin(async move {
             let inbound = parse_inbound_account_request(&self.policy, headers)?;
@@ -1917,11 +1916,18 @@ impl MessagingFilesAudience for CompositionMessagingFilesAudience {
             let expected = self.company.clone();
             let company = self.company.clone();
             let holding = self.holding.clone();
+            let rendered = verify_rendered_selection.then(|| {
+                CapturedHoldingMutation::capture(headers, branch_slug.clone(), department_slug.clone())
+            });
+            let clock = self.clock.clone();
             self.authorizer
                 .execute_with_sources_deferred(
                     host,
                     inbound.into_proof(),
                     move || {
+                        if let Some(rendered) = rendered {
+                            return rendered.resolve_read(expected);
+                        }
                         Ok(HoldingWorkspaceRequest {
                             company_id: expected,
                             branch_slug,
@@ -1937,14 +1943,18 @@ impl MessagingFilesAudience for CompositionMessagingFilesAudience {
                         api: true,
                     },
                     CollaborationSources,
-                    move |_connection, current| {
+                    move |connection, current| {
                         let company = company.clone();
                         let holding = holding.clone();
+                        let clock = clock.clone();
                         Box::pin(async move {
                             if current.holding_id() != &holding
                                 || current.selection().workspace().company_id != company
                             {
                                 return Err(scope_error().into());
+                            }
+                            if verify_rendered_selection {
+                                require_messaging_read_history(connection, current, clock.now().get()).await?;
                             }
                             Ok(MessagingFilesActor {
                                 company_id: company,
@@ -1956,6 +1966,28 @@ impl MessagingFilesAudience for CompositionMessagingFilesAudience {
                 .await
                 .map_err(business)
         })
+    }
+}
+
+impl MessagingFilesAudience for CompositionMessagingFilesAudience {
+    fn current<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        host: &'a str,
+        _holding_slug: &'a str,
+        headers: &'a HeaderMap,
+    ) -> MessagingFilesFuture<'a, MessagingFilesActor> {
+        self.resolve_actor(host, headers, false)
+    }
+
+    fn current_read<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        host: &'a str,
+        _holding_slug: &'a str,
+        headers: &'a HeaderMap,
+    ) -> MessagingFilesFuture<'a, MessagingFilesActor> {
+        self.resolve_actor(host, headers, true)
     }
 
     fn require_room<'a>(

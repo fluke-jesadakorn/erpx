@@ -351,30 +351,18 @@ export function nativeManageTeam(
 
 export async function nativeMessagingFileContent(
   request: Request,
-  holdingSlug: string,
+  actor: WorkContext,
   fileId: string,
   variant: 'original' | 'preview',
 ): Promise<Response> {
   const config = configuration();
-  const headers = new Headers();
-  const cookie = request.headers.get('cookie');
-  if (cookie) headers.set('cookie', cookie);
-  for (const name of [
-    'x-erpx-context-company',
-    'x-erpx-context-assignment',
-    'x-erpx-context-revision',
-    'x-erpx-context-assignment-version',
-    'x-erpx-workspace-branch',
-    'x-erpx-workspace-department',
-  ]) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
+  const headers = selectedReadHeaders(actor, request.headers.get('host'), request.headers.get('cookie'));
   let response: Response;
   try {
-    response = await fetch(
-      `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}/messaging/files/${encodeURIComponent(fileId)}?variant=${variant}`,
-      { method: 'GET', headers, cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
+    response = await nativeRequest(
+      new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/messaging/files/${encodeURIComponent(fileId)}?variant=${variant}`, config.privateBaseUrl),
+      { method: 'GET', headers: Object.fromEntries(headers.entries()) },
+      config.timeoutMs,
     );
   } catch {
     throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.');

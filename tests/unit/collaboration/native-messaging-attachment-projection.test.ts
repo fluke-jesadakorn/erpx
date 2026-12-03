@@ -1,4 +1,4 @@
-import { nativeMessagingHistory, nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
+import { nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -57,6 +57,50 @@ const actor = {
   authority: { revision: 14, assignmentVersion: 20 },
   scope: { kind: 'department', branchSlug: 'main', departmentSlug: 'support' },
 } as WorkContext;
+
+it('downloads bytes through the registered Host and resolved selection', async () => {
+  vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', JSON.stringify({
+    privateBaseUrl: 'http://127.0.0.1:41705', timeoutMs: 1200,
+  }));
+  const headers = {
+    host: 'acme.example.test', cookie: 'session=explicit',
+    'x-erpx-context-company': 'untrusted',
+    'x-erpx-context-assignment': 'untrusted',
+    'x-erpx-context-revision': '3',
+    'x-erpx-workspace-branch': 'untrusted',
+  };
+  nativeRequest.mockResolvedValueOnce(new Response('file bytes', {
+    headers: {
+      'content-type': 'image/webp',
+      'content-security-policy': "default-src 'none'",
+      'set-cookie': 'unexpected=1',
+    },
+  }));
+  try {
+    const response = await nativeMessagingFileContent(
+      new Request('https://acme.example.test/api/files', { headers }),
+      actor, 'file/one', 'preview',
+    );
+    expect(nativeRequest).toHaveBeenLastCalledWith(
+      new URL('http://127.0.0.1:41705/api/v1/holdings/acme/messaging/files/file%2Fone?variant=preview'),
+      { method: 'GET', headers: {
+        host: 'acme.example.test', cookie: 'session=explicit',
+        'x-erpx-context-company': 'company-1',
+        'x-erpx-context-assignment': 'selected-assignment',
+        'x-erpx-context-revision': '14',
+        'x-erpx-context-assignment-version': '20',
+        'x-erpx-workspace-branch': 'main',
+        'x-erpx-workspace-department': 'support',
+      } },
+      1200,
+    );
+    expect(await response.text()).toBe('file bytes');
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'");
+    expect(response.headers.get('set-cookie')).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 const room = {
   id: 'r-1', name: 'Sales', kind: 'channel', organizationNodeId: 'node',
   teamId: 't-1', ownerId: 'manager', private: false, version: 2,

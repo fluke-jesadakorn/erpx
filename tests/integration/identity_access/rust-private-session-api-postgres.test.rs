@@ -5772,6 +5772,103 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
 
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
+async fn mounted_messaging_file_validates_signed_selection_and_history_purchase() {
+    use serde_json::json;
+    use std::os::unix::fs::DirBuilderExt;
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let db = prepared.system.holdings[0].raw();
+        sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('*','mounted_messaging_reader','Messaging reader fixture',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
+                 grantable_json,scopes_json,created_by,created_at)
+                 VALUES('*','mounted_messaging_reader',1,'["records.read","module.collaboration.read"]',
+                   '[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='mounted_messaging_reader',modules_json='["collaboration"]'
+                 WHERE id='finance-fixture-a';"#).execute(db).await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        let provider = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects, "temporaryRoot":compute, "previewBinary":provider("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":provider("ERPX_HEIF_CONVERT"), "pdftoppm":provider("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":provider("ERPX_CLAMD_SOCKET"), "clamavDatabaseDirectory":provider("ERPX_CLAMAV_DATABASE_DIR"),
+            "maximumDefinitionAgeMs":604800000, "commandTimeoutMs":5000, "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let file_read = |revision, signed| {
+                let mut request = Request::get("/api/v1/holdings/acme/messaging/files/missing")
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()));
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let check = |request: Request<Body>, status: StatusCode, code: &'static str| {
+                let router = router.clone();
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let actual = response.status();
+                    let body = to_bytes(response.into_body(), 8192).await.unwrap();
+                    assert_eq!(actual, status, "{}", String::from_utf8_lossy(&body));
+                    let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    assert_eq!(value["error"]["code"], code);
+                }
+            };
+            if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                check(file_read("7", true), StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+            }
+            check(file_read("6", true), StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
+            let mut partial = file_read("7", true);
+            partial.headers_mut().remove("x-erpx-context-assignment-version");
+            check(partial, StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED").await;
+            assert_eq!(router.clone().oneshot(file_read("bad-revision", false)).await.unwrap().status(),
+                StatusCode::UNAUTHORIZED);
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','work',1,'active',0,1,'Messaging history fixture','Synthetic evidence',0),
+                         ('company','work-messages',1,'active',0,1,'Messaging history fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'mounted-message-grant-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id IN ('work','work-messages');"#,
+            ).execute(db).await.unwrap();
+            check(file_read("7", true), StatusCode::NOT_FOUND, "MESSAGING_FILE_NOT_FOUND").await;
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
 async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() {
     use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
     use erpx_platform_shared_server::public::Clock;
