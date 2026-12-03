@@ -17,6 +17,30 @@ pub async fn read_routine_project_options(
     PgProjectActualsRead::routine_project_options(connection, &scope.company, &scope.user).await
 }
 
+/// Read the current Project work-log rows on the caller’s Holding transaction.
+pub async fn read_selected_work_logs(
+    connection: &mut PgConnection,
+    scope: &ActualsScope,
+) -> Result<Vec<WorkLogRow>, BusinessError> {
+    PgProjectActualsRead::selected_work_logs(connection, scope).await
+}
+
+/// Read the current Project cost allocations on the caller’s Holding transaction.
+pub async fn read_selected_cost_allocations(
+    connection: &mut PgConnection,
+    scope: &ActualsScope,
+) -> Result<Vec<CostAllocationRow>, BusinessError> {
+    PgProjectActualsRead::selected_cost_allocations(connection, scope).await
+}
+
+/// Resolve the owner-or-member Project row on the caller’s Holding transaction.
+pub async fn read_selected_visible_project(
+    connection: &mut PgConnection,
+    scope: &ActualsScope,
+) -> Result<Option<ProjectRow>, BusinessError> {
+    PgProjectActualsRead::selected_visible_project(connection, scope).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

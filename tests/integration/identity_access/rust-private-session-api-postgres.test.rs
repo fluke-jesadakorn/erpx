@@ -3249,6 +3249,85 @@ async fn mounted_finance_project_cost_sources_alias_preserves_authority_and_data
             let (status, hidden) = invoke(request(&foreign, true, true, "7")).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
             assert!(hidden.get("data").is_none());
+
+            sqlx::raw_sql(
+                r#"INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+                   VALUES('project-branch-a','branch','project-branch-a','Project branch','company','company','active'),
+                         ('project-branch-b','branch','project-branch-b','Other branch','company','company','active');
+                   UPDATE staff_projects SET branch_id='project-branch-a' WHERE id='cost-source-project';
+                   UPDATE assignments SET role='project-cost-reader',modules_json='["finance","projects"]'
+                     WHERE id='finance-fixture-b';
+                   INSERT INTO staff_project_members(project_id,user_id,added_by,created_at)
+                   VALUES('cost-source-project','fixture-b','fixture-a',0);
+                   INSERT INTO staff_project_work_logs(id,company_id,project_id,user_id,work_date,minutes,state,created_at,updated_at)
+                   VALUES('actual-owner-log','company','cost-source-project','fixture-a','2026-01-01',30,'submitted',0,0),
+                         ('actual-member-log','company','cost-source-project','fixture-b','2026-01-02',40,'submitted',0,0);
+                   INSERT INTO staff_project_cost_allocations(id,company_id,project_id,journal_line_id,amount_minor,state,created_by,created_at,updated_at)
+                   VALUES('actual-cost','company','cost-source-project','project-cost-debit',12345,'draft','fixture-a',0,0);"#,
+            ).execute(db.raw()).await.unwrap();
+
+            const WORK: &str = "/api/v1/holdings/acme/projects/cost-source-project/work-logs";
+            const COST: &str = "/api/v1/holdings/acme/projects/cost-source-project/cost-allocations";
+            let member = |path, branch: Option<&'static str>| {
+                let mut result = request(path, false, true, "7");
+                result.headers_mut().insert("x-erpx-context-assignment", "finance-fixture-b".parse().unwrap());
+                result.headers_mut().insert(
+                    "cookie",
+                    format!("__Host-erpx-product={}", p.reviewer_token.expose()).parse().unwrap(),
+                );
+                if let Some(branch) = branch {
+                    result.headers_mut().insert("x-erpx-workspace-branch", branch.parse().unwrap());
+                }
+                result
+            };
+
+            let (status, owner_logs) = invoke(request(WORK, false, true, "7")).await;
+            assert_eq!(status, StatusCode::OK, "{owner_logs}");
+            let rows = owner_logs["data"].as_array().unwrap();
+            assert_eq!(rows.len(), 2, "{owner_logs}");
+            assert_eq!(rows[0]["id"], "actual-member-log");
+            assert_eq!(rows[0]["is_actor"], false);
+            assert_eq!(rows[0]["can_review"], true);
+            assert_eq!(rows[1]["id"], "actual-owner-log");
+            assert_eq!(rows[1]["is_actor"], true);
+            assert_eq!(rows[1]["can_review"], false);
+            let (status, member_logs) = invoke(member(WORK, Some("project-branch-b"))).await;
+            assert_eq!(status, StatusCode::OK, "{member_logs}");
+            let rows = member_logs["data"].as_array().unwrap();
+            assert_eq!(rows.len(), 1, "{member_logs}");
+            assert_eq!(rows[0]["id"], "actual-member-log");
+            assert_eq!(rows[0]["is_actor"], true);
+            assert_eq!(rows[0]["can_review"], false);
+
+            let (status, owner_costs) = invoke(request(COST, false, true, "7")).await;
+            assert_eq!(status, StatusCode::OK, "{owner_costs}");
+            let (status, member_costs) = invoke(member(COST, None)).await;
+            assert_eq!(status, StatusCode::OK, "{member_costs}");
+            for costs in [&owner_costs, &member_costs] {
+                let row = &costs["data"][0];
+                assert_eq!(row["amount"], "123.45");
+                assert_eq!(row["amount_minor"], "12345");
+                assert_eq!(row["journal_id"], "project-cost-journal");
+                assert_eq!(row["journal_status"], "posted");
+            }
+            assert_eq!(owner_costs["data"][0]["is_creator"], true);
+            assert_eq!(owner_costs["data"][0]["can_review"], false);
+            assert_eq!(member_costs["data"][0]["is_creator"], false);
+            assert_eq!(member_costs["data"][0]["can_review"], true);
+            let (status, outside) = invoke(member(COST, Some("project-branch-b"))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{outside}");
+            assert_eq!(outside["error"]["code"], "PROJECT_NOT_FOUND");
+            for path in [WORK, COST] {
+                let (status, stale) = invoke(request(path, false, true, "6")).await;
+                assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+                let (status, anonymous) = invoke(request(path, false, false, "7")).await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED, "{anonymous}");
+            }
+            sqlx::query("DELETE FROM staff_project_members WHERE user_id='fixture-b' AND project_id='cost-source-project'")
+                .execute(db.raw()).await.unwrap();
+            let (status, outsider) = invoke(member(WORK, None)).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{outsider}");
+            assert_eq!(outsider["error"]["code"], "PROJECT_NOT_FOUND");
         }).await;
     }).await;
 }

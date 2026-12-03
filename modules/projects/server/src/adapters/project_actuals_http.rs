@@ -76,6 +76,22 @@ impl ProjectActualsHttpResponse {
 }
 
 pub trait ProjectActualsHttpBackend: Send + Sync {
+    fn list_actual_rows<'a>(
+        &'a self,
+        _host: &'a str,
+        _project_id: &'a str,
+        _headers: &'a HeaderMap,
+        _costs: bool,
+    ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PROJECTS_ACTUALS_UNAVAILABLE",
+                "The native Projects actuals service is unavailable.",
+            ))
+        })
+    }
+
     fn list_cost_sources<'a>(
         &'a self,
         host: &'a str,
@@ -195,7 +211,7 @@ pub fn project_actuals_router(
     Ok(Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/work-logs",
-            post(save_work_log),
+            get(list_work_logs).post(save_work_log),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/work-logs/{log_id}/decision",
@@ -203,7 +219,7 @@ pub fn project_actuals_router(
         )
         .route(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/cost-allocations",
-            post(create_cost),
+            get(list_cost_allocations).post(create_cost),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/cost-sources",
@@ -300,6 +316,52 @@ async fn body<T: for<'de> serde::Deserialize<'de>>(request: Request) -> Result<T
         .await
         .map_err(|_| request_invalid())?;
     serde_json::from_slice(&bytes).map_err(|_| request_invalid())
+}
+
+async fn list_work_logs(
+    State(state): State<Arc<ProjectActualsHttpState>>,
+    Path((slug, project_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    list_actual_rows(&state, &slug, project_id, request, false).await
+}
+
+async fn list_cost_allocations(
+    State(state): State<Arc<ProjectActualsHttpState>>,
+    Path((slug, project_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    list_actual_rows(&state, &slug, project_id, request, true).await
+}
+
+async fn list_actual_rows(
+    state: &ProjectActualsHttpState,
+    slug: &str,
+    project_id: String,
+    request: Request,
+    costs: bool,
+) -> Response {
+    let (parts, _) = request.into_parts();
+    let result = async {
+        if parts.uri.query().is_some() {
+            return Err(request_invalid());
+        }
+        let headers = &parts.headers;
+        let target = target(state, headers, slug)?;
+        if unique_header(headers, "origin")?.is_some_and(|origin| origin != target.origin) {
+            return Err(origin_forbidden());
+        }
+        let project_id = RecordId::new(project_id).map_err(|_| request_invalid())?;
+        target
+            .backend
+            .list_actual_rows(&target.host, project_id.as_str(), headers, costs)
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn list_cost_sources(

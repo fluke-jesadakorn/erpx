@@ -13,6 +13,8 @@ import {
   createProjectSsrReader,
   nativeProjectVisibleProjects,
   readProjectCostSources,
+  readSelectedProjectCostAllocations,
+  readSelectedProjectWorkLogs,
   type ActualsTransport,
   type ProjectActualsActor,
 } from "../../../modules/projects/server/src/adapters/native-lane-27/client";
@@ -180,6 +182,59 @@ const cost = {
   is_creator: true,
 };
 
+it("reads signed work and cost actuals with the selected scope and exact rows", async () => {
+  const scoped = {
+    ...actor,
+    authority: { revision: 2, assignmentVersion: 3 },
+    assignmentId: "assignment-1",
+    branchId: "branch-1",
+    departmentId: "department-1",
+    role: "reviewer",
+    scope: { kind: "department", branchSlug: "north", departmentSlug: "accounts" },
+  } as Parameters<typeof readSelectedProjectWorkLogs>[0];
+  const headers = new Headers({
+    host: "acme.jesadakorn.com",
+    cookie: "session=fixture",
+    "x-erpx-context-assignment": "untrusted-role",
+    "x-erpx-workspace-department": "untrusted-department",
+  });
+  const context = {
+    ...actor, branchId: scoped.branchId, departmentId: scoped.departmentId,
+    role: scoped.role, assignmentId: scoped.assignmentId, revision: 2, assignmentVersion: 3,
+  };
+  const cases = [
+    ["work-logs", readSelectedProjectWorkLogs, workLog],
+    ["cost-allocations", readSelectedProjectCostAllocations, cost],
+  ] as const;
+  for (const [route, read, row] of cases) {
+    const reply = (data: unknown[], responseContext = context) => ({
+      status: 200, contentType: "application/json", text: JSON.stringify({ data, context: responseContext }),
+    });
+    const transport = vi.fn<ActualsTransport>().mockResolvedValueOnce(reply([row]))
+      .mockResolvedValueOnce(reply([{ ...row, project_id: "foreign-project" }]))
+      .mockResolvedValueOnce(reply([row], { ...context, revision: 1 }));
+    await expect(read(scoped, "project-1", headers, env, transport)).resolves.toEqual([row]);
+    expect(transport).toHaveBeenCalledExactlyOnceWith(
+      new URL(`http://127.0.0.1:3198/api/v1/holdings/acme/projects/project-1/${route}`),
+      {
+        host: "acme.jesadakorn.com", origin: "https://acme.jesadakorn.com",
+        accept: "application/json", "cache-control": "no-cache", cookie: "session=fixture",
+        "x-erpx-context-company": "company-1", "x-erpx-context-assignment": "assignment-1",
+        "x-erpx-context-revision": "2", "x-erpx-context-assignment-version": "3",
+        "x-erpx-workspace-branch": "north", "x-erpx-workspace-department": "accounts",
+      },
+      10000,
+    );
+    await expect(read(scoped, "project-1", headers, env, transport))
+      .rejects.toMatchObject({ code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(read(scoped, "project-1", headers, env, transport))
+      .rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED" });
+    await expect(read(scoped, "project-1", new Headers({ host: "acme.jesadakorn.com" }), env, transport))
+      .rejects.toMatchObject({ status: 401, code: "SESSION_REQUIRED" });
+    expect(transport).toHaveBeenCalledTimes(3);
+  }
+});
+
 const handoff = {
   id: "handoff-1",
   company_id: "company-1",
@@ -278,12 +333,12 @@ describe("native lane 27 projects actuals transport", () => {
       return createHash("sha256").update(rendered).digest("hex");
     });
     expect(hashes).toEqual([
-      "ed88d0261c964c7eec0fa2b94776b3ec91c34ef6c1cab5218e0c525e4fc581d3",
-      "6240d5a2abc3be737145a146c2879a69091b5a0ba6e50b163ab61d23b65ba021",
+      "112978010bf58a747a04dc28b8c111b9676eec80f75ea0060f42c87bc5922492",
+      "2001014144c420d77301ba166715aac166a844fae06f7f8c62f287a1278e7827",
       "2d0e7f0c956f8885ac03cf63817f88ad2d6c5ef065fcbdb5b87e1530f4f292ee",
       "4c0832698a78ad2a8c2140281e40a14f90fcfebe5ddffe5b0ea60a47f4f14088",
       "448802783721ce211f4a2255044369446fadd00da432005cb02737d8b7bb2ded",
-      "d177aa96424d2e995b3393adcce9ae26db436764742bd11336d494d11311928c",
+      "de899bfe2067cf067f839b66d835ac6f792c4b320010d8c8411233a5b2a7bf47",
       "30b6f9068cdb06f8462e9ba4f315d254df02dc1d6668ff22f43cf105e79e90ec",
     ]);
     expect(

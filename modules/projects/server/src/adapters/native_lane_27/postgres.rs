@@ -6,33 +6,34 @@
 use super::application::{ActualsFuture, ProjectActualsRead};
 use super::domain::{
     ActualsScope, CostAllocationRow, HandoffProject, HandoffRow, HandoffScope, HandoffWorkRow,
-    ProjectRow, RoutineProjectOption, WorkLogRow, minor_to_decimal, unavailable,
+    ProjectRow, RoutineProjectOption, WorkLogRow, check_cost_allocation, check_project,
+    check_work_log, invalid, minor_to_decimal, unavailable,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::BusinessError;
-use sqlx::{PgConnection, Row};
+use sqlx::{PgConnection, PgExecutor, Row};
 
 /// The exact work-log statement. Bind order stays user,user,user,company,
 /// project,user,user as in the replaced TypeScript reader.
-const WORK_LOGS: &str = "SELECT l.id,l.project_id,l.user_id,l.work_date::text work_date,l.minutes,l.state,l.version,l.reviewed_by,\
-     l.rejection_reason,l.created_at,l.updated_at,\
-     iam_same_person(l.user_id,$1,p.company_id) is_actor,\
-     (iam_same_person(p.owner_user_id,$2,p.company_id) AND NOT iam_same_person(l.user_id,$3,p.company_id)) can_review\
-     FROM staff_project_work_logs l JOIN staff_projects p ON p.id=l.project_id AND p.company_id=l.company_id\
-     WHERE l.company_id=$4 AND l.project_id=$5 AND (iam_same_person(p.owner_user_id,$6,p.company_id) OR iam_same_person(l.user_id,$7,p.company_id))\
+const WORK_LOGS: &str = "SELECT l.id,l.project_id,l.user_id,l.work_date::text work_date,l.minutes,l.state,l.version,l.reviewed_by, \
+     l.rejection_reason,l.created_at,l.updated_at, \
+     iam_same_person(l.user_id,$1,p.company_id) is_actor, \
+     (iam_same_person(p.owner_user_id,$2,p.company_id) AND NOT iam_same_person(l.user_id,$3,p.company_id)) can_review \
+     FROM staff_project_work_logs l JOIN staff_projects p ON p.id=l.project_id AND p.company_id=l.company_id \
+     WHERE l.company_id=$4 AND l.project_id=$5 AND (iam_same_person(p.owner_user_id,$6,p.company_id) OR iam_same_person(l.user_id,$7,p.company_id)) \
      ORDER BY l.work_date DESC,l.id";
 
 /// The exact cost-allocation statement. The original Finance join fragments
 /// are inlined; company isolation is added on the two joined owner tables using
 /// the same company bind so no new bind is introduced.
-const COST_ALLOCATIONS: &str = "SELECT a.id,a.project_id,a.journal_line_id,a.amount_minor::text amount_minor,a.state,a.version,\
-     a.created_by,a.approved_by,a.rejection_reason,a.created_at,a.updated_at,j.id journal_id,j.journal_number,\
-     NOT iam_same_person(a.created_by,$1,a.company_id) can_review,\
-     iam_same_person(a.created_by,$2,a.company_id) is_creator,\
-     j.entry_date::text entry_date,j.currency,j.status journal_status,ac.code account_code,ac.name account_name\
-     FROM staff_project_cost_allocations a JOIN finance_journal_lines l ON l.id=a.journal_line_id\
-     JOIN finance_journals j ON j.id=l.journal_id AND j.company_id=$3\
-     JOIN finance_accounts ac ON ac.id=l.account_id AND ac.company_id=$3\
+const COST_ALLOCATIONS: &str = "SELECT a.id,a.project_id,a.journal_line_id,a.amount_minor::text amount_minor,a.state,a.version, \
+     a.created_by,a.approved_by,a.rejection_reason,a.created_at,a.updated_at,j.id journal_id,j.journal_number, \
+     NOT iam_same_person(a.created_by,$1,a.company_id) can_review, \
+     iam_same_person(a.created_by,$2,a.company_id) is_creator, \
+     j.entry_date::text entry_date,j.currency,j.status journal_status,ac.code account_code,ac.name account_name \
+     FROM staff_project_cost_allocations a JOIN finance_journal_lines l ON l.id=a.journal_line_id \
+     JOIN finance_journals j ON j.id=l.journal_id AND j.company_id=$3 \
+     JOIN finance_accounts ac ON ac.id=l.account_id AND ac.company_id=$3 \
      WHERE a.company_id=$3 AND a.project_id=$4 ORDER BY j.entry_date DESC,j.journal_number DESC,a.id";
 
 /// Byte-identical handoff list statement with the `SELECT *` projection made
@@ -55,8 +56,8 @@ const HANDOFF_WORK: &str = "SELECT h.id,h.version,h.project_id,h.recipient_id,h.
 /// owner-or-member scope from `project-read-projections.ts`) with `?` bound as
 /// `$n` and an explicit fixed projection. Bind order stays id,company,user,user
 /// for the point read and company,user,user for the list.
-const VISIBLE_PROJECT: &str = "SELECT p.id,p.company_id,p.branch_id,p.department_id,p.title,p.description,p.owner_user_id,p.lifecycle_status,p.version,p.updated_at\
-     FROM staff_projects p WHERE p.id=$1 AND p.company_id=$2\
+const VISIBLE_PROJECT: &str = "SELECT p.id,p.company_id,p.branch_id,p.department_id,p.title,p.description,p.owner_user_id,p.lifecycle_status,p.version,p.updated_at \
+     FROM staff_projects p WHERE p.id=$1 AND p.company_id=$2 \
        AND (p.owner_user_id=$3 OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=$4))";
 
 const VISIBLE_PROJECTS: &str = "SELECT p.id,p.company_id,p.branch_id,p.department_id,p.title,p.description,p.owner_user_id,p.lifecycle_status,p.version,p.updated_at\
@@ -79,6 +80,42 @@ pub struct PgProjectActualsRead {
 impl PgProjectActualsRead {
     pub fn new(pool: DatabasePool) -> Self {
         Self { pool }
+    }
+
+    pub(crate) async fn selected_work_logs(
+        connection: &mut PgConnection,
+        scope: &ActualsScope,
+    ) -> Result<Vec<WorkLogRow>, BusinessError> {
+        let result = fetch_work_logs(connection, scope).await?;
+        for row in &result {
+            check_work_log(row)?;
+        }
+        Ok(result)
+    }
+
+    pub(crate) async fn selected_cost_allocations(
+        connection: &mut PgConnection,
+        scope: &ActualsScope,
+    ) -> Result<Vec<CostAllocationRow>, BusinessError> {
+        let result = fetch_cost_allocations(connection, scope).await?;
+        for row in &result {
+            check_cost_allocation(row)?;
+        }
+        Ok(result)
+    }
+
+    pub(crate) async fn selected_visible_project(
+        connection: &mut PgConnection,
+        scope: &ActualsScope,
+    ) -> Result<Option<ProjectRow>, BusinessError> {
+        if scope.project.is_empty() {
+            return Err(invalid());
+        }
+        let result = fetch_visible_project(connection, scope).await?;
+        if let Some(row) = &result {
+            check_project(row)?;
+        }
+        Ok(result)
     }
 
     pub(crate) async fn routine_project_options(
@@ -116,89 +153,128 @@ fn boolean(row: &sqlx::postgres::PgRow, column: &str) -> Result<bool, sqlx::Erro
     row.try_get::<bool, _>(column)
 }
 
+async fn fetch_work_logs<'e>(
+    executor: impl PgExecutor<'e>,
+    scope: &ActualsScope,
+) -> Result<Vec<WorkLogRow>, BusinessError> {
+    let rows = sqlx::query(WORK_LOGS)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .bind(&scope.company)
+        .bind(&scope.project)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .fetch_all(executor)
+        .await
+        .map_err(|_| unavailable())?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(WorkLogRow {
+                id: text(&row, "id")?,
+                project_id: text(&row, "project_id")?,
+                user_id: text(&row, "user_id")?,
+                work_date: text(&row, "work_date")?,
+                minutes: integer(&row, "minutes")?,
+                state: text(&row, "state")?,
+                version: integer(&row, "version")?,
+                reviewed_by: opt_text(&row, "reviewed_by")?,
+                rejection_reason: text(&row, "rejection_reason")?,
+                created_at: integer(&row, "created_at")?,
+                updated_at: integer(&row, "updated_at")?,
+                is_actor: boolean(&row, "is_actor")?,
+                can_review: boolean(&row, "can_review")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(|_| unavailable())
+}
+
+async fn fetch_cost_allocations<'e>(
+    executor: impl PgExecutor<'e>,
+    scope: &ActualsScope,
+) -> Result<Vec<CostAllocationRow>, BusinessError> {
+    let rows = sqlx::query(COST_ALLOCATIONS)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .bind(&scope.company)
+        .bind(&scope.project)
+        .fetch_all(executor)
+        .await
+        .map_err(|_| unavailable())?;
+    rows.into_iter()
+        .map(|row| {
+            let amount_minor = text(&row, "amount_minor")?;
+            let amount = minor_to_decimal(&amount_minor)
+                .map_err(|_| sqlx::Error::Decode("PROJECT_ACTUALS_AMOUNT_INVALID".into()))?;
+            Ok(CostAllocationRow {
+                id: text(&row, "id")?,
+                project_id: text(&row, "project_id")?,
+                journal_line_id: text(&row, "journal_line_id")?,
+                amount_minor,
+                amount,
+                state: text(&row, "state")?,
+                version: integer(&row, "version")?,
+                created_by: text(&row, "created_by")?,
+                approved_by: opt_text(&row, "approved_by")?,
+                rejection_reason: text(&row, "rejection_reason")?,
+                created_at: integer(&row, "created_at")?,
+                updated_at: integer(&row, "updated_at")?,
+                journal_id: text(&row, "journal_id")?,
+                journal_number: text(&row, "journal_number")?,
+                entry_date: text(&row, "entry_date")?,
+                currency: text(&row, "currency")?,
+                journal_status: text(&row, "journal_status")?,
+                account_code: text(&row, "account_code")?,
+                account_name: text(&row, "account_name")?,
+                can_review: boolean(&row, "can_review")?,
+                is_creator: boolean(&row, "is_creator")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(|_| unavailable())
+}
+
+async fn fetch_visible_project<'e>(
+    executor: impl PgExecutor<'e>,
+    scope: &ActualsScope,
+) -> Result<Option<ProjectRow>, BusinessError> {
+    let row = sqlx::query(VISIBLE_PROJECT)
+        .bind(&scope.project)
+        .bind(&scope.company)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .fetch_optional(executor)
+        .await
+        .map_err(|_| unavailable())?;
+    row.map(|row| -> Result<ProjectRow, sqlx::Error> {
+        Ok(ProjectRow {
+            id: text(&row, "id")?,
+            company_id: text(&row, "company_id")?,
+            branch_id: opt_text(&row, "branch_id")?,
+            department_id: opt_text(&row, "department_id")?,
+            title: text(&row, "title")?,
+            description: text(&row, "description")?,
+            owner_user_id: text(&row, "owner_user_id")?,
+            lifecycle_status: text(&row, "lifecycle_status")?,
+            version: integer(&row, "version")?,
+            updated_at: integer(&row, "updated_at")?,
+        })
+    })
+    .transpose()
+    .map_err(|_| unavailable())
+}
+
 impl ProjectActualsRead for PgProjectActualsRead {
     fn work_logs<'a>(&'a self, scope: &'a ActualsScope) -> ActualsFuture<'a, Vec<WorkLogRow>> {
-        Box::pin(async move {
-            let rows = sqlx::query(WORK_LOGS)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .bind(&scope.company)
-                .bind(&scope.project)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .fetch_all(self.pool.raw())
-                .await
-                .map_err(|_| unavailable())?;
-            rows.into_iter()
-                .map(|row| {
-                    Ok(WorkLogRow {
-                        id: text(&row, "id")?,
-                        project_id: text(&row, "project_id")?,
-                        user_id: text(&row, "user_id")?,
-                        work_date: text(&row, "work_date")?,
-                        minutes: integer(&row, "minutes")?,
-                        state: text(&row, "state")?,
-                        version: integer(&row, "version")?,
-                        reviewed_by: opt_text(&row, "reviewed_by")?,
-                        rejection_reason: text(&row, "rejection_reason")?,
-                        created_at: integer(&row, "created_at")?,
-                        updated_at: integer(&row, "updated_at")?,
-                        is_actor: boolean(&row, "is_actor")?,
-                        can_review: boolean(&row, "can_review")?,
-                    })
-                })
-                .collect::<Result<Vec<_>, sqlx::Error>>()
-                .map_err(|_| unavailable())
-        })
+        Box::pin(fetch_work_logs(self.pool.raw(), scope))
     }
 
     fn cost_allocations<'a>(
         &'a self,
         scope: &'a ActualsScope,
     ) -> ActualsFuture<'a, Vec<CostAllocationRow>> {
-        Box::pin(async move {
-            let rows = sqlx::query(COST_ALLOCATIONS)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .bind(&scope.company)
-                .bind(&scope.project)
-                .fetch_all(self.pool.raw())
-                .await
-                .map_err(|_| unavailable())?;
-            rows.into_iter()
-                .map(|row| {
-                    let amount_minor = text(&row, "amount_minor")?;
-                    let amount = minor_to_decimal(&amount_minor).map_err(|_| {
-                        sqlx::Error::Decode("PROJECT_ACTUALS_AMOUNT_INVALID".into())
-                    })?;
-                    Ok(CostAllocationRow {
-                        id: text(&row, "id")?,
-                        project_id: text(&row, "project_id")?,
-                        journal_line_id: text(&row, "journal_line_id")?,
-                        amount_minor,
-                        amount,
-                        state: text(&row, "state")?,
-                        version: integer(&row, "version")?,
-                        created_by: text(&row, "created_by")?,
-                        approved_by: opt_text(&row, "approved_by")?,
-                        rejection_reason: text(&row, "rejection_reason")?,
-                        created_at: integer(&row, "created_at")?,
-                        updated_at: integer(&row, "updated_at")?,
-                        journal_id: text(&row, "journal_id")?,
-                        journal_number: text(&row, "journal_number")?,
-                        entry_date: text(&row, "entry_date")?,
-                        currency: text(&row, "currency")?,
-                        journal_status: text(&row, "journal_status")?,
-                        account_code: text(&row, "account_code")?,
-                        account_name: text(&row, "account_name")?,
-                        can_review: boolean(&row, "can_review")?,
-                        is_creator: boolean(&row, "is_creator")?,
-                    })
-                })
-                .collect::<Result<Vec<_>, sqlx::Error>>()
-                .map_err(|_| unavailable())
-        })
+        Box::pin(fetch_cost_allocations(self.pool.raw(), scope))
     }
 
     fn handoffs<'a>(&'a self, scope: &'a HandoffScope) -> ActualsFuture<'a, Vec<HandoffRow>> {
@@ -293,32 +369,7 @@ impl ProjectActualsRead for PgProjectActualsRead {
         &'a self,
         scope: &'a ActualsScope,
     ) -> ActualsFuture<'a, Option<ProjectRow>> {
-        Box::pin(async move {
-            let row = sqlx::query(VISIBLE_PROJECT)
-                .bind(&scope.project)
-                .bind(&scope.company)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .fetch_optional(self.pool.raw())
-                .await
-                .map_err(|_| unavailable())?;
-            row.map(|row| -> Result<ProjectRow, sqlx::Error> {
-                Ok(ProjectRow {
-                    id: text(&row, "id")?,
-                    company_id: text(&row, "company_id")?,
-                    branch_id: opt_text(&row, "branch_id")?,
-                    department_id: opt_text(&row, "department_id")?,
-                    title: text(&row, "title")?,
-                    description: text(&row, "description")?,
-                    owner_user_id: text(&row, "owner_user_id")?,
-                    lifecycle_status: text(&row, "lifecycle_status")?,
-                    version: integer(&row, "version")?,
-                    updated_at: integer(&row, "updated_at")?,
-                })
-            })
-            .transpose()
-            .map_err(|_| unavailable())
-        })
+        Box::pin(fetch_visible_project(self.pool.raw(), scope))
     }
 
     fn visible_projects<'a>(
@@ -370,9 +421,15 @@ mod tests {
 
     #[test]
     fn sql_keeps_the_original_order_and_bind_arity() {
-        assert!(WORK_LOGS.ends_with("ORDER BY l.work_date DESC,l.id"));
+        assert!(WORK_LOGS.contains("can_review FROM staff_project_work_logs"));
+        assert!(WORK_LOGS.contains("p.company_id=l.company_id WHERE l.company_id=$4"));
+        assert!(WORK_LOGS.ends_with(") ORDER BY l.work_date DESC,l.id"));
         assert!(WORK_LOGS.contains("$7"));
         assert!(!WORK_LOGS.contains("$8"));
+        assert!(COST_ALLOCATIONS.contains("account_name FROM staff_project_cost_allocations"));
+        assert!(COST_ALLOCATIONS.contains("a.journal_line_id JOIN finance_journals"));
+        assert!(COST_ALLOCATIONS.contains("$3 JOIN finance_accounts"));
+        assert!(COST_ALLOCATIONS.contains("$3 WHERE a.company_id=$3"));
         assert!(COST_ALLOCATIONS.ends_with("ORDER BY j.entry_date DESC,j.journal_number DESC,a.id"));
         assert!(COST_ALLOCATIONS.contains("$4"));
         assert!(!COST_ALLOCATIONS.contains("$5"));
@@ -392,7 +449,8 @@ mod tests {
 
     #[test]
     fn visible_project_statements_keep_owner_member_scope_and_bind_order() {
-        assert!(VISIBLE_PROJECT.contains("p.id=$1 AND p.company_id=$2"));
+        assert!(VISIBLE_PROJECT.contains("p.updated_at FROM staff_projects"));
+        assert!(VISIBLE_PROJECT.contains("p.id=$1 AND p.company_id=$2 AND"));
         assert!(VISIBLE_PROJECT.contains("p.owner_user_id=$3"));
         assert!(VISIBLE_PROJECT.contains("m.user_id=$4"));
         assert!(!VISIBLE_PROJECT.contains("$5"));

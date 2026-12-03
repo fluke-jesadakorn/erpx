@@ -3,10 +3,6 @@ import { env, applyMigrations } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
 import {projectSchema} from '@erpx/operations-server/public/staff-tasks';
 import { listProjectMilestones } from "@erpx/projects-server/public/project-milestones";
-import {
-  listProjectCostAllocations,
-  listProjectWorkLogs,
-} from "@erpx/projects-server/public/project-actuals";
 import { queryMetric } from "@erpx/platform-runtime-server/public/executive/metrics";
 import { readExecutiveEvidence, searchExecutiveEvidence } from "@erpx/platform-runtime-server/public/executive/evidence";
 import { createReport, saveReport, saveShare, saveSchema } from "@erpx/platform-runtime-server/public/executive/reports";
@@ -26,8 +22,12 @@ it("counts only independently approved project work logs and limits record evide
     id: `project-time-${key()}`, companyId: f.company, projectId: project.id, userId: f.claimant.userId,
     workDate: "2026-09-12", minutes: 125, state: "approved", version: 4, reviewerId: f.owner.userId,
   });
-  expect(await listProjectWorkLogs(db, f.claimant, project.id)).toMatchObject([{ id: submitted.id, is_actor: true, can_review: false }]);
-  expect(await listProjectWorkLogs(db, f.owner, project.id)).toMatchObject([{ id: submitted.id, is_actor: false, can_review: true }]);
+  // The signed Projects owner fixture checks the submitter and reviewer projections.
+  expect(await db.prepare(
+    "SELECT user_id,minutes,state,version,reviewed_by FROM staff_project_work_logs WHERE id=? AND company_id=? AND project_id=?",
+  ).bind(submitted.id, f.company, project.id).first()).toMatchObject({
+    user_id: f.claimant.userId, minutes: 125, state: "approved", version: 4, reviewed_by: f.owner.userId,
+  });
 
   const actor = { ...f.owner, modules: ["projects"] }, filters = { from: "2026-09-01", to: "2026-09-30", currency: "THB" };
   expect(await queryMetric(db, actor, "project-actual-hours", filters)).toMatchObject({ total: "7500000", unit: "duration", status: "ready" });
@@ -117,10 +117,13 @@ it("allocates only posted expense debits, requires an independent Finance approv
     id: `project-cost-${key()}`, companyId: f.company, projectId: project.id, journalLineId: expenseLineId,
     amountMinor: 7500, createdBy: f.owner.userId, state: "approved", version: 2, approvedBy: f.manager.userId,
   });
-  expect(await listProjectCostAllocations(f.owner, project.id)).toMatchObject([
-    { id: allocation.id, amount: "75.00", currency: "THB", journal_status: "posted", is_creator: true, can_review: false },
-  ]);
-  expect((await listProjectCostAllocations(f.manager, project.id))[0]).toMatchObject({ is_creator: false, can_review: true });
+  // The signed Projects owner fixture checks exact decimal and Finance actor projections.
+  expect(await db.prepare(
+    "SELECT journal_line_id,amount_minor::text amount_minor,state,created_by,approved_by FROM staff_project_cost_allocations WHERE id=? AND company_id=? AND project_id=?",
+  ).bind(allocation.id, f.company, project.id).first()).toMatchObject({
+    journal_line_id: expenseLineId, amount_minor: "7500", state: "approved",
+    created_by: f.owner.userId, approved_by: f.manager.userId,
+  });
 
   const actor = { ...f.owner, modules: ["projects"] }, filters = { from: "2026-09-01", to: "2026-09-30", currency: "THB" };
   expect(await queryMetric(db, actor, "project-posted-cost", filters)).toMatchObject({ total: "7500", unit: "money", currency: "THB", status: "ready" });

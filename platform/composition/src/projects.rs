@@ -28,11 +28,15 @@ use erpx_identity_access_server::public::{
     },
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
-        WorkAuthorizationRequest,
+        WorkAuthorizationRequest, WorkPermissionRequirement,
     },
     work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
 };
 use erpx_people_payroll_server::public::staff_facts as people_staff_facts;
+use erpx_projects_server::public::native_lane_27::{
+    ActualsScope, read_selected_cost_allocations, read_selected_visible_project,
+    read_selected_work_logs,
+};
 use erpx_projects_server::public::project_actuals::{
     CostSourceRow, CreateCostAllocationCommand, DecideCostAllocationCommand, DecideWorkLogCommand,
     PgProjectActualsCommands, ProjectActualsActor, SaveWorkLogCommand, create_cost_allocation,
@@ -322,6 +326,40 @@ impl HoldingWorkSourcePreparation for ProjectsSources {
     }
 }
 
+#[derive(Clone, Copy)]
+struct SelectedActualsReadSources;
+
+impl HoldingWorkSourcePreparation for SelectedActualsReadSources {
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c).await?;
+            sqlx::query(
+                "LOCK TABLE staff_projects,staff_project_members,staff_project_work_logs,staff_project_cost_allocations,finance_journal_lines,finance_journals,finance_accounts IN SHARE MODE NOWAIT",
+            ).execute(&mut *c).await?;
+            Ok(())
+        })
+    }
+}
+
+fn project_actuals_purchase_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    let mode = match std::env::var("ERPX_PROJECTS_PACKAGE_ENFORCEMENT").as_deref() {
+        Ok("disabled") | Err(std::env::VarError::NotPresent) => PackageEnforcementMode::Disabled,
+        Ok("shadow") => PackageEnforcementMode::Shadow,
+        Ok("enforced") => PackageEnforcementMode::Enforced,
+        _ => return Err(BusinessError::new(
+            FailureKind::Unavailable, "PACKAGE_ENFORCEMENT_CONFIGURATION", "Package enforcement is unavailable.",
+        )),
+    };
+    if mode != PackageEnforcementMode::Disabled
+        && std::env::var("ERPX_ENVIRONMENT").as_deref() != Ok("local")
+    {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
 #[derive(Clone)]
 pub struct ProjectsConfiguration {
     holding: HoldingId,
@@ -377,6 +415,23 @@ fn context(current: &AuthorizedWorkContext) -> Value {
         "permissions": current.command_iam_metadata().permissions,
         "expiresAt": current.expires_at(),
     })
+}
+
+fn missing_actuals_project(message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "PROJECT_NOT_FOUND", message)
+}
+
+fn require_actuals_history(
+    access: &[erpx_commercial_server::public::purchases::CapabilityAccess],
+    capability: &str,
+) -> Result<(), BusinessError> {
+    if access.iter().any(|entry| entry.capability == capability && entry.allowed_by_mode) {
+        return Ok(());
+    }
+    Err(BusinessError::new(
+        FailureKind::Forbidden, "PACKAGE_REQUIRED",
+        "This Project work requires its purchased capability or retained history.",
+    ))
 }
 
 pub struct ProjectsService<C> {
@@ -2070,6 +2125,101 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         .await
     }
 
+    async fn list_selected_actual_rows(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        project_id: &str,
+        costs: bool,
+    ) -> Result<ProjectActualsHttpResponse, Error> {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        let catalogue = self.catalogue.clone();
+        let project_id = project_id.to_owned();
+        self.authorizer.execute_with_sources_deferred(
+            host, proof, move || Ok(selection),
+            WorkAuthorizationRequest {
+                permission: WorkPermissionRequirement::SelectedAssignment,
+                module: None,
+                destination: "projects".into(),
+                api: true,
+            },
+            SelectedActualsReadSources,
+            move |c, current| {
+                let holding = holding.clone();
+                let company = company.clone();
+                let clock = clock.clone();
+                let catalogue = catalogue.clone();
+                let project_id = project_id.clone();
+                Box::pin(async move {
+                    let workspace = current.selection().workspace();
+                    if current.holding_id() != &holding || workspace.company_id != company {
+                        return Err(scope().into());
+                    }
+                    let mode = project_actuals_purchase_mode()?;
+                    let read_scope = ActualsScope {
+                        company: company.as_str().to_owned(),
+                        user: current.user_id().as_str().to_owned(),
+                        project: project_id,
+                    };
+                    let enforce_sources = mode != PackageEnforcementMode::Disabled;
+                    let target_capability = if costs { "projects.costs" } else { "projects.time" };
+                    let mut purchase = None;
+                    let mut project = None;
+                    if enforce_sources {
+                        current.require_permission("records.read").map_err(|_| BusinessError::new(
+                            FailureKind::Forbidden, "PROJECT_ACCESS_CHANGED", "Choose a current Project assignment.",
+                        ))?;
+                        let inspection = PgCompanyPurchaseReader::new(
+                            holding.clone(), company.clone(), c, &catalogue,
+                        ).inspect(&PurchaseRequest {
+                            capabilities: vec![target_capability.into(), "projects.wbs".into()],
+                            purpose: CapabilityPurpose::History,
+                            mode,
+                        }, clock.now()).await?;
+                        require_actuals_history(&inspection.access, target_capability)?;
+                        project = Some(read_selected_visible_project(c, &read_scope).await?.ok_or_else(|| {
+                            missing_actuals_project("Project not found in the current workspace.")
+                        })?);
+                        purchase = Some(inspection);
+                    }
+                    if costs && current.require_permission("finance.read").is_err() {
+                        return Err(BusinessError::new(
+                            FailureKind::Forbidden, "FINANCE_PERMISSION_REQUIRED",
+                            "The finance.read permission is required for project cost actuals.",
+                        ).into());
+                    }
+                    if let Some(inspection) = purchase {
+                        require_actuals_history(&inspection.access, "projects.wbs")?;
+                    }
+                    let project = match project {
+                        Some(project) => project,
+                        None => read_selected_visible_project(c, &read_scope).await?.ok_or_else(|| {
+                            missing_actuals_project("Project not found.")
+                        })?,
+                    };
+                    if costs && (
+                        workspace.branch_id.as_ref().is_some_and(|id| project.branch_id.as_deref() != Some(id.as_str()))
+                        || workspace.department_id.as_ref().is_some_and(|id| project.department_id.as_deref() != Some(id.as_str()))
+                    ) {
+                        return Err(missing_actuals_project("Project not found in the current finance scope.").into());
+                    }
+                    let data = if costs {
+                        serde_json::to_value(read_selected_cost_allocations(c, &read_scope).await?)
+                    } else {
+                        serde_json::to_value(read_selected_work_logs(c, &read_scope).await?)
+                    }.map_err(|_| unavailable())?;
+                    erpx_identity_access_server::public::selected_command_authority::require_selected_actor_current(
+                        c, current, clock.now().get(),
+                    ).await?;
+                    Ok(ProjectActualsHttpResponse { data, context: context(current) })
+                })
+            },
+        ).await
+    }
+
     pub async fn list_cost_sources<Input>(
         &self,
         host: &str,
@@ -2856,6 +3006,20 @@ impl<C: Clock + Send + Sync + 'static> ProjectStructureHttpBackend for ProjectsB
 }
 
 impl<C: Clock + Send + Sync + 'static> ProjectActualsHttpBackend for ProjectsBackend<C> {
+    fn list_actual_rows<'a>(
+        &'a self,
+        host: &'a str,
+        project_id: &'a str,
+        headers: &'a HeaderMap,
+        costs: bool,
+    ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+        Box::pin(async move {
+            let (proof, selection) = self.selected_context(headers)?;
+            self.service.list_selected_actual_rows(host, proof, selection, project_id, costs)
+                .await.map_err(business)
+        })
+    }
+
     fn list_cost_sources<'a>(
         &'a self,
         host: &'a str,

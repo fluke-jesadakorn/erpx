@@ -612,27 +612,14 @@ export async function nativeProjectActualsReader(
   return createProjectSsrReader(actor, await headers());
 }
 
-export async function nativeProjectWorkLogs(
-  actor: ProjectActualsActor,
-  projectId: string,
-): Promise<ProjectWorkLogRow[]> {
-  return (await nativeProjectActualsReader(actor)).workLogs(projectId);
-}
-
-export async function nativeProjectCostAllocations(
-  actor: ProjectActualsActor,
-  projectId: string,
-): Promise<ProjectCostAllocationRow[]> {
-  return (await nativeProjectActualsReader(actor)).costAllocations(projectId);
-}
-
-export async function readProjectCostSources(
+async function readSelectedProjectRows(
   actor: WorkContext,
   projectId: string,
+  route: "work-logs" | "cost-allocations" | "cost-sources",
   incoming: Pick<Headers, "get">,
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-  transport: ActualsTransport = requestTransport,
-): Promise<ProjectCostSourceRow[]> {
+  environment: Readonly<Record<string, string | undefined>>,
+  transport: ActualsTransport,
+): Promise<unknown[]> {
   if (!identifier(projectId)) return unavailable("PROJECT_ACTUALS_LANE27_REQUEST_INVALID");
   const config = configuration(environment[ENV]);
   const holding = selectHolding(config, actor, incoming, true);
@@ -659,7 +646,7 @@ export async function readProjectCostSources(
   }
   if (actor.scope.kind === "department") requestHeaders["x-erpx-workspace-department"] = actor.scope.departmentSlug;
   const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/projects/${encodeURIComponent(projectId)}/cost-sources`,
+    `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/projects/${encodeURIComponent(projectId)}/${route}`,
     config.base,
   );
   const result = await readResponse(url, requestHeaders, config.timeoutMs, transport);
@@ -676,7 +663,47 @@ export async function readProjectCostSources(
     context.revision !== authority.revision ||
     context.role !== actor.role
   ) throw new ApiError(409, "WORK_CONTEXT_CHANGED", "Reload the Projects workspace.");
-  return rowsFrom(result.data).map(costSource);
+  return rowsFrom(result.data);
+}
+
+export async function readProjectCostSources(
+  actor: WorkContext,
+  projectId: string,
+  incoming: Pick<Headers, "get">,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  transport: ActualsTransport = requestTransport,
+): Promise<ProjectCostSourceRow[]> {
+  return (await readSelectedProjectRows(actor, projectId, "cost-sources", incoming, environment, transport)).map(costSource);
+}
+
+export async function readSelectedProjectWorkLogs(
+  actor: WorkContext,
+  projectId: string,
+  incoming: Pick<Headers, "get">,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  transport: ActualsTransport = requestTransport,
+): Promise<ProjectWorkLogRow[]> {
+  const rows = await readSelectedProjectRows(actor, projectId, "work-logs", incoming, environment, transport);
+  return rows.map((value) => {
+    const row = workLog(value);
+    if (row.project_id !== projectId) return invalidResponse();
+    return row;
+  });
+}
+
+export async function readSelectedProjectCostAllocations(
+  actor: WorkContext,
+  projectId: string,
+  incoming: Pick<Headers, "get">,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  transport: ActualsTransport = requestTransport,
+): Promise<ProjectCostAllocationRow[]> {
+  const rows = await readSelectedProjectRows(actor, projectId, "cost-allocations", incoming, environment, transport);
+  return rows.map((value) => {
+    const row = costAllocation(value);
+    if (row.project_id !== projectId) return invalidResponse();
+    return row;
+  });
 }
 
 export async function nativeProjectCostSources(

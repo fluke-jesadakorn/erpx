@@ -68,7 +68,6 @@
     "./public/package-obligations": "./src/public/package-obligations.ts",
     "./public/executive-main-evidence-sources": "./src/public/executive-main-evidence-sources.ts",
     "./public/social-purchase-sources": "./src/public/social-purchase-sources.ts",
-    "./application/actuals": "./src/application/actuals.ts",
     "./application/structure": "./src/application/structure.ts",
     "./application/staff-projects": "./src/application/staff-projects.ts",
     "./application/graph": "./src/application/graph.ts",

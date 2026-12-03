@@ -14282,6 +14282,19 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 "attachment-links",
                 ..,
             ] if !project_id.is_empty() => state.policy.audience(host).is_some(),
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                _,
+                "projects",
+                project_id,
+                "work-logs" | "cost-allocations",
+            ] if !project_id.is_empty() => matches!(
+                state.policy.audience(host),
+                Some(erpx_identity_access_server::public::RequestAudience::Holding { .. })
+            ),
             _ => false,
         };
     let benefits = matches!(

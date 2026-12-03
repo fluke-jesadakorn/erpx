@@ -4,7 +4,6 @@ import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-
 import {getProject,projectSchema,taskSchema} from '@erpx/operations-server/public/staff-tasks';
 import {saveTask} from '../../support/operations/staff-tasks-fixture';
 import {projectGraph,projectHandoffWork} from "@erpx/projects-server/public/project-structure";
-import {listProjectCostAllocations} from "@erpx/projects-server/public/project-actuals";
 import {approveCostAllocation,seedCostAllocation,seedMilestone,seedProjectFor,seedWorkLog} from "./project-actual-fixtures";
 import {seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
 import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-server/public/package-grants";
@@ -46,7 +45,9 @@ it('withdraws only the settled Project Costs addon without closing an independen
  await grantProject();await grantProject('active',null,'projects-costs');const p=await newProject(),line=await approvedExpense(),allocation=await seedCostAllocation(db,{id:`project-cost-${key()}`,companyId:f.company,projectId:p.id,journalLineId:line,amountMinor:2501,createdBy:f.owner.userId});
  await grantProject('draining',null,'projects-costs');expect((await projectSettlement('projects-costs')).total).toBeGreaterThan(0);await expect(projectWithdrawalReview(await projectWithdrawal('projects-costs'))).rejects.toThrow('PACKAGE_OBLIGATIONS_REMAIN');
  await approveCostAllocation(db,{id:allocation.id,companyId:f.company,projectId:p.id,version:1,approverId:f.manager.userId,receipt:key()});expect((await projectSettlement('projects-costs')).total).toBe(0);
- const request=await projectWithdrawal('projects-costs');await projectWithdrawalReview(request);await projectWithdrawalReview(request,true);vi.stubEnv('ERPX_PROJECTS_PACKAGE_ENFORCEMENT','enforced');expect((await getProject(db,f.owner,p.id)).lifecycle_status).toBe('active');expect((await projectSettlement()).total).toBeGreaterThan(0);expect((await listProjectCostAllocations(f.owner,p.id)).map(row=>row.id)).toContain(allocation.id);
+ const request=await projectWithdrawal('projects-costs');await projectWithdrawalReview(request);await projectWithdrawalReview(request,true);vi.stubEnv('ERPX_PROJECTS_PACKAGE_ENFORCEMENT','enforced');expect((await getProject(db,f.owner,p.id)).lifecycle_status).toBe('active');expect((await projectSettlement()).total).toBeGreaterThan(0);expect(await db.prepare(
+  "SELECT state,amount_minor::text amount_minor,journal_line_id FROM staff_project_cost_allocations WHERE id=? AND company_id=? AND project_id=?",
+ ).bind(allocation.id,f.company,p.id).first()).toMatchObject({state:'approved',amount_minor:'2501',journal_line_id:line});
 });
 it('requires minted Project source leases and refuses legacy completed headers without an independently accepted source receipt',async()=>{
  const input={...projectSettlementInput(),moduleId:'projects',now:Date.now()};await expect(db.transaction(tx=>projectPackageObligations(db,tx,input))).rejects.toThrow('PROJECT_PACKAGE_OBLIGATION_SOURCE_REQUIRED');expect(()=>withOwnerPackageObligations(db,{...projectSettlementInput(),packageVersion:2},tx=>projectPackageObligations(db,tx,{...input,packageVersion:2}))).toThrow('PACKAGE_OBLIGATION_SOURCES_REQUIRED');await expect(withOwnerPackageObligations(db,projectSettlementInput(),tx=>projectPackageObligations(db,tx,{...input,moduleId:'finance'}))).rejects.toThrow('PROJECT_PACKAGE_OBLIGATION_SCOPE_REQUIRED');await expect(withOwnerPackageObligations(db,projectSettlementInput(),tx=>projectPackageObligations(db,tx,{...input,companyId:'foreign-company'}))).rejects.toThrow('PROJECT_PACKAGE_OBLIGATION_SOURCE_REQUIRED');expect((await projectSettlement()).total).toBe(0);
