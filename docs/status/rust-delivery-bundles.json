@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26490,
+    "revision": 26502,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:58:23.233Z",
-      "expiresAt": "2026-12-03T12:28:23.233Z",
+      "heartbeatAt": "2026-12-03T12:00:23.854Z",
+      "expiresAt": "2026-12-03T12:30:23.854Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285700,6 +285700,80 @@
         "nextAction": "Continue retiring the remaining live Messaging upload/manage/write paths independently; retain their shared multi-method route until every method has native authority. Continue readiness direct standalone ingress and independent verified removals.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "cutover.collaboration.messaging-mark-read",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Serve Messaging Mark Read exclusively through the native owner",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.collaboration.messaging-file-read-oracle"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/application/messaging_native.rs",
+          "modules/collaboration/server/src/adapters/messaging_pg.rs",
+          "platform/composition/src/collaboration.rs",
+          "modules/collaboration/server/src/public/native-messaging-page.ts",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "tests/unit/collaboration/native-messaging-attachment-projection.test.ts",
+          "modules/collaboration/server/src/adapters/messaging.ts",
+          "modules/collaboration/server/src/application/messaging.ts",
+          "modules/collaboration/server/src/public/messaging.ts",
+          "tests/integration/collaboration/messaging.test.ts",
+          "modules/collaboration/server/src/adapters/wf1a7.rs"
+        ],
+        "resources": [
+          "lane:cutover.collaboration.messaging-mark-read"
+        ],
+        "claim": null,
+        "baseSha": "5d673c40aea0efaaab81b68dad560b29e1350143",
+        "implementedCommit": "f26945fa4ea346c6aca1e98aaafeff2b89cdd93f",
+        "lastPushedSha": "f26945fa4ea346c6aca1e98aaafeff2b89cdd93f",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Four backend entrypoints removed including the reachable Next fallback. The Rust SQL-plan-only kind was removed as well; the Next multi-method route remains.",
+            "sourceSha": "f26945fa4ea346c6aca1e98aaafeff2b89cdd93f",
+            "result": "passed",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts#POST:rooms/{id}/read legacy fallback",
+              "modules/collaboration/server/src/adapters/messaging.ts#readMessaging",
+              "modules/collaboration/server/src/adapters/messaging.ts#repository.read",
+              "modules/collaboration/server/src/application/messaging.ts#readMessaging"
+            ]
+          },
+          {
+            "command": "mounted_messaging_file_validates_signed_selection_and_history_purchase",
+            "note": "Passed PostgreSQL in Enforced and Disabled. Mark Read enforces signed selection, canonical membership before replay and History purchase in Enforced, clamps cursor, and remains monotonic in Draining. Browser retains ok response through the TS transport. Existing native command requires same-origin Origin and records its native receipt.",
+            "sourceSha": "f26945fa4ea346c6aca1e98aaafeff2b89cdd93f",
+            "result": "passed"
+          },
+          {
+            "command": "Messaging Vitest, Apps typecheck, structure and catalogue",
+            "note": "12/12 TS tests. Missing native config fails closed and Mark Read does not resolve legacy Holding resources. Other named checks passed.",
+            "sourceSha": "f26945fa4ea346c6aca1e98aaafeff2b89cdd93f",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Qualify the next independent live owner command, ideally Messaging Team create. Preserve browser roomId, purchase/new-work and receipt replay, then remove its legacy fallback. Keep whole-file retirement open until remaining mutations are native.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T12:03:35.610Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Remove the unused statement planner kind along with its TypeScript caller."
+        }
       }
     ],
     "migrationProgress": {
@@ -285708,21 +285782,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2628,
-      "migratedPackets": 1941,
+      "totalPackets": 2629,
+      "migratedPackets": 1942,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1941,
+        "migrated": 1942,
         "blocked": 639,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:58:24.604Z",
+    "updatedAt": "2026-12-03T12:05:20.421Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
