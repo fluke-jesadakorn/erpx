@@ -8,10 +8,13 @@ pushes to `origin/codex/rust-backend-migration`.
 
 ```
 ebd21fafb4b7f88426bafa7eb238ec4a824fafbd  first milestone (fixture transport)
-bdc8e84b341efdae23a6177b6d65129be871f48d  current remote tip
+fcfd4090c  POS same-unit rollback witness
+bdc8e84b3  Records bind dialect drift guard
+ef42dbb12  this record
+b222ffae7ea6d8c15bd85f20b7db9fb97ba520b8  current remote tip
 ```
 
-`git ls-remote origin refs/heads/codex/rust-backend-migration` returns `bdc8e84b3…`, and
+`git ls-remote origin refs/heads/codex/rust-backend-migration` returns `b222ffae7…`, and
 `git rev-parse HEAD` matches it. `bun scripts/testing/rust-migration-work.ts validate` → `{"valid": true}`.
 
 ## Ledger facts at this milestone
@@ -72,6 +75,14 @@ deleted by this milestone (both integrated slices were Rust-side), so the count 
 | `cargo test -p erpx-pos-server --test pos_commands_postgres` | 26 passed, 0 failed |
 | `cargo test -p erpx-records-server --lib` | 99 passed, 0 failed |
 | `cargo test -p erpx-records-server --test legal_attachment_source_read_postgres` | 3 passed, 0 failed |
+| `cargo test -p erpx-files-server --test business_evidence_postgres` | 5 passed, 0 failed (was 4/1 before the repair) |
+| `cargo test -p erpx-files-server --lib` | 133 passed, 0 failed |
+| `cargo test -p erpx-files-server --test attachment_command_postgres` | 10 passed, 0 failed |
+
+Note: every `cargo test -p erpx-files-server …` must be run with
+`ERPX_BUN_BIN=~/.bun/bin/bun` exported, otherwise the harness reports
+`pinned Bun required: NotPresent` and one case fails. This is a pre-existing harness prerequisite,
+not a defect introduced here.
 
 `bun run typecheck`, `bun run lint`, `cargo check --workspace` and `bun run structure:check`
 (whole-repo build/typecheck/lint slots) were **not** run; `structure:check` is covered above by its
@@ -90,6 +101,22 @@ underlying script `scripts/testing/layout.ts`.
    `refused_completion_keeps_the_bill_on_its_table`: a dine-in bill refused with `POS_NOT_PAID` stays
    `state='open'`, `version=1`, `table_id='table'`, proving the `table_id=NULL` release is inside the
    atomic completion transaction rather than a separate write. Verified 26/26 on the pushed tree.
+3. **`retire.legal.citation-metadata-oracle-repair`** — `b222ffae7`. A **pre-existing red test on the
+   pushed candidate** was found and fixed. `legal_citation_metadata_matches_legacy_sql_and_retains_absence`
+   failed with `actual Legal TS predicate unavailable` for two independent reasons:
+   (a) the oracle regex-extracts the template literal of `legalEvidenceDocumentAvailableSql` and
+   evaluates it with `new Function` supplying only `filesProjectionSources`, but that literal was
+   refactored to compose `legalAttachmentAvailableSql`, `legalDisposedGuardSql` and
+   `legalActiveDestructionGuardHead` from three sibling modules, so the evaluation threw
+   `ReferenceError`;
+   (b) the oracle launched Bun with `current_dir(CARGO_MANIFEST_DIR/../..)`, which from
+   `modules/files/server` resolves to `modules/` rather than the repository root, so the
+   `Bun.file` search paths could not resolve at all.
+   Both were fixed and re-verified on the pushed SHA: 5/5 for the suite, 133/133 for the
+   files-server lib, 10/10 for `attachment_command_postgres`.
+   Recorded honestly as a **blocked** task, not a retirement: the strict SQL audit stays at 4370 and
+   the coordinator correctly refused a packet transition, with the four residual clusters classified
+   in the retirement check.
 
 ## Findings that block further retirement (dispatched as follow-up tasks)
 
