@@ -506,6 +506,7 @@ async fn exception_target(
     c: &mut PgConnection,
     gate: &OperationsGate,
     source_id: &str,
+    posts: Option<&dyn InboxPostPolicy>,
 ) -> Result<Option<InboxTarget>, BusinessError> {
     let assignment = resolve_assignment(
         c,
@@ -529,8 +530,8 @@ async fn exception_target(
     if !module {
         return Err(operations_module_forbidden());
     }
-    let visible: Option<String> = sqlx::query_scalar(
-        "SELECT e.id FROM operations_exceptions e \
+    let source: Option<(String, String)> = sqlx::query_as(
+        "SELECT e.source_kind,e.source_id FROM operations_exceptions e \
           WHERE e.id=$1 AND e.company_id=$2 \
           AND ($3::text IS NULL OR e.branch_id=$3) \
           AND ($4::text IS NULL OR e.department_id=$4) \
@@ -543,7 +544,12 @@ async fn exception_target(
     .fetch_optional(&mut *c)
     .await
     .map_err(|_| storage())?;
-    if visible.is_none() {
+    let Some((source_kind, linked_id)) = source else {
+        return Err(operations_exception_not_found());
+    };
+    if posts.is_some() && source_kind == "staff_task"
+        && task_target(c, gate, &linked_id, posts).await?.is_none()
+    {
         return Err(operations_exception_not_found());
     }
     Ok(Some(InboxTarget {
@@ -933,7 +939,7 @@ impl InboxTargetPort for OperationsInboxTargets {
                 now,
             };
             match source_type {
-                "operational_exception" => exception_target(connection, &gate, source_id).await,
+                "operational_exception" => exception_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 "task" => task_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 "post" => post_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 _ if retained_inbox_destination(source_type, source_id).is_some() => {

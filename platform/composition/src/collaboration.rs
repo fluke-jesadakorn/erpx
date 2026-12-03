@@ -2408,7 +2408,8 @@ impl<C: Clock + Send + Sync + 'static> InboxService<C> {
                                 ),
                             ]),
                         )
-                        .assignment(Some(selected.assignment().id.as_str()));
+                        .assignment(Some(selected.assignment().id.as_str()))
+                        .selected_at(now);
                         let field_purchase = if field_sources.is_some() {
                             Some(erpx_commercial_server::public::purchases::bind_purchase_read_sources(connection).await?)
                         } else {

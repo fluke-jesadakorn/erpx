@@ -5007,6 +5007,46 @@ async fn mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek() 
             assert_eq!(ids, ["inbox-social-g", "inbox-social-e", "inbox-social-b", "inbox-social-a"], "{social}");
             assert_eq!(social["items"][0]["href"], "/staff-tasks/inbox-social-task");
             assert_eq!(social["items"][2]["href"], "/posts/inbox-social-member");
+
+            sqlx::raw_sql(
+                "INSERT INTO collaboration_action_cards(id,company_id,source_type,source_id,source_version,
+                    title,owner_id,due_at,created_by,created_at,updated_at)
+                 VALUES('inbox-linked-card-ok','company','staff_task','inbox-social-task',1,'Visible task','fixture-a',10,'fixture-b',10,10),
+                       ('inbox-linked-card-hidden','company','staff_task','inbox-social-hidden-task',1,'Hidden task','fixture-a',10,'fixture-b',10,10);
+                 INSERT INTO operations_queue_policies(id,company_id,area,name,revision,source_kinds_json,target_minutes,created_by,created_at,updated_at)
+                 VALUES('inbox-linked-policy','company','ops','Fixture queue',1,'[]',60,'fixture-a',10,10);
+                 INSERT INTO operations_exceptions(id,company_id,branch_id,area,source_kind,source_id,source_version,source_reference_json,
+                    policy_id,policy_snapshot_json,title,issue,priority,owner_id,status,due_at,created_by,created_at,updated_at)
+                 VALUES('inbox-linked-exception-ok','company','branch','ops','staff_task','inbox-social-task',1,'{}',
+                    'inbox-linked-policy','{}','Visible task','Fixture','normal','fixture-a','open',10,'fixture-a',10,10),
+                       ('inbox-linked-exception-hidden','company','branch','ops','staff_task','inbox-social-hidden-task',1,'{}',
+                    'inbox-linked-policy','{}','Hidden task','Fixture','normal','fixture-a','open',10,'fixture-a',10,10);"
+            ).execute(db).await.unwrap();
+            for (id, source_type) in [
+                ("inbox-linked-card-ok", "collaboration_action"),
+                ("inbox-linked-card-hidden", "collaboration_action"),
+                ("inbox-linked-exception-ok", "operational_exception"),
+                ("inbox-linked-exception-hidden", "operational_exception"),
+            ] {
+                sqlx::query(
+                    "INSERT INTO inbox_events(id,company_id,event_key,source_type,source_id,source_version,category,preview,created_at)
+                     VALUES($1,'company',$1,$2,$1,1,'work','Signed linked record fixture',10)"
+                ).bind(id).bind(source_type).execute(db).await.unwrap();
+                sqlx::query(
+                    "INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)
+                     VALUES($1,$1,'company','fixture-a',10)"
+                ).bind(id).execute(db).await.unwrap();
+            }
+
+            let linked_path = format!("{NOTIFICATIONS}?view=all&search=Signed%20linked%20record");
+            let linked = data(read(&linked_path).await.unwrap()).await;
+            let items = linked["items"].as_array().unwrap();
+            assert_eq!(items.len(), 2, "{linked}");
+            assert_eq!(items[0]["id"], "inbox-linked-exception-ok");
+            assert_eq!(items[0]["href"], "/operations/inbox-linked-exception-ok");
+            assert_eq!(items[1]["id"], "inbox-linked-card-ok");
+            assert_eq!(items[1]["href"], "/collaboration");
+            assert_eq!(items[1]["source"]["version"], 1);
         }).await;
     }).await;
 }

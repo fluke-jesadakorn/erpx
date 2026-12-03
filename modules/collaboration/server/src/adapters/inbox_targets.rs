@@ -352,6 +352,7 @@ impl InboxTargetPort for ChainedInboxTargets {
 /// supplied to [`crate::adapters::inbox_pg::InboxScope`].
 pub struct PgInboxTargets {
     assignment_id: Option<String>,
+    selected_at: Option<i64>,
     branch_id: Option<String>,
     department_id: Option<String>,
     delegate: Option<Box<dyn InboxTargetPort>>,
@@ -361,6 +362,7 @@ impl PgInboxTargets {
     pub fn new(branch_id: Option<&str>, department_id: Option<&str>) -> Self {
         Self {
             assignment_id: None,
+            selected_at: None,
             branch_id: branch_id.map(str::to_owned),
             department_id: department_id.map(str::to_owned),
             delegate: None,
@@ -376,6 +378,11 @@ impl PgInboxTargets {
         self
     }
 
+    pub fn selected_at(mut self, now: i64) -> Self {
+        self.selected_at = Some(now);
+        self
+    }
+
     /// Compose the collaboration-owned destinations with another owner port.
     pub fn with_delegate(
         branch_id: Option<&str>,
@@ -384,6 +391,7 @@ impl PgInboxTargets {
     ) -> Self {
         Self {
             assignment_id: None,
+            selected_at: None,
             branch_id: branch_id.map(str::to_owned),
             department_id: department_id.map(str::to_owned),
             delegate: Some(Box::new(delegate)),
@@ -395,15 +403,16 @@ impl PgInboxTargets {
         company_id: &str,
         user_id: &str,
         assignment_id: Option<&str>,
+        selected_at: Option<i64>,
     ) -> Result<Option<String>, BusinessError> {
         let role: Option<String> = sqlx::query_scalar(
             "SELECT a.role FROM assignments a \
              WHERE a.company_id=$1 AND a.user_id=$2 AND ($3::text IS NULL OR a.id=$3) \
              AND a.revoked_at IS NULL \
-             AND a.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint \
-             AND a.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint \
-             AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
-             AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+             AND a.valid_from<=COALESCE($4,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+             AND a.valid_until>COALESCE($4,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+             AND iam_assignment_active(a.id,COALESCE($4,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)) \
+             AND iam_principal_active(a.user_id,a.company_id,COALESCE($4,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)) \
              AND a.modules_json::jsonb @> '[\"collaboration\"]'::jsonb \
              AND iam_role_allows(a.role,a.company_id,'records.read') \
              ORDER BY a.version DESC LIMIT 1",
@@ -411,6 +420,7 @@ impl PgInboxTargets {
         .bind(company_id)
         .bind(user_id)
         .bind(assignment_id)
+        .bind(selected_at)
         .fetch_optional(&mut *c)
         .await
         .map_err(|_| storage())?;
@@ -424,7 +434,7 @@ impl PgInboxTargets {
         user_id: &str,
         source_id: &str,
     ) -> Result<Option<InboxTarget>, BusinessError> {
-        if Self::current_reader(c, company_id, user_id, self.assignment_id.as_deref())
+        if Self::current_reader(c, company_id, user_id, self.assignment_id.as_deref(), self.selected_at)
             .await?
             .is_none()
         {
@@ -433,7 +443,7 @@ impl PgInboxTargets {
             return Ok(None);
         }
         let row = sqlx::query(
-            "SELECT c.version FROM collaboration_action_cards c \
+            "SELECT c.version,c.source_type,c.source_id FROM collaboration_action_cards c \
              WHERE c.id=$1 AND c.company_id=$2 AND c.source_type<>'field_service_order' \
              AND ($3::text IS NULL OR c.branch_id=$3) \
              AND ($4::text IS NULL OR c.department_id=$4)",
@@ -449,6 +459,14 @@ impl PgInboxTargets {
             return Ok(None);
         };
         let version: i64 = row.try_get(0).map_err(|_| storage())?;
+        let source_type: String = row.try_get(1).map_err(|_| storage())?;
+        if self.selected_at.is_some() && source_type == "staff_task" {
+            let task_id: String = row.try_get(2).map_err(|_| storage())?;
+            let delegate = self.delegate.as_deref_mut().ok_or_else(owner_unavailable)?;
+            if delegate.target(c, company_id, user_id, "task", &task_id, 0).await?.is_none() {
+                return Ok(None);
+            }
+        }
         let href = "/collaboration";
         Ok(Some(InboxTarget {
             href: Some(href.into()),
