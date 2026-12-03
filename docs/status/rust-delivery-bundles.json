@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26376,
+    "revision": 26381,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:15:57.040Z",
-      "expiresAt": "2026-12-03T10:45:57.040Z",
+      "heartbeatAt": "2026-12-03T10:20:54.831Z",
+      "expiresAt": "2026-12-03T10:50:54.831Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284516,7 +284516,9 @@
         "title": "Remove Next Inbox notifications list fallback",
         "kind": "migration",
         "status": "blocked",
-        "dependsOn": [],
+        "dependsOn": [
+          "ports.collaboration.inbox-notifications-selected-admission"
+        ],
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
@@ -284533,7 +284535,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Fix native Notifications selected ingress and per-source Field admission, then verify signed modules-empty employees and outstanding owner cases before removing fallback. Current route stays intact.",
+        "nextAction": "Qualify specialist and employee owner delegates before removing the one GET notifications fallback. First compare Handbook current effective module/editor authority with native handbook.rs and add the same owner check. Audit social posts and linked task branch/department audience and Handover/PMS lineage, plus linked-source checks for collaboration_action and operational_exception; prove them with signed PostgreSQL cases. Retain retire.collaboration.native-inbox-read for remaining direct test consumers.",
         "blocker": "handoff",
         "handoff": {
           "runId": "run-20261203-inbox-resume",
@@ -284577,6 +284579,48 @@
         "nextAction": "Carry forward Calendar as signed parity evidence. Fix Notifications selected-only ingress with Office-independent notices and a Field eligibility skip before retrying live fallback cutover; qualify Legal, Marketing, Manufacturing, Handbook and employee owner rows.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-notifications-selected-admission",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Preserve recipient Inbox reads under selected-only admission",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "modules/collaboration/server/src/adapters/inbox_pg.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-notifications-selected-admission"
+        ],
+        "claim": null,
+        "baseSha": "274ace7bed4c8ee0afc6f35e4b83984eaea58abd",
+        "implementedCommit": "afec4df70610aa9070758082840d68a75f02995a",
+        "lastPushedSha": "afec4df70610aa9070758082840d68a75f02995a",
+        "checks": [
+          {
+            "command": "cargo test private_session_api_postgres -- mounted_inbox_ --test-threads=1",
+            "result": "passed",
+            "sourceSha": "afec4df70610aa9070758082840d68a75f02995a",
+            "note": "2/2 mounted cases on leased PostgreSQL. Selected role with permissions and modules empty can read its own notice and invited Calendar item; foreign Company/account deliveries, protected Field row and uninvited Calendar item excluded. Missing session 401, stale selection 409, private no-store; Summary still separately requires Records and Collaboration. Existing Field, ordinary notice and Calendar seek proof preserved."
+          },
+          {
+            "command": "bun run structure:check and test:catalogue",
+            "result": "passed",
+            "sourceSha": "afec4df70610aa9070758082840d68a75f02995a",
+            "note": "Both pass. This is an authorization port and removes no TypeScript paths."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Qualify specialist and employee owner delegates before removing the one GET notifications fallback. First compare Handbook current effective module/editor authority with native handbook.rs and add the same owner check. Audit social posts and linked task branch/department audience and Handover/PMS lineage, plus linked-source checks for collaboration_action and operational_exception; prove them with signed PostgreSQL cases. Retain retire.collaboration.native-inbox-read for remaining direct test consumers.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284599,7 +284643,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:20:01.157Z",
+    "updatedAt": "2026-12-03T10:25:20.849Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
