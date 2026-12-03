@@ -19,6 +19,14 @@ use erpx_platform_runtime_server::public::postgres::{
 };
 use erpx_platform_shared_server::public::BusinessError;
 use sqlx::Row;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn now_ms() -> Result<i64, BusinessError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .map_err(|_| unavailable())
+}
 
 /// Resolve the one active engagement for the account in this Company. The
 /// retired `activeStaff` gates the row on an active engagement and requires
@@ -29,6 +37,10 @@ WHERE p.company_id=$1 AND p.status='active' AND p.merged_into_id IS NULL AND p.u
 AND e.status='active'
 AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')
 AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+AND iam_same_person(p.user_id,$2,p.company_id)
+AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=p.user_id AND a.company_id=p.company_id
+  AND a.revoked_at IS NULL AND iam_assignment_active(a.id,$3) AND iam_principal_active(a.user_id,a.company_id,$3)
+  AND a.valid_from<=$4 AND a.valid_until>$4)
 LIMIT 2"#;
 
 /// Five binds: `[company, engagement, today, today, today, today]`.
@@ -184,9 +196,12 @@ impl LeaveSummaryRead for PgLeaveSummaryRead {
             unit.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                 let query = query.clone();
                 Box::pin(async move {
+                    let now = now_ms()?;
                     let staff = sqlx::query(SQL_ACTIVE_STAFF)
                         .bind(query.company_id.as_str())
                         .bind(query.user_id.as_str())
+                        .bind(now)
+                        .bind(now)
                         .fetch_all(&mut *connection)
                         .await
                         .map_err(|_| unavailable())?;
@@ -291,6 +306,12 @@ mod tests {
             "p.company_id=$1",
             "p.user_id=$2",
             "e.status='active'",
+            "iam_same_person(p.user_id,$2,p.company_id)",
+            "a.revoked_at IS NULL",
+            "iam_assignment_active(a.id,$3)",
+            "iam_principal_active(a.user_id,a.company_id,$3)",
+            "a.valid_from<=$4",
+            "a.valid_until>$4",
             "LIMIT 2",
         ] {
             assert!(SQL_ACTIVE_STAFF.contains(fragment), "missing {fragment}");
@@ -343,6 +364,7 @@ mod tests {
         ] {
             assert!(SQL_SUMMARY_HOLIDAYS.contains(fragment), "missing {fragment}");
         }
+        assert_eq!(SQL_ACTIVE_STAFF.matches('$').count(), 7);
         assert_eq!(SQL_POLICY_MATCH.matches('$').count(), 6);
         assert_eq!(SQL_SUMMARY_BALANCE.matches('$').count(), 4);
         for sql in [
