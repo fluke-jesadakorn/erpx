@@ -1,9 +1,18 @@
-/** Type-only compatibility entry. Native Support session reads are mounted;
- * no runtime TypeScript session reader remains. */
-import type {
-    createSupportSessionDetail,
-    createSupportSessionWorkspace,
-} from "@erpx/support-server/application/support-sessions";
+import type { SupportRow } from "@erpx/support-server/application/command";
+import type { SupportContextRow, SupportSessionView } from "@erpx/support-server/domain/support-sessions";
 
-export type SupportSessionWorkspace = Awaited<ReturnType<ReturnType<typeof createSupportSessionWorkspace>>>;
-export type SupportSessionDetail = Awaited<ReturnType<ReturnType<typeof createSupportSessionDetail>>>;
+export type SupportSessionWorkspace = {
+    actorId: string;
+    rows: SupportSessionView[];
+    tickets: SupportRow[];
+};
+
+export type SupportSessionDetail = {
+    row: SupportSessionView;
+    capabilities: SupportRow[];
+    history: SupportRow[];
+    capabilityHistory: SupportRow[];
+    context: (Pick<SupportContextRow, "ticket_id" | "order_number" | "order_kind" | "order_state" | "due_date" | "currency_code"> & {
+        evidence: SupportRow[];
+    }) | null;
+};

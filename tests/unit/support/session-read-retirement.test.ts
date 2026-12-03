@@ -10,6 +10,14 @@ it('keeps the public session barrel type-only', async () => {
   expect(barrel).toContain('export type SupportSessionWorkspace');
   expect(barrel).toContain('export type SupportSessionDetail');
   expect(barrel).not.toMatch(/export\s*\{[^}]*supportSession/);
+  expect(barrel).not.toContain('application/support-sessions');
+});
+
+it('retains no duplicate TypeScript Workspace, Detail or Work application', async () => {
+  const application = await source('modules/support/server/src/application/support-sessions.ts');
+  const domain = await source('modules/support/server/src/domain/support-sessions.ts');
+  expect(application).not.toMatch(/createSupportSession(?:Workspace|Detail|Work)\b/);
+  expect(domain).not.toContain('supportSessionWorkItems');
 });
 
 it('leaves no TypeScript session SELECT behind', async () => {

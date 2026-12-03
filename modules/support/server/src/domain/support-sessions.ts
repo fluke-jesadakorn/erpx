@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import type { SupportRow as Row } from "@erpx/support-server/domain/support-facts";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 const reason = z.string().trim().min(3).max(2000), version = z.number().int().positive();
@@ -45,4 +44,3 @@ export function supportSessionProjection(a: WorkContext, rows: SupportSession[],
     });
 }
 export type SupportSessionView = ReturnType<typeof supportSessionProjection>[number];
-export function supportSessionWorkItems(a: WorkContext, rows: SupportSessionView[]): WorkItem[] { return rows.map(r => { const pending = r.status === 'pending', active = r.effective_status === 'approved', canAct = pending ? Boolean(r.canReview) : active ? Boolean(r.canManage) : false; return { id: String(r.id), type: 'support_session', actionKind: pending && canAct ? 'approval' : 'work', title: `Temporary support access · ${r.title}`, detail: `${r.requested_for_name ?? r.requested_for} · expires ${new Date(Number(r.expires_at)).toISOString()}`, href: `/support/sessions/${encodeURIComponent(String(r.id))}`, status: String(r.effective_status), updatedAt: Number(r.updated_at), dueAt: Number(r.expires_at), queue: ['rejected', 'revoked', 'expired'].includes(String(r.effective_status)) ? 'completed' : canAct ? 'todo' : 'waiting', canAct, responsibleQueue: pending ? 'Independent Support manager' : 'Support manager', nextAction: pending ? 'Review requested customer access' : 'Issue or revoke an explicit capability', blocker: Number(r.target_eligible) ? null : 'Requested support colleague is no longer eligible; revoke this session', relationships: [r.created_by === a.userId ? 'requested' : r.requested_for === a.userId ? 'assigned' : canAct ? 'approval' : 'team'] }; }); }
