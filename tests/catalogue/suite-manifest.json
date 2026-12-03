@@ -56601,69 +56601,6 @@
       ]
     },
     {
-      "id": "identity_access.quick-access-preferences.integration",
-      "lane": "integration",
-      "owner": "identity_access",
-      "modules": [
-        "identity_access"
-      ],
-      "files": [
-        "tests/integration/identity_access/quick-access-preferences.test.ts"
-      ],
-      "fixture": "postgres",
-      "requires": {
-        "jobs": false,
-        "scanner": false
-      },
-      "ci": {
-        "critical": true,
-        "reason": "PostgreSQL-backed domain assertions retain durable transaction, current-authority, and company/data-scope regression in the PR baseline."
-      },
-      "apps": [
-        "account",
-        "admin"
-      ],
-      "packages": [
-        "@erpx/collaboration-server",
-        "@erpx/commerce-server",
-        "@erpx/commercial-server",
-        "@erpx/files-server",
-        "@erpx/finance-server",
-        "@erpx/identity-access-server",
-        "@erpx/identity-access-ui",
-        "@erpx/legal-server",
-        "@erpx/manage-erpx-server",
-        "@erpx/organization-server",
-        "@erpx/organization-ui",
-        "@erpx/people-payroll-server",
-        "@erpx/platform-administration-server",
-        "@erpx/platform-catalogue",
-        "@erpx/platform-contracts",
-        "@erpx/platform-native-sdk",
-        "@erpx/platform-runtime-server",
-        "@erpx/platform-runtime-ui",
-        "@erpx/platform-shared-server",
-        "@erpx/platform-shared-ui",
-        "@erpx/pms-server",
-        "@erpx/pos-server",
-        "@erpx/records-ui",
-        "@erpx/support-server",
-        "@erpx/talent-server",
-        "@erpx/work-projection-server",
-        "@erpx/work-projection-ui",
-        "@erpx/workflow-server"
-      ],
-      "postgres": {
-        "mode": "template",
-        "slots": [
-          "CONTROL_DB"
-        ],
-        "migratedSlots": [
-          "CONTROL_DB"
-        ]
-      }
-    },
-    {
       "lane": "unit",
       "owner": "identity_access",
       "modules": [

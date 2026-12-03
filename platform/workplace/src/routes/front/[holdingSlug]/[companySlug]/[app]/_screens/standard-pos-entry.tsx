@@ -14,7 +14,7 @@ import { nativePosFrontWorkspace } from "@erpx/pos-ui/public/native-pos-workspac
 import type { Metadata } from "next";
 import { frontAppForHost, frontVisibleLocation, frontVisiblePath } from "@erpx/platform-shared-ui/lib/front-host";
 import { frontActionItems } from "@erpx/work-projection-server/public/front-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import {moneyContext} from '@erpx/finance-server/public/company-money';
 import { appsEntryUrl, applicationOrigin } from "@erpx/platform-runtime-ui/lib/application-origins";
 import { preferredAccountAppearance, preferredAccountLanguage } from "@erpx/identity-access-server/public/account-preference-snapshot";
@@ -190,7 +190,7 @@ export default async function StandardPosEntry({ params, searchParams, }: {
         content = <StandardFrontPosConsole key={`${actor.companyId}:${actor.branchId}:${actor.assignmentId}`} initial={data} base={base} erpBase={workspace} initialTab={posTab} initialRead={{ sale: typeof query.sale === "string" ? query.sale : movement ? String(movement.sale_id) : undefined, q: typeof query.q === "string" ? query.q : "", tab: posTab, cursor: typeof query.cursor === "string" ? query.cursor : undefined }} frontMode frontHref={frontHref} commandScopeKey={localPath}/>;
     }
     const quickAccessItems = frontActionItems(app, actor, frontHref);
-    const quickAccessPreference = await readQuickAccessPreferences(entry.userId, "front-" + app, entry.companyId);
+    const quickAccessPreference = await readNativeQuickAccessPreferenceForRequest("front-" + app, entry.companyId, quickAccessItems.map(item => item.id));
     const money = { ...await moneyContext(actor), canConfirmRate: false };
     return <FrontAppShell holdingSlug={holdingSlug} companySlug={companySlug} companyId={entry.companyId} companyName={entry.companyName} shortName={entry.shortName} accentColor={entry.accentColor} logoAttachmentId={entry.logoPublicationId ?? entry.logoAttachmentId} app={app} standalone={standalone} erpHref={workspace} frontLocation={localPath} locationName={actor.scope.kind === "branch" ? actor.scope.branchName : actor.scope.kind === "department" ? actor.scope.departmentName : entry.companyName} userId={entry.userId} initialLanguage={language} initialTheme={await preferredAccountAppearance(cookieStore.get("erpx_appearance")?.value)} money={money} moneyApiBase={`/api/v1/front/${encodeURIComponent(holdingSlug)}/${encodeURIComponent(companySlug)}/${app}`} quickAccess={{
             items: quickAccessItems,

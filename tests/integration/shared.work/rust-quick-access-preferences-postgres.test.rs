@@ -294,30 +294,10 @@ async fn scope_isolation_replay_conflict_stale_and_availability() {
 }
 
 #[tokio::test]
-async fn request_hash_and_result_match_actual_typescript() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let application =
-        root.join("modules/work-projection/server/src/application/quick-access-preferences.ts");
-    let script = r#"import {createHash} from 'node:crypto';
-const {createQuickPreferenceService}=await import(process.argv[1]);
-let hashValue;
-const repo={transactional:true,preference:async()=>null,receipt:async()=>null,savePreference:async()=>{},saveReceipt:async(_key,_user,_surface,_context,hash,result)=>{globalThis.captured={hash,result}},transaction:async(action)=>action(repo)};
-const service=createQuickPreferenceService({repository:repo,clock:{now:()=>123},error:(status,code,message)=>Object.assign(new Error(message),{status,code}),hash:value=>{hashValue=value;const hash=createHash('sha256').update(value).digest('hex');globalThis.captured={...(globalThis.captured??{}),hash};return hash}});
-const result=await service.saveQuickAccessPreferences({userId:'user-1',surface:'front-pos',contextKey:'acme:company-1',pinnedIds:['sale','history'],expectedVersion:0,availableIds:['sale','history'],requestKey:'request-key-1'});
-process.stdout.write(JSON.stringify({value:hashValue,hash:globalThis.captured.hash,result}));"#;
-    let output =
-        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(&root)
-            .args(["--conditions=react-server", "-e", script])
-            .arg(application)
-            .output()
-            .unwrap();
-    assert!(
-        output.status.success(),
-        "actual TypeScript quick-access oracle: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let oracle: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+async fn request_hash_and_result_keep_the_retired_typescript_wire() {
+    // Retired TypeScript oracle value for the same captured save: the hash
+    // input preserves the schema declaration order for the nested object.
+    // ["user-1","front-pos","acme:company-1",{"pinnedIds":["sale","history"],"expectedVersion":0}]
     let input = input(
         "user-1",
         "front-pos",
@@ -327,17 +307,16 @@ process.stdout.write(JSON.stringify({value:hashValue,hash:globalThis.captured.ha
         &["sale", "history"],
         "request-key-1",
     );
-    // TypeScript preserves the schema declaration order for the nested object.
-    let expected_hash_input = r#"["user-1","front-pos","acme:company-1",{"pinnedIds":["sale","history"],"expectedVersion":0}]"#;
-    assert_eq!(oracle["value"].as_str().unwrap(), expected_hash_input);
-    assert_eq!(oracle["hash"].as_str().unwrap(), request_hash(&input));
     assert_eq!(
-        oracle["result"],
-        serde_json::from_str::<serde_json::Value>(&result_json(&QuickAccessPreference {
+        request_hash(&input),
+        "4522888a27803a1a3e351f26b2cbf859e9cf7d1687804e063aa18f06fa73f309"
+    );
+    assert_eq!(
+        result_json(&QuickAccessPreference {
             pinned_ids: Some(vec!["sale".into(), "history".into()]),
             version: 1,
-        }))
-        .unwrap()
+        }),
+        r#"{"pinnedIds":["sale","history"],"version":1}"#
     );
 }
 

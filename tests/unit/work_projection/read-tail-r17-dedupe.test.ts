@@ -13,7 +13,7 @@ describe('work_projection read-tail r17 dedupe', () => {
   it('keeps one canonical receipt point-read builder and no inline copies', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     expect(shared.split('export const receiptByIdSql =')).toHaveLength(2);
-    for (const name of ['page-layouts.ts', 'quick-access-preferences.ts']) {
+    for (const name of ['page-layouts.ts']) {
       const source = await readFile(src(name), 'utf8');
       expect(source).not.toContain('FROM page_layout_receipts WHERE id=?');
       expect(source).not.toContain('FROM quick_access_preference_receipts WHERE id=?');
@@ -45,6 +45,5 @@ describe('work_projection read-tail r17 dedupe', () => {
       'SELECT pg_advisory_xact_lock(hashtextextended(?,0))',
     );
     expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain('pageLayoutRequest');
-    expect(await readFile(src('quick-access-preferences.ts'), 'utf8')).toContain('readQuickAccessPreferences');
   });
 });

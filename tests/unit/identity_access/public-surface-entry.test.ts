@@ -3,7 +3,7 @@ vi.mock('server-only',()=>({}));
 const mocks=vi.hoisted(()=>({session:vi.fn(),host:'legal-portal-dev-erpx.jesadakorn.com',redirect:vi.fn((path:string)=>{throw Error('REDIRECT:'+path);}),portal:vi.fn(),legal:vi.fn()}));
 vi.mock("@erpx/identity-access-server/adapters/authorization",()=>({currentSession:mocks.session}));
 vi.mock('next/headers',()=>({headers:async()=>new Headers({host:mocks.host}),cookies:async()=>({get:()=>undefined})}));
-vi.mock('next/navigation',()=>({redirect:mocks.redirect,useRouter:()=>({refresh:vi.fn(),push:vi.fn()}),usePathname:()=>'/legal-portal/h001',useSearchParams:()=>new URLSearchParams()}));
+vi.mock('next/navigation',()=>({redirect:mocks.redirect,forbidden:vi.fn(),notFound:vi.fn(),useRouter:()=>({refresh:vi.fn(),push:vi.fn()}),usePathname:()=>'/legal-portal/h001',useSearchParams:()=>new URLSearchParams()}));
 vi.mock("@erpx/customer-360-server/public/presentation-context-queries",()=>({customerPortalPresentationQueries:mocks.portal}));
 vi.mock("@erpx/legal-server/public/presentation-context-queries",()=>({legalPortalPresentationQueries:mocks.legal,legalPortalPresentationSnapshot:mocks.legal}));
 vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({holdingBindingBySlug:async()=>({id:'h001'})}));

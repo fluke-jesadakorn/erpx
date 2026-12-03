@@ -10,7 +10,7 @@ import { frontCompanyApp, frontCompanyBrand, frontCookieName, frontRouteForLocat
 import type { Metadata } from "next";
 import { frontAppForHost, frontVisibleLocation, frontVisiblePath } from "@erpx/platform-shared-ui/lib/front-host";
 import { frontActionItems } from "@erpx/work-projection-server/public/front-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import {moneyContext} from '@erpx/finance-server/public/company-money';
 import Link from "@erpx/platform-workplace/components/workspace-link";
 import { Card } from "@erpx/platform-ui/components/foundation";
@@ -190,7 +190,7 @@ export default async function StandardFrontBaseEntry({ params, searchParams, }: 
       <Card appearance="standard"><nav aria-label="Front pages" className="ui-stack">{sections.map(section => <Link className="ui-record-item" key={section} href={frontHref + section}>{section.replaceAll('-', ' ')}</Link>)}</nav>{!sections.length && <p role="status">{language === "th" ? "ไม่มีหน้างานที่เปิดได้ในบทบาทปัจจุบัน" : "No daily pages are available in your current role."}</p>}</Card>
     </div>;
     }
-    const quickAccessPreference = await readQuickAccessPreferences(entry.userId, "front-" + app, entry.companyId);
+    const quickAccessPreference = await readNativeQuickAccessPreferenceForRequest("front-" + app, entry.companyId, quickAccessItems.map(item => item.id));
     const money = { ...await moneyContext(actor), canConfirmRate: false };
     return <FrontAppShell holdingSlug={holdingSlug} companySlug={companySlug} companyId={entry.companyId} companyName={entry.companyName} shortName={entry.shortName} accentColor={entry.accentColor} logoAttachmentId={entry.logoPublicationId ?? entry.logoAttachmentId} app={app} standalone={standalone} erpHref={workspace} frontLocation={localPath} locationName={actor.scope.kind === "branch" ? actor.scope.branchName : actor.scope.kind === "department" ? actor.scope.departmentName : entry.companyName} userId={entry.userId} initialLanguage={language} initialTheme={await preferredAccountAppearance(cookieStore.get("erpx_appearance")?.value)} money={money} moneyApiBase={`/api/v1/front/${encodeURIComponent(holdingSlug)}/${encodeURIComponent(companySlug)}/${app}`} quickAccess={{
             items: quickAccessItems,

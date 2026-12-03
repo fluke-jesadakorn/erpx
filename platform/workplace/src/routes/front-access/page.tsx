@@ -4,7 +4,7 @@ import { frontAppForHost, frontVisiblePath } from "@erpx/platform-shared-ui/lib/
 import { currentSession } from "@erpx/identity-access-server/public/authorization";
 import { frontCompanyApp } from "@erpx/work-projection-server/public/front-app";
 import { frontCompanyChoices, frontCompanyItems } from "@erpx/work-projection-server/public/front-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import { StandardFrontCompanyPicker } from "@erpx/platform-front/components/standard-front-access";
 import { appsEntryUrl } from "@erpx/platform-runtime-ui/lib/application-origins";
 import { workspaceChoices } from "@erpx/organization-server/public/workspace-choices";
@@ -14,8 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function FrontStart({ searchParams }: { searchParams: Promise<{ choose?: string }> }) {
   const app = frontAppForHost((await headers()).get("host"));
   if (!app) redirect("/login");
-  let session;
-  try { session = (await currentSession()).session; } catch (error) {
+  try { await currentSession(); } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHENTICATED") redirect("/login");
     throw error;
   }
@@ -31,7 +30,7 @@ export default async function FrontStart({ searchParams }: { searchParams: Promi
   const companies = await frontCompanyChoices(app);
   if (companies.length === 1) redirect(frontVisiblePath(companies[0].holding, companies[0].slug));
   const items = frontCompanyItems(companies);
-  const preference = await readQuickAccessPreferences(session.user.id, "front-picker", app);
+  const preference = await readNativeQuickAccessPreferenceForRequest("front-picker", app, items.map((item) => item.id));
   const erpHref = (await workspaceChoices()).length ? appsEntryUrl() : null;
   return <StandardFrontCompanyPicker app={app} companies={companies} items={items} preference={preference} erpHref={erpHref} />;
 }

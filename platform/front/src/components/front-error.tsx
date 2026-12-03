@@ -19,7 +19,7 @@ export function FrontError({
   return (
     <Surface className={styles.page}>
       <div className={`${styles.wrap} ${styles.errorWrap}`}>
-        <section className={styles.card} aria-labelledby="front-error-title">
+        <section className={styles.card} role="alert" aria-labelledby="front-error-title">
           <h1 className={styles.title} id="front-error-title">
             {kind === "not-found" ? "ไม่พบจุดงานนี้" : "เปิดหน้างานไม่ได้ในขณะนี้"}
           </h1>

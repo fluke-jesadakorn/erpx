@@ -5,7 +5,7 @@ vi.mock('server-only',()=>({}));
 const owner=vi.hoisted(()=>({binding:vi.fn(),queries:vi.fn(),projection:vi.fn(),preferences:vi.fn()}));
 vi.mock("@erpx/customer-360-server/public/presentation-context-queries",()=>({customerPortalPresentationQueries:owner.queries}));
 vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({holdingBindingBySlug:owner.binding}));
-vi.mock("@erpx/work-projection-server/public/quick-access-preferences",()=>({readQuickAccessPreferences:owner.preferences}));
+vi.mock("@erpx/customer-360-server/public/portal-quick-access-request",()=>({customerPortalQuickAccessRequest:owner.preferences}));
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn(),prefetch:vi.fn()}),usePathname:()=>'/customer-portal/tenant',useSearchParams:()=>new URLSearchParams(),redirect:(href:string)=>{throw Error(`REDIRECT:${href}`);}}));
 
@@ -25,7 +25,7 @@ const page=(holdingSlug='tenant')=>CustomerPortalPage({params:Promise.resolve({h
 it('passes only consumed public order actions preview labels flags and exact response fields from the actual async Portal page',async()=>{
  const tree=await page(),actions=find<ComponentProps<typeof CustomerPortalActions>>(tree,CustomerPortalActions),shelf=find<ComponentProps<typeof QuickAccessShelf>>(tree,QuickAccessShelf);
  expect(actions).toBeDefined();expect(shelf).toBeDefined();expect(actions!.props).toEqual({holdingSlug:'tenant',bindingId:'binding',bindingVersion:2,purchase:{settleExisting:true,history:true,revision:'opaque-purchase',identityRevision:'opaque-identity'},actions:[{action:'acknowledge_delivery'}],sharedFiles:[{linkId:'shared-link',label:'Reviewed delivery preview',previewAvailable:true}]});
- expect(shelf!.props.initialPreferences).toEqual({pinnedIds:['order:binding'],version:9});expect(JSON.stringify([actions!.props,shelf!.props])).not.toContain(privateMarker);expect(owner.projection).toHaveBeenCalledExactlyOnceWith(account);expect(owner.preferences).toHaveBeenCalledExactlyOnceWith(account.userId,'customer_portal','holding-one');
+ expect(shelf!.props.initialPreferences).toEqual({pinnedIds:['order:binding'],version:9});expect(JSON.stringify([actions!.props,shelf!.props])).not.toContain(privateMarker);expect(owner.projection).toHaveBeenCalledExactlyOnceWith(account);expect(owner.preferences).toHaveBeenCalledExactlyOnceWith('tenant');
 });
 
 it('resets account-owned Client state when another verified account has a lower authoritative shortcut version at the same tenant',async()=>{

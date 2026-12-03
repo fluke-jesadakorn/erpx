@@ -1139,6 +1139,7 @@
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-12/client.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-position-gpo.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-private-file-denial-authority.ts";
+@source "../../../../modules/identity-access/server/src/adapters/native-quick-access.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-recovery.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-session.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-user-management.ts";
@@ -1310,6 +1311,7 @@
 @source "../../../../modules/identity-access/server/src/public/native-people-grants.ts";
 @source "../../../../modules/identity-access/server/src/public/native-people-relationships.ts";
 @source "../../../../modules/identity-access/server/src/public/native-position-gpo.ts";
+@source "../../../../modules/identity-access/server/src/public/native-quick-access.ts";
 @source "../../../../modules/identity-access/server/src/public/native-session-list.ts";
 @source "../../../../modules/identity-access/server/src/public/native-user-management.ts";
 @source "../../../../modules/identity-access/server/src/public/native-work-role-transport.ts";
@@ -2887,7 +2889,6 @@
 @source "../../../../modules/work-projection/server/src/adapters/native-owner-write.ts";
 @source "../../../../modules/work-projection/server/src/adapters/native-work-command.ts";
 @source "../../../../modules/work-projection/server/src/adapters/page-error.ts";
-@source "../../../../modules/work-projection/server/src/adapters/quick-access-preferences.ts";
 @source "../../../../modules/work-projection/server/src/adapters/read-tail-sql.ts";
 @source "../../../../modules/work-projection/server/src/adapters/work-role-options.ts";
 @source "../../../../modules/work-projection/server/src/adapters/work-role-store.ts";
@@ -2897,7 +2898,6 @@
 @source "../../../../modules/work-projection/server/src/application/calendar/commands.ts";
 @source "../../../../modules/work-projection/server/src/application/list-page.ts";
 @source "../../../../modules/work-projection/server/src/application/page-error.ts";
-@source "../../../../modules/work-projection/server/src/application/quick-access-preferences.ts";
 @source "../../../../modules/work-projection/server/src/domain/calendar/access.ts";
 @source "../../../../modules/work-projection/server/src/domain/list-page.ts";
 @source "../../../../modules/work-projection/server/src/domain/quick-access-preferences.ts";
@@ -2907,7 +2907,6 @@
 @source "../../../../modules/work-projection/server/src/public/collaboration-inbox-sources.ts";
 @source "../../../../modules/work-projection/server/src/public/list-page.ts";
 @source "../../../../modules/work-projection/server/src/public/page-error.ts";
-@source "../../../../modules/work-projection/server/src/public/quick-access-preferences.ts";
 @source "../../../../modules/work-projection/server/src/public/rules/calendar-domain.ts";
 @source "../../../../modules/work-projection/server/src/public/work-role-options.ts";
 @source "../../../../modules/work-projection/server/src/public/work-role-store.ts";
@@ -3104,7 +3103,6 @@
 @source "../../../../platform/runtime/server/src/public/native/owner-write.ts";
 @source "../../../../platform/runtime/server/src/public/presentation-configuration.ts";
 @source "../../../../platform/runtime/server/src/public/runtime.ts";
-@source "../../../../platform/runtime/server/src/public/runtime/env.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/filesystem.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/holding-scope.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/https.ts";

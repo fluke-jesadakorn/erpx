@@ -8,7 +8,7 @@ const mocks=vi.hoisted(()=>({roles:vi.fn(),management:vi.fn(),platform:vi.fn(),f
 vi.mock("@erpx/identity-access-server/public/authorization",()=>({assignmentApplies:()=>false,canEnterManageErpx:async()=>false,currentSession:mocks.session,requireManageErpxContext:mocks.management,requirePlatformContext:mocks.platform}));
 vi.mock("@erpx/work-projection-server/public/work-role-options",()=>({workRoleOptions:mocks.roles}));
 vi.mock("@erpx/organization-server/public/workspace-choices",()=>({workspaceChoices:async()=>[]}));
-vi.mock("@erpx/work-projection-server/public/quick-access-preferences",()=>({readQuickAccessPreferences:async()=>({})}));
+vi.mock("@erpx/identity-access-server/public/native-quick-access",()=>({readNativeQuickAccessPreferenceForRequest:async()=>({})}));
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
 vi.mock("@erpx/identity-access-server/public/account-preference-snapshot",()=>({preferredAccountLanguage:async()=> 'en',preferredAccountAppearance:async()=> 'system'}));
 vi.mock("@erpx/platform-workplace/components/forbidden-context",()=>({requestedPage:mocks.from,accessUnavailable:()=>false}));

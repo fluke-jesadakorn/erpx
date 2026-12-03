@@ -19,7 +19,7 @@ vi.mock("@erpx/identity-access-server/public/account-self-access", () => ({ curr
 vi.mock("@erpx/identity-access-server/public/account-security", () => ({ currentAccountSecurity: reads.security }));
 vi.mock("@erpx/identity-access-server/public/account-profile", () => ({ currentAccountProfile: reads.profile }));
 vi.mock("@erpx/organization-server/public/workspace-choices", () => ({ workspaceChoices: reads.choices }));
-vi.mock("@erpx/work-projection-server/public/quick-access-preferences", () => ({ readQuickAccessPreferences: reads.preferences }));
+vi.mock("@erpx/identity-access-server/public/native-quick-access", () => ({ readNativeQuickAccessPreferenceForRequest: reads.preferences }));
 vi.mock("@erpx/work-projection-server/public/product-launcher", () => ({ productLaunchChoices: reads.products, existingWorkspaceLaunchChoices: reads.existing }));
 vi.mock("@erpx/work-projection-server/public/admin-launcher", () => ({ adminLaunchChoices: reads.admin }));
 vi.mock("@erpx/work-projection-server/public/workspace-entry-presentation-query", () => ({ savedAppsWorkspaceForPresentation: async () => null }));

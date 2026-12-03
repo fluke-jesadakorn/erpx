@@ -2407,6 +2407,8 @@
         "$TURBO_ROOT$/modules/identity-access/server/src/adapters/native-private-file-denial-authority.ts",
         "$TURBO_ROOT$/modules/identity-access/server/src/adapters/native-recovery.ts",
         "$TURBO_ROOT$/modules/identity-access/server/src/adapters/native-session.ts",
+        "$TURBO_ROOT$/modules/identity-access/server/src/adapters/native-quick-access.ts",
+        "$TURBO_ROOT$/modules/identity-access/server/src/public/native-quick-access.ts",
         "$TURBO_ROOT$/modules/identity-access/server/src/adapters/native-user-management.ts",
         "$TURBO_ROOT$/modules/identity-access/server/src/adapters/native-work-role-transport.ts",
         "$TURBO_ROOT$/modules/identity-access/server/src/adapters/operations-operations-exceptions-facts.ts",

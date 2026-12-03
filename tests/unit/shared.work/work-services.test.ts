@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import type { FlowView } from "@erpx/platform-shared-ui/lib/flow";
-import { createQuickPreferenceService, type QuickPreferenceUnit } from "@erpx/work-projection-server/application/quick-access-preferences";
 import { createDailyPlan, type DailyPlanUnit } from "@erpx/work-projection-server/application/daily-plan";
 import { createWorkCapabilities } from "@erpx/work-projection-server/application/work-capabilities";
 import { createWorkReports, type WorkReportUnit, type WorkReportProjection, workReportCsv } from "@erpx/work-projection-server/application/work-reports";
@@ -13,12 +12,6 @@ function repository<T extends object>(operations: Partial<T>): T { return new Pr
         return undefined; if (name in target)
         return Reflect.get(target, name); return () => { throw new Error(`unexpected operation: ${String(name)}`); }; } }); }
 const scope = { kind: "holding" as const, holdingSlug: "test", holdingName: "Test" };
-const quickInput = { userId: "reviewer", surface: "work", contextKey: "company", pinnedIds: ["expense"], expectedVersion: 2, requestKey: "receipt-key", availableIds: ["expense"] };
-function quick(unit: QuickPreferenceUnit) { return createQuickPreferenceService({ repository: unit, clock: { now: () => 123 }, hash: value => value, error }); }
-function transactional(tx: QuickPreferenceUnit) { return repository<QuickPreferenceUnit>({ transactional: true, transaction: async (action) => action(tx) }); }
-it("Shortcut save replays a lost response without opening the current preference or writing", async () => { const hash = JSON.stringify([quickInput.userId, quickInput.surface, quickInput.contextKey, { pinnedIds: ["expense"], expectedVersion: 2 }]), tx = repository<QuickPreferenceUnit>({ receipt: async () => ({ user_id: "reviewer", surface: "work", context_key: "company", request_hash: hash, result_json: JSON.stringify({ pinnedIds: ["expense"], version: 3 }) }) }); expect(await quick(transactional(tx)).saveQuickAccessPreferences(quickInput)).toEqual({ pinnedIds: ["expense"], version: 3 }); });
-it("Shortcut save refuses a stale preference before saving or recording a receipt", async () => { const tx = repository<QuickPreferenceUnit>({ receipt: async () => null, preference: async () => ({ pinned_ids_json: "[]", version: 3 }) }); await expect(quick(transactional(tx)).saveQuickAccessPreferences(quickInput)).rejects.toMatchObject({ code: "VERSION_CONFLICT" }); });
-it("Shortcut save refuses a newly revoked target under the transaction", async () => { const tx = repository<QuickPreferenceUnit>({ receipt: async () => null, preference: async () => ({ pinned_ids_json: "[]", version: 2 }) }); await expect(quick(transactional(tx)).saveQuickAccessPreferences({ ...quickInput, availableIds: [] })).rejects.toMatchObject({ status: 403, code: "SHORTCUT_UNAVAILABLE" }); });
 // Role restore/live-context/concurrent-restore assertions moved to native
 // rust-work-role-initialization and native_account_role_selection PostgreSQL cases.
 const item: WorkItem = { id: "task", type: "staff_task", title: "Task", detail: "Review task", href: "/task", status: "pending", updatedAt: 20, queue: "todo" };

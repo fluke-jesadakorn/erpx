@@ -12,7 +12,7 @@ import { workRoleOptions } from "@erpx/work-projection-server/public/work-role-o
 import { WorkRolePicker } from '@erpx/platform-workplace/components/work-role-picker';
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { accountQuickAccessItems } from "@erpx/identity-access-server/public/account-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import { QuickAccessShelf } from "@erpx/work-projection-ui/components/quick-access/shelf";
 import rail from "@erpx/work-projection-ui/components/quick-access/area-rail.module.css";
 export const dynamic='force-dynamic';
@@ -22,12 +22,12 @@ export default async function WorkRolePage({searchParams}:PageProps<'/work-role'
  const parsed=parseHoldingWorkspace(parts[1],parts.slice(2));if(!parsed)redirect('/');
  const {access,options,selection,selected}=await workRoleOptions(parsed.scope).catch(error=>pageError(error,parts[1]));
  if(selected && assignmentApplies(selected,access.scope))redirect(from);
- const [canManageErpx,choices,preferences] = await Promise.all([
+ const [canManageErpx,choices] = await Promise.all([
   canEnterManageErpx().catch(()=>false),
   workspaceChoices(),
-  readQuickAccessPreferences(access.userId,'account-work-role',workspaceBase(parsed.scope)),
  ]);
  const items=accountQuickAccessItems('work-role',{hasWorkspace:choices.length>0,hasRoles:options.length>0});
+ const preferences=await readNativeQuickAccessPreferenceForRequest('account-work-role',workspaceBase(parsed.scope),items.map(item=>item.id));
  const current =
   access.scope.kind === "holding"
    ? {

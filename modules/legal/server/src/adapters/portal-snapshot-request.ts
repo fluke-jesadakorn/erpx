@@ -7,7 +7,7 @@ import {withCurrentPrivateSessionRead} from '@erpx/identity-access-server/public
 import {holdingBindingBySlug,holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {readQuickAccessPreferences} from '@erpx/work-projection-server/public/quick-access-preferences';
+import {readNativeQuickAccessPreferenceForRequest} from '@erpx/identity-access-server/public/native-quick-access';
 import {legalPortalActor,type PortalActor} from '@erpx/legal-server/domain/portal';
 import {portalSnapshot} from '@erpx/legal-server/adapters/legal/portal';
 
@@ -23,7 +23,7 @@ async function withPortalSession<Result>(holdingSlug:string,read:(input:{databas
  });
 }
 export async function legalPortalPresentationSnapshot(holdingSlug:string,selectedShareId?:string){return withPortalSession(holdingSlug,async({database,actor,holdingId,assertCurrent})=>{
- const preferences=await readQuickAccessPreferences(actor.userId,'legal_portal',holdingId),snapshot=await portalSnapshot(database,actor,selectedShareId,assertCurrent);
+ const preferences=await readNativeQuickAccessPreferenceForRequest('legal_portal',holdingId),snapshot=await portalSnapshot(database,actor,selectedShareId,assertCurrent);
  return {...snapshot,preferences,commandScope:createHash('sha256').update(JSON.stringify([holdingId,actor.userId,actor.sessionId])).digest('hex')};
 });}
 export async function legalPortalListRequest(holdingSlug:string){return withPortalSession(holdingSlug,async({database,actor,assertCurrent})=>(await portalSnapshot(database,actor,undefined,assertCurrent)).initial);}

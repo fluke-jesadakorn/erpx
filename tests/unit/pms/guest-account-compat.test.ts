@@ -71,7 +71,7 @@ vi.mock("@erpx/pms-server/public/presentation-context-queries",()=>({bookingPres
 vi.mock("@erpx/identity-access-server/public/authorization",()=>({currentSession:localOwners.session}));
 vi.mock("@erpx/work-projection-server/public/front-app",()=>({frontCompanyApp:localOwners.remembered}));
 vi.mock("@erpx/work-projection-server/public/front-quick-access",async()=>{const {frontCompanyItems}=await import('@erpx/work-projection-server/domain/front-quick-access');return {frontCompanyItems,frontCompanyChoices:localOwners.choices};});
-vi.mock("@erpx/work-projection-server/public/quick-access-preferences",()=>({readQuickAccessPreferences:localOwners.preferences}));
+vi.mock("@erpx/identity-access-server/public/native-quick-access",()=>({readNativeQuickAccessPreferenceForRequest:localOwners.preferences}));
 vi.mock("@erpx/organization-server/public/workspace-choices",()=>({workspaceChoices:localOwners.workspaces}));
 const hotels:HotelCard[]=['north','south'].map(id=>({id:`hotel-${id}`,name:`Original ${id} hotel`,description:`Published ${id} description`,address:`${id} address`,contactEmail:`${id}@example.test`,contactPhone:'000',currency:'THB',checkIn:'14:00',checkOut:'12:00',timezone:'Asia/Bangkok',images:[],roomContent:[]}));
 const companies:FrontCompanyChoice[]=[{id:'company:acme:north',label:'Authorized north Company',holding:'acme',slug:'north'},{id:'company:other:south',label:'Authorized south Company',holding:'other',slug:'south'}];
@@ -104,7 +104,7 @@ it('renders actual Front Company choices from the current account and original s
  expect(html).toContain('Authorized north Company');expect(html).toContain('Authorized south Company');
  expect(html).toContain('href="/acme/north"');expect(html).toContain('href="/other/south"');
  expect(localOwners.session).toHaveBeenCalledTimes(1);expect(localOwners.choices.mock.calls).toEqual([['pms']]);
- expect(localOwners.preferences.mock.calls).toEqual([['original-account','front-picker','pms']]);
+ expect(localOwners.preferences.mock.calls).toEqual([['front-picker','pms',['company:acme:north','company:other:south']]]);
  expect(localOwners.workspaces.mock.calls).toEqual([[]]);expect(localOwners.remembered).not.toHaveBeenCalled();
  observeLocalLinks('Front Company picker',['/acme/north','/other/south']);
 });
@@ -754,7 +754,7 @@ it('actual standard Front Company picker retains the original preference object,
  const shelf=standardFrontChild<ComponentProps<typeof QuickAccessShelf>>(StandardFrontCompanyPicker(node.props),QuickAccessShelf);
  expect(shelf?.props).toEqual({appearance:'standard',items:node.props.items,initialPreferences:preference,defaultIds:companies.map(company=>company.id),endpoint:'/api/v1/front-access/quick-access',title:'Quick access',requestMode:'plain',locale:'en',placement:'rail',embedded:true});
  const html=renderToStaticMarkup(localProductSurface('pms',node));expect(html).toContain('data-slot="card"');expect(html).toContain('data-ui-appearance="standard"');expect(html).toContain('href="#front-company-list"');expect(html).toContain('id="front-company-list"');expect(html).toContain('tabindex="-1"');expect(html).toContain('aria-label="Available companies"');expect(html).toContain('href="/acme/north"');expect(html).toContain('href="/other/south"');
- expect(localOwners.session).toHaveBeenCalledTimes(1);expect(localOwners.choices.mock.calls).toEqual([['pms']]);expect(localOwners.preferences.mock.calls).toEqual([['original-account','front-picker','pms']]);expect(localOwners.workspaces.mock.calls).toEqual([[]]);observeLocalLinks('Standard Front Company picker',['/acme/north','/other/south']);
+ expect(localOwners.session).toHaveBeenCalledTimes(1);expect(localOwners.choices.mock.calls).toEqual([['pms']]);expect(localOwners.preferences.mock.calls).toEqual([['front-picker','pms',['company:acme:north','company:other:south']]]);expect(localOwners.workspaces.mock.calls).toEqual([[]]);observeLocalLinks('Standard Front Company picker',['/acme/north','/other/south']);
 });
 it('actual standard Front Company picker keeps the empty owner result without inventing a Company or role',async()=>{
  localOwners.choices.mockResolvedValueOnce([]);const node=await FrontCompanyPicker({searchParams:Promise.resolve({choose:'1'})}),html=renderToStaticMarkup(localProductSurface('pms',node));

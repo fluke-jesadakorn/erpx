@@ -2484,6 +2484,7 @@
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-12/client.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-position-gpo.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-private-file-denial-authority.ts";
+@source "../../../../modules/identity-access/server/src/adapters/native-quick-access.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-recovery.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-session.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-user-management.ts";
@@ -2723,6 +2724,7 @@
 @source "../../../../modules/identity-access/server/src/public/native-people-grants.ts";
 @source "../../../../modules/identity-access/server/src/public/native-people-relationships.ts";
 @source "../../../../modules/identity-access/server/src/public/native-position-gpo.ts";
+@source "../../../../modules/identity-access/server/src/public/native-quick-access.ts";
 @source "../../../../modules/identity-access/server/src/public/native-session-list.ts";
 @source "../../../../modules/identity-access/server/src/public/native-user-management.ts";
 @source "../../../../modules/identity-access/server/src/public/native-work-role-transport.ts";
@@ -6372,7 +6374,6 @@
 @source "../../../../modules/work-projection/server/src/adapters/presentation-context-queries.ts";
 @source "../../../../modules/work-projection/server/src/adapters/presentation-queries.ts";
 @source "../../../../modules/work-projection/server/src/adapters/product-launcher.ts";
-@source "../../../../modules/work-projection/server/src/adapters/quick-access-preferences.ts";
 @source "../../../../modules/work-projection/server/src/adapters/read-tail-sql.ts";
 @source "../../../../modules/work-projection/server/src/adapters/staff-api.ts";
 @source "../../../../modules/work-projection/server/src/adapters/staff-page.ts";
@@ -6421,7 +6422,6 @@
 @source "../../../../modules/work-projection/server/src/application/page-error.ts";
 @source "../../../../modules/work-projection/server/src/application/page-layouts.ts";
 @source "../../../../modules/work-projection/server/src/application/product-launcher.ts";
-@source "../../../../modules/work-projection/server/src/application/quick-access-preferences.ts";
 @source "../../../../modules/work-projection/server/src/application/staff-api.ts";
 @source "../../../../modules/work-projection/server/src/application/staff-page.ts";
 @source "../../../../modules/work-projection/server/src/application/work-cache.ts";
@@ -6477,7 +6477,6 @@
 @source "../../../../modules/work-projection/server/src/public/presentation-context-queries.ts";
 @source "../../../../modules/work-projection/server/src/public/presentation-queries.ts";
 @source "../../../../modules/work-projection/server/src/public/product-launcher.ts";
-@source "../../../../modules/work-projection/server/src/public/quick-access-preferences.ts";
 @source "../../../../modules/work-projection/server/src/public/rules/calendar-date-domain.ts";
 @source "../../../../modules/work-projection/server/src/public/rules/calendar-domain.ts";
 @source "../../../../modules/work-projection/server/src/public/rules/product-landings.ts";
@@ -6901,7 +6900,6 @@
 @source "../../../../platform/runtime/server/src/public/presentation-queries.ts";
 @source "../../../../platform/runtime/server/src/public/rules/canvas-domain.ts";
 @source "../../../../platform/runtime/server/src/public/runtime.ts";
-@source "../../../../platform/runtime/server/src/public/runtime/env.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/filesystem.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/holding-scope.ts";
 @source "../../../../platform/runtime/server/src/public/runtime/https.ts";

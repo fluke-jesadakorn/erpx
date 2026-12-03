@@ -9,7 +9,7 @@ import { frontCompanyApp, frontCompanyBrand, frontCookieName, frontRouteForLocat
 import type { Metadata } from "next";
 import { frontAppForHost, frontVisibleLocation, frontVisiblePath } from "@erpx/platform-shared-ui/lib/front-host";
 import { frontActionItems } from "@erpx/work-projection-server/public/front-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import {moneyContext} from '@erpx/finance-server/public/company-money';
 import { PushSettings } from "@erpx/platform-administration-ui/components/settings/push-settings";
 import Link from "@erpx/platform-workplace/components/workspace-link";
@@ -179,7 +179,7 @@ export default async function FrontAppPage({ params, searchParams, }: {
     </section>;
     }
     const quickAccessItems = frontActionItems(app, actor, frontHref);
-    const quickAccessPreference = await readQuickAccessPreferences(entry.userId, "front-" + app, entry.companyId);
+    const quickAccessPreference = await readNativeQuickAccessPreferenceForRequest("front-" + app, entry.companyId, quickAccessItems.map(item => item.id));
     const money = { ...await moneyContext(actor), canConfirmRate: false };
     return <FrontAppShell holdingSlug={holdingSlug} companySlug={companySlug} companyId={entry.companyId} companyName={entry.companyName} shortName={entry.shortName} accentColor={entry.accentColor} logoAttachmentId={entry.logoPublicationId ?? entry.logoAttachmentId} app={app} standalone={standalone} erpHref={workspace} frontLocation={localPath} locationName={actor.scope.kind === "branch" ? actor.scope.branchName : actor.scope.kind === "department" ? actor.scope.departmentName : entry.companyName} userId={entry.userId} initialLanguage={language} initialTheme={appearancePreference(cookieStore.get("erpx_appearance")?.value)} money={money} moneyApiBase={`/api/v1/front/${encodeURIComponent(holdingSlug)}/${encodeURIComponent(companySlug)}/${app}`} quickAccess={{
             items: quickAccessItems,

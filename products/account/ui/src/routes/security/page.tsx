@@ -4,7 +4,7 @@ import { currentSession } from "@erpx/identity-access-server/public/authorizatio
 import {AccountShell} from '@erpx/identity-access-ui/components/account-shell';
 import {workspaceChoices} from '@erpx/organization-server/public/workspace-choices';
 import { accountQuickAccessItems } from "@erpx/identity-access-server/public/account-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import { QuickAccessShelf } from "@erpx/work-projection-ui/components/quick-access/shelf";
 import rail from "@erpx/work-projection-ui/components/quick-access/area-rail.module.css";
 import Link from "@erpx/platform-workplace/components/workspace-link";
@@ -17,15 +17,15 @@ import {AccountSessions} from '@erpx/identity-access-ui/components/account-sessi
 import {preferredAccountLanguage} from '@erpx/identity-access-server/public/account-preference-snapshot';
 export const dynamic='force-dynamic';
 export default async function SecurityPage({ searchParams }: { searchParams?: Promise<EntryPageSearchParams> }) {
-  let userId: string;
   try {
-    userId = (await currentSession()).session.user.id;
+    await currentSession();
   } catch {
     redirect(accountSelfLoginHref("/security", await searchParams ?? {}));
   }
   const accountHost=productHostForHost((await headers()).get('host'))==='account';
-  const [choices,preferences]=await Promise.all([accountHost?Promise.resolve([]):workspaceChoices(),readQuickAccessPreferences(userId, "account-security", "account")]);
+  const [choices]=await Promise.all([accountHost?Promise.resolve([]):workspaceChoices()]);
   const items = accountQuickAccessItems("security", { hasWorkspace: choices.length>0 });
+  const preferences=await readNativeQuickAccessPreferenceForRequest("account-security", "account", items.map(item=>item.id));
   const account=accountHost?await currentAccountSecurity():null;
   const language=await preferredAccountLanguage((await cookies()).get('erpx_language')?.value==='th'?'th':'en');
   const content=(

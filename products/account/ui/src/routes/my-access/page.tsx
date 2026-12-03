@@ -10,7 +10,7 @@ import {AccountShell} from '@erpx/identity-access-ui/components/account-shell';
 import {configuredProductHandoff,productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {workspaceChoices} from '@erpx/organization-server/public/workspace-choices';
 import { accountQuickAccessItems } from "@erpx/identity-access-server/public/account-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { readNativeQuickAccessPreferenceForRequest } from "@erpx/identity-access-server/public/native-quick-access";
 import { QuickAccessShelf } from "@erpx/work-projection-ui/components/quick-access/shelf";
 import rail from "@erpx/work-projection-ui/components/quick-access/area-rail.module.css";
 import { redirect } from "next/navigation";
@@ -19,16 +19,16 @@ import {cookies,headers} from 'next/headers';
 import {preferredAccountLanguage} from '@erpx/identity-access-server/public/account-preference-snapshot';
 export const dynamic='force-dynamic';
 export default async function MyAccessPage({ searchParams }: { searchParams?: Promise<EntryPageSearchParams> }) {
-  const session = await currentSession().catch(async () =>
+  await currentSession().catch(async () =>
     redirect(accountSelfLoginHref("/my-access", await searchParams ?? {})),
   );
   const accountHost=productHostForHost((await headers()).get('host'))==='account';
-  const [access, choices, preferences] = await Promise.all([
+  const [access, choices] = await Promise.all([
     currentAccountSelfAccess(),
     accountHost?Promise.resolve([]):workspaceChoices(),
-    readQuickAccessPreferences(session.session.user.id, "account-my-access", "account"),
   ]);
   const items = accountQuickAccessItems("my-access", { hasWorkspace: choices.length>0 });
+  const preferences=await readNativeQuickAccessPreferenceForRequest("account-my-access", "account", items.map(item=>item.id));
   const language=await preferredAccountLanguage((await cookies()).get('erpx_language')?.value==='th'?'th':'en');
   const content=(
     <>

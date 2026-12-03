@@ -9,7 +9,7 @@ import { QuickAccessShelf } from "@erpx/work-projection-ui/components/quick-acce
 import rail from "@erpx/work-projection-ui/components/quick-access/area-rail.module.css";
 
 import { customerPortalQuickAccess } from "@erpx/work-projection-server/public/portal-quick-access";
-import { readQuickAccessPreferences } from "@erpx/work-projection-server/public/quick-access-preferences";
+import { customerPortalQuickAccessRequest } from "@erpx/customer-360-server/public/portal-quick-access-request";
 import { holdingBindingBySlug } from "../../../../../../../platform/runtime/server/src/public/runtime";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { PageContent, Card } from "@erpx/platform-ui/components/foundation";
@@ -29,7 +29,7 @@ export default async function Page({ params }: { params: Promise<{ holdingSlug: 
     });
     const data = await queries.customerPortalProjection(actor);
     const items = customerPortalQuickAccess(holdingSlug, data.items);
-    const preferences = await readQuickAccessPreferences(actor.userId, "customer_portal", binding.id);
+    const preferences = await customerPortalQuickAccessRequest(holdingSlug);
     const accountKey = createHash('sha256').update(JSON.stringify(['customer-portal',binding.id,actor.userId,actor.email.toLowerCase()])).digest('hex');
     return { data, items, preferences: portalPreferenceDisplay(preferences), accountKey };
   })().catch((error) => pageError(error));

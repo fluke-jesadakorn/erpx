@@ -53,7 +53,7 @@ vi.mock("@erpx/work-projection-server/public/front-app", async () => ({
   },
 }));
 vi.mock("@erpx/work-projection-server/public/front-quick-access", () => ({ frontActionItems: owner.actions }));
-vi.mock("@erpx/work-projection-server/public/quick-access-preferences", () => ({ readQuickAccessPreferences: owner.quick }));
+vi.mock("@erpx/identity-access-server/public/native-quick-access", () => ({ readNativeQuickAccessPreferenceForRequest: owner.quick }));
 vi.mock("@erpx/pms-server/public/pms/home", () => ({ pmsHome: owner.home }));
 vi.mock("@erpx/pms-server/public/pms", () => ({ pmsWorkspace: owner.pms }));
 vi.mock("@erpx/pms-server/public/hospitality-rollout", () => ({ companyFeatureCatalogue: owner.catalogue }));
