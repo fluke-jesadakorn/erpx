@@ -11,10 +11,12 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::account_holding_bindings::{
     ConfiguredAccountHolding, ConfiguredHoldingRegistry,
 };
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
-use erpx_platform_composition::finance_generic_payment_http::{GenericPaymentTarget, finance_generic_payment_router};
+use erpx_platform_composition::finance_generic_payment_http::{
+    GenericPaymentTarget, finance_generic_payment_router,
+};
 use erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -36,9 +38,11 @@ async fn seed(p: &review::Prepared) {
     .unwrap();
 }
 
-fn router(p: &review::Prepared) -> axum::Router { router_for(p, &["company"]) }
+fn router(p: &review::Prepared) -> axum::Router {
+    router_for(p, &["company"])
+}
 
-fn router_for(p: &review::Prepared, companies:&[&str]) -> axum::Router {
+fn router_for(p: &review::Prepared, companies: &[&str]) -> axum::Router {
     let policy = review::account::fixture::account::policy();
     let registry = ConfiguredHoldingRegistry::new(
         &policy,
@@ -60,10 +64,22 @@ fn router_for(p: &review::Prepared, companies:&[&str]) -> axum::Router {
         ],
     )
     .unwrap();
-    let targets=companies.iter().map(|company| GenericPaymentTarget {
-        host:"acme.example.test".into(),holding_slug:"acme".into(),authorizer:p.authorizer.clone(),
-        configuration:FinanceJournalCreateConfiguration::new(FinanceJournalEnvironment::Development,HoldingId::new("h001").unwrap(),CompanyId::new(*company).unwrap(),Arc::new(current_package_catalogue().unwrap())).unwrap(),clock:p.system.scenario.clock.clone(),
-    }).collect();
+    let targets = companies
+        .iter()
+        .map(|company| GenericPaymentTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            authorizer: p.authorizer.clone(),
+            configuration: FinanceJournalCreateConfiguration::new(
+                FinanceJournalEnvironment::Development,
+                HoldingId::new("h001").unwrap(),
+                CompanyId::new(*company).unwrap(),
+                Arc::new(current_package_catalogue().unwrap()),
+            )
+            .unwrap(),
+            clock: p.system.scenario.clock.clone(),
+        })
+        .collect();
     finance_generic_payment_router(Arc::new(policy),Arc::new(registry),Arc::new(erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders),targets).unwrap()
 }
 

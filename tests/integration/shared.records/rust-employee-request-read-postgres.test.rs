@@ -8,7 +8,9 @@ use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
 use erpx_platform_composition::records::RecordsConfiguration;
 use erpx_platform_composition::records::records_read::RecordsReadService;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -50,7 +52,13 @@ async fn setup(
     (p, service)
 }
 
-fn seed(id: &str, state: &str, requester: &str, team: Option<&str>, assignee: Option<&str>) -> String {
+fn seed(
+    id: &str,
+    state: &str,
+    requester: &str,
+    team: Option<&str>,
+    assignee: Option<&str>,
+) -> String {
     "INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,team_id,assignee_user_id,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('{id}','company','service','it','Native read','Need help','Office','normal','[{\"description\":\"Access\",\"quantity\":\"1\",\"unit\":\"each\",\"estimatedCost\":\"\"}]','','{state}',{team},{assignee},'{requester}','{requester}',1,1,0,0)"
         .replace("{id}", id)
         .replace("{state}", state)
@@ -66,10 +74,19 @@ async fn reads_own_draft_and_queued_detail_plus_visible_list() {
         let pool = &p.system.holdings[0];
         for sql in [
             seed("request-own-draft", "draft", "fixture-a", None, None),
-            seed("request-own-queued", "queued", "fixture-a", Some("team-1"), Some("fixture-a")),
+            seed(
+                "request-own-queued",
+                "queued",
+                "fixture-a",
+                Some("team-1"),
+                Some("fixture-a"),
+            ),
             seed("request-foreign", "draft", "fixture-b", None, None),
         ] {
-            sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool.raw()).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(pool.raw())
+                .await
+                .unwrap();
         }
         let maker = service
             .detail(
@@ -93,7 +110,10 @@ async fn reads_own_draft_and_queued_detail_plus_visible_list() {
         assert_eq!(data["responsibleQueue"], "Requester");
         let actions = data["actions"].as_array().unwrap();
         for action in ["edit", "submit", "cancel"] {
-            assert!(actions.iter().any(|value| value == action), "missing {action}");
+            assert!(
+                actions.iter().any(|value| value == action),
+                "missing {action}"
+            );
         }
         let queued = service
             .detail(
@@ -113,19 +133,25 @@ async fn reads_own_draft_and_queued_detail_plus_visible_list() {
         assert_eq!(queued["relationship"]["team"], true);
         let actions = queued["actions"].as_array().unwrap();
         assert!(actions.iter().any(|value| value == "start"));
-        assert!(queued["handlers"].as_array().unwrap().iter().any(|handler| handler["user_id"] == "fixture-a"));
+        assert!(
+            queued["handlers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|handler| handler["user_id"] == "fixture-a")
+        );
         let list = service
-            .list(
-                "acme.example.test",
-                p.maker.clone(),
-                {
-                    let selection = p.maker_selection.clone();
-                    move || Ok(selection)
-                },
-            )
+            .list("acme.example.test", p.maker.clone(), {
+                let selection = p.maker_selection.clone();
+                move || Ok(selection)
+            })
             .await
             .unwrap();
-        let ids: Vec<&str> = list.data.as_array().unwrap().iter()
+        let ids: Vec<&str> = list
+            .data
+            .as_array()
+            .unwrap()
+            .iter()
             .map(|row| row["id"].as_str().unwrap())
             .collect();
         assert!(ids.contains(&"request-own-draft"));
@@ -145,7 +171,10 @@ async fn denies_outsider_and_out_of_scope_workspace() {
             seed("request-own-draft", "draft", "fixture-a", None, None),
             seed("request-foreign", "draft", "fixture-b", None, None),
         ] {
-            sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool.raw()).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(pool.raw())
+                .await
+                .unwrap();
         }
         let denied = service
             .detail(
@@ -181,17 +210,17 @@ async fn denies_outsider_and_out_of_scope_workspace() {
         assert_eq!(own_denied.code, "RECORDS_SCOPE_REQUIRED");
         assert_eq!(own_denied.kind, FailureKind::Forbidden);
         let reviewer = service
-            .list(
-                "acme.example.test",
-                p.reviewer.clone(),
-                {
-                    let selection = p.reviewer_selection.clone();
-                    move || Ok(selection)
-                },
-            )
+            .list("acme.example.test", p.reviewer.clone(), {
+                let selection = p.reviewer_selection.clone();
+                move || Ok(selection)
+            })
             .await
             .unwrap();
-        let ids: Vec<&str> = reviewer.data.as_array().unwrap().iter()
+        let ids: Vec<&str> = reviewer
+            .data
+            .as_array()
+            .unwrap()
+            .iter()
             .map(|row| row["id"].as_str().unwrap())
             .collect();
         assert_eq!(ids, vec!["request-foreign"]);

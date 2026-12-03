@@ -6,10 +6,10 @@
 mod fixture;
 use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
 use erpx_identity_access_server::public::{directory::*, *};
+use erpx_platform_composition::directory_source_administration::*;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;
 use erpx_platform_shared_server::public::{Clock, CommandKey, RecordId};
-use erpx_platform_composition::directory_source_administration::*;
 use fixture::*;
 use std::{sync::Arc, time::Duration};
 fn denied<T>(result: Result<T, PgTransactionError<BusinessError>>, code: &str) {

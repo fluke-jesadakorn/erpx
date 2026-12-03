@@ -114,6 +114,10 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = "warn"
 
+[profile.test]
+debug = 0
+incremental = false
+
 [profile.release]
 opt-level = "s"
 lto = "thin"

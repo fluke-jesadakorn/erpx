@@ -101,7 +101,11 @@ fn corrupt_or_zero_source_amounts_never_create_a_posting() {
             service_invoice_post_lines(&f, None, false, false)
                 .unwrap_err()
                 .code,
-            if (subtotal,tax,total)==(0,0,0) { "INVALID_JOURNAL_LINE" } else { "INVALID_INVOICE_AMOUNT" }
+            if (subtotal, tax, total) == (0, 0, 0) {
+                "INVALID_JOURNAL_LINE"
+            } else {
+                "INVALID_INVOICE_AMOUNT"
+            }
         );
     }
 }
@@ -313,54 +317,148 @@ fn customer_receipt_retains_the_original_html_export_bytes() {
 #[test]
 fn covered_service_confirmation_keeps_context_and_independence_order() {
     use erpx_finance_server::public::service_no_charge::require_no_charge_decision as decide;
-    assert!(decide(true,1,1,true,true).is_ok());
-    for (draft,actual,expected,context) in [(false,1,1,true),(true,2,1,true),(true,1,1,false)] {
-        assert_eq!(decide(draft,actual,expected,context,false).unwrap_err().code,"SERVICE_NO_CHARGE_CONTEXT_CHANGED");
+    assert!(decide(true, 1, 1, true, true).is_ok());
+    for (draft, actual, expected, context) in
+        [(false, 1, 1, true), (true, 2, 1, true), (true, 1, 1, false)]
+    {
+        assert_eq!(
+            decide(draft, actual, expected, context, false)
+                .unwrap_err()
+                .code,
+            "SERVICE_NO_CHARGE_CONTEXT_CHANGED"
+        );
     }
-    assert_eq!(decide(true,1,1,true,false).unwrap_err().code,"INDEPENDENT_APPROVER_REQUIRED");
+    assert_eq!(
+        decide(true, 1, 1, true, false).unwrap_err().code,
+        "INDEPENDENT_APPROVER_REQUIRED"
+    );
 }
 #[test]
 fn covered_service_wire_keeps_original_trim_order_and_utf16_identity() {
     use erpx_finance_server::public::service_no_charge::normalize_service_no_charge as parse;
-    let hash="a".repeat(64);
-    let body=format!(r#"{{"unknown":true,"reason":"\ufeffRetain \ud800 source \u00a0","contextKey":"{hash}","expectedVersion":1.0}}"#);
-    let doc=parse(body.as_bytes()).unwrap();
-    assert_eq!(doc.input().expected_version,1);
-    let reason=doc.normalized().property("reason").unwrap().unwrap().string_utf16_units().unwrap().unwrap();
-    assert_eq!(reason,[vec![82,101,116,97,105,110,32,0xd800,32],"source".encode_utf16().collect()].concat());
-    assert_eq!(doc.normalized().object_keys().unwrap().unwrap(),vec!["expectedVersion","contextKey","reason"]);
-    for bad in ["null".to_owned(),format!(r#"{{"expectedVersion":0,"contextKey":"{hash}","reason":"Long enough reason"}}"#),format!(r#"{{"expectedVersion":1,"contextKey":"{hash}","reason":"short"}}"#)] { assert!(parse(bad.as_bytes()).is_err()); }
+    let hash = "a".repeat(64);
+    let body = format!(
+        r#"{{"unknown":true,"reason":"\ufeffRetain \ud800 source \u00a0","contextKey":"{hash}","expectedVersion":1.0}}"#
+    );
+    let doc = parse(body.as_bytes()).unwrap();
+    assert_eq!(doc.input().expected_version, 1);
+    let reason = doc
+        .normalized()
+        .property("reason")
+        .unwrap()
+        .unwrap()
+        .string_utf16_units()
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reason,
+        [
+            vec![82, 101, 116, 97, 105, 110, 32, 0xd800, 32],
+            "source".encode_utf16().collect()
+        ]
+        .concat()
+    );
+    assert_eq!(
+        doc.normalized().object_keys().unwrap().unwrap(),
+        vec!["expectedVersion", "contextKey", "reason"]
+    );
+    for bad in [
+        "null".to_owned(),
+        format!(r#"{{"expectedVersion":0,"contextKey":"{hash}","reason":"Long enough reason"}}"#),
+        format!(r#"{{"expectedVersion":1,"contextKey":"{hash}","reason":"short"}}"#),
+    ] {
+        assert!(parse(bad.as_bytes()).is_err());
+    }
 }
 
 #[test]
 fn field_cost_journal_requires_selected_eligible_reviewer_and_keeps_posted_history_terminal() {
     use erpx_workflow_server::public::field_journal_flow::field_journal_flow_view as view;
     use serde_json::json;
-    let source=json!({"id":"actual-field-cost","status":"draft","version":1});
-    let staff=vec![json!({"userId":"reviewer-b","name":"B","teamName":"Finance"}),json!({"userId":"reviewer-c","name":"C","teamName":"Finance"})];
-    let ambiguous=view(&source,0,0,&[],staff.clone(),None,"reviewer-b",true,true);
-    assert_eq!(ambiguous["canAct"],false);
-    assert_eq!(ambiguous["steps"].as_array().unwrap().len(),1);
-    let stale=view(&source,2,4,&[],staff.clone(),Some("withdrawn-reviewer".into()),"reviewer-b",true,true);
-    assert_eq!(stale["steps"][0]["primary"],serde_json::Value::Null);
-    assert_eq!(stale["canAct"],false,"a stale saved primary never falls through to an eligible caller");
-    let selected=view(&source,3,4,&[],staff.clone(),Some("reviewer-b".into()),"reviewer-b",true,true);
-    assert_eq!(selected["canAct"],true);
-    assert_eq!(selected["current"]["key"],"draft");
-    let revoked=view(&source,3,4,&[],staff.clone(),Some("reviewer-b".into()),"reviewer-b",false,true);
-    assert_eq!(revoked["canAct"],false,"a route is not a current permission grant");
-    let mut posted=source;posted["status"]=json!("posted");posted["version"]=json!(2);
-    let terminal=view(&posted,3,4,&[json!({"step":"draft","action":"finance.journal.post"})],staff,Some("reviewer-b".into()),"reviewer-b",true,true);
-    assert_eq!(terminal["current"],serde_json::Value::Null);
-    assert_eq!(terminal["next"],serde_json::Value::Null);
-    assert_eq!(terminal["canAct"],false);
-    assert_eq!(terminal["steps"][0]["status"],"recorded");
+    let source = json!({"id":"actual-field-cost","status":"draft","version":1});
+    let staff = vec![
+        json!({"userId":"reviewer-b","name":"B","teamName":"Finance"}),
+        json!({"userId":"reviewer-c","name":"C","teamName":"Finance"}),
+    ];
+    let ambiguous = view(
+        &source,
+        0,
+        0,
+        &[],
+        staff.clone(),
+        None,
+        "reviewer-b",
+        true,
+        true,
+    );
+    assert_eq!(ambiguous["canAct"], false);
+    assert_eq!(ambiguous["steps"].as_array().unwrap().len(), 1);
+    let stale = view(
+        &source,
+        2,
+        4,
+        &[],
+        staff.clone(),
+        Some("withdrawn-reviewer".into()),
+        "reviewer-b",
+        true,
+        true,
+    );
+    assert_eq!(stale["steps"][0]["primary"], serde_json::Value::Null);
+    assert_eq!(
+        stale["canAct"], false,
+        "a stale saved primary never falls through to an eligible caller"
+    );
+    let selected = view(
+        &source,
+        3,
+        4,
+        &[],
+        staff.clone(),
+        Some("reviewer-b".into()),
+        "reviewer-b",
+        true,
+        true,
+    );
+    assert_eq!(selected["canAct"], true);
+    assert_eq!(selected["current"]["key"], "draft");
+    let revoked = view(
+        &source,
+        3,
+        4,
+        &[],
+        staff.clone(),
+        Some("reviewer-b".into()),
+        "reviewer-b",
+        false,
+        true,
+    );
+    assert_eq!(
+        revoked["canAct"], false,
+        "a route is not a current permission grant"
+    );
+    let mut posted = source;
+    posted["status"] = json!("posted");
+    posted["version"] = json!(2);
+    let terminal = view(
+        &posted,
+        3,
+        4,
+        &[json!({"step":"draft","action":"finance.journal.post"})],
+        staff,
+        Some("reviewer-b".into()),
+        "reviewer-b",
+        true,
+        true,
+    );
+    assert_eq!(terminal["current"], serde_json::Value::Null);
+    assert_eq!(terminal["next"], serde_json::Value::Null);
+    assert_eq!(terminal["canAct"], false);
+    assert_eq!(terminal["steps"][0]["status"], "recorded");
 }
 
 mod finance_setup_readiness {
-    use erpx_finance_server::public::finance_setup::{
-        FinanceSetupCounts, finance_setup_checks,
-    };
+    use erpx_finance_server::public::finance_setup::{FinanceSetupCounts, finance_setup_checks};
 
     #[test]
     fn reports_every_complete_company_check_with_stable_detail() {

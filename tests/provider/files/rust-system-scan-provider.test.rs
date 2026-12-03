@@ -11,8 +11,10 @@ use erpx_files_server::public::{
     malware_scanner::ClamAvConfig,
     preview::PreviewToolConfiguration,
 };
+use erpx_platform_composition::{
+    files_scan_native::*, files_system_scan::assemble_development_files_scan,
+};
 use erpx_platform_shared_server::public::Clock;
-use erpx_platform_composition::{files_scan_native::*, files_system_scan::assemble_development_files_scan};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -301,9 +303,11 @@ async fn actual_held_decoder_lease_reclaim_and_caller_cancellation_retain_no_sta
 
 #[tokio::test]
 async fn field_runtime_loop_probes_real_providers_scans_and_shuts_down_without_open_transactions() {
- use erpx_platform_composition::field_attachment_intake_command::FieldIntakeProviderReadiness;
- use erpx_platform_composition::files_scan_worker::{FieldFilesScanTarget,assemble_field_files_scan_workers,run_field_files_scan_workers};
- fixture::account::with_system(|s|async move {
+    use erpx_platform_composition::field_attachment_intake_command::FieldIntakeProviderReadiness;
+    use erpx_platform_composition::files_scan_worker::{
+        FieldFilesScanTarget, assemble_field_files_scan_workers, run_field_files_scan_workers,
+    };
+    fixture::account::with_system(|s|async move {
   let p=Providers::new();let bytes=include_bytes!("../../../fixtures/files/preview/png-alpha.input");
   let id=facts::seed_source(&s.holdings[0],"field-runtime",facts::TestOrigin::ManagedField,"image/png",bytes).await;p.original("field-runtime",bytes);
   let workers=assemble_field_files_scan_workers(vec![FieldFilesScanTarget{databases:config(&s,"company-owned").await,providers:p.configuration(false)}],time()).await.unwrap();

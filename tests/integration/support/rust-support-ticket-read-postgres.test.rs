@@ -7,14 +7,16 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::support_read_http::{
+    SupportReadHttpTarget, support_read_http_router,
+};
+use erpx_platform_composition::support_ticket_read::SupportTicketReadService;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId};
 use erpx_support_server::public::support_ticket_read::{
     SupportReadScope, read_customer_contact_notes, read_order_sources, read_ticket_detail,
     read_ticket_history, read_ticket_workspace,
 };
-use erpx_platform_composition::support_read_http::{SupportReadHttpTarget, support_read_http_router};
-use erpx_platform_composition::support_ticket_read::SupportTicketReadService;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -29,7 +31,12 @@ fn scope(assignment: &str, branch: Option<&str>, department: Option<&str>) -> Su
     scoped(assignment, "custom_support_agent", branch, department)
 }
 
-fn scoped(assignment: &str, role: &str, branch: Option<&str>, department: Option<&str>) -> SupportReadScope {
+fn scoped(
+    assignment: &str,
+    role: &str,
+    branch: Option<&str>,
+    department: Option<&str>,
+) -> SupportReadScope {
     scoped_user("fixture-a", assignment, role, branch, department)
 }
 
@@ -90,11 +97,12 @@ async fn activate(
     user: &str,
     assignment: &str,
 ) {
-    let session: String = sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id=$1")
-        .bind(user)
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
+    let session: String =
+        sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id=$1")
+            .bind(user)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
     sqlx::query("UPDATE active_work_contexts SET assignment_id=$2,assignment_version=3,revision=7 WHERE session_id=$1")
         .bind(&session)
         .bind(assignment)
@@ -135,12 +143,48 @@ async fn configure(pool: &erpx_platform_runtime_server::public::postgres::Databa
     .await
     .unwrap();
     for (assignment, user, role, scope_kind, scope_node) in [
-        ("support-holding-a", "fixture-a", "custom_support_agent", "holding", None),
-        ("support-branch-a", "fixture-a", "custom_support_agent", "branch", Some("branch-1")),
-        ("support-department-a", "fixture-a", "custom_support_agent", "department", Some("department-1")),
-        ("support-reporter-a", "fixture-a", "custom_support_reporter", "holding", None),
-        ("support-holding-b", "fixture-b", "custom_support_manager", "holding", None),
-        ("support-branch-b", "fixture-b", "custom_support_manager", "branch", Some("branch-1")),
+        (
+            "support-holding-a",
+            "fixture-a",
+            "custom_support_agent",
+            "holding",
+            None,
+        ),
+        (
+            "support-branch-a",
+            "fixture-a",
+            "custom_support_agent",
+            "branch",
+            Some("branch-1"),
+        ),
+        (
+            "support-department-a",
+            "fixture-a",
+            "custom_support_agent",
+            "department",
+            Some("department-1"),
+        ),
+        (
+            "support-reporter-a",
+            "fixture-a",
+            "custom_support_reporter",
+            "holding",
+            None,
+        ),
+        (
+            "support-holding-b",
+            "fixture-b",
+            "custom_support_manager",
+            "holding",
+            None,
+        ),
+        (
+            "support-branch-b",
+            "fixture-b",
+            "custom_support_manager",
+            "branch",
+            Some("branch-1"),
+        ),
     ] {
         sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind,scope_node_id)VALUES($1,$2,$3,'[\"support\"]','company',$4,$5,3,$6,$7)")
             .bind(assignment)
@@ -158,11 +202,12 @@ async fn configure(pool: &erpx_platform_runtime_server::public::postgres::Databa
         ("fixture-a", "support-holding-a"),
         ("fixture-b", "support-holding-b"),
     ] {
-        let session: String = sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id=$1")
-            .bind(user)
-            .fetch_one(pool.raw())
-            .await
-            .unwrap();
+        let session: String =
+            sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id=$1")
+                .bind(user)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         sqlx::query("UPDATE active_work_contexts SET assignment_id=$2,assignment_version=3,revision=7,expires_at=$3,updated_at=$4 WHERE session_id=$1")
             .bind(&session)
             .bind(assignment)
@@ -312,26 +357,37 @@ async fn ticket_reads_keep_company_branch_department_scope_authority_and_history
         assert!(ids.contains(&"ticket-asset"));
         assert!(!ids.contains(&"ticket-other-company"));
 
-        let detail = read_ticket_detail(&mut tx, &scope("support-holding-a", None, None), "ticket-branch-1")
-            .await
-            .unwrap()
-            .expect("ticket detail");
+        let detail = read_ticket_detail(
+            &mut tx,
+            &scope("support-holding-a", None, None),
+            "ticket-branch-1",
+        )
+        .await
+        .unwrap()
+        .expect("ticket detail");
         assert_eq!(detail["title"], "Printer offline");
         assert_eq!(detail["owner_eligible"], 1);
         assert_eq!(detail["reviewer_count"], 1);
-        let history = read_ticket_history(&mut tx, "ticket-branch-1").await.unwrap();
+        let history = read_ticket_history(&mut tx, "ticket-branch-1")
+            .await
+            .unwrap();
         assert_eq!(history[0]["action"], "create");
         assert_eq!(history[0]["evidence_json"]["kind"], "report");
 
         // Selected branch/department selectors mask other rows.
-        let branch = read_ticket_workspace(&mut tx, &scope("support-branch-a", Some("branch-1"), None))
-            .await
-            .unwrap();
+        let branch =
+            read_ticket_workspace(&mut tx, &scope("support-branch-a", Some("branch-1"), None))
+                .await
+                .unwrap();
         assert!(branch.iter().all(|row| row.id != "ticket-branch-2"));
         assert!(branch.iter().any(|row| row.id == "ticket-branch-1"));
         let department = read_ticket_workspace(
             &mut tx,
-            &scope("support-department-a", Some("branch-1"), Some("department-1")),
+            &scope(
+                "support-department-a",
+                Some("branch-1"),
+                Some("department-1"),
+            ),
         )
         .await
         .unwrap();
@@ -380,9 +436,12 @@ async fn ticket_reads_keep_company_branch_department_scope_authority_and_history
         assert_eq!(terminal["status"], "cancelled");
 
         // An employee without support.read only sees their own non-order reports.
-        let own = read_ticket_workspace(&mut tx, &scoped("support-reporter-a", "custom_support_reporter", None, None))
-            .await
-            .unwrap();
+        let own = read_ticket_workspace(
+            &mut tx,
+            &scoped("support-reporter-a", "custom_support_reporter", None, None),
+        )
+        .await
+        .unwrap();
         assert!(own.iter().any(|row| row.id == "ticket-owned-report"));
         assert!(!own.iter().any(|row| row.id == "ticket-reporter-b"));
         assert!(!own.iter().any(|row| row.id == "ticket-other-company"));
@@ -410,7 +469,10 @@ async fn ticket_reads_keep_company_branch_department_scope_authority_and_history
 
 #[tokio::test]
 async fn support_http_read_returns_workspace_and_detail_and_hides_unreadable_source_links() {
-    use axum::{body::{Body, to_bytes}, http::Request};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
     use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
     use tower::ServiceExt;
     review::account::with_system(|system| async move {
@@ -734,16 +796,19 @@ async fn ticket_recipients_retain_the_scope() {
         )
         .await
         .unwrap();
-        assert_eq!(recipients, vec![
-            erpx_support_server::public::support_ticket_read::SupportRecipient {
-                id: "fixture-a".into(),
-                name: "Synthetic Agent".into(),
-            },
-            erpx_support_server::public::support_ticket_read::SupportRecipient {
-                id: "fixture-b".into(),
-                name: "Synthetic Manager".into(),
-            },
-        ]);
+        assert_eq!(
+            recipients,
+            vec![
+                erpx_support_server::public::support_ticket_read::SupportRecipient {
+                    id: "fixture-a".into(),
+                    name: "Synthetic Agent".into(),
+                },
+                erpx_support_server::public::support_ticket_read::SupportRecipient {
+                    id: "fixture-b".into(),
+                    name: "Synthetic Manager".into(),
+                },
+            ]
+        );
         let policies = erpx_support_server::public::support_ticket_read::read_sla_policies(
             &mut tx,
             &CompanyId::new("company").unwrap(),
@@ -765,7 +830,10 @@ async fn ticket_recipients_retain_the_scope() {
         .await
         .unwrap();
         assert_eq!(notes.len(), 1);
-        assert_eq!(notes[0]["body"], "Customer confirmed the replacement works.");
+        assert_eq!(
+            notes[0]["body"],
+            "Customer confirmed the replacement works."
+        );
         tx.rollback().await.unwrap();
     })
     .await;
@@ -808,8 +876,20 @@ async fn incident_reads_keep_scope_and_current_reviewer_authority() {
             })
             .await
             .unwrap();
-        assert!(branch["items"].as_array().unwrap().iter().any(|row| row["id"] == "incident-1"));
-        assert!(branch["items"].as_array().unwrap().iter().all(|row| row["id"] != "incident-2"));
+        assert!(
+            branch["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == "incident-1")
+        );
+        assert!(
+            branch["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["id"] != "incident-2")
+        );
         activate(pool, "fixture-a", "support-department-a").await;
         let department = service
             .incident_workspace("acme.example.test", p.maker.clone(), || {
@@ -821,7 +901,13 @@ async fn incident_reads_keep_scope_and_current_reviewer_authority() {
             })
             .await
             .unwrap();
-        assert!(department["items"].as_array().unwrap().iter().all(|row| row["id"] != "incident-2"));
+        assert!(
+            department["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["id"] != "incident-2")
+        );
         activate(pool, "fixture-a", "support-holding-a").await;
 
         // The same Company as an independent manager can manage incidents.
@@ -854,7 +940,11 @@ async fn incident_reads_keep_scope_and_current_reviewer_authority() {
         assert!(recipients.iter().any(|row| row["id"] == "fixture-a"));
         assert!(recipients.iter().any(|row| row["id"] == "fixture-b"));
         let candidates = detail["candidates"].as_array().unwrap();
-        assert!(candidates.iter().any(|row| row["id"] == "ticket-sales-extra"));
+        assert!(
+            candidates
+                .iter()
+                .any(|row| row["id"] == "ticket-sales-extra")
+        );
         assert!(candidates.iter().all(|row| row["id"] != "ticket-session"));
         assert_eq!(detail["canManage"], false);
         assert_eq!(detail["canWork"], true);
@@ -987,7 +1077,12 @@ async fn sla_reads_expose_approved_policy_clock_scope_and_purchase_gates() {
         assert!(alerts.iter().any(|row| row["id"] == "alert-1"));
         assert!(alerts.iter().any(|row| row["id"] == "alert-2"));
         assert!(alerts.iter().all(|row| row["can_ack"] == 0));
-        assert!(alerts.iter().filter(|row| row["id"] == "alert-1").all(|row| row["recipients"] == 1));
+        assert!(
+            alerts
+                .iter()
+                .filter(|row| row["id"] == "alert-1")
+                .all(|row| row["recipients"] == 1)
+        );
 
         let manager = service
             .sla_workspace("acme.example.test", p.reviewer.clone(), || {
@@ -1071,12 +1166,20 @@ async fn session_reads_keep_request_subject_reviewer_expiry_and_capability_gates
             .unwrap();
         assert_eq!(maker["actorId"], "fixture-a");
         let rows = maker["rows"].as_array().unwrap();
-        for id in ["session-pending", "session-approved", "session-expired", "session-review"] {
+        for id in [
+            "session-pending",
+            "session-approved",
+            "session-expired",
+            "session-review",
+        ] {
             assert!(rows.iter().any(|row| row["id"] == id), "{id}");
         }
         assert!(rows.iter().all(|row| row["can_review"] == 0));
         assert!(rows.iter().all(|row| row["target_eligible"] == 1));
-        let expired = rows.iter().find(|row| row["id"] == "session-expired").unwrap();
+        let expired = rows
+            .iter()
+            .find(|row| row["id"] == "session-expired")
+            .unwrap();
         assert_eq!(expired["effective_status"], "expired");
         assert_eq!(expired["canReview"], false);
         let tickets = maker["tickets"].as_array().unwrap();
@@ -1201,7 +1304,10 @@ async fn evidence_reads_mask_unbound_rows_and_keep_revoked_metadata_visible() {
         let items = maker["items"].as_array().unwrap();
         assert_eq!(items.len(), 2);
         assert!(items.iter().any(|row| row["id"] == "evidence-available"));
-        let revoked = items.iter().find(|row| row["id"] == "evidence-revoked").unwrap();
+        let revoked = items
+            .iter()
+            .find(|row| row["id"] == "evidence-revoked")
+            .unwrap();
         assert_eq!(revoked["revoked_at"], now - 100);
         assert_eq!(revoked["legal_hold"], 0);
         assert!(items.iter().all(|row| row["id"] != "evidence-hidden"));
@@ -1244,7 +1350,10 @@ async fn evidence_reads_mask_unbound_rows_and_keep_revoked_metadata_visible() {
         {
             Err(PgTransactionError::Business(error)) => {
                 assert_eq!(error.code, "SUPPORT_TICKET_NOT_FOUND");
-                assert_eq!(error.kind, erpx_platform_shared_server::public::FailureKind::NotFound);
+                assert_eq!(
+                    error.kind,
+                    erpx_platform_shared_server::public::FailureKind::NotFound
+                );
             }
             _ => panic!("foreign evidence must stay hidden"),
         }
@@ -1254,8 +1363,10 @@ async fn evidence_reads_mask_unbound_rows_and_keep_revoked_metadata_visible() {
 
 #[tokio::test]
 async fn service_ticket_sources_retain_their_distinct_owner_locks() {
+    use erpx_support_server::public::field_service::{
+        lock_service_ticket_sources, require_service_ticket_sources_held,
+    };
     use erpx_support_server::public::field_service_workspace::*;
-    use erpx_support_server::public::field_service::{lock_service_ticket_sources,require_service_ticket_sources_held};
     review::account::with_system(|system| async move {
         let p=review::setup_with_finance(system,false).await;let pool=&p.system.holdings[0];
         configure(pool,p.system.scenario.clock.now().get()).await;

@@ -294,7 +294,8 @@ fn actor() -> erpx_finance_server::public::FinanceActor {
         holding_id: erpx_platform_shared_server::public::HoldingId::new("holding").unwrap(),
         company_id: erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),
         user_id: erpx_platform_shared_server::public::UserId::new("reviewer").unwrap(),
-        assignment_id: erpx_platform_shared_server::public::AssignmentId::new("assignment").unwrap(),
+        assignment_id: erpx_platform_shared_server::public::AssignmentId::new("assignment")
+            .unwrap(),
     }
 }
 

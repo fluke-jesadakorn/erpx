@@ -24,9 +24,6 @@ use erpx_identity_access_server::public::account_companies::AccountCompanyChoice
 use erpx_identity_access_server::public::account_work_roles::{
     AccountWorkSelection, AccountWorkspaceChoice,
 };
-use erpx_work_projection_server::public::account_workspace_preferences::{
-    AccountCompanyPreference, AccountWorkspacePreference,
-};
 use erpx_platform_composition::field_service_detail::{
     FieldServiceDetailSpares, FieldServiceOrderDetail, FieldServiceOrderDetailResponse,
 };
@@ -71,6 +68,9 @@ use erpx_platform_composition::service_stock_setup::{
     ServiceStockBranch, ServiceStockMasterResponse, ServiceStockMasterResult,
     ServiceStockProductInput, ServiceStockReadResponse, ServiceStockWarehouseInput,
     ServiceStockWorkspace,
+};
+use erpx_work_projection_server::public::account_workspace_preferences::{
+    AccountCompanyPreference, AccountWorkspacePreference,
 };
 use ts_rs::{Config, TS};
 #[derive(utoipa::ToSchema)]

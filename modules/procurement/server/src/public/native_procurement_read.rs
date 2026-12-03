@@ -2,6 +2,7 @@
 //! The command-plan router lives in `native_command_http`; this facade exposes
 //! the read kinds and resolver so composition can mount or verify the plan
 //! route without importing adapter internals.
+pub use crate::adapters::native_read_postgres::{PgNativeReadExecutor, native_procurement_read};
 pub use crate::adapters::native_read_sql::{
     is_read, read_statement, NativeReadStatement, RD_ACTIVE_QUOTATION_COUNT,
     RD_BILL_MATCH_RECEIPTS, RD_BILL_MATCH_RECEIPT_HISTORY, RD_BILL_MATCH_VARIANCE,

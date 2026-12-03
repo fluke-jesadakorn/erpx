@@ -3,11 +3,11 @@ use super::system::{clock, config, fixture};
 use erpx_files_server::public::field_visit_upload::{
     FieldCleanupTransactions, LocalFieldQuarantineWriter, reconcile_field_upload_object,
 };
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, CompanyId};
 use erpx_platform_composition::files_system_scan::{
     DevelopmentFilesScanTransactions, assemble_development_files_scan,
 };
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId};
 use sqlx::{PgConnection, PgPool};
 use std::{
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -172,7 +172,11 @@ struct RegressingClock(std::sync::Arc<AtomicUsize>);
 impl erpx_platform_shared_server::public::Clock for RegressingClock {
     fn now(&self) -> erpx_platform_shared_server::public::TimestampMillis {
         let calls = self.0.fetch_add(1, Ordering::SeqCst);
-        erpx_platform_shared_server::public::TimestampMillis::new(if calls >= 4 { 400 } else { 1000 })
+        erpx_platform_shared_server::public::TimestampMillis::new(if calls >= 4 {
+            400
+        } else {
+            1000
+        })
     }
 }
 

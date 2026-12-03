@@ -7,21 +7,23 @@
 )]
 #[path = "../../support/field_service/parts.rs"]
 mod facts;
-#[path = "../../support/field_service/service-posting.rs"]
-mod service_posting_fixture;
 #[path = "../../support/rust-postgres.rs"]
 mod projection_fixture;
 #[allow(dead_code)]
-#[path="../../support/runtime/private-session-config.rs"]
+#[path = "../../support/runtime/private-session-config.rs"]
 mod runtime_configuration;
-use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
+#[path = "../../support/field_service/service-posting.rs"]
+mod service_posting_fixture;
 use erpx_platform_composition::field_collaboration_command::*;
+use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use serde_json::json;
 use std::sync::Arc;
 
 #[tokio::test]
 async fn native_service_commercial_authority_retains_holding_account_and_mfa() {
-    use erpx_identity_access_server::public::{platform_commercial_authority::*,account_security::*,*};
+    use erpx_identity_access_server::public::{
+        account_security::*, platform_commercial_authority::*, *,
+    };
     use erpx_platform_runtime_server::public::postgres::PgTransactionError;
     facts::account::with_system(|system|async move{
         let db=system.control.raw();let now=system.scenario.clock.now().get();
@@ -392,8 +394,8 @@ UPDATE active_work_contexts SET assignment_id='field-fixture-a',assignment_versi
 
 #[tokio::test]
 async fn native_field_push_cursor_fence_recovery_and_ack_are_partitioned() {
-    use tower::ServiceExt;
     use erpx_collaboration_server::public::web_push::{claim, fanout, settle, subscriptions};
+    use tower::ServiceExt;
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;
         let db=p.pool().raw();
@@ -499,9 +501,9 @@ INSERT INTO inbox_deliveries(id,event_id,company_id,user_id,delivered_at)VALUES(
 }
 
 #[tokio::test]
-async fn selected_field_customer_http_keeps_creation_receipt_and_current_confirmation_separate(){
- use tower::ServiceExt;
- facts::account::with_system(|system|async move{
+async fn selected_field_customer_http_keeps_creation_receipt_and_current_confirmation_separate() {
+    use tower::ServiceExt;
+    facts::account::with_system(|system|async move{
   let p=facts::review::setup_service_customer_without_finance_references(system).await;let db=p.system.holdings[0].raw();let clock=p.system.scenario.clock.clone();
   sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_service_customer','Synthetic customer contributor',false,1,'active'); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_service_customer',1,'[\"records.read\",\"finance.read\",\"finance.write\",\"module.field_service.read\",\"module.finance.read\"]','[]','[\"holding\"]','synthetic',0); UPDATE assignments SET role='native_service_customer',modules_json='[\"field_service\",\"finance\"]',version=4 WHERE id='finance-fixture-a';").execute(db).await.unwrap();
   let central=facts::account::login(&p.system,"a@example.test",None).await;
@@ -593,9 +595,9 @@ async fn selected_field_customer_http_keeps_creation_receipt_and_current_confirm
 }
 
 #[tokio::test]
-async fn scheduled_field_reservation_alerts_keep_original_phase_identity_and_rollback_sources(){
- use tower::ServiceExt;
- facts::account::with_system(|system|async move{
+async fn scheduled_field_reservation_alerts_keep_original_phase_identity_and_rollback_sources() {
+    use tower::ServiceExt;
+    facts::account::with_system(|system|async move{
   let p=facts::setup_workspace(system).await;let db=p.pool().raw();let now=p.review.system.scenario.clock.now().get();
   sqlx::query("UPDATE field_service_part_reservations SET expires_at=$1,created_by='fixture-b' WHERE id='reserved-part'").bind(now+1000).execute(db).await.unwrap();
   assert_eq!(erpx_platform_composition::field_reservation_alerts::run_once(db,now).await.unwrap(),(2,0));
@@ -638,10 +640,11 @@ async fn scheduled_field_reservation_alerts_keep_original_phase_identity_and_rol
 }
 
 #[tokio::test]
-async fn native_account_role_selection_preserves_live_context_and_fences_atomic_preferences_audit() {
+async fn native_account_role_selection_preserves_live_context_and_fences_atomic_preferences_audit()
+{
     use erpx_identity_access_server::public::work_context::HoldingWorkContextInspector;
+    use erpx_platform_composition::native_work_roles::{WorkRoleAction, execute};
     use erpx_platform_shared_server::public::AssignmentId;
-    use erpx_platform_composition::native_work_roles::{execute, WorkRoleAction};
     facts::account::with_system(|system| async move {
         let p = facts::review::setup_service_customer_without_finance_references(system).await;
         let db = p.system.holdings[0].raw();
@@ -707,9 +710,9 @@ async fn native_account_role_selection_preserves_live_context_and_fences_atomic_
 }
 
 #[tokio::test]
-async fn native_role_http_uses_normal_child_session_and_current_company_in_the_assembled_runtime(){
- use tower::ServiceExt;
- facts::account::with_system(|system|async move{
+async fn native_role_http_uses_normal_child_session_and_current_company_in_the_assembled_runtime() {
+    use tower::ServiceExt;
+    facts::account::with_system(|system|async move{
   let p=facts::review::setup_service_customer_without_finance_references(system).await;
   let clock=p.system.scenario.clock.clone();
   let central=facts::account::login(&p.system,"a@example.test",None).await;
@@ -791,9 +794,9 @@ async fn native_role_http_uses_normal_child_session_and_current_company_in_the_a
 }
 
 #[tokio::test]
-async fn native_field_inbox_candidates_keep_source_visibility_and_seek_past_hidden_rows(){
- use tower::ServiceExt;
- facts::account::with_system(|system|async move{
+async fn native_field_inbox_candidates_keep_source_visibility_and_seek_past_hidden_rows() {
+    use tower::ServiceExt;
+    facts::account::with_system(|system|async move{
   let p=facts::setup_workspace(system).await;let clock=p.review.system.scenario.clock.clone();
   sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_linked_notifications','Synthetic native Field notifications',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_linked_notifications',1,'[\"records.read\",\"records.write\",\"records.review\",\"module.field_service.read\",\"module.operations.read\",\"module.collaboration.read\"]','[]','[\"holding\"]','synthetic',0);UPDATE assignments SET role='native_linked_notifications',modules_json='[\"field_service\",\"operations\",\"collaboration\"]',version=4 WHERE id='field-fixture-a';").execute(p.pool().raw()).await.unwrap();
   // Explicit historical owner rows: identical cross-owner IDs must retain
@@ -905,11 +908,11 @@ async fn native_field_inbox_candidates_keep_source_visibility_and_seek_past_hidd
 }
 
 #[tokio::test]
-async fn selected_native_service_startup_customer_agreement_needs_no_finance_ledger(){
- use tower::ServiceExt;
- use service_invoice_posting_cases::no_charge_response as native;
- use axum::http::StatusCode;
- facts::account::with_system(|system|async move{
+async fn selected_native_service_startup_customer_agreement_needs_no_finance_ledger() {
+    use axum::http::StatusCode;
+    use service_invoice_posting_cases::no_charge_response as native;
+    use tower::ServiceExt;
+    facts::account::with_system(|system|async move{
   let wall=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;system.scenario.clock.0.store(wall,std::sync::atomic::Ordering::SeqCst);
   let p=facts::review::setup_service_customer_without_finance_references(system).await;let db=p.system.holdings[0].raw();let clock=p.system.scenario.clock.clone();let now=clock.now().get();
   sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_service_startup','Synthetic native Service contributor',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_service_startup',1,'[\"records.read\",\"records.write\",\"records.review\",\"finance.read\",\"finance.write\",\"module.field_service.read\",\"module.finance.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic',0);UPDATE assignments SET role='native_service_startup',modules_json='[\"field_service\",\"finance\"]',version=4 WHERE id IN('finance-fixture-a','finance-fixture-b');INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES('startup-branch','branch','startup','Synthetic Service branch','company','company','startup-branch','active');").execute(db).await.unwrap();
@@ -1158,8 +1161,8 @@ async fn selected_native_service_startup_customer_agreement_needs_no_finance_led
 }
 
 #[tokio::test]
-async fn native_service_package_obligations_cover_both_catalogue_packages_without_writes(){
- facts::account::with_system(|system|async move{
+async fn native_service_package_obligations_cover_both_catalogue_packages_without_writes() {
+    facts::account::with_system(|system|async move{
   use erpx_platform_composition::field_service_package_settlement::*;
   use erpx_assets_server::public::field_service_workspace::read_service_asset_settlement;
   let p=facts::setup_workspace(system).await;
@@ -1225,8 +1228,8 @@ async fn native_service_package_obligations_cover_both_catalogue_packages_withou
 }
 
 #[tokio::test]
-async fn native_service_package_obligations_preserve_raw_history_scope_and_unit(){
- facts::account::with_system(|system|async move{
+async fn native_service_package_obligations_preserve_raw_history_scope_and_unit() {
+    facts::account::with_system(|system|async move{
   use erpx_platform_composition::field_service_package_settlement::*;
   let p=facts::setup_workspace(system).await;let company=CompanyId::new("company").unwrap();let now=p.review.system.scenario.clock.now().get();
   let mut tx=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
@@ -1267,8 +1270,8 @@ async fn native_service_package_obligations_preserve_raw_history_scope_and_unit(
 }
 
 #[tokio::test]
-async fn native_service_asset_settlement_preserves_customer_equipment(){
- facts::account::with_system(|system|async move{
+async fn native_service_asset_settlement_preserves_customer_equipment() {
+    facts::account::with_system(|system|async move{
   use erpx_platform_composition::field_service_package_settlement::*;
   use erpx_assets_server::public::field_service_workspace::*;
   let p=facts::setup_without_finance_history_covered(system).await;let company=CompanyId::new("company").unwrap();let now=p.review.system.scenario.clock.now().get();let mut tx=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
@@ -1287,8 +1290,8 @@ async fn native_service_asset_settlement_preserves_customer_equipment(){
 }
 
 #[tokio::test]
-async fn native_service_inventory_settlement_disposes_no_unrelated_stock(){
- facts::account::with_system(|system|async move{
+async fn native_service_inventory_settlement_disposes_no_unrelated_stock() {
+    facts::account::with_system(|system|async move{
   use erpx_platform_composition::field_service_package_settlement::*;
   let p=facts::setup_workspace(system).await;let company=CompanyId::new("company").unwrap();let now=p.review.system.scenario.clock.now().get();
   let mut tx=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();lock_field_package_obligation_sources(&mut tx).await.unwrap();
@@ -1311,109 +1314,141 @@ async fn native_service_inventory_settlement_disposes_no_unrelated_stock(){
 // Existing invoice cohort moved here to avoid linking the unrelated broad HTTP
 // matrix under the VM disk floor. Original read assertions are retained.
 mod service_invoice_posting_cases {
-use serde_json::json;
-use super::facts::*;
-use axum::{body::{Body,to_bytes},http::{Request,StatusCode}};
-use erpx_identity_access_server::public::{SystemAuthenticationSecrets,AuthenticationSecrets,SecretPurpose};
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use super::facts::*;
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use erpx_identity_access_server::public::{
+        AuthenticationSecrets, SecretPurpose, SystemAuthenticationSecrets,
+    };
+    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use serde_json::json;
 
-use erpx_platform_composition::private_development_api::{assemble_development_api,DevelopmentApiConfiguration};
-use std::sync::{Arc,atomic::Ordering};
-use tower::ServiceExt;
-use super::runtime_configuration as private_configuration;
-async fn send_raw(
-    router: &axum::Router,
-    cookie: &str,
-    key: &str,
-    body: &str,
-) -> (StatusCode, String) {
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/v1/holdings/acme/field-service")
-        .header("host", "acme.example.test")
-        .header("origin", "https://acme.example.test")
-        .header("cookie", cookie)
-        .header("idempotency-key", key)
-        .header("x-erpx-context-company", "company")
-        .header("x-erpx-context-revision", "8")
-        .header("x-erpx-context-assignment", "field-fixture-a")
-        .header("x-erpx-context-assignment-version", "3")
-        .body(Body::from(body.to_owned()))
-        .unwrap();
-    let response = router.clone().oneshot(req).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, String::from_utf8(bytes.to_vec()).unwrap())
-}
-async fn send(
-    router: &axum::Router,
-    cookie: &str,
-    key: &str,
-    body: &str,
-) -> (StatusCode, serde_json::Value) {
-    let (status, raw) = send_raw(router, cookie, key, body).await;
-    (status, serde_json::from_str(&raw).unwrap())
-}
-
-async fn send_as(
-    router: &axum::Router,
-    cookie: &str,
-    assignment: &str,
-    key: &str,
-    body: &str,
-) -> (StatusCode, serde_json::Value) {
-    let req = Request::builder()
-        .method("POST")
-        .uri("/api/v1/holdings/acme/field-service")
-        .header("host", "acme.example.test")
-        .header("origin", "https://acme.example.test")
-        .header("cookie", cookie)
-        .header("idempotency-key", key)
-        .header("x-erpx-context-company", "company")
-        .header("x-erpx-context-revision", "8")
-        .header("x-erpx-context-assignment", assignment)
-        .header("x-erpx-context-assignment-version", "3")
-        .body(Body::from(body.to_owned()))
-        .unwrap();
-    let response = router.clone().oneshot(req).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap())
-}
-
-// Test-only provider paths; missing or invalid real providers fail the test.
-#[cfg(feature="files-scan-worker")]
-struct PaymentFilesProviderPaths {
-    preview: std::path::PathBuf, heif: std::path::PathBuf, pdf: std::path::PathBuf,
-    socket: std::path::PathBuf, definitions: std::path::PathBuf,
-}
-#[cfg(feature="files-scan-worker")]
-fn payment_files_provider_paths() -> PaymentFilesProviderPaths {
-    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
-    use std::path::PathBuf;
-    fn path(name: &str, default: &str) -> PathBuf {
-        let value=std::env::var_os(name).unwrap_or_else(|| default.into());
-        let path=PathBuf::from(value);
-        assert!(path.is_absolute(), "{name} must be an absolute path");
-        path
+    use super::runtime_configuration as private_configuration;
+    use erpx_platform_composition::private_development_api::{
+        DevelopmentApiConfiguration, assemble_development_api,
+    };
+    use std::sync::{Arc, atomic::Ordering};
+    use tower::ServiceExt;
+    async fn send_raw(
+        router: &axum::Router,
+        cookie: &str,
+        key: &str,
+        body: &str,
+    ) -> (StatusCode, String) {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/field-service")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", cookie)
+            .header("idempotency-key", key)
+            .header("x-erpx-context-company", "company")
+            .header("x-erpx-context-revision", "8")
+            .header("x-erpx-context-assignment", "field-fixture-a")
+            .header("x-erpx-context-assignment-version", "3")
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        let response = router.clone().oneshot(req).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
     }
-    fn executable(path: &std::path::Path, label: &str) {
-        let metadata=std::fs::metadata(path).unwrap_or_else(|_| panic!("{label} provider unavailable"));
-        assert!(metadata.is_file() && metadata.permissions().mode() & 0o111 != 0, "{label} provider is not executable");
+    async fn send(
+        router: &axum::Router,
+        cookie: &str,
+        key: &str,
+        body: &str,
+    ) -> (StatusCode, serde_json::Value) {
+        let (status, raw) = send_raw(router, cookie, key, body).await;
+        (status, serde_json::from_str(&raw).unwrap())
     }
-    let preview=std::env::var_os("ERPX_FILES_PREVIEW_BIN")
-        .or_else(|| std::env::var_os("ERPX_NATIVE_PREVIEW_BIN"))
-        .map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/target/debug/erpx-render-preview"));
-    assert!(preview.is_absolute(), "preview provider path must be absolute");
-    let heif=path("ERPX_HEIF_CONVERT", "/usr/bin/heif-convert");
-    let pdf=path("ERPX_PDFTOPPM_BIN", "/usr/bin/pdftoppm");
-    let socket=path("ERPX_CLAMD_SOCKET", "/erpx-clam/clamd.sock");
-    let definitions=path("ERPX_CLAMAV_DATABASE_DIR", "/erpx-definitions");
-    executable(&preview,"preview");executable(&heif,"heif");executable(&pdf,"pdftoppm");
-    assert!(std::fs::metadata(&socket).is_ok_and(|v|v.file_type().is_socket()), "Clam socket unavailable");
-    assert!(std::fs::metadata(&definitions).is_ok_and(|v|v.is_dir()), "Clam definitions unavailable");
-    PaymentFilesProviderPaths { preview,heif,pdf,socket,definitions }
-}
+
+    async fn send_as(
+        router: &axum::Router,
+        cookie: &str,
+        assignment: &str,
+        key: &str,
+        body: &str,
+    ) -> (StatusCode, serde_json::Value) {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/field-service")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", cookie)
+            .header("idempotency-key", key)
+            .header("x-erpx-context-company", "company")
+            .header("x-erpx-context-revision", "8")
+            .header("x-erpx-context-assignment", assignment)
+            .header("x-erpx-context-assignment-version", "3")
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        let response = router.clone().oneshot(req).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    // Test-only provider paths; missing or invalid real providers fail the test.
+    #[cfg(feature = "files-scan-worker")]
+    struct PaymentFilesProviderPaths {
+        preview: std::path::PathBuf,
+        heif: std::path::PathBuf,
+        pdf: std::path::PathBuf,
+        socket: std::path::PathBuf,
+        definitions: std::path::PathBuf,
+    }
+    #[cfg(feature = "files-scan-worker")]
+    fn payment_files_provider_paths() -> PaymentFilesProviderPaths {
+        use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+        use std::path::PathBuf;
+        fn path(name: &str, default: &str) -> PathBuf {
+            let value = std::env::var_os(name).unwrap_or_else(|| default.into());
+            let path = PathBuf::from(value);
+            assert!(path.is_absolute(), "{name} must be an absolute path");
+            path
+        }
+        fn executable(path: &std::path::Path, label: &str) {
+            let metadata =
+                std::fs::metadata(path).unwrap_or_else(|_| panic!("{label} provider unavailable"));
+            assert!(
+                metadata.is_file() && metadata.permissions().mode() & 0o111 != 0,
+                "{label} provider is not executable"
+            );
+        }
+        let preview = std::env::var_os("ERPX_FILES_PREVIEW_BIN")
+            .or_else(|| std::env::var_os("ERPX_NATIVE_PREVIEW_BIN"))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/target/debug/erpx-render-preview"));
+        assert!(
+            preview.is_absolute(),
+            "preview provider path must be absolute"
+        );
+        let heif = path("ERPX_HEIF_CONVERT", "/usr/bin/heif-convert");
+        let pdf = path("ERPX_PDFTOPPM_BIN", "/usr/bin/pdftoppm");
+        let socket = path("ERPX_CLAMD_SOCKET", "/erpx-clam/clamd.sock");
+        let definitions = path("ERPX_CLAMAV_DATABASE_DIR", "/erpx-definitions");
+        executable(&preview, "preview");
+        executable(&heif, "heif");
+        executable(&pdf, "pdftoppm");
+        assert!(
+            std::fs::metadata(&socket).is_ok_and(|v| v.file_type().is_socket()),
+            "Clam socket unavailable"
+        );
+        assert!(
+            std::fs::metadata(&definitions).is_ok_and(|v| v.is_dir()),
+            "Clam definitions unavailable"
+        );
+        PaymentFilesProviderPaths {
+            preview,
+            heif,
+            pdf,
+            socket,
+            definitions,
+        }
+    }
 
     // Shared specialized-link content cutover fixture.
     #[cfg(feature = "files-scan-worker")]
@@ -1497,142 +1532,796 @@ fn payment_files_provider_paths() -> PaymentFilesProviderPaths {
         assert_eq!(audit("original").await.unwrap(), before);
     }
 
-#[cfg(feature="files-scan-worker")]
-async fn actual_payment_proof(
-    p:&Parts,device:erpx_identity_access_server::public::DeviceProof,
-    selected:erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest,
-    config:erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration,
-    cookie:&str,router:axum::Router,clock:Arc<review::TestClock>,payment:&str,directory:tempfile::TempDir,public_withdrawal:bool,)->(String,String,erpx_files_server::public::attachment_scan::LocalSanitizationStore,tempfile::TempDir,erpx_platform_composition::field_files_cleanup_worker::FieldFilesCleanupWorker<review::TestClock>) {
- use erpx_files_server::public::{field_visit_intake::*,field_visit_upload::*,attachment_scan::*,preview::PreviewToolConfiguration,malware_scanner::ClamAvConfig};
- use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
- use erpx_platform_composition::{finance_service_receipt_files::{FinancePaymentIntakeSources,FinancePaymentIntakeAuthority},files_scan_native::*,files_system_scan::DevelopmentFilesScanConfiguration};
- use erpx_platform_runtime_server::public::postgres::LeasedDevelopmentDatabase;
- use erpx_platform_shared_server::public::{HoldingId,CompanyId,Clock,BusinessError};
- use std::{collections::BTreeMap,time::Duration};
- let provider=payment_files_provider_paths();
- let root=directory.path().join("objects");let temporary=directory.path().join("compute");
- let doc=private_configuration::document(&p.review.system.control,&p.review.system.holdings).await;
- let lease=|d:&serde_json::Value|LeasedDevelopmentDatabase::parse(d["url"].as_str().unwrap(),d["leaseToken"].as_str().unwrap()).unwrap();
- let db=||DevelopmentFilesScanConfiguration::new(lease(&doc["control"]),doc["holdings"].as_array().unwrap().iter().map(|h|(h["writeBinding"].as_str().unwrap().to_owned(),lease(&h["database"]))).collect(),account::fixture::account::holding_registry(),AttachmentScanScope{holding_id:HoldingId::new("h001").unwrap(),company_id:CompanyId::new("company").unwrap()}).unwrap();
- let worker=Arc::new(assemble_native_field_files_scan(db(),NativeFilesScanConfiguration {
-  files_roots:BTreeMap::from([("HOLDING_H001_FILES".into(),root.clone())]),temporary_root:temporary,
-  preview_binary:provider.preview,
-  preview_tools:PreviewToolConfiguration::new(&provider.heif,&provider.pdf).unwrap(),
-  scanner:ClamAvConfig{socket:provider.socket,database_directory:provider.definitions,maximum_definition_age:Duration::from_secs(7*86400),command_timeout:Duration::from_secs(5),scan_timeout:Duration::from_secs(30),concurrent_scans:1},
- },clock.clone()).await.expect("actual Files providers"));
- use axum::{body::{Body,to_bytes},http::{Request,StatusCode}};
- use tower::ServiceExt;
- use erpx_platform_composition::{field_upload_http::*,field_attachment_intake_http::{FieldIntakeTarget,FieldIntakePolicy,FieldIntakeMode},field_service_reservation_read_http::FieldServiceReadScopeHeaders};
- let intake=FieldIntakeTarget{host:"acme.example.test".into(),holding_slug:"acme".into(),holding:HoldingId::new("h001").unwrap(),company:CompanyId::new("company").unwrap().into(),companies:None,authorizer:p.review.authorizer.clone(),catalogue:Arc::new(erpx_commercial_server::public::purchases::current_package_catalogue().unwrap()),clock:clock.clone(),policy:FieldIntakePolicy{mode:FieldIntakeMode::Enabled,uploads_frozen:false},readiness:worker.clone()};
+    #[cfg(feature = "files-scan-worker")]
+    async fn actual_payment_proof(
+        p: &Parts,
+        device: erpx_identity_access_server::public::DeviceProof,
+        selected: erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest,
+        config:erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration,
+        cookie: &str,
+        router: axum::Router,
+        clock: Arc<review::TestClock>,
+        payment: &str,
+        directory: tempfile::TempDir,
+        public_withdrawal: bool,
+    ) -> (
+        String,
+        String,
+        erpx_files_server::public::attachment_scan::LocalSanitizationStore,
+        tempfile::TempDir,
+        erpx_platform_composition::field_files_cleanup_worker::FieldFilesCleanupWorker<
+            review::TestClock,
+        >,
+    ) {
+        use erpx_files_server::public::{
+            attachment_scan::*, field_visit_intake::*, field_visit_upload::*,
+            malware_scanner::ClamAvConfig, preview::PreviewToolConfiguration,
+        };
+        use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
+        use erpx_platform_composition::{
+            files_scan_native::*,
+            files_system_scan::DevelopmentFilesScanConfiguration,
+            finance_service_receipt_files::{
+                FinancePaymentIntakeAuthority, FinancePaymentIntakeSources,
+            },
+        };
+        use erpx_platform_runtime_server::public::postgres::LeasedDevelopmentDatabase;
+        use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, HoldingId};
+        use std::{collections::BTreeMap, time::Duration};
+        let provider = payment_files_provider_paths();
+        let root = directory.path().join("objects");
+        let temporary = directory.path().join("compute");
+        let doc =
+            private_configuration::document(&p.review.system.control, &p.review.system.holdings)
+                .await;
+        let lease = |d: &serde_json::Value| {
+            LeasedDevelopmentDatabase::parse(
+                d["url"].as_str().unwrap(),
+                d["leaseToken"].as_str().unwrap(),
+            )
+            .unwrap()
+        };
+        let db = || {
+            DevelopmentFilesScanConfiguration::new(
+                lease(&doc["control"]),
+                doc["holdings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|h| {
+                        (
+                            h["writeBinding"].as_str().unwrap().to_owned(),
+                            lease(&h["database"]),
+                        )
+                    })
+                    .collect(),
+                account::fixture::account::holding_registry(),
+                AttachmentScanScope {
+                    holding_id: HoldingId::new("h001").unwrap(),
+                    company_id: CompanyId::new("company").unwrap(),
+                },
+            )
+            .unwrap()
+        };
+        let worker = Arc::new(
+            assemble_native_field_files_scan(
+                db(),
+                NativeFilesScanConfiguration {
+                    files_roots: BTreeMap::from([("HOLDING_H001_FILES".into(), root.clone())]),
+                    temporary_root: temporary,
+                    preview_binary: provider.preview,
+                    preview_tools: PreviewToolConfiguration::new(&provider.heif, &provider.pdf)
+                        .unwrap(),
+                    scanner: ClamAvConfig {
+                        socket: provider.socket,
+                        database_directory: provider.definitions,
+                        maximum_definition_age: Duration::from_secs(7 * 86400),
+                        command_timeout: Duration::from_secs(5),
+                        scan_timeout: Duration::from_secs(30),
+                        concurrent_scans: 1,
+                    },
+                },
+                clock.clone(),
+            )
+            .await
+            .expect("actual Files providers"),
+        );
+        use axum::{
+            body::{Body, to_bytes},
+            http::{Request, StatusCode},
+        };
+        use erpx_platform_composition::{
+            field_attachment_intake_http::{FieldIntakeMode, FieldIntakePolicy, FieldIntakeTarget},
+            field_service_reservation_read_http::FieldServiceReadScopeHeaders,
+            field_upload_http::*,
+        };
+        use tower::ServiceExt;
+        let intake = FieldIntakeTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            holding: HoldingId::new("h001").unwrap(),
+            company: CompanyId::new("company").unwrap().into(),
+            companies: None,
+            authorizer: p.review.authorizer.clone(),
+            catalogue: Arc::new(
+                erpx_commercial_server::public::purchases::current_package_catalogue().unwrap(),
+            ),
+            clock: clock.clone(),
+            policy: FieldIntakePolicy {
+                mode: FieldIntakeMode::Enabled,
+                uploads_frozen: false,
+            },
+            readiness: worker.clone(),
+        };
 
- let old_router=field_upload_router(Arc::new(account::fixture::account::policy()),account::fixture::account::holding_registry(),Arc::new(FieldServiceReadScopeHeaders),vec![FieldUploadTarget{intake:Arc::new(intake),pool:p.pool().raw().clone(),writer:LocalFieldQuarantineWriter::open(&root,1).unwrap(),store:LocalSanitizationStore::open(&root,1).unwrap()}]).unwrap();
- let req=|method:&str,path:&str,key:&str,body:Vec<u8>|{
-  let e=selected.expected.as_ref().unwrap();
-  Request::builder().method(method).uri(path).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("content-type",if method=="PUT"{"image/png"}else{"application/json"}).header("idempotency-key",key).header("x-erpx-context-company","company").header("x-erpx-context-assignment",e.assignment_id.as_str()).header("x-erpx-context-assignment-version",e.assignment_version.to_string()).header("x-erpx-context-revision",e.revision.to_string()).body(Body::from(body)).unwrap()
- };
- let mut selected=selected.clone();selected.mutation=true;
- let request=FieldSetRequest{target_type:"finance_payment".into(),target_id:payment.into(),component_kind:"action".into(),component_ref:Some("bank-confirmation".into()),purpose_key:"payment_proof".into(),expected_target_version:3};
- let create=|input:FieldSetRequest,key:&str|{
-  let selected=selected.clone();let device=device.clone();let config=config.clone();let clock=clock.clone();let worker=worker.clone();let key=key.to_owned();
-  p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"module.finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,worker,input,key)=(config.clone(),clock.clone(),worker.clone(),input.clone(),key.clone());Box::pin(async move {
+        let old_router = field_upload_router(
+            Arc::new(account::fixture::account::policy()),
+            account::fixture::account::holding_registry(),
+            Arc::new(FieldServiceReadScopeHeaders),
+            vec![FieldUploadTarget {
+                intake: Arc::new(intake),
+                pool: p.pool().raw().clone(),
+                writer: LocalFieldQuarantineWriter::open(&root, 1).unwrap(),
+                store: LocalSanitizationStore::open(&root, 1).unwrap(),
+            }],
+        )
+        .unwrap();
+        let req = |method: &str, path: &str, key: &str, body: Vec<u8>| {
+            let e = selected.expected.as_ref().unwrap();
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", cookie)
+                .header(
+                    "content-type",
+                    if method == "PUT" {
+                        "image/png"
+                    } else {
+                        "application/json"
+                    },
+                )
+                .header("idempotency-key", key)
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", e.assignment_id.as_str())
+                .header(
+                    "x-erpx-context-assignment-version",
+                    e.assignment_version.to_string(),
+                )
+                .header("x-erpx-context-revision", e.revision.to_string())
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let mut selected = selected.clone();
+        selected.mutation = true;
+        let request = FieldSetRequest {
+            target_type: "finance_payment".into(),
+            target_id: payment.into(),
+            component_kind: "action".into(),
+            component_ref: Some("bank-confirmation".into()),
+            purpose_key: "payment_proof".into(),
+            expected_target_version: 3,
+        };
+        let create = |input: FieldSetRequest, key: &str| {
+            let selected = selected.clone();
+            let device = device.clone();
+            let config = config.clone();
+            let clock = clock.clone();
+            let worker = worker.clone();
+            let key = key.to_owned();
+            p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"module.finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,worker,input,key)=(config.clone(),clock.clone(),worker.clone(),input.clone(),key.clone());Box::pin(async move {
    erpx_platform_composition::finance_field_files_intake_command::create_finance_payment_proof_set(c,current,&config,clock.as_ref(),&input,&key,&FieldIntakeAvailability{uploads_frozen:false,scanner_ready:false,preview_ready:false},worker.as_ref()).await
   })})
- };
- let mut wrong_owner=request.clone();wrong_owner.target_type="field_service_visit".into();wrong_owner.component_kind="record".into();wrong_owner.purpose_key="site_photo".into();assert!(matches!(create(wrong_owner,"native-proof-owner-mismatch").await,Err(PgTransactionError::Business(e)) if e.code=="ATTACHMENT_POLICY_UNKNOWN"));
- let mut stale=request.clone();stale.expected_target_version=2;assert!(matches!(create(stale,"native-receipt-proof-stale").await,Err(PgTransactionError::Business(e)) if e.code=="ATTACHMENT_TARGET_CHANGED"));
- let set_path="/api/v1/holdings/acme/finance/payment-files/attachment-sets";
- let set_body=serde_json::to_vec(&serde_json::json!({"targetType":"finance_payment","targetId":payment,"componentKind":"action","componentRef":"bank-confirmation","purposeKey":"payment_proof","expectedTargetVersion":3.0,"ignored":true})).unwrap();
- let created_http=router.clone().oneshot(req("POST",set_path,"native-receipt-proof",set_body.clone())).await.unwrap();let status=created_http.status();let response=to_bytes(created_http.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::CREATED,"{}",String::from_utf8_lossy(&response));let created_http:serde_json::Value=serde_json::from_slice(&response).unwrap();
- let created=create(request.clone(),"native-receipt-proof").await.expect("native Finance HTTP proof set replay");assert!(created.replayed);let repeated=create(request.clone(),"native-receipt-proof").await.unwrap();assert!(repeated.replayed);assert_eq!(created.data,repeated.data);assert_eq!(created_http["data"],created.data);
- assert_eq!(router.clone().oneshot(req("POST",set_path,"native-receipt-proof",set_body)).await.unwrap().status(),StatusCode::CREATED);
- let list=format!("{set_path}?targetType=finance_payment&targetId={payment}&purposeKey=payment_proof&expectedTargetVersion=3");let r=router.clone().oneshot(req("GET",&list,"ignored",vec![])).await.unwrap();let status=r.status();let response=to_bytes(r.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&response));let rows:serde_json::Value=serde_json::from_slice(&response).unwrap();assert_eq!(rows["data"],serde_json::json!([created.data.clone()]));
- assert_eq!(router.clone().oneshot(req("GET",&list.replace("targetType=finance_payment","targetType=field_service_visit"),"ignored",vec![])).await.unwrap().status(),StatusCode::UNPROCESSABLE_ENTITY);
- let set=created.data["id"].as_str().unwrap().to_owned();
- struct Quota;
- impl FieldStorageQuota for Quota {
-  fn storage_limit<'a>(&'a self,c:&'a mut sqlx::PgConnection,company:&'a str)->erpx_platform_runtime_server::public::postgres::PgWorkFuture<'a,Option<i64>,BusinessError>{Box::pin(async move {erpx_manage_erpx_server::public::company_storage_limit(c,&CompanyId::new(company)?).await})}
- }
- let bytes=include_bytes!("../../../fixtures/files/preview/png-alpha.input").to_vec();
- let file=FieldFileReservation {filename:"native-payment-proof.png".into(),media_type:"image/png".into(),bytes:bytes.len() as i64,caption:None,supersedes_link_id:None};
- let reserve=||{
-  let(selected,device,config,clock,set,file)=(selected.clone(),device.clone(),config.clone(),clock.clone(),set.clone(),file.clone());
-  p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"module.finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,set,file)=(config.clone(),clock.clone(),set.clone(),file.clone());Box::pin(async move {
-   let authority=FinancePaymentIntakeAuthority::for_read(current,&config,clock.as_ref());
-   reserve_field_file(c,&authority,&Quota,current,current.holding_id(),&set,&file,"native-payment-proof-file",clock.now().get()).await
-  })})
- };
- let reservation_path=format!("/api/v1/holdings/acme/finance/payment-files/attachment-sets/{set}/files");
- let raw=serde_json::to_vec(&serde_json::json!({"filename":file.filename,"mediaType":file.media_type,"bytes":file.bytes,"caption":file.caption,"supersedesLinkId":file.supersedes_link_id})).unwrap();
- let mut anonymous=req("POST",&reservation_path,"native-payment-proof-file",raw.clone());anonymous.headers_mut().remove("cookie");assert_eq!(router.clone().oneshot(anonymous).await.unwrap().status(),StatusCode::UNAUTHORIZED);
- let mut stale=req("POST",&reservation_path,"native-payment-proof-file",raw.clone());stale.headers_mut().insert("x-erpx-context-revision","999".parse().unwrap());assert_eq!(router.clone().oneshot(stale).await.unwrap().status(),StatusCode::CONFLICT);
- let mut wrong_origin=req("POST",&reservation_path,"native-payment-proof-file",raw.clone());wrong_origin.headers_mut().insert("origin","https://northstar.example.test".parse().unwrap());assert_eq!(router.clone().oneshot(wrong_origin).await.unwrap().status(),StatusCode::FORBIDDEN);
- // The previous Visit ingress cannot acquire Finance ownership, even for the
- // same actual selected session and a persisted Finance set identifier.
- let old=old_router.oneshot(req("POST",&reservation_path.replace("finance/payment-files","field-service"),"native-proof-owner-mismatch",raw.clone())).await.unwrap();assert_eq!(old.status(),StatusCode::FORBIDDEN);
- let reserved=router.clone().oneshot(req("POST",&reservation_path,"native-payment-proof-file",raw.clone())).await.unwrap();let status=reserved.status();let response=to_bytes(reserved.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::CREATED,"{}",String::from_utf8_lossy(&response));let reserved:serde_json::Value=serde_json::from_slice(&response).unwrap();
- let reservation=reserve().await.expect("native Finance HTTP reservation replay");assert!(reservation.replay);assert!(reserve().await.unwrap().replay);assert_eq!(reserved["data"]["uploadIntentId"],reservation.upload_intent_id);
- // A mistaken staging reservation can be withdrawn only by its creator
- // through the same native current Finance source. No underlying data is deleted.
- let spare=router.clone().oneshot(req("POST",&reservation_path,"native-payment-proof-spare",raw.clone())).await.unwrap();assert_eq!(spare.status(),StatusCode::CREATED);let spare:serde_json::Value=serde_json::from_slice(&to_bytes(spare.into_body(),65536).await.unwrap()).unwrap();let spare_id=spare["data"]["attachmentLinkId"].as_str().unwrap();
- let withdraw_path=format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{spare_id}/withdraw");
- if public_withdrawal {
-     let public_path = format!("/api/v1/holdings/acme/attachment-links/{spare_id}/withdraw");
-     let mut public_request = req(
-         "POST",
-         &public_path,
-         "native-proof-withdraw",
-         br#"{"reason":"Withdraw mistaken duplicate proof"}"#.to_vec(),
-     );
-     public_request.headers_mut().insert("x-erpx-api-transport", "public".parse().unwrap());
-     public_request.headers_mut().insert("x-erpx-withdraw-rendered", "1".parse().unwrap());
-     let response = router.clone().oneshot(public_request).await.unwrap();
-     let status = response.status();
-     let public_bytes = to_bytes(response.into_body(), 65536).await.unwrap();
-     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&public_bytes));
-     let public_reply: serde_json::Value = serde_json::from_slice(&public_bytes).unwrap();
-     assert_eq!(public_reply["data"]["linkState"], "withdrawn");
-     assert!(public_reply.get("context").is_none());
-     // The dedicated Finance route must replay the same already-committed public command.
- }
- for _ in 0..2 {
-  let r=router.clone().oneshot(req("POST",&withdraw_path,"native-proof-withdraw",br#"{"reason":"Withdraw mistaken duplicate proof"}"#.to_vec())).await.unwrap();let status=r.status();let body=to_bytes(r.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&body));let body:serde_json::Value=serde_json::from_slice(&body).unwrap();assert_eq!(body["data"]["linkState"],"withdrawn");
- }
- assert_eq!(router.clone().oneshot(req("POST",&withdraw_path,"native-proof-other-reason",br#"{"reason":"Different withdrawal reason"}"#.to_vec())).await.unwrap().status(),StatusCode::CONFLICT);
- let withdrawals:i64=sqlx::query_scalar("SELECT count(*) FROM attachment_events WHERE link_id=$1 AND action='link.withdrawn'").bind(spare_id).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(withdrawals,1);
- let upload=reservation.upload_intent_id.clone();let link=reservation.attachment_link_id.clone();let url=reserved["data"]["uploadUrl"].as_str().unwrap();assert!(url.contains("/finance/payment-files/uploads/"));
- let completed=router.clone().oneshot(req("PUT",url,"ignored",bytes.clone())).await.unwrap();let status=completed.status();let response=to_bytes(completed.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::ACCEPTED,"{}",String::from_utf8_lossy(&response));let completed:serde_json::Value=serde_json::from_slice(&response).unwrap();assert_eq!(completed["data"]["state"],"quarantined");
- assert_eq!(router.clone().oneshot(req("PUT",url,"ignored",bytes.clone())).await.unwrap().status(),StatusCode::ACCEPTED);
- let replay={let(selected,device,config,clock,upload,bytes)=(selected.clone(),device.clone(),config.clone(),clock.clone(),upload.clone(),bytes.clone());
-  p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"module.finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,upload,bytes)=(config.clone(),clock.clone(),upload.clone(),bytes.clone());Box::pin(async move {let authority=FinancePaymentIntakeAuthority::for_read(current,&config,clock.as_ref());prepare_field_upload(c,&authority,current,&upload,"image/png",bytes,clock.now().get()).await})}).await.unwrap()
- };assert!(matches!(replay,FieldUploadPreparation::Replay(_)));
- let source=completed["data"]["sourceId"].as_str().unwrap();
- for (kind,id) in [("set",set.as_str()),("upload",upload.as_str()),("link",link.as_str()),("attachment",source)] {
-  let error=sqlx::query("SELECT erpx_files_assert_legacy_writer($1,$2)").bind(kind).bind(id).execute(p.pool().raw()).await.expect_err("native Finance file must deny legacy writer");
-  assert_eq!(error.as_database_error().and_then(|e|e.constraint()),Some("field_file_native_writer"));
- }
- let owned:bool=sqlx::query_scalar("SELECT erpx_files_field_attachment_owned($1)").bind(source).fetch_one(p.pool().raw()).await.unwrap();assert!(owned);
- let legacy_claim:i64=sqlx::query_scalar("SELECT count(*) FROM erpx_files_claim_legacy_scan($1,$2,'forbidden-legacy-lease',$3)").bind(clock.now().get()).bind(clock.now().get()+60000).bind(source).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(legacy_claim,0);
- let candidate=worker.next_field_candidate().await.expect("automatic native Finance scan discovery").expect("pending proof");assert_eq!(candidate.as_str(),source);
- let outcome=worker.run_next(Some(&candidate)).await.expect("actual scan and preview");assert!(matches!(outcome,AttachmentScanRunOutcome::Settled(_)));
- let available:(String,i64)=sqlx::query_as("SELECT source_state,(SELECT count(*) FROM attachment_storage_ledger WHERE attachment_id=a.id AND variant='preview') FROM attachments a WHERE id=$1").bind(source).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(available,("available".into(),1));
- let store=LocalSanitizationStore::open(&root,1).unwrap();
- // Read the bytes using a new actual selected-actor transaction before and
- // after private I/O; a mere direct filesystem read is not acceptance.
- let status={let(selected,device,config,clock,link)=(selected.clone(),device.clone(),config.clone(),clock.clone(),link.clone());
-  p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,link)=(config.clone(),clock.clone(),link.clone());Box::pin(async move {let authority=FinancePaymentIntakeAuthority::for_read(current,&config,clock.as_ref());read_field_link_status(c,&authority,current,&link,false,clock.now().get()).await})}).await.unwrap()
- };assert_eq!(status["sourceState"],"available");assert_eq!(status["bindable"],true);assert_eq!(status["previewAvailable"],true);
- let witness={let(selected,device,config,clock,link)=(selected.clone(),device.clone(),config.clone(),clock.clone(),link.clone());
-  p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,link)=(config.clone(),clock.clone(),link.clone());Box::pin(async move {let authority=FinancePaymentIntakeAuthority::for_read(current,&config,clock.as_ref());prepare_field_content(c,&authority,current,&link,FieldContentVariant::Original,false,clock.now().get()).await})}).await.unwrap()
- };
- let content=read_field_content_bytes(&store,witness).await.unwrap();
- let response={let(selected,device,config,clock)=(selected.clone(),device.clone(),config.clone(),clock.clone());
-  p.review.authorizer.execute_with_sources_deferred("acme.example.test",device,move||Ok(selected),WorkAuthorizationRequest{permission:"finance.read".into(),module:Some("finance".into()),destination:"finance/payments".into(),api:true},FinancePaymentIntakeSources,move|c,current|{let(config,clock,content)=(config.clone(),clock.clone(),content.clone());Box::pin(async move {let authority=FinancePaymentIntakeAuthority::for_read(current,&config,clock.as_ref());finish_field_content(c,&authority,current,content,false,clock.now().get()).await})}).await.unwrap()
- };
- assert_eq!(response.bytes,bytes);assert_eq!(response.media_type,"image/png");
- let status_path=format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{link}/status");
- let r=router.clone().oneshot(req("GET",&status_path,"ignored",vec![])).await.unwrap();assert_eq!(r.status(),StatusCode::OK);let status:serde_json::Value=serde_json::from_slice(&to_bytes(r.into_body(),65536).await.unwrap()).unwrap();assert_eq!(status["data"]["sourceState"],"available");assert_eq!(status["data"]["previewAvailable"],true);
- let content_path=format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{link}/content");
- let r=router.clone().oneshot(req("GET",&content_path,"ignored",vec![])).await.unwrap();assert_eq!(r.status(),StatusCode::OK);assert_eq!(r.headers()["content-type"],"image/png");assert_eq!(to_bytes(r.into_body(),10485760).await.unwrap().as_ref(),bytes.as_slice());
+        };
+        let mut wrong_owner = request.clone();
+        wrong_owner.target_type = "field_service_visit".into();
+        wrong_owner.component_kind = "record".into();
+        wrong_owner.purpose_key = "site_photo".into();
+        assert!(
+            matches!(create(wrong_owner,"native-proof-owner-mismatch").await,Err(PgTransactionError::Business(e)) if e.code=="ATTACHMENT_POLICY_UNKNOWN")
+        );
+        let mut stale = request.clone();
+        stale.expected_target_version = 2;
+        assert!(
+            matches!(create(stale,"native-receipt-proof-stale").await,Err(PgTransactionError::Business(e)) if e.code=="ATTACHMENT_TARGET_CHANGED")
+        );
+        let set_path = "/api/v1/holdings/acme/finance/payment-files/attachment-sets";
+        let set_body=serde_json::to_vec(&serde_json::json!({"targetType":"finance_payment","targetId":payment,"componentKind":"action","componentRef":"bank-confirmation","purposeKey":"payment_proof","expectedTargetVersion":3.0,"ignored":true})).unwrap();
+        let created_http = router
+            .clone()
+            .oneshot(req(
+                "POST",
+                set_path,
+                "native-receipt-proof",
+                set_body.clone(),
+            ))
+            .await
+            .unwrap();
+        let status = created_http.status();
+        let response = to_bytes(created_http.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&response)
+        );
+        let created_http: serde_json::Value = serde_json::from_slice(&response).unwrap();
+        let created = create(request.clone(), "native-receipt-proof")
+            .await
+            .expect("native Finance HTTP proof set replay");
+        assert!(created.replayed);
+        let repeated = create(request.clone(), "native-receipt-proof")
+            .await
+            .unwrap();
+        assert!(repeated.replayed);
+        assert_eq!(created.data, repeated.data);
+        assert_eq!(created_http["data"], created.data);
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(req("POST", set_path, "native-receipt-proof", set_body))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::CREATED
+        );
+        let list = format!(
+            "{set_path}?targetType=finance_payment&targetId={payment}&purposeKey=payment_proof&expectedTargetVersion=3"
+        );
+        let r = router
+            .clone()
+            .oneshot(req("GET", &list, "ignored", vec![]))
+            .await
+            .unwrap();
+        let status = r.status();
+        let response = to_bytes(r.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&response)
+        );
+        let rows: serde_json::Value = serde_json::from_slice(&response).unwrap();
+        assert_eq!(rows["data"], serde_json::json!([created.data.clone()]));
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(req(
+                    "GET",
+                    &list.replace(
+                        "targetType=finance_payment",
+                        "targetType=field_service_visit"
+                    ),
+                    "ignored",
+                    vec![]
+                ))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let set = created.data["id"].as_str().unwrap().to_owned();
+        struct Quota;
+        impl FieldStorageQuota for Quota {
+            fn storage_limit<'a>(
+                &'a self,
+                c: &'a mut sqlx::PgConnection,
+                company: &'a str,
+            ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<
+                'a,
+                Option<i64>,
+                BusinessError,
+            > {
+                Box::pin(async move {
+                    erpx_manage_erpx_server::public::company_storage_limit(
+                        c,
+                        &CompanyId::new(company)?,
+                    )
+                    .await
+                })
+            }
+        }
+        let bytes = include_bytes!("../../../fixtures/files/preview/png-alpha.input").to_vec();
+        let file = FieldFileReservation {
+            filename: "native-payment-proof.png".into(),
+            media_type: "image/png".into(),
+            bytes: bytes.len() as i64,
+            caption: None,
+            supersedes_link_id: None,
+        };
+        let reserve = || {
+            let (selected, device, config, clock, set, file) = (
+                selected.clone(),
+                device.clone(),
+                config.clone(),
+                clock.clone(),
+                set.clone(),
+                file.clone(),
+            );
+            p.review.authorizer.execute_with_sources_deferred(
+                "acme.example.test",
+                device,
+                move || Ok(selected),
+                WorkAuthorizationRequest {
+                    permission: "module.finance.read".into(),
+                    module: Some("finance".into()),
+                    destination: "finance/payments".into(),
+                    api: true,
+                },
+                FinancePaymentIntakeSources,
+                move |c, current| {
+                    let (config, clock, set, file) =
+                        (config.clone(), clock.clone(), set.clone(), file.clone());
+                    Box::pin(async move {
+                        let authority = FinancePaymentIntakeAuthority::for_read(
+                            current,
+                            &config,
+                            clock.as_ref(),
+                        );
+                        reserve_field_file(
+                            c,
+                            &authority,
+                            &Quota,
+                            current,
+                            current.holding_id(),
+                            &set,
+                            &file,
+                            "native-payment-proof-file",
+                            clock.now().get(),
+                        )
+                        .await
+                    })
+                },
+            )
+        };
+        let reservation_path =
+            format!("/api/v1/holdings/acme/finance/payment-files/attachment-sets/{set}/files");
+        let raw=serde_json::to_vec(&serde_json::json!({"filename":file.filename,"mediaType":file.media_type,"bytes":file.bytes,"caption":file.caption,"supersedesLinkId":file.supersedes_link_id})).unwrap();
+        let mut anonymous = req(
+            "POST",
+            &reservation_path,
+            "native-payment-proof-file",
+            raw.clone(),
+        );
+        anonymous.headers_mut().remove("cookie");
+        assert_eq!(
+            router.clone().oneshot(anonymous).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let mut stale = req(
+            "POST",
+            &reservation_path,
+            "native-payment-proof-file",
+            raw.clone(),
+        );
+        stale
+            .headers_mut()
+            .insert("x-erpx-context-revision", "999".parse().unwrap());
+        assert_eq!(
+            router.clone().oneshot(stale).await.unwrap().status(),
+            StatusCode::CONFLICT
+        );
+        let mut wrong_origin = req(
+            "POST",
+            &reservation_path,
+            "native-payment-proof-file",
+            raw.clone(),
+        );
+        wrong_origin
+            .headers_mut()
+            .insert("origin", "https://northstar.example.test".parse().unwrap());
+        assert_eq!(
+            router.clone().oneshot(wrong_origin).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+        // The previous Visit ingress cannot acquire Finance ownership, even for the
+        // same actual selected session and a persisted Finance set identifier.
+        let old = old_router
+            .oneshot(req(
+                "POST",
+                &reservation_path.replace("finance/payment-files", "field-service"),
+                "native-proof-owner-mismatch",
+                raw.clone(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(old.status(), StatusCode::FORBIDDEN);
+        let reserved = router
+            .clone()
+            .oneshot(req(
+                "POST",
+                &reservation_path,
+                "native-payment-proof-file",
+                raw.clone(),
+            ))
+            .await
+            .unwrap();
+        let status = reserved.status();
+        let response = to_bytes(reserved.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&response)
+        );
+        let reserved: serde_json::Value = serde_json::from_slice(&response).unwrap();
+        let reservation = reserve()
+            .await
+            .expect("native Finance HTTP reservation replay");
+        assert!(reservation.replay);
+        assert!(reserve().await.unwrap().replay);
+        assert_eq!(
+            reserved["data"]["uploadIntentId"],
+            reservation.upload_intent_id
+        );
+        // A mistaken staging reservation can be withdrawn only by its creator
+        // through the same native current Finance source. No underlying data is deleted.
+        let spare = router
+            .clone()
+            .oneshot(req(
+                "POST",
+                &reservation_path,
+                "native-payment-proof-spare",
+                raw.clone(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(spare.status(), StatusCode::CREATED);
+        let spare: serde_json::Value =
+            serde_json::from_slice(&to_bytes(spare.into_body(), 65536).await.unwrap()).unwrap();
+        let spare_id = spare["data"]["attachmentLinkId"].as_str().unwrap();
+        let withdraw_path = format!(
+            "/api/v1/holdings/acme/finance/payment-files/attachment-links/{spare_id}/withdraw"
+        );
+        if public_withdrawal {
+            let public_path = format!("/api/v1/holdings/acme/attachment-links/{spare_id}/withdraw");
+            let mut public_request = req(
+                "POST",
+                &public_path,
+                "native-proof-withdraw",
+                br#"{"reason":"Withdraw mistaken duplicate proof"}"#.to_vec(),
+            );
+            public_request.headers_mut().insert("x-erpx-api-transport", "public".parse().unwrap());
+            public_request.headers_mut().insert("x-erpx-withdraw-rendered", "1".parse().unwrap());
+            let response = router.clone().oneshot(public_request).await.unwrap();
+            let status = response.status();
+            let public_bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&public_bytes));
+            let public_reply: serde_json::Value = serde_json::from_slice(&public_bytes).unwrap();
+            assert_eq!(public_reply["data"]["linkState"], "withdrawn");
+            assert!(public_reply.get("context").is_none());
+            // The dedicated Finance route must replay the same already-committed public command.
+        }
+        for _ in 0..2 {
+            let r = router
+                .clone()
+                .oneshot(req(
+                    "POST",
+                    &withdraw_path,
+                    "native-proof-withdraw",
+                    br#"{"reason":"Withdraw mistaken duplicate proof"}"#.to_vec(),
+                ))
+                .await
+                .unwrap();
+            let status = r.status();
+            let body = to_bytes(r.into_body(), 65536).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body["data"]["linkState"], "withdrawn");
+        }
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(req(
+                    "POST",
+                    &withdraw_path,
+                    "native-proof-other-reason",
+                    br#"{"reason":"Different withdrawal reason"}"#.to_vec()
+                ))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::CONFLICT
+        );
+        let withdrawals: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM attachment_events WHERE link_id=$1 AND action='link.withdrawn'",
+        )
+        .bind(spare_id)
+        .fetch_one(p.pool().raw())
+        .await
+        .unwrap();
+        assert_eq!(withdrawals, 1);
+        let upload = reservation.upload_intent_id.clone();
+        let link = reservation.attachment_link_id.clone();
+        let url = reserved["data"]["uploadUrl"].as_str().unwrap();
+        assert!(url.contains("/finance/payment-files/uploads/"));
+        let completed = router
+            .clone()
+            .oneshot(req("PUT", url, "ignored", bytes.clone()))
+            .await
+            .unwrap();
+        let status = completed.status();
+        let response = to_bytes(completed.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::ACCEPTED,
+            "{}",
+            String::from_utf8_lossy(&response)
+        );
+        let completed: serde_json::Value = serde_json::from_slice(&response).unwrap();
+        assert_eq!(completed["data"]["state"], "quarantined");
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(req("PUT", url, "ignored", bytes.clone()))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::ACCEPTED
+        );
+        let replay = {
+            let (selected, device, config, clock, upload, bytes) = (
+                selected.clone(),
+                device.clone(),
+                config.clone(),
+                clock.clone(),
+                upload.clone(),
+                bytes.clone(),
+            );
+            p.review
+                .authorizer
+                .execute_with_sources_deferred(
+                    "acme.example.test",
+                    device,
+                    move || Ok(selected),
+                    WorkAuthorizationRequest {
+                        permission: "module.finance.read".into(),
+                        module: Some("finance".into()),
+                        destination: "finance/payments".into(),
+                        api: true,
+                    },
+                    FinancePaymentIntakeSources,
+                    move |c, current| {
+                        let (config, clock, upload, bytes) =
+                            (config.clone(), clock.clone(), upload.clone(), bytes.clone());
+                        Box::pin(async move {
+                            let authority = FinancePaymentIntakeAuthority::for_read(
+                                current,
+                                &config,
+                                clock.as_ref(),
+                            );
+                            prepare_field_upload(
+                                c,
+                                &authority,
+                                current,
+                                &upload,
+                                "image/png",
+                                bytes,
+                                clock.now().get(),
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .unwrap()
+        };
+        assert!(matches!(replay, FieldUploadPreparation::Replay(_)));
+        let source = completed["data"]["sourceId"].as_str().unwrap();
+        for (kind, id) in [
+            ("set", set.as_str()),
+            ("upload", upload.as_str()),
+            ("link", link.as_str()),
+            ("attachment", source),
+        ] {
+            let error = sqlx::query("SELECT erpx_files_assert_legacy_writer($1,$2)")
+                .bind(kind)
+                .bind(id)
+                .execute(p.pool().raw())
+                .await
+                .expect_err("native Finance file must deny legacy writer");
+            assert_eq!(
+                error.as_database_error().and_then(|e| e.constraint()),
+                Some("field_file_native_writer")
+            );
+        }
+        let owned: bool = sqlx::query_scalar("SELECT erpx_files_field_attachment_owned($1)")
+            .bind(source)
+            .fetch_one(p.pool().raw())
+            .await
+            .unwrap();
+        assert!(owned);
+        let legacy_claim: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM erpx_files_claim_legacy_scan($1,$2,'forbidden-legacy-lease',$3)",
+        )
+        .bind(clock.now().get())
+        .bind(clock.now().get() + 60000)
+        .bind(source)
+        .fetch_one(p.pool().raw())
+        .await
+        .unwrap();
+        assert_eq!(legacy_claim, 0);
+        let candidate = worker
+            .next_field_candidate()
+            .await
+            .expect("automatic native Finance scan discovery")
+            .expect("pending proof");
+        assert_eq!(candidate.as_str(), source);
+        let outcome = worker
+            .run_next(Some(&candidate))
+            .await
+            .expect("actual scan and preview");
+        assert!(matches!(outcome, AttachmentScanRunOutcome::Settled(_)));
+        let available:(String,i64)=sqlx::query_as("SELECT source_state,(SELECT count(*) FROM attachment_storage_ledger WHERE attachment_id=a.id AND variant='preview') FROM attachments a WHERE id=$1").bind(source).fetch_one(p.pool().raw()).await.unwrap();
+        assert_eq!(available, ("available".into(), 1));
+        let store = LocalSanitizationStore::open(&root, 1).unwrap();
+        // Read the bytes using a new actual selected-actor transaction before and
+        // after private I/O; a mere direct filesystem read is not acceptance.
+        let status = {
+            let (selected, device, config, clock, link) = (
+                selected.clone(),
+                device.clone(),
+                config.clone(),
+                clock.clone(),
+                link.clone(),
+            );
+            p.review
+                .authorizer
+                .execute_with_sources_deferred(
+                    "acme.example.test",
+                    device,
+                    move || Ok(selected),
+                    WorkAuthorizationRequest {
+                        permission: "finance.read".into(),
+                        module: Some("finance".into()),
+                        destination: "finance/payments".into(),
+                        api: true,
+                    },
+                    FinancePaymentIntakeSources,
+                    move |c, current| {
+                        let (config, clock, link) = (config.clone(), clock.clone(), link.clone());
+                        Box::pin(async move {
+                            let authority = FinancePaymentIntakeAuthority::for_read(
+                                current,
+                                &config,
+                                clock.as_ref(),
+                            );
+                            read_field_link_status(
+                                c,
+                                &authority,
+                                current,
+                                &link,
+                                false,
+                                clock.now().get(),
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .unwrap()
+        };
+        assert_eq!(status["sourceState"], "available");
+        assert_eq!(status["bindable"], true);
+        assert_eq!(status["previewAvailable"], true);
+        let witness = {
+            let (selected, device, config, clock, link) = (
+                selected.clone(),
+                device.clone(),
+                config.clone(),
+                clock.clone(),
+                link.clone(),
+            );
+            p.review
+                .authorizer
+                .execute_with_sources_deferred(
+                    "acme.example.test",
+                    device,
+                    move || Ok(selected),
+                    WorkAuthorizationRequest {
+                        permission: "finance.read".into(),
+                        module: Some("finance".into()),
+                        destination: "finance/payments".into(),
+                        api: true,
+                    },
+                    FinancePaymentIntakeSources,
+                    move |c, current| {
+                        let (config, clock, link) = (config.clone(), clock.clone(), link.clone());
+                        Box::pin(async move {
+                            let authority = FinancePaymentIntakeAuthority::for_read(
+                                current,
+                                &config,
+                                clock.as_ref(),
+                            );
+                            prepare_field_content(
+                                c,
+                                &authority,
+                                current,
+                                &link,
+                                FieldContentVariant::Original,
+                                false,
+                                clock.now().get(),
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .unwrap()
+        };
+        let content = read_field_content_bytes(&store, witness).await.unwrap();
+        let response = {
+            let (selected, device, config, clock) = (
+                selected.clone(),
+                device.clone(),
+                config.clone(),
+                clock.clone(),
+            );
+            p.review
+                .authorizer
+                .execute_with_sources_deferred(
+                    "acme.example.test",
+                    device,
+                    move || Ok(selected),
+                    WorkAuthorizationRequest {
+                        permission: "finance.read".into(),
+                        module: Some("finance".into()),
+                        destination: "finance/payments".into(),
+                        api: true,
+                    },
+                    FinancePaymentIntakeSources,
+                    move |c, current| {
+                        let (config, clock, content) =
+                            (config.clone(), clock.clone(), content.clone());
+                        Box::pin(async move {
+                            let authority = FinancePaymentIntakeAuthority::for_read(
+                                current,
+                                &config,
+                                clock.as_ref(),
+                            );
+                            finish_field_content(
+                                c,
+                                &authority,
+                                current,
+                                content,
+                                false,
+                                clock.now().get(),
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .unwrap()
+        };
+        assert_eq!(response.bytes, bytes);
+        assert_eq!(response.media_type, "image/png");
+        let status_path =
+            format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{link}/status");
+        let r = router
+            .clone()
+            .oneshot(req("GET", &status_path, "ignored", vec![]))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        let status: serde_json::Value =
+            serde_json::from_slice(&to_bytes(r.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(status["data"]["sourceState"], "available");
+        assert_eq!(status["data"]["previewAvailable"], true);
+        let content_path =
+            format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{link}/content");
+        let r = router
+            .clone()
+            .oneshot(req("GET", &content_path, "ignored", vec![]))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()["content-type"], "image/png");
+        assert_eq!(
+            to_bytes(r.into_body(), 10485760).await.unwrap().as_ref(),
+            bytes.as_slice()
+        );
         // Shared specialized-link content cutover assertion.
         Box::pin(assert_shared_specialized_link_content(
             router.clone(),
@@ -1644,117 +2333,271 @@ async fn actual_payment_proof(
             |path| req("GET", path, "ignored", vec![]),
         ))
         .await;
- drop(router);
- worker.shutdown_and_drain().await;Arc::try_unwrap(worker).ok().expect("owned worker clones released").close().await;
- let transactions=erpx_platform_composition::files_system_scan::assemble_development_files_scan(db(),clock.clone()).await.unwrap();
- let cleanup=erpx_platform_composition::field_files_cleanup_worker::FieldFilesCleanupWorker::new(transactions,LocalFieldQuarantineWriter::open(&root,1).unwrap(),clock);
- (set,link,store,directory,cleanup)
-}
+        drop(router);
+        worker.shutdown_and_drain().await;
+        Arc::try_unwrap(worker)
+            .ok()
+            .expect("owned worker clones released")
+            .close()
+            .await;
+        let transactions =
+            erpx_platform_composition::files_system_scan::assemble_development_files_scan(
+                db(),
+                clock.clone(),
+            )
+            .await
+            .unwrap();
+        let cleanup =
+            erpx_platform_composition::field_files_cleanup_worker::FieldFilesCleanupWorker::new(
+                transactions,
+                LocalFieldQuarantineWriter::open(&root, 1).unwrap(),
+                clock,
+            );
+        (set, link, store, directory, cleanup)
+    }
 
-// Explicit privileged corruption fixtures, never a normal user/native journey.
-// The lower default writer fence must be crossed deliberately to keep testing
-// the consuming source guard against a persisted corrupt source. No trigger or
-// assertion is disabled, and nothing reaches operator/shared databases.
-async fn inject_receipt_fixture_change(p:&Parts,payment:&str,sql:&str){
-    let mut tx=p.pool().raw().begin().await.unwrap();
-    sqlx::query(sqlx::AssertSqlSafe(sql)).bind(payment).execute(&mut *tx).await.unwrap();
-    sqlx::query(include_str!("../../../modules/finance/server/src/adapters/native_service_receipt_marker.sql")).bind(payment).bind("company").bind(Vec::<String>::new()).execute(&mut *tx).await.unwrap();
-    tx.commit().await.unwrap();
-}
+    // Explicit privileged corruption fixtures, never a normal user/native journey.
+    // The lower default writer fence must be crossed deliberately to keep testing
+    // the consuming source guard against a persisted corrupt source. No trigger or
+    // assertion is disabled, and nothing reaches operator/shared databases.
+    async fn inject_receipt_fixture_change(p: &Parts, payment: &str, sql: &str) {
+        let mut tx = p.pool().raw().begin().await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(payment)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(include_str!(
+            "../../../modules/finance/server/src/adapters/native_service_receipt_marker.sql"
+        ))
+        .bind(payment)
+        .bind("company")
+        .bind(Vec::<String>::new())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
 
-#[test]
-fn receipt_files_owner_boundary_keeps_visit_policy_closed() {
- use erpx_files_server::public::{field_visit_intake::*,field_visit_upload::*};
- assert!(!erpx_files_server::public::field_visit_link::valid_field_purpose("finance_payment","action","payment_proof"));
- assert!(owner_classification(IntakeOwner::FieldVisit,"finance_payment","action","payment_proof").is_err());
- assert!(owner_classification(IntakeOwner::FinancePayment,"field_service_visit","record","site_photo").is_err());
- let request=FieldFileReservation{filename:"evidence.pdf".into(),media_type:"application/pdf".into(),bytes:42,caption:None,supersedes_link_id:None};
- assert!(normalize_fresh_field_file("payment_proof",&request).is_err());
- assert_eq!(normalize_fresh_owner_file(IntakeOwner::FinancePayment,"payment_proof",&request).unwrap().bytes,42);
-}
+    #[test]
+    fn receipt_files_owner_boundary_keeps_visit_policy_closed() {
+        use erpx_files_server::public::{field_visit_intake::*, field_visit_upload::*};
+        assert!(
+            !erpx_files_server::public::field_visit_link::valid_field_purpose(
+                "finance_payment",
+                "action",
+                "payment_proof"
+            )
+        );
+        assert!(
+            owner_classification(
+                IntakeOwner::FieldVisit,
+                "finance_payment",
+                "action",
+                "payment_proof"
+            )
+            .is_err()
+        );
+        assert!(
+            owner_classification(
+                IntakeOwner::FinancePayment,
+                "field_service_visit",
+                "record",
+                "site_photo"
+            )
+            .is_err()
+        );
+        let request = FieldFileReservation {
+            filename: "evidence.pdf".into(),
+            media_type: "application/pdf".into(),
+            bytes: 42,
+            caption: None,
+            supersedes_link_id: None,
+        };
+        assert!(normalize_fresh_field_file("payment_proof", &request).is_err());
+        assert_eq!(
+            normalize_fresh_owner_file(IntakeOwner::FinancePayment, "payment_proof", &request)
+                .unwrap()
+                .bytes,
+            42
+        );
+    }
 
-#[test]
-fn receipt_confirm_wire_preserves_trimmed_utf16_nested_identity_and_defaults() {
-    use erpx_platform_composition::finance_service_receipt_confirm::normalize_service_receipt_confirm as parse;
-    let body=br#"{"proof":"  bank \ud800  ","bankReference":"  confirmed  ","bankVersion":1.0,"bankTransactionId":"bank","periodId":"period","expectedVersion":3,"allocations":[{"amount":"100.00","invoiceId":"invoice","ignored":true}],"ignored":true}"#;
-    let first=parse(body).unwrap();let second=parse(String::from_utf8(body.to_vec()).unwrap().replace("\\ud800","\\ufffd").as_bytes()).unwrap();
-    assert_eq!(first.input().proof,second.input().proof);assert_ne!(first.normalized(),second.normalized());assert_eq!(first.input().bank_reference,"confirmed");assert!(!first.input().proof.starts_with(' '));assert!(first.input().attachment_set_ids.is_empty());
-    assert_eq!(first.normalized().object_keys().unwrap().unwrap(),vec!["expectedVersion","periodId","bankTransactionId","bankVersion","bankReference","proof","allocations","attachmentSetIds"]);
-    assert!(parse(&serde_json::to_vec(first.input()).unwrap()).is_ok());
-    for (key,value) in [("bankVersion",serde_json::json!(1.5)),("fxRate",serde_json::Value::Null),("bankReference",serde_json::json!(" x ")),("attachmentSetIds",serde_json::Value::Null),("allocations",serde_json::json!([]))] {let mut invalid=serde_json::to_value(first.input()).unwrap();invalid[key]=value;assert!(parse(&serde_json::to_vec(&invalid).unwrap()).is_err(),"{key}");}
-}
+    #[test]
+    fn receipt_confirm_wire_preserves_trimmed_utf16_nested_identity_and_defaults() {
+        use erpx_platform_composition::finance_service_receipt_confirm::normalize_service_receipt_confirm as parse;
+        let body=br#"{"proof":"  bank \ud800  ","bankReference":"  confirmed  ","bankVersion":1.0,"bankTransactionId":"bank","periodId":"period","expectedVersion":3,"allocations":[{"amount":"100.00","invoiceId":"invoice","ignored":true}],"ignored":true}"#;
+        let first = parse(body).unwrap();
+        let second = parse(
+            String::from_utf8(body.to_vec())
+                .unwrap()
+                .replace("\\ud800", "\\ufffd")
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(first.input().proof, second.input().proof);
+        assert_ne!(first.normalized(), second.normalized());
+        assert_eq!(first.input().bank_reference, "confirmed");
+        assert!(!first.input().proof.starts_with(' '));
+        assert!(first.input().attachment_set_ids.is_empty());
+        assert_eq!(
+            first.normalized().object_keys().unwrap().unwrap(),
+            vec![
+                "expectedVersion",
+                "periodId",
+                "bankTransactionId",
+                "bankVersion",
+                "bankReference",
+                "proof",
+                "allocations",
+                "attachmentSetIds"
+            ]
+        );
+        assert!(parse(&serde_json::to_vec(first.input()).unwrap()).is_ok());
+        for (key, value) in [
+            ("bankVersion", serde_json::json!(1.5)),
+            ("fxRate", serde_json::Value::Null),
+            ("bankReference", serde_json::json!(" x ")),
+            ("attachmentSetIds", serde_json::Value::Null),
+            ("allocations", serde_json::json!([])),
+        ] {
+            let mut invalid = serde_json::to_value(first.input()).unwrap();
+            invalid[key] = value;
+            assert!(
+                parse(&serde_json::to_vec(&invalid).unwrap()).is_err(),
+                "{key}"
+            );
+        }
+    }
 
-#[test]
-fn receipt_bank_wire_retains_nested_utf16_and_validates_calendar_types() {
-    use erpx_platform_composition::finance_service_receipt_bank::normalize_service_receipt_bank as parse;
-    let body=br#"{"settlementPaymentId":"pay-r","bankAccount":"bank","statementNumber":"S","statementDate":"2026-11-01","opening":"0","closing":"100","sourceHash":"synthetic-hash","rows":[{"externalId":"row","transactionDate":"2026-11-01","description":"\ud800","amount":"100","currency":"THB","ignored":true}]}"#;
-    let first=parse(body).unwrap();let replacement=String::from_utf8(body.to_vec()).unwrap().replace("\\ud800","\\ufffd");let second=parse(replacement.as_bytes()).unwrap();
-    assert_eq!(first.input().rows[0].description,second.input().rows[0].description);assert_ne!(first.normalized(),second.normalized());assert_eq!(first.input().settlement_payment_id,"pay-r");assert!(parse(&serde_json::to_vec(first.input()).unwrap()).is_ok());
-    for (key,value) in [("statementDate",serde_json::json!("2026-02-30")),("sourceHash",serde_json::json!("short")),("rows",serde_json::Value::Null)] {let mut bad=serde_json::to_value(first.input()).unwrap();bad[key]=value;assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());}
-}
+    #[test]
+    fn receipt_bank_wire_retains_nested_utf16_and_validates_calendar_types() {
+        use erpx_platform_composition::finance_service_receipt_bank::normalize_service_receipt_bank as parse;
+        let body=br#"{"settlementPaymentId":"pay-r","bankAccount":"bank","statementNumber":"S","statementDate":"2026-11-01","opening":"0","closing":"100","sourceHash":"synthetic-hash","rows":[{"externalId":"row","transactionDate":"2026-11-01","description":"\ud800","amount":"100","currency":"THB","ignored":true}]}"#;
+        let first = parse(body).unwrap();
+        let replacement = String::from_utf8(body.to_vec())
+            .unwrap()
+            .replace("\\ud800", "\\ufffd");
+        let second = parse(replacement.as_bytes()).unwrap();
+        assert_eq!(
+            first.input().rows[0].description,
+            second.input().rows[0].description
+        );
+        assert_ne!(first.normalized(), second.normalized());
+        assert_eq!(first.input().settlement_payment_id, "pay-r");
+        assert!(parse(&serde_json::to_vec(first.input()).unwrap()).is_ok());
+        for (key, value) in [
+            ("statementDate", serde_json::json!("2026-02-30")),
+            ("sourceHash", serde_json::json!("short")),
+            ("rows", serde_json::Value::Null),
+        ] {
+            let mut bad = serde_json::to_value(first.input()).unwrap();
+            bad[key] = value;
+            assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
+        }
+    }
 
-#[test]
-fn receipt_create_wire_retains_schema_order_utf16_and_optional_setup() {
-    use erpx_platform_composition::finance_service_receipt_create::normalize_service_receipt_create as parse;
-    let raw=parse(br#"{"amount":"100","currency":"thb","paymentDate":"2026-11-01","paymentNumber":"\ud800","kind":"receipt","settlementInvoiceId":"field-invoice","ignored":true}"#).unwrap();
-    let replaced=parse(br#"{"kind":"receipt","paymentNumber":"\ufffd","paymentDate":"2026-11-01","currency":"thb","amount":"100","settlementInvoiceId":"field-invoice"}"#).unwrap();
-    assert_eq!(raw.input().payment_number,replaced.input().payment_number);assert_ne!(raw.normalized(),replaced.normalized());assert_eq!(raw.input().currency,"thb");assert_eq!(raw.input().bank_account,"");
-    assert_eq!(raw.normalized().object_keys().unwrap().unwrap(),vec!["kind","paymentNumber","paymentDate","currency","amount","settlementInvoiceId"]);
-    assert!(parse(br#"{"kind":"receipt","paymentNumber":"x","paymentDate":"2026-02-30","currency":"THB","amount":"100"}"#).is_err());
-    assert!(parse(br#"{"kind":"receipt","paymentNumber":"x","paymentDate":"2026-11-01","currency":"THB","amount":100}"#).is_err());
-}
+    #[test]
+    fn receipt_create_wire_retains_schema_order_utf16_and_optional_setup() {
+        use erpx_platform_composition::finance_service_receipt_create::normalize_service_receipt_create as parse;
+        let raw=parse(br#"{"amount":"100","currency":"thb","paymentDate":"2026-11-01","paymentNumber":"\ud800","kind":"receipt","settlementInvoiceId":"field-invoice","ignored":true}"#).unwrap();
+        let replaced=parse(br#"{"kind":"receipt","paymentNumber":"\ufffd","paymentDate":"2026-11-01","currency":"thb","amount":"100","settlementInvoiceId":"field-invoice"}"#).unwrap();
+        assert_eq!(raw.input().payment_number, replaced.input().payment_number);
+        assert_ne!(raw.normalized(), replaced.normalized());
+        assert_eq!(raw.input().currency, "thb");
+        assert_eq!(raw.input().bank_account, "");
+        assert_eq!(
+            raw.normalized().object_keys().unwrap().unwrap(),
+            vec![
+                "kind",
+                "paymentNumber",
+                "paymentDate",
+                "currency",
+                "amount",
+                "settlementInvoiceId"
+            ]
+        );
+        assert!(parse(br#"{"kind":"receipt","paymentNumber":"x","paymentDate":"2026-02-30","currency":"THB","amount":"100"}"#).is_err());
+        assert!(parse(br#"{"kind":"receipt","paymentNumber":"x","paymentDate":"2026-11-01","currency":"THB","amount":100}"#).is_err());
+    }
 
-#[test]
-fn receipt_review_wire_preserves_utf16_identity_and_original_proof_policy() {
-    use erpx_platform_composition::finance_service_receipt_review::normalize_service_receipt_decision as parse;
-    let raw=parse(br#"{"unknown":true,"proof":"  bank \ud800  ","expectedVersion":2.0}"#,true).unwrap();
-    let replaced=parse(br#"{"expectedVersion":2,"proof":"  bank \ufffd  "}"#,true).unwrap();
-    assert_eq!(raw.input().expected_version,2);
-    assert_eq!(raw.input().proof,replaced.input().proof);
-    assert_ne!(raw.normalized(),replaced.normalized());
-    assert_eq!(raw.normalized().object_keys().unwrap().unwrap(),vec!["expectedVersion","proof"]);
-    for invalid in [r#"{"expectedVersion":0,"proof":"x"}"#,r#"{"expectedVersion":1.5,"proof":"x"}"#,r#"{"expectedVersion":1,"proof":null}"#,r#"[]"#] {assert_eq!(parse(invalid.as_bytes(),true).err().unwrap().code,"VALIDATION_FAILED");}
-    // Blank is valid transport input; current authorization/replay precedes the business rejection.
-    assert_eq!(parse(br#"{"expectedVersion":1,"proof":"  "}"#,false).unwrap().input().proof,"  ");
-}
+    #[test]
+    fn receipt_review_wire_preserves_utf16_identity_and_original_proof_policy() {
+        use erpx_platform_composition::finance_service_receipt_review::normalize_service_receipt_decision as parse;
+        let raw = parse(
+            br#"{"unknown":true,"proof":"  bank \ud800  ","expectedVersion":2.0}"#,
+            true,
+        )
+        .unwrap();
+        let replaced = parse(br#"{"expectedVersion":2,"proof":"  bank \ufffd  "}"#, true).unwrap();
+        assert_eq!(raw.input().expected_version, 2);
+        assert_eq!(raw.input().proof, replaced.input().proof);
+        assert_ne!(raw.normalized(), replaced.normalized());
+        assert_eq!(
+            raw.normalized().object_keys().unwrap().unwrap(),
+            vec!["expectedVersion", "proof"]
+        );
+        for invalid in [
+            r#"{"expectedVersion":0,"proof":"x"}"#,
+            r#"{"expectedVersion":1.5,"proof":"x"}"#,
+            r#"{"expectedVersion":1,"proof":null}"#,
+            r#"[]"#,
+        ] {
+            assert_eq!(
+                parse(invalid.as_bytes(), true).err().unwrap().code,
+                "VALIDATION_FAILED"
+            );
+        }
+        // Blank is valid transport input; current authorization/replay precedes the business rejection.
+        assert_eq!(
+            parse(br#"{"expectedVersion":1,"proof":"  "}"#, false)
+                .unwrap()
+                .input()
+                .proof,
+            "  "
+        );
+    }
 
-#[tokio::test]
-async fn finance_service_invoice_workspace_uses_real_included_history() {
-    receipt_workspace_case(false,false,false,false,false).await;
-}
-#[tokio::test]
-async fn finance_service_invoice_workspace_secondary_book_settlement() {
-    receipt_workspace_case(true,false,false,false,false).await;
-}
-#[tokio::test]
-async fn finance_service_invoice_workspace_optional_evidence_http_confirmation() {
-    receipt_workspace_case(false,true,false,false,false).await;
-}
-#[tokio::test]
-async fn finance_service_invoice_workspace_rejects_foreign_field_billing() {
-    receipt_workspace_case(false,false,true,false,false).await;
-}
-#[cfg(feature = "files-scan-worker")]
-#[tokio::test]
-async fn finance_payment_file_withdrawal_dispatches_through_public_route() {
-    receipt_workspace_case_with_withdrawal_checkpoint(false, false, false, true, false, true).await;
-}
+    #[tokio::test]
+    async fn finance_service_invoice_workspace_uses_real_included_history() {
+        receipt_workspace_case(false, false, false, false, false).await;
+    }
+    #[tokio::test]
+    async fn finance_service_invoice_workspace_secondary_book_settlement() {
+        receipt_workspace_case(true, false, false, false, false).await;
+    }
+    #[tokio::test]
+    async fn finance_service_invoice_workspace_optional_evidence_http_confirmation() {
+        receipt_workspace_case(false, true, false, false, false).await;
+    }
+    #[tokio::test]
+    async fn finance_service_invoice_workspace_rejects_foreign_field_billing() {
+        receipt_workspace_case(false, false, true, false, false).await;
+    }
+    #[cfg(feature = "files-scan-worker")]
+    #[tokio::test]
+    async fn finance_payment_file_withdrawal_dispatches_through_public_route() {
+        receipt_workspace_case_with_withdrawal_checkpoint(false, false, false, true, false, true).await;
+    }
 
-#[cfg(feature="files-scan-worker")]
-#[tokio::test]
+        #[cfg(feature = "files-scan-worker")]
+    #[tokio::test]
 async fn finance_service_invoice_workspace_actual_payment_files() {
-    receipt_workspace_case(false,false,false,true,false).await;
-}
-#[tokio::test]
-async fn fully_covered_field_invoice_uses_native_independent_confirmation(){Box::pin(receipt_workspace_case(false,false,false,false,true)).await;}
+        receipt_workspace_case(false, false, false, true, false).await;
+    }
+    #[tokio::test]
+    async fn fully_covered_field_invoice_uses_native_independent_confirmation() {
+        Box::pin(receipt_workspace_case(false, false, false, false, true)).await;
+    }
 
-#[tokio::test]
-async fn service_invoice_post_production_requires_current_company_release_before_source_lookup() {
-    use erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration;
-    use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
-    use erpx_platform_composition::finance_service_invoice_post::execute_service_invoice_post;
-    use erpx_workflow_server::public::commands::WorkflowRequest;
-    account::with_system(|system| async move {
+    #[tokio::test]
+    async fn service_invoice_post_production_requires_current_company_release_before_source_lookup()
+    {
+        use erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration;
+        use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+        use erpx_platform_composition::finance_service_invoice_post::execute_service_invoice_post;
+        use erpx_workflow_server::public::commands::WorkflowRequest;
+        account::with_system(|system| async move {
         let p=setup(system).await;
         let db=p.pool().raw();
         let accepted:i64=sqlx::query_scalar("SELECT count(*) FROM company_release_acceptances WHERE company_id='company'").fetch_one(db).await.unwrap();
@@ -1767,11 +2610,11 @@ async fn service_invoice_post_production_requires_current_company_release_before
         let effects:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_journals WHERE id='journal-production-release-missing'),(SELECT count(*) FROM money_transaction_snapshots WHERE source_type='finance_invoice' AND source_id='unresolved-source'),(SELECT count(*) FROM command_receipts WHERE command_id='production-release-missing'),(SELECT count(*) FROM audit_events WHERE command_id='production-release-missing'),(SELECT count(*) FROM outbox_events WHERE command_id='production-release-missing')").fetch_one(db).await.unwrap();
         assert_eq!(effects,(0,0,0,0,0));
     }).await;
-}
-#[tokio::test]
-async fn service_only_visit_drains_and_hands_off_native_invoice_without_helpdesk(){
- for exercise_parts in [false,true]{
- account::with_system(move |system|Box::pin(async move{
+    }
+    #[tokio::test]
+    async fn service_only_visit_drains_and_hands_off_native_invoice_without_helpdesk() {
+        for exercise_parts in [false, true] {
+            account::with_system(move |system|Box::pin(async move{
   let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;system.scenario.clock.0.store(now,Ordering::SeqCst);
   let p=crate::facts::setup_service_only_without_finance(system).await;setup_agreement_review_facts(&p,now).await;let system=&p.review.system;let db=p.pool().raw();
   sqlx::query("UPDATE hr_engagements SET start_date='2020-01-01' WHERE id='field-engagement'").execute(db).await.unwrap();
@@ -1848,14 +2691,14 @@ async fn service_only_visit_drains_and_hands_off_native_invoice_without_helpdesk
   let other_grants:i64=sqlx::query_scalar("SELECT count(*) FROM company_package_grants WHERE package_id<>'service'").fetch_one(db).await.unwrap();assert_eq!(other_grants,0);
   runtime.close().await;
  })).await;
- }
-}
-// The original partial/non-warranty refusals need actual native invoice
-// lineage, not a forged zero invoice or a pure policy boolean.
-#[tokio::test]
-async fn monetary_field_invoice_rejects_no_charge_without_mutating_its_draft(){
-    for discount in [5000_i64,0] {
-        account::with_system(move |system|Box::pin(async move{
+        }
+    }
+    // The original partial/non-warranty refusals need actual native invoice
+    // lineage, not a forged zero invoice or a pure policy boolean.
+    #[tokio::test]
+    async fn monetary_field_invoice_rejects_no_charge_without_mutating_its_draft() {
+        for discount in [5000_i64, 0] {
+            account::with_system(move |system|Box::pin(async move{
             let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
             system.scenario.clock.0.store(now,Ordering::SeqCst);
             let p=crate::facts::setup_without_finance_history_covered(system).await;
@@ -2019,128 +2862,576 @@ async fn monetary_field_invoice_rejects_no_charge_without_mutating_its_draft(){
             }
             runtime.close().await;
         })).await;
-    }
-}
-#[cfg(feature="files-scan-worker")]
-#[tokio::test]
-async fn fully_covered_field_invoice_retains_actual_visit_files(){Box::pin(receipt_workspace_case(false,false,false,true,true)).await;}
-pub(super) async fn no_charge_response(router:axum::Router,request:Request<Body>,expected:StatusCode)->serde_json::Value{
-    let label=format!("{} {}",request.method(),request.uri());let response=tokio::spawn(async move{router.oneshot(request).await}).await.unwrap().unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),2*1024*1024).await.unwrap();assert_eq!(status,expected,"{label}: {}",String::from_utf8_lossy(&bytes));serde_json::from_slice(&bytes).unwrap()
-}
-async fn native_service_commercial_withdrawal(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime){
-    use erpx_platform_shared_server::public::Clock;
-    use erpx_identity_access_server::public::{platform_commercial_authority::*,account_security::*,*};
-    use erpx_commercial_server::public::{purchases::*,package_review::*};
-    use erpx_platform_composition::field_service_package_settlement::{preview_service_package_batch,apply_service_package_batch};
-    let system=&p.review.system;let db=system.control.raw();let clock=system.scenario.clock.as_ref();let now=clock.now().get();
-    let policy=account::fixture::account::policy();let registry=account::fixture::account::holding_registry();
-    // Operator/role publication is explicit fixture data. Sign-in, SSO, MFA,
-    // raw five-owner settlement, review and every grant write are native.
-    sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('platform','platform_field_settlement','Service settlement reviewer',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('platform','platform_field_settlement',1,'[\"platform.commercial.read\",\"platform.commercial.manage\"]','[]','[\"platform\"]','fixture',0);INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version)VALUES('platform','fixture-a','local:fixture-a','active','local',1)").execute(db).await.unwrap();
-    sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until)VALUES('native-service-settlement','fixture-a','platform_field_settlement','[]',$1,$2)").bind(now-1000).bind(now+3600000).execute(db).await.unwrap();
-    let central=account::login(system,"a@example.test",None).await;let child=account::child(system,&central,account::ACME).await;
-    let device=DeviceProof{active:Some(SystemAuthenticationSecrets.digest(SecretPurpose::Session,&child.token)),..Default::default()};
-    let actor=PlatformCommercialSelection{user_id:"fixture-a".into(),session_id:child.result.session_id.clone(),assignment_id:"native-service-settlement".into(),role:"platform_field_settlement".into(),role_revision:1};
-    let commercial=runtime.router();
-    let commercial_cookie=format!("__Host-erpx-product={}",child.token.expose());
-    let request=|method:&str,path:&str,key:&str,body:serde_json::Value|Request::builder().method(method).uri(path).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&commercial_cookie).header("content-type","application/json").header("idempotency-key",key).body(if method=="GET"{Body::empty()}else{Body::from(body.to_string())}).unwrap();
-    // Public lifecycle admission precedes shape validation. A client-provided
-    // package label never substitutes an authenticated Platform authority.
-    let anonymous=Request::builder().method("POST").uri("/api/v1/platform/commercial/packages/preview").header("host","acme.example.test").header("origin","https://acme.example.test").header("content-type","application/json").body(Body::from("{}")).unwrap();
-    let denied=no_charge_response(commercial.clone(),anonymous,StatusCode::UNAUTHORIZED).await;assert_eq!(denied["error"]["code"],"UNAUTHENTICATED");
-    let foreign=Request::builder().method("POST").uri("/api/v1/platform/commercial/packages/preview").header("host","acme.example.test").header("origin","https://foreign.example.test").header("content-type","application/json").body(Body::from("invalid-json")).unwrap();
-    let denied=no_charge_response(commercial.clone(),foreign,StatusCode::FORBIDDEN).await;assert_eq!(denied["error"]["code"],"ORIGIN_FORBIDDEN");
-    let companies=no_charge_response(commercial.clone(),request("GET","/api/v1/platform/commercial","",json!(null)),StatusCode::OK).await;
-    assert_eq!(companies["data"]["canApply"],true);
-    assert!(companies["data"]["companies"].as_array().unwrap().iter().any(|row|row["id"]=="company"&&row["holdingId"]=="h001"&&row["name"].as_str().is_some_and(|s|!s.is_empty())&&row["holding"].as_str().is_some_and(|s|!s.is_empty())));
-    let enrolled=no_charge_response(commercial.clone(),request("POST","/api/v1/account/iam/mfa/enroll","",json!({})),StatusCode::OK).await;assert_eq!(enrolled["data"]["secret"].as_str().unwrap().len(),32);
-    let keys=Arc::new(AccountMfaKeyring::new("fixture".into(),vec![("fixture".into(),[7;32])]).unwrap());
-    let envelope:String=sqlx::query_scalar("SELECT secret FROM iam_mfa WHERE user_id='fixture-a'").fetch_one(db).await.unwrap();
-    let code=keys.open("fixture-a",&envelope).unwrap().code(now/30000).unwrap();
-    let verified=no_charge_response(commercial.clone(),request("POST","/api/v1/account/iam/mfa/verify","",json!({"code":code})),StatusCode::OK).await;assert!(verified["data"]["verifiedUntil"].as_i64().unwrap()>now);
-    let holding=erpx_platform_shared_server::public::HoldingId::new("h001").unwrap();let company=erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
-    let signer=Arc::new(PackageLifecycleReviewSigner::new("fixture-only-secret-32-characters-minimum").unwrap());
-    for state in ["draining","inactive"]{
-        let catalogue=current_package_catalogue().unwrap();
-        let mut read=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *read).await.unwrap();lock_commercial_authority_sources(&mut read).await.unwrap();
-        let facts=PgCompanyPurchaseReader::new(holding.clone(),company.clone(),&mut read,&catalogue).read(&company).await.unwrap();read.rollback().await.unwrap();
-        let changes:Vec<_>=facts.grants.iter().filter(|g|matches!(g.package_id.as_str(),"service"|"service-parts-assets")&&g.state!=state).map(|g|BatchChange{expected_version:g.version,grant:CompanyPackageGrant{state:state.into(),version:g.version+1,reason:"Reviewed native Service settlement".into(),evidence:"test:actual-native-service-settlement".into(),..g.clone()}}).collect();
-        if changes.is_empty(){continue;}
-        let input=GrantBatch{company_id:company.as_str().into(),expected_revision:package_grant_revision(company.as_str(),&facts.grants).unwrap(),idempotency_key:format!("native-service-{state}-batch"),changes};
-        let mut control=db.begin().await.unwrap();
-        let read_authority=verify_platform_commercial_authority(&mut control,"acme.example.test",device.clone(),policy.clone(),registry.clone(),&holding,actor.clone(),PlatformCommercialOperation::Read,clock.now().get()).await.unwrap();
-        let mut unit=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *unit).await.unwrap();
-        let preview=Box::pin(preview_service_package_batch(&mut unit,&mut control,&read_authority,clock,holding.clone(),&input,&signer)).await.unwrap();
-        let forbidden=Box::pin(apply_service_package_batch(&mut unit,&mut control,&read_authority,clock,holding.clone(),&input,&signer,&preview.review.token)).await;
-        assert!(matches!(forbidden,Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e))if e.code=="PLATFORM_COMMERCIAL_REQUIRED"));unit.rollback().await.unwrap();control.rollback().await.unwrap();
-        let view=no_charge_response(commercial.clone(),request("GET","/api/v1/platform/commercial/packages?holdingId=h001&companyId=company","",json!(null)),StatusCode::OK).await;
-        assert_eq!(view["data"]["companyId"],"company");assert_eq!(view["data"]["revision"],input.expected_revision);assert_eq!(view["data"]["billingMode"],"sandbox");
-        let mut wire=input.clone();for change in &mut wire.changes{change.grant.reason=format!("\u{feff}  {}  \u{202f}",change.grant.reason);change.grant.evidence=format!("  {}  ",change.grant.evidence);}
-        let http_preview=no_charge_response(commercial.clone(),request("POST","/api/v1/platform/commercial/packages/preview","",json!({"holdingId":"h001","request":wire})),StatusCode::OK).await;
-        assert_eq!(http_preview["data"]["comparison"],serde_json::to_value(&preview.comparison).unwrap());
-        let token=http_preview["data"]["review"]["token"].as_str().unwrap();
-        let apply_body=json!({"holdingId":"h001","request":input,"token":token});
-        if state=="inactive" {
-            let before:(String,i64,i64)=sqlx::query_as("SELECT (SELECT name FROM finance_parties WHERE id='customer'),(SELECT count(*) FROM company_package_grant_events WHERE company_id='company'),(SELECT count(*) FROM company_package_history_rights WHERE company_id='company')").fetch_one(p.pool().raw()).await.unwrap();
-            sqlx::raw_sql("CREATE SEQUENCE native_settlement_fault_attempt;CREATE FUNCTION native_settlement_fault() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM nextval('native_settlement_fault_attempt');UPDATE finance_parties SET name=name||' late source' WHERE id='customer';RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER native_settlement_fault AFTER INSERT ON company_package_change_sets DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.id='native-service-inactive-batch') EXECUTE FUNCTION native_settlement_fault()").execute(p.pool().raw()).await.unwrap();
-            let result=no_charge_response(commercial.clone(),request("POST","/api/v1/platform/commercial/packages/apply",&input.idempotency_key,apply_body.clone()),StatusCode::CONFLICT).await;
-            assert_eq!(result["error"]["code"],"FIELD_SERVICE_CUSTOMERS_CHANGED");
-            let attempted:bool=sqlx::query_scalar("SELECT is_called FROM native_settlement_fault_attempt").fetch_one(p.pool().raw()).await.unwrap();assert!(attempted,"the actual deferred mutation must execute");
-            let after:(String,i64,i64)=sqlx::query_as("SELECT (SELECT name FROM finance_parties WHERE id='customer'),(SELECT count(*) FROM company_package_grant_events WHERE company_id='company'),(SELECT count(*) FROM company_package_history_rights WHERE company_id='company')").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(after,before);
-            let staged:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM company_package_change_sets WHERE id='native-service-inactive-batch'),(SELECT count(*) FROM company_package_review_evidence WHERE change_set_id='native-service-inactive-batch'),(SELECT count(*) FROM company_package_grants WHERE company_id='company' AND package_id IN('service','service-parts-assets') AND state<>'draining')").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(staged,(0,0,0));
-            sqlx::raw_sql("DROP TRIGGER native_settlement_fault ON company_package_change_sets;DROP FUNCTION native_settlement_fault();DROP SEQUENCE native_settlement_fault_attempt").execute(p.pool().raw()).await.unwrap();
         }
-        let applied=no_charge_response(commercial.clone(),request("POST","/api/v1/platform/commercial/packages/apply",&input.idempotency_key,apply_body.clone()),StatusCode::OK).await;
-        assert_eq!(applied["data"]["receipt"],serde_json::to_value(&preview.comparison).unwrap());
-        let recovered=no_charge_response(commercial.clone(),request("POST","/api/v1/platform/commercial/packages/apply",&input.idempotency_key,apply_body),StatusCode::OK).await;assert_eq!(recovered,applied);
-        let counts:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM company_package_change_sets WHERE id=$1),(SELECT count(*) FROM company_package_review_evidence WHERE change_set_id=$1 AND actor_id='fixture-a' AND assignment_id='native-service-settlement')").bind(&input.idempotency_key).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(counts,(1,1));
     }
-}
-async fn no_charge_native_invoice(runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,field:&str,reviewer:&str,suffix:&str,now:i64)->String{
-    let request=json!({"entity":"request","agreementId":"agreement","agreementVersion":2,"title":"Actual covered routing review","issue":"Inspect covered equipment","site":"Customer site","technicianId":"fixture-a","scheduledAt":now+60000});
-    let created=send(&runtime.router(),field,&format!("{suffix}-request"),&request.to_string()).await;assert_eq!(created.0,StatusCode::OK,"{}",created.1);let order=created.1["data"]["id"].as_str().unwrap();
-    for (action,version) in [("dispatch",1),("start",2),("complete",3)]{
-        let mut body=json!({"id":order,"action":action,"expectedVersion":version,"reason":"Actual covered visit progression"});if action=="complete"{body["laborMinutes"]=json!(5);body["evidence"]=json!("Actual completed warranty work");body["customerConfirmation"]=json!("Customer accepted covered work");}
-        let result=send(&runtime.router(),field,&format!("{suffix}-{action}"),&body.to_string()).await;assert_eq!(result.0,StatusCode::OK,"{}",result.1);
+    #[cfg(feature = "files-scan-worker")]
+    #[tokio::test]
+    async fn fully_covered_field_invoice_retains_actual_visit_files() {
+        Box::pin(receipt_workspace_case(false, false, false, true, true)).await;
     }
-    let released=send_as(&runtime.router(),reviewer,"agreement-reviewer-b",&format!("{suffix}-billing"),&json!({"id":order,"action":"release-billing","expectedVersion":4,"reason":"Independent covered billing release"}).to_string()).await;assert_eq!(released.0,StatusCode::OK,"{}",released.1);format!("field-invoice-{suffix}-billing")
-}
-async fn no_charge_native_routing(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,now:i64,field:&str,reviewer:&str,cookie_c:&str)->String{
-    let system=&p.review.system;let db=p.pool().raw();
-    let original_grants:serde_json::Value=sqlx::query_scalar("SELECT COALESCE(jsonb_agg(to_jsonb(g) ORDER BY package_id),'[]'::jsonb) FROM company_package_grants g WHERE company_id='company'").fetch_one(db).await.unwrap();
-    // Authority/roster facts only. All responsibilities/defaults, invoices and
-    // confirmations below are actual native public commands under normal SSO.
-    sqlx::query("INSERT INTO \"user\"(id,name,email,\"emailVerified\",\"createdAt\",\"updatedAt\")VALUES('fixture-d','Independent No Charge D','d@example.test',1,$1,$1)").bind(now).execute(system.control.raw()).await.unwrap();
-    sqlx::query("INSERT INTO account(id,\"accountId\",\"providerId\",issuer,\"userId\",password,\"createdAt\",\"updatedAt\") SELECT 'fixture-d','fixture-d','credential','local:credential','fixture-d',password,$1,$1 FROM account WHERE id='fixture-a'").bind(now).execute(system.control.raw()).await.unwrap();
-    sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','no_charge_flow_admin','Company invoice administrator',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','no_charge_flow_admin',1,'["finance.read","module.finance.read","organization.manage"]','[]','["holding"]','synthetic',0);INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)VALUES('no-charge-person-d','fixture-d','company','Independent reviewer D','TH','active','fixture-a',0,0);INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)VALUES('no-charge-engagement-d','no-charge-person-d','company','employee','salaried','active','2020-01-01','Reviewer','THB','fixture-a',0,0);INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-d','local:fixture-d','no-charge-person-d','active','local',1)"#).execute(db).await.unwrap();
-    for (id,user,role) in [("finance-no-charge-admin","fixture-a","no_charge_flow_admin"),("finance-fixture-d","fixture-d","native_no_charge_review")]{sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES($1,$2,$3,'[\"finance\"]','company',$4,$5,3,'holding')").bind(id).bind(user).bind(role).bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();}
-    let mut cookies=Vec::new();for (email,assignment) in [("a@example.test","finance-no-charge-admin"),("d@example.test","finance-fixture-d")]{
-        let central=account::login(system,email,None).await;let child=account::child(system,&central,account::ACME).await;let cookie=format!("__Host-erpx-product={}",child.token.expose());
-        let request=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/work-roles").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookie).header("x-erpx-context-company","company").body(Body::from(json!({"assignmentId":assignment,"assignmentVersion":3,"revision":0}).to_string())).unwrap();no_charge_response(runtime.router(),request,StatusCode::OK).await;cookies.push(cookie);
+    pub(super) async fn no_charge_response(
+        router: axum::Router,
+        request: Request<Body>,
+        expected: StatusCode,
+    ) -> serde_json::Value {
+        let label = format!("{} {}", request.method(), request.uri());
+        let response = tokio::spawn(async move { router.oneshot(request).await })
+            .await
+            .unwrap()
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
+        assert_eq!(
+            status,
+            expected,
+            "{label}: {}",
+            String::from_utf8_lossy(&bytes)
+        );
+        serde_json::from_slice(&bytes).unwrap()
     }
-    let call=|method:&str,id:&str,action:&str,cookie:&str,assignment:&str,key:&str,body:serde_json::Value|Request::builder().method(method).uri(format!("/api/v1/holdings/acme/finance/invoices/{id}/{action}")).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("x-erpx-context-company","company").header("x-erpx-context-revision","1").header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").header("idempotency-key",key).body(if method=="GET"{Body::empty()}else{Body::from(body.to_string())}).unwrap();
-    let seed=no_charge_native_invoice(runtime,field,reviewer,"no-charge-default-seed",now).await;
-    let view=no_charge_response(runtime.router(),call("GET",&seed,"workspace",&cookies[0],"finance-no-charge-admin","",json!(null)),StatusCode::OK).await;assert_eq!(view["flow"]["canManage"],true);
-    let assigned=no_charge_response(runtime.router(),call("POST",&seed,"flow",&cookies[0],"finance-no-charge-admin","no-charge-default-c",json!({"stepKey":"draft","userId":"fixture-c","expectedVersion":view["flow"]["version"],"recordVersion":1,"reason":"Normal default for independent covered review","saveDefault":true})),StatusCode::OK).await;
-    let revision:i64=sqlx::query_scalar("SELECT max(revision) FROM flow_defaults WHERE company_id='company' AND kind='invoice'").fetch_one(db).await.unwrap();
-    let original_default:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(d) FROM flow_defaults d WHERE company_id='company' AND kind='invoice' AND revision=$1").bind(revision).fetch_one(db).await.unwrap();
-    let captured_seed=no_charge_response(runtime.router(),call("GET",&seed,"workspace",cookie_c,"finance-fixture-c","",json!(null)),StatusCode::OK).await;
-    let inherited=no_charge_native_invoice(runtime,field,reviewer,"no-charge-inherited",now).await;
-    let captured=no_charge_response(runtime.router(),call("GET",&inherited,"workspace",cookie_c,"finance-fixture-c","",json!(null)),StatusCode::OK).await;assert_eq!(captured["noCharge"]["canConfirm"],true);assert_eq!(captured["flow"]["version"],0);assert_eq!(captured["flow"]["defaultsRevision"],revision);
-    let input=json!({"expectedVersion":1,"contextKey":captured["noCharge"]["contextKey"],"reason":"Retain the actual captured Company default"});
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE SEQUENCE no_charge_default_attempt;CREATE FUNCTION no_charge_default_fault() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM nextval('no_charge_default_attempt');UPDATE flow_defaults SET primary_user_id='fixture-d' WHERE company_id='company' AND revision={revision};RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER no_charge_default_fault AFTER INSERT ON outbox_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='no-charge-inherited-confirm') EXECUTE FUNCTION no_charge_default_fault()"))).execute(db).await.unwrap();
-    let failed=no_charge_response(runtime.router(),call("POST",&inherited,"confirm-no-charge",cookie_c,"finance-fixture-c","no-charge-inherited-confirm",input.clone()),StatusCode::CONFLICT).await;assert_eq!(failed["error"]["code"],"FLOW_ROUTING_CHANGED");
-    let attempted:bool=sqlx::query_scalar("SELECT is_called FROM no_charge_default_attempt").fetch_one(db).await.unwrap();assert!(attempted);
-    let primary:String=sqlx::query_scalar("SELECT primary_user_id FROM flow_defaults WHERE company_id='company' AND revision=$1").bind(revision).fetch_one(db).await.unwrap();assert_eq!(primary,"fixture-c");
-    let after_default:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(d) FROM flow_defaults d WHERE company_id='company' AND kind='invoice' AND revision=$1").bind(revision).fetch_one(db).await.unwrap();assert_eq!(after_default,original_default);
-    let rolled_back:(i64,i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT version FROM finance_invoices WHERE id=$1),(SELECT count(*) FROM flow_routes WHERE kind='invoice' AND record_id=$1),(SELECT count(*) FROM finance_service_no_charge_confirmations WHERE command_id='no-charge-inherited-confirm'),(SELECT count(*) FROM command_receipts WHERE command_id='no-charge-inherited-confirm'),(SELECT count(*) FROM audit_events WHERE command_id='no-charge-inherited-confirm'),(SELECT count(*) FROM outbox_events WHERE command_id='no-charge-inherited-confirm')").bind(&inherited).fetch_one(db).await.unwrap();assert_eq!(rolled_back,(1,0,0,0,0,0));
-    sqlx::raw_sql("DROP TRIGGER no_charge_default_fault ON outbox_events;DROP FUNCTION no_charge_default_fault();DROP SEQUENCE no_charge_default_attempt").execute(db).await.unwrap();
-    let confirmed=no_charge_response(runtime.router(),call("POST",&inherited,"confirm-no-charge",cookie_c,"finance-fixture-c","no-charge-inherited-confirm",input.clone()),StatusCode::OK).await;
-    let route:(i64,i64)=sqlx::query_as("SELECT version,defaults_revision FROM flow_routes WHERE company_id='company' AND kind='invoice' AND record_id=$1").bind(&inherited).fetch_one(db).await.unwrap();assert_eq!(route,(1,revision));
-    // Existing-route CAS is distinct from default materialization above.
-    // Create/route/confirm through native public commands; late SQL is only the
-    // existing disposable fault mechanism, never a source/authority shortcut.
-    let routed=Box::pin(async {
+    async fn native_service_commercial_withdrawal(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+    ) {
+        use erpx_commercial_server::public::{package_review::*, purchases::*};
+        use erpx_identity_access_server::public::{
+            account_security::*, platform_commercial_authority::*, *,
+        };
+        use erpx_platform_composition::field_service_package_settlement::{
+            apply_service_package_batch, preview_service_package_batch,
+        };
+        use erpx_platform_shared_server::public::Clock;
+        let system = &p.review.system;
+        let db = system.control.raw();
+        let clock = system.scenario.clock.as_ref();
+        let now = clock.now().get();
+        let policy = account::fixture::account::policy();
+        let registry = account::fixture::account::holding_registry();
+        // Operator/role publication is explicit fixture data. Sign-in, SSO, MFA,
+        // raw five-owner settlement, review and every grant write are native.
+        sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('platform','platform_field_settlement','Service settlement reviewer',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('platform','platform_field_settlement',1,'[\"platform.commercial.read\",\"platform.commercial.manage\"]','[]','[\"platform\"]','fixture',0);INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version)VALUES('platform','fixture-a','local:fixture-a','active','local',1)").execute(db).await.unwrap();
+        sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until)VALUES('native-service-settlement','fixture-a','platform_field_settlement','[]',$1,$2)").bind(now-1000).bind(now+3600000).execute(db).await.unwrap();
+        let central = account::login(system, "a@example.test", None).await;
+        let child = account::child(system, &central, account::ACME).await;
+        let device = DeviceProof {
+            active: Some(SystemAuthenticationSecrets.digest(SecretPurpose::Session, &child.token)),
+            ..Default::default()
+        };
+        let actor = PlatformCommercialSelection {
+            user_id: "fixture-a".into(),
+            session_id: child.result.session_id.clone(),
+            assignment_id: "native-service-settlement".into(),
+            role: "platform_field_settlement".into(),
+            role_revision: 1,
+        };
+        let commercial = runtime.router();
+        let commercial_cookie = format!("__Host-erpx-product={}", child.token.expose());
+        let request = |method: &str, path: &str, key: &str, body: serde_json::Value| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", &commercial_cookie)
+                .header("content-type", "application/json")
+                .header("idempotency-key", key)
+                .body(if method == "GET" {
+                    Body::empty()
+                } else {
+                    Body::from(body.to_string())
+                })
+                .unwrap()
+        };
+        // Public lifecycle admission precedes shape validation. A client-provided
+        // package label never substitutes an authenticated Platform authority.
+        let anonymous = Request::builder()
+            .method("POST")
+            .uri("/api/v1/platform/commercial/packages/preview")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let denied =
+            no_charge_response(commercial.clone(), anonymous, StatusCode::UNAUTHORIZED).await;
+        assert_eq!(denied["error"]["code"], "UNAUTHENTICATED");
+        let foreign = Request::builder()
+            .method("POST")
+            .uri("/api/v1/platform/commercial/packages/preview")
+            .header("host", "acme.example.test")
+            .header("origin", "https://foreign.example.test")
+            .header("content-type", "application/json")
+            .body(Body::from("invalid-json"))
+            .unwrap();
+        let denied = no_charge_response(commercial.clone(), foreign, StatusCode::FORBIDDEN).await;
+        assert_eq!(denied["error"]["code"], "ORIGIN_FORBIDDEN");
+        let companies = no_charge_response(
+            commercial.clone(),
+            request("GET", "/api/v1/platform/commercial", "", json!(null)),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(companies["data"]["canApply"], true);
+        assert!(
+            companies["data"]["companies"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == "company"
+                    && row["holdingId"] == "h001"
+                    && row["name"].as_str().is_some_and(|s| !s.is_empty())
+                    && row["holding"].as_str().is_some_and(|s| !s.is_empty()))
+        );
+        let enrolled = no_charge_response(
+            commercial.clone(),
+            request("POST", "/api/v1/account/iam/mfa/enroll", "", json!({})),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(enrolled["data"]["secret"].as_str().unwrap().len(), 32);
+        let keys = Arc::new(
+            AccountMfaKeyring::new("fixture".into(), vec![("fixture".into(), [7; 32])]).unwrap(),
+        );
+        let envelope: String =
+            sqlx::query_scalar("SELECT secret FROM iam_mfa WHERE user_id='fixture-a'")
+                .fetch_one(db)
+                .await
+                .unwrap();
+        let code = keys
+            .open("fixture-a", &envelope)
+            .unwrap()
+            .code(now / 30000)
+            .unwrap();
+        let verified = no_charge_response(
+            commercial.clone(),
+            request(
+                "POST",
+                "/api/v1/account/iam/mfa/verify",
+                "",
+                json!({"code":code}),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert!(verified["data"]["verifiedUntil"].as_i64().unwrap() > now);
+        let holding = erpx_platform_shared_server::public::HoldingId::new("h001").unwrap();
+        let company = erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
+        let signer = Arc::new(
+            PackageLifecycleReviewSigner::new("fixture-only-secret-32-characters-minimum").unwrap(),
+        );
+        for state in ["draining", "inactive"] {
+            let catalogue = current_package_catalogue().unwrap();
+            let mut read = p.pool().raw().begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *read)
+                .await
+                .unwrap();
+            lock_commercial_authority_sources(&mut read).await.unwrap();
+            let facts = PgCompanyPurchaseReader::new(
+                holding.clone(),
+                company.clone(),
+                &mut read,
+                &catalogue,
+            )
+            .read(&company)
+            .await
+            .unwrap();
+            read.rollback().await.unwrap();
+            let changes: Vec<_> = facts
+                .grants
+                .iter()
+                .filter(|g| {
+                    matches!(g.package_id.as_str(), "service" | "service-parts-assets")
+                        && g.state != state
+                })
+                .map(|g| BatchChange {
+                    expected_version: g.version,
+                    grant: CompanyPackageGrant {
+                        state: state.into(),
+                        version: g.version + 1,
+                        reason: "Reviewed native Service settlement".into(),
+                        evidence: "test:actual-native-service-settlement".into(),
+                        ..g.clone()
+                    },
+                })
+                .collect();
+            if changes.is_empty() {
+                continue;
+            }
+            let input = GrantBatch {
+                company_id: company.as_str().into(),
+                expected_revision: package_grant_revision(company.as_str(), &facts.grants).unwrap(),
+                idempotency_key: format!("native-service-{state}-batch"),
+                changes,
+            };
+            let mut control = db.begin().await.unwrap();
+            let read_authority = verify_platform_commercial_authority(
+                &mut control,
+                "acme.example.test",
+                device.clone(),
+                policy.clone(),
+                registry.clone(),
+                &holding,
+                actor.clone(),
+                PlatformCommercialOperation::Read,
+                clock.now().get(),
+            )
+            .await
+            .unwrap();
+            let mut unit = p.pool().raw().begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *unit)
+                .await
+                .unwrap();
+            let preview = Box::pin(preview_service_package_batch(
+                &mut unit,
+                &mut control,
+                &read_authority,
+                clock,
+                holding.clone(),
+                &input,
+                &signer,
+            ))
+            .await
+            .unwrap();
+            let forbidden = Box::pin(apply_service_package_batch(
+                &mut unit,
+                &mut control,
+                &read_authority,
+                clock,
+                holding.clone(),
+                &input,
+                &signer,
+                &preview.review.token,
+            ))
+            .await;
+            assert!(
+                matches!(forbidden,Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e))if e.code=="PLATFORM_COMMERCIAL_REQUIRED")
+            );
+            unit.rollback().await.unwrap();
+            control.rollback().await.unwrap();
+            let view = no_charge_response(
+                commercial.clone(),
+                request(
+                    "GET",
+                    "/api/v1/platform/commercial/packages?holdingId=h001&companyId=company",
+                    "",
+                    json!(null),
+                ),
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(view["data"]["companyId"], "company");
+            assert_eq!(view["data"]["revision"], input.expected_revision);
+            assert_eq!(view["data"]["billingMode"], "sandbox");
+            let mut wire = input.clone();
+            for change in &mut wire.changes {
+                change.grant.reason = format!("\u{feff}  {}  \u{202f}", change.grant.reason);
+                change.grant.evidence = format!("  {}  ", change.grant.evidence);
+            }
+            let http_preview = no_charge_response(
+                commercial.clone(),
+                request(
+                    "POST",
+                    "/api/v1/platform/commercial/packages/preview",
+                    "",
+                    json!({"holdingId":"h001","request":wire}),
+                ),
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(
+                http_preview["data"]["comparison"],
+                serde_json::to_value(&preview.comparison).unwrap()
+            );
+            let token = http_preview["data"]["review"]["token"].as_str().unwrap();
+            let apply_body = json!({"holdingId":"h001","request":input,"token":token});
+            if state == "inactive" {
+                let before:(String,i64,i64)=sqlx::query_as("SELECT (SELECT name FROM finance_parties WHERE id='customer'),(SELECT count(*) FROM company_package_grant_events WHERE company_id='company'),(SELECT count(*) FROM company_package_history_rights WHERE company_id='company')").fetch_one(p.pool().raw()).await.unwrap();
+                sqlx::raw_sql("CREATE SEQUENCE native_settlement_fault_attempt;CREATE FUNCTION native_settlement_fault() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM nextval('native_settlement_fault_attempt');UPDATE finance_parties SET name=name||' late source' WHERE id='customer';RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER native_settlement_fault AFTER INSERT ON company_package_change_sets DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.id='native-service-inactive-batch') EXECUTE FUNCTION native_settlement_fault()").execute(p.pool().raw()).await.unwrap();
+                let result = no_charge_response(
+                    commercial.clone(),
+                    request(
+                        "POST",
+                        "/api/v1/platform/commercial/packages/apply",
+                        &input.idempotency_key,
+                        apply_body.clone(),
+                    ),
+                    StatusCode::CONFLICT,
+                )
+                .await;
+                assert_eq!(result["error"]["code"], "FIELD_SERVICE_CUSTOMERS_CHANGED");
+                let attempted: bool =
+                    sqlx::query_scalar("SELECT is_called FROM native_settlement_fault_attempt")
+                        .fetch_one(p.pool().raw())
+                        .await
+                        .unwrap();
+                assert!(attempted, "the actual deferred mutation must execute");
+                let after:(String,i64,i64)=sqlx::query_as("SELECT (SELECT name FROM finance_parties WHERE id='customer'),(SELECT count(*) FROM company_package_grant_events WHERE company_id='company'),(SELECT count(*) FROM company_package_history_rights WHERE company_id='company')").fetch_one(p.pool().raw()).await.unwrap();
+                assert_eq!(after, before);
+                let staged:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM company_package_change_sets WHERE id='native-service-inactive-batch'),(SELECT count(*) FROM company_package_review_evidence WHERE change_set_id='native-service-inactive-batch'),(SELECT count(*) FROM company_package_grants WHERE company_id='company' AND package_id IN('service','service-parts-assets') AND state<>'draining')").fetch_one(p.pool().raw()).await.unwrap();
+                assert_eq!(staged, (0, 0, 0));
+                sqlx::raw_sql("DROP TRIGGER native_settlement_fault ON company_package_change_sets;DROP FUNCTION native_settlement_fault();DROP SEQUENCE native_settlement_fault_attempt").execute(p.pool().raw()).await.unwrap();
+            }
+            let applied = no_charge_response(
+                commercial.clone(),
+                request(
+                    "POST",
+                    "/api/v1/platform/commercial/packages/apply",
+                    &input.idempotency_key,
+                    apply_body.clone(),
+                ),
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(
+                applied["data"]["receipt"],
+                serde_json::to_value(&preview.comparison).unwrap()
+            );
+            let recovered = no_charge_response(
+                commercial.clone(),
+                request(
+                    "POST",
+                    "/api/v1/platform/commercial/packages/apply",
+                    &input.idempotency_key,
+                    apply_body,
+                ),
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(recovered, applied);
+            let counts:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM company_package_change_sets WHERE id=$1),(SELECT count(*) FROM company_package_review_evidence WHERE change_set_id=$1 AND actor_id='fixture-a' AND assignment_id='native-service-settlement')").bind(&input.idempotency_key).fetch_one(p.pool().raw()).await.unwrap();
+            assert_eq!(counts, (1, 1));
+        }
+    }
+    async fn no_charge_native_invoice(
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        field: &str,
+        reviewer: &str,
+        suffix: &str,
+        now: i64,
+    ) -> String {
+        let request = json!({"entity":"request","agreementId":"agreement","agreementVersion":2,"title":"Actual covered routing review","issue":"Inspect covered equipment","site":"Customer site","technicianId":"fixture-a","scheduledAt":now+60000});
+        let created = send(
+            &runtime.router(),
+            field,
+            &format!("{suffix}-request"),
+            &request.to_string(),
+        )
+        .await;
+        assert_eq!(created.0, StatusCode::OK, "{}", created.1);
+        let order = created.1["data"]["id"].as_str().unwrap();
+        for (action, version) in [("dispatch", 1), ("start", 2), ("complete", 3)] {
+            let mut body = json!({"id":order,"action":action,"expectedVersion":version,"reason":"Actual covered visit progression"});
+            if action == "complete" {
+                body["laborMinutes"] = json!(5);
+                body["evidence"] = json!("Actual completed warranty work");
+                body["customerConfirmation"] = json!("Customer accepted covered work");
+            }
+            let result = send(
+                &runtime.router(),
+                field,
+                &format!("{suffix}-{action}"),
+                &body.to_string(),
+            )
+            .await;
+            assert_eq!(result.0, StatusCode::OK, "{}", result.1);
+        }
+        let released=send_as(&runtime.router(),reviewer,"agreement-reviewer-b",&format!("{suffix}-billing"),&json!({"id":order,"action":"release-billing","expectedVersion":4,"reason":"Independent covered billing release"}).to_string()).await;
+        assert_eq!(released.0, StatusCode::OK, "{}", released.1);
+        format!("field-invoice-{suffix}-billing")
+    }
+    async fn no_charge_native_routing(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        now: i64,
+        field: &str,
+        reviewer: &str,
+        cookie_c: &str,
+    ) -> String {
+        let system = &p.review.system;
+        let db = p.pool().raw();
+        let original_grants:serde_json::Value=sqlx::query_scalar("SELECT COALESCE(jsonb_agg(to_jsonb(g) ORDER BY package_id),'[]'::jsonb) FROM company_package_grants g WHERE company_id='company'").fetch_one(db).await.unwrap();
+        // Authority/roster facts only. All responsibilities/defaults, invoices and
+        // confirmations below are actual native public commands under normal SSO.
+        sqlx::query("INSERT INTO \"user\"(id,name,email,\"emailVerified\",\"createdAt\",\"updatedAt\")VALUES('fixture-d','Independent No Charge D','d@example.test',1,$1,$1)").bind(now).execute(system.control.raw()).await.unwrap();
+        sqlx::query("INSERT INTO account(id,\"accountId\",\"providerId\",issuer,\"userId\",password,\"createdAt\",\"updatedAt\") SELECT 'fixture-d','fixture-d','credential','local:credential','fixture-d',password,$1,$1 FROM account WHERE id='fixture-a'").bind(now).execute(system.control.raw()).await.unwrap();
+        sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','no_charge_flow_admin','Company invoice administrator',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','no_charge_flow_admin',1,'["finance.read","module.finance.read","organization.manage"]','[]','["holding"]','synthetic',0);INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)VALUES('no-charge-person-d','fixture-d','company','Independent reviewer D','TH','active','fixture-a',0,0);INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)VALUES('no-charge-engagement-d','no-charge-person-d','company','employee','salaried','active','2020-01-01','Reviewer','THB','fixture-a',0,0);INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-d','local:fixture-d','no-charge-person-d','active','local',1)"#).execute(db).await.unwrap();
+        for (id, user, role) in [
+            (
+                "finance-no-charge-admin",
+                "fixture-a",
+                "no_charge_flow_admin",
+            ),
+            ("finance-fixture-d", "fixture-d", "native_no_charge_review"),
+        ] {
+            sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES($1,$2,$3,'[\"finance\"]','company',$4,$5,3,'holding')").bind(id).bind(user).bind(role).bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
+        }
+        let mut cookies = Vec::new();
+        for (email, assignment) in [
+            ("a@example.test", "finance-no-charge-admin"),
+            ("d@example.test", "finance-fixture-d"),
+        ] {
+            let central = account::login(system, email, None).await;
+            let child = account::child(system, &central, account::ACME).await;
+            let cookie = format!("__Host-erpx-product={}", child.token.expose());
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/v1/holdings/acme/field-service/work-roles")
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", &cookie)
+                .header("x-erpx-context-company", "company")
+                .body(Body::from(
+                    json!({"assignmentId":assignment,"assignmentVersion":3,"revision":0})
+                        .to_string(),
+                ))
+                .unwrap();
+            no_charge_response(runtime.router(), request, StatusCode::OK).await;
+            cookies.push(cookie);
+        }
+        let call = |method: &str,
+                    id: &str,
+                    action: &str,
+                    cookie: &str,
+                    assignment: &str,
+                    key: &str,
+                    body: serde_json::Value| {
+            Request::builder()
+                .method(method)
+                .uri(format!(
+                    "/api/v1/holdings/acme/finance/invoices/{id}/{action}"
+                ))
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", cookie)
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-revision", "1")
+                .header("x-erpx-context-assignment", assignment)
+                .header("x-erpx-context-assignment-version", "3")
+                .header("idempotency-key", key)
+                .body(if method == "GET" {
+                    Body::empty()
+                } else {
+                    Body::from(body.to_string())
+                })
+                .unwrap()
+        };
+        let seed =
+            no_charge_native_invoice(runtime, field, reviewer, "no-charge-default-seed", now).await;
+        let view = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                &seed,
+                "workspace",
+                &cookies[0],
+                "finance-no-charge-admin",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(view["flow"]["canManage"], true);
+        let assigned=no_charge_response(runtime.router(),call("POST",&seed,"flow",&cookies[0],"finance-no-charge-admin","no-charge-default-c",json!({"stepKey":"draft","userId":"fixture-c","expectedVersion":view["flow"]["version"],"recordVersion":1,"reason":"Normal default for independent covered review","saveDefault":true})),StatusCode::OK).await;
+        let revision: i64 = sqlx::query_scalar(
+            "SELECT max(revision) FROM flow_defaults WHERE company_id='company' AND kind='invoice'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        let original_default:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(d) FROM flow_defaults d WHERE company_id='company' AND kind='invoice' AND revision=$1").bind(revision).fetch_one(db).await.unwrap();
+        let captured_seed = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                &seed,
+                "workspace",
+                cookie_c,
+                "finance-fixture-c",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        let inherited =
+            no_charge_native_invoice(runtime, field, reviewer, "no-charge-inherited", now).await;
+        let captured = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                &inherited,
+                "workspace",
+                cookie_c,
+                "finance-fixture-c",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(captured["noCharge"]["canConfirm"], true);
+        assert_eq!(captured["flow"]["version"], 0);
+        assert_eq!(captured["flow"]["defaultsRevision"], revision);
+        let input = json!({"expectedVersion":1,"contextKey":captured["noCharge"]["contextKey"],"reason":"Retain the actual captured Company default"});
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE SEQUENCE no_charge_default_attempt;CREATE FUNCTION no_charge_default_fault() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM nextval('no_charge_default_attempt');UPDATE flow_defaults SET primary_user_id='fixture-d' WHERE company_id='company' AND revision={revision};RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER no_charge_default_fault AFTER INSERT ON outbox_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='no-charge-inherited-confirm') EXECUTE FUNCTION no_charge_default_fault()"))).execute(db).await.unwrap();
+        let failed = no_charge_response(
+            runtime.router(),
+            call(
+                "POST",
+                &inherited,
+                "confirm-no-charge",
+                cookie_c,
+                "finance-fixture-c",
+                "no-charge-inherited-confirm",
+                input.clone(),
+            ),
+            StatusCode::CONFLICT,
+        )
+        .await;
+        assert_eq!(failed["error"]["code"], "FLOW_ROUTING_CHANGED");
+        let attempted: bool = sqlx::query_scalar("SELECT is_called FROM no_charge_default_attempt")
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert!(attempted);
+        let primary: String = sqlx::query_scalar(
+            "SELECT primary_user_id FROM flow_defaults WHERE company_id='company' AND revision=$1",
+        )
+        .bind(revision)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(primary, "fixture-c");
+        let after_default:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(d) FROM flow_defaults d WHERE company_id='company' AND kind='invoice' AND revision=$1").bind(revision).fetch_one(db).await.unwrap();
+        assert_eq!(after_default, original_default);
+        let rolled_back:(i64,i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT version FROM finance_invoices WHERE id=$1),(SELECT count(*) FROM flow_routes WHERE kind='invoice' AND record_id=$1),(SELECT count(*) FROM finance_service_no_charge_confirmations WHERE command_id='no-charge-inherited-confirm'),(SELECT count(*) FROM command_receipts WHERE command_id='no-charge-inherited-confirm'),(SELECT count(*) FROM audit_events WHERE command_id='no-charge-inherited-confirm'),(SELECT count(*) FROM outbox_events WHERE command_id='no-charge-inherited-confirm')").bind(&inherited).fetch_one(db).await.unwrap();
+        assert_eq!(rolled_back, (1, 0, 0, 0, 0, 0));
+        sqlx::raw_sql("DROP TRIGGER no_charge_default_fault ON outbox_events;DROP FUNCTION no_charge_default_fault();DROP SEQUENCE no_charge_default_attempt").execute(db).await.unwrap();
+        let confirmed = no_charge_response(
+            runtime.router(),
+            call(
+                "POST",
+                &inherited,
+                "confirm-no-charge",
+                cookie_c,
+                "finance-fixture-c",
+                "no-charge-inherited-confirm",
+                input.clone(),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        let route:(i64,i64)=sqlx::query_as("SELECT version,defaults_revision FROM flow_routes WHERE company_id='company' AND kind='invoice' AND record_id=$1").bind(&inherited).fetch_one(db).await.unwrap();
+        assert_eq!(route, (1, revision));
+        // Existing-route CAS is distinct from default materialization above.
+        // Create/route/confirm through native public commands; late SQL is only the
+        // existing disposable fault mechanism, never a source/authority shortcut.
+        let routed=Box::pin(async {
         let routed=Box::pin(no_charge_native_invoice(runtime,field,reviewer,"no-charge-existing-route",now)).await;
         let view=no_charge_response(runtime.router(),call("GET",&routed,"workspace",cookie_c,"finance-fixture-c","",json!(null)),StatusCode::OK).await;
         let assigned=no_charge_response(runtime.router(),call("POST",&routed,"flow",&cookies[0],"finance-no-charge-admin","no-charge-existing-route-primary",json!({"stepKey":"draft","userId":"fixture-c","expectedVersion":view["flow"]["version"],"recordVersion":1,"reason":"Explicit current independent reviewer","saveDefault":false})),StatusCode::OK).await;
@@ -2160,97 +3451,306 @@ async fn no_charge_native_routing(p:&Parts,runtime:&erpx_platform_composition::p
         let replay=no_charge_response(runtime.router(),call("POST",&routed,"confirm-no-charge",cookie_c,"finance-fixture-c","no-charge-existing-route-confirm",input),StatusCode::OK).await;assert_eq!(replay,confirmed);
         let event:i64=sqlx::query_scalar("SELECT count(*) FROM flow_events WHERE command_id='no-charge-existing-route-confirm' AND kind='invoice' AND record_id=$1 AND action='post'").bind(&routed).fetch_one(db).await.unwrap();assert_eq!(event,1);routed
     }).await;
-    no_charge_response(runtime.router(),call("POST",&seed,"flow",&cookies[0],"finance-no-charge-admin","no-charge-default-d",json!({"stepKey":"draft","userId":"fixture-d","expectedVersion":assigned["data"]["version"],"recordVersion":1,"reason":"Normal reassignment and future-only Company default","saveDefault":true})),StatusCode::OK).await;
-    let next_revision:i64=sqlx::query_scalar("SELECT max(revision) FROM flow_defaults WHERE company_id='company' AND kind='invoice'").fetch_one(db).await.unwrap();assert!(next_revision>revision);
-    let replay=no_charge_response(runtime.router(),call("POST",&inherited,"confirm-no-charge",cookie_c,"finance-fixture-c","no-charge-inherited-confirm",input),StatusCode::OK).await;assert_eq!(replay,confirmed);
-    let denied=no_charge_response(runtime.router(),call("POST",&seed,"confirm-no-charge",cookie_c,"finance-fixture-c","no-charge-wrong-primary",json!({"expectedVersion":1,"contextKey":captured_seed["noCharge"]["contextKey"],"reason":"Original captured controls do not override reassignment"})),StatusCode::FORBIDDEN).await;assert_eq!(denied["error"]["code"],"FLOW_PRIMARY_REQUIRED");
-    let old=no_charge_response(runtime.router(),call("GET",&seed,"workspace",cookie_c,"finance-fixture-c","",json!(null)),StatusCode::OK).await;assert_eq!(old["noCharge"]["canConfirm"],false);assert_eq!(old["flow"]["canAct"],false);
-    let refused:(String,i64,i64,i64)=sqlx::query_as("SELECT status,version,(SELECT count(*) FROM finance_service_no_charge_confirmations WHERE invoice_id=$1),(SELECT count(*) FROM command_receipts WHERE command_id='no-charge-wrong-primary') FROM finance_invoices WHERE id=$1").bind(&seed).fetch_one(db).await.unwrap();assert_eq!(refused,("draft".into(),1,0,0));
-    let next=no_charge_response(runtime.router(),call("GET",&seed,"workspace",&cookies[1],"finance-fixture-d","",json!(null)),StatusCode::OK).await;assert_eq!(next["noCharge"]["canConfirm"],true);
-    assert_eq!(next["flow"]["canAct"],true);
-    let result=no_charge_response(runtime.router(),call("POST",&seed,"confirm-no-charge",&cookies[1],"finance-fixture-d","no-charge-reassigned-confirm",json!({"expectedVersion":1,"contextKey":next["noCharge"]["contextKey"],"reason":"Independent current reviewer accepts actual zero demand"})),StatusCode::OK).await;assert_eq!(result["data"]["status"],"no_charge_confirmed");
-    let replay=no_charge_response(runtime.router(),call("POST",&seed,"confirm-no-charge",&cookies[1],"finance-fixture-d","no-charge-reassigned-confirm",json!({"expectedVersion":1,"contextKey":next["noCharge"]["contextKey"],"reason":"Independent current reviewer accepts actual zero demand"})),StatusCode::OK).await;assert_eq!(replay,result);
-    let events:i64=sqlx::query_scalar("SELECT count(*) FROM flow_events WHERE command_id='no-charge-reassigned-confirm' AND kind='invoice' AND record_id=$1 AND action='post' AND actor_user_id='fixture-d'").bind(&seed).fetch_one(db).await.unwrap();assert_eq!(events,1);
-    let default_events:i64=sqlx::query_scalar("SELECT count(*) FROM flow_events WHERE command_id='no-charge-inherited-confirm' AND kind='invoice' AND record_id=$1 AND action='post' AND actor_user_id='fixture-c'").bind(&inherited).fetch_one(db).await.unwrap();assert_eq!(default_events,1);
-    let monetary:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id=ANY($1)),(SELECT count(*) FROM finance_allocations WHERE invoice_id=ANY($1))").bind(vec![seed,inherited,routed]).fetch_one(db).await.unwrap();assert_eq!(monetary,(0,0));
-    let after_grants:serde_json::Value=sqlx::query_scalar("SELECT COALESCE(jsonb_agg(to_jsonb(g) ORDER BY package_id),'[]'::jsonb) FROM company_package_grants g WHERE company_id='company'").fetch_one(db).await.unwrap();assert_eq!(after_grants,original_grants);
-    cookies[1].clone()
-}
-
-// Reference/IAM fixtures only; the second Company's order, billing and
-// confirmation below are actual native commands, with normal Account/SSO.
-async fn no_charge_second_company(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,now:i64)->(Request<Body>,String){
-    let system=&p.review.system;let db=p.pool().raw();
-    sqlx::raw_sql(r#"INSERT INTO "user" SELECT(jsonb_populate_record(NULL::"user",to_jsonb(u)||jsonb_build_object('id','c2-'||id,'email','c2-'||email))).* FROM "user" u WHERE id IN('fixture-a','fixture-b','fixture-c');
-    INSERT INTO account SELECT(jsonb_populate_record(NULL::account,to_jsonb(a)||jsonb_build_object('id','c2-'||id,'accountId','c2-'||"accountId",'userId','c2-'||"userId"))).* FROM account a WHERE id IN('fixture-a','fixture-b','fixture-c')"#).execute(system.control.raw()).await.unwrap();
-    let mut tx=db.begin().await.unwrap();
-    sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES('company-two','company','second','Second Company',NULL,'company-two',NULL,'active'),('branch-two','branch','second-north','Second North','company-two','company-two','branch-two','active')").execute(&mut *tx).await.unwrap();
-    // Fixed fixture tables/JSON fields, never arbitrary caller identifiers.
-    for (table,filter,changes) in [
-        ("finance_charts","id='chart'",r#"{"id":"c2-chart","company_id":"company-two"}"#),
-        ("finance_periods","id='period'",r#"{"id":"c2-period","company_id":"company-two"}"#),
-        ("finance_parties","id='customer'",r#"{"id":"c2-customer","company_id":"company-two"}"#),
-        ("company_fx_rates","id='rate'",r#"{"id":"c2-rate","company_id":"company-two"}"#),
-        ("operational_assets","id='covered-asset'",r#"{"id":"c2-asset","company_id":"company-two","branch_id":"branch-two"}"#),
-        ("field_service_agreements","id='agreement'",r#"{"id":"c2-agreement","company_id":"company-two","branch_id":"branch-two","customer_id":"c2-customer","asset_id":"c2-asset","created_by":"c2-fixture-a","reviewed_by":"c2-fixture-b"}"#),
-        ("field_service_agreement_events","id='agreement-review'",r#"{"id":"c2-agreement-review","agreement_id":"c2-agreement","actor_id":"c2-fixture-b"}"#),
-        ("money_transaction_snapshots","company_id='company' AND source_type='field_service_agreement' AND source_id='agreement'",r#"{"company_id":"company-two","source_id":"c2-agreement","fx_rate_id":"c2-rate"}"#),
-    ]{
-        let sql=format!("INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table},to_jsonb(src)||$1::jsonb)).* FROM {table} src WHERE {filter}");
-        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(serde_json::from_str::<serde_json::Value>(changes).unwrap()).execute(&mut *tx).await.unwrap();
+        no_charge_response(runtime.router(),call("POST",&seed,"flow",&cookies[0],"finance-no-charge-admin","no-charge-default-d",json!({"stepKey":"draft","userId":"fixture-d","expectedVersion":assigned["data"]["version"],"recordVersion":1,"reason":"Normal reassignment and future-only Company default","saveDefault":true})),StatusCode::OK).await;
+        let next_revision: i64 = sqlx::query_scalar(
+            "SELECT max(revision) FROM flow_defaults WHERE company_id='company' AND kind='invoice'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert!(next_revision > revision);
+        let replay = no_charge_response(
+            runtime.router(),
+            call(
+                "POST",
+                &inherited,
+                "confirm-no-charge",
+                cookie_c,
+                "finance-fixture-c",
+                "no-charge-inherited-confirm",
+                input,
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(replay, confirmed);
+        let denied=no_charge_response(runtime.router(),call("POST",&seed,"confirm-no-charge",cookie_c,"finance-fixture-c","no-charge-wrong-primary",json!({"expectedVersion":1,"contextKey":captured_seed["noCharge"]["contextKey"],"reason":"Original captured controls do not override reassignment"})),StatusCode::FORBIDDEN).await;
+        assert_eq!(denied["error"]["code"], "FLOW_PRIMARY_REQUIRED");
+        let old = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                &seed,
+                "workspace",
+                cookie_c,
+                "finance-fixture-c",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(old["noCharge"]["canConfirm"], false);
+        assert_eq!(old["flow"]["canAct"], false);
+        let refused:(String,i64,i64,i64)=sqlx::query_as("SELECT status,version,(SELECT count(*) FROM finance_service_no_charge_confirmations WHERE invoice_id=$1),(SELECT count(*) FROM command_receipts WHERE command_id='no-charge-wrong-primary') FROM finance_invoices WHERE id=$1").bind(&seed).fetch_one(db).await.unwrap();
+        assert_eq!(refused, ("draft".into(), 1, 0, 0));
+        let next = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                &seed,
+                "workspace",
+                &cookies[1],
+                "finance-fixture-d",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(next["noCharge"]["canConfirm"], true);
+        assert_eq!(next["flow"]["canAct"], true);
+        let result=no_charge_response(runtime.router(),call("POST",&seed,"confirm-no-charge",&cookies[1],"finance-fixture-d","no-charge-reassigned-confirm",json!({"expectedVersion":1,"contextKey":next["noCharge"]["contextKey"],"reason":"Independent current reviewer accepts actual zero demand"})),StatusCode::OK).await;
+        assert_eq!(result["data"]["status"], "no_charge_confirmed");
+        let replay=no_charge_response(runtime.router(),call("POST",&seed,"confirm-no-charge",&cookies[1],"finance-fixture-d","no-charge-reassigned-confirm",json!({"expectedVersion":1,"contextKey":next["noCharge"]["contextKey"],"reason":"Independent current reviewer accepts actual zero demand"})),StatusCode::OK).await;
+        assert_eq!(replay, result);
+        let events:i64=sqlx::query_scalar("SELECT count(*) FROM flow_events WHERE command_id='no-charge-reassigned-confirm' AND kind='invoice' AND record_id=$1 AND action='post' AND actor_user_id='fixture-d'").bind(&seed).fetch_one(db).await.unwrap();
+        assert_eq!(events, 1);
+        let default_events:i64=sqlx::query_scalar("SELECT count(*) FROM flow_events WHERE command_id='no-charge-inherited-confirm' AND kind='invoice' AND record_id=$1 AND action='post' AND actor_user_id='fixture-c'").bind(&inherited).fetch_one(db).await.unwrap();
+        assert_eq!(default_events, 1);
+        let monetary:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id=ANY($1)),(SELECT count(*) FROM finance_allocations WHERE invoice_id=ANY($1))").bind(vec![seed,inherited,routed]).fetch_one(db).await.unwrap();
+        assert_eq!(monetary, (0, 0));
+        let after_grants:serde_json::Value=sqlx::query_scalar("SELECT COALESCE(jsonb_agg(to_jsonb(g) ORDER BY package_id),'[]'::jsonb) FROM company_package_grants g WHERE company_id='company'").fetch_one(db).await.unwrap();
+        assert_eq!(after_grants, original_grants);
+        cookies[1].clone()
     }
-    sqlx::raw_sql(r#"INSERT INTO finance_accounts SELECT(jsonb_populate_record(NULL::finance_accounts,to_jsonb(a)||jsonb_build_object('id','c2-'||id,'company_id','company-two','chart_id','c2-chart'))).* FROM finance_accounts a WHERE company_id='company' AND chart_id='chart';
+
+    // Reference/IAM fixtures only; the second Company's order, billing and
+    // confirmation below are actual native commands, with normal Account/SSO.
+    async fn no_charge_second_company(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        now: i64,
+    ) -> (Request<Body>, String) {
+        let system = &p.review.system;
+        let db = p.pool().raw();
+        sqlx::raw_sql(r#"INSERT INTO "user" SELECT(jsonb_populate_record(NULL::"user",to_jsonb(u)||jsonb_build_object('id','c2-'||id,'email','c2-'||email))).* FROM "user" u WHERE id IN('fixture-a','fixture-b','fixture-c');
+    INSERT INTO account SELECT(jsonb_populate_record(NULL::account,to_jsonb(a)||jsonb_build_object('id','c2-'||id,'accountId','c2-'||"accountId",'userId','c2-'||"userId"))).* FROM account a WHERE id IN('fixture-a','fixture-b','fixture-c')"#).execute(system.control.raw()).await.unwrap();
+        let mut tx = db.begin().await.unwrap();
+        sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES('company-two','company','second','Second Company',NULL,'company-two',NULL,'active'),('branch-two','branch','second-north','Second North','company-two','company-two','branch-two','active')").execute(&mut *tx).await.unwrap();
+        // Fixed fixture tables/JSON fields, never arbitrary caller identifiers.
+        for (table, filter, changes) in [
+            (
+                "finance_charts",
+                "id='chart'",
+                r#"{"id":"c2-chart","company_id":"company-two"}"#,
+            ),
+            (
+                "finance_periods",
+                "id='period'",
+                r#"{"id":"c2-period","company_id":"company-two"}"#,
+            ),
+            (
+                "finance_parties",
+                "id='customer'",
+                r#"{"id":"c2-customer","company_id":"company-two"}"#,
+            ),
+            (
+                "company_fx_rates",
+                "id='rate'",
+                r#"{"id":"c2-rate","company_id":"company-two"}"#,
+            ),
+            (
+                "operational_assets",
+                "id='covered-asset'",
+                r#"{"id":"c2-asset","company_id":"company-two","branch_id":"branch-two"}"#,
+            ),
+            (
+                "field_service_agreements",
+                "id='agreement'",
+                r#"{"id":"c2-agreement","company_id":"company-two","branch_id":"branch-two","customer_id":"c2-customer","asset_id":"c2-asset","created_by":"c2-fixture-a","reviewed_by":"c2-fixture-b"}"#,
+            ),
+            (
+                "field_service_agreement_events",
+                "id='agreement-review'",
+                r#"{"id":"c2-agreement-review","agreement_id":"c2-agreement","actor_id":"c2-fixture-b"}"#,
+            ),
+            (
+                "money_transaction_snapshots",
+                "company_id='company' AND source_type='field_service_agreement' AND source_id='agreement'",
+                r#"{"company_id":"company-two","source_id":"c2-agreement","fx_rate_id":"c2-rate"}"#,
+            ),
+        ] {
+            let sql = format!(
+                "INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table},to_jsonb(src)||$1::jsonb)).* FROM {table} src WHERE {filter}"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(serde_json::from_str::<serde_json::Value>(changes).unwrap())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        sqlx::raw_sql(r#"INSERT INTO finance_accounts SELECT(jsonb_populate_record(NULL::finance_accounts,to_jsonb(a)||jsonb_build_object('id','c2-'||id,'company_id','company-two','chart_id','c2-chart'))).* FROM finance_accounts a WHERE company_id='company' AND chart_id='chart';
     INSERT INTO commerce_settings SELECT(jsonb_populate_record(NULL::commerce_settings,to_jsonb(s)||jsonb_build_object('company_id','company-two','chart_id','c2-chart','receivable_account_id','c2-'||receivable_account_id,'payable_account_id','c2-'||payable_account_id,'revenue_account_id','c2-'||revenue_account_id,'inventory_account_id','c2-'||inventory_account_id,'clearing_account_id','c2-'||clearing_account_id,'cogs_account_id','c2-'||cogs_account_id,'input_tax_account_id','c2-'||input_tax_account_id,'output_tax_account_id','c2-'||output_tax_account_id,'cash_account_id','c2-'||cash_account_id))).* FROM commerce_settings s WHERE company_id='company';
     INSERT INTO hr_people SELECT(jsonb_populate_record(NULL::hr_people,to_jsonb(p)||jsonb_build_object('id','c2-'||id,'user_id','c2-'||user_id,'company_id','company-two'))).* FROM hr_people p WHERE company_id='company';
     INSERT INTO hr_engagements SELECT(jsonb_populate_record(NULL::hr_engagements,to_jsonb(e)||jsonb_build_object('id','c2-'||id,'person_id','c2-'||person_id,'company_id','company-two'))).* FROM hr_engagements e WHERE company_id='company';
     INSERT INTO iam_members SELECT(jsonb_populate_record(NULL::iam_members,to_jsonb(m)||jsonb_build_object('company_id','company-two','user_id','c2-'||user_id,'principal_id','local:c2-'||user_id,'person_id','c2-'||person_id))).* FROM iam_members m WHERE company_id='company';
     "#).execute(&mut *tx).await.unwrap();
-    for (id,user,role,module) in [("field-two-a","c2-fixture-a","custom_field_parts","field_service"),("field-two-b","c2-fixture-b","field_agreement_reviewer","field_service"),("finance-two-c","c2-fixture-c","native_no_charge_review","finance")]{
-        sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES($1,$2,$3,$4,'company-two',$5,$6,3,'holding')").bind(id).bind(user).bind(role).bind(json!([module]).to_string()).bind(now-1000).bind(now+3_600_000).execute(&mut *tx).await.unwrap();
+        for (id, user, role, module) in [
+            (
+                "field-two-a",
+                "c2-fixture-a",
+                "custom_field_parts",
+                "field_service",
+            ),
+            (
+                "field-two-b",
+                "c2-fixture-b",
+                "field_agreement_reviewer",
+                "field_service",
+            ),
+            (
+                "finance-two-c",
+                "c2-fixture-c",
+                "native_no_charge_review",
+                "finance",
+            ),
+        ] {
+            sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES($1,$2,$3,$4,'company-two',$5,$6,3,'holding')").bind(id).bind(user).bind(role).bind(json!([module]).to_string()).bind(now-1000).bind(now+3_600_000).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        crate::facts::seed_initial_service_purchases(p, "company-two", true)
+            .await
+            .unwrap();
+        let grants_before:serde_json::Value=sqlx::query_scalar("SELECT jsonb_agg(to_jsonb(g) ORDER BY package_id) FROM company_package_grants g WHERE company_id='company-two'").fetch_one(p.pool().raw()).await.unwrap();
+        let duplicate = crate::facts::seed_initial_service_purchases(p, "company-two", true).await;
+        assert!(
+            matches!(duplicate,Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e))if e.code=="STALE_PACKAGE_GRANT")
+        );
+        let grants_after:serde_json::Value=sqlx::query_scalar("SELECT jsonb_agg(to_jsonb(g) ORDER BY package_id) FROM company_package_grants g WHERE company_id='company-two'").fetch_one(p.pool().raw()).await.unwrap();
+        assert_eq!(grants_before, grants_after);
+        // A single-Company Field composition suffices to create this independent
+        // source. Finance on the candidate above mounts both declared Companies.
+        let mut config = private_configuration::document(&system.control, &system.holdings).await;
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company-two"}]);
+        config["financeJournalReads"] = config["fieldServiceReads"].clone();
+        for flag in [
+            "fieldServiceRequests",
+            "fieldServiceVisits",
+            "fieldServiceVisitCompletions",
+            "fieldServiceBillingReleases",
+            "financeFieldServiceInvoiceReads",
+        ] {
+            config[flag] = json!(["h001"]);
+        }
+        let field = Box::pin(assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ))
+        .await
+        .unwrap();
+        let mut cookies = Vec::new();
+        for (email, assignment) in [
+            ("c2-a@example.test", "field-two-a"),
+            ("c2-b@example.test", "field-two-b"),
+            ("c2-c@example.test", "finance-two-c"),
+        ] {
+            let central = account::login(system, email, None).await;
+            let child = account::child(system, &central, account::ACME).await;
+            let cookie = format!("__Host-erpx-product={}", child.token.expose());
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/v1/holdings/acme/field-service/work-roles")
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", &cookie)
+                .header("x-erpx-context-company", "company-two")
+                .body(Body::from(
+                    json!({"assignmentId":assignment,"assignmentVersion":3,"revision":0})
+                        .to_string(),
+                ))
+                .unwrap();
+            no_charge_response(field.router(), request, StatusCode::OK).await;
+            cookies.push(cookie);
+        }
+        let command = |cookie: &str, assignment: &str, key: &str, body: serde_json::Value| {
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/holdings/acme/field-service")
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", cookie)
+                .header("x-erpx-context-company", "company-two")
+                .header("x-erpx-context-revision", "1")
+                .header("x-erpx-context-assignment", assignment)
+                .header("x-erpx-context-assignment-version", "3")
+                .header("idempotency-key", key)
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        let created=no_charge_response(field.router(),command(&cookies[0],"field-two-a","c2-request",json!({"entity":"request","agreementId":"c2-agreement","agreementVersion":2,"title":"Second Company covered visit","issue":"Inspect covered equipment","site":"Second Company site","technicianId":"c2-fixture-a","scheduledAt":now+60000})),StatusCode::OK).await;
+        let order = created["data"]["id"].as_str().unwrap();
+        for (action, version) in [
+            ("dispatch", 1),
+            ("start", 2),
+            ("complete", 3),
+            ("release-billing", 4),
+        ] {
+            let mut body = json!({"id":order,"action":action,"expectedVersion":version,"reason":"Actual second Company progression"});
+            if action == "complete" {
+                body["laborMinutes"] = json!(5);
+                body["evidence"] = json!("Second Company actual completed work");
+                body["customerConfirmation"] = json!("Second Company customer acceptance");
+            }
+            let actor = if action == "release-billing" { 1 } else { 0 };
+            let assignment = if actor == 1 {
+                "field-two-b"
+            } else {
+                "field-two-a"
+            };
+            no_charge_response(
+                field.router(),
+                command(&cookies[actor], assignment, &format!("c2-{action}"), body),
+                StatusCode::OK,
+            )
+            .await;
+        }
+        field.close().await;
+        let invoice = "field-invoice-c2-release-billing";
+        let read = Request::builder()
+            .uri(format!(
+                "/api/v1/holdings/acme/finance/invoices/{invoice}/workspace"
+            ))
+            .header("host", "acme.example.test")
+            .header("cookie", &cookies[2])
+            .header("x-erpx-context-company", "company-two")
+            .header("x-erpx-context-assignment", "finance-two-c")
+            .header("x-erpx-context-assignment-version", "3")
+            .header("x-erpx-context-revision", "1")
+            .body(Body::empty())
+            .unwrap();
+        let view = no_charge_response(runtime.router(), read, StatusCode::OK).await;
+        assert_eq!(view["noCharge"]["canConfirm"], true);
+        assert_eq!(view["data"]["invoice"]["company_id"], "company-two");
+        let request=Request::builder().method("POST").uri(format!("/api/v1/holdings/acme/finance/invoices/{invoice}/confirm-no-charge")).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookies[2]).header("x-erpx-context-company","company-two").header("x-erpx-context-revision","1").header("x-erpx-context-assignment","finance-two-c").header("x-erpx-context-assignment-version","3").header("idempotency-key","native-no-charge-two").body(Body::from(json!({"expectedVersion":1,"contextKey":view["noCharge"]["contextKey"],"reason":"Independent second Company zero-demand confirmation"}).to_string())).unwrap();
+        (request, invoice.into())
     }
-    tx.commit().await.unwrap();
-    crate::facts::seed_initial_service_purchases(p,"company-two",true).await.unwrap();
-    let grants_before:serde_json::Value=sqlx::query_scalar("SELECT jsonb_agg(to_jsonb(g) ORDER BY package_id) FROM company_package_grants g WHERE company_id='company-two'").fetch_one(p.pool().raw()).await.unwrap();
-    let duplicate=crate::facts::seed_initial_service_purchases(p,"company-two",true).await;
-    assert!(matches!(duplicate,Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e))if e.code=="STALE_PACKAGE_GRANT"));
-    let grants_after:serde_json::Value=sqlx::query_scalar("SELECT jsonb_agg(to_jsonb(g) ORDER BY package_id) FROM company_package_grants g WHERE company_id='company-two'").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(grants_before,grants_after);
-    // A single-Company Field composition suffices to create this independent
-    // source. Finance on the candidate above mounts both declared Companies.
-    let mut config=private_configuration::document(&system.control,&system.holdings).await;
-    config["fieldServiceReads"]=json!([{"holdingId":"h001","companyId":"company-two"}]);
-    config["financeJournalReads"]=config["fieldServiceReads"].clone();
-    for flag in ["fieldServiceRequests","fieldServiceVisits","fieldServiceVisitCompletions","fieldServiceBillingReleases","financeFieldServiceInvoiceReads"]{config[flag]=json!(["h001"]);}
-    let field=Box::pin(assemble_development_api(DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),system.scenario.clock.clone(),Arc::new(SystemAuthenticationSecrets))).await.unwrap();
-    let mut cookies=Vec::new();
-    for (email,assignment) in [("c2-a@example.test","field-two-a"),("c2-b@example.test","field-two-b"),("c2-c@example.test","finance-two-c")]{
-        let central=account::login(system,email,None).await;let child=account::child(system,&central,account::ACME).await;let cookie=format!("__Host-erpx-product={}",child.token.expose());
-        let request=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/work-roles").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookie).header("x-erpx-context-company","company-two").body(Body::from(json!({"assignmentId":assignment,"assignmentVersion":3,"revision":0}).to_string())).unwrap();
-        no_charge_response(field.router(),request,StatusCode::OK).await;cookies.push(cookie);
-    }
-    let command=|cookie:&str,assignment:&str,key:&str,body:serde_json::Value|Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("x-erpx-context-company","company-two").header("x-erpx-context-revision","1").header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").header("idempotency-key",key).body(Body::from(body.to_string())).unwrap();
-    let created=no_charge_response(field.router(),command(&cookies[0],"field-two-a","c2-request",json!({"entity":"request","agreementId":"c2-agreement","agreementVersion":2,"title":"Second Company covered visit","issue":"Inspect covered equipment","site":"Second Company site","technicianId":"c2-fixture-a","scheduledAt":now+60000})),StatusCode::OK).await;
-    let order=created["data"]["id"].as_str().unwrap();
-    for (action,version) in [("dispatch",1),("start",2),("complete",3),("release-billing",4)]{
-        let mut body=json!({"id":order,"action":action,"expectedVersion":version,"reason":"Actual second Company progression"});
-        if action=="complete"{body["laborMinutes"]=json!(5);body["evidence"]=json!("Second Company actual completed work");body["customerConfirmation"]=json!("Second Company customer acceptance");}
-        let actor=if action=="release-billing"{1}else{0};let assignment=if actor==1{"field-two-b"}else{"field-two-a"};
-        no_charge_response(field.router(),command(&cookies[actor],assignment,&format!("c2-{action}"),body),StatusCode::OK).await;
-    }
-    field.close().await;
-    let invoice="field-invoice-c2-release-billing";
-    let read=Request::builder().uri(format!("/api/v1/holdings/acme/finance/invoices/{invoice}/workspace")).header("host","acme.example.test").header("cookie",&cookies[2]).header("x-erpx-context-company","company-two").header("x-erpx-context-assignment","finance-two-c").header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision","1").body(Body::empty()).unwrap();
-    let view=no_charge_response(runtime.router(),read,StatusCode::OK).await;assert_eq!(view["noCharge"]["canConfirm"],true);assert_eq!(view["data"]["invoice"]["company_id"],"company-two");
-    let request=Request::builder().method("POST").uri(format!("/api/v1/holdings/acme/finance/invoices/{invoice}/confirm-no-charge")).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookies[2]).header("x-erpx-context-company","company-two").header("x-erpx-context-revision","1").header("x-erpx-context-assignment","finance-two-c").header("x-erpx-context-assignment-version","3").header("idempotency-key","native-no-charge-two").body(Body::from(json!({"expectedVersion":1,"contextKey":view["noCharge"]["contextKey"],"reason":"Independent second Company zero-demand confirmation"}).to_string())).unwrap();
-    (request,invoice.into())
-}
 
-async fn no_charge_real_parts_journal(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,now:i64,cookie_d:&str,field_cookie:&str){
-    let system=&p.review.system;let db=p.pool().raw();
-    eprintln!("native Field cost: issue original spare");
-    // This is a separate native Parts application operation, not a nested
-    // No-Charge owner transaction. Schedule its owned command as the runtime
-    // would, avoiding a debug-only nested cohort/Parts poll stack.
-    let parts=erpx_platform_composition::field_service_parts::FieldServicePartsAdministration::new(
+    async fn no_charge_real_parts_journal(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        now: i64,
+        cookie_d: &str,
+        field_cookie: &str,
+    ) {
+        let system = &p.review.system;
+        let db = p.pool().raw();
+        eprintln!("native Field cost: issue original spare");
+        // This is a separate native Parts application operation, not a nested
+        // No-Charge owner transaction. Schedule its owned command as the runtime
+        // would, avoiding a debug-only nested cohort/Parts poll stack.
+        let parts=erpx_platform_composition::field_service_parts::FieldServicePartsAdministration::new(
         p.review.authorizer.clone(),
         erpx_platform_composition::field_service_parts::FieldServicePartsConfiguration::new(
             erpx_platform_composition::field_service_parts::FieldServicePartsEnvironment::Development,
@@ -2261,477 +3761,2223 @@ async fn no_charge_real_parts_journal(p:&Parts,runtime:&erpx_platform_compositio
         Arc::new(crate::facts::WriteClock(std::sync::atomic::AtomicI64::new(now))),
         system.scenario.clock.clone(),
     );
-    let device=p.review.maker.clone();let selection=p.selection.clone();
-    tokio::spawn(async move{
+        let device = p.review.maker.clone();
+        let selection = p.selection.clone();
+        tokio::spawn(async move{
         Box::pin(parts.execute("acme.example.test",device,selection,"issue-order".into(),br#"{"action":"issue-part","expectedVersion":3,"reservationId":"reserved-part","quantityMilli":3000,"entryDate":"2026-01-10","reason":"Original covered equipment consumes a real valued spare"}"#.to_vec(),"no-charge-original-spare".into())).await
     }).await.unwrap().unwrap();
-    let journal:String=sqlx::query_scalar("SELECT journal_id FROM operational_inventory_consumptions WHERE id='operational-part-no-charge-original-spare' AND company_id='company'").fetch_one(db).await.unwrap();
-    let blocked=send(&runtime.router(),field_cookie,"no-charge-cost-unposted",r#"{"id":"issue-order","action":"complete","expectedVersion":4,"laborMinutes":5,"evidence":"Covered replacement tested","customerConfirmation":"Customer accepted covered work","reason":"Cost must be independently posted first"}"#).await;
-    assert_eq!(blocked.0,StatusCode::CONFLICT,"{}",blocked.1);
-    let central=account::login(system,"a@example.test",None).await;let child=account::child(system,&central,account::ACME).await;let admin=format!("__Host-erpx-product={}",child.token.expose());
-    let select=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/work-roles").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&admin).header("x-erpx-context-company","company").body(Body::from(r#"{"assignmentId":"finance-no-charge-admin","assignmentVersion":3,"revision":0}"#)).unwrap();no_charge_response(runtime.router(),select,StatusCode::OK).await;
-    let call=|method:&str,action:&str,cookie:&str,assignment:&str,key:&str,body:serde_json::Value|Request::builder().method(method).uri(format!("/api/v1/holdings/acme/finance/journals/{journal}/{action}")).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("x-erpx-context-company","company").header("x-erpx-context-revision","1").header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").header("idempotency-key",key).body(if method=="GET"{Body::empty()}else{Body::from(body.to_string())}).unwrap();
-    eprintln!("native Field cost: read current responsibility");
-    let captured=no_charge_response(runtime.router(),call("GET","flow",&admin,"finance-no-charge-admin","",json!(null)),StatusCode::OK).await;
-    assert_eq!(captured["data"]["kind"],"journal");assert_eq!(captured["data"]["canManage"],true);assert_eq!(captured["data"]["canAct"],false);
-    assert_eq!(captured["runtime"],"rust");assert_eq!(captured["workspace"]["journal"]["source_type"],"field_service_parts");
-    assert_eq!(captured["access"]["sourceOnly"],true);assert_eq!(captured["access"]["canPost"],false);
-    assert_eq!(captured["access"]["purchaseControls"]["finance.accounting"]["history"],false);
-    assert_eq!(captured["access"]["purchaseControls"]["finance.service-invoice"]["history"],true);
-
-    let input=json!({"stepKey":"draft","userId":"fixture-d","expectedVersion":captured["data"]["version"],"recordVersion":1,"reason":"Independent current review of the original real covered spare cost","saveDefault":false});
-    let assigned=no_charge_response(runtime.router(),call("POST","flow",&admin,"finance-no-charge-admin","no-charge-cost-assign",input.clone()),StatusCode::OK).await;
-    let repeated=no_charge_response(runtime.router(),call("POST","flow",&admin,"finance-no-charge-admin","no-charge-cost-assign",input),StatusCode::OK).await;assert_eq!(repeated,assigned);
-    let work_request=||{let mut request=call("GET","flow",cookie_d,"finance-fixture-d","",json!(null));*request.uri_mut()="/api/v1/holdings/acme/finance/field-work".parse().unwrap();request};
-    let work=no_charge_response(runtime.router(),work_request(),StatusCode::OK).await;
-    let item=work["data"].as_array().unwrap().iter().find(|item|item["type"]=="journal"&&item["id"]==journal).expect("native Field journal responsibility remains in personal Work");
-    assert_eq!(item["canAct"],true);assert_eq!(item["queue"],"todo");assert_eq!(item["flow"]["current"]["primary"]["userId"],"fixture-d");assert_eq!(work["context"]["assignmentId"],"finance-fixture-d");
-    let mut stale_work=work_request();stale_work.headers_mut().insert("x-erpx-context-revision","0".parse().unwrap());no_charge_response(runtime.router(),stale_work,StatusCode::CONFLICT).await;
-    let mut foreign_work=work_request();foreign_work.headers_mut().insert("x-erpx-context-company","company-without-selection".parse().unwrap());let denied=runtime.router().oneshot(foreign_work).await.unwrap();assert!(matches!(denied.status().as_u16(),403|404|409));
-    let legacy=sqlx::query("UPDATE flow_routes SET version=version+1 WHERE company_id='company' AND kind='journal' AND record_id=$1").bind(&journal).execute(db).await.unwrap_err();
-    assert_eq!(legacy.as_database_error().and_then(|e|e.constraint()),Some("native_field_journal_flow_required"));
-    let legacy_notice=sqlx::query("UPDATE staff_notifications SET message='Legacy overwritten responsibility' WHERE id='field-journal-flow-notice-no-charge-cost-assign'").execute(db).await.unwrap_err();
-    assert_eq!(legacy_notice.as_database_error().and_then(|e|e.constraint()),Some("native_field_journal_notice_required"));
-
-    let selected=no_charge_response(runtime.router(),call("GET","flow",cookie_d,"finance-fixture-d","",json!(null)),StatusCode::OK).await;
-    assert_eq!(selected["data"]["current"]["primary"]["userId"],"fixture-d");assert_eq!(selected["data"]["canAct"],true);
-    assert_eq!(selected["access"]["canPost"],true);
-    let mut foreign=call("POST","post",cookie_d,"finance-fixture-d","no-charge-cost-wrong-company",json!({"expectedVersion":1}));
-    foreign.headers_mut().insert("x-erpx-context-company","company-two".parse().unwrap());
-    no_charge_response(runtime.router(),foreign,StatusCode::CONFLICT).await;
-    let posted=no_charge_response(runtime.router(),call("POST","post",cookie_d,"finance-fixture-d","no-charge-cost-post",json!({"expectedVersion":1})),StatusCode::OK).await;
-    assert_eq!(posted["data"]["status"],"posted");
-    let after=no_charge_response(runtime.router(),call("GET","flow",cookie_d,"finance-fixture-d","",json!(null)),StatusCode::OK).await;assert_eq!(after["data"]["current"],serde_json::Value::Null);
-    assert_eq!(after["workspace"]["journal"]["status"],"posted");assert_eq!(after["access"]["canPost"],false);
-    let cost:(String,i64,i64)=sqlx::query_as("SELECT j.status,sum(l.debit_minor)::bigint,sum(l.credit_minor)::bigint FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.id=$1 GROUP BY j.status").bind(&journal).fetch_one(db).await.unwrap();assert_eq!(cost,("posted".into(),600,600));
-    let stock:(i64,i64)=sqlx::query_as("SELECT quantity_milli,value_minor FROM commerce_stock WHERE warehouse_id='warehouse' AND product_id='product'").fetch_one(db).await.unwrap();assert_eq!(stock,(0,0));
-    let mut settlement=db.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *settlement).await.unwrap();
-    erpx_inventory_server::public::field_service_consumption_finance::lock_consumption_finance_sources(&mut settlement).await.unwrap();
-    let raw=erpx_inventory_server::public::field_service_consumption_finance::read_service_settlement_consumptions(&mut settlement,&erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),&["issue-order".into()]).await.unwrap();
-    assert_eq!(raw.data().len(),1);assert_eq!(raw.data()[0].id,"operational-part-no-charge-original-spare");assert_eq!(raw.data()[0].journal_id,journal);assert_eq!((raw.data()[0].quantity_milli,raw.data()[0].value_minor),(3000,600));raw.require_current(&mut settlement).await.unwrap();settlement.rollback().await.unwrap();
-
-    let eligible:Vec<(String,bool)>=sqlx::query_as("SELECT command_id,erpx_native_field_journal_outbox_eligible(e) FROM outbox_events e WHERE command_id IN('no-charge-cost-assign','no-charge-cost-post') ORDER BY command_id").fetch_all(db).await.unwrap();
-    if eligible.iter().any(|(_,ok)|!ok){
-        let facts:Vec<serde_json::Value>=sqlx::query_scalar("SELECT jsonb_build_object('command',e.command_id,'type',e.aggregate_type,'version',e.aggregate_version,'payload',e.payload_json::jsonb-'authority','operation',r.operation,'record',r.record_id,'result',r.result_json::jsonb,'source',j.source_id,'consumption',p.id,'sourceOrder',p.source_id,'sourceActor',p.created_by,'issue',issue.command_id,'issueActor',issue.actor_id,'issueOrder',issue.record_id,'sameCompany',issue.authority_json::jsonb->>'companyId'=p.company_id,'flowKind',f.kind,'flowAction',f.action,'flowVersion',f.record_version,'flowNext',f.next_step_key,'receiptAt',r.created_at,'eventAt',e.created_at,'flowAt',f.created_at,'audit',(SELECT jsonb_agg(jsonb_build_object('action',a.action,'type',a.record_type,'record',a.record_id,'version',a.record_version,'at',a.created_at,'sameAuthority',a.authority_json=r.authority_json)) FROM audit_events a WHERE a.command_id=e.command_id)) FROM outbox_events e LEFT JOIN command_receipts r ON r.command_id=e.command_id LEFT JOIN finance_journals j ON j.id=r.record_id LEFT JOIN operational_inventory_consumptions p ON p.journal_id=j.id LEFT JOIN command_receipts issue ON p.id='operational-part-'||issue.command_id LEFT JOIN flow_events f ON f.command_id=e.command_id WHERE e.command_id IN('no-charge-cost-assign','no-charge-cost-post') ORDER BY e.command_id").fetch_all(db).await.unwrap();
-        panic!("native cost eligibility failed: {facts:?}");
-    }
-    assert_eq!(eligible,vec![("no-charge-cost-assign".into(),true),("no-charge-cost-post".into(),true)]);
-    let decisions:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM command_receipts WHERE command_id='no-charge-cost-assign'),(SELECT count(*) FROM flow_events WHERE command_id='no-charge-cost-assign'),(SELECT count(*) FROM staff_notifications WHERE id='field-journal-flow-notice-no-charge-cost-assign')").fetch_one(db).await.unwrap();assert_eq!(decisions,(1,1,1));
-    // The native journal notice remains source-authorized for the Finance-only
-    // recipient after posting; legacy state writes and queue claims are fenced.
-    for (statement,constraint) in [
-        ("UPDATE staff_notifications SET read_at=1 WHERE id='field-journal-flow-notice-no-charge-cost-assign'","native_field_staff_state_required"),
-        ("UPDATE inbox_deliveries SET read_at=1 WHERE id='field-journal-flow-notice-no-charge-cost-assign'","native_field_inbox_state_required"),
-        ("UPDATE outbox_events SET attempts=99 WHERE command_id='no-charge-cost-assign'","native_outbox_runtime_required"),
-        ("UPDATE outbox_events SET attempts=99 WHERE command_id='no-charge-cost-post'","native_outbox_runtime_required"),
-    ]{
-        let error=sqlx::query(statement).execute(db).await.unwrap_err();
-        assert_eq!(error.as_database_error().and_then(|e|e.constraint()),Some(constraint));
-    }
-    for command in ["no-charge-cost-assign","no-charge-cost-post"]{
-        let mut malformed=db.begin().await.unwrap();
-        sqlx::query("INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at)SELECT 'cost-malformed-'||command_id,command_id,'unrelated.event','unrelated','other-record',aggregate_version,payload_json,created_at FROM outbox_events WHERE command_id=$1").bind(command).execute(&mut *malformed).await.unwrap();
-        let owned:bool=sqlx::query_scalar("SELECT erpx_native_outbox_owned(e) FROM outbox_events e WHERE id='cost-malformed-'||$1").bind(command).fetch_one(&mut *malformed).await.unwrap();assert!(owned,"persisted cost receipt prevents legacy downgrade: {command}");
-        let eligible:bool=sqlx::query_scalar("SELECT erpx_native_field_journal_outbox_eligible(e) FROM outbox_events e WHERE id='cost-malformed-'||$1").bind(command).fetch_one(&mut *malformed).await.unwrap();assert!(!eligible);
-        let claim=sqlx::query("UPDATE outbox_events SET attempts=99 WHERE id='cost-malformed-'||$1").bind(command).execute(&mut *malformed).await.unwrap_err();assert_eq!(claim.as_database_error().and_then(|e|e.constraint()),Some("native_outbox_runtime_required"));malformed.rollback().await.unwrap();
-    }
-    let inbox=no_charge_response(runtime.router(),Request::builder().uri("/api/v1/holdings/acme/field-service/inbox-candidates?all=true&limit=100").header("host","acme.example.test").header("cookie",cookie_d).body(Body::empty()).unwrap(),StatusCode::OK).await;
-    let item=inbox["data"].as_array().unwrap().iter().find(|n|n["id"]=="field-journal-flow-notice-no-charge-cost-assign").expect("native Finance-only recipient sees its source-qualified Field cost notice");
-    assert_eq!(item["source_type"],"journal");assert_eq!(item["source_id"],journal);assert_eq!(item["native_field_item"]["href"],format!("/finance/journals/{}",journal.replace(':',"%3A")));
-    // Queue only: use the real selected native session and independent cursor.
-    // No push provider is configured or invoked by this verification.
-    let sessions:Vec<String>=sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id='fixture-d' AND company_id='company' AND assignment_id='finance-fixture-d'").fetch_all(db).await.unwrap();assert_eq!(sessions.len(),1);
-    sqlx::query("INSERT INTO push_preferences(company_id,user_id,enabled,updated_at)VALUES('company','fixture-d',true,0) ON CONFLICT(company_id,user_id)DO UPDATE SET enabled=true").execute(db).await.unwrap();
-    sqlx::query("INSERT INTO push_subscriptions(id,company_id,user_id,session_id,origin,inbox_path,endpoint_hash,sealed_subscription,created_at,updated_at,scan_at,cursor_at,cursor_id)VALUES('journal-native-push','company','fixture-d',$1,'https://acme.example.test','/work/inbox','synthetic-journal-endpoint','synthetic-journal-sealed',0,0,9999999999999,9999999999999,'legacy-ahead')").bind(&sessions[0]).execute(db).await.unwrap();
-    let mut tx=db.begin().await.unwrap();let subscriptions=erpx_collaboration_server::public::web_push::subscriptions(&mut tx).await.unwrap();let subscription=subscriptions.iter().find(|s|s.id=="journal-native-push").unwrap();
-    assert!(erpx_collaboration_server::public::web_push::fanout(&mut tx,subscription,now).await.unwrap()>=1);assert_eq!(erpx_collaboration_server::public::web_push::fanout(&mut tx,subscription,now+1).await.unwrap(),0);tx.commit().await.unwrap();
-    let jobs:i64=sqlx::query_scalar("SELECT count(*) FROM push_delivery_jobs WHERE subscription_id='journal-native-push' AND inbox_delivery_id='field-journal-flow-notice-no-charge-cost-assign'").fetch_one(db).await.unwrap();assert_eq!(jobs,1);
-    let cursor:i64=sqlx::query_scalar("SELECT cursor_at FROM push_subscriptions WHERE id='journal-native-push'").fetch_one(db).await.unwrap();assert_eq!(cursor,9999999999999);
-    let claim=sqlx::query("UPDATE push_delivery_jobs SET attempts=99 WHERE subscription_id='journal-native-push'").execute(db).await.unwrap_err();assert_eq!(claim.as_database_error().and_then(|e|e.constraint()),Some("native_field_push_runtime_required"));
-    let read=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/inbox/field-journal-flow-notice-no-charge-cost-assign/state").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie_d).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-d").header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision","1").header("idempotency-key","no-charge-cost-read").body(Body::from(r#"{"read":true}"#)).unwrap();
-    no_charge_response(runtime.router(),read,StatusCode::OK).await;
-    let read:(Option<i64>,Option<i64>)=sqlx::query_as("SELECT n.read_at,d.read_at FROM staff_notifications n JOIN inbox_deliveries d ON d.id=n.id WHERE n.id='field-journal-flow-notice-no-charge-cost-assign'").fetch_one(db).await.unwrap();assert_eq!(read,(Some(now),Some(now)));
-    // A retained non-Field reference selects legacy explicitly, without
-    // returning journal data or granting its outstanding purchase permission.
-    sqlx::query("INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,created_by,created_at,updated_at)VALUES('non-field-flow-partition','company','chart','period','NON-FIELD-REFERENCE','2026-01-10','THB','manual','fixture-a',$1,$1)").bind(now).execute(db).await.unwrap();
-    let mut read=call("GET","flow",cookie_d,"finance-fixture-d","",json!(null));*read.uri_mut()="/api/v1/holdings/acme/finance/journals/non-field-flow-partition/flow".parse().unwrap();
-    let legacy=no_charge_response(runtime.router(),read,StatusCode::OK).await;
-    assert_eq!(legacy["runtime"],"legacy");for key in ["data","workspace","access"]{assert_eq!(legacy[key],serde_json::Value::Null);}
-}
-
-
-#[cfg(feature="files-scan-worker")]
-struct CoveredVisitEvidence{set:String,link:String,source:String,bytes:Vec<u8>}
-#[cfg(feature="files-scan-worker")]
-fn covered_visit_request(method:&str,path:&str,cookie:&str,key:&str,bytes:Vec<u8>)->Request<Body>{
-    Request::builder().method(method).uri(path).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("content-type",if method=="PUT"{"image/png"}else{"application/json"}).header("x-erpx-context-company","company").header("x-erpx-context-assignment","field-fixture-a").header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision","8").header("idempotency-key",key).body(Body::from(bytes)).unwrap()
-}
-#[cfg(feature="files-scan-worker")]
-async fn no_charge_visit_evidence(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,directory:&tempfile::TempDir,cookie:&str,finance_cookie:&str)->CoveredVisitEvidence{
-    use erpx_platform_composition::{files_scan_native::*,files_system_scan::DevelopmentFilesScanConfiguration};
-    use erpx_platform_runtime_server::public::postgres::LeasedDevelopmentDatabase;
-    use erpx_files_server::public::{attachment_scan::*,preview::PreviewToolConfiguration,malware_scanner::ClamAvConfig};
-    use erpx_platform_shared_server::public::{HoldingId,CompanyId};
-    use std::{collections::BTreeMap,path::{Path,PathBuf},time::Duration};
-    let doc=private_configuration::document(&p.review.system.control,&p.review.system.holdings).await;
-    let lease=|d:&serde_json::Value|LeasedDevelopmentDatabase::parse(d["url"].as_str().unwrap(),d["leaseToken"].as_str().unwrap()).unwrap();
-    let databases=DevelopmentFilesScanConfiguration::new(lease(&doc["control"]),doc["holdings"].as_array().unwrap().iter().map(|h|(h["writeBinding"].as_str().unwrap().to_owned(),lease(&h["database"]))).collect(),account::fixture::account::holding_registry(),AttachmentScanScope{holding_id:HoldingId::new("h001").unwrap(),company_id:CompanyId::new("company").unwrap()}).unwrap();
-    // Existing real native scan composition and the runtime's same private roots.
-    let worker=Box::pin(assemble_native_field_files_scan(databases,NativeFilesScanConfiguration{
-        files_roots:BTreeMap::from([("HOLDING_H001_FILES".into(),directory.path().join("objects"))]),temporary_root:directory.path().join("compute"),preview_binary:PathBuf::from(std::env::var("ERPX_NATIVE_PREVIEW_BIN").expect("qualified preview CLI required")),preview_tools:PreviewToolConfiguration::new(Path::new("/usr/bin/heif-convert"),Path::new("/usr/bin/pdftoppm")).unwrap(),scanner:ClamAvConfig{socket:PathBuf::from("/erpx-clam/clamd.sock"),database_directory:PathBuf::from("/erpx-definitions"),maximum_definition_age:Duration::from_secs(7*86400),command_timeout:Duration::from_secs(5),scan_timeout:Duration::from_secs(30),concurrent_scans:1}
-    },p.review.system.scenario.clock.clone())).await.unwrap();
-    Box::pin(no_charge_journal_evidence(p,runtime,&worker,finance_cookie)).await;
-    let base="/api/v1/holdings/acme/field-service/attachment-sets";
-    let create=json!({"targetType":"field_service_visit","targetId":"issue-order","componentKind":"record","purposeKey":"signed_job_sheet","expectedTargetVersion":4});
-    let set=no_charge_response(runtime.router(),covered_visit_request("POST",base,cookie,"covered-visit-set",serde_json::to_vec(&create).unwrap()),StatusCode::CREATED).await;
-    let set=set["data"]["id"].as_str().unwrap();
-    let bytes=include_bytes!("../../../fixtures/files/preview/png-alpha.input").to_vec();
-    let file=json!({"filename":"actual-covered-job-sheet.png","mediaType":"image/png","bytes":bytes.len()});
-    let reserve=no_charge_response(runtime.router(),covered_visit_request("POST",&format!("{base}/{set}/files"),cookie,"covered-visit-file",serde_json::to_vec(&file).unwrap()),StatusCode::CREATED).await;
-    let link=reserve["data"]["attachmentLinkId"].as_str().unwrap().to_owned();
-    let upload=no_charge_response(runtime.router(),covered_visit_request("PUT",reserve["data"]["uploadUrl"].as_str().unwrap(),cookie,"ignored",bytes.clone()),StatusCode::ACCEPTED).await;
-    let source=upload["data"]["sourceId"].as_str().unwrap().to_owned();
-    let candidate=worker.next_field_candidate().await.unwrap().expect("actual pending covered visit evidence");assert_eq!(candidate.as_str(),source);
-    assert!(matches!(Box::pin(worker.run_next(Some(&candidate))).await.unwrap(),AttachmentScanRunOutcome::Settled(_)));
-    let state:String=sqlx::query_scalar("SELECT source_state FROM attachments WHERE id=$1").bind(&source).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(state,"available");
-    let bind=json!({"expectedTargetVersion":4});
-    no_charge_response(runtime.router(),covered_visit_request("POST",&format!("/api/v1/holdings/acme/attachment-sets/{set}/bind"),cookie,"covered-visit-bind",serde_json::to_vec(&bind).unwrap()),StatusCode::OK).await;
-    sqlx::query("UPDATE attachments SET legal_hold=1 WHERE id=$1").bind(&source).execute(p.pool().raw()).await.unwrap();
-    CoveredVisitEvidence{set:set.into(),link,source,bytes}
-}
-#[cfg(feature="files-scan-worker")]
-async fn no_charge_journal_evidence<C:erpx_platform_shared_server::public::Clock+Send+Sync+'static>(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,worker:&erpx_platform_composition::files_scan_native::NativeFilesScanWorker<C>,cookie:&str){
-    use erpx_platform_shared_server::public::Clock;
-    use erpx_files_server::public::attachment_scan::AttachmentScanRunOutcome;
-    let db=p.pool().raw();
-
-    let (journal,version):(String,i64)=sqlx::query_as("SELECT j.id,j.version FROM finance_journals j JOIN operational_inventory_consumptions c ON c.journal_id=j.id WHERE c.id='operational-part-no-charge-original-spare' AND j.company_id='company'").fetch_one(db).await.unwrap();
-    let request=|method:&str,path:&str,key:&str,bytes:Vec<u8>|Request::builder().method(method).uri(path).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("content-type",if method=="PUT"{"image/png"}else{"application/json"}).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-d").header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision","1").header("idempotency-key",key).body(Body::from(bytes)).unwrap();
-    let base="/api/v1/holdings/acme/finance/journal-files/attachment-sets";
-    let create=json!({"targetType":"finance_journal","targetId":journal,"componentKind":"record","purposeKey":"journal_support","expectedTargetVersion":version});
-    let created=no_charge_response(runtime.router(),request("POST",base,"covered-journal-set",serde_json::to_vec(&create).unwrap()),StatusCode::CREATED).await;
-    assert_eq!(created["data"]["maxFiles"],50);assert_eq!(created["data"]["classification"],"confidential");
-    let repeated=no_charge_response(runtime.router(),request("POST",base,"covered-journal-set",serde_json::to_vec(&create).unwrap()),StatusCode::CREATED).await;assert_eq!(repeated,created);
-    let set=created["data"]["id"].as_str().unwrap();
-    let bytes=include_bytes!("../../../fixtures/files/preview/png-alpha.input").to_vec();
-    let file=json!({"filename":"actual-field-cost-support.png","mediaType":"image/png","bytes":bytes.len()});
-    let reserve=no_charge_response(runtime.router(),request("POST",&format!("{base}/{set}/files"),"covered-journal-file",serde_json::to_vec(&file).unwrap()),StatusCode::CREATED).await;
-    let link=reserve["data"]["attachmentLinkId"].as_str().unwrap();
-    let upload=no_charge_response(runtime.router(),request("PUT",reserve["data"]["uploadUrl"].as_str().unwrap(),"ignored",bytes.clone()),StatusCode::ACCEPTED).await;
-    let source=upload["data"]["sourceId"].as_str().unwrap();
-    let legacy:i64=sqlx::query_scalar("SELECT count(*) FROM erpx_files_claim_legacy_scan($1,$2,'forbidden-journal-legacy-lease',$3)").bind(p.review.system.scenario.clock.now().get()).bind(p.review.system.scenario.clock.now().get()+60000).bind(source).fetch_one(db).await.unwrap();assert_eq!(legacy,0);
-    let candidate=worker.next_field_candidate().await.unwrap().expect("native journal scan discovery");assert_eq!(candidate.as_str(),source);
-    assert!(matches!(Box::pin(worker.run_next(Some(&candidate))).await.unwrap(),AttachmentScanRunOutcome::Settled(_)));
-    let bind_path=format!("{base}/{set}/bind");let body=serde_json::to_vec(&json!({"expectedTargetVersion":version})).unwrap();
-    let mut foreign=request("POST",&bind_path,"covered-journal-foreign",body.clone());foreign.headers_mut().insert("x-erpx-context-company","company-two".parse().unwrap());
-    no_charge_response(runtime.router(),foreign,StatusCode::CONFLICT).await;
-    no_charge_response(runtime.router(),request("POST",&bind_path,"covered-journal-stale",serde_json::to_vec(&json!({"expectedTargetVersion":version+1})).unwrap()),StatusCode::CONFLICT).await;
-    sqlx::raw_sql("CREATE FUNCTION reject_journal_bind_fixture() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.command_id='covered-journal-rollback' THEN RAISE EXCEPTION 'synthetic journal bind outbox failure';END IF;RETURN NEW;END$$;CREATE TRIGGER reject_journal_bind_fixture BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION reject_journal_bind_fixture()").execute(db).await.unwrap();
-    no_charge_response(runtime.router(),request("POST",&bind_path,"covered-journal-rollback",body.clone()),StatusCode::INTERNAL_SERVER_ERROR).await;
-    sqlx::raw_sql("DROP TRIGGER reject_journal_bind_fixture ON outbox_events;DROP FUNCTION reject_journal_bind_fixture()").execute(db).await.unwrap();
-    let failed:(String,i64,i64,i64,i64)=sqlx::query_as("SELECT s.state,j.version,(SELECT count(*) FROM command_receipts WHERE command_id='covered-journal-rollback'),(SELECT count(*) FROM audit_events WHERE command_id='covered-journal-rollback'),(SELECT count(*) FROM outbox_events WHERE command_id='covered-journal-rollback') FROM attachment_sets s JOIN finance_journals j ON j.id=s.target_id WHERE s.id=$1").bind(set).fetch_one(db).await.unwrap();assert_eq!(failed,("draft".into(),version,0,0,0));
-    // Even mutable Finance metadata must remain exact after deferred effects,
-    // not merely at the initial read or immediately after the metadata CAS.
-    let before:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(j) FROM finance_journals j WHERE id=$1").bind(&journal).fetch_one(db).await.unwrap();
-    sqlx::raw_sql("CREATE FUNCTION change_journal_bind_source_fixture() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN UPDATE finance_journals SET updated_at=updated_at+1 WHERE id=NEW.aggregate_id;RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER change_journal_bind_source_fixture AFTER INSERT ON outbox_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='covered-journal-source-drift') EXECUTE FUNCTION change_journal_bind_source_fixture()").execute(db).await.unwrap();
-    no_charge_response(runtime.router(),request("POST",&bind_path,"covered-journal-source-drift",body.clone()),StatusCode::CONFLICT).await;
-    sqlx::raw_sql("DROP TRIGGER change_journal_bind_source_fixture ON outbox_events;DROP FUNCTION change_journal_bind_source_fixture()").execute(db).await.unwrap();
-    let after:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(j) FROM finance_journals j WHERE id=$1").bind(&journal).fetch_one(db).await.unwrap();assert_eq!(after,before);
-    let escaped:i64=sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id='covered-journal-source-drift'").fetch_one(db).await.unwrap();assert_eq!(escaped,0);
-    let (first,competing)=tokio::join!(no_charge_response(runtime.router(),request("POST",&bind_path,"covered-journal-bind",body.clone()),StatusCode::OK),no_charge_response(runtime.router(),request("POST",&bind_path,"covered-journal-bind",body.clone()),StatusCode::OK));
-    let bound=first;assert_eq!(competing,bound);
-    assert_eq!(bound["data"]["version"],version+1);
-    let replay=no_charge_response(runtime.router(),request("POST",&bind_path,"covered-journal-bind",body),StatusCode::OK).await;assert_eq!(replay,bound);
-    let current:(String,i64,i64,i64)=sqlx::query_as("SELECT j.status,j.version,sum(l.debit_minor)::bigint,sum(l.credit_minor)::bigint FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.id=$1 GROUP BY j.id").bind(&journal).fetch_one(db).await.unwrap();assert_eq!(current,("posted".into(),version+1,600,600));
-    let denied=sqlx::query("SELECT erpx_files_assert_legacy_writer('set',$1)").bind(set).execute(db).await.unwrap_err();assert_eq!(denied.as_database_error().and_then(|e|e.constraint()),Some("field_file_native_writer"));
-    let cleanup:bool=sqlx::query_scalar("SELECT erpx_files_legacy_cleanup_set_allowed($1)").bind(set).fetch_one(db).await.unwrap();assert!(!cleanup);
-    let eligible=erpx_files_server::public::field_outbox::ELIGIBLE;
-    let mut query=sqlx::QueryBuilder::<sqlx::Postgres>::new("SELECT command_id,erpx_native_outbox_owned(e),(");query.push(eligible).push(") FROM outbox_events e WHERE command_id IN(").push_bind(erpx_files_server::public::field_visit_intake::field_set_command_id("company","fixture-d","covered-journal-set")).push(",'covered-journal-bind') ORDER BY command_id");let events:Vec<(String,bool,bool)>=query.build_query_as().fetch_all(db).await.unwrap();assert_eq!(events.len(),2);for(command,owned,eligible)in events{assert!(owned&&eligible,"native journal Files event: {command}");}
-    // Retain the original Finance journal legal-hold/private-byte assertion
-    // on the real scanned native source rather than a generic TS attachment.
-    let held_source:String=sqlx::query_scalar("SELECT attachment_id FROM attachment_links WHERE id=$1").bind(link).fetch_one(db).await.unwrap();
-    sqlx::query("UPDATE attachments SET legal_hold=1 WHERE id=$1").bind(&held_source).execute(db).await.unwrap();
-    let held:i64=sqlx::query_scalar("SELECT legal_hold FROM attachments WHERE id=$1").bind(&held_source).fetch_one(db).await.unwrap();assert_eq!(held,1);
-    let path=format!("/api/v1/holdings/acme/finance/journal-files/attachment-links/{link}/content?variant=original");
-    let response=runtime.router().oneshot(request("GET",&path,"",vec![])).await.unwrap();let status=response.status();let actual=to_bytes(response.into_body(),2*1024*1024).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&actual));assert_eq!(actual.as_ref(),bytes.as_slice());
-}
-#[cfg(feature="files-scan-worker")]
-async fn no_charge_visit_history(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,cookie:&str,file:CoveredVisitEvidence,version:i64){
-    let path=format!("/api/v1/holdings/acme/field-service/attachment-links/{}/content?variant=original",file.link);
-    let router=runtime.router();let request=covered_visit_request("GET",&path,cookie,"ignored",vec![]);
-    let response=tokio::spawn(async move{router.oneshot(request).await}).await.unwrap().unwrap();assert_eq!(response.status(),StatusCode::OK);assert_eq!(response.headers()["content-type"],"image/png");assert_eq!(to_bytes(response.into_body(),10485760).await.unwrap().as_ref(),file.bytes.as_slice());
-    let held:i64=sqlx::query_scalar("SELECT legal_hold FROM attachments WHERE id=$1").bind(&file.source).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(held,1);
-    let before:i64=sqlx::query_scalar("SELECT count(*) FROM attachment_sets").fetch_one(p.pool().raw()).await.unwrap();
-    let late=json!({"targetType":"field_service_visit","targetId":"issue-order","componentKind":"record","purposeKey":"technician_report","expectedTargetVersion":version});
-    let refused=no_charge_response(runtime.router(),covered_visit_request("POST","/api/v1/holdings/acme/field-service/attachment-sets",cookie,"covered-visit-late-set",serde_json::to_vec(&late).unwrap()),StatusCode::CONFLICT).await;assert_eq!(refused["error"]["code"],"SERVICE_ATTACHMENT_HISTORY_ONLY");
-    let after:i64=sqlx::query_scalar("SELECT count(*) FROM attachment_sets").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(after,before);
-    // Privileged invalid-staging fixture, matching the retained original test.
-    // The native positive upload/scan/bind above is genuine. This cloned draft
-    // is not a successful user stage or an authorization grant; it proves that
-    // a current History-only target cannot be bound even if staging exists.
-    sqlx::query("INSERT INTO attachment_sets SELECT (jsonb_populate_record(NULL::attachment_sets,to_jsonb(s)||jsonb_build_object('id','covered-history-only-set','purpose_key','technician_report','expected_target_version',$2::bigint,'state','draft','bound_at',NULL,'bound_command_id',NULL))).* FROM attachment_sets s WHERE s.id=$1").bind(&file.set).bind(version).execute(p.pool().raw()).await.unwrap();
-    sqlx::query("INSERT INTO attachment_links SELECT (jsonb_populate_record(NULL::attachment_links,to_jsonb(l)||jsonb_build_object('id','covered-history-only-link','set_id','covered-history-only-set','state','draft','bound_at',NULL,'binding_type',NULL,'binding_id',NULL))).* FROM attachment_links l WHERE l.id=$1").bind(&file.link).execute(p.pool().raw()).await.unwrap();
-    let late_bind=no_charge_response(runtime.router(),covered_visit_request("POST","/api/v1/holdings/acme/attachment-sets/covered-history-only-set/bind",cookie,"covered-history-only-bind",serde_json::to_vec(&json!({"expectedTargetVersion":version})).unwrap()),StatusCode::CONFLICT).await;
-    assert_eq!(late_bind["error"]["code"],"SERVICE_ATTACHMENT_HISTORY_ONLY");
-    let late_state:String=sqlx::query_scalar("SELECT state FROM attachment_sets WHERE id='covered-history-only-set'").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(late_state,"draft");
-    let order:(String,i64)=sqlx::query_as("SELECT status,version FROM field_service_orders WHERE id='issue-order'").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(order,("billed".into(),version));
-}
-
-async fn native_no_charge_case(p:&Parts,runtime:&erpx_platform_composition::private_development_api::DevelopmentApiRuntime,now:i64,original_finance:&str,field_cookie:&str,release_cookie:&str,visit_directory:Option<&tempfile::TempDir>){
-    let system=&p.review.system;let db=p.pool().raw();
-    sqlx::query("INSERT INTO \"user\"(id,name,email,\"emailVerified\",\"createdAt\",\"updatedAt\")VALUES('fixture-c','Independent No Charge C','c@example.test',1,$1,$1)").bind(now).execute(system.control.raw()).await.unwrap();
-    sqlx::query("INSERT INTO account(id,\"accountId\",\"providerId\",issuer,\"userId\",password,\"createdAt\",\"updatedAt\") SELECT 'fixture-c','fixture-c','credential','local:credential','fixture-c',password,$1,$1 FROM account WHERE id='fixture-a'").bind(now).execute(system.control.raw()).await.unwrap();
-    sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_no_charge_review','Independent no-charge review',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_no_charge_review',1,'["finance.read","finance.write","finance.approve","module.finance.read","workflow.finance_approver"]','[]','["holding"]','synthetic',0);INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)VALUES('no-charge-person','fixture-c','company','Independent reviewer','TH','active','fixture-a',0,0);INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)VALUES('no-charge-engagement','no-charge-person','company','employee','salaried','active','2020-01-01','Reviewer','THB','fixture-a',0,0);INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-c','local:fixture-c','no-charge-person','active','local',1)"#).execute(db).await.unwrap();
-    sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES('finance-fixture-c','fixture-c','native_no_charge_review','[\"finance\"]','company',$1,$2,3,'holding')").bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
-    let central=account::login(system,"c@example.test",None).await;let child=account::child(system,&central,account::ACME).await;let cookie=format!("__Host-erpx-product={}",child.token.expose());
-    let request=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/work-roles").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookie).header("x-erpx-context-company","company").body(Body::from(r#"{"assignmentId":"finance-fixture-c","assignmentVersion":3,"revision":0}"#)).unwrap();
-    let response=runtime.router().oneshot(request).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));
-    let get=|cookie:&str,assignment:&str,revision:&str|Request::builder().uri("/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/workspace").header("host","acme.example.test").header("cookie",cookie).header("x-erpx-context-company","company").header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision",revision).body(Body::empty()).unwrap();
-    let response=runtime.router().oneshot(get(&cookie,"finance-fixture-c","1")).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),2*1024*1024).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));let current:serde_json::Value=serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(current["noCharge"]["canConfirm"],true);assert_eq!(current["data"]["invoice"]["total_minor"],0);
-    // Preserve the original full-warranty draft and exact zero reporting quote.
-    let zero_draft:(i64,String)=sqlx::query_as("SELECT total_minor,status FROM finance_invoices WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();assert_eq!(zero_draft,(0,"draft".into()));
-    let zero_quote:(String,String)=sqlx::query_as("SELECT amount_units::text,usd_units::text FROM money_transaction_snapshots WHERE company_id='company' AND source_type='finance_invoice' AND source_id='field-invoice-included-billing' AND amount_kind='draft:v1'").fetch_one(db).await.unwrap();assert_eq!(zero_quote,("0".into(),"0".into()));
-    let before_zero_post:serde_json::Value=sqlx::query_scalar("SELECT jsonb_build_object('invoice',(SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'),'release',(SELECT to_jsonb(r) FROM field_service_billing_releases r WHERE id='field-billing-included-billing'),'money',(SELECT jsonb_agg(to_jsonb(m) ORDER BY source_type,amount_kind) FROM money_transaction_snapshots m WHERE company_id='company' AND source_id IN('field-invoice-included-billing','field-billing-included-billing')))").fetch_one(db).await.unwrap();
-    let ordinary=Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/post").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookie).header("idempotency-key","covered-ordinary-post-denied").header("x-erpx-context-company","company").header("x-erpx-context-revision","1").header("x-erpx-context-assignment","finance-fixture-c").header("x-erpx-context-assignment-version","3").body(Body::from(r#"{"periodId":"period","entryDate":"2026-01-10","expectedVersion":1}"#)).unwrap();
-    let denied=no_charge_response(runtime.router(),ordinary,StatusCode::UNPROCESSABLE_ENTITY).await;assert_eq!(denied["error"]["code"],"INVALID_JOURNAL_LINE");
-    let after_zero_post:serde_json::Value=sqlx::query_scalar("SELECT jsonb_build_object('invoice',(SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'),'release',(SELECT to_jsonb(r) FROM field_service_billing_releases r WHERE id='field-billing-included-billing'),'money',(SELECT jsonb_agg(to_jsonb(m) ORDER BY source_type,amount_kind) FROM money_transaction_snapshots m WHERE company_id='company' AND source_id IN('field-invoice-included-billing','field-billing-included-billing')))").fetch_one(db).await.unwrap();assert_eq!(after_zero_post,before_zero_post);
-    let zero_effects:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM command_receipts WHERE command_id='covered-ordinary-post-denied'),(SELECT count(*) FROM audit_events WHERE command_id='covered-ordinary-post-denied'),(SELECT count(*) FROM outbox_events WHERE command_id='covered-ordinary-post-denied'),(SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id='field-invoice-included-billing'),(SELECT count(*) FROM finance_allocations WHERE invoice_id='field-invoice-included-billing')").fetch_one(db).await.unwrap();assert_eq!(zero_effects,(0,0,0,0,0));
-    let body=serde_json::json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string();
-    let post=|cookie:&str,key:&str,body:String,assignment:&str,revision:&str|Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/confirm-no-charge").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("idempotency-key",key).header("x-erpx-context-company","company").header("x-erpx-context-revision",revision).header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").body(Body::from(body)).unwrap();
-    let response=runtime.router().oneshot(get(original_finance,"finance-fixture-b","7")).await.unwrap();assert_eq!(response.status(),StatusCode::OK);let bytes=to_bytes(response.into_body(),2*1024*1024).await.unwrap();let release_actor:serde_json::Value=serde_json::from_slice(&bytes).unwrap();assert_eq!(release_actor["noCharge"]["canConfirm"],false);
-    let denied=serde_json::json!({"expectedVersion":1,"contextKey":release_actor["noCharge"]["contextKey"],"reason":"Releaser cannot confirm own covered service"}).to_string();
-    let response=runtime.router().oneshot(post(original_finance,"no-charge-releaser",denied,"finance-fixture-b","7")).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::FORBIDDEN,"{}",String::from_utf8_lossy(&bytes));assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],"INDEPENDENT_APPROVER_REQUIRED");
-    for (fault,expected,code) in [("json",StatusCode::UNPROCESSABLE_ENTITY,"INVALID_JSON"),("key",StatusCode::UNPROCESSABLE_ENTITY,"IDEMPOTENCY_KEY_REQUIRED"),("origin",StatusCode::FORBIDDEN,"ORIGIN_FORBIDDEN"),("path",StatusCode::NOT_FOUND,"NOT_FOUND")]{
-        let mut invalid=post(&cookie,"no-charge-ingress-invalid",if fault=="json"{"{".into()}else{body.clone()},"finance-fixture-c","1");
-        if fault=="key"{invalid.headers_mut().remove("idempotency-key");}if fault=="origin"{invalid.headers_mut().insert("origin","https://foreign.test".parse().unwrap());}if fault=="path"{*invalid.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/confirm-no-charge/unregistered".parse().unwrap();}
-        if fault=="path" {
-            // The private admission guard's unregistered path is its existing text404;
-            // the public Next route's JSON NOT_FOUND remains asserted separately.
-            let response=runtime.router().oneshot(invalid).await.unwrap();assert_eq!(response.status(),expected);assert_eq!(to_bytes(response.into_body(),65536).await.unwrap().as_ref(),b"Not Found");
-        }else{let error=no_charge_response(runtime.router(),invalid,expected).await;assert_eq!(error["error"]["code"],code);}
-    }
-    for (key,input) in [("no-charge-stale-version",json!({"expectedVersion":2,"contextKey":current["noCharge"]["contextKey"],"reason":"A later version cannot approve the original source"})),("no-charge-bad-context",json!({"expectedVersion":1,"contextKey":"f".repeat(64),"reason":"A forged review context cannot approve the source"}))]{
-        let denied=no_charge_response(runtime.router(),post(&cookie,key,input.to_string(),"finance-fixture-c","1"),StatusCode::CONFLICT).await;assert_eq!(denied["error"]["code"],"SERVICE_NO_CHARGE_CONTEXT_CHANGED");
-        let effects:i64=sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id=$1").bind(key).fetch_one(db).await.unwrap();assert_eq!(effects,0);
-    }
-    let unprivileged_central=Box::pin(account::login(system,"a@example.test",None)).await;let unprivileged_child=Box::pin(account::child(system,&unprivileged_central,account::ACME)).await;let unprivileged_cookie=format!("__Host-erpx-product={}",unprivileged_child.token.expose());
-    let select=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/work-roles").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&unprivileged_cookie).header("x-erpx-context-company","company").body(Body::from(r#"{"assignmentId":"field-fixture-a","assignmentVersion":3,"revision":0}"#)).unwrap();no_charge_response(runtime.router(),select,StatusCode::OK).await;
-    no_charge_response(runtime.router(),post(&unprivileged_cookie,"no-charge-field-denied",body.clone(),"field-fixture-a","1"),StatusCode::FORBIDDEN).await;
-    no_charge_response(runtime.router(),get(&unprivileged_cookie,"field-fixture-a","1"),StatusCode::FORBIDDEN).await;
-    // A real selected Finance preparer may read Finance, but cannot turn its
-    // write permission into independent approval or bypass that gate on replay.
-    sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_no_charge_preparer','Read/write without approval',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_no_charge_preparer',1,'["finance.read","finance.write","module.finance.read"]','[]','["holding"]','synthetic',0)"#).execute(db).await.unwrap();
-    sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES('no-charge-preparer-a','fixture-a','native_no_charge_preparer','[\"finance\"]','company',$1,$2,3,'holding')").bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
-    let preparer_central=Box::pin(account::login(system,"a@example.test",None)).await;let preparer_child=Box::pin(account::child(system,&preparer_central,account::ACME)).await;let preparer=format!("__Host-erpx-product={}",preparer_child.token.expose());
-    let select=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/work-roles").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&preparer).header("x-erpx-context-company","company").body(Body::from(r#"{"assignmentId":"no-charge-preparer-a","assignmentVersion":3,"revision":0}"#)).unwrap();no_charge_response(runtime.router(),select,StatusCode::OK).await;
-    no_charge_response(runtime.router(),post(&preparer,"no-charge-preparer-denied",body.clone(),"no-charge-preparer-a","1"),StatusCode::FORBIDDEN).await;
-    let denied_effects:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_confirmations WHERE invoice_id='field-invoice-included-billing'),(SELECT count(*) FROM command_receipts WHERE command_id IN('no-charge-field-denied','no-charge-preparer-denied','no-charge-releaser','no-charge-stale-version','no-charge-bad-context'))").fetch_one(db).await.unwrap();assert_eq!(denied_effects,(0,0));
-    let original_invoice:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();
-    let original_order:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(o) FROM field_service_orders o WHERE id='reserve-order'").fetch_one(db).await.unwrap();
-    let original_assignment:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(a) FROM assignments a WHERE id='finance-fixture-c'").fetch_one(db).await.unwrap();
-    for (fault,mutation,expected,code) in [
-        ("source","UPDATE field_service_orders SET customer_confirmation='Contradictory late signoff' WHERE id='reserve-order'",StatusCode::CONFLICT,"SERVICE_NO_CHARGE_PROOF_REQUIRED"),
-        ("iam","UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='finance-fixture-c'",StatusCode::FORBIDDEN,"FINANCE_ACCESS_CHANGED"),
-        ("route","UPDATE flow_routes SET version=version+1 WHERE kind='invoice' AND record_id='field-invoice-included-billing'",StatusCode::CONFLICT,"FLOW_ROUTING_CHANGED"),
-    ]{
-        // DDL is generated solely from these finite test constants; no input,
-        // credentials or external SQL can reach this existing fault mechanism.
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE SEQUENCE no_charge_final_fault_attempt;CREATE FUNCTION no_charge_final_fault() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM nextval('no_charge_final_fault_attempt');{mutation};RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER no_charge_final_fault AFTER INSERT ON outbox_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='no-charge-final-{fault}') EXECUTE FUNCTION no_charge_final_fault()"))).execute(db).await.unwrap();
-        let response=runtime.router().oneshot(post(&cookie,&format!("no-charge-final-{fault}"),body.clone(),"finance-fixture-c","1")).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,expected,"{fault}: {}",String::from_utf8_lossy(&bytes));assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],code);
-        let attempted:bool=sqlx::query_scalar("SELECT is_called FROM no_charge_final_fault_attempt").fetch_one(db).await.unwrap();assert!(attempted,"the real deferred {fault} fault must execute");
-        sqlx::raw_sql("DROP TRIGGER no_charge_final_fault ON outbox_events;DROP FUNCTION no_charge_final_fault();DROP SEQUENCE no_charge_final_fault_attempt").execute(db).await.unwrap();
-        let invoice:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();assert_eq!(invoice,original_invoice);
-        let order:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(o) FROM field_service_orders o WHERE id='reserve-order'").fetch_one(db).await.unwrap();assert_eq!(order,original_order);
-        let counts:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_confirmations),(SELECT count(*) FROM command_receipts WHERE command_id LIKE 'no-charge-final-%'),(SELECT count(*) FROM audit_events WHERE command_id LIKE 'no-charge-final-%'),(SELECT count(*) FROM outbox_events WHERE command_id LIKE 'no-charge-final-%'),(SELECT count(*) FROM flow_routes WHERE kind='invoice' AND record_id='field-invoice-included-billing')").fetch_one(db).await.unwrap();assert_eq!(counts,(0,0,0,0,0));
-        let assignment:(Option<i64>,i64)=sqlx::query_as("SELECT revoked_at,version FROM assignments WHERE id='finance-fixture-c'").fetch_one(db).await.unwrap();assert_eq!(assignment,(None,3));
-        let assignment_image:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(a) FROM assignments a WHERE id='finance-fixture-c'").fetch_one(db).await.unwrap();assert_eq!(assignment_image,original_assignment);
-    }
-    // A failure after all Finance/Flow effects must roll the entire command back.
-    sqlx::raw_sql("CREATE FUNCTION reject_no_charge_fixture() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.event_type='finance.service-no-charge.confirm' THEN RAISE EXCEPTION 'synthetic outbox failure';END IF;RETURN NEW;END$$;CREATE TRIGGER reject_no_charge_fixture BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION reject_no_charge_fixture()").execute(db).await.unwrap();
-    let response=runtime.router().oneshot(post(&cookie,"native-no-charge-rollback",body.clone(),"finance-fixture-c","1")).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::INTERNAL_SERVER_ERROR,"{}",String::from_utf8_lossy(&bytes));
-    sqlx::raw_sql("DROP TRIGGER reject_no_charge_fixture ON outbox_events;DROP FUNCTION reject_no_charge_fixture()").execute(db).await.unwrap();
-    let rows:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_confirmations),(SELECT count(*) FROM command_receipts WHERE command_id='native-no-charge-rollback'),(SELECT version FROM finance_invoices WHERE id='field-invoice-included-billing')").fetch_one(db).await.unwrap();assert_eq!(rows,(0,0,1));
-    let (second_company,second_invoice)=Box::pin(no_charge_second_company(p,runtime,now)).await;
-    let mut unspecified=get(&cookie,"finance-fixture-c","1");unspecified.headers_mut().remove("x-erpx-context-company");
-    let missing=no_charge_response(runtime.router(),unspecified,StatusCode::CONFLICT).await;assert_eq!(missing["error"]["code"],"WORK_COMPANY_REQUIRED");
-    let mut foreign=post(&cookie,"no-charge-cross-company",body.clone(),"finance-fixture-c","1");*foreign.uri_mut()=format!("/api/v1/holdings/acme/finance/invoices/{second_invoice}/confirm-no-charge").parse().unwrap();
-    let denied=no_charge_response(runtime.router(),foreign,StatusCode::CONFLICT).await;assert_eq!(denied["error"]["code"],"SERVICE_NO_CHARGE_SOURCE_CHANGED");
-    let (first,competing,second_company)=tokio::join!(runtime.router().oneshot(post(&cookie,"native-no-charge",body.clone(),"finance-fixture-c","1")),runtime.router().oneshot(post(&cookie,"native-no-charge",body.clone(),"finance-fixture-c","1")),runtime.router().oneshot(second_company));
-    let second=second_company.unwrap();let second_status=second.status();let second_bytes=to_bytes(second.into_body(),65536).await.unwrap();assert_eq!(second_status,StatusCode::OK,"{}",String::from_utf8_lossy(&second_bytes));
-    let second_result:serde_json::Value=serde_json::from_slice(&second_bytes).unwrap();assert_eq!(second_result["data"]["status"],"no_charge_confirmed");assert_eq!(second_result["data"]["id"],second_invoice);assert_eq!(second_result["data"]["version"],2);
-    let decisions:Vec<(String,String,String,String)>=sqlx::query_as("SELECT company_id,invoice_id,service_order_id,command_id FROM finance_service_no_charge_confirmations WHERE command_id IN('native-no-charge','native-no-charge-two') ORDER BY company_id").fetch_all(db).await.unwrap();
-    let second_order:String=sqlx::query_scalar("SELECT result_json::jsonb->>'id' FROM command_receipts WHERE command_id='c2-request' AND authority_json::jsonb->>'companyId'='company-two'").fetch_one(db).await.unwrap();
-    assert_eq!(decisions,vec![("company".into(),"field-invoice-included-billing".into(),"reserve-order".into(),"native-no-charge".into()),("company-two".into(),second_invoice.clone(),second_order,"native-no-charge-two".into())]);
-    let no_monetary:i64=sqlx::query_scalar("SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id IN('field-invoice-included-billing',$1)").bind(&second_invoice).fetch_one(db).await.unwrap();assert_eq!(no_monetary,0);
-    let companies:Vec<String>=sqlx::query_scalar("SELECT company_id FROM finance_service_no_charge_confirmations WHERE command_id IN('native-no-charge','native-no-charge-two') ORDER BY company_id").fetch_all(db).await.unwrap();assert_eq!(companies,vec!["company","company-two"]);
-    let escaped:i64=sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id='no-charge-cross-company'").fetch_one(db).await.unwrap();assert_eq!(escaped,0);
-    let response=first.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));let result:serde_json::Value=serde_json::from_slice(&bytes).unwrap();assert_eq!(result["data"]["status"],"no_charge_confirmed");assert_eq!(result["data"]["id"],"field-invoice-included-billing");assert_eq!(result["data"]["version"],2);
-    let competing=competing.unwrap();let status=competing.status();let bytes=to_bytes(competing.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),result);
-    let response=runtime.router().oneshot(post(&cookie,"native-no-charge",body.clone(),"finance-fixture-c","1")).await.unwrap();assert_eq!(response.status(),StatusCode::OK);assert_eq!(serde_json::from_slice::<serde_json::Value>(&to_bytes(response.into_body(),65536).await.unwrap()).unwrap(),result);
-    let facts:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_completed WHERE command_id='native-no-charge'),(SELECT count(*) FROM audit_events WHERE command_id='native-no-charge'),(SELECT count(*) FROM outbox_events WHERE command_id='native-no-charge'),(SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id='field-invoice-included-billing'),(SELECT count(*) FROM finance_allocations WHERE invoice_id='field-invoice-included-billing')").fetch_one(db).await.unwrap();assert_eq!(facts,(1,1,1,0,0));
-    let changed=body.replace("Independent covered service fulfillment","Changed retained confirmation reason");
-    assert_eq!(runtime.router().oneshot(post(&cookie,"native-no-charge",changed,"finance-fixture-c","1")).await.unwrap().status(),StatusCode::CONFLICT);
-    assert_eq!(runtime.router().oneshot(post(&cookie,"native-no-charge-stale",body,"finance-fixture-c","1")).await.unwrap().status(),StatusCode::CONFLICT);
-    let response=runtime.router().oneshot(get(&cookie,"finance-fixture-c","1")).await.unwrap();assert_eq!(response.status(),StatusCode::OK);let bytes=to_bytes(response.into_body(),2*1024*1024).await.unwrap();let terminal:serde_json::Value=serde_json::from_slice(&bytes).unwrap();assert_eq!(terminal["noCharge"]["confirmed"],true);assert_eq!(terminal["noCharge"]["canConfirm"],false);assert_eq!(terminal["flow"]["current"],serde_json::Value::Null);
-    // Original retained supplier-evidence refusal now consumes genuine native
-    // invoice lineage and current Finance authority after No-Charge confirmation.
-    let before:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();
-    let mut supplier=get(&cookie,"finance-fixture-c","1");*supplier.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/workspace?purpose=payment-evidence".parse().unwrap();
-    let refused=no_charge_response(runtime.router(),supplier,StatusCode::UNPROCESSABLE_ENTITY).await;assert_eq!(refused["error"]["code"],"PAYABLE_REQUIRED");
-    let after:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();assert_eq!(before,after);
-    let cookie_d=Box::pin(no_charge_native_routing(p,runtime,now,field_cookie,release_cookie,&cookie)).await;
-    eprintln!("native No-Charge: transfer real parts-cost path");
-    Box::pin(no_charge_real_parts_journal(p,runtime,now,&cookie_d,field_cookie)).await;
-    #[cfg(feature="files-scan-worker")]
-    let visit_file=if let Some(directory)=visit_directory{
-        crate::facts::drain(p,"service").await;crate::facts::drain(p,"service-parts-assets").await;
-        Some(Box::pin(no_charge_visit_evidence(p,runtime,directory,field_cookie,&cookie_d)).await)
-    }else{None};
-    #[cfg(not(feature="files-scan-worker"))]
-    assert!(visit_directory.is_none(),"actual covered Visit Files needs its provider profile");
-    #[cfg(feature="files-scan-worker")]
-    let completed_version=if visit_file.is_some(){5}else{4};
-    #[cfg(not(feature="files-scan-worker"))]
-    let completed_version=4;
-
-    // A lawful later identity link must not rewrite the original independent
-    // decision. Replay still needs current permission, scope and terminal proof.
-    sqlx::query("UPDATE iam_members SET person_id='agreement-review-person' WHERE company_id='company' AND user_id='fixture-c'").execute(db).await.unwrap();
-    let aliases:bool=sqlx::query_scalar("SELECT iam_same_person('fixture-b','fixture-c','company')").fetch_one(db).await.unwrap();assert!(aliases);
-    let completed=send(&runtime.router(),field_cookie,"no-charge-linked-complete",&json!({"id":"issue-order","action":"complete","expectedVersion":completed_version,"laborMinutes":5,"evidence":"Second actual warranty visit","customerConfirmation":"Second accepted visit","reason":"Complete covered visit"}).to_string()).await;assert_eq!(completed.0,StatusCode::OK,"{}",completed.1);
-    let release=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b","no-charge-linked-billing",&json!({"id":"issue-order","action":"release-billing","expectedVersion":completed_version+1,"reason":"Independent second billing release"}).to_string()).await;assert_eq!(release.0,StatusCode::OK,"{}",release.1);
-    let mut read=get(&cookie,"finance-fixture-c","1");*read.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/workspace".parse().unwrap();let response=runtime.router().oneshot(read).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),2*1024*1024).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));let linked:serde_json::Value=serde_json::from_slice(&bytes).unwrap();assert_eq!(linked["noCharge"]["canConfirm"],false);
-    let mut denied=post(&cookie,"no-charge-linked-denied",serde_json::json!({"expectedVersion":1,"contextKey":linked["noCharge"]["contextKey"],"reason":"A linked releaser must not approve a fresh source"}).to_string(),"finance-fixture-c","1");*denied.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/confirm-no-charge".parse().unwrap();let response=runtime.router().oneshot(denied).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::FORBIDDEN,"{}",String::from_utf8_lossy(&bytes));assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],"INDEPENDENT_APPROVER_REQUIRED");
-    let response=runtime.router().oneshot(post(&cookie,"native-no-charge",serde_json::json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string(),"finance-fixture-c","1")).await.unwrap();let status=response.status();let bytes=to_bytes(response.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),result);
-    // Finish the fresh source with the other independent current reviewer,
-    // then retain history through normal Agreement retirement and grant expiry.
-    let mut read=get(&cookie_d,"finance-fixture-d","1");*read.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/workspace".parse().unwrap();let next=no_charge_response(runtime.router(),read,StatusCode::OK).await;assert_eq!(next["noCharge"]["canConfirm"],true);
-    let mut finish=post(&cookie_d,"no-charge-linked-independent",json!({"expectedVersion":1,"contextKey":next["noCharge"]["contextKey"],"reason":"Independent current reviewer settles the retained zero demand"}).to_string(),"finance-fixture-d","1");*finish.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/confirm-no-charge".parse().unwrap();no_charge_response(runtime.router(),finish,StatusCode::OK).await;
-    // The shared review fixture also retains two unrelated draft Agreements.
-    // Company-wide settlement must not hide them behind completed visits.
-    // Discharge each through the real independent native review command.
-    for id in ["review-agreement","review-reject-agreement"] {
-        let closed=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b",&format!("no-charge-close-{id}"),&json!({"entity":"agreement","id":id,"action":"reject","expectedVersion":1,"reason":"Independent review declines the unused fixture proposal before Company settlement"}).to_string()).await;
-        assert_eq!(closed.0,StatusCode::OK,"{}",closed.1);
-    }
-    let retired=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b","no-charge-agreement-retire",r#"{"entity":"agreement","id":"agreement","action":"retire","expectedVersion":2,"reason":"Original covered work fulfilled with retained independent confirmations"}"#).await;assert_eq!(retired.0,StatusCode::OK,"{}",retired.1);
-    // All five raw owner observations must see the actual completed native
-    // visit, reviewed stock cost and zero-demand confirmations before withdrawal.
-    {
-        use erpx_platform_composition::field_service_package_settlement::*;
-        let mut tx=db.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();lock_field_package_obligation_sources(&mut tx).await.unwrap();
-        let company=erpx_platform_shared_server::public::CompanyId::new("company").unwrap();let field=Box::pin(read_field_package_obligations(&mut tx,&company,"service",1,now)).await.unwrap();
-        assert_eq!(field.observation().outstanding,0);
-        let support=read_service_support_package_obligations(&mut tx,&company,&field).await.unwrap();assert_eq!(support.observation().outstanding,0);
-        let inventory=read_service_inventory_package_obligations(&mut tx,&company,&field).await.unwrap();assert_eq!(inventory.observation().outstanding,0);
-        let assets=erpx_assets_server::public::field_service_workspace::read_service_asset_settlement(&mut tx,&company,&field.asset_sources()).await.unwrap();assert!(assets.facts().is_empty());
-        let actor=erpx_finance_server::public::FinanceActor{holding_id:erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),company_id:company.clone(),user_id:erpx_platform_shared_server::public::UserId::new("fixture-d").unwrap(),assignment_id:erpx_platform_shared_server::public::AssignmentId::new("finance-fixture-d").unwrap()};
-        // The real consuming batch reuses this prepared query enough to choose
-        // a generic plan. Qualify that path directly after the planner OOM;
-        // never force custom plans in the production adapter to hide it.
-        sqlx::query("SET LOCAL plan_cache_mode='force_generic_plan'").execute(&mut *tx).await.unwrap();
-        let finance=Box::pin(read_service_finance_package_obligations(&mut tx,&actor,&field)).await.unwrap();assert_eq!(finance.observation().outstanding,0);finance.require_current(&mut tx,&field).await.unwrap();assets.require_current(&mut tx).await.unwrap();inventory.require_current(&mut tx,&field).await.unwrap();support.require_current(&mut tx,&field).await.unwrap();tx.rollback().await.unwrap();
-    }
-    // Withdrawal preview must refuse while a real native duty remains; the
-    // shared inspect() obligations gate also guards apply (proven by the
-    // deferred-drift apply rollback in native_service_commercial_withdrawal).
-    // Drain first with the live draft below (mirroring the original draining
-    // setup), then deny the inactive batch. The draft is a genuine native
-    // command effect, rejected afterwards. A separate Platform identity
-    // avoids the withdrawal fixture rows owned later in this case.
-    {
-        use erpx_platform_shared_server::public::Clock;
-        use erpx_identity_access_server::public::account_security::*;
-        use erpx_commercial_server::public::purchases::*;
-        use erpx_platform_composition::field_service_package_settlement::{read_field_package_obligations,lock_field_package_obligation_sources};
-        let system=&p.review.system;let control_raw=system.control.raw();let clock=system.scenario.clock.as_ref();
-        sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('platform','platform_field_settlement_preview','Settlement denial reviewer',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('platform','platform_field_settlement_preview',1,'[\"platform.commercial.read\",\"platform.commercial.manage\"]','[]','[\"platform\"]','fixture',0);INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version)VALUES('platform','fixture-b','local:fixture-b','active','local',1)").execute(control_raw).await.unwrap();
-        sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until)VALUES('native-service-settlement-preview','fixture-b','platform_field_settlement_preview','[]',$1,$2)").bind(clock.now().get()-1000).bind(clock.now().get()+3_600_000).execute(control_raw).await.unwrap();
-        let central_b=account::login(system,"b@example.test",None).await;let child_b=account::child(system,&central_b,account::ACME).await;
-        let commercial_cookie_b=format!("__Host-erpx-product={}",child_b.token.expose());
-        let keys=Arc::new(AccountMfaKeyring::new("fixture".into(),vec![("fixture".into(),[7;32])]).unwrap());
-        let _enrolled=no_charge_response(runtime.router(),Request::builder().method("POST").uri("/api/v1/account/iam/mfa/enroll").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&commercial_cookie_b).header("content-type","application/json").header("idempotency-key","native-obligated-mfa").body(Body::from(json!({}).to_string())).unwrap(),StatusCode::OK).await;
-        let envelope:String=sqlx::query_scalar("SELECT secret FROM iam_mfa WHERE user_id='fixture-b'").fetch_one(control_raw).await.unwrap();
-        let code=keys.open("fixture-b",&envelope).unwrap().code(clock.now().get()/30000).unwrap();
-        let verified=no_charge_response(runtime.router(),Request::builder().method("POST").uri("/api/v1/account/iam/mfa/verify").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&commercial_cookie_b).header("content-type","application/json").header("idempotency-key","native-obligated-mfa-verify").body(Body::from(json!({"code":code}).to_string())).unwrap(),StatusCode::OK).await;assert!(verified["data"]["verifiedUntil"].as_i64().unwrap()>clock.now().get());
-        let holding=erpx_platform_shared_server::public::HoldingId::new("h001").unwrap();let company=erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
-        let catalogue=current_package_catalogue().unwrap();
-        let commercial_post=|method:&str,uri:String,cookie:&str,key:&str,body:Vec<u8>|Request::builder().method(method).uri(uri).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("content-type","application/json").header("idempotency-key",key).body(Body::from(body)).unwrap();
-        let read_batch=||async{
-            let mut read=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *read).await.unwrap();lock_commercial_authority_sources(&mut read).await.unwrap();
-            let facts=PgCompanyPurchaseReader::new(holding.clone(),company.clone(),&mut read,&catalogue).read(&company).await.unwrap();read.rollback().await.unwrap();facts
+        let journal:String=sqlx::query_scalar("SELECT journal_id FROM operational_inventory_consumptions WHERE id='operational-part-no-charge-original-spare' AND company_id='company'").fetch_one(db).await.unwrap();
+        let blocked=send(&runtime.router(),field_cookie,"no-charge-cost-unposted",r#"{"id":"issue-order","action":"complete","expectedVersion":4,"laborMinutes":5,"evidence":"Covered replacement tested","customerConfirmation":"Customer accepted covered work","reason":"Cost must be independently posted first"}"#).await;
+        assert_eq!(blocked.0, StatusCode::CONFLICT, "{}", blocked.1);
+        let central = account::login(system, "a@example.test", None).await;
+        let child = account::child(system, &central, account::ACME).await;
+        let admin = format!("__Host-erpx-product={}", child.token.expose());
+        let select = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/field-service/work-roles")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", &admin)
+            .header("x-erpx-context-company", "company")
+            .body(Body::from(
+                r#"{"assignmentId":"finance-no-charge-admin","assignmentVersion":3,"revision":0}"#,
+            ))
+            .unwrap();
+        no_charge_response(runtime.router(), select, StatusCode::OK).await;
+        let call = |method: &str,
+                    action: &str,
+                    cookie: &str,
+                    assignment: &str,
+                    key: &str,
+                    body: serde_json::Value| {
+            Request::builder()
+                .method(method)
+                .uri(format!(
+                    "/api/v1/holdings/acme/finance/journals/{journal}/{action}"
+                ))
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", cookie)
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-revision", "1")
+                .header("x-erpx-context-assignment", assignment)
+                .header("x-erpx-context-assignment-version", "3")
+                .header("idempotency-key", key)
+                .body(if method == "GET" {
+                    Body::empty()
+                } else {
+                    Body::from(body.to_string())
+                })
+                .unwrap()
         };
-        let refs:(String,String,String)=sqlx::query_as("SELECT branch_id,customer_id,currency FROM field_service_agreements WHERE id='agreement'").fetch_one(db).await.unwrap();
-        let draft_body=json!({"entity":"agreement","branchId":refs.0,"customerId":refs.1,"assetId":null,"title":"Native obligated denial draft","startDate":"2026-01-01","endDate":"2027-12-31","currency":refs.2,"visitRateMinor":150000,"warrantyDiscountBps":0}).to_string();
-        let created=send(&runtime.router(),field_cookie,"native-obligated-draft",&draft_body).await;assert_eq!(created.0,StatusCode::OK,"{}",created.1);
-        let draft_id=created.1["data"]["id"].as_str().unwrap().to_owned();
-        let mut duty=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *duty).await.unwrap();lock_field_package_obligation_sources(&mut duty).await.unwrap();
-        let live=Box::pin(read_field_package_obligations(&mut duty,&company,"service",1,clock.now().get())).await.unwrap();assert!(live.observation().outstanding>0,"the native draft must be a real duty");duty.rollback().await.unwrap();
-        let facts=read_batch().await;
-        assert!(["service","service-parts-assets"].iter().all(|id|facts.grants.iter().any(|g|&g.package_id==id&&g.state=="active")),"both Service packages must be active");
-        let drain_input=GrantBatch{company_id:company.as_str().into(),expected_revision:package_grant_revision(company.as_str(),&facts.grants).unwrap(),idempotency_key:"native-service-obligated-drain".into(),changes:facts.grants.iter().filter(|g|matches!(g.package_id.as_str(),"service"|"service-parts-assets")).map(|g|BatchChange{expected_version:g.version,grant:CompanyPackageGrant{state:"draining".into(),version:g.version+1,reason:"Native obligated denial drain".into(),evidence:"test:native-service-obligated-denial".into(),..g.clone()}}).collect()};
-        let drain_value=serde_json::to_value(&drain_input).unwrap();
-        let drain_preview=no_charge_response(runtime.router(),commercial_post("POST","/api/v1/platform/commercial/packages/preview".into(),&commercial_cookie_b,"native-obligated-drain-preview",serde_json::to_vec(&json!({"holdingId":"h001","request":drain_value.clone()})).unwrap()),StatusCode::OK).await;
-        let drain_token=drain_preview["data"]["review"]["token"].as_str().unwrap().to_owned();
-        no_charge_response(runtime.router(),commercial_post("POST","/api/v1/platform/commercial/packages/apply".into(),&commercial_cookie_b,"native-service-obligated-drain",serde_json::to_vec(&json!({"holdingId":"h001","request":drain_value,"token":drain_token})).unwrap()),StatusCode::OK).await;
-        let drained:Vec<(String,String)>=sqlx::query_as("SELECT package_id,state FROM company_package_grants WHERE company_id='company' AND package_id IN('service','service-parts-assets') ORDER BY package_id").fetch_all(p.pool().raw()).await.unwrap();assert!(drained.iter().all(|(_,s)|s=="draining"));
-        let facts=read_batch().await;
-        let inactive_input=GrantBatch{company_id:company.as_str().into(),expected_revision:package_grant_revision(company.as_str(),&facts.grants).unwrap(),idempotency_key:"native-service-obligated-inactive".into(),changes:facts.grants.iter().filter(|g|matches!(g.package_id.as_str(),"service"|"service-parts-assets")&&g.state!="inactive").map(|g|BatchChange{expected_version:g.version,grant:CompanyPackageGrant{state:"inactive".into(),version:g.version+1,reason:"Native obligated denial withdrawal".into(),evidence:"test:native-service-obligated-denial".into(),..g.clone()}}).collect()};
-        assert_eq!(inactive_input.changes.len(),2);
-        let inactive_value=serde_json::to_value(&inactive_input).unwrap();
-        let denied=no_charge_response(runtime.router(),commercial_post("POST","/api/v1/platform/commercial/packages/preview".into(),&commercial_cookie_b,"native-obligated-inactive-denied",serde_json::to_vec(&json!({"holdingId":"h001","request":inactive_value})).unwrap()),StatusCode::CONFLICT).await;
-        assert_eq!(denied["error"]["code"],"PACKAGE_OBLIGATIONS_REMAIN");
-        let staged:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM company_package_change_sets WHERE id='native-service-obligated-inactive'),(SELECT count(*) FROM company_package_review_evidence WHERE change_set_id='native-service-obligated-inactive')").fetch_one(p.pool().raw()).await.unwrap();assert_eq!(staged,(0,0));
-        let states:Vec<(String,String)>=sqlx::query_as("SELECT package_id,state FROM company_package_grants WHERE company_id='company' AND package_id IN('service','service-parts-assets') ORDER BY package_id").fetch_all(p.pool().raw()).await.unwrap();assert!(states.iter().all(|(_,s)|s=="draining"));
-        let draft_state:String=sqlx::query_scalar("SELECT status FROM field_service_agreements WHERE id=$1").bind(&draft_id).fetch_one(p.pool().raw()).await.unwrap();assert_eq!(draft_state,"draft");
-        let reject=json!({"entity":"agreement","id":draft_id,"action":"reject","expectedVersion":1,"reason":"Native obligated denial draft discharged after denial proof"}).to_string();
-        let rejected=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b","native-obligated-draft-reject",&reject).await;assert_eq!(rejected.0,StatusCode::OK,"{}",rejected.1);
-        let mut duty=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *duty).await.unwrap();lock_field_package_obligation_sources(&mut duty).await.unwrap();
-        let restored=Box::pin(read_field_package_obligations(&mut duty,&company,"service",1,clock.now().get())).await.unwrap();assert_eq!(restored.observation().outstanding,0);duty.rollback().await.unwrap();
-    }
-    Box::pin(native_service_commercial_withdrawal(p,runtime)).await;
-    let retained:(i64,i64)=sqlx::query_as("SELECT count(*),max(retained_at) FROM company_package_history_rights WHERE company_id='company' AND package_id IN('service','service-parts-assets')").fetch_one(db).await.unwrap();assert_eq!(retained.0,2);
-    // Commercial retention uses PostgreSQL wall time. Advance the existing
-    // injected fixture clock to that actual instant; never backdate rights.
-    let current_time:i64=sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint").fetch_one(db).await.unwrap();assert!(current_time>=retained.1);p.review.system.scenario.clock.0.store(current_time,Ordering::SeqCst);
-    let history=no_charge_response(runtime.router(),get(&cookie,"finance-fixture-c","1"),StatusCode::OK).await;assert_eq!(history["noCharge"]["confirmed"],true);assert_eq!(history["sourcePurchase"]["history"],true);assert_eq!(history["sourcePurchase"]["settleExisting"],false);
-    let old_input=json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string();let replay=no_charge_response(runtime.router(),post(&cookie,"native-no-charge",old_input,"finance-fixture-c","1"),StatusCode::OK).await;assert_eq!(replay,result);
-    let mutation=sqlx::query("UPDATE field_service_orders SET completion_evidence='Contradictory historical evidence' WHERE id='reserve-order'").execute(db).await.unwrap_err();assert_eq!(mutation.as_database_error().and_then(|e|e.code()).as_deref(),Some("23514"));
-    let retained_evidence:String=sqlx::query_scalar("SELECT completion_evidence FROM field_service_orders WHERE id='reserve-order'").fetch_one(db).await.unwrap();assert_eq!(Some(retained_evidence.as_str()),original_order["completion_evidence"].as_str());
-    #[cfg(feature="files-scan-worker")]
-    if let Some(file)=visit_file{
-        no_charge_visit_history(p,runtime,field_cookie,file,completed_version+2).await;
-        // Original source History also retains independently reviewed cost
-        // evidence for a Finance-only actor, without allowing new intake.
-        let (link,journal,version):(String,String,i64)=sqlx::query_as("SELECT l.id,s.target_id,j.version FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN finance_journals j ON j.id=s.target_id WHERE s.company_id='company' AND s.target_type='finance_journal' AND s.purpose_key='journal_support' AND s.state='bound'").fetch_one(db).await.unwrap();
-        let request=|method:&str,path:String,key:&str,body:Vec<u8>|Request::builder().method(method).uri(path).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",&cookie_d).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-d").header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision","1").header("idempotency-key",key).header("content-type","application/json").body(Body::from(body)).unwrap();
-        let content=runtime.router().oneshot(request("GET",format!("/api/v1/holdings/acme/finance/journal-files/attachment-links/{link}/content?variant=original"),"",vec![])).await.unwrap();let status=content.status();let bytes=to_bytes(content.into_body(),2*1024*1024).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&bytes));assert_eq!(bytes.as_ref(),include_bytes!("../../../fixtures/files/preview/png-alpha.input"));
-        let count:i64=sqlx::query_scalar("SELECT count(*) FROM attachment_sets WHERE target_type='finance_journal'").fetch_one(db).await.unwrap();
-        no_charge_response(runtime.router(),request("POST","/api/v1/holdings/acme/finance/journal-files/attachment-sets".into(),"journal-history-new-intake",serde_json::to_vec(&json!({"targetType":"finance_journal","targetId":journal,"componentKind":"record","purposeKey":"journal_support","expectedTargetVersion":version})).unwrap()),StatusCode::FORBIDDEN).await;
-        let unchanged:i64=sqlx::query_scalar("SELECT count(*) FROM attachment_sets WHERE target_type='finance_journal'").fetch_one(db).await.unwrap();assert_eq!(unchanged,count);
+        eprintln!("native Field cost: read current responsibility");
+        let captured = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                "flow",
+                &admin,
+                "finance-no-charge-admin",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(captured["data"]["kind"], "journal");
+        assert_eq!(captured["data"]["canManage"], true);
+        assert_eq!(captured["data"]["canAct"], false);
+        assert_eq!(captured["runtime"], "rust");
+        assert_eq!(
+            captured["workspace"]["journal"]["source_type"],
+            "field_service_parts"
+        );
+        assert_eq!(captured["access"]["sourceOnly"], true);
+        assert_eq!(captured["access"]["canPost"], false);
+        assert_eq!(
+            captured["access"]["purchaseControls"]["finance.accounting"]["history"],
+            false
+        );
+        assert_eq!(
+            captured["access"]["purchaseControls"]["finance.service-invoice"]["history"],
+            true
+        );
 
+        let input = json!({"stepKey":"draft","userId":"fixture-d","expectedVersion":captured["data"]["version"],"recordVersion":1,"reason":"Independent current review of the original real covered spare cost","saveDefault":false});
+        let assigned = no_charge_response(
+            runtime.router(),
+            call(
+                "POST",
+                "flow",
+                &admin,
+                "finance-no-charge-admin",
+                "no-charge-cost-assign",
+                input.clone(),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        let repeated = no_charge_response(
+            runtime.router(),
+            call(
+                "POST",
+                "flow",
+                &admin,
+                "finance-no-charge-admin",
+                "no-charge-cost-assign",
+                input,
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(repeated, assigned);
+        let work_request = || {
+            let mut request = call(
+                "GET",
+                "flow",
+                cookie_d,
+                "finance-fixture-d",
+                "",
+                json!(null),
+            );
+            *request.uri_mut() = "/api/v1/holdings/acme/finance/field-work".parse().unwrap();
+            request
+        };
+        let work = no_charge_response(runtime.router(), work_request(), StatusCode::OK).await;
+        let item = work["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["type"] == "journal" && item["id"] == journal)
+            .expect("native Field journal responsibility remains in personal Work");
+        assert_eq!(item["canAct"], true);
+        assert_eq!(item["queue"], "todo");
+        assert_eq!(item["flow"]["current"]["primary"]["userId"], "fixture-d");
+        assert_eq!(work["context"]["assignmentId"], "finance-fixture-d");
+        let mut stale_work = work_request();
+        stale_work
+            .headers_mut()
+            .insert("x-erpx-context-revision", "0".parse().unwrap());
+        no_charge_response(runtime.router(), stale_work, StatusCode::CONFLICT).await;
+        let mut foreign_work = work_request();
+        foreign_work.headers_mut().insert(
+            "x-erpx-context-company",
+            "company-without-selection".parse().unwrap(),
+        );
+        let denied = runtime.router().oneshot(foreign_work).await.unwrap();
+        assert!(matches!(denied.status().as_u16(), 403 | 404 | 409));
+        let legacy=sqlx::query("UPDATE flow_routes SET version=version+1 WHERE company_id='company' AND kind='journal' AND record_id=$1").bind(&journal).execute(db).await.unwrap_err();
+        assert_eq!(
+            legacy.as_database_error().and_then(|e| e.constraint()),
+            Some("native_field_journal_flow_required")
+        );
+        let legacy_notice=sqlx::query("UPDATE staff_notifications SET message='Legacy overwritten responsibility' WHERE id='field-journal-flow-notice-no-charge-cost-assign'").execute(db).await.unwrap_err();
+        assert_eq!(
+            legacy_notice
+                .as_database_error()
+                .and_then(|e| e.constraint()),
+            Some("native_field_journal_notice_required")
+        );
+
+        let selected = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                "flow",
+                cookie_d,
+                "finance-fixture-d",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(
+            selected["data"]["current"]["primary"]["userId"],
+            "fixture-d"
+        );
+        assert_eq!(selected["data"]["canAct"], true);
+        assert_eq!(selected["access"]["canPost"], true);
+        let mut foreign = call(
+            "POST",
+            "post",
+            cookie_d,
+            "finance-fixture-d",
+            "no-charge-cost-wrong-company",
+            json!({"expectedVersion":1}),
+        );
+        foreign
+            .headers_mut()
+            .insert("x-erpx-context-company", "company-two".parse().unwrap());
+        no_charge_response(runtime.router(), foreign, StatusCode::CONFLICT).await;
+        let posted = no_charge_response(
+            runtime.router(),
+            call(
+                "POST",
+                "post",
+                cookie_d,
+                "finance-fixture-d",
+                "no-charge-cost-post",
+                json!({"expectedVersion":1}),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(posted["data"]["status"], "posted");
+        let after = no_charge_response(
+            runtime.router(),
+            call(
+                "GET",
+                "flow",
+                cookie_d,
+                "finance-fixture-d",
+                "",
+                json!(null),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(after["data"]["current"], serde_json::Value::Null);
+        assert_eq!(after["workspace"]["journal"]["status"], "posted");
+        assert_eq!(after["access"]["canPost"], false);
+        let cost:(String,i64,i64)=sqlx::query_as("SELECT j.status,sum(l.debit_minor)::bigint,sum(l.credit_minor)::bigint FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.id=$1 GROUP BY j.status").bind(&journal).fetch_one(db).await.unwrap();
+        assert_eq!(cost, ("posted".into(), 600, 600));
+        let stock:(i64,i64)=sqlx::query_as("SELECT quantity_milli,value_minor FROM commerce_stock WHERE warehouse_id='warehouse' AND product_id='product'").fetch_one(db).await.unwrap();
+        assert_eq!(stock, (0, 0));
+        let mut settlement = db.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *settlement)
+            .await
+            .unwrap();
+        erpx_inventory_server::public::field_service_consumption_finance::lock_consumption_finance_sources(&mut settlement).await.unwrap();
+        let raw=erpx_inventory_server::public::field_service_consumption_finance::read_service_settlement_consumptions(&mut settlement,&erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),&["issue-order".into()]).await.unwrap();
+        assert_eq!(raw.data().len(), 1);
+        assert_eq!(
+            raw.data()[0].id,
+            "operational-part-no-charge-original-spare"
+        );
+        assert_eq!(raw.data()[0].journal_id, journal);
+        assert_eq!(
+            (raw.data()[0].quantity_milli, raw.data()[0].value_minor),
+            (3000, 600)
+        );
+        raw.require_current(&mut settlement).await.unwrap();
+        settlement.rollback().await.unwrap();
+
+        let eligible:Vec<(String,bool)>=sqlx::query_as("SELECT command_id,erpx_native_field_journal_outbox_eligible(e) FROM outbox_events e WHERE command_id IN('no-charge-cost-assign','no-charge-cost-post') ORDER BY command_id").fetch_all(db).await.unwrap();
+        if eligible.iter().any(|(_, ok)| !ok) {
+            let facts:Vec<serde_json::Value>=sqlx::query_scalar("SELECT jsonb_build_object('command',e.command_id,'type',e.aggregate_type,'version',e.aggregate_version,'payload',e.payload_json::jsonb-'authority','operation',r.operation,'record',r.record_id,'result',r.result_json::jsonb,'source',j.source_id,'consumption',p.id,'sourceOrder',p.source_id,'sourceActor',p.created_by,'issue',issue.command_id,'issueActor',issue.actor_id,'issueOrder',issue.record_id,'sameCompany',issue.authority_json::jsonb->>'companyId'=p.company_id,'flowKind',f.kind,'flowAction',f.action,'flowVersion',f.record_version,'flowNext',f.next_step_key,'receiptAt',r.created_at,'eventAt',e.created_at,'flowAt',f.created_at,'audit',(SELECT jsonb_agg(jsonb_build_object('action',a.action,'type',a.record_type,'record',a.record_id,'version',a.record_version,'at',a.created_at,'sameAuthority',a.authority_json=r.authority_json)) FROM audit_events a WHERE a.command_id=e.command_id)) FROM outbox_events e LEFT JOIN command_receipts r ON r.command_id=e.command_id LEFT JOIN finance_journals j ON j.id=r.record_id LEFT JOIN operational_inventory_consumptions p ON p.journal_id=j.id LEFT JOIN command_receipts issue ON p.id='operational-part-'||issue.command_id LEFT JOIN flow_events f ON f.command_id=e.command_id WHERE e.command_id IN('no-charge-cost-assign','no-charge-cost-post') ORDER BY e.command_id").fetch_all(db).await.unwrap();
+            panic!("native cost eligibility failed: {facts:?}");
+        }
+        assert_eq!(
+            eligible,
+            vec![
+                ("no-charge-cost-assign".into(), true),
+                ("no-charge-cost-post".into(), true)
+            ]
+        );
+        let decisions:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM command_receipts WHERE command_id='no-charge-cost-assign'),(SELECT count(*) FROM flow_events WHERE command_id='no-charge-cost-assign'),(SELECT count(*) FROM staff_notifications WHERE id='field-journal-flow-notice-no-charge-cost-assign')").fetch_one(db).await.unwrap();
+        assert_eq!(decisions, (1, 1, 1));
+        // The native journal notice remains source-authorized for the Finance-only
+        // recipient after posting; legacy state writes and queue claims are fenced.
+        for (statement, constraint) in [
+            (
+                "UPDATE staff_notifications SET read_at=1 WHERE id='field-journal-flow-notice-no-charge-cost-assign'",
+                "native_field_staff_state_required",
+            ),
+            (
+                "UPDATE inbox_deliveries SET read_at=1 WHERE id='field-journal-flow-notice-no-charge-cost-assign'",
+                "native_field_inbox_state_required",
+            ),
+            (
+                "UPDATE outbox_events SET attempts=99 WHERE command_id='no-charge-cost-assign'",
+                "native_outbox_runtime_required",
+            ),
+            (
+                "UPDATE outbox_events SET attempts=99 WHERE command_id='no-charge-cost-post'",
+                "native_outbox_runtime_required",
+            ),
+        ] {
+            let error = sqlx::query(statement).execute(db).await.unwrap_err();
+            assert_eq!(
+                error.as_database_error().and_then(|e| e.constraint()),
+                Some(constraint)
+            );
+        }
+        for command in ["no-charge-cost-assign", "no-charge-cost-post"] {
+            let mut malformed = db.begin().await.unwrap();
+            sqlx::query("INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at)SELECT 'cost-malformed-'||command_id,command_id,'unrelated.event','unrelated','other-record',aggregate_version,payload_json,created_at FROM outbox_events WHERE command_id=$1").bind(command).execute(&mut *malformed).await.unwrap();
+            let owned:bool=sqlx::query_scalar("SELECT erpx_native_outbox_owned(e) FROM outbox_events e WHERE id='cost-malformed-'||$1").bind(command).fetch_one(&mut *malformed).await.unwrap();
+            assert!(
+                owned,
+                "persisted cost receipt prevents legacy downgrade: {command}"
+            );
+            let eligible:bool=sqlx::query_scalar("SELECT erpx_native_field_journal_outbox_eligible(e) FROM outbox_events e WHERE id='cost-malformed-'||$1").bind(command).fetch_one(&mut *malformed).await.unwrap();
+            assert!(!eligible);
+            let claim =
+                sqlx::query("UPDATE outbox_events SET attempts=99 WHERE id='cost-malformed-'||$1")
+                    .bind(command)
+                    .execute(&mut *malformed)
+                    .await
+                    .unwrap_err();
+            assert_eq!(
+                claim.as_database_error().and_then(|e| e.constraint()),
+                Some("native_outbox_runtime_required")
+            );
+            malformed.rollback().await.unwrap();
+        }
+        let inbox = no_charge_response(
+            runtime.router(),
+            Request::builder()
+                .uri("/api/v1/holdings/acme/field-service/inbox-candidates?all=true&limit=100")
+                .header("host", "acme.example.test")
+                .header("cookie", cookie_d)
+                .body(Body::empty())
+                .unwrap(),
+            StatusCode::OK,
+        )
+        .await;
+        let item = inbox["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == "field-journal-flow-notice-no-charge-cost-assign")
+            .expect("native Finance-only recipient sees its source-qualified Field cost notice");
+        assert_eq!(item["source_type"], "journal");
+        assert_eq!(item["source_id"], journal);
+        assert_eq!(
+            item["native_field_item"]["href"],
+            format!("/finance/journals/{}", journal.replace(':', "%3A"))
+        );
+        // Queue only: use the real selected native session and independent cursor.
+        // No push provider is configured or invoked by this verification.
+        let sessions:Vec<String>=sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id='fixture-d' AND company_id='company' AND assignment_id='finance-fixture-d'").fetch_all(db).await.unwrap();
+        assert_eq!(sessions.len(), 1);
+        sqlx::query("INSERT INTO push_preferences(company_id,user_id,enabled,updated_at)VALUES('company','fixture-d',true,0) ON CONFLICT(company_id,user_id)DO UPDATE SET enabled=true").execute(db).await.unwrap();
+        sqlx::query("INSERT INTO push_subscriptions(id,company_id,user_id,session_id,origin,inbox_path,endpoint_hash,sealed_subscription,created_at,updated_at,scan_at,cursor_at,cursor_id)VALUES('journal-native-push','company','fixture-d',$1,'https://acme.example.test','/work/inbox','synthetic-journal-endpoint','synthetic-journal-sealed',0,0,9999999999999,9999999999999,'legacy-ahead')").bind(&sessions[0]).execute(db).await.unwrap();
+        let mut tx = db.begin().await.unwrap();
+        let subscriptions = erpx_collaboration_server::public::web_push::subscriptions(&mut tx)
+            .await
+            .unwrap();
+        let subscription = subscriptions
+            .iter()
+            .find(|s| s.id == "journal-native-push")
+            .unwrap();
+        assert!(
+            erpx_collaboration_server::public::web_push::fanout(&mut tx, subscription, now)
+                .await
+                .unwrap()
+                >= 1
+        );
+        assert_eq!(
+            erpx_collaboration_server::public::web_push::fanout(&mut tx, subscription, now + 1)
+                .await
+                .unwrap(),
+            0
+        );
+        tx.commit().await.unwrap();
+        let jobs:i64=sqlx::query_scalar("SELECT count(*) FROM push_delivery_jobs WHERE subscription_id='journal-native-push' AND inbox_delivery_id='field-journal-flow-notice-no-charge-cost-assign'").fetch_one(db).await.unwrap();
+        assert_eq!(jobs, 1);
+        let cursor: i64 = sqlx::query_scalar(
+            "SELECT cursor_at FROM push_subscriptions WHERE id='journal-native-push'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(cursor, 9999999999999);
+        let claim = sqlx::query(
+            "UPDATE push_delivery_jobs SET attempts=99 WHERE subscription_id='journal-native-push'",
+        )
+        .execute(db)
+        .await
+        .unwrap_err();
+        assert_eq!(
+            claim.as_database_error().and_then(|e| e.constraint()),
+            Some("native_field_push_runtime_required")
+        );
+        let read=Request::builder().method("POST").uri("/api/v1/holdings/acme/field-service/inbox/field-journal-flow-notice-no-charge-cost-assign/state").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie_d).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-d").header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision","1").header("idempotency-key","no-charge-cost-read").body(Body::from(r#"{"read":true}"#)).unwrap();
+        no_charge_response(runtime.router(), read, StatusCode::OK).await;
+        let read:(Option<i64>,Option<i64>)=sqlx::query_as("SELECT n.read_at,d.read_at FROM staff_notifications n JOIN inbox_deliveries d ON d.id=n.id WHERE n.id='field-journal-flow-notice-no-charge-cost-assign'").fetch_one(db).await.unwrap();
+        assert_eq!(read, (Some(now), Some(now)));
+        // A retained non-Field reference selects legacy explicitly, without
+        // returning journal data or granting its outstanding purchase permission.
+        sqlx::query("INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,created_by,created_at,updated_at)VALUES('non-field-flow-partition','company','chart','period','NON-FIELD-REFERENCE','2026-01-10','THB','manual','fixture-a',$1,$1)").bind(now).execute(db).await.unwrap();
+        let mut read = call(
+            "GET",
+            "flow",
+            cookie_d,
+            "finance-fixture-d",
+            "",
+            json!(null),
+        );
+        *read.uri_mut() = "/api/v1/holdings/acme/finance/journals/non-field-flow-partition/flow"
+            .parse()
+            .unwrap();
+        let legacy = no_charge_response(runtime.router(), read, StatusCode::OK).await;
+        assert_eq!(legacy["runtime"], "legacy");
+        for key in ["data", "workspace", "access"] {
+            assert_eq!(legacy[key], serde_json::Value::Null);
+        }
     }
-    // Count actual native application callbacks, without a new metrics harness.
-    // Replayed decisions must not hide a re-execution of the selected unit.
-    let callbacks=Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let device=erpx_identity_access_server::public::DeviceProof{active:Some(SystemAuthenticationSecrets.digest(SecretPurpose::Session,&child.token)),..Default::default()};
-    let mut selected=p.review.reviewer_selection.clone();selected.expected.as_mut().unwrap().assignment_id=erpx_platform_shared_server::public::AssignmentId::new("finance-fixture-c").unwrap();selected.expected.as_mut().unwrap().revision=1;
-    let config=erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration::new(erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment::Development,erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),Arc::new(erpx_commercial_server::public::purchases::current_package_catalogue().unwrap())).unwrap();
-    let logical=erpx_finance_server::public::service_no_charge::normalize_service_no_charge(&json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string().into_bytes()).unwrap().normalized().clone();
-    let replay_native=||{let selected=selected.clone();let callbacks=callbacks.clone();let logical=logical.clone();erpx_platform_composition::finance_service_no_charge::execute_service_no_charge(&p.review.authorizer,"acme.example.test",device.clone(),move||Ok(selected),config.clone(),p.review.system.scenario.clock.clone(),move||{callbacks.fetch_add(1,Ordering::SeqCst);Ok(erpx_workflow_server::public::commands::WorkflowRequest{key:"native-no-charge".into(),operation:"finance.service-no-charge.confirm".into(),record_id:"field-invoice-included-billing".into(),input:logical.clone()})})};
-    let (first,second)=tokio::join!(replay_native(),replay_native());let first=first.unwrap();assert_eq!(first,second.unwrap());assert_eq!(callbacks.load(Ordering::SeqCst),2,"two concurrent replay calls must execute their native callback once each");assert_eq!(serde_json::from_str::<serde_json::Value>(first.as_str()).unwrap(),result["data"]);
-    let event=sqlx::query_scalar::<_,bool>("SELECT erpx_native_outbox_owned(e) FROM outbox_events e WHERE command_id='native-no-charge'").fetch_one(db).await.unwrap();assert!(event);
-    let eligible=sqlx::query_scalar::<_,bool>(sqlx::AssertSqlSafe(format!("SELECT EXISTS(SELECT 1 FROM outbox_events e WHERE command_id='native-no-charge' AND ({}))",erpx_finance_server::public::field_outbox::ELIGIBLE))).fetch_one(db).await.unwrap();assert!(eligible);
-    let denied=sqlx::query("UPDATE outbox_events SET attempts=99 WHERE command_id='native-no-charge'").execute(db).await.unwrap_err();assert_eq!(denied.as_database_error().and_then(|e|e.constraint()),Some("native_outbox_runtime_required"));
-    let mut malformed=db.begin().await.unwrap();
-    sqlx::query("INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at)SELECT 'no-charge-malformed',command_id,'unrelated.event','unrelated','other-record',aggregate_version,payload_json,created_at FROM outbox_events WHERE command_id='native-no-charge'").execute(&mut *malformed).await.unwrap();
-    let quarantine:bool=sqlx::query_scalar("SELECT erpx_native_outbox_owned(e) FROM outbox_events e WHERE id='no-charge-malformed'").fetch_one(&mut *malformed).await.unwrap();assert!(quarantine);
-    let claim=sqlx::query("UPDATE outbox_events SET attempts=99 WHERE id='no-charge-malformed'").execute(&mut *malformed).await.unwrap_err();assert_eq!(claim.as_database_error().and_then(|e|e.constraint()),Some("native_outbox_runtime_required"));malformed.rollback().await.unwrap();
-    let mut cost_commands=vec!["no-charge-cost-assign".to_owned(),"no-charge-cost-post".into(),"no-charge-cost-read".into()];
-    if visit_directory.is_some(){cost_commands.push(erpx_files_server::public::field_visit_intake::field_set_command_id("company","fixture-d","covered-journal-set"));cost_commands.push("covered-journal-bind".into());}
-    let expected_cost_events=cost_commands.len();
-    let write=db.clone();crate::projection_fixture::with_database(2,move|read|async move{
+
+    #[cfg(feature = "files-scan-worker")]
+    struct CoveredVisitEvidence {
+        set: String,
+        link: String,
+        source: String,
+        bytes: Vec<u8>,
+    }
+    #[cfg(feature = "files-scan-worker")]
+    fn covered_visit_request(
+        method: &str,
+        path: &str,
+        cookie: &str,
+        key: &str,
+        bytes: Vec<u8>,
+    ) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", cookie)
+            .header(
+                "content-type",
+                if method == "PUT" {
+                    "image/png"
+                } else {
+                    "application/json"
+                },
+            )
+            .header("x-erpx-context-company", "company")
+            .header("x-erpx-context-assignment", "field-fixture-a")
+            .header("x-erpx-context-assignment-version", "3")
+            .header("x-erpx-context-revision", "8")
+            .header("idempotency-key", key)
+            .body(Body::from(bytes))
+            .unwrap()
+    }
+    #[cfg(feature = "files-scan-worker")]
+    async fn no_charge_visit_evidence(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        directory: &tempfile::TempDir,
+        cookie: &str,
+        finance_cookie: &str,
+    ) -> CoveredVisitEvidence {
+        use erpx_files_server::public::{
+            attachment_scan::*, malware_scanner::ClamAvConfig, preview::PreviewToolConfiguration,
+        };
+        use erpx_platform_composition::{
+            files_scan_native::*, files_system_scan::DevelopmentFilesScanConfiguration,
+        };
+        use erpx_platform_runtime_server::public::postgres::LeasedDevelopmentDatabase;
+        use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+        use std::{
+            collections::BTreeMap,
+            path::{Path, PathBuf},
+            time::Duration,
+        };
+        let doc =
+            private_configuration::document(&p.review.system.control, &p.review.system.holdings)
+                .await;
+        let lease = |d: &serde_json::Value| {
+            LeasedDevelopmentDatabase::parse(
+                d["url"].as_str().unwrap(),
+                d["leaseToken"].as_str().unwrap(),
+            )
+            .unwrap()
+        };
+        let databases = DevelopmentFilesScanConfiguration::new(
+            lease(&doc["control"]),
+            doc["holdings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| {
+                    (
+                        h["writeBinding"].as_str().unwrap().to_owned(),
+                        lease(&h["database"]),
+                    )
+                })
+                .collect(),
+            account::fixture::account::holding_registry(),
+            AttachmentScanScope {
+                holding_id: HoldingId::new("h001").unwrap(),
+                company_id: CompanyId::new("company").unwrap(),
+            },
+        )
+        .unwrap();
+        // Existing real native scan composition and the runtime's same private roots.
+        let worker = Box::pin(assemble_native_field_files_scan(
+            databases,
+            NativeFilesScanConfiguration {
+                files_roots: BTreeMap::from([(
+                    "HOLDING_H001_FILES".into(),
+                    directory.path().join("objects"),
+                )]),
+                temporary_root: directory.path().join("compute"),
+                preview_binary: PathBuf::from(
+                    std::env::var("ERPX_NATIVE_PREVIEW_BIN")
+                        .expect("qualified preview CLI required"),
+                ),
+                preview_tools: PreviewToolConfiguration::new(
+                    Path::new("/usr/bin/heif-convert"),
+                    Path::new("/usr/bin/pdftoppm"),
+                )
+                .unwrap(),
+                scanner: ClamAvConfig {
+                    socket: PathBuf::from("/erpx-clam/clamd.sock"),
+                    database_directory: PathBuf::from("/erpx-definitions"),
+                    maximum_definition_age: Duration::from_secs(7 * 86400),
+                    command_timeout: Duration::from_secs(5),
+                    scan_timeout: Duration::from_secs(30),
+                    concurrent_scans: 1,
+                },
+            },
+            p.review.system.scenario.clock.clone(),
+        ))
+        .await
+        .unwrap();
+        Box::pin(no_charge_journal_evidence(
+            p,
+            runtime,
+            &worker,
+            finance_cookie,
+        ))
+        .await;
+        let base = "/api/v1/holdings/acme/field-service/attachment-sets";
+        let create = json!({"targetType":"field_service_visit","targetId":"issue-order","componentKind":"record","purposeKey":"signed_job_sheet","expectedTargetVersion":4});
+        let set = no_charge_response(
+            runtime.router(),
+            covered_visit_request(
+                "POST",
+                base,
+                cookie,
+                "covered-visit-set",
+                serde_json::to_vec(&create).unwrap(),
+            ),
+            StatusCode::CREATED,
+        )
+        .await;
+        let set = set["data"]["id"].as_str().unwrap();
+        let bytes = include_bytes!("../../../fixtures/files/preview/png-alpha.input").to_vec();
+        let file = json!({"filename":"actual-covered-job-sheet.png","mediaType":"image/png","bytes":bytes.len()});
+        let reserve = no_charge_response(
+            runtime.router(),
+            covered_visit_request(
+                "POST",
+                &format!("{base}/{set}/files"),
+                cookie,
+                "covered-visit-file",
+                serde_json::to_vec(&file).unwrap(),
+            ),
+            StatusCode::CREATED,
+        )
+        .await;
+        let link = reserve["data"]["attachmentLinkId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let upload = no_charge_response(
+            runtime.router(),
+            covered_visit_request(
+                "PUT",
+                reserve["data"]["uploadUrl"].as_str().unwrap(),
+                cookie,
+                "ignored",
+                bytes.clone(),
+            ),
+            StatusCode::ACCEPTED,
+        )
+        .await;
+        let source = upload["data"]["sourceId"].as_str().unwrap().to_owned();
+        let candidate = worker
+            .next_field_candidate()
+            .await
+            .unwrap()
+            .expect("actual pending covered visit evidence");
+        assert_eq!(candidate.as_str(), source);
+        assert!(matches!(
+            Box::pin(worker.run_next(Some(&candidate))).await.unwrap(),
+            AttachmentScanRunOutcome::Settled(_)
+        ));
+        let state: String = sqlx::query_scalar("SELECT source_state FROM attachments WHERE id=$1")
+            .bind(&source)
+            .fetch_one(p.pool().raw())
+            .await
+            .unwrap();
+        assert_eq!(state, "available");
+        let bind = json!({"expectedTargetVersion":4});
+        no_charge_response(
+            runtime.router(),
+            covered_visit_request(
+                "POST",
+                &format!("/api/v1/holdings/acme/attachment-sets/{set}/bind"),
+                cookie,
+                "covered-visit-bind",
+                serde_json::to_vec(&bind).unwrap(),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        sqlx::query("UPDATE attachments SET legal_hold=1 WHERE id=$1")
+            .bind(&source)
+            .execute(p.pool().raw())
+            .await
+            .unwrap();
+        CoveredVisitEvidence {
+            set: set.into(),
+            link,
+            source,
+            bytes,
+        }
+    }
+    #[cfg(feature = "files-scan-worker")]
+    async fn no_charge_journal_evidence<
+        C: erpx_platform_shared_server::public::Clock + Send + Sync + 'static,
+    >(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        worker: &erpx_platform_composition::files_scan_native::NativeFilesScanWorker<C>,
+        cookie: &str,
+    ) {
+        use erpx_files_server::public::attachment_scan::AttachmentScanRunOutcome;
+        use erpx_platform_shared_server::public::Clock;
+        let db = p.pool().raw();
+
+        let (journal,version):(String,i64)=sqlx::query_as("SELECT j.id,j.version FROM finance_journals j JOIN operational_inventory_consumptions c ON c.journal_id=j.id WHERE c.id='operational-part-no-charge-original-spare' AND j.company_id='company'").fetch_one(db).await.unwrap();
+        let request = |method: &str, path: &str, key: &str, bytes: Vec<u8>| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("cookie", cookie)
+                .header(
+                    "content-type",
+                    if method == "PUT" {
+                        "image/png"
+                    } else {
+                        "application/json"
+                    },
+                )
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "finance-fixture-d")
+                .header("x-erpx-context-assignment-version", "3")
+                .header("x-erpx-context-revision", "1")
+                .header("idempotency-key", key)
+                .body(Body::from(bytes))
+                .unwrap()
+        };
+        let base = "/api/v1/holdings/acme/finance/journal-files/attachment-sets";
+        let create = json!({"targetType":"finance_journal","targetId":journal,"componentKind":"record","purposeKey":"journal_support","expectedTargetVersion":version});
+        let created = no_charge_response(
+            runtime.router(),
+            request(
+                "POST",
+                base,
+                "covered-journal-set",
+                serde_json::to_vec(&create).unwrap(),
+            ),
+            StatusCode::CREATED,
+        )
+        .await;
+        assert_eq!(created["data"]["maxFiles"], 50);
+        assert_eq!(created["data"]["classification"], "confidential");
+        let repeated = no_charge_response(
+            runtime.router(),
+            request(
+                "POST",
+                base,
+                "covered-journal-set",
+                serde_json::to_vec(&create).unwrap(),
+            ),
+            StatusCode::CREATED,
+        )
+        .await;
+        assert_eq!(repeated, created);
+        let set = created["data"]["id"].as_str().unwrap();
+        let bytes = include_bytes!("../../../fixtures/files/preview/png-alpha.input").to_vec();
+        let file = json!({"filename":"actual-field-cost-support.png","mediaType":"image/png","bytes":bytes.len()});
+        let reserve = no_charge_response(
+            runtime.router(),
+            request(
+                "POST",
+                &format!("{base}/{set}/files"),
+                "covered-journal-file",
+                serde_json::to_vec(&file).unwrap(),
+            ),
+            StatusCode::CREATED,
+        )
+        .await;
+        let link = reserve["data"]["attachmentLinkId"].as_str().unwrap();
+        let upload = no_charge_response(
+            runtime.router(),
+            request(
+                "PUT",
+                reserve["data"]["uploadUrl"].as_str().unwrap(),
+                "ignored",
+                bytes.clone(),
+            ),
+            StatusCode::ACCEPTED,
+        )
+        .await;
+        let source = upload["data"]["sourceId"].as_str().unwrap();
+        let legacy:i64=sqlx::query_scalar("SELECT count(*) FROM erpx_files_claim_legacy_scan($1,$2,'forbidden-journal-legacy-lease',$3)").bind(p.review.system.scenario.clock.now().get()).bind(p.review.system.scenario.clock.now().get()+60000).bind(source).fetch_one(db).await.unwrap();
+        assert_eq!(legacy, 0);
+        let candidate = worker
+            .next_field_candidate()
+            .await
+            .unwrap()
+            .expect("native journal scan discovery");
+        assert_eq!(candidate.as_str(), source);
+        assert!(matches!(
+            Box::pin(worker.run_next(Some(&candidate))).await.unwrap(),
+            AttachmentScanRunOutcome::Settled(_)
+        ));
+        let bind_path = format!("{base}/{set}/bind");
+        let body = serde_json::to_vec(&json!({"expectedTargetVersion":version})).unwrap();
+        let mut foreign = request("POST", &bind_path, "covered-journal-foreign", body.clone());
+        foreign
+            .headers_mut()
+            .insert("x-erpx-context-company", "company-two".parse().unwrap());
+        no_charge_response(runtime.router(), foreign, StatusCode::CONFLICT).await;
+        no_charge_response(
+            runtime.router(),
+            request(
+                "POST",
+                &bind_path,
+                "covered-journal-stale",
+                serde_json::to_vec(&json!({"expectedTargetVersion":version+1})).unwrap(),
+            ),
+            StatusCode::CONFLICT,
+        )
+        .await;
+        sqlx::raw_sql("CREATE FUNCTION reject_journal_bind_fixture() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.command_id='covered-journal-rollback' THEN RAISE EXCEPTION 'synthetic journal bind outbox failure';END IF;RETURN NEW;END$$;CREATE TRIGGER reject_journal_bind_fixture BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION reject_journal_bind_fixture()").execute(db).await.unwrap();
+        no_charge_response(
+            runtime.router(),
+            request("POST", &bind_path, "covered-journal-rollback", body.clone()),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        )
+        .await;
+        sqlx::raw_sql("DROP TRIGGER reject_journal_bind_fixture ON outbox_events;DROP FUNCTION reject_journal_bind_fixture()").execute(db).await.unwrap();
+        let failed:(String,i64,i64,i64,i64)=sqlx::query_as("SELECT s.state,j.version,(SELECT count(*) FROM command_receipts WHERE command_id='covered-journal-rollback'),(SELECT count(*) FROM audit_events WHERE command_id='covered-journal-rollback'),(SELECT count(*) FROM outbox_events WHERE command_id='covered-journal-rollback') FROM attachment_sets s JOIN finance_journals j ON j.id=s.target_id WHERE s.id=$1").bind(set).fetch_one(db).await.unwrap();
+        assert_eq!(failed, ("draft".into(), version, 0, 0, 0));
+        // Even mutable Finance metadata must remain exact after deferred effects,
+        // not merely at the initial read or immediately after the metadata CAS.
+        let before: serde_json::Value =
+            sqlx::query_scalar("SELECT to_jsonb(j) FROM finance_journals j WHERE id=$1")
+                .bind(&journal)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        sqlx::raw_sql("CREATE FUNCTION change_journal_bind_source_fixture() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN UPDATE finance_journals SET updated_at=updated_at+1 WHERE id=NEW.aggregate_id;RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER change_journal_bind_source_fixture AFTER INSERT ON outbox_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='covered-journal-source-drift') EXECUTE FUNCTION change_journal_bind_source_fixture()").execute(db).await.unwrap();
+        no_charge_response(
+            runtime.router(),
+            request(
+                "POST",
+                &bind_path,
+                "covered-journal-source-drift",
+                body.clone(),
+            ),
+            StatusCode::CONFLICT,
+        )
+        .await;
+        sqlx::raw_sql("DROP TRIGGER change_journal_bind_source_fixture ON outbox_events;DROP FUNCTION change_journal_bind_source_fixture()").execute(db).await.unwrap();
+        let after: serde_json::Value =
+            sqlx::query_scalar("SELECT to_jsonb(j) FROM finance_journals j WHERE id=$1")
+                .bind(&journal)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert_eq!(after, before);
+        let escaped: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id='covered-journal-source-drift'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(escaped, 0);
+        let (first, competing) = tokio::join!(
+            no_charge_response(
+                runtime.router(),
+                request("POST", &bind_path, "covered-journal-bind", body.clone()),
+                StatusCode::OK
+            ),
+            no_charge_response(
+                runtime.router(),
+                request("POST", &bind_path, "covered-journal-bind", body.clone()),
+                StatusCode::OK
+            )
+        );
+        let bound = first;
+        assert_eq!(competing, bound);
+        assert_eq!(bound["data"]["version"], version + 1);
+        let replay = no_charge_response(
+            runtime.router(),
+            request("POST", &bind_path, "covered-journal-bind", body),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(replay, bound);
+        let current:(String,i64,i64,i64)=sqlx::query_as("SELECT j.status,j.version,sum(l.debit_minor)::bigint,sum(l.credit_minor)::bigint FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.id=$1 GROUP BY j.id").bind(&journal).fetch_one(db).await.unwrap();
+        assert_eq!(current, ("posted".into(), version + 1, 600, 600));
+        let denied = sqlx::query("SELECT erpx_files_assert_legacy_writer('set',$1)")
+            .bind(set)
+            .execute(db)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            denied.as_database_error().and_then(|e| e.constraint()),
+            Some("field_file_native_writer")
+        );
+        let cleanup: bool = sqlx::query_scalar("SELECT erpx_files_legacy_cleanup_set_allowed($1)")
+            .bind(set)
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert!(!cleanup);
+        let eligible = erpx_files_server::public::field_outbox::ELIGIBLE;
+        let mut query = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+            "SELECT command_id,erpx_native_outbox_owned(e),(",
+        );
+        query
+            .push(eligible)
+            .push(") FROM outbox_events e WHERE command_id IN(")
+            .push_bind(
+                erpx_files_server::public::field_visit_intake::field_set_command_id(
+                    "company",
+                    "fixture-d",
+                    "covered-journal-set",
+                ),
+            )
+            .push(",'covered-journal-bind') ORDER BY command_id");
+        let events: Vec<(String, bool, bool)> = query.build_query_as().fetch_all(db).await.unwrap();
+        assert_eq!(events.len(), 2);
+        for (command, owned, eligible) in events {
+            assert!(owned && eligible, "native journal Files event: {command}");
+        }
+        // Retain the original Finance journal legal-hold/private-byte assertion
+        // on the real scanned native source rather than a generic TS attachment.
+        let held_source: String =
+            sqlx::query_scalar("SELECT attachment_id FROM attachment_links WHERE id=$1")
+                .bind(link)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        sqlx::query("UPDATE attachments SET legal_hold=1 WHERE id=$1")
+            .bind(&held_source)
+            .execute(db)
+            .await
+            .unwrap();
+        let held: i64 = sqlx::query_scalar("SELECT legal_hold FROM attachments WHERE id=$1")
+            .bind(&held_source)
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert_eq!(held, 1);
+        let path = format!(
+            "/api/v1/holdings/acme/finance/journal-files/attachment-links/{link}/content?variant=original"
+        );
+        let response = runtime
+            .router()
+            .oneshot(request("GET", &path, "", vec![]))
+            .await
+            .unwrap();
+        let status = response.status();
+        let actual = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&actual)
+        );
+        assert_eq!(actual.as_ref(), bytes.as_slice());
+    }
+    #[cfg(feature = "files-scan-worker")]
+    async fn no_charge_visit_history(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        cookie: &str,
+        file: CoveredVisitEvidence,
+        version: i64,
+    ) {
+        let path = format!(
+            "/api/v1/holdings/acme/field-service/attachment-links/{}/content?variant=original",
+            file.link
+        );
+        let router = runtime.router();
+        let request = covered_visit_request("GET", &path, cookie, "ignored", vec![]);
+        let response = tokio::spawn(async move { router.oneshot(request).await })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+        assert_eq!(
+            to_bytes(response.into_body(), 10485760)
+                .await
+                .unwrap()
+                .as_ref(),
+            file.bytes.as_slice()
+        );
+        let held: i64 = sqlx::query_scalar("SELECT legal_hold FROM attachments WHERE id=$1")
+            .bind(&file.source)
+            .fetch_one(p.pool().raw())
+            .await
+            .unwrap();
+        assert_eq!(held, 1);
+        let before: i64 = sqlx::query_scalar("SELECT count(*) FROM attachment_sets")
+            .fetch_one(p.pool().raw())
+            .await
+            .unwrap();
+        let late = json!({"targetType":"field_service_visit","targetId":"issue-order","componentKind":"record","purposeKey":"technician_report","expectedTargetVersion":version});
+        let refused = no_charge_response(
+            runtime.router(),
+            covered_visit_request(
+                "POST",
+                "/api/v1/holdings/acme/field-service/attachment-sets",
+                cookie,
+                "covered-visit-late-set",
+                serde_json::to_vec(&late).unwrap(),
+            ),
+            StatusCode::CONFLICT,
+        )
+        .await;
+        assert_eq!(refused["error"]["code"], "SERVICE_ATTACHMENT_HISTORY_ONLY");
+        let after: i64 = sqlx::query_scalar("SELECT count(*) FROM attachment_sets")
+            .fetch_one(p.pool().raw())
+            .await
+            .unwrap();
+        assert_eq!(after, before);
+        // Privileged invalid-staging fixture, matching the retained original test.
+        // The native positive upload/scan/bind above is genuine. This cloned draft
+        // is not a successful user stage or an authorization grant; it proves that
+        // a current History-only target cannot be bound even if staging exists.
+        sqlx::query("INSERT INTO attachment_sets SELECT (jsonb_populate_record(NULL::attachment_sets,to_jsonb(s)||jsonb_build_object('id','covered-history-only-set','purpose_key','technician_report','expected_target_version',$2::bigint,'state','draft','bound_at',NULL,'bound_command_id',NULL))).* FROM attachment_sets s WHERE s.id=$1").bind(&file.set).bind(version).execute(p.pool().raw()).await.unwrap();
+        sqlx::query("INSERT INTO attachment_links SELECT (jsonb_populate_record(NULL::attachment_links,to_jsonb(l)||jsonb_build_object('id','covered-history-only-link','set_id','covered-history-only-set','state','draft','bound_at',NULL,'binding_type',NULL,'binding_id',NULL))).* FROM attachment_links l WHERE l.id=$1").bind(&file.link).execute(p.pool().raw()).await.unwrap();
+        let late_bind = no_charge_response(
+            runtime.router(),
+            covered_visit_request(
+                "POST",
+                "/api/v1/holdings/acme/attachment-sets/covered-history-only-set/bind",
+                cookie,
+                "covered-history-only-bind",
+                serde_json::to_vec(&json!({"expectedTargetVersion":version})).unwrap(),
+            ),
+            StatusCode::CONFLICT,
+        )
+        .await;
+        assert_eq!(
+            late_bind["error"]["code"],
+            "SERVICE_ATTACHMENT_HISTORY_ONLY"
+        );
+        let late_state: String = sqlx::query_scalar(
+            "SELECT state FROM attachment_sets WHERE id='covered-history-only-set'",
+        )
+        .fetch_one(p.pool().raw())
+        .await
+        .unwrap();
+        assert_eq!(late_state, "draft");
+        let order: (String, i64) = sqlx::query_as(
+            "SELECT status,version FROM field_service_orders WHERE id='issue-order'",
+        )
+        .fetch_one(p.pool().raw())
+        .await
+        .unwrap();
+        assert_eq!(order, ("billed".into(), version));
+    }
+
+    async fn native_no_charge_case(
+        p: &Parts,
+        runtime: &erpx_platform_composition::private_development_api::DevelopmentApiRuntime,
+        now: i64,
+        original_finance: &str,
+        field_cookie: &str,
+        release_cookie: &str,
+        visit_directory: Option<&tempfile::TempDir>,
+    ) {
+        let system = &p.review.system;
+        let db = p.pool().raw();
+        sqlx::query("INSERT INTO \"user\"(id,name,email,\"emailVerified\",\"createdAt\",\"updatedAt\")VALUES('fixture-c','Independent No Charge C','c@example.test',1,$1,$1)").bind(now).execute(system.control.raw()).await.unwrap();
+        sqlx::query("INSERT INTO account(id,\"accountId\",\"providerId\",issuer,\"userId\",password,\"createdAt\",\"updatedAt\") SELECT 'fixture-c','fixture-c','credential','local:credential','fixture-c',password,$1,$1 FROM account WHERE id='fixture-a'").bind(now).execute(system.control.raw()).await.unwrap();
+        sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_no_charge_review','Independent no-charge review',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_no_charge_review',1,'["finance.read","finance.write","finance.approve","module.finance.read","workflow.finance_approver"]','[]','["holding"]','synthetic',0);INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)VALUES('no-charge-person','fixture-c','company','Independent reviewer','TH','active','fixture-a',0,0);INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)VALUES('no-charge-engagement','no-charge-person','company','employee','salaried','active','2020-01-01','Reviewer','THB','fixture-a',0,0);INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-c','local:fixture-c','no-charge-person','active','local',1)"#).execute(db).await.unwrap();
+        sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES('finance-fixture-c','fixture-c','native_no_charge_review','[\"finance\"]','company',$1,$2,3,'holding')").bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
+        let central = account::login(system, "c@example.test", None).await;
+        let child = account::child(system, &central, account::ACME).await;
+        let cookie = format!("__Host-erpx-product={}", child.token.expose());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/field-service/work-roles")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", &cookie)
+            .header("x-erpx-context-company", "company")
+            .body(Body::from(
+                r#"{"assignmentId":"finance-fixture-c","assignmentVersion":3,"revision":0}"#,
+            ))
+            .unwrap();
+        let response = runtime.router().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        let get = |cookie: &str, assignment: &str, revision: &str| {
+            Request::builder().uri("/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/workspace").header("host","acme.example.test").header("cookie",cookie).header("x-erpx-context-company","company").header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").header("x-erpx-context-revision",revision).body(Body::empty()).unwrap()
+        };
+        let response = runtime
+            .router()
+            .oneshot(get(&cookie, "finance-fixture-c", "1"))
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        let current: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(current["noCharge"]["canConfirm"], true);
+        assert_eq!(current["data"]["invoice"]["total_minor"], 0);
+        // Preserve the original full-warranty draft and exact zero reporting quote.
+        let zero_draft:(i64,String)=sqlx::query_as("SELECT total_minor,status FROM finance_invoices WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();
+        assert_eq!(zero_draft, (0, "draft".into()));
+        let zero_quote:(String,String)=sqlx::query_as("SELECT amount_units::text,usd_units::text FROM money_transaction_snapshots WHERE company_id='company' AND source_type='finance_invoice' AND source_id='field-invoice-included-billing' AND amount_kind='draft:v1'").fetch_one(db).await.unwrap();
+        assert_eq!(zero_quote, ("0".into(), "0".into()));
+        let before_zero_post:serde_json::Value=sqlx::query_scalar("SELECT jsonb_build_object('invoice',(SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'),'release',(SELECT to_jsonb(r) FROM field_service_billing_releases r WHERE id='field-billing-included-billing'),'money',(SELECT jsonb_agg(to_jsonb(m) ORDER BY source_type,amount_kind) FROM money_transaction_snapshots m WHERE company_id='company' AND source_id IN('field-invoice-included-billing','field-billing-included-billing')))").fetch_one(db).await.unwrap();
+        let ordinary = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/post")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", &cookie)
+            .header("idempotency-key", "covered-ordinary-post-denied")
+            .header("x-erpx-context-company", "company")
+            .header("x-erpx-context-revision", "1")
+            .header("x-erpx-context-assignment", "finance-fixture-c")
+            .header("x-erpx-context-assignment-version", "3")
+            .body(Body::from(
+                r#"{"periodId":"period","entryDate":"2026-01-10","expectedVersion":1}"#,
+            ))
+            .unwrap();
+        let denied =
+            no_charge_response(runtime.router(), ordinary, StatusCode::UNPROCESSABLE_ENTITY).await;
+        assert_eq!(denied["error"]["code"], "INVALID_JOURNAL_LINE");
+        let after_zero_post:serde_json::Value=sqlx::query_scalar("SELECT jsonb_build_object('invoice',(SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'),'release',(SELECT to_jsonb(r) FROM field_service_billing_releases r WHERE id='field-billing-included-billing'),'money',(SELECT jsonb_agg(to_jsonb(m) ORDER BY source_type,amount_kind) FROM money_transaction_snapshots m WHERE company_id='company' AND source_id IN('field-invoice-included-billing','field-billing-included-billing')))").fetch_one(db).await.unwrap();
+        assert_eq!(after_zero_post, before_zero_post);
+        let zero_effects:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM command_receipts WHERE command_id='covered-ordinary-post-denied'),(SELECT count(*) FROM audit_events WHERE command_id='covered-ordinary-post-denied'),(SELECT count(*) FROM outbox_events WHERE command_id='covered-ordinary-post-denied'),(SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id='field-invoice-included-billing'),(SELECT count(*) FROM finance_allocations WHERE invoice_id='field-invoice-included-billing')").fetch_one(db).await.unwrap();
+        assert_eq!(zero_effects, (0, 0, 0, 0, 0));
+        let body=serde_json::json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string();
+        let post = |cookie: &str, key: &str, body: String, assignment: &str, revision: &str| {
+            Request::builder().method("POST").uri("/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/confirm-no-charge").header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("idempotency-key",key).header("x-erpx-context-company","company").header("x-erpx-context-revision",revision).header("x-erpx-context-assignment",assignment).header("x-erpx-context-assignment-version","3").body(Body::from(body)).unwrap()
+        };
+        let response = runtime
+            .router()
+            .oneshot(get(original_finance, "finance-fixture-b", "7"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
+        let release_actor: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(release_actor["noCharge"]["canConfirm"], false);
+        let denied=serde_json::json!({"expectedVersion":1,"contextKey":release_actor["noCharge"]["contextKey"],"reason":"Releaser cannot confirm own covered service"}).to_string();
+        let response = runtime
+            .router()
+            .oneshot(post(
+                original_finance,
+                "no-charge-releaser",
+                denied,
+                "finance-fixture-b",
+                "7",
+            ))
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],
+            "INDEPENDENT_APPROVER_REQUIRED"
+        );
+        for (fault, expected, code) in [
+            ("json", StatusCode::UNPROCESSABLE_ENTITY, "INVALID_JSON"),
+            (
+                "key",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "IDEMPOTENCY_KEY_REQUIRED",
+            ),
+            ("origin", StatusCode::FORBIDDEN, "ORIGIN_FORBIDDEN"),
+            ("path", StatusCode::NOT_FOUND, "NOT_FOUND"),
+        ] {
+            let mut invalid = post(
+                &cookie,
+                "no-charge-ingress-invalid",
+                if fault == "json" {
+                    "{".into()
+                } else {
+                    body.clone()
+                },
+                "finance-fixture-c",
+                "1",
+            );
+            if fault == "key" {
+                invalid.headers_mut().remove("idempotency-key");
+            }
+            if fault == "origin" {
+                invalid
+                    .headers_mut()
+                    .insert("origin", "https://foreign.test".parse().unwrap());
+            }
+            if fault == "path" {
+                *invalid.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/confirm-no-charge/unregistered".parse().unwrap();
+            }
+            if fault == "path" {
+                // The private admission guard's unregistered path is its existing text404;
+                // the public Next route's JSON NOT_FOUND remains asserted separately.
+                let response = runtime.router().oneshot(invalid).await.unwrap();
+                assert_eq!(response.status(), expected);
+                assert_eq!(
+                    to_bytes(response.into_body(), 65536)
+                        .await
+                        .unwrap()
+                        .as_ref(),
+                    b"Not Found"
+                );
+            } else {
+                let error = no_charge_response(runtime.router(), invalid, expected).await;
+                assert_eq!(error["error"]["code"], code);
+            }
+        }
+        for (key, input) in [
+            (
+                "no-charge-stale-version",
+                json!({"expectedVersion":2,"contextKey":current["noCharge"]["contextKey"],"reason":"A later version cannot approve the original source"}),
+            ),
+            (
+                "no-charge-bad-context",
+                json!({"expectedVersion":1,"contextKey":"f".repeat(64),"reason":"A forged review context cannot approve the source"}),
+            ),
+        ] {
+            let denied = no_charge_response(
+                runtime.router(),
+                post(&cookie, key, input.to_string(), "finance-fixture-c", "1"),
+                StatusCode::CONFLICT,
+            )
+            .await;
+            assert_eq!(denied["error"]["code"], "SERVICE_NO_CHARGE_CONTEXT_CHANGED");
+            let effects: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id=$1")
+                    .bind(key)
+                    .fetch_one(db)
+                    .await
+                    .unwrap();
+            assert_eq!(effects, 0);
+        }
+        let unprivileged_central = Box::pin(account::login(system, "a@example.test", None)).await;
+        let unprivileged_child =
+            Box::pin(account::child(system, &unprivileged_central, account::ACME)).await;
+        let unprivileged_cookie =
+            format!("__Host-erpx-product={}", unprivileged_child.token.expose());
+        let select = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/field-service/work-roles")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", &unprivileged_cookie)
+            .header("x-erpx-context-company", "company")
+            .body(Body::from(
+                r#"{"assignmentId":"field-fixture-a","assignmentVersion":3,"revision":0}"#,
+            ))
+            .unwrap();
+        no_charge_response(runtime.router(), select, StatusCode::OK).await;
+        no_charge_response(
+            runtime.router(),
+            post(
+                &unprivileged_cookie,
+                "no-charge-field-denied",
+                body.clone(),
+                "field-fixture-a",
+                "1",
+            ),
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+        no_charge_response(
+            runtime.router(),
+            get(&unprivileged_cookie, "field-fixture-a", "1"),
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+        // A real selected Finance preparer may read Finance, but cannot turn its
+        // write permission into independent approval or bypass that gate on replay.
+        sqlx::raw_sql(r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','native_no_charge_preparer','Read/write without approval',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','native_no_charge_preparer',1,'["finance.read","finance.write","module.finance.read"]','[]','["holding"]','synthetic',0)"#).execute(db).await.unwrap();
+        sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES('no-charge-preparer-a','fixture-a','native_no_charge_preparer','[\"finance\"]','company',$1,$2,3,'holding')").bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
+        let preparer_central = Box::pin(account::login(system, "a@example.test", None)).await;
+        let preparer_child =
+            Box::pin(account::child(system, &preparer_central, account::ACME)).await;
+        let preparer = format!("__Host-erpx-product={}", preparer_child.token.expose());
+        let select = Request::builder()
+            .method("POST")
+            .uri("/api/v1/holdings/acme/field-service/work-roles")
+            .header("host", "acme.example.test")
+            .header("origin", "https://acme.example.test")
+            .header("cookie", &preparer)
+            .header("x-erpx-context-company", "company")
+            .body(Body::from(
+                r#"{"assignmentId":"no-charge-preparer-a","assignmentVersion":3,"revision":0}"#,
+            ))
+            .unwrap();
+        no_charge_response(runtime.router(), select, StatusCode::OK).await;
+        no_charge_response(
+            runtime.router(),
+            post(
+                &preparer,
+                "no-charge-preparer-denied",
+                body.clone(),
+                "no-charge-preparer-a",
+                "1",
+            ),
+            StatusCode::FORBIDDEN,
+        )
+        .await;
+        let denied_effects:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_confirmations WHERE invoice_id='field-invoice-included-billing'),(SELECT count(*) FROM command_receipts WHERE command_id IN('no-charge-field-denied','no-charge-preparer-denied','no-charge-releaser','no-charge-stale-version','no-charge-bad-context'))").fetch_one(db).await.unwrap();
+        assert_eq!(denied_effects, (0, 0));
+        let original_invoice: serde_json::Value = sqlx::query_scalar(
+            "SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        let original_order: serde_json::Value = sqlx::query_scalar(
+            "SELECT to_jsonb(o) FROM field_service_orders o WHERE id='reserve-order'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        let original_assignment: serde_json::Value = sqlx::query_scalar(
+            "SELECT to_jsonb(a) FROM assignments a WHERE id='finance-fixture-c'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        for (fault, mutation, expected, code) in [
+            (
+                "source",
+                "UPDATE field_service_orders SET customer_confirmation='Contradictory late signoff' WHERE id='reserve-order'",
+                StatusCode::CONFLICT,
+                "SERVICE_NO_CHARGE_PROOF_REQUIRED",
+            ),
+            (
+                "iam",
+                "UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='finance-fixture-c'",
+                StatusCode::FORBIDDEN,
+                "FINANCE_ACCESS_CHANGED",
+            ),
+            (
+                "route",
+                "UPDATE flow_routes SET version=version+1 WHERE kind='invoice' AND record_id='field-invoice-included-billing'",
+                StatusCode::CONFLICT,
+                "FLOW_ROUTING_CHANGED",
+            ),
+        ] {
+            // DDL is generated solely from these finite test constants; no input,
+            // credentials or external SQL can reach this existing fault mechanism.
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE SEQUENCE no_charge_final_fault_attempt;CREATE FUNCTION no_charge_final_fault() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM nextval('no_charge_final_fault_attempt');{mutation};RETURN NEW;END$$;CREATE CONSTRAINT TRIGGER no_charge_final_fault AFTER INSERT ON outbox_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='no-charge-final-{fault}') EXECUTE FUNCTION no_charge_final_fault()"))).execute(db).await.unwrap();
+            let response = runtime
+                .router()
+                .oneshot(post(
+                    &cookie,
+                    &format!("no-charge-final-{fault}"),
+                    body.clone(),
+                    "finance-fixture-c",
+                    "1",
+                ))
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+            assert_eq!(
+                status,
+                expected,
+                "{fault}: {}",
+                String::from_utf8_lossy(&bytes)
+            );
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],
+                code
+            );
+            let attempted: bool =
+                sqlx::query_scalar("SELECT is_called FROM no_charge_final_fault_attempt")
+                    .fetch_one(db)
+                    .await
+                    .unwrap();
+            assert!(attempted, "the real deferred {fault} fault must execute");
+            sqlx::raw_sql("DROP TRIGGER no_charge_final_fault ON outbox_events;DROP FUNCTION no_charge_final_fault();DROP SEQUENCE no_charge_final_fault_attempt").execute(db).await.unwrap();
+            let invoice:serde_json::Value=sqlx::query_scalar("SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();
+            assert_eq!(invoice, original_invoice);
+            let order: serde_json::Value = sqlx::query_scalar(
+                "SELECT to_jsonb(o) FROM field_service_orders o WHERE id='reserve-order'",
+            )
+            .fetch_one(db)
+            .await
+            .unwrap();
+            assert_eq!(order, original_order);
+            let counts:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_confirmations),(SELECT count(*) FROM command_receipts WHERE command_id LIKE 'no-charge-final-%'),(SELECT count(*) FROM audit_events WHERE command_id LIKE 'no-charge-final-%'),(SELECT count(*) FROM outbox_events WHERE command_id LIKE 'no-charge-final-%'),(SELECT count(*) FROM flow_routes WHERE kind='invoice' AND record_id='field-invoice-included-billing')").fetch_one(db).await.unwrap();
+            assert_eq!(counts, (0, 0, 0, 0, 0));
+            let assignment: (Option<i64>, i64) = sqlx::query_as(
+                "SELECT revoked_at,version FROM assignments WHERE id='finance-fixture-c'",
+            )
+            .fetch_one(db)
+            .await
+            .unwrap();
+            assert_eq!(assignment, (None, 3));
+            let assignment_image: serde_json::Value = sqlx::query_scalar(
+                "SELECT to_jsonb(a) FROM assignments a WHERE id='finance-fixture-c'",
+            )
+            .fetch_one(db)
+            .await
+            .unwrap();
+            assert_eq!(assignment_image, original_assignment);
+        }
+        // A failure after all Finance/Flow effects must roll the entire command back.
+        sqlx::raw_sql("CREATE FUNCTION reject_no_charge_fixture() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.event_type='finance.service-no-charge.confirm' THEN RAISE EXCEPTION 'synthetic outbox failure';END IF;RETURN NEW;END$$;CREATE TRIGGER reject_no_charge_fixture BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION reject_no_charge_fixture()").execute(db).await.unwrap();
+        let response = runtime
+            .router()
+            .oneshot(post(
+                &cookie,
+                "native-no-charge-rollback",
+                body.clone(),
+                "finance-fixture-c",
+                "1",
+            ))
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        sqlx::raw_sql("DROP TRIGGER reject_no_charge_fixture ON outbox_events;DROP FUNCTION reject_no_charge_fixture()").execute(db).await.unwrap();
+        let rows:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_confirmations),(SELECT count(*) FROM command_receipts WHERE command_id='native-no-charge-rollback'),(SELECT version FROM finance_invoices WHERE id='field-invoice-included-billing')").fetch_one(db).await.unwrap();
+        assert_eq!(rows, (0, 0, 1));
+        let (second_company, second_invoice) =
+            Box::pin(no_charge_second_company(p, runtime, now)).await;
+        let mut unspecified = get(&cookie, "finance-fixture-c", "1");
+        unspecified.headers_mut().remove("x-erpx-context-company");
+        let missing = no_charge_response(runtime.router(), unspecified, StatusCode::CONFLICT).await;
+        assert_eq!(missing["error"]["code"], "WORK_COMPANY_REQUIRED");
+        let mut foreign = post(
+            &cookie,
+            "no-charge-cross-company",
+            body.clone(),
+            "finance-fixture-c",
+            "1",
+        );
+        *foreign.uri_mut() =
+            format!("/api/v1/holdings/acme/finance/invoices/{second_invoice}/confirm-no-charge")
+                .parse()
+                .unwrap();
+        let denied = no_charge_response(runtime.router(), foreign, StatusCode::CONFLICT).await;
+        assert_eq!(denied["error"]["code"], "SERVICE_NO_CHARGE_SOURCE_CHANGED");
+        let (first, competing, second_company) = tokio::join!(
+            runtime.router().oneshot(post(
+                &cookie,
+                "native-no-charge",
+                body.clone(),
+                "finance-fixture-c",
+                "1"
+            )),
+            runtime.router().oneshot(post(
+                &cookie,
+                "native-no-charge",
+                body.clone(),
+                "finance-fixture-c",
+                "1"
+            )),
+            runtime.router().oneshot(second_company)
+        );
+        let second = second_company.unwrap();
+        let second_status = second.status();
+        let second_bytes = to_bytes(second.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            second_status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&second_bytes)
+        );
+        let second_result: serde_json::Value = serde_json::from_slice(&second_bytes).unwrap();
+        assert_eq!(second_result["data"]["status"], "no_charge_confirmed");
+        assert_eq!(second_result["data"]["id"], second_invoice);
+        assert_eq!(second_result["data"]["version"], 2);
+        let decisions:Vec<(String,String,String,String)>=sqlx::query_as("SELECT company_id,invoice_id,service_order_id,command_id FROM finance_service_no_charge_confirmations WHERE command_id IN('native-no-charge','native-no-charge-two') ORDER BY company_id").fetch_all(db).await.unwrap();
+        let second_order:String=sqlx::query_scalar("SELECT result_json::jsonb->>'id' FROM command_receipts WHERE command_id='c2-request' AND authority_json::jsonb->>'companyId'='company-two'").fetch_one(db).await.unwrap();
+        assert_eq!(
+            decisions,
+            vec![
+                (
+                    "company".into(),
+                    "field-invoice-included-billing".into(),
+                    "reserve-order".into(),
+                    "native-no-charge".into()
+                ),
+                (
+                    "company-two".into(),
+                    second_invoice.clone(),
+                    second_order,
+                    "native-no-charge-two".into()
+                )
+            ]
+        );
+        let no_monetary:i64=sqlx::query_scalar("SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id IN('field-invoice-included-billing',$1)").bind(&second_invoice).fetch_one(db).await.unwrap();
+        assert_eq!(no_monetary, 0);
+        let companies:Vec<String>=sqlx::query_scalar("SELECT company_id FROM finance_service_no_charge_confirmations WHERE command_id IN('native-no-charge','native-no-charge-two') ORDER BY company_id").fetch_all(db).await.unwrap();
+        assert_eq!(companies, vec!["company", "company-two"]);
+        let escaped: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id='no-charge-cross-company'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(escaped, 0);
+        let response = first.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(result["data"]["status"], "no_charge_confirmed");
+        assert_eq!(result["data"]["id"], "field-invoice-included-billing");
+        assert_eq!(result["data"]["version"], 2);
+        let competing = competing.unwrap();
+        let status = competing.status();
+        let bytes = to_bytes(competing.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            result
+        );
+        let response = runtime
+            .router()
+            .oneshot(post(
+                &cookie,
+                "native-no-charge",
+                body.clone(),
+                "finance-fixture-c",
+                "1",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(
+                &to_bytes(response.into_body(), 65536).await.unwrap()
+            )
+            .unwrap(),
+            result
+        );
+        let facts:(i64,i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM finance_service_no_charge_completed WHERE command_id='native-no-charge'),(SELECT count(*) FROM audit_events WHERE command_id='native-no-charge'),(SELECT count(*) FROM outbox_events WHERE command_id='native-no-charge'),(SELECT count(*) FROM finance_journals WHERE source_type='invoice' AND source_id='field-invoice-included-billing'),(SELECT count(*) FROM finance_allocations WHERE invoice_id='field-invoice-included-billing')").fetch_one(db).await.unwrap();
+        assert_eq!(facts, (1, 1, 1, 0, 0));
+        let changed = body.replace(
+            "Independent covered service fulfillment",
+            "Changed retained confirmation reason",
+        );
+        assert_eq!(
+            runtime
+                .router()
+                .oneshot(post(
+                    &cookie,
+                    "native-no-charge",
+                    changed,
+                    "finance-fixture-c",
+                    "1"
+                ))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            runtime
+                .router()
+                .oneshot(post(
+                    &cookie,
+                    "native-no-charge-stale",
+                    body,
+                    "finance-fixture-c",
+                    "1"
+                ))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::CONFLICT
+        );
+        let response = runtime
+            .router()
+            .oneshot(get(&cookie, "finance-fixture-c", "1"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
+        let terminal: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(terminal["noCharge"]["confirmed"], true);
+        assert_eq!(terminal["noCharge"]["canConfirm"], false);
+        assert_eq!(terminal["flow"]["current"], serde_json::Value::Null);
+        // Original retained supplier-evidence refusal now consumes genuine native
+        // invoice lineage and current Finance authority after No-Charge confirmation.
+        let before: serde_json::Value = sqlx::query_scalar(
+            "SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        let mut supplier = get(&cookie, "finance-fixture-c", "1");
+        *supplier.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-included-billing/workspace?purpose=payment-evidence".parse().unwrap();
+        let refused =
+            no_charge_response(runtime.router(), supplier, StatusCode::UNPROCESSABLE_ENTITY).await;
+        assert_eq!(refused["error"]["code"], "PAYABLE_REQUIRED");
+        let after: serde_json::Value = sqlx::query_scalar(
+            "SELECT to_jsonb(i) FROM finance_invoices i WHERE id='field-invoice-included-billing'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(before, after);
+        let cookie_d = Box::pin(no_charge_native_routing(
+            p,
+            runtime,
+            now,
+            field_cookie,
+            release_cookie,
+            &cookie,
+        ))
+        .await;
+        eprintln!("native No-Charge: transfer real parts-cost path");
+        Box::pin(no_charge_real_parts_journal(
+            p,
+            runtime,
+            now,
+            &cookie_d,
+            field_cookie,
+        ))
+        .await;
+        #[cfg(feature = "files-scan-worker")]
+        let visit_file = if let Some(directory) = visit_directory {
+            crate::facts::drain(p, "service").await;
+            crate::facts::drain(p, "service-parts-assets").await;
+            Some(
+                Box::pin(no_charge_visit_evidence(
+                    p,
+                    runtime,
+                    directory,
+                    field_cookie,
+                    &cookie_d,
+                ))
+                .await,
+            )
+        } else {
+            None
+        };
+        #[cfg(not(feature = "files-scan-worker"))]
+        assert!(
+            visit_directory.is_none(),
+            "actual covered Visit Files needs its provider profile"
+        );
+        #[cfg(feature = "files-scan-worker")]
+        let completed_version = if visit_file.is_some() { 5 } else { 4 };
+        #[cfg(not(feature = "files-scan-worker"))]
+        let completed_version = 4;
+
+        // A lawful later identity link must not rewrite the original independent
+        // decision. Replay still needs current permission, scope and terminal proof.
+        sqlx::query("UPDATE iam_members SET person_id='agreement-review-person' WHERE company_id='company' AND user_id='fixture-c'").execute(db).await.unwrap();
+        let aliases: bool =
+            sqlx::query_scalar("SELECT iam_same_person('fixture-b','fixture-c','company')")
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert!(aliases);
+        let completed=send(&runtime.router(),field_cookie,"no-charge-linked-complete",&json!({"id":"issue-order","action":"complete","expectedVersion":completed_version,"laborMinutes":5,"evidence":"Second actual warranty visit","customerConfirmation":"Second accepted visit","reason":"Complete covered visit"}).to_string()).await;
+        assert_eq!(completed.0, StatusCode::OK, "{}", completed.1);
+        let release=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b","no-charge-linked-billing",&json!({"id":"issue-order","action":"release-billing","expectedVersion":completed_version+1,"reason":"Independent second billing release"}).to_string()).await;
+        assert_eq!(release.0, StatusCode::OK, "{}", release.1);
+        let mut read = get(&cookie, "finance-fixture-c", "1");
+        *read.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/workspace".parse().unwrap();
+        let response = runtime.router().oneshot(read).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        let linked: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(linked["noCharge"]["canConfirm"], false);
+        let mut denied=post(&cookie,"no-charge-linked-denied",serde_json::json!({"expectedVersion":1,"contextKey":linked["noCharge"]["contextKey"],"reason":"A linked releaser must not approve a fresh source"}).to_string(),"finance-fixture-c","1");
+        *denied.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/confirm-no-charge".parse().unwrap();
+        let response = runtime.router().oneshot(denied).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"],
+            "INDEPENDENT_APPROVER_REQUIRED"
+        );
+        let response=runtime.router().oneshot(post(&cookie,"native-no-charge",serde_json::json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string(),"finance-fixture-c","1")).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            result
+        );
+        // Finish the fresh source with the other independent current reviewer,
+        // then retain history through normal Agreement retirement and grant expiry.
+        let mut read = get(&cookie_d, "finance-fixture-d", "1");
+        *read.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/workspace".parse().unwrap();
+        let next = no_charge_response(runtime.router(), read, StatusCode::OK).await;
+        assert_eq!(next["noCharge"]["canConfirm"], true);
+        let mut finish=post(&cookie_d,"no-charge-linked-independent",json!({"expectedVersion":1,"contextKey":next["noCharge"]["contextKey"],"reason":"Independent current reviewer settles the retained zero demand"}).to_string(),"finance-fixture-d","1");
+        *finish.uri_mut()="/api/v1/holdings/acme/finance/invoices/field-invoice-no-charge-linked-billing/confirm-no-charge".parse().unwrap();
+        no_charge_response(runtime.router(), finish, StatusCode::OK).await;
+        // The shared review fixture also retains two unrelated draft Agreements.
+        // Company-wide settlement must not hide them behind completed visits.
+        // Discharge each through the real independent native review command.
+        for id in ["review-agreement", "review-reject-agreement"] {
+            let closed=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b",&format!("no-charge-close-{id}"),&json!({"entity":"agreement","id":id,"action":"reject","expectedVersion":1,"reason":"Independent review declines the unused fixture proposal before Company settlement"}).to_string()).await;
+            assert_eq!(closed.0, StatusCode::OK, "{}", closed.1);
+        }
+        let retired=send_as(&runtime.router(),release_cookie,"agreement-reviewer-b","no-charge-agreement-retire",r#"{"entity":"agreement","id":"agreement","action":"retire","expectedVersion":2,"reason":"Original covered work fulfilled with retained independent confirmations"}"#).await;
+        assert_eq!(retired.0, StatusCode::OK, "{}", retired.1);
+        // All five raw owner observations must see the actual completed native
+        // visit, reviewed stock cost and zero-demand confirmations before withdrawal.
+        {
+            use erpx_platform_composition::field_service_package_settlement::*;
+            let mut tx = db.begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            lock_field_package_obligation_sources(&mut tx)
+                .await
+                .unwrap();
+            let company = erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
+            let field = Box::pin(read_field_package_obligations(
+                &mut tx, &company, "service", 1, now,
+            ))
+            .await
+            .unwrap();
+            assert_eq!(field.observation().outstanding, 0);
+            let support = read_service_support_package_obligations(&mut tx, &company, &field)
+                .await
+                .unwrap();
+            assert_eq!(support.observation().outstanding, 0);
+            let inventory = read_service_inventory_package_obligations(&mut tx, &company, &field)
+                .await
+                .unwrap();
+            assert_eq!(inventory.observation().outstanding, 0);
+            let assets =
+                erpx_assets_server::public::field_service_workspace::read_service_asset_settlement(
+                    &mut tx,
+                    &company,
+                    &field.asset_sources(),
+                )
+                .await
+                .unwrap();
+            assert!(assets.facts().is_empty());
+            let actor = erpx_finance_server::public::FinanceActor {
+                holding_id: erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),
+                company_id: company.clone(),
+                user_id: erpx_platform_shared_server::public::UserId::new("fixture-d").unwrap(),
+                assignment_id: erpx_platform_shared_server::public::AssignmentId::new(
+                    "finance-fixture-d",
+                )
+                .unwrap(),
+            };
+            // The real consuming batch reuses this prepared query enough to choose
+            // a generic plan. Qualify that path directly after the planner OOM;
+            // never force custom plans in the production adapter to hide it.
+            sqlx::query("SET LOCAL plan_cache_mode='force_generic_plan'")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let finance = Box::pin(read_service_finance_package_obligations(
+                &mut tx, &actor, &field,
+            ))
+            .await
+            .unwrap();
+            assert_eq!(finance.observation().outstanding, 0);
+            finance.require_current(&mut tx, &field).await.unwrap();
+            assets.require_current(&mut tx).await.unwrap();
+            inventory.require_current(&mut tx, &field).await.unwrap();
+            support.require_current(&mut tx, &field).await.unwrap();
+            tx.rollback().await.unwrap();
+        }
+        // Withdrawal preview must refuse while a real native duty remains; the
+        // shared inspect() obligations gate also guards apply (proven by the
+        // deferred-drift apply rollback in native_service_commercial_withdrawal).
+        // Drain first with the live draft below (mirroring the original draining
+        // setup), then deny the inactive batch. The draft is a genuine native
+        // command effect, rejected afterwards. A separate Platform identity
+        // avoids the withdrawal fixture rows owned later in this case.
+        {
+            use erpx_commercial_server::public::purchases::*;
+            use erpx_identity_access_server::public::account_security::*;
+            use erpx_platform_composition::field_service_package_settlement::{
+                lock_field_package_obligation_sources, read_field_package_obligations,
+            };
+            use erpx_platform_shared_server::public::Clock;
+            let system = &p.review.system;
+            let control_raw = system.control.raw();
+            let clock = system.scenario.clock.as_ref();
+            sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('platform','platform_field_settlement_preview','Settlement denial reviewer',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('platform','platform_field_settlement_preview',1,'[\"platform.commercial.read\",\"platform.commercial.manage\"]','[]','[\"platform\"]','fixture',0);INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version)VALUES('platform','fixture-b','local:fixture-b','active','local',1)").execute(control_raw).await.unwrap();
+            sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until)VALUES('native-service-settlement-preview','fixture-b','platform_field_settlement_preview','[]',$1,$2)").bind(clock.now().get()-1000).bind(clock.now().get()+3_600_000).execute(control_raw).await.unwrap();
+            let central_b = account::login(system, "b@example.test", None).await;
+            let child_b = account::child(system, &central_b, account::ACME).await;
+            let commercial_cookie_b = format!("__Host-erpx-product={}", child_b.token.expose());
+            let keys = Arc::new(
+                AccountMfaKeyring::new("fixture".into(), vec![("fixture".into(), [7; 32])])
+                    .unwrap(),
+            );
+            let _enrolled = no_charge_response(
+                runtime.router(),
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/account/iam/mfa/enroll")
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("cookie", &commercial_cookie_b)
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", "native-obligated-mfa")
+                    .body(Body::from(json!({}).to_string()))
+                    .unwrap(),
+                StatusCode::OK,
+            )
+            .await;
+            let envelope: String =
+                sqlx::query_scalar("SELECT secret FROM iam_mfa WHERE user_id='fixture-b'")
+                    .fetch_one(control_raw)
+                    .await
+                    .unwrap();
+            let code = keys
+                .open("fixture-b", &envelope)
+                .unwrap()
+                .code(clock.now().get() / 30000)
+                .unwrap();
+            let verified = no_charge_response(
+                runtime.router(),
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/account/iam/mfa/verify")
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("cookie", &commercial_cookie_b)
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", "native-obligated-mfa-verify")
+                    .body(Body::from(json!({"code":code}).to_string()))
+                    .unwrap(),
+                StatusCode::OK,
+            )
+            .await;
+            assert!(verified["data"]["verifiedUntil"].as_i64().unwrap() > clock.now().get());
+            let holding = erpx_platform_shared_server::public::HoldingId::new("h001").unwrap();
+            let company = erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
+            let catalogue = current_package_catalogue().unwrap();
+            let commercial_post =
+                |method: &str, uri: String, cookie: &str, key: &str, body: Vec<u8>| {
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .header("host", "acme.example.test")
+                        .header("origin", "https://acme.example.test")
+                        .header("cookie", cookie)
+                        .header("content-type", "application/json")
+                        .header("idempotency-key", key)
+                        .body(Body::from(body))
+                        .unwrap()
+                };
+            let read_batch = || async {
+                let mut read = p.pool().raw().begin().await.unwrap();
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                    .execute(&mut *read)
+                    .await
+                    .unwrap();
+                lock_commercial_authority_sources(&mut read).await.unwrap();
+                let facts = PgCompanyPurchaseReader::new(
+                    holding.clone(),
+                    company.clone(),
+                    &mut read,
+                    &catalogue,
+                )
+                .read(&company)
+                .await
+                .unwrap();
+                read.rollback().await.unwrap();
+                facts
+            };
+            let refs:(String,String,String)=sqlx::query_as("SELECT branch_id,customer_id,currency FROM field_service_agreements WHERE id='agreement'").fetch_one(db).await.unwrap();
+            let draft_body=json!({"entity":"agreement","branchId":refs.0,"customerId":refs.1,"assetId":null,"title":"Native obligated denial draft","startDate":"2026-01-01","endDate":"2027-12-31","currency":refs.2,"visitRateMinor":150000,"warrantyDiscountBps":0}).to_string();
+            let created = send(
+                &runtime.router(),
+                field_cookie,
+                "native-obligated-draft",
+                &draft_body,
+            )
+            .await;
+            assert_eq!(created.0, StatusCode::OK, "{}", created.1);
+            let draft_id = created.1["data"]["id"].as_str().unwrap().to_owned();
+            let mut duty = p.pool().raw().begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *duty)
+                .await
+                .unwrap();
+            lock_field_package_obligation_sources(&mut duty)
+                .await
+                .unwrap();
+            let live = Box::pin(read_field_package_obligations(
+                &mut duty,
+                &company,
+                "service",
+                1,
+                clock.now().get(),
+            ))
+            .await
+            .unwrap();
+            assert!(
+                live.observation().outstanding > 0,
+                "the native draft must be a real duty"
+            );
+            duty.rollback().await.unwrap();
+            let facts = read_batch().await;
+            assert!(
+                ["service", "service-parts-assets"].iter().all(|id| facts
+                    .grants
+                    .iter()
+                    .any(|g| &g.package_id == id && g.state == "active")),
+                "both Service packages must be active"
+            );
+            let drain_input = GrantBatch {
+                company_id: company.as_str().into(),
+                expected_revision: package_grant_revision(company.as_str(), &facts.grants).unwrap(),
+                idempotency_key: "native-service-obligated-drain".into(),
+                changes: facts
+                    .grants
+                    .iter()
+                    .filter(|g| matches!(g.package_id.as_str(), "service" | "service-parts-assets"))
+                    .map(|g| BatchChange {
+                        expected_version: g.version,
+                        grant: CompanyPackageGrant {
+                            state: "draining".into(),
+                            version: g.version + 1,
+                            reason: "Native obligated denial drain".into(),
+                            evidence: "test:native-service-obligated-denial".into(),
+                            ..g.clone()
+                        },
+                    })
+                    .collect(),
+            };
+            let drain_value = serde_json::to_value(&drain_input).unwrap();
+            let drain_preview = no_charge_response(
+                runtime.router(),
+                commercial_post(
+                    "POST",
+                    "/api/v1/platform/commercial/packages/preview".into(),
+                    &commercial_cookie_b,
+                    "native-obligated-drain-preview",
+                    serde_json::to_vec(&json!({"holdingId":"h001","request":drain_value.clone()}))
+                        .unwrap(),
+                ),
+                StatusCode::OK,
+            )
+            .await;
+            let drain_token = drain_preview["data"]["review"]["token"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            no_charge_response(
+                runtime.router(),
+                commercial_post(
+                    "POST",
+                    "/api/v1/platform/commercial/packages/apply".into(),
+                    &commercial_cookie_b,
+                    "native-service-obligated-drain",
+                    serde_json::to_vec(
+                        &json!({"holdingId":"h001","request":drain_value,"token":drain_token}),
+                    )
+                    .unwrap(),
+                ),
+                StatusCode::OK,
+            )
+            .await;
+            let drained:Vec<(String,String)>=sqlx::query_as("SELECT package_id,state FROM company_package_grants WHERE company_id='company' AND package_id IN('service','service-parts-assets') ORDER BY package_id").fetch_all(p.pool().raw()).await.unwrap();
+            assert!(drained.iter().all(|(_, s)| s == "draining"));
+            let facts = read_batch().await;
+            let inactive_input = GrantBatch {
+                company_id: company.as_str().into(),
+                expected_revision: package_grant_revision(company.as_str(), &facts.grants).unwrap(),
+                idempotency_key: "native-service-obligated-inactive".into(),
+                changes: facts
+                    .grants
+                    .iter()
+                    .filter(|g| {
+                        matches!(g.package_id.as_str(), "service" | "service-parts-assets")
+                            && g.state != "inactive"
+                    })
+                    .map(|g| BatchChange {
+                        expected_version: g.version,
+                        grant: CompanyPackageGrant {
+                            state: "inactive".into(),
+                            version: g.version + 1,
+                            reason: "Native obligated denial withdrawal".into(),
+                            evidence: "test:native-service-obligated-denial".into(),
+                            ..g.clone()
+                        },
+                    })
+                    .collect(),
+            };
+            assert_eq!(inactive_input.changes.len(), 2);
+            let inactive_value = serde_json::to_value(&inactive_input).unwrap();
+            let denied = no_charge_response(
+                runtime.router(),
+                commercial_post(
+                    "POST",
+                    "/api/v1/platform/commercial/packages/preview".into(),
+                    &commercial_cookie_b,
+                    "native-obligated-inactive-denied",
+                    serde_json::to_vec(&json!({"holdingId":"h001","request":inactive_value}))
+                        .unwrap(),
+                ),
+                StatusCode::CONFLICT,
+            )
+            .await;
+            assert_eq!(denied["error"]["code"], "PACKAGE_OBLIGATIONS_REMAIN");
+            let staged:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM company_package_change_sets WHERE id='native-service-obligated-inactive'),(SELECT count(*) FROM company_package_review_evidence WHERE change_set_id='native-service-obligated-inactive')").fetch_one(p.pool().raw()).await.unwrap();
+            assert_eq!(staged, (0, 0));
+            let states:Vec<(String,String)>=sqlx::query_as("SELECT package_id,state FROM company_package_grants WHERE company_id='company' AND package_id IN('service','service-parts-assets') ORDER BY package_id").fetch_all(p.pool().raw()).await.unwrap();
+            assert!(states.iter().all(|(_, s)| s == "draining"));
+            let draft_state: String =
+                sqlx::query_scalar("SELECT status FROM field_service_agreements WHERE id=$1")
+                    .bind(&draft_id)
+                    .fetch_one(p.pool().raw())
+                    .await
+                    .unwrap();
+            assert_eq!(draft_state, "draft");
+            let reject=json!({"entity":"agreement","id":draft_id,"action":"reject","expectedVersion":1,"reason":"Native obligated denial draft discharged after denial proof"}).to_string();
+            let rejected = send_as(
+                &runtime.router(),
+                release_cookie,
+                "agreement-reviewer-b",
+                "native-obligated-draft-reject",
+                &reject,
+            )
+            .await;
+            assert_eq!(rejected.0, StatusCode::OK, "{}", rejected.1);
+            let mut duty = p.pool().raw().begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *duty)
+                .await
+                .unwrap();
+            lock_field_package_obligation_sources(&mut duty)
+                .await
+                .unwrap();
+            let restored = Box::pin(read_field_package_obligations(
+                &mut duty,
+                &company,
+                "service",
+                1,
+                clock.now().get(),
+            ))
+            .await
+            .unwrap();
+            assert_eq!(restored.observation().outstanding, 0);
+            duty.rollback().await.unwrap();
+        }
+        Box::pin(native_service_commercial_withdrawal(p, runtime)).await;
+        let retained:(i64,i64)=sqlx::query_as("SELECT count(*),max(retained_at) FROM company_package_history_rights WHERE company_id='company' AND package_id IN('service','service-parts-assets')").fetch_one(db).await.unwrap();
+        assert_eq!(retained.0, 2);
+        // Commercial retention uses PostgreSQL wall time. Advance the existing
+        // injected fixture clock to that actual instant; never backdate rights.
+        let current_time: i64 =
+            sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert!(current_time >= retained.1);
+        p.review
+            .system
+            .scenario
+            .clock
+            .0
+            .store(current_time, Ordering::SeqCst);
+        let history = no_charge_response(
+            runtime.router(),
+            get(&cookie, "finance-fixture-c", "1"),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(history["noCharge"]["confirmed"], true);
+        assert_eq!(history["sourcePurchase"]["history"], true);
+        assert_eq!(history["sourcePurchase"]["settleExisting"], false);
+        let old_input=json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string();
+        let replay = no_charge_response(
+            runtime.router(),
+            post(
+                &cookie,
+                "native-no-charge",
+                old_input,
+                "finance-fixture-c",
+                "1",
+            ),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(replay, result);
+        let mutation=sqlx::query("UPDATE field_service_orders SET completion_evidence='Contradictory historical evidence' WHERE id='reserve-order'").execute(db).await.unwrap_err();
+        assert_eq!(
+            mutation
+                .as_database_error()
+                .and_then(|e| e.code())
+                .as_deref(),
+            Some("23514")
+        );
+        let retained_evidence: String = sqlx::query_scalar(
+            "SELECT completion_evidence FROM field_service_orders WHERE id='reserve-order'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(
+            Some(retained_evidence.as_str()),
+            original_order["completion_evidence"].as_str()
+        );
+        #[cfg(feature = "files-scan-worker")]
+        if let Some(file) = visit_file {
+            no_charge_visit_history(p, runtime, field_cookie, file, completed_version + 2).await;
+            // Original source History also retains independently reviewed cost
+            // evidence for a Finance-only actor, without allowing new intake.
+            let (link,journal,version):(String,String,i64)=sqlx::query_as("SELECT l.id,s.target_id,j.version FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN finance_journals j ON j.id=s.target_id WHERE s.company_id='company' AND s.target_type='finance_journal' AND s.purpose_key='journal_support' AND s.state='bound'").fetch_one(db).await.unwrap();
+            let request = |method: &str, path: String, key: &str, body: Vec<u8>| {
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("cookie", &cookie_d)
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-d")
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("x-erpx-context-revision", "1")
+                    .header("idempotency-key", key)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap()
+            };
+            let content=runtime.router().oneshot(request("GET",format!("/api/v1/holdings/acme/finance/journal-files/attachment-links/{link}/content?variant=original"),"",vec![])).await.unwrap();
+            let status = content.status();
+            let bytes = to_bytes(content.into_body(), 2 * 1024 * 1024)
+                .await
+                .unwrap();
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "{}",
+                String::from_utf8_lossy(&bytes)
+            );
+            assert_eq!(
+                bytes.as_ref(),
+                include_bytes!("../../../fixtures/files/preview/png-alpha.input")
+            );
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM attachment_sets WHERE target_type='finance_journal'",
+            )
+            .fetch_one(db)
+            .await
+            .unwrap();
+            no_charge_response(runtime.router(),request("POST","/api/v1/holdings/acme/finance/journal-files/attachment-sets".into(),"journal-history-new-intake",serde_json::to_vec(&json!({"targetType":"finance_journal","targetId":journal,"componentKind":"record","purposeKey":"journal_support","expectedTargetVersion":version})).unwrap()),StatusCode::FORBIDDEN).await;
+            let unchanged: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM attachment_sets WHERE target_type='finance_journal'",
+            )
+            .fetch_one(db)
+            .await
+            .unwrap();
+            assert_eq!(unchanged, count);
+        }
+        // Count actual native application callbacks, without a new metrics harness.
+        // Replayed decisions must not hide a re-execution of the selected unit.
+        let callbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let device = erpx_identity_access_server::public::DeviceProof {
+            active: Some(SystemAuthenticationSecrets.digest(SecretPurpose::Session, &child.token)),
+            ..Default::default()
+        };
+        let mut selected = p.review.reviewer_selection.clone();
+        selected.expected.as_mut().unwrap().assignment_id =
+            erpx_platform_shared_server::public::AssignmentId::new("finance-fixture-c").unwrap();
+        selected.expected.as_mut().unwrap().revision = 1;
+        let config=erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration::new(erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment::Development,erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),Arc::new(erpx_commercial_server::public::purchases::current_package_catalogue().unwrap())).unwrap();
+        let logical=erpx_finance_server::public::service_no_charge::normalize_service_no_charge(&json!({"expectedVersion":1,"contextKey":current["noCharge"]["contextKey"],"reason":"Independent covered service fulfillment"}).to_string().into_bytes()).unwrap().normalized().clone();
+        let replay_native = || {
+            let selected = selected.clone();
+            let callbacks = callbacks.clone();
+            let logical = logical.clone();
+            erpx_platform_composition::finance_service_no_charge::execute_service_no_charge(
+                &p.review.authorizer,
+                "acme.example.test",
+                device.clone(),
+                move || Ok(selected),
+                config.clone(),
+                p.review.system.scenario.clock.clone(),
+                move || {
+                    callbacks.fetch_add(1, Ordering::SeqCst);
+                    Ok(erpx_workflow_server::public::commands::WorkflowRequest {
+                        key: "native-no-charge".into(),
+                        operation: "finance.service-no-charge.confirm".into(),
+                        record_id: "field-invoice-included-billing".into(),
+                        input: logical.clone(),
+                    })
+                },
+            )
+        };
+        let (first, second) = tokio::join!(replay_native(), replay_native());
+        let first = first.unwrap();
+        assert_eq!(first, second.unwrap());
+        assert_eq!(
+            callbacks.load(Ordering::SeqCst),
+            2,
+            "two concurrent replay calls must execute their native callback once each"
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(first.as_str()).unwrap(),
+            result["data"]
+        );
+        let event=sqlx::query_scalar::<_,bool>("SELECT erpx_native_outbox_owned(e) FROM outbox_events e WHERE command_id='native-no-charge'").fetch_one(db).await.unwrap();
+        assert!(event);
+        let eligible=sqlx::query_scalar::<_,bool>(sqlx::AssertSqlSafe(format!("SELECT EXISTS(SELECT 1 FROM outbox_events e WHERE command_id='native-no-charge' AND ({}))",erpx_finance_server::public::field_outbox::ELIGIBLE))).fetch_one(db).await.unwrap();
+        assert!(eligible);
+        let denied =
+            sqlx::query("UPDATE outbox_events SET attempts=99 WHERE command_id='native-no-charge'")
+                .execute(db)
+                .await
+                .unwrap_err();
+        assert_eq!(
+            denied.as_database_error().and_then(|e| e.constraint()),
+            Some("native_outbox_runtime_required")
+        );
+        let mut malformed = db.begin().await.unwrap();
+        sqlx::query("INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at)SELECT 'no-charge-malformed',command_id,'unrelated.event','unrelated','other-record',aggregate_version,payload_json,created_at FROM outbox_events WHERE command_id='native-no-charge'").execute(&mut *malformed).await.unwrap();
+        let quarantine:bool=sqlx::query_scalar("SELECT erpx_native_outbox_owned(e) FROM outbox_events e WHERE id='no-charge-malformed'").fetch_one(&mut *malformed).await.unwrap();
+        assert!(quarantine);
+        let claim =
+            sqlx::query("UPDATE outbox_events SET attempts=99 WHERE id='no-charge-malformed'")
+                .execute(&mut *malformed)
+                .await
+                .unwrap_err();
+        assert_eq!(
+            claim.as_database_error().and_then(|e| e.constraint()),
+            Some("native_outbox_runtime_required")
+        );
+        malformed.rollback().await.unwrap();
+        let mut cost_commands = vec![
+            "no-charge-cost-assign".to_owned(),
+            "no-charge-cost-post".into(),
+            "no-charge-cost-read".into(),
+        ];
+        if visit_directory.is_some() {
+            cost_commands.push(
+                erpx_files_server::public::field_visit_intake::field_set_command_id(
+                    "company",
+                    "fixture-d",
+                    "covered-journal-set",
+                ),
+            );
+            cost_commands.push("covered-journal-bind".into());
+        }
+        let expected_cost_events = cost_commands.len();
+        let write = db.clone();
+        crate::projection_fixture::with_database(2,move|read|async move{
         use erpx_platform_runtime_server::public::postgres::{load_migrations,migrate_database,MigrationTrack};
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let files=load_migrations(&root,MigrationTrack::HoldingRead).await.unwrap();migrate_database(&read,MigrationTrack::HoldingRead,&files).await.unwrap();
         let mut attempts=0;while erpx_platform_composition::field_dependency_worker::run_once(&write,read.raw(),"native-no-charge-worker",now).await.unwrap(){attempts+=1;assert!(attempts<60);}
@@ -2745,64 +5991,229 @@ async fn native_no_charge_case(p:&Parts,runtime:&erpx_platform_composition::priv
         let receipts:i64=sqlx::query_scalar("SELECT count(*) FROM projection_receipts WHERE event_id=$1").bind(event).fetch_one(read.raw()).await.unwrap();assert_eq!(receipts,1);
         let work:i64=sqlx::query_scalar("SELECT count(*) FROM work_items WHERE source_id='field-invoice-included-billing'").fetch_one(read.raw()).await.unwrap();assert_eq!(work,0);
     }).await;
-
-
-}
-/// Compare the assembled, no-TEMP classifier with the owner's fixed Rust SQL
-/// over the committed native invoice and payment lifecycle. These witnesses
-/// prove source predicates only, not current IAM or purchase admission.
-async fn assert_committed_field_finance_history_oracle(db:&sqlx::PgPool,receipt_id:&str,secondary_book:bool){
-    use erpx_finance_server::public::attachment_target_source::*;
-    use erpx_finance_server::public::field_history_candidates::*;
-    use erpx_finance_server::public::field_history_money_lines::*;
-    use erpx_field_service_server::public::finance_lineage::*;
-    use erpx_inventory_server::public::field_history_consumption::*;
-    use erpx_workflow_server::public::record_origin::*;
-    use erpx_platform_composition::field_finance_history::{inspect_field_finance_history,FieldFinanceHistoryPhase};
-    // Oracles are the owner's fixed Rust SQL contract; no TypeScript source
-    // import and no Node runtime are needed for the retired literals.
-    let payment_source=field_finance_source("payment");let journal_source=field_finance_source("journal");let parts_source=field_finance_source("partsJournal");
-    let payment_sql=format!("SELECT EXISTS(SELECT 1 FROM public.finance_payments d JOIN ({payment_source}) owner_source ON owner_source.id=d.id AND owner_source.company_id=d.company_id WHERE d.id=$1 AND d.company_id=$2)");
-    let roots="SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM public.finance_book_postings b JOIN public.finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id";
-    let journal_sql=format!("SELECT EXISTS(SELECT 1 FROM public.finance_journals d WHERE d.id=$1 AND d.company_id=$2 AND EXISTS(SELECT 1 FROM ({roots}) root JOIN ({journal_source}) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id))");
-    let parts_sql=format!("SELECT EXISTS(SELECT 1 FROM public.finance_journals d WHERE d.id=$1 AND d.company_id=$2 AND EXISTS(SELECT 1 FROM ({roots}) root JOIN ({parts_source}) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id))");
-    let invoice_journal:String=sqlx::query_scalar("SELECT journal_id FROM public.finance_invoices WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();
-    let receipt_journal:String=sqlx::query_scalar("SELECT journal_id FROM public.finance_payments WHERE id=$1").bind(receipt_id).fetch_one(db).await.unwrap();
-    let mut cases=vec![(FinanceAttachmentTargetKind::Payment,receipt_id.to_owned(),"company",true),(FinanceAttachmentTargetKind::Journal,invoice_journal,"company",true),(FinanceAttachmentTargetKind::Journal,receipt_journal,"company",true),(FinanceAttachmentTargetKind::Payment,receipt_id.to_owned(),"foreign",false)];
-    if secondary_book {cases.push((FinanceAttachmentTargetKind::Journal,"book-receipt-book-rule-journal-native-receipt-confirm".into(),"company",true));}
-    let mut tx=db.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
-    // This ordered fixture acquires all participating locks before its first
-    // data read. It does not qualify a global production lock order.
-    lock_canonical_finance_attachment_targets(&mut tx).await.unwrap();lock_canonical_finance_history_book_roots(&mut tx).await.unwrap();lock_field_history_finance_candidate_sources(&mut tx).await.unwrap();lock_field_history_money_line_sources(&mut tx).await.unwrap();lock_field_history_receipt_join_sources(&mut tx).await.unwrap();lock_field_history_consumption_join_sources(&mut tx).await.unwrap();lock_field_history_join_sources(&mut tx).await.unwrap();
-    let workflow=inspect_field_history_receipt_join(&mut tx).await.unwrap();let inventory=inspect_field_history_consumption_join(&mut tx).await.unwrap();let field=inspect_field_history_join(&mut tx).await.unwrap();
-    for (kind,id,company,expected) in cases {
-        let company=erpx_platform_shared_server::public::CompanyId::new(company).unwrap();
-        let target=observe_canonical_finance_attachment_target(&mut tx,kind,&company,&id).await.unwrap();
-        let roots=if kind==FinanceAttachmentTargetKind::Journal {Some(inspect_canonical_finance_history_journal_roots(&mut tx,&target).await.unwrap())}else{None};
-        let finance=inspect_field_history_finance_candidates(&mut tx,&target,roots.as_ref()).await.unwrap();let money=inspect_field_history_money_lines(&mut tx,&finance).await.unwrap();
-        let source=inspect_field_finance_history(&mut tx,&finance,&money,&workflow,&inventory,&field,FieldFinanceHistoryPhase::Inclusion).await.unwrap();
-        let sql=if kind==FinanceAttachmentTargetKind::Payment{&payment_sql}else{&journal_sql};
-        let original:bool=sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str())).bind(&id).bind(company.as_str()).fetch_one(&mut *tx).await.unwrap();
-        assert_eq!(original,expected,"legacy committed source {id}/{}",company.as_str());assert_eq!(source.decision(),original,"native/legacy source {id}/{}",company.as_str());source.require_current(&mut tx).await.unwrap();
-        if kind==FinanceAttachmentTargetKind::Journal {
-            let parts=inspect_field_finance_history(&mut tx,&finance,&money,&workflow,&inventory,&field,FieldFinanceHistoryPhase::PartsSupplement).await.unwrap();
-            let original_parts:bool=sqlx::query_scalar(sqlx::AssertSqlSafe(parts_sql.as_str())).bind(&id).bind(company.as_str()).fetch_one(&mut *tx).await.unwrap();assert_eq!(parts.decision(),original_parts,"parts source {id}");parts.require_current(&mut tx).await.unwrap();
-        }
-        let initial_path:String=sqlx::query_scalar("SELECT current_setting('search_path')").fetch_one(&mut *tx).await.unwrap();
-        sqlx::query("SAVEPOINT stale_history_path").execute(&mut *tx).await.unwrap();sqlx::query("SET LOCAL search_path TO pg_catalog,public,__erpx_history_stale__").execute(&mut *tx).await.unwrap();
-        let changed_path:String=sqlx::query_scalar("SELECT current_setting('search_path')").fetch_one(&mut *tx).await.unwrap();assert_ne!(changed_path,initial_path);
-        assert!(source.require_current(&mut tx).await.is_err());sqlx::query("ROLLBACK TO SAVEPOINT stale_history_path").execute(&mut *tx).await.unwrap();source.require_current(&mut tx).await.unwrap();
     }
-    tx.rollback().await.unwrap();
-}
+    /// Compare the assembled, no-TEMP classifier with the owner's fixed Rust SQL
+    /// over the committed native invoice and payment lifecycle. These witnesses
+    /// prove source predicates only, not current IAM or purchase admission.
+    async fn assert_committed_field_finance_history_oracle(
+        db: &sqlx::PgPool,
+        receipt_id: &str,
+        secondary_book: bool,
+    ) {
+        use erpx_field_service_server::public::finance_lineage::*;
+        use erpx_finance_server::public::attachment_target_source::*;
+        use erpx_finance_server::public::field_history_candidates::*;
+        use erpx_finance_server::public::field_history_money_lines::*;
+        use erpx_inventory_server::public::field_history_consumption::*;
+        use erpx_platform_composition::field_finance_history::{
+            FieldFinanceHistoryPhase, inspect_field_finance_history,
+        };
+        use erpx_workflow_server::public::record_origin::*;
+        // Oracles are the owner's fixed Rust SQL contract; no TypeScript source
+        // import and no Node runtime are needed for the retired literals.
+        let payment_source = field_finance_source("payment");
+        let journal_source = field_finance_source("journal");
+        let parts_source = field_finance_source("partsJournal");
+        let payment_sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM public.finance_payments d JOIN ({payment_source}) owner_source ON owner_source.id=d.id AND owner_source.company_id=d.company_id WHERE d.id=$1 AND d.company_id=$2)"
+        );
+        let roots = "SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM public.finance_book_postings b JOIN public.finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id";
+        let journal_sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM public.finance_journals d WHERE d.id=$1 AND d.company_id=$2 AND EXISTS(SELECT 1 FROM ({roots}) root JOIN ({journal_source}) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id))"
+        );
+        let parts_sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM public.finance_journals d WHERE d.id=$1 AND d.company_id=$2 AND EXISTS(SELECT 1 FROM ({roots}) root JOIN ({parts_source}) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id))"
+        );
+        let invoice_journal:String=sqlx::query_scalar("SELECT journal_id FROM public.finance_invoices WHERE id='field-invoice-included-billing'").fetch_one(db).await.unwrap();
+        let receipt_journal: String =
+            sqlx::query_scalar("SELECT journal_id FROM public.finance_payments WHERE id=$1")
+                .bind(receipt_id)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        let mut cases = vec![
+            (
+                FinanceAttachmentTargetKind::Payment,
+                receipt_id.to_owned(),
+                "company",
+                true,
+            ),
+            (
+                FinanceAttachmentTargetKind::Journal,
+                invoice_journal,
+                "company",
+                true,
+            ),
+            (
+                FinanceAttachmentTargetKind::Journal,
+                receipt_journal,
+                "company",
+                true,
+            ),
+            (
+                FinanceAttachmentTargetKind::Payment,
+                receipt_id.to_owned(),
+                "foreign",
+                false,
+            ),
+        ];
+        if secondary_book {
+            cases.push((
+                FinanceAttachmentTargetKind::Journal,
+                "book-receipt-book-rule-journal-native-receipt-confirm".into(),
+                "company",
+                true,
+            ));
+        }
+        let mut tx = db.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        // This ordered fixture acquires all participating locks before its first
+        // data read. It does not qualify a global production lock order.
+        lock_canonical_finance_attachment_targets(&mut tx)
+            .await
+            .unwrap();
+        lock_canonical_finance_history_book_roots(&mut tx)
+            .await
+            .unwrap();
+        lock_field_history_finance_candidate_sources(&mut tx)
+            .await
+            .unwrap();
+        lock_field_history_money_line_sources(&mut tx)
+            .await
+            .unwrap();
+        lock_field_history_receipt_join_sources(&mut tx)
+            .await
+            .unwrap();
+        lock_field_history_consumption_join_sources(&mut tx)
+            .await
+            .unwrap();
+        lock_field_history_join_sources(&mut tx).await.unwrap();
+        let workflow = inspect_field_history_receipt_join(&mut tx).await.unwrap();
+        let inventory = inspect_field_history_consumption_join(&mut tx)
+            .await
+            .unwrap();
+        let field = inspect_field_history_join(&mut tx).await.unwrap();
+        for (kind, id, company, expected) in cases {
+            let company = erpx_platform_shared_server::public::CompanyId::new(company).unwrap();
+            let target = observe_canonical_finance_attachment_target(&mut tx, kind, &company, &id)
+                .await
+                .unwrap();
+            let roots = if kind == FinanceAttachmentTargetKind::Journal {
+                Some(
+                    inspect_canonical_finance_history_journal_roots(&mut tx, &target)
+                        .await
+                        .unwrap(),
+                )
+            } else {
+                None
+            };
+            let finance =
+                inspect_field_history_finance_candidates(&mut tx, &target, roots.as_ref())
+                    .await
+                    .unwrap();
+            let money = inspect_field_history_money_lines(&mut tx, &finance)
+                .await
+                .unwrap();
+            let source = inspect_field_finance_history(
+                &mut tx,
+                &finance,
+                &money,
+                &workflow,
+                &inventory,
+                &field,
+                FieldFinanceHistoryPhase::Inclusion,
+            )
+            .await
+            .unwrap();
+            let sql = if kind == FinanceAttachmentTargetKind::Payment {
+                &payment_sql
+            } else {
+                &journal_sql
+            };
+            let original: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(&id)
+                .bind(company.as_str())
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(
+                original,
+                expected,
+                "legacy committed source {id}/{}",
+                company.as_str()
+            );
+            assert_eq!(
+                source.decision(),
+                original,
+                "native/legacy source {id}/{}",
+                company.as_str()
+            );
+            source.require_current(&mut tx).await.unwrap();
+            if kind == FinanceAttachmentTargetKind::Journal {
+                let parts = inspect_field_finance_history(
+                    &mut tx,
+                    &finance,
+                    &money,
+                    &workflow,
+                    &inventory,
+                    &field,
+                    FieldFinanceHistoryPhase::PartsSupplement,
+                )
+                .await
+                .unwrap();
+                let original_parts: bool =
+                    sqlx::query_scalar(sqlx::AssertSqlSafe(parts_sql.as_str()))
+                        .bind(&id)
+                        .bind(company.as_str())
+                        .fetch_one(&mut *tx)
+                        .await
+                        .unwrap();
+                assert_eq!(parts.decision(), original_parts, "parts source {id}");
+                parts.require_current(&mut tx).await.unwrap();
+            }
+            let initial_path: String = sqlx::query_scalar("SELECT current_setting('search_path')")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SAVEPOINT stale_history_path")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("SET LOCAL search_path TO pg_catalog,public,__erpx_history_stale__")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let changed_path: String = sqlx::query_scalar("SELECT current_setting('search_path')")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_ne!(changed_path, initial_path);
+            assert!(source.require_current(&mut tx).await.is_err());
+            sqlx::query("ROLLBACK TO SAVEPOINT stale_history_path")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            source.require_current(&mut tx).await.unwrap();
+        }
+        tx.rollback().await.unwrap();
+    }
 
-async fn receipt_workspace_case(secondary_book: bool, http_confirmation: bool, foreign_billing: bool, actual_files: bool,zero_demand:bool) {
-    receipt_workspace_case_with_withdrawal_checkpoint(secondary_book, http_confirmation, foreign_billing, actual_files, zero_demand, false).await;
-}
+    async fn receipt_workspace_case(
+        secondary_book: bool,
+        http_confirmation: bool,
+        foreign_billing: bool,
+        actual_files: bool,
+        zero_demand: bool,
+    ) {
+        receipt_workspace_case_with_withdrawal_checkpoint(secondary_book, http_confirmation, foreign_billing, actual_files, zero_demand, false).await;
+    }
 
-async fn receipt_workspace_case_with_withdrawal_checkpoint(secondary_book: bool, http_confirmation: bool, foreign_billing: bool, actual_files: bool, zero_demand: bool, withdrawal_only: bool) {
-    use erpx_platform_shared_server::public::Clock;
-    account::with_system(move |system| Box::pin(async move {
+    async fn receipt_workspace_case_with_withdrawal_checkpoint(secondary_book: bool, http_confirmation: bool, foreign_billing: bool, actual_files: bool, zero_demand: bool, withdrawal_only: bool) {
+        use erpx_platform_shared_server::public::Clock;
+        account::with_system(move |system| Box::pin(async move {
         let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
         system.scenario.clock.0.store(now,Ordering::SeqCst);
         let p=if zero_demand{crate::facts::setup_without_finance_history_covered(system).await}else if foreign_billing{setup_without_finance_history_in_currency(system,"USD").await}else if actual_files{crate::facts::setup_service_only_without_finance(system).await}else{setup_without_finance_history(system).await};setup_agreement_review_facts(&p,now).await;
@@ -3310,20 +6721,57 @@ async fn receipt_workspace_case_with_withdrawal_checkpoint(secondary_book: bool,
         }
         runtime.close().await;
     })).await;
-}
-
+    }
 }
 
 #[test]
 fn native_service_invoice_flow_wire_preserves_original_schema_and_utf16() {
     use erpx_platform_composition::finance_service_invoice_flow_command::normalize_service_invoice_flow_assignment as normalize;
     let input=br#"{"kind":"stock_count","stepKey":"draft","userId":"\ud800","expectedVersion":1e0,"recordVersion":1,"reason":"\ufeff  Keep original \u00a0","ignored":true}"#;
-    let normalized=normalize(input).unwrap();
-    assert_eq!(normalized.property("kind").unwrap().unwrap().string_utf16_units().unwrap(),Some("invoice".encode_utf16().collect()));
-    assert_eq!(normalized.property("userId").unwrap().unwrap().string_utf16_units().unwrap(),Some(vec![0xd800]));
-    assert_eq!(normalized.property("reason").unwrap().unwrap().string_utf16_units().unwrap(),Some("Keep original".encode_utf16().collect()));
-    assert_eq!(normalized.property("expectedVersion").unwrap().unwrap().as_str(),"1");
-    assert_eq!(normalized.property("saveDefault").unwrap().unwrap().as_str(),"false");
+    let normalized = normalize(input).unwrap();
+    assert_eq!(
+        normalized
+            .property("kind")
+            .unwrap()
+            .unwrap()
+            .string_utf16_units()
+            .unwrap(),
+        Some("invoice".encode_utf16().collect())
+    );
+    assert_eq!(
+        normalized
+            .property("userId")
+            .unwrap()
+            .unwrap()
+            .string_utf16_units()
+            .unwrap(),
+        Some(vec![0xd800])
+    );
+    assert_eq!(
+        normalized
+            .property("reason")
+            .unwrap()
+            .unwrap()
+            .string_utf16_units()
+            .unwrap(),
+        Some("Keep original".encode_utf16().collect())
+    );
+    assert_eq!(
+        normalized
+            .property("expectedVersion")
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        "1"
+    );
+    assert_eq!(
+        normalized
+            .property("saveDefault")
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        "false"
+    );
     assert!(normalized.property("ignored").unwrap().is_none());
     for input in [
         r#"{"stepKey":"draft","userId":"person","expectedVersion":9007199254740992,"recordVersion":1,"reason":"Valid reason"}"#,
@@ -3331,22 +6779,24 @@ fn native_service_invoice_flow_wire_preserves_original_schema_and_utf16() {
         r#"{"stepKey":"draft","userId":"person","expectedVersion":0,"recordVersion":0,"reason":"Valid reason"}"#,
         r#"{"stepKey":"draft","userId":"person","expectedVersion":0,"recordVersion":1,"reason":"  no\ufeff "}"#,
         r#"{"stepKey":"draft","userId":"person","expectedVersion":0,"recordVersion":1,"reason":"Valid reason","saveDefault":null}"#,
-    ] {assert!(normalize(input.as_bytes()).is_err(),"{input}");}
+    ] {
+        assert!(normalize(input.as_bytes()).is_err(), "{input}");
+    }
 }
 
 #[tokio::test]
 async fn service_prerequisite_commands_apply_replay_and_rollback_actual_owners() {
     use crate::facts::account;
     use crate::service_posting_fixture::service_posting_finance_fixture;
-    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-    use erpx_platform_shared_server::public::FailureKind;
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
     use erpx_platform_composition::service_parts_posting_setup::ServicePostingEnvironment;
     use erpx_platform_composition::service_parts_prerequisite_setup::{
         ServicePrerequisiteSources, ServicePrerequisiteWriteSources, execute_service_prerequisite,
         normalize_service_prerequisite, read_service_prerequisites,
     };
+    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use erpx_platform_shared_server::public::FailureKind;
+    use erpx_workflow_server::public::commands::CommandJson;
     account::with_system(|system|async move {
         let p=service_posting_finance_fixture(system).await;let clock=p.system.scenario.clock.clone();
         let access=||WorkAuthorizationRequest{permission:"finance.read".into(),module:None,destination:"services/field-service".into(),api:true};
@@ -3410,7 +6860,6 @@ async fn service_prerequisite_commands_apply_replay_and_rollback_actual_owners()
     }).await;
 }
 
-
 #[tokio::test]
 async fn retired_generic_field_records_preserve_history_and_block_all_writers() {
     projection_fixture::with_database(2,|pool|async move{
@@ -3448,8 +6897,10 @@ async fn retired_generic_field_records_preserve_history_and_block_all_writers() 
 /// fully_covered_field_invoice_uses_native_independent_confirmation above.
 #[tokio::test]
 async fn populated_1054_no_charge_upgrade_keeps_original_money_flow_and_receipts() {
-    use erpx_platform_runtime_server::public::postgres::{load_migrations,migrate_database,MigrationTrack,PgTransactionError};
     use erpx_finance_server::public::service_no_charge::*;
+    use erpx_platform_runtime_server::public::postgres::{
+        MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+    };
     projection_fixture::with_database(2,|pool|async move{
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
         let mut files=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();files.retain(|file|file.name()<"1056");
@@ -3524,10 +6975,15 @@ INSERT INTO field_service_order_events(id,order_id,version,action,actor_id,reaso
 
 #[tokio::test]
 async fn native_field_executive_evidence_keeps_cursor_audit_and_source_rollback() {
-    use service_invoice_posting_cases::no_charge_response;
-    use axum::{body::Body,http::{Request,StatusCode}};
-    use erpx_platform_composition::private_development_api::{assemble_development_api,DevelopmentApiConfiguration};
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
     use erpx_identity_access_server::public::SystemAuthenticationSecrets;
+    use erpx_platform_composition::private_development_api::{
+        DevelopmentApiConfiguration, assemble_development_api,
+    };
+    use service_invoice_posting_cases::no_charge_response;
     facts::account::with_system(|system|async move{
         let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;system.scenario.clock.0.store(now,std::sync::atomic::Ordering::SeqCst);
         let p=facts::setup_workspace(system).await;let system=&p.review.system;let db=p.pool().raw();
@@ -3590,32 +7046,59 @@ async fn native_field_executive_evidence_keeps_cursor_audit_and_source_rollback(
 mod quality_lock_auth;
 #[derive(Clone)]
 struct QualityLockOrderSources;
-impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation for QualityLockOrderSources {
-    fn prepare<'c>(&'c self,c:&'c mut sqlx::PgConnection)->erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c,(),erpx_platform_shared_server::public::BusinessError> {
+impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation
+    for QualityLockOrderSources
+{
+    fn prepare<'c>(
+        &'c self,
+        c: &'c mut sqlx::PgConnection,
+    ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<
+        'c,
+        (),
+        erpx_platform_shared_server::public::BusinessError,
+    > {
         Box::pin(async move {
             erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c).await?;
-            erpx_commerce_server::public::quality_return_origin::lock_quality_return_commerce(c).await?;
+            erpx_commerce_server::public::quality_return_origin::lock_quality_return_commerce(c)
+                .await?;
             erpx_inventory_server::public::quality_fulfillment_allocation::lock_quality_fulfillment_allocations(c).await?;
             erpx_inventory_server::public::quality_disposition_count::lock_quality_disposition_count_sources(c).await?;
             erpx_quality_server::public::quality_http::lock_quality_cancellation_writes(c).await?;
             erpx_quality_server::public::quality_http::lock_quality_read_sources(c).await?;
-            erpx_collaboration_server::public::quality_notification::lock_quality_notifications(c).await?;
+            erpx_collaboration_server::public::quality_notification::lock_quality_notifications(c)
+                .await?;
             Ok(())
         })
     }
 }
-async fn ts_quality_writer_locks(c:&mut sqlx::PgConnection) {
-    sqlx::query("LOCK TABLE company_package_grants IN ROW EXCLUSIVE MODE").execute(&mut *c).await.unwrap();
+async fn ts_quality_writer_locks(c: &mut sqlx::PgConnection) {
+    sqlx::query("LOCK TABLE company_package_grants IN ROW EXCLUSIVE MODE")
+        .execute(&mut *c)
+        .await
+        .unwrap();
     sqlx::query("LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_return_lot_allocations IN SHARE ROW EXCLUSIVE MODE").execute(&mut *c).await.unwrap();
-    sqlx::query("LOCK TABLE inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE").execute(&mut *c).await.unwrap();
-    sqlx::query("LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE").execute(&mut *c).await.unwrap();
-    sqlx::query("LOCK TABLE inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE").execute(c).await.unwrap();
+    sqlx::query("LOCK TABLE inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    sqlx::query(
+        "LOCK TABLE inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE",
+    )
+    .execute(&mut *c)
+    .await
+    .unwrap();
+    sqlx::query("LOCK TABLE inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE")
+        .execute(c)
+        .await
+        .unwrap();
 }
 #[tokio::test]
 async fn quality_authorizer_and_ts_style_writer_lock_order_complete_both_directions() {
+    use erpx_platform_shared_server::public::{CommandKey, RecordId, UserId};
     use erpx_quality_server::public::quality_http::prepare_quality_cancellation;
-    use erpx_quality_server::public::quality_read::{CancellationAction,QualityCancellationCommand};
-    use erpx_platform_shared_server::public::{CommandKey,RecordId,UserId};
+    use erpx_quality_server::public::quality_read::{
+        CancellationAction, QualityCancellationCommand,
+    };
     use sqlx::Connection;
     use std::time::Duration;
     projection_fixture::with_database(2,|control|async move {
@@ -3749,14 +7232,56 @@ async fn field_inbox_source_preparation_shares_purchase_fence_with_and_without_c
 
 #[tokio::test]
 async fn field_reservation_alert_source_refuses_lost_savepoint_locks() {
- use erpx_field_service_server::public::reservation_alerts::*;
- facts::account::with_system(|system|async move{
-  let p=facts::setup_workspace(system).await;let db=p.pool().raw();let now=p.review.system.scenario.clock.now().get();
-  let mut tx=db.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
-  assert!(read_field_reservation_alerts(&mut tx,FieldReservationAlertPhase::Expiring,now,now+86_400_000,(String::new(),String::new())).await.is_err());tx.rollback().await.unwrap();
-  let mut tx=db.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();sqlx::query("SAVEPOINT alert_locks").execute(&mut *tx).await.unwrap();lock_field_reservation_alerts(&mut tx).await.unwrap();
-  let source=read_field_reservation_alerts(&mut tx,FieldReservationAlertPhase::Expiring,now,now+86_400_000,(String::new(),String::new())).await.unwrap();source.require_current(&mut tx).await.unwrap();sqlx::query("ROLLBACK TO SAVEPOINT alert_locks").execute(&mut *tx).await.unwrap();assert!(source.require_current(&mut tx).await.is_err());tx.rollback().await.unwrap();
- }).await;
+    use erpx_field_service_server::public::reservation_alerts::*;
+    facts::account::with_system(|system| async move {
+        let p = facts::setup_workspace(system).await;
+        let db = p.pool().raw();
+        let now = p.review.system.scenario.clock.now().get();
+        let mut tx = db.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert!(
+            read_field_reservation_alerts(
+                &mut tx,
+                FieldReservationAlertPhase::Expiring,
+                now,
+                now + 86_400_000,
+                (String::new(), String::new())
+            )
+            .await
+            .is_err()
+        );
+        tx.rollback().await.unwrap();
+        let mut tx = db.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SAVEPOINT alert_locks")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        lock_field_reservation_alerts(&mut tx).await.unwrap();
+        let source = read_field_reservation_alerts(
+            &mut tx,
+            FieldReservationAlertPhase::Expiring,
+            now,
+            now + 86_400_000,
+            (String::new(), String::new()),
+        )
+        .await
+        .unwrap();
+        source.require_current(&mut tx).await.unwrap();
+        sqlx::query("ROLLBACK TO SAVEPOINT alert_locks")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert!(source.require_current(&mut tx).await.is_err());
+        tx.rollback().await.unwrap();
+    })
+    .await;
 }
 
 #[cfg(feature = "private-development-api")]
@@ -3765,7 +7290,9 @@ async fn native_social_page_admits_only_the_exact_paid_source_thread_under_curre
     use axum::{body::Body, http::Request};
     use erpx_collaboration_server::public::social_http::social_router;
     use erpx_identity_access_server::public::work_context::HoldingWorkContextInspector;
-    use erpx_platform_composition::collaboration::{SocialBackend, SocialConfiguration, SocialService, social_target};
+    use erpx_platform_composition::collaboration::{
+        SocialBackend, SocialConfiguration, SocialService, social_target,
+    };
     use erpx_platform_composition::finance_journal_detail_http::FinanceJournalReadScopeHeaders;
     use tower::ServiceExt;
 

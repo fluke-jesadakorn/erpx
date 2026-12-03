@@ -13,11 +13,11 @@ use erpx_finance_server::public::sales_invoice_create::{
     SalesInvoiceCreateInput, SalesInvoiceCreateLine,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -43,8 +43,8 @@ fn selection(p: &Prepared) -> HoldingWorkspaceRequest {
 fn owned_selection(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = selection(p);
     move || Ok(request)
 }
@@ -256,7 +256,9 @@ async fn sales_invoice_create_requires_defaults_company_scope_and_tax_account() 
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert!(matches!(
                     error.kind,
                     erpx_platform_shared_server::public::FailureKind::Conflict
@@ -267,10 +269,12 @@ async fn sales_invoice_create_requires_defaults_company_scope_and_tax_account() 
             other => panic!("branch scope must fail: {other:?}"),
         }
         // Tax without an approved VAT account is rejected.
-        sqlx::query("UPDATE finance_sales_defaults SET tax_account_id=NULL WHERE id='sales-defaults-1'")
-            .execute(pool.raw())
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE finance_sales_defaults SET tax_account_id=NULL WHERE id='sales-defaults-1'",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
         match service(&p)
             .create_sales_invoice(
                 "acme.example.test",
@@ -281,16 +285,20 @@ async fn sales_invoice_create_requires_defaults_company_scope_and_tax_account() 
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "TAX_ACCOUNT_REQUIRED");
             }
             other => panic!("tax without account must fail: {other:?}"),
         }
         // Missing approved defaults is a conflict.
-        sqlx::query("UPDATE finance_sales_defaults SET status='superseded' WHERE id='sales-defaults-1'")
-            .execute(pool.raw())
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE finance_sales_defaults SET status='superseded' WHERE id='sales-defaults-1'",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
         match service(&p)
             .create_sales_invoice(
                 "acme.example.test",
@@ -301,7 +309,9 @@ async fn sales_invoice_create_requires_defaults_company_scope_and_tax_account() 
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "SALES_DEFAULTS_REQUIRED");
             }
             other => panic!("missing defaults must fail: {other:?}"),

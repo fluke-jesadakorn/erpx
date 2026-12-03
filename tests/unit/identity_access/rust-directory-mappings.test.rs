@@ -3,7 +3,7 @@ use serde_json::Value;
 fn fixture() -> Value {
     serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/identity_access/directory/mappings.v1.json"
+        "/../../../fixtures/identity_access/directory/mappings.v1.json"
     )))
     .unwrap()
 }

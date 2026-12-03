@@ -120,30 +120,20 @@ describe('quality metric branch-label dedupe',()=>{
 });
 describe('quality attachment owner version-guard dedupe',()=>{
  const source=(path:string)=>resolve(process.cwd(),path);
- test('both CAS guards are closed native kinds with byte-exact three-bind SQL',async()=>{
+ test('only the spec attachment CAS remains in the plan bridge',()=>{
   const plans=readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8');
-  for(const [kind,sql] of [
-   ['quality_rd_attach_hold_cas','EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)'],
-   ['quality_rd_attach_spec_cas','EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)'],
-  ] as const){
-   expect(plans).toContain(`"${kind}"`);
-   expect(plans).toContain(`"${sql}"`);
-   expect(sql.match(/\?/g)).toHaveLength(3);
-   expect(sql.startsWith('EXISTS(SELECT 1 FROM ')).toBe(true);
-  }
-  expect(plans).toContain('RD_ATTACH_HOLD_CAS => Some(&READ_ATTACH_HOLD_CAS)');
+  expect(plans).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
   expect(plans).toContain('RD_ATTACH_SPEC_CAS => Some(&READ_ATTACH_SPEC_CAS)');
+  expect(plans).not.toContain('RD_ATTACH_HOLD_CAS');
  });
- test('both attachment owner facts delegate to the native guard bridge',()=>{
-  const service=readFileSync(source('modules/quality/server/src/adapters/attachments-service-facts.ts'),'utf8');
+ test('generic Files no longer dispatches a Quality hold mutation',()=>{
+  const files=readFileSync(source('modules/files/server/src/adapters/attachments/service.ts'),'utf8');
+  expect(existsSync(source('modules/quality/server/src/adapters/attachments-service-facts.ts'))).toBe(false);
+  expect(files).not.toContain('attachmentServiceQualityFacts');
+ });
+ test('the spec attachment owner facts still delegate to the native guard bridge',()=>{
   const operational=readFileSync(source('modules/quality/server/src/adapters/attachments-operational-facts.ts'),'utf8');
   const bridge=readFileSync(source('modules/quality/server/src/adapters/native-quality-read.ts'),'utf8');
-  const inline=/EXISTS\(SELECT 1 FROM \$\{[^}]+\} WHERE id=\? AND company_id=\? AND version=\?/g;
-  expect(service.match(inline)??[]).toHaveLength(0);
-  expect(operational.match(inline)??[]).toHaveLength(0);
-  expect(service).not.toContain('qualityAttachmentVersionGuardSql');
-  expect(operational).not.toContain('qualityAttachmentVersionGuardSql');
-  expect(service).toContain('nativeQualityGuardAssertion(db, commandId, `attachment-owner-${index}`, RD_ATTACH_HOLD_CAS, [targetId, companyId, version])');
   expect(operational).toContain('RD_ATTACH_SPEC_CAS');
   expect(operational).toContain('nativeQualityGuardAssertion(');
   expect(bridge).toContain('export async function nativeQualityReadSql(');

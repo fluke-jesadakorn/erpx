@@ -24,9 +24,6 @@ pub const RD_HOLD_EXISTS: &str = "quality_rd_hold_exists";
 /// Allow-listed native Quality read kind: unscoped spec id existence probe.
 pub const RD_SPEC_EXISTS: &str = "quality_rd_spec_exists";
 
-/// Allow-listed native Quality read kind: hold attachment version CAS guard.
-pub const RD_ATTACH_HOLD_CAS: &str = "quality_rd_attach_hold_cas";
-
 /// Allow-listed native Quality read kind: spec attachment version CAS guard.
 pub const RD_ATTACH_SPEC_CAS: &str = "quality_rd_attach_spec_cas";
 
@@ -47,10 +44,6 @@ const SQL_HOLD_EXISTS: &str = "SELECT 1 FROM inventory_quality_holds WHERE id=?"
 
 /// Exact unaliased spec probe retired from the shared TypeScript id-exists helper.
 const SQL_SPEC_EXISTS: &str = "SELECT 1 FROM inventory_quality_specs WHERE id=?";
-
-/// Exact three-bind CAS wrapper retired from the service attachment facts.
-const SQL_ATTACH_HOLD_CAS: &str =
-    "EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)";
 
 /// Exact three-bind CAS wrapper retired from the operational attachment facts.
 const SQL_ATTACH_SPEC_CAS: &str =
@@ -91,12 +84,6 @@ const READ_SPEC_EXISTS: QualityReadStatement = QualityReadStatement {
     bind_count: 1,
 };
 
-const READ_ATTACH_HOLD_CAS: QualityReadStatement = QualityReadStatement {
-    kind: RD_ATTACH_HOLD_CAS,
-    sql: SQL_ATTACH_HOLD_CAS,
-    bind_count: 3,
-};
-
 const READ_ATTACH_SPEC_CAS: QualityReadStatement = QualityReadStatement {
     kind: RD_ATTACH_SPEC_CAS,
     sql: SQL_ATTACH_SPEC_CAS,
@@ -126,7 +113,6 @@ const READ_ATTACHMENT_SPEC_SCOPE: QualityReadStatement = QualityReadStatement {
 /// and locks stay visible. No SQL is accepted from the wire.
 pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
     match kind {
-        RD_ATTACH_HOLD_CAS => Some(&READ_ATTACH_HOLD_CAS),
         RD_ATTACH_SPEC_CAS => Some(&READ_ATTACH_SPEC_CAS),
         RD_ATTACHMENT_DESCRIPTOR => Some(&READ_ATTACHMENT_DESCRIPTOR),
         RD_LEGACY_ATTACHMENT_SCOPE => Some(&READ_LEGACY_ATTACHMENT_SCOPE),
@@ -196,14 +182,11 @@ mod tests {
     }
 
     #[test]
-    fn attachment_cas_guard_read_plans_are_exact() {
-        planned(RD_ATTACH_HOLD_CAS, SQL_ATTACH_HOLD_CAS, 3);
+    fn only_the_spec_attachment_cas_guard_is_a_plan() {
+        assert!(plan_statement("quality_rd_attach_hold_cas").is_none());
         planned(RD_ATTACH_SPEC_CAS, SQL_ATTACH_SPEC_CAS, 3);
-        for sql in [SQL_ATTACH_HOLD_CAS, SQL_ATTACH_SPEC_CAS] {
-            assert!(sql.starts_with("EXISTS(SELECT 1 FROM "));
-            assert!(sql.ends_with(')'));
-            assert!(sql.contains(" WHERE id=? AND company_id=? AND version=?)"));
-        }
+        assert!(SQL_ATTACH_SPEC_CAS.starts_with("EXISTS(SELECT 1 FROM "));
+        assert!(SQL_ATTACH_SPEC_CAS.ends_with(" WHERE id=? AND company_id=? AND version=?)"));
     }
 
     #[test]
@@ -244,7 +227,6 @@ mod tests {
             assert!(data_statement(kind).is_some());
         }
         for kind in [
-            RD_ATTACH_HOLD_CAS,
             RD_ATTACH_SPEC_CAS,
             RD_ATTACHMENT_DESCRIPTOR,
             RD_ATTACHMENT_SPEC_SCOPE,

@@ -9,7 +9,6 @@ const plans = read('modules/quality/server/src/adapters/native_quality_read_sql.
 const http = read('modules/quality/server/src/adapters/quality_http.rs');
 const client = read('modules/quality/server/src/adapters/native-quality-read.ts');
 const records = read('modules/quality/server/src/adapters/record-purchases.ts');
-const service = read('modules/quality/server/src/adapters/attachments-service-facts.ts');
 const operational = read('modules/quality/server/src/adapters/attachments-operational-facts.ts');
 const armHead = read('modules/quality/server/src/adapters/quality-source-arm-head.ts');
 
@@ -21,7 +20,6 @@ const kinds = [
   { kind: 'quality_rd_alert_hold_id', const: 'RD_ALERT_HOLD_ID', sql: 'SELECT hold_id FROM inventory_quality_alerts WHERE id=?', binds: 1 },
   { kind: 'quality_rd_hold_exists', const: 'RD_HOLD_EXISTS', sql: 'SELECT 1 FROM inventory_quality_holds WHERE id=?', binds: 1 },
   { kind: 'quality_rd_spec_exists', const: 'RD_SPEC_EXISTS', sql: 'SELECT 1 FROM inventory_quality_specs WHERE id=?', binds: 1 },
-  { kind: 'quality_rd_attach_hold_cas', const: 'RD_ATTACH_HOLD_CAS', sql: 'EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)', binds: 3 },
   { kind: 'quality_rd_attach_spec_cas', const: 'RD_ATTACH_SPEC_CAS', sql: 'EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)', binds: 3 },
   { kind: 'quality_rd_attachment_descriptor', const: 'RD_ATTACHMENT_DESCRIPTOR', sql: 'SELECT CASE WHEN octet_length(company_id)+coalesce(octet_length(branch_id),0)<=2097152 THEN company_id END company_id,CASE WHEN octet_length(company_id)+coalesce(octet_length(branch_id),0)<=2097152 THEN branch_id END branch_id,NULL::text department_id,version::bigint version FROM inventory_quality_holds WHERE id=? AND company_id=?', binds: 2 },
   { kind: 'quality_rd_legacy_attachment_scope', const: 'RD_LEGACY_ATTACHMENT_SCOPE', sql: 'SELECT company_id,branch_id branch_id,NULL department_id,version FROM inventory_quality_holds WHERE id=?', binds: 1 },
@@ -29,8 +27,8 @@ const kinds = [
 ] as const;
 
 describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
-  it('registers eight closed kinds with exact SQL and bind counts', () => {
-    expect(plans.match(/pub const RD_[A-Z_]+: &str = /g)).toHaveLength(8);
+  it('registers seven closed kinds with exact SQL and bind counts', () => {
+    expect(plans.match(/pub const RD_[A-Z_]+: &str = /g)).toHaveLength(7);
     for (const { kind, const: k, sql, binds } of kinds) {
       expect(plans).toContain(`pub const ${k}: &str = "${kind}";`);
       expect(plans).toContain(`"${sql}"`);
@@ -51,8 +49,7 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
     expect(kinds[1].sql).toBe('SELECT 1 FROM inventory_quality_holds WHERE id=?');
     expect(kinds[2].sql).toBe('SELECT 1 FROM inventory_quality_specs WHERE id=?');
     // Former qualityAttachmentVersionGuardSql(table) output.
-    expect(kinds[3].sql).toBe('EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)');
-    expect(kinds[4].sql).toBe('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
+    expect(kinds[3].sql).toBe('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
     // Former aliased output is reproduced byte-for-byte by the shared arm head.
     expect(armHead).toContain('evidenceHead(columns, ` FROM ${source}`, predicate)');
   });
@@ -74,11 +71,9 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
     expect(records.match(/qualitySourceArmHead\(/g)).toHaveLength(6);
     expect(records).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)');
     expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
-    expect(service).toContain('RD_ATTACH_HOLD_CAS');
     expect(operational).toContain('RD_ATTACH_SPEC_CAS');
-    expect(service.match(/nativeQualityGuardAssertion\(/g)).toHaveLength(1);
     expect(operational.match(/nativeQualityGuardAssertion\(/g)).toHaveLength(1);
-    for (const text of [records, service, operational, client]) {
+    for (const text of [records, operational, client]) {
       expect(text).not.toContain('quality-record-source-sql');
       expect(text).not.toContain('qualitySourceIdExistsSql');
       expect(text).not.toContain('qualityAttachmentVersionGuardSql');

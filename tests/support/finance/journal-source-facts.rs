@@ -10,7 +10,9 @@ use erpx_finance_server::public::{journal_review::*, *};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, RecordId, UserId};
+use erpx_platform_shared_server::public::{
+    BusinessError, CommandKey, FailureKind, RecordId, UserId,
+};
 use erpx_workflow_server::public::commands::*;
 use sqlx::PgConnection;
 use std::sync::Arc;

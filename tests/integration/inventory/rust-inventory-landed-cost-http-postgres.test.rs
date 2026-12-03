@@ -3,15 +3,20 @@
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
 
-use axum::{body::{Body, to_bytes}, http::{Request, StatusCode}};
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
 use erpx_commercial_server::public::purchases::current_package_catalogue;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use erpx_platform_composition::{
     field_service_reservation_read_http::FieldServiceReadScopeHeaders,
     inventory_landed_cost_commands::InventoryLandedCostCommand,
-    inventory_owner_commands_http::{InventoryLandedCostHttpTarget, inventory_landed_cost_http_router},
+    inventory_owner_commands_http::{
+        InventoryLandedCostHttpTarget, inventory_landed_cost_http_router,
+    },
 };
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -42,20 +47,40 @@ async fn seed_sources(pool: &DatabasePool, now: i64) {
     tx.commit().await.unwrap();
 }
 
-async fn post(router: &axum::Router, p: &review::Prepared, actor: &str, path: &str, key: &str, body: &str) -> (StatusCode, serde_json::Value) {
-    let token = if actor == "fixture-a" { &p.maker_token } else { &p.reviewer_token };
-    let request = Request::builder().method("POST").uri(path)
-        .header("host", "acme.example.test").header("origin", "https://acme.example.test")
+async fn post(
+    router: &axum::Router,
+    p: &review::Prepared,
+    actor: &str,
+    path: &str,
+    key: &str,
+    body: &str,
+) -> (StatusCode, serde_json::Value) {
+    let token = if actor == "fixture-a" {
+        &p.maker_token
+    } else {
+        &p.reviewer_token
+    };
+    let request = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("host", "acme.example.test")
+        .header("origin", "https://acme.example.test")
         .header("cookie", format!("__Host-erpx-product={}", token.expose()))
         .header("x-erpx-context-company", "company")
         .header("x-erpx-context-assignment", format!("finance-{actor}"))
-        .header("x-erpx-context-revision", "7").header("x-erpx-context-assignment-version", "3")
-        .header("idempotency-key", key).header("content-type", "application/json")
-        .body(Body::from(body.to_owned())).unwrap();
+        .header("x-erpx-context-revision", "7")
+        .header("x-erpx-context-assignment-version", "3")
+        .header("idempotency-key", key)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap();
     let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status();
     let body = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null))
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+    )
 }
 
 #[tokio::test]

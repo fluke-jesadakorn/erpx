@@ -13,14 +13,14 @@ use erpx_commerce_server::public::supplier_promise_version::{
 use erpx_identity_access_server::public::effective_authority::{
     HoldingWorkSourcePreparation, WorkAuthorizationRequest,
 };
+use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
+use erpx_platform_shared_server::public::{BusinessError, Clock};
 use erpx_procurement_server::public::supplier_promise_command::{
     RecordSupplierPromiseCommand, SupplierPromiseLineCommand, lock_supplier_promise_history_writes,
 };
 use erpx_procurement_server::public::supplier_promise_staged::{
     SupplierPromiseBegin, begin_supplier_promise_stage,
 };
-use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
-use erpx_platform_shared_server::public::{BusinessError, Clock};
 use sqlx::PgConnection;
 #[derive(Clone)]
 struct Sources;
@@ -103,23 +103,44 @@ mod evidence_bridge {
     use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 
     type FilesError = PgTransactionError<SupplierPromiseEvidenceError>;
-    fn bridge_error() -> FilesError { PersistenceError::new("TEST_EVIDENCE_OWNER_CHANGED").into() }
+    fn bridge_error() -> FilesError {
+        PersistenceError::new("TEST_EVIDENCE_OWNER_CHANGED").into()
+    }
     pub struct Before<'a> {
         pub facts: SupplierPromiseEvidenceFacts,
         pub source: &'a CurrentSupplierPromiseSource,
         pub current: &'a AuthorizedWorkContext,
     }
     impl SupplierPromiseEvidenceOwner for Before<'_> {
-        fn facts(&self) -> &SupplierPromiseEvidenceFacts { &self.facts }
-        fn features(&self) -> SupplierEvidenceFeatures { SupplierEvidenceFeatures { enabled:true, read_only:false, uploads_frozen:false } }
+        fn facts(&self) -> &SupplierPromiseEvidenceFacts {
+            &self.facts
+        }
+        fn features(&self) -> SupplierEvidenceFeatures {
+            SupplierEvidenceFeatures {
+                enabled: true,
+                read_only: false,
+                uploads_frozen: false,
+            }
+        }
         async fn require_before(&self, c: &mut PgConnection) -> Result<(), FilesError> {
-            if self.current.user_id().as_str() != self.facts.actor_id || self.current.selection().workspace().company_id.as_str() != self.facts.company_id || self.source.order().id != self.facts.order_id || self.source.order().version != self.facts.order_version {
+            if self.current.user_id().as_str() != self.facts.actor_id
+                || self.current.selection().workspace().company_id.as_str() != self.facts.company_id
+                || self.source.order().id != self.facts.order_id
+                || self.source.order().version != self.facts.order_version
+            {
                 return Err(bridge_error());
             }
-            self.current.require_permission("commerce.purchase").map_err(|_| bridge_error())?;
-            self.source.require_same_unit(c).await.map_err(|_| bridge_error())
+            self.current
+                .require_permission("commerce.purchase")
+                .map_err(|_| bridge_error())?;
+            self.source
+                .require_same_unit(c)
+                .await
+                .map_err(|_| bridge_error())
         }
-        async fn require_after(&self, _: &mut PgConnection) -> Result<(), FilesError> { Err(bridge_error()) }
+        async fn require_after(&self, _: &mut PgConnection) -> Result<(), FilesError> {
+            Err(bridge_error())
+        }
     }
     pub struct After<'a> {
         pub facts: SupplierPromiseEvidenceFacts,
@@ -127,13 +148,34 @@ mod evidence_bridge {
         pub record: &'a erpx_procurement_server::public::supplier_promise_command::CurrentSupplierPromiseRecord,
     }
     impl SupplierPromiseEvidenceOwner for After<'_> {
-        fn facts(&self) -> &SupplierPromiseEvidenceFacts { &self.facts }
-        fn features(&self) -> SupplierEvidenceFeatures { SupplierEvidenceFeatures { enabled:true, read_only:false, uploads_frozen:false } }
-        async fn require_before(&self, _: &mut PgConnection) -> Result<(), FilesError> { Err(bridge_error()) }
+        fn facts(&self) -> &SupplierPromiseEvidenceFacts {
+            &self.facts
+        }
+        fn features(&self) -> SupplierEvidenceFeatures {
+            SupplierEvidenceFeatures {
+                enabled: true,
+                read_only: false,
+                uploads_frozen: false,
+            }
+        }
+        async fn require_before(&self, _: &mut PgConnection) -> Result<(), FilesError> {
+            Err(bridge_error())
+        }
         async fn require_after(&self, c: &mut PgConnection) -> Result<(), FilesError> {
-            if self.order.company() != self.facts.company_id || self.order.order_id() != self.facts.order_id || self.order.version() != self.facts.order_version + 1 { return Err(bridge_error()); }
-            self.order.require_current(c).await.map_err(|_| bridge_error())?;
-            self.record.require_current(c).await.map_err(|_| bridge_error())
+            if self.order.company() != self.facts.company_id
+                || self.order.order_id() != self.facts.order_id
+                || self.order.version() != self.facts.order_version + 1
+            {
+                return Err(bridge_error());
+            }
+            self.order
+                .require_current(c)
+                .await
+                .map_err(|_| bridge_error())?;
+            self.record
+                .require_current(c)
+                .await
+                .map_err(|_| bridge_error())
         }
     }
 }
@@ -156,12 +198,15 @@ impl HoldingWorkSourcePreparation for EvidenceSources {
 
 #[tokio::test]
 async fn staged_evidence_joins_real_owners_and_purchased_authority() {
-    use erpx_commercial_server::public::purchases::{current_package_catalogue, CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest};
+    use erpx_commercial_server::public::purchases::{
+        CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest,
+        current_package_catalogue,
+    };
     use erpx_files_server::public::supplier_promise_binding::*;
-    use erpx_procurement_server::public::supplier_promise_command::inspect_supplier_promise_record;
-    use erpx_procurement_server::public::supplier_promise_staged::begin_supplier_promise_evidence_stage;
     use erpx_platform_runtime_server::public::postgres::PersistenceError;
     use erpx_platform_shared_server::public::HoldingId;
+    use erpx_procurement_server::public::supplier_promise_command::inspect_supplier_promise_record;
+    use erpx_procurement_server::public::supplier_promise_staged::begin_supplier_promise_evidence_stage;
     review::account::with_system(|system| async move {
         let mut p=review::setup_with_finance(system,false).await;
         let pool=&p.system.holdings[0];

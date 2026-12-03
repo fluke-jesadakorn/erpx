@@ -13,11 +13,11 @@ use erpx_benefits_server::public::command_http::{
 use erpx_benefits_server::public::workspace_http::{
     BenefitsWorkspaceHttpTarget, benefits_workspace_http_router,
 };
-use erpx_platform_shared_server::public::Clock;
 use erpx_platform_composition::benefits::{
     BenefitsBackend, BenefitsConfiguration, BenefitsService,
 };
 use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
+use erpx_platform_shared_server::public::Clock;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -162,10 +162,11 @@ async fn benefits_command_http_persists_a_plan_and_replays_once() {
             .unwrap();
         assert_eq!(replay.status(), StatusCode::OK);
         assert_eq!(json(replay).await["data"]["id"], id);
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM benefit_plans WHERE company_id='company'")
-            .fetch_one(p.system.holdings[0].raw())
-            .await
-            .unwrap();
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM benefit_plans WHERE company_id='company'")
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
         assert_eq!(count, 1);
     })
     .await;
@@ -185,14 +186,20 @@ async fn benefits_command_http_denies_without_a_current_purchase() {
         let denied = json(denied).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
         assert!(
-            ["PURCHASE_REQUIRED", "DEPENDENCY_REQUIRED", "PACKAGE_REQUIRED", "PACKAGE_DRAINING"]
-                .contains(&denied["error"]["code"].as_str().unwrap_or("")),
+            [
+                "PURCHASE_REQUIRED",
+                "DEPENDENCY_REQUIRED",
+                "PACKAGE_REQUIRED",
+                "PACKAGE_DRAINING"
+            ]
+            .contains(&denied["error"]["code"].as_str().unwrap_or("")),
             "{denied}"
         );
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM benefit_plans WHERE company_id='company'")
-            .fetch_one(p.system.holdings[0].raw())
-            .await
-            .unwrap();
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM benefit_plans WHERE company_id='company'")
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
         assert_eq!(count, 0);
     })
     .await;

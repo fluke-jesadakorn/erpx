@@ -46,6 +46,7 @@ pub enum LearningHttpCommand {
     ExecutiveMetric {
         projection: LearningMetricProjection,
         source: Option<LearningHttpMetricSource>,
+        access_only: bool,
     },
     CreateCourse {
         input: CourseRequest,
@@ -129,10 +130,15 @@ struct ExecutiveMetricInput {
     from: Option<i64>,
     to_exclusive: Option<i64>,
     source: Option<LearningHttpMetricSource>,
+    #[serde(default)]
+    access_only: bool,
 }
 
 impl ExecutiveMetricInput {
     fn command(self) -> Result<LearningHttpCommand, BusinessError> {
+        if self.access_only && self.source.is_some() {
+            return Err(malformed());
+        }
         if !self
             .source
             .as_ref()
@@ -173,6 +179,7 @@ impl ExecutiveMetricInput {
         Ok(LearningHttpCommand::ExecutiveMetric {
             projection,
             source: self.source,
+            access_only: self.access_only,
         })
     }
 }

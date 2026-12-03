@@ -7,13 +7,11 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::support_incident_command::SupportIncidentCommand;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId};
-use erpx_support_server::public::incident::{
-    IncidentChange, IncidentCreate,
-};
+use erpx_support_server::public::incident::{IncidentChange, IncidentCreate};
 use erpx_workflow_server::public::commands::CommandJson;
-use erpx_platform_composition::support_incident_command::SupportIncidentCommand;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -60,11 +58,12 @@ async fn support_setup(
         ("fixture-a", "support-fixture-a", "custom_support_agent"),
         ("fixture-b", "support-fixture-b", "custom_support_manager"),
     ] {
-        let session:String=sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id=$1")
-            .bind(user)
-            .fetch_one(pool.raw())
-            .await
-            .unwrap();
+        let session: String =
+            sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id=$1")
+                .bind(user)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES($1,$2,$3,'[\"support\"]','company',$4,$5,3,'holding')")
             .bind(assignment)
             .bind(user)
@@ -107,7 +106,12 @@ async fn support_setup(
     (p, command)
 }
 
-async fn seed_ticket(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool, id: &str, source_kind: &str, version: i64) {
+async fn seed_ticket(
+    pool: &erpx_platform_runtime_server::public::postgres::DatabasePool,
+    id: &str,
+    source_kind: &str,
+    version: i64,
+) {
     sqlx::raw_sql(
         "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES('branch','branch','support','Support Branch','company','company','branch','active') ON CONFLICT DO NOTHING;\
          INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)VALUES('support-customer','company','customer','SUPPORT-C','Support Customer','THB',0,0) ON CONFLICT DO NOTHING;\

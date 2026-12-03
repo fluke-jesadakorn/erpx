@@ -1,7 +1,7 @@
 //! Native axum command ingress for the Procurement owner-write slice.
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, routing::post, serde_json,
+    body::to_bytes, header, routing::post, serde_json, HeaderMap, HeaderName, HeaderValue,
+    IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -47,7 +47,9 @@ impl NativeCommand {
     /// Validate this wire command as a ledger-bearing owner write. The domain
     /// parser enforces the receipt envelope and the bounded follow-up family;
     /// the application admits each kind and bind arity before any I/O.
-    pub fn to_ledger_command(&self) -> Result<crate::domain::native_command::NativeLedgerCommand, BusinessError> {
+    pub fn to_ledger_command(
+        &self,
+    ) -> Result<crate::domain::native_command::NativeLedgerCommand, BusinessError> {
         let raw = serde_json::to_value(self).map_err(|_| invalid())?;
         crate::domain::native_command::NativeLedgerCommand::parse(&raw)
     }
@@ -64,6 +66,22 @@ pub struct NativeCommandHttpRequest<'a> {
 }
 pub trait NativeCommandHttpBackend: Send + Sync {
     fn execute<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a>;
+
+    /// Data-returning native read for a non-transaction-bound owner read family.
+    /// Rust resolves the allow-listed kind, executes the statement on the owner
+    /// Holding pool and returns the typed rows as the `data` envelope (for
+    /// example `{"rows": [...]}`). Composition wires this onto the Holding pool
+    /// it already owns; the default fails closed with no TypeScript fallback so
+    /// a route mounted without a read backend never silently degrades.
+    fn read<'a>(&'a self, _request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PROCUREMENT_NATIVE_READ_UNAVAILABLE",
+                "The native Procurement read service is unavailable.",
+            ))
+        })
+    }
 }
 pub struct NativeCommandHttpTarget {
     pub host: String,
@@ -261,11 +279,7 @@ async fn company_write(
 /// read registry, never the write statement registry, and carry no ledger key.
 fn read_command(value: Value) -> Result<NativeCommand, BusinessError> {
     let c: NativeCommand = serde_json::from_value(value).map_err(|_| invalid())?;
-    if c.kind.is_empty()
-        || c.kind.len() > 120
-        || c.values.is_empty()
-        || c.values.len() > 64
-    {
+    if c.kind.is_empty() || c.kind.len() > 120 || c.values.is_empty() || c.values.len() > 64 {
         return Err(invalid());
     }
     Ok(c)
@@ -294,14 +308,60 @@ async fn plan_read(
         if !crate::adapters::native_read_sql::is_read(&command.kind) {
             return Err(invalid());
         }
-        let statement = crate::adapters::native_read_sql::read_statement(&command.kind)
-            .ok_or_else(invalid)?;
+        let statement =
+            crate::adapters::native_read_sql::read_statement(&command.kind).ok_or_else(invalid)?;
         if command.values.len() != statement.bind_count {
             return Err(invalid());
         }
         Ok(serde_json::json!({
             "statements": [{ "sql": statement.sql, "values": command.values }]
         }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({ "data": data })),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Browser-facing data-returning read. The kind is resolved, bind-count-checked
+/// and executed in Rust against the owner Holding pool; the exact owner rows
+/// come back as JSON. No SQL is accepted from the wire, no write ledger is
+/// touched and nothing is planned for the caller to prepare.
+async fn execute_read(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        let command = read_command(value)?;
+        if !crate::adapters::native_read_sql::is_read(&command.kind) {
+            return Err(invalid());
+        }
+        let statement =
+            crate::adapters::native_read_sql::read_statement(&command.kind).ok_or_else(invalid)?;
+        if command.values.len() != statement.bind_count {
+            return Err(invalid());
+        }
+        target
+            .backend
+            .read(NativeCommandHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command: &command,
+                key: "",
+            })
+            .await
     }
     .await;
     match result {
@@ -368,6 +428,10 @@ pub fn native_command_router(
             "/api/v1/holdings/{holding_slug}/procurement/command-plan",
             post(plan_read),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/procurement/native-read",
+            post(execute_read),
+        )
         .with_state(Arc::new(AppState {
             targets: cfg,
             companies: BTreeMap::new(),
@@ -381,7 +445,10 @@ mod tests {
 
     #[test]
     fn read_command_admits_only_bounded_read_envelopes() {
-        assert!(read_command(json!({"kind":"procurement_rd_invoice_match_finance","values":["inv","co"],"now":1})).is_ok());
+        assert!(read_command(
+            json!({"kind":"procurement_rd_invoice_match_finance","values":["inv","co"],"now":1})
+        )
+        .is_ok());
         assert!(read_command(json!({"kind":"","values":[1]})).is_err());
         assert!(read_command(json!({"kind":"x","values":[]})).is_err());
         let mut too_many = serde_json::Map::new();

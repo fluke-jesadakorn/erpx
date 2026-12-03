@@ -27,7 +27,9 @@ use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn business(error: PgTransactionError<erpx_platform_shared_server::public::BusinessError>) -> erpx_platform_shared_server::public::BusinessError {
+fn business(
+    error: PgTransactionError<erpx_platform_shared_server::public::BusinessError>,
+) -> erpx_platform_shared_server::public::BusinessError {
     match error {
         PgTransactionError::Business(error) => error,
         other => panic!("expected an owner business failure, got {other:?}"),
@@ -308,7 +310,11 @@ async fn simulation_drain_prepares_a_ready_result_for_a_queued_proposal() {
 struct FailingProvider;
 
 impl RequestAiProvider for FailingProvider {
-    fn generate<'a>(&'a self, _: &'a ClaimedProposal, _: &'a RequestSnapshot) -> ProviderFuture<'a> {
+    fn generate<'a>(
+        &'a self,
+        _: &'a ClaimedProposal,
+        _: &'a RequestSnapshot,
+    ) -> ProviderFuture<'a> {
         Box::pin(async {
             Err(BusinessError::new(
                 FailureKind::Unavailable,
@@ -420,7 +426,10 @@ async fn drain_worker_records_failure_retries_to_ready_and_never_crosses_compani
 struct RouteBackend;
 
 impl RouteBackend {
-    fn deny(&self, headers: &erpx_platform_runtime_server::public::http_support::HeaderMap) -> Result<(), BusinessError> {
+    fn deny(
+        &self,
+        headers: &erpx_platform_runtime_server::public::http_support::HeaderMap,
+    ) -> Result<(), BusinessError> {
         if headers.contains_key("x-test-deny") {
             return Err(BusinessError::new(
                 FailureKind::Forbidden,

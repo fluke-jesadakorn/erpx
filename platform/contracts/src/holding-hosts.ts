@@ -6,6 +6,7 @@ export const holdingHosts = [
   { holdingId: 'h001', holdingSlug: 'acme', hostname: 'acme.jesadakorn.com', environment:'development' },
   { holdingId: 'h002', holdingSlug: 'northstar', hostname: 'northstar.jesadakorn.com', environment:'development' },
   { holdingId: 'h003', holdingSlug: 'erpx', hostname: 'admin.jesadakorn.com', environment:'development' },
+  { holdingId: 'h004', holdingSlug: 'ezze', hostname: 'ezze-dev.jesadakorn.com', environment:'development' },
 ] as const;
 const contributorHoldingHosts = [
   { holdingId: 'h001', holdingSlug: 'acme', hostname: 'acme.erpx.localhost:3443', environment:'development' },

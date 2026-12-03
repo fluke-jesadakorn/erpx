@@ -7,11 +7,13 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::support_ticket_command::{
+    SupportTicketCommand, SupportTicketCreate,
+};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId};
 use erpx_support_server::public::ticket::TicketChange;
 use erpx_workflow_server::public::commands::CommandJson;
-use erpx_platform_composition::support_ticket_command::{SupportTicketCommand, SupportTicketCreate};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -758,12 +760,16 @@ async fn support_ticket_create_triage_start_resolve_confirm_and_replay() {
     .await;
 }
 
-
 #[tokio::test]
 async fn support_ticket_http_route_accepts_real_session_and_rendered_context() {
-    use axum::{body::{Body, to_bytes}, http::Request};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
     use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
-    use erpx_platform_composition::support_ticket_http::{SupportTicketHttpTarget, support_ticket_http_router};
+    use erpx_platform_composition::support_ticket_http::{
+        SupportTicketHttpTarget, support_ticket_http_router,
+    };
     use tower::ServiceExt;
     review::account::with_system(|system| async move {
         let p = review::setup_with_finance(system, false).await;
@@ -992,10 +998,28 @@ async fn support_ticket_http_route_accepts_real_session_and_rendered_context() {
 
 #[tokio::test]
 async fn records_request_team_sources_match_typescript_join_and_reject_invalid_fences() {
-    use erpx_support_server::public::records_request_team_sources::{inspect_records_request_team_sources,lock_records_request_team_sources};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let script=r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const fs=await import('node:fs'),people=await import('./modules/people-payroll/server/src/adapters/final-root-owner-projection-sources.ts'),s=fs.readFileSync('./modules/support/server/src/adapters/service-team-reads.ts','utf8');const match=s.match(/prepare\(`(SELECT m\.user_id,m\.responsibility,[^`]+)`\)/);if(!match)throw Error('TEAM_QUERY_CHANGED');let sql=match[1].replace('${people_payrollProjectionSources.hr_people}',people.finalRootOwnerProjectionSources.hr_people);if(sql.includes('${')||(sql.match(/\?/g)||[]).length!==2)throw Error('TEAM_QUERY_BINDS_CHANGED');let n=0;process.stdout.write(sql.replace(/\?/g,()=>'$'+(++n)));"#;
-    let oracle=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(root).args(["--conditions=react-server","--input-type=module","-e",script]).output().unwrap();assert!(oracle.status.success(),"actual Support TS oracle: {}",String::from_utf8_lossy(&oracle.stderr));let original=String::from_utf8(oracle.stdout).unwrap();
+    use erpx_support_server::public::records_request_team_sources::{
+        inspect_records_request_team_sources, lock_records_request_team_sources,
+    };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let script = r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const fs=await import('node:fs'),people=await import('./modules/people-payroll/server/src/adapters/final-root-owner-projection-sources.ts'),s=fs.readFileSync('./modules/support/server/src/adapters/service-team-reads.ts','utf8');const match=s.match(/prepare\(`(SELECT m\.user_id,m\.responsibility,[^`]+)`\)/);if(!match)throw Error('TEAM_QUERY_CHANGED');let sql=match[1].replace('${people_payrollProjectionSources.hr_people}',people.finalRootOwnerProjectionSources.hr_people);if(sql.includes('${')||(sql.match(/\?/g)||[]).length!==2)throw Error('TEAM_QUERY_BINDS_CHANGED');let n=0;process.stdout.write(sql.replace(/\?/g,()=>'$'+(++n)));"#;
+    let oracle =
+        std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
+            .current_dir(root)
+            .args([
+                "--conditions=react-server",
+                "--input-type=module",
+                "-e",
+                script,
+            ])
+            .output()
+            .unwrap();
+    assert!(
+        oracle.status.success(),
+        "actual Support TS oracle: {}",
+        String::from_utf8_lossy(&oracle.stderr)
+    );
+    let original = String::from_utf8(oracle.stdout).unwrap();
     review::account::with_system(|system|async move{
         let p=review::setup_with_finance(system,false).await;let db=&p.system.holdings[0];
         sqlx::raw_sql("INSERT INTO service_teams(id,company_id,name,active,version,created_by,created_at,updated_at) VALUES('records-team','company','Records team',1,1,'fixture-a',1,1),('records-inactive','company','Inactive team',0,1,'fixture-a',1,1),('records-foreign','foreign','Foreign team',1,1,'fixture-a',1,1); INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES('company','records-team','fixture-a','lead'),('company','records-team','fixture-b','member'),('company','records-inactive','fixture-a','lead'),('foreign','records-foreign','fixture-b','lead')").execute(db.raw()).await.unwrap();
@@ -1019,20 +1043,56 @@ async fn records_request_team_sources_match_typescript_join_and_reject_invalid_f
 
 #[tokio::test]
 async fn support_service_membership_sql_matches_identity_assignment_source() {
-    use erpx_identity_access_server::public::sales_recipient::{inspect_sales_assignment_join,lock_sales_recipient_sources};
-    use erpx_support_server::public::native_support_read_sql::{read_statement,RD_SERVICE_MEMBER};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    use erpx_identity_access_server::public::sales_recipient::{
+        inspect_sales_assignment_join, lock_sales_recipient_sources,
+    };
+    use erpx_support_server::public::native_support_read_sql::{RD_SERVICE_MEMBER, read_statement};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     // r23 follow-up retired the TypeScript `serviceMemberSql` oracle. The native
     // registry now carries the byte-identical statement; only the closed Identity
     // assignment projection still comes from its owner so drift stays visible.
-    let script=r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const i=await import('./modules/identity-access/server/src/adapters/final-root-owner-projection-sources.ts');process.stdout.write(JSON.stringify({projection:i.finalRootOwnerProjectionSources.assignments}));"#;
-    let oracle=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(root).args(["--conditions=react-server","--input-type=module","-e",script]).output().unwrap();assert!(oracle.status.success(),"actual Identity assignment projection: {}",String::from_utf8_lossy(&oracle.stderr));let ts:serde_json::Value=serde_json::from_slice(&oracle.stdout).unwrap();let projection=ts["projection"].as_str().unwrap().to_owned();
-    let statement=read_statement(RD_SERVICE_MEMBER).expect("native service member read");assert_eq!(statement.bind_count,4);
+    let script = r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const i=await import('./modules/identity-access/server/src/adapters/final-root-owner-projection-sources.ts');process.stdout.write(JSON.stringify({projection:i.finalRootOwnerProjectionSources.assignments}));"#;
+    let oracle =
+        std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
+            .current_dir(root)
+            .args([
+                "--conditions=react-server",
+                "--input-type=module",
+                "-e",
+                script,
+            ])
+            .output()
+            .unwrap();
+    assert!(
+        oracle.status.success(),
+        "actual Identity assignment projection: {}",
+        String::from_utf8_lossy(&oracle.stderr)
+    );
+    let ts: serde_json::Value = serde_json::from_slice(&oracle.stdout).unwrap();
+    let projection = ts["projection"].as_str().unwrap().to_owned();
+    let statement = read_statement(RD_SERVICE_MEMBER).expect("native service member read");
+    assert_eq!(statement.bind_count, 4);
     // The caller-side probe runs `SELECT 1 WHERE EXISTS(...)` and treats a row
     // as true; this parity oracle uses the equivalent one-row `SELECT EXISTS(...)`
     // so every no-match case still yields a boolean scalar.
-    let bool_sql=statement.sql.strip_prefix("SELECT 1 WHERE ").map(|tail|format!("SELECT {tail}")).unwrap_or_else(||statement.sql.to_owned());
-    let mut bind=0usize;let original=bool_sql.split('?').map(|part|{let next=if bind==0{part.to_owned()}else{format!("${bind}{part}")};bind+=1;next}).collect::<String>();
+    let bool_sql = statement
+        .sql
+        .strip_prefix("SELECT 1 WHERE ")
+        .map(|tail| format!("SELECT {tail}"))
+        .unwrap_or_else(|| statement.sql.to_owned());
+    let mut bind = 0usize;
+    let original = bool_sql
+        .split('?')
+        .map(|part| {
+            let next = if bind == 0 {
+                part.to_owned()
+            } else {
+                format!("${bind}{part}")
+            };
+            bind += 1;
+            next
+        })
+        .collect::<String>();
     review::account::with_system(|system|async move {
         let p=review::setup_with_finance(system,false).await;let db=&p.system.holdings[0];
         sqlx::raw_sql("INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version) VALUES('company','member-holding','local:member-holding','active','local',1),('company','member-branch','local:member-branch','active','local',1),('company','member-dept','local:member-dept','active','local',1),('company','member-revoked','local:member-revoked','active','local',1),('company','member-future','local:member-future','active','local',1),('company','member-expired','local:member-expired','active','local',1),('company','member-clock','local:member-clock','active','local',1),('foreign','member-foreign','local:member-foreign','active','local',1); INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,revoked_at,scope_kind,scope_node_id) SELECT 'assignment-'||u,u,'custom_finance_review','[]',c,CASE WHEN u='member-future' THEN floor(extract(epoch FROM clock_timestamp())*1000)::bigint+315360000000 ELSE 0 END,CASE WHEN u='member-expired' THEN floor(extract(epoch FROM clock_timestamp())*1000)::bigint-315360000000 ELSE 9000000000000 END,CASE WHEN u='member-revoked' THEN 1 ELSE NULL END,k,n FROM (VALUES ('member-holding','company','holding',NULL),('member-branch','company','branch','branch-1'),('member-dept','company','department','dept-1'),('member-revoked','company','holding',NULL),('member-future','company','holding',NULL),('member-expired','company','holding',NULL),('member-foreign','foreign','holding',NULL)) v(u,c,k,n)").execute(db.raw()).await.unwrap();

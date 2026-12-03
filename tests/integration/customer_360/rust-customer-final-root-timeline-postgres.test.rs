@@ -12,7 +12,9 @@ use erpx_field_service_server::public::final_root_consumer::final_root_event_sql
 use erpx_field_service_server::public::final_root_projection::{
     inspect_final_root_projection_sources, lock_final_root_projection_sources,
 };
-use erpx_platform_runtime_server::public::postgres::{MigrationTrack, load_migrations, migrate_database};
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, load_migrations, migrate_database,
+};
 use erpx_platform_shared_server::public::{CompanyId, RecordId, TimestampMillis};
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);

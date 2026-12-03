@@ -29,7 +29,9 @@ type Error = PgTransactionError<BusinessError>;
 
 #[tokio::test]
 async fn quality_inspection_descriptors_retain_exact_ids_and_revocation_in_one_unit() {
-    use erpx_files_server::public::quality_inspection_descriptors::{inspect_quality_inspection_descriptors, lock_quality_inspection_descriptors};
+    use erpx_files_server::public::quality_inspection_descriptors::{
+        inspect_quality_inspection_descriptors, lock_quality_inspection_descriptors,
+    };
     fixture::with_database(3, |pool| async move {
         migrate(&pool).await;
         seed(&pool, "quality-visible", "company", "hold-visible", "manual", "draft", "draft", "actor", "available", 1000).await;
@@ -75,25 +77,70 @@ async fn quality_inspection_descriptors_retain_exact_ids_and_revocation_in_one_u
 
 #[tokio::test]
 async fn quality_inspection_descriptor_locks_serialize_actual_revocation_both_orders() {
-    use erpx_files_server::public::quality_inspection_descriptors::{inspect_quality_inspection_descriptors, lock_quality_inspection_descriptors};
+    use erpx_files_server::public::quality_inspection_descriptors::{
+        inspect_quality_inspection_descriptors, lock_quality_inspection_descriptors,
+    };
     fixture::with_database(3, |pool| async move {
         migrate(&pool).await;
-        seed(&pool, "quality-writer-first", "company", "hold-writer", "manual", "draft", "draft", "actor", "available", 1000).await;
-        seed(&pool, "quality-reader-first", "company", "hold-reader", "manual", "draft", "draft", "actor", "available", 1000).await;
+        seed(
+            &pool,
+            "quality-writer-first",
+            "company",
+            "hold-writer",
+            "manual",
+            "draft",
+            "draft",
+            "actor",
+            "available",
+            1000,
+        )
+        .await;
+        seed(
+            &pool,
+            "quality-reader-first",
+            "company",
+            "hold-reader",
+            "manual",
+            "draft",
+            "draft",
+            "actor",
+            "available",
+            1000,
+        )
+        .await;
         let mut writer = pool.raw().acquire().await.unwrap();
-        let writer_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *writer).await.unwrap();
+        let writer_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *writer)
+            .await
+            .unwrap();
         let mut tx = writer.begin().await.unwrap();
-        sqlx::query("UPDATE attachments SET revoked_at=2000 WHERE id='source-quality-writer-first'").execute(&mut *tx).await.unwrap();
+        sqlx::query(
+            "UPDATE attachments SET revoked_at=2000 WHERE id='source-quality-writer-first'",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
         let (send_pid, recv_pid) = tokio::sync::oneshot::channel();
         let reader_pool = pool.clone();
         let reader = tokio::spawn(async move {
             let mut c = reader_pool.raw().acquire().await.unwrap();
-            let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *c).await.unwrap();
+            let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *c)
+                .await
+                .unwrap();
             send_pid.send(pid).unwrap();
             let mut t = c.begin().await.unwrap();
-            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *t).await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *t)
+                .await
+                .unwrap();
             lock_quality_inspection_descriptors(&mut t).await.unwrap();
-            let witness = inspect_quality_inspection_descriptors(&mut t, &["source-quality-writer-first".into()]).await.unwrap();
+            let witness = inspect_quality_inspection_descriptors(
+                &mut t,
+                &["source-quality-writer-first".into()],
+            )
+            .await
+            .unwrap();
             assert!(witness.descriptors().is_empty());
             witness.require_current(&mut t).await.unwrap();
             t.commit().await.unwrap();
@@ -104,19 +151,38 @@ async fn quality_inspection_descriptor_locks_serialize_actual_revocation_both_or
         drop(writer);
 
         let mut reader = pool.raw().acquire().await.unwrap();
-        let reader_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *reader).await.unwrap();
+        let reader_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *reader)
+            .await
+            .unwrap();
         let mut tx = reader.begin().await.unwrap();
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
         lock_quality_inspection_descriptors(&mut tx).await.unwrap();
-        let witness = inspect_quality_inspection_descriptors(&mut tx, &["source-quality-reader-first".into()]).await.unwrap();
+        let witness = inspect_quality_inspection_descriptors(
+            &mut tx,
+            &["source-quality-reader-first".into()],
+        )
+        .await
+        .unwrap();
         assert_eq!(witness.descriptors().len(), 1);
         let (send_pid, recv_pid) = tokio::sync::oneshot::channel();
         let writer_pool = pool.clone();
         let writer = tokio::spawn(async move {
             let mut c = writer_pool.raw().acquire().await.unwrap();
-            let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *c).await.unwrap();
+            let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *c)
+                .await
+                .unwrap();
             send_pid.send(pid).unwrap();
-            sqlx::query("UPDATE attachments SET revoked_at=3000 WHERE id='source-quality-reader-first'").execute(&mut *c).await.unwrap();
+            sqlx::query(
+                "UPDATE attachments SET revoked_at=3000 WHERE id='source-quality-reader-first'",
+            )
+            .execute(&mut *c)
+            .await
+            .unwrap();
         });
         wait_for_blocker(&pool, recv_pid.await.unwrap(), reader_pid).await;
         witness.require_current(&mut tx).await.unwrap();
@@ -124,12 +190,23 @@ async fn quality_inspection_descriptor_locks_serialize_actual_revocation_both_or
         drop(reader);
         writer.await.unwrap();
         let mut fresh = pool.raw().begin().await.unwrap();
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *fresh).await.unwrap();
-        lock_quality_inspection_descriptors(&mut fresh).await.unwrap();
-        let after = inspect_quality_inspection_descriptors(&mut fresh, &["source-quality-reader-first".into()]).await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *fresh)
+            .await
+            .unwrap();
+        lock_quality_inspection_descriptors(&mut fresh)
+            .await
+            .unwrap();
+        let after = inspect_quality_inspection_descriptors(
+            &mut fresh,
+            &["source-quality-reader-first".into()],
+        )
+        .await
+        .unwrap();
         assert!(after.descriptors().is_empty());
         fresh.rollback().await.unwrap();
-    }).await;
+    })
+    .await;
 }
 
 async fn wait_for_blocker(pool: &DatabasePool, waiting: i32, blocker: i32) {
@@ -153,7 +230,9 @@ async fn wait_for_blocker(pool: &DatabasePool, waiting: i32, blocker: i32) {
 
 #[tokio::test]
 async fn field_attachment_ancestry_retains_scoped_link_and_global_source_candidates() {
-    use erpx_files_server::public::field_attachment_ancestry::{inspect_field_attachment_ancestry,lock_field_attachment_ancestry};
+    use erpx_files_server::public::field_attachment_ancestry::{
+        inspect_field_attachment_ancestry, lock_field_attachment_ancestry,
+    };
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
         seed(&pool,"ancestry","company","asset-ancestry","manual","draft","draft","actor","available",1000).await;
@@ -340,8 +419,12 @@ async fn ancestry_nowait_and_writer_wait_cover_both_lock_orders() {
 
 #[tokio::test]
 async fn files_ancestry_feeds_every_workflow_payment_receipt_path_in_one_unit() {
-    use erpx_files_server::public::field_attachment_ancestry::{inspect_field_attachment_ancestry,lock_field_attachment_ancestry};
-    use erpx_workflow_server::public::record_origin::{inspect_field_payment_receipt_batch,lock_payment_origin_candidate_sources};
+    use erpx_files_server::public::field_attachment_ancestry::{
+        inspect_field_attachment_ancestry, lock_field_attachment_ancestry,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_payment_receipt_batch, lock_payment_origin_candidate_sources,
+    };
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
         for (prefix,company) in [("batch-root","company"),("batch-source-set","foreign"),("batch-link","foreign"),("batch-link-set","foreign")] {
@@ -1139,7 +1222,9 @@ async fn finance_target_metadata_is_bound_to_actual_files_witness() {
 
 #[tokio::test]
 async fn field_visit_link_requires_and_retains_all_owner_locks() {
-    use erpx_files_server::public::field_visit_link::{lock_field_visit_link_sources,read_field_visit_link,require_field_visit_link_sources_held};
+    use erpx_files_server::public::field_visit_link::{
+        lock_field_visit_link_sources, read_field_visit_link, require_field_visit_link_sources_held,
+    };
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
         seed(&pool,"field-lock","company","visit-1","site_photo","draft","draft","actor","available",1000).await;
@@ -1164,8 +1249,10 @@ async fn field_visit_link_requires_and_retains_all_owner_locks() {
 
 #[tokio::test]
 async fn retained_field_withdrawal_checks_deferred_drift_replay_and_existing_event() {
-    use erpx_files_server::public::field_visit_link::{lock_field_visit_link_sources,read_field_visit_link};
-    use sha2::{Digest,Sha256};
+    use erpx_files_server::public::field_visit_link::{
+        lock_field_visit_link_sources, read_field_visit_link,
+    };
+    use sha2::{Digest, Sha256};
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
         seed(&pool,"withdraw-retained","company","visit-1","site_photo","draft","draft","actor","available",1000).await;
@@ -1192,7 +1279,9 @@ async fn retained_field_withdrawal_checks_deferred_drift_replay_and_existing_eve
 
 #[tokio::test]
 async fn retained_status_access_checks_same_unit_exact_event_and_absent_attachment() {
-    use erpx_files_server::public::field_visit_link::{lock_field_visit_link_sources,read_field_visit_link,write_status_access_retained};
+    use erpx_files_server::public::field_visit_link::{
+        lock_field_visit_link_sources, read_field_visit_link, write_status_access_retained,
+    };
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
         seed(&pool,"status-retained","company","visit-1","site_photo","draft","draft","actor","available",1000).await;
@@ -1221,8 +1310,12 @@ async fn retained_status_access_checks_same_unit_exact_event_and_absent_attachme
 
 #[tokio::test]
 async fn no_temp_files_workflow_routing_uses_public_sources_without_temp_relations() {
-    use erpx_files_server::public::field_attachment_routing::{inspect_field_attachment_routing,lock_field_attachment_routing_sources};
-    use erpx_workflow_server::public::record_origin::{inspect_field_payment_routing,lock_field_payment_routing_sources};
+    use erpx_files_server::public::field_attachment_routing::{
+        inspect_field_attachment_routing, lock_field_attachment_routing_sources,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_payment_routing, lock_field_payment_routing_sources,
+    };
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
         seed(&pool,"no-temp-routing","company","asset-routing","manual","draft","draft","actor","available",1000).await;
@@ -1259,30 +1352,74 @@ async fn no_temp_files_workflow_routing_uses_public_sources_without_temp_relatio
 
 #[tokio::test]
 async fn no_temp_routing_ignores_pg_temp_shadow_before_and_after_capture() {
-    use erpx_files_server::public::field_attachment_routing::{inspect_field_attachment_routing,lock_field_attachment_routing_sources};
-    use erpx_workflow_server::public::record_origin::{inspect_field_payment_routing,lock_field_payment_routing_sources};
+    use erpx_files_server::public::field_attachment_routing::{
+        inspect_field_attachment_routing, lock_field_attachment_routing_sources,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_payment_routing, lock_field_payment_routing_sources,
+    };
     fixture::with_database(2, |pool| async move {
         migrate(&pool).await;
-        seed(&pool,"shadow-routing","company","asset-shadow","manual","draft","draft","actor","available",1000).await;
-        let mut c=pool.raw().acquire().await.unwrap();
+        seed(
+            &pool,
+            "shadow-routing",
+            "company",
+            "asset-shadow",
+            "manual",
+            "draft",
+            "draft",
+            "actor",
+            "available",
+            1000,
+        )
+        .await;
+        let mut c = pool.raw().acquire().await.unwrap();
         // Pre-existing empty shadow persists across transaction boundaries.
-        sqlx::query("CREATE TEMP TABLE attachment_sets (id text,company_id text)").execute(&mut *c).await.unwrap();
-        let mut tx=c.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
-        lock_field_payment_routing_sources(&mut tx).await.unwrap();lock_field_attachment_routing_sources(&mut tx).await.unwrap();
-        let source=inspect_field_attachment_routing(&mut tx,&CompanyId::new("company").unwrap(),"link-shadow-routing").await.unwrap().unwrap();
-        let route=inspect_field_payment_routing(&mut tx,&source).await.unwrap();
-        assert!(!source.field_visit_routing().direct);source.require_current(&mut tx).await.unwrap();route.require_current(&mut tx).await.unwrap();
+        sqlx::query("CREATE TEMP TABLE attachment_sets (id text,company_id text)")
+            .execute(&mut *c)
+            .await
+            .unwrap();
+        let mut tx = c.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        lock_field_payment_routing_sources(&mut tx).await.unwrap();
+        lock_field_attachment_routing_sources(&mut tx)
+            .await
+            .unwrap();
+        let source = inspect_field_attachment_routing(
+            &mut tx,
+            &CompanyId::new("company").unwrap(),
+            "link-shadow-routing",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let route = inspect_field_payment_routing(&mut tx, &source)
+            .await
+            .unwrap();
+        assert!(!source.field_visit_routing().direct);
+        source.require_current(&mut tx).await.unwrap();
+        route.require_current(&mut tx).await.unwrap();
         // Also shadow a second source after the witness was captured. The
         // search_path setting itself remains unchanged by implicit pg_temp.
-        sqlx::query("CREATE TEMP TABLE attachment_links (id text,set_id text)").execute(&mut *tx).await.unwrap();
-        source.require_current(&mut tx).await.unwrap();route.require_current(&mut tx).await.unwrap();
+        sqlx::query("CREATE TEMP TABLE attachment_links (id text,set_id text)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        source.require_current(&mut tx).await.unwrap();
+        route.require_current(&mut tx).await.unwrap();
         tx.rollback().await.unwrap();
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn no_temp_selected_link_observation_retains_scoped_absence_and_present_routing() {
-    use erpx_files_server::public::field_attachment_routing::{observe_field_attachment_routing,lock_field_attachment_routing_sources};
+    use erpx_files_server::public::field_attachment_routing::{
+        lock_field_attachment_routing_sources, observe_field_attachment_routing,
+    };
     fixture::with_database(3, |pool| async move {
         migrate(&pool).await;
         seed(&pool,"observation","company","asset-observation","manual","draft","draft","actor","available",1000).await;
@@ -1323,7 +1460,10 @@ async fn no_temp_selected_link_observation_retains_scoped_absence_and_present_ro
 
 #[tokio::test]
 async fn global_visit_link_marker_matches_actual_typescript_without_finance_markers() {
-    use erpx_files_server::public::field_attachment_routing::{observe_global_field_visit_link,observe_unscoped_attachment_link,lock_field_attachment_routing_sources};
+    use erpx_files_server::public::field_attachment_routing::{
+        lock_field_attachment_routing_sources, observe_global_field_visit_link,
+        observe_unscoped_attachment_link,
+    };
     fixture::with_database(3,|pool|async move {
         migrate(&pool).await;
         seed(&pool,"global-local","company","asset-local","manual","draft","draft","actor","available",1000).await;
@@ -1367,7 +1507,10 @@ async fn global_visit_link_marker_matches_actual_typescript_without_finance_mark
 
 #[tokio::test]
 async fn global_attachment_ancestry_matches_installed_visit_marker_and_null() {
-    use erpx_files_server::public::field_attachment_routing::{inspect_field_attachment_routing,observe_global_attachment_ancestry,lock_field_attachment_routing_sources};
+    use erpx_files_server::public::field_attachment_routing::{
+        inspect_field_attachment_routing, lock_field_attachment_routing_sources,
+        observe_global_attachment_ancestry,
+    };
     fixture::with_database(3,|pool|async move {
         migrate(&pool).await;
         seed(&pool,"global-source","company","asset-one","manual","draft","draft","actor","available",1000).await;
@@ -1400,7 +1543,10 @@ async fn global_attachment_ancestry_matches_installed_visit_marker_and_null() {
 
 #[tokio::test]
 async fn unscoped_global_ancestry_matches_real_ts_for_foreign_related_and_null() {
-    use erpx_files_server::public::field_attachment_routing::{observe_unscoped_attachment_link,observe_unscoped_global_attachment_ancestry,lock_field_attachment_routing_sources};
+    use erpx_files_server::public::field_attachment_routing::{
+        lock_field_attachment_routing_sources, observe_unscoped_attachment_link,
+        observe_unscoped_global_attachment_ancestry,
+    };
     fixture::with_database(3,|pool|async move {
         migrate(&pool).await;
         seed(&pool,"unscoped-root","foreign","asset-foreign","manual","draft","draft","actor","available",1000).await;

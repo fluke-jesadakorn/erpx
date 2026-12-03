@@ -22,11 +22,13 @@ use erpx_finance_server::public::{
     PgJournalPreparation, embedded_currency_rules, prepare_journal,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
-use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId, UserId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
+use erpx_platform_shared_server::public::{
+    AssignmentId, Clock, CommandKey, CompanyId, HoldingId, UserId,
+};
 use facts::{Prepared, account, business, command, post, reverse, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -48,8 +50,8 @@ fn service(p: &Prepared) -> FinanceJournalDetailService<facts::TestClock> {
 fn owned_maker(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }
@@ -435,10 +437,17 @@ async fn opening_preview_rejects_invalid_balances_and_schedules() {
             subledger_items: vec![],
         };
         match service(&p)
-            .opening_balance_preview("acme.example.test", p.maker.clone(), owned_maker(&p), unbalanced)
+            .opening_balance_preview(
+                "acme.example.test",
+                p.maker.clone(),
+                owned_maker(&p),
+                unbalanced,
+            )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "UNBALANCED_OPENING_BALANCE");
             }
             other => panic!("unbalanced opening must fail: {other:?}"),
@@ -449,10 +458,17 @@ async fn opening_preview_rejects_invalid_balances_and_schedules() {
         duplicate.lines[0].subledger_kind = "none".into();
         duplicate.lines[1].account_id = "opening-ar".into();
         match service(&p)
-            .opening_balance_preview("acme.example.test", p.maker.clone(), owned_maker(&p), duplicate)
+            .opening_balance_preview(
+                "acme.example.test",
+                p.maker.clone(),
+                owned_maker(&p),
+                duplicate,
+            )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "DUPLICATE_OPENING_ACCOUNT");
             }
             other => panic!("duplicate account must fail: {other:?}"),
@@ -470,7 +486,9 @@ async fn opening_preview_rejects_invalid_balances_and_schedules() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "OPENING_CONTROL_SCHEDULE_REQUIRED");
             }
             other => panic!("missing schedule must fail: {other:?}"),
@@ -479,10 +497,17 @@ async fn opening_preview_rejects_invalid_balances_and_schedules() {
         let mut mismatch = opening_input();
         mismatch.subledger_items[0].amount = "500.00".into();
         match service(&p)
-            .opening_balance_preview("acme.example.test", p.maker.clone(), owned_maker(&p), mismatch)
+            .opening_balance_preview(
+                "acme.example.test",
+                p.maker.clone(),
+                owned_maker(&p),
+                mismatch,
+            )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "OPENING_SUBLEDGER_MISMATCH");
             }
             other => panic!("schedule mismatch must fail: {other:?}"),
@@ -499,7 +524,9 @@ async fn opening_preview_rejects_invalid_balances_and_schedules() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "OPENING_CURRENCY_MISMATCH");
             }
             other => panic!("currency mismatch must fail: {other:?}"),
@@ -518,7 +545,9 @@ async fn opening_preview_rejects_invalid_balances_and_schedules() {
         )
         .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "CHART_NOT_FOUND");
             }
             other => panic!("foreign Company must not see the chart: {other:?}"),
@@ -561,7 +590,9 @@ async fn opening_import_rejects_stale_token_and_reused_key() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "OPENING_PREVIEW_STALE");
             }
             other => panic!("stale token must conflict: {other:?}"),
@@ -606,7 +637,9 @@ async fn opening_import_rejects_stale_token_and_reused_key() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "IDEMPOTENCY_CONFLICT");
             }
             other => panic!("changed request must conflict: {other:?}"),
@@ -1001,7 +1034,10 @@ async fn opening_preview_and_import_http_routes_accept_real_session() {
             .method("POST")
             .uri("/api/v1/holdings/acme/finance/opening-balances/preview")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://acme.example.test")
             .header("content-type", "application/json")
             .header("x-erpx-context-company", "company")
@@ -1012,7 +1048,9 @@ async fn opening_preview_and_import_http_routes_accept_real_session() {
             .unwrap();
         let response = app.clone().oneshot(preview).await.unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(status, StatusCode::OK, "{value}");
         assert_eq!(value["data"]["debit"], "1000.00");
@@ -1033,7 +1071,10 @@ async fn opening_preview_and_import_http_routes_accept_real_session() {
             .method("POST")
             .uri("/api/v1/holdings/acme/finance/opening-balances/import")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://acme.example.test")
             .header("content-type", "application/json")
             .header("idempotency-key", "opening-http-0001")
@@ -1045,7 +1086,9 @@ async fn opening_preview_and_import_http_routes_accept_real_session() {
             .unwrap();
         let response = app.clone().oneshot(import).await.unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(status, StatusCode::CREATED, "{value}");
         assert_eq!(value["data"]["id"], "journal-opening-http-0001");
@@ -1054,7 +1097,10 @@ async fn opening_preview_and_import_http_routes_accept_real_session() {
             .method("POST")
             .uri("/api/v1/holdings/acme/finance/opening-balances/import")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://acme.example.test")
             .header("content-type", "application/json")
             .header("x-erpx-context-company", "company")

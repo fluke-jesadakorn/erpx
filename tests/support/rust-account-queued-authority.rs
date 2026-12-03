@@ -11,7 +11,9 @@ use erpx_identity_access_server::public::{
     },
     work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest},
 };
-use erpx_platform_shared_server::public::{AssignmentId, BusinessError, Clock, CompanyId, HoldingId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CompanyId, HoldingId,
+};
 use std::sync::Arc;
 
 pub struct PreparedAccountQueuedAuthority {

@@ -11,9 +11,9 @@ use erpx_commercial_server::public::purchases::{
 use erpx_identity_access_server::public::effective_authority::{
     HoldingWorkSourcePreparation, WorkAuthorizationRequest,
 };
-use erpx_procurement_server::public::rfq_transition_normalization::normalize_rfq_transition;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
+use erpx_procurement_server::public::rfq_transition_normalization::normalize_rfq_transition;
 use erpx_workflow_server::public::{
     commands::CommandField,
     rfq_command_receipt::{RfqReceiptMatch, inspect_rfq_receipt, lock_rfq_receipts},

@@ -13,11 +13,11 @@ use axum::{
 use erpx_commerce_server::public::order_http::{
     CommerceOrderHttpTarget, commerce_order_http_router,
 };
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_platform_composition::{
     commerce::{CommerceBackend, CommerceConfiguration, CommerceService},
     finance_journal_detail_http::FinanceJournalReadScopeHeaders,
 };
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -453,10 +453,26 @@ async fn two_companies_use_normal_sso_and_selected_context_without_cross_company
 
 #[tokio::test]
 async fn records_and_procurement_linkage_matches_original_typescript_and_detects_deferred_drift() {
-    use erpx_platform_composition::commerce_request_linkage::{inspect,lock_sources};
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let script=r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const fs=await import('node:fs'),a=await import('./modules/records/server/src/adapters/commerce-final-owner-projection-sources.ts'),b=await import('./modules/procurement/server/src/adapters/commerce-final-owner-projection-sources.ts');const text=fs.readFileSync('./modules/commerce/server/src/adapters/commerce.ts','utf8'),m=text.match(/readEmployeeRequests1:[\s\S]*?db\.prepare\(`([^`]+)`\)/);if(!m)throw Error('SOURCE_CHANGED');let sql=m[1].replace('${recordsProjectionSources.employee_requests}',a.commerceFinalOwnerProjectionSources.employee_requests).replace('${procurementProjectionSources.procurement_request_orders}',b.commerceFinalOwnerProjectionSources.procurement_request_orders);if(sql.includes('${')||(sql.match(/\?/g)||[]).length!==3)throw Error('SOURCE_BINDS_CHANGED');let n=0;sql=sql.replace(/\?/g,()=>++n===1?'$2':'$1');process.stdout.write(sql);"#;
-    let oracle=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(root).args(["--conditions=react-server","--input-type=module","-e",script]).output().unwrap();assert!(oracle.status.success(),"actual TS oracle: {}",String::from_utf8_lossy(&oracle.stderr));let original=String::from_utf8(oracle.stdout).unwrap();
+    use erpx_platform_composition::commerce_request_linkage::{inspect, lock_sources};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let script = r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const fs=await import('node:fs'),a=await import('./modules/records/server/src/adapters/commerce-final-owner-projection-sources.ts'),b=await import('./modules/procurement/server/src/adapters/commerce-final-owner-projection-sources.ts');const text=fs.readFileSync('./modules/commerce/server/src/adapters/commerce.ts','utf8'),m=text.match(/readEmployeeRequests1:[\s\S]*?db\.prepare\(`([^`]+)`\)/);if(!m)throw Error('SOURCE_CHANGED');let sql=m[1].replace('${recordsProjectionSources.employee_requests}',a.commerceFinalOwnerProjectionSources.employee_requests).replace('${procurementProjectionSources.procurement_request_orders}',b.commerceFinalOwnerProjectionSources.procurement_request_orders);if(sql.includes('${')||(sql.match(/\?/g)||[]).length!==3)throw Error('SOURCE_BINDS_CHANGED');let n=0;sql=sql.replace(/\?/g,()=>++n===1?'$2':'$1');process.stdout.write(sql);"#;
+    let oracle =
+        std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
+            .current_dir(root)
+            .args([
+                "--conditions=react-server",
+                "--input-type=module",
+                "-e",
+                script,
+            ])
+            .output()
+            .unwrap();
+    assert!(
+        oracle.status.success(),
+        "actual TS oracle: {}",
+        String::from_utf8_lossy(&oracle.stderr)
+    );
+    let original = String::from_utf8(oracle.stdout).unwrap();
     review::account::with_system(|system|async move {
         let prepared=review::setup_with_finance(system,false).await;let db=&prepared.system.holdings[0];
         sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('link-foreign','company','link-foreign','Foreign',NULL,'link-foreign',NULL,'active'),('link-branch','branch','link-branch','Branch','company','company','link-branch','active'); INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,created_at,updated_at) VALUES('link-party','company','customer','LINK','Customer','THB','active',0,0); INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status) VALUES('link-warehouse','company','link-branch','LINK','Warehouse','active'); INSERT INTO commerce_orders(id,company_id,branch_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,note,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at) SELECT id,'company','link-branch','purchase',id,'link-party','link-warehouse','THB','2026-11-01','2026-11-10','','draft',100,0,1,'fixture',0,0 FROM unnest(ARRAY['link-direct','link-indirect','link-multiple','link-drift']) id; INSERT INTO employee_requests(id,company_id,branch_id,kind,category,requester_user_id,created_by,purchase_order_id,created_at,updated_at) VALUES('req-direct','company','link-branch','purchase','purchasing','fixture','fixture','link-direct',0,0),('req-indirect','company','link-branch','purchase','purchasing','fixture','fixture',NULL,0,0),('req-multi-direct','company','link-branch','purchase','purchasing','fixture','fixture','link-multiple',0,0),('req-multi-link','company','link-branch','purchase','purchasing','fixture','fixture',NULL,0,0),('req-foreign','link-foreign',NULL,'purchase','purchasing','fixture','fixture','link-indirect',0,0),('req-late','company','link-branch','purchase','purchasing','fixture','fixture',NULL,0,0); INSERT INTO procurement_request_orders(request_id,order_id,request_version,request_evidence_version,linked_by,created_at) VALUES('req-indirect','link-indirect',1,1,'fixture',0),('req-multi-link','link-multiple',1,1,'fixture',0)").execute(db.raw()).await.unwrap();

@@ -3,7 +3,9 @@ mod facts;
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 use erpx_finance_server::public::journal_review::*;
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgUnitOfWork, TransactionOptions};
+use erpx_platform_runtime_server::public::postgres::{
+    PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
 use facts::*;
 use std::sync::{Arc, atomic::Ordering};
 use tokio::sync::Mutex;
@@ -244,7 +246,14 @@ async fn post_requires_an_independent_current_approver_with_no_effects() {
             .unwrap();
         let policy = Arc::new(Mutex::new(Policy::default()));
         business(
-            run(&pool, policy.clone(), "self-review", "self-review-native", post()).await,
+            run(
+                &pool,
+                policy.clone(),
+                "self-review",
+                "self-review-native",
+                post(),
+            )
+            .await,
             "INDEPENDENT_APPROVER_REQUIRED",
         );
         assert_eq!(counts(&pool, "self-review-native").await, (0, 0, 0));

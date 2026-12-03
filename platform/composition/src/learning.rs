@@ -239,6 +239,7 @@ impl<C: Clock + Send + Sync + 'static> LearningService<C> {
         input: Input,
         projection: LearningMetricProjection,
         source: Option<LearningHttpMetricSource>,
+        access_only: bool,
     ) -> Result<LearningHttpResponse, Error>
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
@@ -290,6 +291,12 @@ impl<C: Clock + Send + Sync + 'static> LearningService<C> {
                                 "This Learning metric requires its purchased history and current source authority.",
                             ).into());
                         }
+                    }
+                    if access_only {
+                        return Ok(LearningHttpResponse {
+                            data: serde_json::json!({"available": true}),
+                            context: context(current),
+                        });
                     }
                     let assignment = selected.assignment();
                     let node = assignment.scope_node_id.as_ref().map(|id| id.as_str());
@@ -750,7 +757,7 @@ impl<C: Clock + Send + Sync + 'static> LearningHttpBackend for LearningBackend<C
         Box::pin(async move {
             let (proof, selection) = self.context(request.headers)?;
             match request.command {
-                LearningHttpCommand::ExecutiveMetric { projection, source } => {
+                LearningHttpCommand::ExecutiveMetric { projection, source, access_only } => {
                     let mut selection = selection;
                     let headers = request.headers;
                     if unique_request_header(headers, "x-erpx-context-company")?
@@ -782,6 +789,7 @@ impl<C: Clock + Send + Sync + 'static> LearningHttpBackend for LearningBackend<C
                             move || Ok(selection),
                             projection,
                             source,
+                            access_only,
                         )
                         .await
                         .map_err(business)

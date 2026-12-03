@@ -2,7 +2,57 @@ use super::{
     pool::{DatabasePool, SessionLease},
     unit_of_work::{PgTransactionError, PgWorkFuture},
 };
-use sqlx::{Connection, PgConnection};
+use sqlx::{Connection, PgConnection, Postgres, Transaction};
+
+/// Owns the Control transaction and its pool connection until the Holding
+/// operation completes. The connection is marked for closure *before* BEGIN:
+/// cancellation at any await, failed BEGIN/COMMIT/ROLLBACK, or guard drop can
+/// therefore never return an uncertain session or its locks to the pool.
+///
+/// Kept private to runtime: this guard is not an identity capability and must
+/// not provide a new raw-connection API to other crates.
+struct OwnedControlTransaction {
+    transaction: Option<Transaction<'static, Postgres>>,
+}
+
+impl OwnedControlTransaction {
+    async fn begin(pool: &DatabasePool) -> Result<Self, sqlx::Error> {
+        let mut connection = pool.raw().acquire().await?;
+        connection.close_on_drop();
+        let transaction = Transaction::begin(
+            connection,
+            Some(sqlx::SqlSafeStr::into_sql_str(
+                "BEGIN ISOLATION LEVEL READ COMMITTED",
+            )),
+        )
+        .await?;
+        Ok(Self {
+            transaction: Some(transaction),
+        })
+    }
+
+    fn connection(&mut self) -> &mut PgConnection {
+        self.transaction
+            .as_mut()
+            .expect("a live Control transaction is required")
+    }
+
+    async fn commit(mut self) -> Result<(), sqlx::Error> {
+        self.transaction
+            .take()
+            .expect("a live Control transaction is required")
+            .commit()
+            .await
+    }
+
+    async fn rollback(mut self) -> Result<(), sqlx::Error> {
+        self.transaction
+            .take()
+            .expect("a live Control transaction is required")
+            .rollback()
+            .await
+    }
+}
 
 /// Retain Control authorization locks until an inner Holding unit of work finishes.
 /// This callback is NEVER replayed: a Holding commit cannot be undone or repeated
@@ -42,3 +92,7 @@ impl PgRequestLease {
         result
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/integration/identity_access/rust-owned-control-lease-unit.rs"]
+mod tests;

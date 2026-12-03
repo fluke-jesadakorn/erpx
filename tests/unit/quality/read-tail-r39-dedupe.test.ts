@@ -101,9 +101,7 @@ describe('quality read-tail r39 lineage-terminal evidence head dedupe', () => {
   });
 
   test('native registry, CAS guards and all protected locks are untouched', () => {
-    expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_HOLD_CAS');
     expect(read('adapters/native-quality-read.ts')).toContain('RD_ATTACH_SPEC_CAS');
-    expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)');
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');

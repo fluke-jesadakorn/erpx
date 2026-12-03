@@ -9,13 +9,13 @@ use axum::{
     http::{Request, StatusCode},
 };
 use erpx_commercial_server::public::purchases::current_package_catalogue;
-use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_finance_server::public::sales_invoice_list::SalesInvoiceListQuery;
+use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -34,7 +34,13 @@ fn service(p: &Prepared) -> FinanceJournalDetailService<facts::TestClock> {
     )
 }
 
-fn query(tab: &str, q: &str, status: &str, currency: Option<&str>, queue: Option<&str>) -> SalesInvoiceListQuery {
+fn query(
+    tab: &str,
+    q: &str,
+    status: &str,
+    currency: Option<&str>,
+    queue: Option<&str>,
+) -> SalesInvoiceListQuery {
     SalesInvoiceListQuery {
         tab: tab.into(),
         q: q.into(),
@@ -130,12 +136,14 @@ async fn sales_invoice_list_reads_owner_facts_and_filters() {
             .await
             .unwrap();
         assert_eq!(posted.data.page.items.len(), 2);
-        assert!(posted
-            .data
-            .page
-            .items
-            .iter()
-            .all(|row| row["status"] == "posted"));
+        assert!(
+            posted
+                .data
+                .page
+                .items
+                .iter()
+                .all(|row| row["status"] == "posted")
+        );
 
         let overdue = service(&p)
             .sales_invoice_list(
@@ -258,8 +266,13 @@ async fn sales_invoice_list_paginates_and_rejects_a_stale_context() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
-                assert!(matches!(error.kind, erpx_platform_shared_server::public::FailureKind::Conflict));
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
+                assert!(matches!(
+                    error.kind,
+                    erpx_platform_shared_server::public::FailureKind::Conflict
+                ));
             }
             other => panic!("stale context must fail: {other:?}"),
         }
@@ -300,7 +313,9 @@ async fn sales_invoice_list_http_route_accepts_real_session_and_rendered_context
             .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         let status = response.status();
-        let body = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let body = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(status, StatusCode::OK, "{value}");
         assert_eq!(value["context"]["companyId"], "company");

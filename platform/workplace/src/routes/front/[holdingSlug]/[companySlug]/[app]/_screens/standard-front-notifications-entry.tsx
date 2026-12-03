@@ -16,6 +16,8 @@ import {moneyContext} from '@erpx/finance-server/public/company-money';
 import { PushSettings } from "@erpx/platform-administration-ui/components/settings/push-settings";
 import Link from "@erpx/platform-workplace/components/workspace-link";
 import { Card } from "@erpx/platform-ui/components/foundation";
+import { ActionAnchor } from "@erpx/platform-ui/components/action-anchor";
+import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@erpx/platform-ui/components/primitives";
 import { appsEntryUrl, applicationOrigin } from "@erpx/platform-runtime-ui/lib/application-origins";
 import { preferredAccountAppearance, preferredAccountLanguage } from "@erpx/identity-access-server/public/account-preference-snapshot";
@@ -187,12 +189,13 @@ export default async function StandardFrontNotificationsEntry({ params, searchPa
         redirect(destination);
     }
     const localPath = selectedLocation;
+    const ezzeDemo = process.env.NODE_ENV === "development" && app === "pos" && holdingSlug === "ezze" && entry.companyId === "ezze-co" && localPath === "branches/main";
     const frontHref = standalone ? frontVisibleLocation(holdingSlug, companySlug, selectedLocation) : frontRouteForLocation(base, app, selectedLocation);
     const workspace = new URL(workspaceBase(publicScope(actor)), applicationOrigin(app) ?? "http://localhost:3100").toString();
     let content;
     {
         content = <div className="ui-stack">
-      <Link className="ui-record-item" href={frontHref}>{language === "th" ? "← กลับ " : "← Back to "}{app === "pos" ? "POS" : "PMS"}</Link>
+      {ezzeDemo ? <div><ActionAnchor appearance="standard" href="/main/pos/sale"><ArrowLeft size={17} aria-hidden="true" />{language === "th" ? "กลับหน้าขาย" : "Back to sale"}</ActionAnchor></div> : <Link className="ui-record-item" href={frontHref}>{language === "th" ? "← กลับ " : "← Back to "}{app === "pos" ? "POS" : "PMS"}</Link>}
       <PageHeader appearance="standard" title={language === "th" ? "ตั้งค่าการแจ้งเตือน" : "Notification settings"} description={language === "th" ? "เลือกให้เบราว์เซอร์นี้รับการแจ้งเตือนงานแบบย่อ เปิดกล่องข้อความ ERPX เพื่ออ่านรายละเอียด" : "Choose whether this browser receives brief work alerts. Open the ERPX Inbox to read details."}/>
       <Card appearance="standard"><PushSettings appearance="standard" base={workspaceBase(publicScope(actor))} frontCompanySlug={standalone ? companySlug : undefined}/></Card>
       <a className="ui-record-item" href={canonicalUiHref(`${workspace}/inbox?tab=updates`)}>{language === "th" ? "เปิดกล่องข้อความงานใน ERPX" : "Open work Inbox in ERPX"}</a>
@@ -201,7 +204,7 @@ export default async function StandardFrontNotificationsEntry({ params, searchPa
     const quickAccessItems = frontActionItems(app, actor, frontHref);
     const quickAccessPreference = await readQuickAccessPreferences(entry.userId, "front-" + app, entry.companyId);
     const money = { ...await moneyContext(actor), canConfirmRate: false };
-    return <FrontAppShell holdingSlug={holdingSlug} companySlug={companySlug} companyId={entry.companyId} companyName={entry.companyName} shortName={entry.shortName} accentColor={entry.accentColor} logoAttachmentId={entry.logoPublicationId ?? entry.logoAttachmentId} app={app} standalone={standalone} erpHref={workspace} frontLocation={localPath} locationName={actor.scope.kind === "branch" ? actor.scope.branchName : actor.scope.kind === "department" ? actor.scope.departmentName : entry.companyName} userId={entry.userId} initialLanguage={language} initialTheme={await preferredAccountAppearance(cookieStore.get("erpx_appearance")?.value)} money={money} moneyApiBase={`/api/v1/front/${encodeURIComponent(holdingSlug)}/${encodeURIComponent(companySlug)}/${app}`} quickAccess={{
+    return <FrontAppShell holdingSlug={holdingSlug} companySlug={companySlug} companyId={entry.companyId} companyName={entry.companyName} shortName={entry.shortName} accentColor={entry.accentColor} logoAttachmentId={entry.logoPublicationId ?? entry.logoAttachmentId} app={app} standalone={standalone} erpHref={workspace} frontLocation={localPath} locationName={actor.scope.kind === "branch" ? actor.scope.branchName : actor.scope.kind === "department" ? actor.scope.departmentName : entry.companyName} userId={entry.userId} initialLanguage={language} initialTheme={await preferredAccountAppearance(cookieStore.get("erpx_appearance")?.value)} money={money} moneyApiBase={`/api/v1/front/${encodeURIComponent(holdingSlug)}/${encodeURIComponent(companySlug)}/${app}`} quickAccess={ezzeDemo ? undefined : {
             items: quickAccessItems,
             preference: quickAccessPreference,
             defaultIds: quickAccessItems.slice(0, 6).map((item) => item.id),

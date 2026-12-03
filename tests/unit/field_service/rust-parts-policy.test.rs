@@ -5,7 +5,7 @@ use serde_json::Value;
 fn oracle() -> Value {
     serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/field_service/rust-parts/conformance.v1.json"
+        "/../../../fixtures/field_service/rust-parts/conformance.v1.json"
     )))
     .unwrap()
 }
@@ -457,16 +457,65 @@ fn a_discharged_spare_does_not_force_unrelated_base_work_to_close() {
 fn every_visit_action_has_one_retained_operation_status_and_legal_state_set() {
     use erpx_field_service_server::public::visit::VisitAction;
     let matrix = [
-        (VisitAction::Schedule, "field.order.schedule", "scheduled", ["open", "scheduled"].as_slice()),
-        (VisitAction::Dispatch, "field.order.dispatch", "dispatched", ["scheduled"].as_slice()),
-        (VisitAction::Start, "field.order.start", "in_visit", ["dispatched"].as_slice()),
-        (VisitAction::Complete, "field.order.complete", "completed", ["in_visit"].as_slice()),
-        (VisitAction::Exception, "field.order.exception", "exception", ["dispatched", "in_visit"].as_slice()),
-        (VisitAction::Resume, "field.order.resume", "in_visit", ["exception"].as_slice()),
-        (VisitAction::Cancel, "field.order.cancel", "cancelled", ["open", "scheduled", "dispatched", "exception"].as_slice()),
-        (VisitAction::ReleaseBilling, "field.order.release-billing", "billed", ["completed"].as_slice()),
+        (
+            VisitAction::Schedule,
+            "field.order.schedule",
+            "scheduled",
+            ["open", "scheduled"].as_slice(),
+        ),
+        (
+            VisitAction::Dispatch,
+            "field.order.dispatch",
+            "dispatched",
+            ["scheduled"].as_slice(),
+        ),
+        (
+            VisitAction::Start,
+            "field.order.start",
+            "in_visit",
+            ["dispatched"].as_slice(),
+        ),
+        (
+            VisitAction::Complete,
+            "field.order.complete",
+            "completed",
+            ["in_visit"].as_slice(),
+        ),
+        (
+            VisitAction::Exception,
+            "field.order.exception",
+            "exception",
+            ["dispatched", "in_visit"].as_slice(),
+        ),
+        (
+            VisitAction::Resume,
+            "field.order.resume",
+            "in_visit",
+            ["exception"].as_slice(),
+        ),
+        (
+            VisitAction::Cancel,
+            "field.order.cancel",
+            "cancelled",
+            ["open", "scheduled", "dispatched", "exception"].as_slice(),
+        ),
+        (
+            VisitAction::ReleaseBilling,
+            "field.order.release-billing",
+            "billed",
+            ["completed"].as_slice(),
+        ),
     ];
-    let all_states = ["open", "scheduled", "dispatched", "in_visit", "exception", "completed", "cancelled", "billed"];
+    let all_states = [
+        "open",
+        "scheduled",
+        "dispatched",
+        "in_visit",
+        "exception",
+        "completed",
+        "cancelled",
+        "billed",
+    ];
     for (action, operation, status, allowed) in matrix {
         assert_eq!(action.operation(), operation);
         assert_eq!(action.status(), status);
@@ -549,14 +598,14 @@ fn field_outbox_projection_covers_every_retained_field_operation() {
 
 #[test]
 fn field_work_empty_asset_reference_matches_original_typescript_truthiness() {
+    use erpx_field_service_server::public::work::{WorkRights, field_service_work_items};
     use serde_json::json;
-    use erpx_field_service_server::public::work::{field_service_work_items,WorkRights};
     // Invoke the actual retired TS function from the immutable native Files
     // cutover parent; no substitute predicate or hand-authored oracle.
     let script=r#"
 if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');
 const {execFileSync}=await import('node:child_process');
-const source=execFileSync('git',['show','e4be8bddb^:modules/field-service/server/src/domain/service.ts'],{encoding:'utf8'});
+let source;for(const p of ['modules/field-service/server/src/domain/service.ts','packages/server-field_service/src/domain/service.ts']){try{source=execFileSync('git',['show','e4be8bddb^:'+p],{encoding:'utf8'});break}catch{}}if(!source)throw Error('ORIGINAL_FIELD_WORK_SOURCE_MISSING');
 const found=source.match(/export function fieldServiceWorkItems\([\s\S]*?\n\}/);if(!found)throw Error('ORIGINAL_FIELD_WORK_SOURCE_MISSING');
 const js=new Bun.Transpiler({loader:'ts'}).transformSync(found[0].replace(/^export /,''));
 const work=Function(js+'\nreturn fieldServiceWorkItems;')();
@@ -567,16 +616,48 @@ const out=[];for(const [asset,required] of [['',0],[null,0],['actual-asset',0],[
  out.push(work(data,'actor',true,[]).map(({queue,canAct})=>({queue,canAct})));
 }process.stdout.write(JSON.stringify(out));
 "#;
-    let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-        .arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();
-    assert!(output.status.success(),"actual historical Field Work oracle unavailable");
-    let oracle:Vec<serde_json::Value>=serde_json::from_slice(&output.stdout).unwrap();
-    for (index,(asset,required)) in [(Some(""),0),(None,0),(Some("actual-asset"),0),(Some(""),1)].into_iter().enumerate(){
-        let agreement=json!({"id":"agreement","status":"draft","created_by":"other","asset_id":asset,"requires_asset_capability":required,"can_review":1,"title":"Plan","customer_name":"Customer","start_date":"2026-01-01","end_date":"2026-12-31","updated_at":1});
-        let order=json!({"id":"order","status":"open","technician_id":"actor","created_by":"other","completed_by":null,"technician_eligible":1,"can_review":0,"asset_id":asset,"requires_asset_capability":required,"independent_billing":1,"scheduled_at":null,"exception_reason":null,"ticket_title":"Ticket","site":"Site","customer_name":"Customer","updated_at":2});
-        let items=field_service_work_items(&[agreement],&[order],"actor",&[],WorkRights{can_write:true,can_review:true,can_parts:false,settle:true}).unwrap();
-        let actual:Vec<_>=items.iter().map(|item|json!({"queue":item.queue,"canAct":item.can_act})).collect();assert_eq!(json!(actual),oracle[index],"case {index}");
+    let output =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
+            .arg("--conditions=react-server")
+            .arg("-e")
+            .arg(script)
+            .output()
+            .unwrap();
+    assert!(
+        output.status.success(),
+        "actual historical Field Work oracle unavailable"
+    );
+    let oracle: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    for (index, (asset, required)) in [
+        (Some(""), 0),
+        (None, 0),
+        (Some("actual-asset"), 0),
+        (Some(""), 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let agreement = json!({"id":"agreement","status":"draft","created_by":"other","asset_id":asset,"requires_asset_capability":required,"can_review":1,"title":"Plan","customer_name":"Customer","start_date":"2026-01-01","end_date":"2026-12-31","updated_at":1});
+        let order = json!({"id":"order","status":"open","technician_id":"actor","created_by":"other","completed_by":null,"technician_eligible":1,"can_review":0,"asset_id":asset,"requires_asset_capability":required,"independent_billing":1,"scheduled_at":null,"exception_reason":null,"ticket_title":"Ticket","site":"Site","customer_name":"Customer","updated_at":2});
+        let items = field_service_work_items(
+            &[agreement],
+            &[order],
+            "actor",
+            &[],
+            WorkRights {
+                can_write: true,
+                can_review: true,
+                can_parts: false,
+                settle: true,
+            },
+        )
+        .unwrap();
+        let actual: Vec<_> = items
+            .iter()
+            .map(|item| json!({"queue":item.queue,"canAct":item.can_act}))
+            .collect();
+        assert_eq!(json!(actual), oracle[index], "case {index}");
     }
 }
 
@@ -587,7 +668,7 @@ fn field_detail_visit_file_policy_matches_original_typescript() {
     let script = r#"
 if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');
 const {execFileSync}=await import('node:child_process');
-const source=execFileSync('git',['show','e4be8bddb^:modules/field-service/server/src/adapters/service.ts'],{encoding:'utf8'});
+let source;for(const p of ['modules/field-service/server/src/adapters/service.ts','packages/server-field_service/src/adapters/service.ts']){try{source=execFileSync('git',['show','e4be8bddb^:'+p],{encoding:'utf8'});break}catch{}}if(!source)throw Error('ORIGINAL_FIELD_DETAIL_SOURCE_MISSING');
 const found=source.match(/canEditVisitFiles:(.*),\s*\n/);if(!found)throw Error('ORIGINAL_FIELD_DETAIL_SOURCE_MISSING');
 const predicate=Function('a','order','visitAccess','partsAccess','hasPermission','return ('+found[1]+');');
 const cases=[];
@@ -599,10 +680,18 @@ for(const asset of ['',null,'actual-asset'])for(const required of [0,1])
   }
 process.stdout.write(JSON.stringify(cases));
 "#;
-    let output = std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-        .arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();
-    assert!(output.status.success(), "actual historical Field detail oracle unavailable");
+    let output =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
+            .arg("--conditions=react-server")
+            .arg("-e")
+            .arg(script)
+            .output()
+            .unwrap();
+    assert!(
+        output.status.success(),
+        "actual historical Field detail oracle unavailable"
+    );
     let oracle: Vec<bool> = serde_json::from_slice(&output.stdout).unwrap();
     let mut index = 0;
     for asset in [Some(""), None, Some("actual-asset")] {

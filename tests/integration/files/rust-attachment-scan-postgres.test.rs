@@ -3,7 +3,9 @@ mod facts;
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 use erpx_files_server::public::attachment_scan::*;
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgUnitOfWork, TransactionOptions};
+use erpx_platform_runtime_server::public::postgres::{
+    PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
 use erpx_platform_shared_server::public::{BusinessError, Clock};
 use sqlx::Connection;
 use std::sync::Arc;
@@ -364,7 +366,7 @@ async fn non_field_scan_claim_excludes_field_lineage_and_rejects_a_stale_lease()
 
 #[tokio::test]
 async fn field_scan_claim_uses_persisted_lineage_and_rolls_back_malformed_sources() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   facts::migrate(&pool).await;
   let field=facts::seed_source(&pool,"field-owner",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
   let other=facts::seed_managed(&pool,"other-owner").await;
@@ -381,7 +383,7 @@ async fn field_scan_claim_uses_persisted_lineage_and_rolls_back_malformed_source
 
 #[tokio::test]
 async fn legacy_claim_rechecks_field_lineage_and_blocks_owner_flip_during_scan() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   facts::migrate(&pool).await;let source=facts::seed_managed(&pool,"legacy-epoch").await;
   sqlx::query("INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at) VALUES('field-epoch-set','company-owned','field_service_visit','visit','record','evidence',1,1,'internal','{}','draft','worker',0,0)").execute(pool.raw()).await.unwrap();
   let row:Option<(String,)>=sqlx::query_as("SELECT id FROM erpx_files_claim_legacy_scan(1000,61000,'legacy-lease',$1)").bind(source.as_str()).fetch_optional(pool.raw()).await.unwrap();assert!(row.is_some());
@@ -393,7 +395,7 @@ async fn legacy_claim_rechecks_field_lineage_and_blocks_owner_flip_during_scan()
 
 #[tokio::test]
 async fn stale_serializable_legacy_claim_cannot_cross_field_link_birth() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   facts::migrate(&pool).await;let source=facts::seed_managed(&pool,"stale-epoch").await;
   sqlx::query("INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at) VALUES('field-stale-set','company-owned','field_service_visit','visit','record','evidence',1,1,'internal','{}','draft','worker',0,0)").execute(pool.raw()).await.unwrap();
   let mut stale=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *stale).await.unwrap();let initial:bool=sqlx::query_scalar("SELECT erpx_files_field_attachment_owned($1)").bind(source.as_str()).fetch_one(&mut *stale).await.unwrap();assert!(!initial);
@@ -405,7 +407,7 @@ async fn stale_serializable_legacy_claim_cannot_cross_field_link_birth() {
 
 #[tokio::test]
 async fn read_committed_legacy_claim_rechecks_ownership_after_blocked_lineage_change() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   facts::migrate(&pool).await;let source=facts::seed_managed(&pool,"read-committed-race").await;
   sqlx::query("INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at) VALUES('field-race-set','company-owned','field_service_visit','visit','record','evidence',1,1,'internal','{}','draft','worker',0,0)").execute(pool.raw()).await.unwrap();
   let mut writer=pool.raw().begin().await.unwrap();sqlx::query("INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at) VALUES('field-race-link','field-race-set',$1,'draft','worker',0,10000)").bind(source.as_str()).execute(&mut *writer).await.unwrap();
@@ -417,20 +419,58 @@ async fn read_committed_legacy_claim_rechecks_ownership_after_blocked_lineage_ch
 
 #[tokio::test]
 async fn actual_legacy_bun_claimant_excludes_field_and_keeps_other_owner() {
- fixture::with_database(2,|pool|async move {
-  facts::migrate(&pool).await;let field=facts::seed_source(&pool,"bun-field",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;let other=facts::seed_managed(&pool,"bun-other").await;
-  let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  for (id,expected) in [(field,false),(other,true)] {
-   use std::io::Write;use std::process::{Command,Stdio};
-   let bun=std::env::var("ERPX_BUN_BIN").expect("pinned Bun required");let mut child=Command::new(bun).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-scan-legacy-claim.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":id.as_str()})).unwrap();writeln!(input,"GO").unwrap();drop(input);let result=child.wait_with_output().unwrap();assert!(result.status.success(),"owned Bun claimant failed");let output=std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap();let value:serde_json::Value=serde_json::from_str(output).unwrap();assert_eq!(value["claimed"],expected);
-  }
- }).await;
+    fixture::with_database(2, |pool| async move {
+        facts::migrate(&pool).await;
+        let field = facts::seed_source(
+            &pool,
+            "bun-field",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+        )
+        .await;
+        let other = facts::seed_managed(&pool, "bun-other").await;
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        for (id, expected) in [(field, false), (other, true)] {
+            use std::io::Write;
+            use std::process::{Command, Stdio};
+            let bun = std::env::var("ERPX_BUN_BIN").expect("pinned Bun required");
+            let mut child = Command::new(bun)
+                .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+                .arg("scripts/testing/fixtures/field-scan-legacy-claim.ts")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut input = child.stdin.take().unwrap();
+            writeln!(
+                input,
+                "{}",
+                serde_json::json!({"database":name,"source":id.as_str()})
+            )
+            .unwrap();
+            writeln!(input, "GO").unwrap();
+            drop(input);
+            let result = child.wait_with_output().unwrap();
+            assert!(result.status.success(), "owned Bun claimant failed");
+            let output = std::str::from_utf8(&result.stdout)
+                .unwrap()
+                .strip_prefix("READY\n")
+                .unwrap();
+            let value: serde_json::Value = serde_json::from_str(output).unwrap();
+            assert_eq!(value["claimed"], expected);
+        }
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn actual_legacy_claimant_cannot_claim_a_concurrent_native_field_lease() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::io::{BufRead,BufReader,Read,Write};use std::process::{Command,Stdio};
   facts::migrate(&pool).await;let field=facts::seed_source(&pool,"bun-race",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
   let mut native=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *native).await.unwrap();
@@ -444,7 +484,7 @@ async fn actual_legacy_claimant_cannot_claim_a_concurrent_native_field_lease() {
 
 #[tokio::test]
 async fn field_claim_retries_deadlock_against_committed_current_lineage() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::sync::atomic::{AtomicUsize,Ordering};
   facts::migrate(&pool).await;
   let source=facts::seed_source(&pool,"deadlock-retry",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
@@ -474,7 +514,7 @@ async fn field_claim_retries_deadlock_against_committed_current_lineage() {
 
 #[tokio::test]
 async fn cleanup_ownership_guards_field_and_shared_lineage_without_blocking_other_owners() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   facts::migrate(&pool).await;
   let field=facts::seed_source(&pool,"cleanup-field",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
   let other=facts::seed_managed(&pool,"cleanup-other").await;
@@ -492,7 +532,7 @@ async fn cleanup_ownership_guards_field_and_shared_lineage_without_blocking_othe
 
 #[tokio::test]
 async fn actual_legacy_cleanup_expires_other_owner_but_leaves_field_untouched() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::io::Write;use std::process::{Command,Stdio};
   facts::migrate(&pool).await;
   let field=facts::seed_source(&pool,"cleanup-bun-field",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
@@ -510,7 +550,7 @@ async fn actual_legacy_cleanup_expires_other_owner_but_leaves_field_untouched() 
 
 #[tokio::test]
 async fn actual_legacy_cleanup_never_deletes_field_source_bytes() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::io::Write;use std::process::{Command,Stdio};
   facts::migrate(&pool).await;
   let field=facts::seed_source(&pool,"cleanup-delete-field",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
@@ -533,7 +573,7 @@ async fn actual_legacy_cleanup_never_deletes_field_source_bytes() {
 
 #[tokio::test]
 async fn actual_legacy_cleanup_retries_after_concurrent_field_lineage_birth() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::io::{BufRead,BufReader,Read,Write};use std::process::{Command,Stdio};
   facts::migrate(&pool).await;let source=facts::seed_managed(&pool,"cleanup-race").await;
   sqlx::query("UPDATE attachment_links SET expires_at=1 WHERE id='link-cleanup-race'").execute(pool.raw()).await.unwrap();
@@ -559,7 +599,7 @@ async fn actual_legacy_cleanup_retries_after_concurrent_field_lineage_birth() {
 
 #[tokio::test]
 async fn legacy_cleanup_waits_before_snapshot_and_sees_committed_native_pin() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::io::{BufRead,BufReader,Read,Write};use std::process::{Command,Stdio};
   facts::migrate(&pool).await;
   let source=facts::seed_managed(&pool,"pin-race-other").await;
@@ -584,18 +624,49 @@ async fn legacy_cleanup_waits_before_snapshot_and_sees_committed_native_pin() {
 
 #[tokio::test]
 async fn legacy_object_lock_callback_failure_does_not_replay_or_leak_session_locks() {
- fixture::with_database(2,|pool|async move {
-  use std::io::Write;use std::process::{Command,Stdio};
-  facts::migrate(&pool).await;let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-  let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":"fixture","mode":"failure"})).unwrap();writeln!(input,"GO").unwrap();drop(input);
-  let result=child.wait_with_output().unwrap();assert!(result.status.success());let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["attempts"],1);assert_eq!(value["locks"],0);
- }).await;
+    fixture::with_database(2, |pool| async move {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        facts::migrate(&pool).await;
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        let mut child = Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+            .arg("scripts/testing/fixtures/field-cleanup-legacy.ts")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        writeln!(
+            input,
+            "{}",
+            serde_json::json!({"database":name,"source":"fixture","mode":"failure"})
+        )
+        .unwrap();
+        writeln!(input, "GO").unwrap();
+        drop(input);
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        let value: serde_json::Value = serde_json::from_str(
+            std::str::from_utf8(&result.stdout)
+                .unwrap()
+                .strip_prefix("READY\n")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(value["attempts"], 1);
+        assert_eq!(value["locks"], 0);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn terminated_legacy_object_lock_holder_releases_the_postgres_session_lock() {
- fixture::with_database(2,|pool|async move {
+    fixture::with_database(2,|pool|async move {
   use std::io::{BufRead,BufReader,Write};use std::process::{Command,Stdio};
   facts::migrate(&pool).await;let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
   let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
@@ -609,43 +680,170 @@ async fn terminated_legacy_object_lock_holder_releases_the_postgres_session_lock
 
 #[tokio::test]
 async fn legacy_writer_guard_rejects_persisted_field_and_shared_sources() {
- fixture::with_database(2,|pool|async move {
-  facts::migrate(&pool).await;
-  let field=facts::seed_source(&pool,"writer-field",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
-  let other=facts::seed_managed(&pool,"writer-other").await;
-  let set:String=sqlx::query_scalar("SELECT set_id FROM attachment_links WHERE id='link-writer-field'").fetch_one(pool.raw()).await.unwrap();
-  let upload:String=sqlx::query_scalar("SELECT upload_id FROM attachments WHERE id=$1").bind(field.as_str()).fetch_one(pool.raw()).await.unwrap();
-  for (kind,id) in [("set",set.as_str()),("upload",upload.as_str()),("link","link-writer-field"),("attachment",field.as_str())] {
-   let err=sqlx::query("SELECT erpx_files_assert_legacy_writer($1,$2)").bind(kind).bind(id).execute(pool.raw()).await.unwrap_err();
-   assert_eq!(err.as_database_error().and_then(|e|e.constraint()),Some("field_file_native_writer"));
-  }
-  let allowed:bool=sqlx::query_scalar("SELECT erpx_files_assert_legacy_writer('attachment',$1)").bind(other.as_str()).fetch_one(pool.raw()).await.unwrap();assert!(allowed);
- }).await;
+    fixture::with_database(2, |pool| async move {
+        facts::migrate(&pool).await;
+        let field = facts::seed_source(
+            &pool,
+            "writer-field",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+        )
+        .await;
+        let other = facts::seed_managed(&pool, "writer-other").await;
+        let set: String =
+            sqlx::query_scalar("SELECT set_id FROM attachment_links WHERE id='link-writer-field'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        let upload: String = sqlx::query_scalar("SELECT upload_id FROM attachments WHERE id=$1")
+            .bind(field.as_str())
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        for (kind, id) in [
+            ("set", set.as_str()),
+            ("upload", upload.as_str()),
+            ("link", "link-writer-field"),
+            ("attachment", field.as_str()),
+        ] {
+            let err = sqlx::query("SELECT erpx_files_assert_legacy_writer($1,$2)")
+                .bind(kind)
+                .bind(id)
+                .execute(pool.raw())
+                .await
+                .unwrap_err();
+            assert_eq!(
+                err.as_database_error().and_then(|e| e.constraint()),
+                Some("field_file_native_writer")
+            );
+        }
+        let allowed: bool =
+            sqlx::query_scalar("SELECT erpx_files_assert_legacy_writer('attachment',$1)")
+                .bind(other.as_str())
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert!(allowed);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn actual_legacy_reserve_entry_rejects_field_before_provider_or_write() {
- fixture::with_database(2,|pool|async move {
-  use std::io::Write;use std::process::{Command,Stdio};
-  facts::migrate(&pool).await;let source=facts::seed_source(&pool,"writer-entry",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
-  let set:String=sqlx::query_scalar("SELECT set_id FROM attachment_links WHERE attachment_id=$1").bind(source.as_str()).fetch_one(pool.raw()).await.unwrap();
-  let before:i64=sqlx::query_scalar("SELECT count(*) FROM upload_intents").fetch_one(pool.raw()).await.unwrap();let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-  let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":set,"mode":"writer"})).unwrap();writeln!(input,"GO").unwrap();drop(input);
-  let result=child.wait_with_output().unwrap();assert!(result.status.success());let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["code"],"FIELD_FILES_NATIVE_REQUIRED");
-  let after:i64=sqlx::query_scalar("SELECT count(*) FROM upload_intents").fetch_one(pool.raw()).await.unwrap();assert_eq!(before,after);
- }).await;
+    fixture::with_database(2, |pool| async move {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        facts::migrate(&pool).await;
+        let source = facts::seed_source(
+            &pool,
+            "writer-entry",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+        )
+        .await;
+        let set: String =
+            sqlx::query_scalar("SELECT set_id FROM attachment_links WHERE attachment_id=$1")
+                .bind(source.as_str())
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        let before: i64 = sqlx::query_scalar("SELECT count(*) FROM upload_intents")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        let mut child = Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+            .arg("scripts/testing/fixtures/field-cleanup-legacy.ts")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        writeln!(
+            input,
+            "{}",
+            serde_json::json!({"database":name,"source":set,"mode":"writer"})
+        )
+        .unwrap();
+        writeln!(input, "GO").unwrap();
+        drop(input);
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        let value: serde_json::Value = serde_json::from_str(
+            std::str::from_utf8(&result.stdout)
+                .unwrap()
+                .strip_prefix("READY\n")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(value["code"], "FIELD_FILES_NATIVE_REQUIRED");
+        let after: i64 = sqlx::query_scalar("SELECT count(*) FROM upload_intents")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(before, after);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn actual_legacy_upload_entry_refuses_field_before_any_object_write() {
- fixture::with_database(2,|pool|async move {
-  use std::io::Write;use std::process::{Command,Stdio};
-  facts::migrate(&pool).await;let source=facts::seed_source(&pool,"upload-entry",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
-  let upload:String=sqlx::query_scalar("SELECT upload_id FROM attachments WHERE id=$1").bind(source.as_str()).fetch_one(pool.raw()).await.unwrap();
-  let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-  let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":upload,"mode":"upload"})).unwrap();writeln!(input,"GO").unwrap();drop(input);
-  let result=child.wait_with_output().unwrap();assert!(result.status.success());let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["code"],"FIELD_FILES_NATIVE_REQUIRED");assert_eq!(value["puts"],0);
- }).await;
+    fixture::with_database(2, |pool| async move {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        facts::migrate(&pool).await;
+        let source = facts::seed_source(
+            &pool,
+            "upload-entry",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+        )
+        .await;
+        let upload: String = sqlx::query_scalar("SELECT upload_id FROM attachments WHERE id=$1")
+            .bind(source.as_str())
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        let name: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        let mut child = Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+            .arg("scripts/testing/fixtures/field-cleanup-legacy.ts")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        writeln!(
+            input,
+            "{}",
+            serde_json::json!({"database":name,"source":upload,"mode":"upload"})
+        )
+        .unwrap();
+        writeln!(input, "GO").unwrap();
+        drop(input);
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        let value: serde_json::Value = serde_json::from_str(
+            std::str::from_utf8(&result.stdout)
+                .unwrap()
+                .strip_prefix("READY\n")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(value["code"], "FIELD_FILES_NATIVE_REQUIRED");
+        assert_eq!(value["puts"], 0);
+    })
+    .await;
 }

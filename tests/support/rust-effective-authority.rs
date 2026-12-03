@@ -10,7 +10,9 @@ use erpx_identity_access_server::public::{
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId, TimestampMillis};
+use erpx_platform_shared_server::public::{
+    AssignmentId, Clock, CompanyId, HoldingId, TimestampMillis,
+};
 use std::sync::{
     Arc,
     atomic::{AtomicI64, Ordering},

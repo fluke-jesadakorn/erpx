@@ -19,7 +19,8 @@ use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind
 use sqlx::Row;
 
 async fn seed(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -72,8 +73,7 @@ async fn schedule(
             let source_id = source_id.clone();
             let payload = payload.clone();
             Box::pin(async move {
-                let command =
-                    CommandKey::new(key).map_err(PgTransactionError::Business)?;
+                let command = CommandKey::new(key).map_err(PgTransactionError::Business)?;
                 schedule_due_draft(
                     connection,
                     &actor(),
@@ -241,13 +241,12 @@ async fn retry_reopens_the_draft_at_the_next_version() {
         assert_eq!(retried.id, created.id);
         assert_eq!(retried.status, "scheduled");
         assert_eq!(retried.version, 2);
-        let row: (String, i64) = sqlx::query_as(
-            "SELECT status,version FROM finance_due_drafts WHERE id=$1",
-        )
-        .bind(&created.id)
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
+        let row: (String, i64) =
+            sqlx::query_as("SELECT status,version FROM finance_due_drafts WHERE id=$1")
+                .bind(&created.id)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(row, ("scheduled".to_owned(), 2));
         // Same-key replay returns the retained decision without advancing.
         let again = decide(&pool, "decide-retry-1", &created.id, "retry", 1)

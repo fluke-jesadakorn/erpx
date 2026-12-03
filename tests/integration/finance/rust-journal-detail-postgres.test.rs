@@ -12,12 +12,12 @@ use axum::{
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_finance_server::public::{FinanceActor, journal_detail::*};
 use erpx_people_payroll_server::public::finance_journal_names::*;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CompanyId, HoldingId, RecordId, UserId};
 use erpx_platform_composition::{
     finance_journal_detail::*, finance_journal_detail_http::*,
     finance_journal_review::FinanceJournalEnvironment,
 };
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CompanyId, HoldingId, RecordId, UserId};
 use facts::{Prepared, account, *};
 use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
@@ -356,20 +356,17 @@ async fn generic_field_finance_history_reads_a_field_payment_journal_on_both_nat
         );
         let detail = |id: &str| {
             let mut r = request(&p, id);
-            *r.uri_mut() = format!(
-                "/api/v1/holdings/acme/finance/journals/{id}/field-history"
-            )
-            .parse()
-            .unwrap();
+            *r.uri_mut() = format!("/api/v1/holdings/acme/finance/journals/{id}/field-history")
+                .parse()
+                .unwrap();
             r
         };
         let workspace = |id: &str| {
             let mut r = request(&p, id);
-            *r.uri_mut() = format!(
-                "/api/v1/holdings/acme/finance/journals/{id}/field-history/workspace"
-            )
-            .parse()
-            .unwrap();
+            *r.uri_mut() =
+                format!("/api/v1/holdings/acme/finance/journals/{id}/field-history/workspace")
+                    .parse()
+                    .unwrap();
             r
         };
         let (status, value) = invoke(&app, detail("journal-field-payment")).await;
@@ -386,7 +383,9 @@ async fn generic_field_finance_history_reads_a_field_payment_journal_on_both_nat
         // A manual journal with no joined Field source is not admitted by the
         // generic route even though it exists in the same Company.
         assert_eq!(
-            invoke(&app, detail("journal-ordinary-field-history")).await.0,
+            invoke(&app, detail("journal-ordinary-field-history"))
+                .await
+                .0,
             StatusCode::NOT_FOUND
         );
     })

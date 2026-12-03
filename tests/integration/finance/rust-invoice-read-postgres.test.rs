@@ -11,11 +11,11 @@ use axum::{
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_finance_server::public::finance_invoice_read::InvoicePageQuery;
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -37,13 +37,20 @@ fn service(p: &Prepared) -> FinanceJournalDetailService<facts::TestClock> {
 fn owned_maker(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }
 
-fn query(kind: &str, status: &str, queue: &str, q: &str, chart: Option<&str>, cursor: Option<String>) -> InvoicePageQuery {
+fn query(
+    kind: &str,
+    status: &str,
+    queue: &str,
+    q: &str,
+    chart: Option<&str>,
+    cursor: Option<String>,
+) -> InvoicePageQuery {
     InvoicePageQuery {
         q: q.into(),
         kind: kind.into(),
@@ -120,16 +127,17 @@ async fn invoice_page_reads_filters_and_paginates() {
             .await
             .unwrap();
         assert_eq!(all.data.items.len(), 6);
-        assert!(all
-            .data
-            .items
-            .iter()
-            .any(|row| row["invoice_number"] == "INV-AGE-CURRENT"));
-        assert!(all
-            .data
-            .items
-            .iter()
-            .all(|row| row.get("party_name").and_then(|value| value.as_str()).is_some()));
+        assert!(
+            all.data
+                .items
+                .iter()
+                .any(|row| row["invoice_number"] == "INV-AGE-CURRENT")
+        );
+        assert!(all.data.items.iter().all(|row| {
+            row.get("party_name")
+                .and_then(|value| value.as_str())
+                .is_some()
+        }));
 
         let receivable = service(&p)
             .finance_invoices_page(
@@ -141,11 +149,13 @@ async fn invoice_page_reads_filters_and_paginates() {
             .await
             .unwrap();
         assert_eq!(receivable.data.items.len(), 5);
-        assert!(receivable
-            .data
-            .items
-            .iter()
-            .all(|row| row["kind"] == "receivable"));
+        assert!(
+            receivable
+                .data
+                .items
+                .iter()
+                .all(|row| row["kind"] == "receivable")
+        );
 
         let open = service(&p)
             .finance_invoices_page(
@@ -157,11 +167,12 @@ async fn invoice_page_reads_filters_and_paginates() {
             .await
             .unwrap();
         assert_eq!(open.data.items.len(), 5);
-        assert!(open
-            .data
-            .items
-            .iter()
-            .all(|row| row["status"] == "posted" || row["status"] == "partially_paid"));
+        assert!(
+            open.data
+                .items
+                .iter()
+                .all(|row| row["status"] == "posted" || row["status"] == "partially_paid")
+        );
 
         let searched = service(&p)
             .finance_invoices_page(
@@ -173,11 +184,13 @@ async fn invoice_page_reads_filters_and_paginates() {
             .await
             .unwrap();
         assert_eq!(searched.data.items.len(), 2);
-        assert!(searched
-            .data
-            .items
-            .iter()
-            .all(|row| row["invoice_number"].as_str().unwrap().contains("AGE-45")));
+        assert!(
+            searched
+                .data
+                .items
+                .iter()
+                .all(|row| row["invoice_number"].as_str().unwrap().contains("AGE-45"))
+        );
 
         let chart = service(&p)
             .finance_invoices_page(
@@ -226,7 +239,9 @@ async fn invoice_page_reads_filters_and_paginates() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "INVALID_CURSOR");
             }
             other => panic!("foreign cursor must fail: {other:?}"),
@@ -323,7 +338,9 @@ async fn invoice_aging_reads_historical_buckets_and_scope() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "FINANCE_INVOICE_AGING_QUERY_INVALID");
             }
             other => panic!("invalid date must fail: {other:?}"),

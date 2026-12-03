@@ -11,11 +11,11 @@ use erpx_files_server::public::project_attachment::{
     project_attachment_link_status_by_link, project_attachment_links,
     project_attachment_links_by_set, project_attachment_sets,
 };
-use erpx_projects_server::public::project_attachment::ProjectAttachmentActor;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
+use erpx_projects_server::public::project_attachment::ProjectAttachmentActor;
 use std::future::Future;
 
 const NOW: i64 = 1_800_000_000_000;

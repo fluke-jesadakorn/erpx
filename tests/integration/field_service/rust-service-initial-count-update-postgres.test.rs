@@ -8,16 +8,16 @@
 #[path = "../../support/field_service/parts.rs"]
 mod facts;
 use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-use erpx_pms_server::public::initial_count_modules::InitialCountModuleMode;
-use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
-#[cfg(feature = "field-service-http")]
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_platform_composition::service_initial_physical_stock::*;
 #[cfg(feature = "field-service-http")]
 use erpx_platform_composition::service_initial_physical_stock_transport::*;
 use erpx_platform_composition::service_initial_physical_stock_update::{
     ServiceCountUpdateCommand, execute_service_initial_count_update,
 };
+use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
+#[cfg(feature = "field-service-http")]
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+use erpx_pms_server::public::initial_count_modules::InitialCountModuleMode;
 use facts::*;
 struct Ids;
 impl IdentifierSource for Ids {
@@ -108,28 +108,46 @@ async fn count_http_response(
 fn legacy_detail(database: &str, actor: &serde_json::Value, id: &str) -> serde_json::Value {
     use std::io::Write;
     use std::process::{Command, Stdio};
-    let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+    let mut child = Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
         .arg("scripts/testing/fixtures/service-count-live-race.ts")
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-    let mut stdin=child.stdin.take().unwrap();
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
     writeln!(stdin,"{}",serde_json::json!({"database":database,"actor":actor,"id":id,"key":"detail-read","body":{},"mode":"generic-detail"})).unwrap();
-    writeln!(stdin,"GO").unwrap();drop(stdin);
-    let output=child.wait_with_output().unwrap();
-    assert!(output.status.success(),"legacy detail fixture failed: {}",String::from_utf8_lossy(&output.stderr));
-    let result=String::from_utf8(output.stdout).unwrap();
+    writeln!(stdin, "GO").unwrap();
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "legacy detail fixture failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result = String::from_utf8(output.stdout).unwrap();
     serde_json::from_str(result.strip_prefix("READY\n").expect("fixture ready")).unwrap()
 }
 #[cfg(feature = "field-service-http")]
 fn assert_detail_parity(mut native: serde_json::Value, mut legacy: serde_json::Value) {
     for detail in [&mut native, &mut legacy] {
-        let history=detail["history"].as_array_mut().unwrap();
-        assert!(history.windows(2).all(|w|w[0]["created_at"].as_i64()>=w[1]["created_at"].as_i64()));
+        let history = detail["history"].as_array_mut().unwrap();
+        assert!(
+            history
+                .windows(2)
+                .all(|w| w[0]["created_at"].as_i64() >= w[1]["created_at"].as_i64())
+        );
         // The existing query orders by timestamp only; equal-time rows have no
         // specified relative order across distinct PostgreSQL query plans.
-        history.sort_by(|a,b|b["created_at"].as_i64().cmp(&a["created_at"].as_i64()).then_with(||a["id"].as_str().cmp(&b["id"].as_str())));
+        history.sort_by(|a, b| {
+            b["created_at"]
+                .as_i64()
+                .cmp(&a["created_at"].as_i64())
+                .then_with(|| a["id"].as_str().cmp(&b["id"].as_str()))
+        });
     }
-    assert_eq!(native,legacy);
+    assert_eq!(native, legacy);
 }
 
 #[cfg(feature = "field-service-http")]
@@ -164,12 +182,21 @@ struct ObserveFirstContention {
     seen: std::sync::Arc<tokio::sync::Notify>,
     resume: std::sync::Arc<tokio::sync::Notify>,
 }
-impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation for ObserveFirstContention {
-    fn prepare<'c>(&'c self, c: &'c mut sqlx::PgConnection) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c, (), BusinessError> {
+impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation
+    for ObserveFirstContention
+{
+    fn prepare<'c>(
+        &'c self,
+        c: &'c mut sqlx::PgConnection,
+    ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c, (), BusinessError> {
         Box::pin(async move {
-            let attempt = self.attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let attempt = self
+                .attempts
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             let result = self.inner.prepare(c).await;
-            if attempt == 0 && matches!(&result, Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(e)) if e.code == "PRE_SNAPSHOT_LOCK_CONTENDED" && e.sql_state() == Some("55P03")) {
+            if attempt == 0
+                && matches!(&result, Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(e)) if e.code == "PRE_SNAPSHOT_LOCK_CONTENDED" && e.sql_state() == Some("55P03"))
+            {
                 self.seen.notify_one();
                 self.resume.notified().await;
             }

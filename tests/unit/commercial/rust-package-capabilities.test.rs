@@ -372,7 +372,9 @@ fn unknown_unicode_package_ids_keep_legacy_collation_hashes_and_stable_map_previ
 }
 #[test]
 fn wire_revision_matches_node_jsonb_number_and_locale_corpus() {
-    use erpx_commercial_server::public::purchases::{purchase_wire_revision, CompanyPackageGrant, CompanyPackageHistoryRight};
+    use erpx_commercial_server::public::purchases::{
+        CompanyPackageGrant, CompanyPackageHistoryRight, purchase_wire_revision,
+    };
     use erpx_platform_shared_server::public::TimestampMillis;
     let grant = |package_id: &str, version, state: &str, starts_at, ends_at| CompanyPackageGrant {
         company_id: "company".into(), package_id: package_id.into(), package_version: 1,
@@ -404,18 +406,59 @@ fn assets_package_mode_matches_actual_typescript_switch() {
     use std::cell::Cell;
     // Mock only the resolved runtime environment; execute the actual TS
     // switch. The runtime's own environment derivation needs separate tests.
-    let script=r#"import {mock} from 'bun:test';let environment='local',calls=0;mock.module(process.argv[1],()=>({runtimeEnv:async()=>{calls++;return {ERPX_ENVIRONMENT:environment}}}));const m=await import(process.argv[2]);const cases=[[null,'production'],['disabled','production'],['shadow','local'],['enforced','local'],['shadow','production'],['enforced','staging'],['','local'],['SHADOW','local'],[' enforced','local']];const out=[];for(const [raw,env] of cases){environment=env;calls=0;if(raw===null)delete process.env.ERPX_ASSETS_PACKAGE_ENFORCEMENT;else process.env.ERPX_ASSETS_PACKAGE_ENFORCEMENT=raw;try{out.push({mode:await m.assetsPackageEnforcementMode(),calls})}catch(e){out.push({status:e.status,code:e.code,message:e.message,calls})}}process.stdout.write(JSON.stringify(out));"#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let runtime=root.join("platform/runtime/server/src/public/runtime.ts");
-    let switch=root.join("modules/commercial/server/src/adapters/development-package-enforcement.ts");
-    let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(runtime).arg(switch).output().unwrap();assert!(output.status.success(),"actual TypeScript mode oracle unavailable");
-    let expected:Vec<serde_json::Value>=serde_json::from_slice(&output.stdout).unwrap();
-    let cases=[(None,"production"),(Some("disabled"),"production"),(Some("shadow"),"local"),(Some("enforced"),"local"),(Some("shadow"),"production"),(Some("enforced"),"staging"),(Some(""),"local"),(Some("SHADOW"),"local"),(Some(" enforced"),"local")];
-    for (index,(raw,environment)) in cases.into_iter().enumerate(){
-        let calls=Cell::new(0);let result=resolve_assets_package_mode(raw,||{calls.set(calls.get()+1);Ok(ResolvedPackageEnvironment::from_trusted_runtime(environment))});
-        let actual=match result {Ok(mode)=>serde_json::json!({"mode":match mode{PackageEnforcementMode::Disabled=>"disabled",PackageEnforcementMode::Shadow=>"shadow",PackageEnforcementMode::Enforced=>"enforced"},"calls":calls.get()}),Err(e)=>serde_json::json!({"status":503,"code":e.code,"message":e.message,"calls":calls.get()})};
-        assert_eq!(actual,expected[index]);
+    let script = r#"import {mock} from 'bun:test';let environment='local',calls=0;mock.module(process.argv[1],()=>({runtimeEnv:async()=>{calls++;return {ERPX_ENVIRONMENT:environment}}}));const m=await import(process.argv[2]);const cases=[[null,'production'],['disabled','production'],['shadow','local'],['enforced','local'],['shadow','production'],['enforced','staging'],['','local'],['SHADOW','local'],[' enforced','local']];const out=[];for(const [raw,env] of cases){environment=env;calls=0;if(raw===null)delete process.env.ERPX_ASSETS_PACKAGE_ENFORCEMENT;else process.env.ERPX_ASSETS_PACKAGE_ENFORCEMENT=raw;try{out.push({mode:await m.assetsPackageEnforcementMode(),calls})}catch(e){out.push({status:e.status,code:e.code,message:e.message,calls})}}process.stdout.write(JSON.stringify(out));"#;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let runtime = root.join("platform/runtime/server/src/public/runtime.ts");
+    let switch =
+        root.join("modules/commercial/server/src/adapters/development-package-enforcement.ts");
+    let output =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .args(["--conditions=react-server", "-e", script])
+            .arg(runtime)
+            .arg(switch)
+            .output()
+            .unwrap();
+    assert!(
+        output.status.success(),
+        "actual TypeScript mode oracle unavailable"
+    );
+    let expected: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    let cases = [
+        (None, "production"),
+        (Some("disabled"), "production"),
+        (Some("shadow"), "local"),
+        (Some("enforced"), "local"),
+        (Some("shadow"), "production"),
+        (Some("enforced"), "staging"),
+        (Some(""), "local"),
+        (Some("SHADOW"), "local"),
+        (Some(" enforced"), "local"),
+    ];
+    for (index, (raw, environment)) in cases.into_iter().enumerate() {
+        let calls = Cell::new(0);
+        let result = resolve_assets_package_mode(raw, || {
+            calls.set(calls.get() + 1);
+            Ok(ResolvedPackageEnvironment::from_trusted_runtime(
+                environment,
+            ))
+        });
+        let actual = match result {
+            Ok(mode) => {
+                serde_json::json!({"mode":match mode{PackageEnforcementMode::Disabled=>"disabled",PackageEnforcementMode::Shadow=>"shadow",PackageEnforcementMode::Enforced=>"enforced"},"calls":calls.get()})
+            }
+            Err(e) => {
+                serde_json::json!({"status":503,"code":e.code,"message":e.message,"calls":calls.get()})
+            }
+        };
+        assert_eq!(actual, expected[index]);
     }
-    let result=resolve_assets_package_mode(Some("shadow"),||Err(BusinessError::new(FailureKind::Unavailable,"TRUSTED_RUNTIME_UNAVAILABLE","Unavailable")));
-    assert_eq!(result.unwrap_err().code,"TRUSTED_RUNTIME_UNAVAILABLE");
+    let result = resolve_assets_package_mode(Some("shadow"), || {
+        Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "TRUSTED_RUNTIME_UNAVAILABLE",
+            "Unavailable",
+        ))
+    });
+    assert_eq!(result.unwrap_err().code, "TRUSTED_RUNTIME_UNAVAILABLE");
 }

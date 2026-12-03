@@ -935,15 +935,15 @@ async fn withdraw_replay_requires_the_original_audit_receipt() {
 // isolation. The Support policy rules are covered by the crate unit suite.
 // ---------------------------------------------------------------------------
 mod support_intake {
-    use super::*;
     use super::migrate;
+    use super::*;
     use erpx_files_server::public::field_visit_upload::LocalFieldQuarantineWriter;
     use erpx_files_server::public::support_attachment_intake::{
         SupportAttachmentActor, SupportAttachmentAuthority, SupportAttachmentFileRequest,
-        SupportAttachmentIntakeAvailability, SupportAttachmentSetRequest,
-        SupportAttachmentStage, SupportAttachmentTarget, SupportAttachmentTicketFacts,
-        complete_support_attachment_upload, create_support_attachment_set,
-        next_support_scan_candidate, reserve_support_attachment_file,
+        SupportAttachmentIntakeAvailability, SupportAttachmentSetRequest, SupportAttachmentStage,
+        SupportAttachmentTarget, SupportAttachmentTicketFacts, complete_support_attachment_upload,
+        create_support_attachment_set, next_support_scan_candidate,
+        reserve_support_attachment_file,
     };
 
     const PDF: &[u8] = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
@@ -1210,7 +1210,10 @@ mod support_intake {
                 NOW,
             )
             .await;
-            assert_eq!(business(denied.unwrap_err()).code, "SUPPORT_PURCHASE_REQUIRED");
+            assert_eq!(
+                business(denied.unwrap_err()).code,
+                "SUPPORT_PURCHASE_REQUIRED"
+            );
             assert_eq!(set_count(&pool).await, before);
 
             // A stale ticket version is refused before the Files set is written.
@@ -1227,7 +1230,10 @@ mod support_intake {
                 NOW,
             )
             .await;
-            assert_eq!(business(stale.unwrap_err()).code, "SUPPORT_EVIDENCE_CHANGED");
+            assert_eq!(
+                business(stale.unwrap_err()).code,
+                "SUPPORT_EVIDENCE_CHANGED"
+            );
             assert_eq!(set_count(&pool).await, before);
             tx.commit().await.unwrap();
         })
@@ -1367,9 +1373,7 @@ mod support_intake_http {
         }
     }
 
-    fn target(
-        backend: Arc<dyn SupportAttachmentHttpBackend>,
-    ) -> SupportAttachmentHttpTarget {
+    fn target(backend: Arc<dyn SupportAttachmentHttpBackend>) -> SupportAttachmentHttpTarget {
         SupportAttachmentHttpTarget {
             host: "acme.example.test".into(),
             holding_slug: "acme".into(),
@@ -1392,7 +1396,10 @@ mod support_intake_http {
             .and_then(|value| value.parse().ok())
             .unwrap();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
     }
 
     fn request(

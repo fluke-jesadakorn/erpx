@@ -7,9 +7,9 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::inventory_availability_read::InventoryAvailabilityReadService;
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId};
-use erpx_platform_composition::inventory_availability_read::InventoryAvailabilityReadService;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -37,7 +37,10 @@ fn selection(assignment: &str) -> HoldingWorkspaceRequest {
 async fn inventory_setup(
     system: review::account::System,
     with_purchase: bool,
-) -> (review::Prepared, InventoryAvailabilityReadService<TestClock>) {
+) -> (
+    review::Prepared,
+    InventoryAvailabilityReadService<TestClock>,
+) {
     let p = review::setup_with_finance(system, false).await;
     let pool = &p.system.holdings[0];
     let now = p.system.scenario.clock.now().get();
@@ -53,10 +56,11 @@ async fn inventory_setup(
     .execute(pool.raw())
     .await
     .unwrap();
-    let session: String = sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id='fixture-a'")
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
+    let session: String =
+        sqlx::query_scalar("SELECT session_id FROM active_work_contexts WHERE user_id='fixture-a'")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
     sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)VALUES('inventory-fixture-a','fixture-a','custom_inventory_reader','[\"inventory\"]','company',0,$1,3,'holding')")
         .bind(9_007_199_254_740_991_i64)
         .execute(pool.raw())
@@ -71,13 +75,13 @@ async fn inventory_setup(
         .unwrap();
     let mut tx = pool.raw().begin().await.unwrap();
     if with_purchase {
-    sqlx::query("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at)VALUES('company','sales',1,'active',0,$1,1,'Synthetic reviewed inventory purchase','public synthetic evidence',$2) ON CONFLICT DO NOTHING")
+        sqlx::query("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at)VALUES('company','sales',1,'active',0,$1,1,'Synthetic reviewed inventory purchase','public synthetic evidence',$2) ON CONFLICT DO NOTHING")
         .bind(grant_expires)
         .bind(now)
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)SELECT 'inventory-availability-origin-grant','company','sales','fixture-a','synthetic-request',NULL,jsonb_build_object('companyId','company','packageId','sales','packageVersion',1,'state','active','startsAt',0,'endsAt',$1,'version',1,'reason','Synthetic reviewed inventory purchase','evidence','public synthetic evidence'),$2 ON CONFLICT DO NOTHING")
+        sqlx::query("INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)SELECT 'inventory-availability-origin-grant','company','sales','fixture-a','synthetic-request',NULL,jsonb_build_object('companyId','company','packageId','sales','packageVersion',1,'state','active','startsAt',0,'endsAt',$1,'version',1,'reason','Synthetic reviewed inventory purchase','evidence','public synthetic evidence'),$2 ON CONFLICT DO NOTHING")
         .bind(grant_expires)
         .bind(now)
         .execute(&mut *tx)
@@ -166,11 +170,9 @@ async fn inventory_availability_reads_current_owner_facts_and_scope() {
         let now = p.system.scenario.clock.now().get();
         seed_stock(pool, now).await;
         let result = service
-            .read(
-                "acme.example.test",
-                p.maker.clone(),
-                || Ok(selection("inventory-fixture-a")),
-            )
+            .read("acme.example.test", p.maker.clone(), || {
+                Ok(selection("inventory-fixture-a"))
+            })
             .await;
         let result = match result {
             Ok(value) => value,
@@ -246,37 +248,38 @@ async fn inventory_availability_requires_current_context_and_purchase() {
 
         // A stale rendered-context CAS fails before any read.
         match service
-            .read(
-                "acme.example.test",
-                p.maker.clone(),
-                || {
-                    let mut request = selection("inventory-fixture-a");
-                    request.expected = Some(ExpectedWorkSelection {
-                        revision: 99,
-                        assignment_id: AssignmentId::new("inventory-fixture-a").unwrap(),
-                        assignment_version: 3,
-                    });
-                    Ok(request)
-                },
-            )
+            .read("acme.example.test", p.maker.clone(), || {
+                let mut request = selection("inventory-fixture-a");
+                request.expected = Some(ExpectedWorkSelection {
+                    revision: 99,
+                    assignment_id: AssignmentId::new("inventory-fixture-a").unwrap(),
+                    assignment_version: 3,
+                });
+                Ok(request)
+            })
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
-                assert!(matches!(error.kind, erpx_platform_shared_server::public::FailureKind::Conflict));
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
+                assert!(matches!(
+                    error.kind,
+                    erpx_platform_shared_server::public::FailureKind::Conflict
+                ));
             }
             other => panic!("stale context must fail: {other:?}"),
         }
 
         // Without the reviewed package purchase the read fails closed.
         match service
-            .read(
-                "acme.example.test",
-                p.maker.clone(),
-                || Ok(selection("inventory-fixture-a")),
-            )
+            .read("acme.example.test", p.maker.clone(), || {
+                Ok(selection("inventory-fixture-a"))
+            })
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "PACKAGE_REQUIRED");
             }
             other => panic!("missing purchase must fail: {other:?}"),
@@ -315,7 +318,10 @@ async fn inventory_availability_http_route_accepts_real_session_and_rendered_con
             .method("GET")
             .uri("/api/v1/holdings/acme/inventory/availability")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://acme.example.test")
             .header("x-erpx-context-company", "company")
             .header("x-erpx-context-assignment", "inventory-fixture-a")
@@ -347,7 +353,10 @@ async fn inventory_availability_http_route_accepts_real_session_and_rendered_con
             .method("GET")
             .uri("/api/v1/holdings/acme/inventory/availability")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://evil.example.test")
             .header("x-erpx-context-company", "company")
             .body(Body::empty())

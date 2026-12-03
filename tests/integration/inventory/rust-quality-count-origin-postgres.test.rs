@@ -6,13 +6,13 @@ mod fixture;
 use erpx_inventory_server::public::counts::{
     lock_count_sources, lock_count_transition_guard_sources,
 };
-use erpx_quality_server::public::quality_commands::lock_quality_count_disposition_sources;
+use erpx_platform_composition::quality_count_origin::inspect_quality_count_origin;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{CompanyId, RecordId};
+use erpx_quality_server::public::quality_commands::lock_quality_count_disposition_sources;
 use erpx_workflow_server::public::quality_return_receipts::lock_quality_scrap_request_receipts;
-use erpx_platform_composition::quality_count_origin::inspect_quality_count_origin;
 use sqlx::PgConnection;
 
 async fn setup(pool: &DatabasePool) {

@@ -6,10 +6,10 @@ mod account;
 #[path = "../../support/runtime/private-session-config.rs"]
 mod configuration;
 use erpx_identity_access_server::public::SystemAuthenticationSecrets;
-use erpx_platform_shared_server::public::Clock;
 use erpx_platform_composition::private_development_api::{
     DevelopmentApiConfiguration, assemble_development_api,
 };
+use erpx_platform_shared_server::public::Clock;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -34,15 +34,15 @@ async fn status(address: std::net::SocketAddr, path: &str, host: &str, cookie: &
 }
 
 async fn seed_field_reader(system: &account::System, session_id: &str) {
-let db = system.holdings[0].raw();
-let now = system.scenario.clock.now().get();
-sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status) VALUES('company','company','acme','Synthetic Acme',NULL,'company','active'); INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','field_reader','Synthetic Field reader',false,1,'active'); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','field_reader',1,'[\"records.read\",\"module.field_service.read\"]','[]','[\"holding\"]','synthetic',0); INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('field-person','fixture-a','company','Synthetic reader','TH','fixture-a',0,0); INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version) VALUES('company','fixture-a','local:fixture-a','field-person','active','local',1)").execute(db).await.unwrap();
-sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind) VALUES('field-reader','fixture-a','field_reader','[\"field_service\"]','company',$1,$2,3,'holding')").bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
-sqlx::query("INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at) VALUES($1,'fixture-a','company','field-reader',3,8,$2,$3)").bind(session_id).bind(now+3_600_000).bind(now).execute(db).await.unwrap();
-let mut tx = db.begin().await.unwrap();
-sqlx::query("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at) VALUES('company','service',1,'active',0,1,'Synthetic source','synthetic',$1)").bind(now).execute(&mut *tx).await.unwrap();
-sqlx::query("INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at) SELECT 'field-origin-service',company_id,package_id,'fixture-a','synthetic',NULL,jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),$1 FROM company_package_grants WHERE company_id='company' AND package_id='service'").bind(now).execute(&mut *tx).await.unwrap();
-tx.commit().await.unwrap();
+    let db = system.holdings[0].raw();
+    let now = system.scenario.clock.now().get();
+    sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status) VALUES('company','company','acme','Synthetic Acme',NULL,'company','active'); INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','field_reader','Synthetic Field reader',false,1,'active'); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','field_reader',1,'[\"records.read\",\"module.field_service.read\"]','[]','[\"holding\"]','synthetic',0); INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('field-person','fixture-a','company','Synthetic reader','TH','fixture-a',0,0); INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version) VALUES('company','fixture-a','local:fixture-a','field-person','active','local',1)").execute(db).await.unwrap();
+    sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind) VALUES('field-reader','fixture-a','field_reader','[\"field_service\"]','company',$1,$2,3,'holding')").bind(now-1000).bind(now+3_600_000).execute(db).await.unwrap();
+    sqlx::query("INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at) VALUES($1,'fixture-a','company','field-reader',3,8,$2,$3)").bind(session_id).bind(now+3_600_000).bind(now).execute(db).await.unwrap();
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at) VALUES('company','service',1,'active',0,1,'Synthetic source','synthetic',$1)").bind(now).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at) SELECT 'field-origin-service',company_id,package_id,'fixture-a','synthetic',NULL,jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),$1 FROM company_package_grants WHERE company_id='company' AND package_id='service'").bind(now).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
 }
 
 #[tokio::test]
@@ -53,7 +53,8 @@ async fn field_only_private_listener_enforces_config_and_current_authority() {
         let mut doc = configuration::document(&system.control, &system.holdings).await;
         doc["listen"] = "127.0.0.1:43122".into();
         let mut unsupported = doc.clone();
-        unsupported["financeJournalReads"] = serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
+        unsupported["financeJournalReads"] =
+            serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
         unsupported["financeJournalPosts"] = serde_json::json!(["h001"]);
         // Journal post capability follows finance-field-write, which the
         // private Field API feature now enables. The Finance route itself
@@ -64,7 +65,8 @@ async fn field_only_private_listener_enforces_config_and_current_authority() {
         );
         doc["fieldServiceReads"] = serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
         doc["fieldServiceWorkspaceReads"] = serde_json::json!(["h001"]);
-        doc["financeJournalReads"] = serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
+        doc["financeJournalReads"] =
+            serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
         doc["fieldServiceReservations"] = serde_json::json!(["h001"]);
         doc["fieldServiceIssues"] = serde_json::json!(["h001"]);
         seed_field_reader(&system, &child.result.session_id).await;
@@ -96,8 +98,23 @@ async fn field_only_private_listener_enforces_config_and_current_authority() {
             .await,
             200
         );
-        let positive = tokio::time::timeout(std::time::Duration::from_secs(10), status(address, "/api/v1/holdings/acme/field-service/workspace", "acme.example.test", &cookie)).await;
-        let finance = status(address, "/api/v1/holdings/acme/finance/journals/unrelated", "acme.example.test", &cookie).await;
+        let positive = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            status(
+                address,
+                "/api/v1/holdings/acme/field-service/workspace",
+                "acme.example.test",
+                &cookie,
+            ),
+        )
+        .await;
+        let finance = status(
+            address,
+            "/api/v1/holdings/acme/finance/journals/unrelated",
+            "acme.example.test",
+            &cookie,
+        )
+        .await;
         assert_ne!(
             status(
                 address,
@@ -119,13 +136,20 @@ async fn field_only_private_listener_enforces_config_and_current_authority() {
 
 #[tokio::test]
 async fn assembled_private_count_routes_reject_anonymous_before_reading_body() {
- use std::sync::atomic::{AtomicUsize,Ordering};
- use tower::ServiceExt;
- struct Held(Arc<AtomicUsize>);
- impl tokio::io::AsyncRead for Held {
-  fn poll_read(self:std::pin::Pin<&mut Self>,_:&mut std::task::Context<'_>,_:&mut tokio::io::ReadBuf<'_>)->std::task::Poll<std::io::Result<()>> {self.0.fetch_add(1,Ordering::SeqCst);std::task::Poll::Pending}
- }
- account::with_system(|system|async move{
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tower::ServiceExt;
+    struct Held(Arc<AtomicUsize>);
+    impl tokio::io::AsyncRead for Held {
+        fn poll_read(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            _: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            std::task::Poll::Pending
+        }
+    }
+    account::with_system(|system|async move{
   let mut doc=configuration::document(&system.control,&system.holdings).await;
   doc["fieldServiceReads"]=serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
   doc["fieldServiceInitialCounts"]=serde_json::json!([{"holdingId":"h001","filesEnabled":false,"filesReadOnly":false,"uploadsFrozen":false}]);

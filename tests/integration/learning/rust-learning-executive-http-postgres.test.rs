@@ -182,6 +182,12 @@ async fn signed_learning_executive_reads_persisted_metrics_and_confines_sources(
         assert_eq!(payload["context"]["assignmentId"], "learning-assignment");
         assert_eq!(payload["context"]["revision"], 7);
 
+        let mut access = metric.clone();
+        access["accessOnly"] = json!(true);
+        let (status, payload) = send(&router, Some(&cookie), "company", "7", ORIGIN, &access).await;
+        assert_eq!(status, StatusCode::OK, "{payload}");
+        assert_eq!(payload["data"], json!({"available": true}));
+
         let mut drill = metric.clone();
         drill["source"] = json!({"label":"2025-01","page":1});
         let (status, payload) = send(&router, Some(&cookie), "company", "7", ORIGIN, &drill).await;
@@ -200,6 +206,17 @@ async fn signed_learning_executive_reads_persisted_metrics_and_confines_sources(
         let (status, payload) = send(&router, Some(&cookie), "company", "7", ORIGIN, &drill).await;
         assert_eq!(status, StatusCode::OK, "{payload}");
         assert_eq!(payload["data"]["rows"], json!([]));
+
+        let overdue = json!({
+            "metric": "overdue-required-learning",
+            "breakdown": "default",
+        });
+        let (status, payload) = send(&router, Some(&cookie), "company", "7", ORIGIN, &overdue).await;
+        assert_eq!(status, StatusCode::OK, "{payload}");
+        assert_eq!(
+            payload["data"],
+            json!([{"label": "Synthetic training", "value": "1"}]),
+        );
 
         for (credential, company, revision, origin, expected) in [
             (None, "company", "7", ORIGIN, StatusCode::UNAUTHORIZED),

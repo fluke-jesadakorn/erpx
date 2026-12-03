@@ -66,7 +66,10 @@ fn identity_dates_currency_and_amounts_are_bounded_like_the_retained_schema() {
     assert!(validate_money_snapshot_input(&input()).is_ok());
     let mut value = input();
     value.source_type = " vendor ".into();
-    assert!(validate_money_snapshot_input(&value).is_ok(), "Zod trims before length");
+    assert!(
+        validate_money_snapshot_input(&value).is_ok(),
+        "Zod trims before length"
+    );
     value.source_type = "   ".into();
     assert_eq!(
         validate_money_snapshot_input(&value).unwrap_err().code,
@@ -149,7 +152,10 @@ fn rate_selection_is_stable_for_canonically_equal_ids() {
     selector.observe(candidate("é", "2026-05-01", "7", 10), "2026-05-15");
     selector.observe(candidate("e\u{301}", "2026-05-01", "11", 10), "2026-05-15");
     assert_eq!(
-        selector.select("THB", "2026-05-15").unwrap().currency_per_usd,
+        selector
+            .select("THB", "2026-05-15")
+            .unwrap()
+            .currency_per_usd,
         "7"
     );
 }

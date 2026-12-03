@@ -9,11 +9,11 @@ use axum::{
 };
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -35,8 +35,8 @@ fn service(p: &Prepared) -> FinanceJournalDetailService<facts::TestClock> {
 fn owned_maker(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }

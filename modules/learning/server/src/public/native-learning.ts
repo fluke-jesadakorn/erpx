@@ -44,6 +44,33 @@ export type NativeLearningReadInput = Readonly<{
   }>;
 }>;
 
+export type NativeLearningExecutiveMetric = (
+  | { metric: 'learning-completions'; breakdown: 'default' | 'month' | 'branch' | 'department'; from: number; toExclusive: number }
+  | { metric: 'overdue-required-learning'; breakdown: 'default' | 'status' | 'branch' | 'department' }
+) & (
+  | { source?: { label: string; unit?: string; page: number; recordId?: string }; accessOnly?: false }
+  | { source?: never; accessOnly: true }
+);
+
+export type NativeLearningMetricAccess = { available: true };
+
+export type NativeLearningMetricRow = { label: string; value: string };
+type NativeLearningMetricSourceFacts = {
+  id: string;
+  due_date: string;
+  status: string;
+  version: number;
+  created_at: number;
+  updated_at: number;
+};
+export type NativeLearningMetricSourcePage = {
+  rows: { id: string; facts: NativeLearningMetricSourceFacts; owner_id: string; owner_kind: 'learning_assignment'; owner_args: null }[];
+  page: number;
+  hasNext: boolean;
+};
+
+const executiveMetricPath = '/executive-metric';
+
 export type NativeLearningCourse = Readonly<{
   id: string;
   company_id: string;
@@ -907,12 +934,12 @@ function transportCall(
     headers.set('x-erpx-context-assignment-version', String(input.expected.assignmentVersion));
   }
   if (method === 'POST') {
-    if (!key || !text(key, 180) || key.length < 8 || !/^[A-Za-z0-9:_.-]+$/.test(key))
+    if (path !== executiveMetricPath && (!key || !text(key, 180) || key.length < 8 || !/^[A-Za-z0-9:_.-]+$/.test(key)))
       return Promise.reject(new NativeLearningError('NATIVE_LEARNING_REQUEST_INVALID'));
     if (body === undefined)
       return Promise.reject(new NativeLearningError('NATIVE_LEARNING_REQUEST_INVALID'));
     headers.set('content-type', 'application/json');
-    headers.set('idempotency-key', key);
+    if (key !== undefined) headers.set('idempotency-key', key);
   }
   const url = new URL(
     `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/learning${path}`,
@@ -1175,6 +1202,58 @@ export function createNativeLearningClient(
         (value) => detail(value, actor, id),
       ) as Promise<NativeLearningDetail>;
     },
+    executiveMetric: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeLearningPageContext,
+      input: NativeLearningReadInput,
+      query: NativeLearningExecutiveMetric,
+      signal?: AbortSignal,
+    ) =>
+      run(
+        incoming,
+        actor,
+        input,
+        'POST',
+        executiveMetricPath,
+        JSON.stringify(query),
+        undefined,
+        signal,
+        (value) => {
+          if (query.accessOnly) {
+            if (!exact(value, ['available']) || value.available !== true)
+              return failure('NATIVE_LEARNING_RESPONSE_INVALID');
+            return value as NativeLearningMetricAccess;
+          }
+          const source = query.source;
+          if (source) {
+            if (
+              !exact(value, ['rows', 'page', 'hasNext']) ||
+              value.page !== source.page ||
+              !Array.isArray(value.rows) ||
+              value.rows.length > (source.recordId ? 1 : 31) ||
+              value.hasNext !== (value.rows.length > 30) ||
+              !value.rows.every((row) =>
+                exact(row, ['id', 'facts', 'owner_id', 'owner_kind', 'owner_args']) &&
+                identifier(row.id) && (!source.recordId || row.id === source.recordId) &&
+                row.owner_id === row.id && row.owner_kind === 'learning_assignment' &&
+                row.owner_args === null &&
+                exact(row.facts, ['id', 'due_date', 'status', 'version', 'created_at', 'updated_at']) &&
+                row.facts.id === row.id && date(row.facts.due_date) &&
+                typeof row.facts.status === 'string' && assignmentStatuses.has(row.facts.status) &&
+                integer(row.facts.version, 1) && integer(row.facts.created_at) &&
+                integer(row.facts.updated_at) && row.facts.updated_at >= row.facts.created_at
+              )
+            ) return failure('NATIVE_LEARNING_RESPONSE_INVALID');
+            return value as NativeLearningMetricSourcePage;
+          }
+
+          if (!Array.isArray(value) || !value.every((row) =>
+            exact(row, ['label', 'value']) && text(row.label) &&
+            text(row.value, 64) && /^[0-9]+$/.test(row.value)
+          )) return failure('NATIVE_LEARNING_RESPONSE_INVALID');
+          return value as NativeLearningMetricRow[];
+        },
+      ) as Promise<NativeLearningMetricRow[] | NativeLearningMetricSourcePage | NativeLearningMetricAccess>,
     eligibilityFacts: (
       incoming: Pick<Headers, 'get'>,
       actor: NativeLearningPageContext,

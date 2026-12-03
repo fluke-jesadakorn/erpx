@@ -36,9 +36,20 @@ const choices = (): WorkspaceChoice[] => [buildWorkspaceHoldingChoice("acme", "A
 ], true)!];
 it('preserves exact scope and branch labels in authorized Company administration choices', async () => {
  const {createAdminLauncher}=await import('@erpx/work-projection-server/application/admin-launcher');
- const links=await createAdminLauncher({choices:async()=>choices(),available:async()=>true,origin:()=> 'https://admin-dev-erpx.jesadakorn.com',denied:()=>false})();
+ const northstar=buildWorkspaceHoldingChoice('northstar','Northstar',[{companyId:'northstar-co',companyName:'Northstar',scopeKind:'holding',scopeNodeId:null}],[],true)!;
+ const launch=createAdminLauncher({
+  choices:async()=>[...choices(),northstar],
+  available:async input=>{
+   if(input.scope.holdingSlug==='northstar')throw Error('NATIVE_ACCOUNT_COMPANIES_TARGET_UNAVAILABLE');
+   return true;
+  },
+  origin:()=> 'https://admin-dev-erpx.jesadakorn.com',
+  denied:()=>false,
+ });
+ const links=await launch('acme');
  expect(links.map(link=>link.scope)).toEqual(productWorkspaceCandidates(choices()).map(candidate=>candidate.scope));
  expect(links[3].branch).toBe('Branch Two');
+ await expect(launch()).rejects.toThrow('NATIVE_ACCOUNT_COMPANIES_TARGET_UNAVAILABLE');
 });
 const grant = (companyId: string, packageId = "finance"): CompanyPackageGrant => ({ companyId, packageId, packageVersion: 1, state: "active", startsAt: 0, endsAt: null, version: 1, reason: "Fixture", evidence: "fixture" });
 function fixture() {
@@ -488,12 +499,23 @@ it('passes the active Holding to Office product choices only in Holding mode and
   process.env.ERPX_PRODUCT_ENVIRONMENT = 'development';
   try {
     menuSources.products.mockClear();
+    menuSources.admin.mockClear();
     await OfficeProductMenus({ accountId: 'u', productId: 'apps', companyId: 'c1', scopeBase: '/holdings/acme', workspaceLabel: 'Acme', language: 'en' });
     expect(menuSources.products).toHaveBeenCalledExactlyOnceWith(undefined, 'acme');
+    expect(menuSources.admin).toHaveBeenCalledExactlyOnceWith('acme');
+    const { ApiError } = await import('@erpx/platform-runtime-server/public/http');
+    const props = { accountId: 'u', productId: 'apps', companyId: 'c1', scopeBase: '/holdings/acme', workspaceLabel: 'Acme', language: 'en' } as const;
+    menuSources.products.mockRejectedValueOnce(new ApiError(503, 'PRIVATE_API_BUSY', 'Busy'));
+    const fallback = await OfficeProductMenus(props);
+    expect(fallback.props).toMatchObject({ href: '/?launcher=open', 'aria-label': 'Open apps and workspaces' });
+    menuSources.products.mockRejectedValueOnce(new Error('UNEXPECTED_LAUNCHER_FAILURE'));
+    await expect(OfficeProductMenus(props)).rejects.toThrow('UNEXPECTED_LAUNCHER_FAILURE');
   } finally {
     for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
   menuSources.products.mockClear();
+  menuSources.admin.mockClear();
   await OfficeProductMenus({ accountId: 'u', productId: 'apps', companyId: 'c1', scopeBase: '/holdings/acme', workspaceLabel: 'Acme', language: 'en' });
   expect(menuSources.products).toHaveBeenCalledExactlyOnceWith(undefined, undefined);
+  expect(menuSources.admin).toHaveBeenCalledExactlyOnceWith(undefined);
 });

@@ -11,9 +11,9 @@ pub mod facts;
 #[path = "../runtime/private-session-api.rs"]
 pub mod fixture;
 use erpx_files_server::public::attachment_scan::{AttachmentScanFailure, AttachmentScanScope};
+use erpx_platform_composition::files_system_scan::DevelopmentFilesScanConfiguration;
 use erpx_platform_runtime_server::public::postgres::LeasedDevelopmentDatabase;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, HoldingId};
-use erpx_platform_composition::files_system_scan::DevelopmentFilesScanConfiguration;
 use std::{collections::BTreeMap, sync::Arc};
 pub async fn lease(
     pool: &erpx_platform_runtime_server::public::postgres::DatabasePool,

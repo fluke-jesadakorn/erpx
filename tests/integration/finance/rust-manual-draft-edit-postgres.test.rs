@@ -10,7 +10,9 @@ mod source;
 use erpx_finance_server::public::{
     journal_review::*, manual_draft_edit::*, manual_draft_provenance::*, *,
 };
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgUnitOfWork, TransactionOptions};
+use erpx_platform_runtime_server::public::postgres::{
+    PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, UserId};
 use erpx_workflow_server::public::commands::*;
 use sqlx::PgConnection;
@@ -172,10 +174,22 @@ fn draft(memo: &str) -> JournalDraft {
     JournalDraft{chart_id:"chart".into(),period_id:"period".into(),entry_date:"2026-01-01".into(),currency:"THB".into(),fx_rate:None,is_opening:false,memo:memo.into(),source_type:"manual".into(),source_id:None,lines:serde_json::from_value(serde_json::json!([{"accountId":"cash","debit":"100.00","credit":"0"},{"accountId":"sales","debit":"0","credit":"100.00"}])).unwrap()}
 }
 fn dimensioned_draft(amount: &str, dimensions: serde_json::Value) -> JournalDraft {
-    JournalDraft{chart_id:"chart".into(),period_id:"period".into(),entry_date:"2026-01-01".into(),currency:"THB".into(),fx_rate:None,is_opening:false,memo:"Reviewed correction of the draft amount".into(),source_type:"manual".into(),source_id:None,lines:serde_json::from_value(serde_json::json!([
-        {"accountId":"cash","debit":amount,"credit":"0","dimensions":dimensions},
-        {"accountId":"sales","debit":"0","credit":amount,"dimensions":dimensions}
-    ])).unwrap()}
+    JournalDraft {
+        chart_id: "chart".into(),
+        period_id: "period".into(),
+        entry_date: "2026-01-01".into(),
+        currency: "THB".into(),
+        fx_rate: None,
+        is_opening: false,
+        memo: "Reviewed correction of the draft amount".into(),
+        source_type: "manual".into(),
+        source_id: None,
+        lines: serde_json::from_value(serde_json::json!([
+            {"accountId":"cash","debit":amount,"credit":"0","dimensions":dimensions},
+            {"accountId":"sales","debit":"0","credit":amount,"dimensions":dimensions}
+        ]))
+        .unwrap(),
+    }
 }
 async fn edit(
     pool: &erpx_platform_runtime_server::public::postgres::DatabasePool,

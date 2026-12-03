@@ -67,7 +67,9 @@ async fn field_history_finance_candidates_follow_selected_payment_and_journal_ro
 
 #[tokio::test]
 async fn assets_purchase_finance_source_retains_full_row_and_scoped_absence() {
-    use erpx_finance_server::public::asset_purchase_source::{lock_asset_purchase_finance_source,observe_asset_purchase_finance_source};
+    use erpx_finance_server::public::asset_purchase_source::{
+        lock_asset_purchase_finance_source, observe_asset_purchase_finance_source,
+    };
     use sqlx::Connection;
     fixture::with_database(3, |pool| async move {
         review::setup(&pool, false).await;
@@ -339,8 +341,10 @@ async fn committed_source_withdrawal_while_utility_fence_waits_is_seen_before_fi
 
 #[tokio::test]
 async fn global_raw_field_journal_marker_is_same_unit_and_retains_absence() {
+    use erpx_finance_server::public::field_attachment_routing::{
+        inspect_global_field_journal_finance_source, lock_field_attachment_finance_routing,
+    };
     use erpx_finance_server::public::raw_field_journal_marker::*;
-    use erpx_finance_server::public::field_attachment_routing::{inspect_global_field_journal_finance_source,lock_field_attachment_finance_routing};
     fixture::with_database(2, |pool| async move {
         review::setup(&pool, false).await;
         let id=format!("field-journal-{}", "x".repeat(220));
@@ -530,10 +534,18 @@ async fn service_customer_sources_retain_finance_party_lock_across_the_unit() {
 
 #[tokio::test]
 async fn payment_receipt_candidates_join_actual_field_invoice_and_revalidate() {
-    use erpx_finance_server::public::raw_field_invoice_marker::{inspect_payment_receipt_field_origin,lock_raw_field_invoice_marker_sources};
-    use erpx_finance_server::public::raw_field_payment_allocation_marker::{inspect_field_payment_origin,lock_raw_field_payment_allocation_sources};
-    use erpx_workflow_server::public::record_origin::{inspect_payment_origin_candidates,lock_payment_origin_candidate_sources};
-    use erpx_finance_server::public::field_attachment_routing::{inspect_global_field_payment_finance_sources,lock_field_attachment_finance_routing};
+    use erpx_finance_server::public::field_attachment_routing::{
+        inspect_global_field_payment_finance_sources, lock_field_attachment_finance_routing,
+    };
+    use erpx_finance_server::public::raw_field_invoice_marker::{
+        inspect_payment_receipt_field_origin, lock_raw_field_invoice_marker_sources,
+    };
+    use erpx_finance_server::public::raw_field_payment_allocation_marker::{
+        inspect_field_payment_origin, lock_raw_field_payment_allocation_sources,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_payment_origin_candidates, lock_payment_origin_candidate_sources,
+    };
     fixture::with_database(2, |pool| async move {
         review::setup(&pool,false).await;
         let mut tx=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
@@ -731,7 +743,9 @@ async fn initial_history_marker_roots_match_actual_legacy_book_company_rule() {
 
 #[tokio::test]
 async fn asset_finance_join_source_matches_actual_asset_ts_left_join() {
-    use erpx_finance_server::public::asset_purchase_source::{inspect_asset_purchase_finance_join,lock_asset_purchase_finance_source};
+    use erpx_finance_server::public::asset_purchase_source::{
+        inspect_asset_purchase_finance_join, lock_asset_purchase_finance_source,
+    };
     fixture::with_database(2,|pool|async move {
         review::setup(&pool,false).await;
         let script=r#"import fs from 'node:fs';if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const s=fs.readFileSync(process.argv[1],'utf8');const scope=s.match(/const scope=\"([^\"]+)\";/);const image=s.match(/if\(target\.kind===\"asset\"\)return `([^`]+)`;/);if(!scope||!image)throw Error('ASSET_SOURCE_MISSING');let n=0;const sql=new Function('file','scope','return `'+image[1]+'`')(false,scope[1]).replace(/\?/g,()=>'$'+(++n));process.stdout.write(JSON.stringify(sql));"#;
@@ -754,10 +768,10 @@ async fn asset_finance_join_source_matches_actual_asset_ts_left_join() {
 // and the unmounted composition's join shape. The Finance CTEs themselves come
 // from the actual Finance public owner ports below. No production SQL is
 // accepted from a request and no authority or purchase is claimed.
-const FIELD_HISTORY_FIELD_CTE:&str=r#"field_history_orders AS (SELECT id,company_id,branch_id,department_id,agreement_id,version FROM public.field_service_orders),field_history_order_events AS (SELECT id,order_id,version,action,actor_id,status,details_json FROM public.field_service_order_events),field_history_agreements AS (SELECT id,company_id,branch_id,department_id,customer_id FROM public.field_service_agreements),field_history_billing_releases AS (SELECT id,order_id,agreement_id,customer_id,currency,amount_minor,source_order_version,status,released_by,pricing_date FROM public.field_service_billing_releases),field_history_part_reservations AS (SELECT id,order_id,warehouse_id,product_id FROM public.field_service_part_reservations)"#;
-const FIELD_HISTORY_WORKFLOW_CTE:&str=r#"field_history_receipts AS (SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM public.command_receipts WHERE operation IN ('field.order.release-billing','field.order.issue-part','finance.payment.create'))"#;
-const FIELD_HISTORY_INVENTORY_CTE:&str=r#"field_history_consumptions AS (SELECT id,company_id,branch_id,department_id,source_kind,source_id,source_version,warehouse_id,product_id,quantity_milli,value_minor,currency,journal_id,created_by FROM public.operational_inventory_consumptions WHERE source_kind='field_service' AND quantity_milli>0 AND value_minor>0)"#;
-const FIELD_HISTORY_COMPOSED_JOINS:&str=r#", owned_field_invoice AS (
+const FIELD_HISTORY_FIELD_CTE: &str = r#"field_history_orders AS (SELECT id,company_id,branch_id,department_id,agreement_id,version FROM public.field_service_orders),field_history_order_events AS (SELECT id,order_id,version,action,actor_id,status,details_json FROM public.field_service_order_events),field_history_agreements AS (SELECT id,company_id,branch_id,department_id,customer_id FROM public.field_service_agreements),field_history_billing_releases AS (SELECT id,order_id,agreement_id,customer_id,currency,amount_minor,source_order_version,status,released_by,pricing_date FROM public.field_service_billing_releases),field_history_part_reservations AS (SELECT id,order_id,warehouse_id,product_id FROM public.field_service_part_reservations)"#;
+const FIELD_HISTORY_WORKFLOW_CTE: &str = r#"field_history_receipts AS (SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM public.command_receipts WHERE operation IN ('field.order.release-billing','field.order.issue-part','finance.payment.create'))"#;
+const FIELD_HISTORY_INVENTORY_CTE: &str = r#"field_history_consumptions AS (SELECT id,company_id,branch_id,department_id,source_kind,source_id,source_version,warehouse_id,product_id,quantity_milli,value_minor,currency,journal_id,created_by FROM public.operational_inventory_consumptions WHERE source_kind='field_service' AND quantity_milli>0 AND value_minor>0)"#;
+const FIELD_HISTORY_COMPOSED_JOINS: &str = r#", owned_field_invoice AS (
  SELECT i.company_id,i.id,i.journal_id FROM field_history_billing_releases b
  JOIN field_history_orders s ON s.id=b.order_id AND s.agreement_id=b.agreement_id AND s.version>=b.source_order_version
  JOIN field_history_agreements g ON g.id=s.agreement_id AND g.company_id=s.company_id AND g.branch_id=s.branch_id AND g.department_id IS NOT DISTINCT FROM s.department_id AND g.customer_id=b.customer_id
@@ -786,17 +800,57 @@ const FIELD_HISTORY_COMPOSED_JOINS:&str=r#", owned_field_invoice AS (
  AND (SELECT sum(debit_minor) FROM field_history_finance_journal_lines WHERE journal_id=j.id)=c.value_minor
  AND (SELECT sum(credit_minor) FROM field_history_finance_journal_lines WHERE journal_id=j.id)=c.value_minor
 )"#;
-const FIELD_HISTORY_PAYMENT_TAIL:&str=" SELECT EXISTS(SELECT 1 FROM owned_field_payment)";
-const FIELD_HISTORY_PARTS_TAIL:&str=" SELECT EXISTS(SELECT 1 FROM owned_field_parts)";
-const FIELD_HISTORY_JOURNAL_TAIL:&str=" SELECT EXISTS(SELECT company_id,id FROM owned_field_parts UNION SELECT i.company_id,r.id FROM owned_field_invoice i JOIN finance_history_roots r ON r.company_id=i.company_id AND r.id=i.journal_id UNION SELECT company_id,id FROM owned_field_payment)";
-fn field_finance_phase_sql(c:&erpx_finance_server::public::field_history_candidates::CurrentFieldHistoryFinanceCandidates<'_>,m:&erpx_finance_server::public::field_history_money_lines::CurrentFieldHistoryMoneyLines<'_,'_>,tail:&str)->String{
-    format!("{}, {}, {}, {}, {}{}{}",c.cte(),FIELD_HISTORY_WORKFLOW_CTE,m.cte_sql(),FIELD_HISTORY_INVENTORY_CTE,FIELD_HISTORY_FIELD_CTE,FIELD_HISTORY_COMPOSED_JOINS,tail)
+const FIELD_HISTORY_PAYMENT_TAIL: &str = " SELECT EXISTS(SELECT 1 FROM owned_field_payment)";
+const FIELD_HISTORY_PARTS_TAIL: &str = " SELECT EXISTS(SELECT 1 FROM owned_field_parts)";
+const FIELD_HISTORY_JOURNAL_TAIL: &str = " SELECT EXISTS(SELECT company_id,id FROM owned_field_parts UNION SELECT i.company_id,r.id FROM owned_field_invoice i JOIN finance_history_roots r ON r.company_id=i.company_id AND r.id=i.journal_id UNION SELECT company_id,id FROM owned_field_payment)";
+fn field_finance_phase_sql(
+    c: &erpx_finance_server::public::field_history_candidates::CurrentFieldHistoryFinanceCandidates<
+        '_,
+    >,
+    m: &erpx_finance_server::public::field_history_money_lines::CurrentFieldHistoryMoneyLines<
+        '_,
+        '_,
+    >,
+    tail: &str,
+) -> String {
+    format!(
+        "{}, {}, {}, {}, {}{}{}",
+        c.cte(),
+        FIELD_HISTORY_WORKFLOW_CTE,
+        m.cte_sql(),
+        FIELD_HISTORY_INVENTORY_CTE,
+        FIELD_HISTORY_FIELD_CTE,
+        FIELD_HISTORY_COMPOSED_JOINS,
+        tail
+    )
 }
-async fn field_finance_composed_bool(c:&mut sqlx::PgConnection,sql:&str,id:&str,company:&str,kind:&str)->bool{
-    sqlx::query_scalar::<_,bool>(sqlx::AssertSqlSafe(sql)).bind(id).bind(company).bind(kind).fetch_one(c).await.unwrap()
+async fn field_finance_composed_bool(
+    c: &mut sqlx::PgConnection,
+    sql: &str,
+    id: &str,
+    company: &str,
+    kind: &str,
+) -> bool {
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .bind(company)
+        .bind(kind)
+        .fetch_one(c)
+        .await
+        .unwrap()
 }
-async fn field_finance_ts_bool(c:&mut sqlx::PgConnection,sql:&str,company:&str,id:&str)->bool{
-    sqlx::query_scalar::<_,bool>(sqlx::AssertSqlSafe(sql)).bind(company).bind(id).fetch_one(c).await.unwrap()
+async fn field_finance_ts_bool(
+    c: &mut sqlx::PgConnection,
+    sql: &str,
+    company: &str,
+    id: &str,
+) -> bool {
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(sql))
+        .bind(company)
+        .bind(id)
+        .fetch_one(c)
+        .await
+        .unwrap()
 }
 
 /// Exercises the Finance owner's invoice/payment/parts candidate and Money

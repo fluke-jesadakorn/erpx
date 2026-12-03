@@ -225,6 +225,7 @@ export function StandardFrontAppShell({
     () => initialTheme,
   );
   const title = shortName + (app === "pos" ? " POS" : " PMS");
+  const ezzeDemo = process.env.NODE_ENV === "development" && app === "pos" && holdingSlug === "ezze" && companyId === "ezze-co";
   const base = "/front/" + encodeURIComponent(holdingSlug) + "/" + encodeURIComponent(companySlug);
   const appHome = standalone
     ? "/" + encodeURIComponent(holdingSlug) + "/" + encodeURIComponent(companySlug)
@@ -290,6 +291,7 @@ export function StandardFrontAppShell({
       <div
         className={styles.app}
         data-front-app={app}
+        data-front-demo={ezzeDemo ? "ezze-sushi" : undefined}
         data-front-location={frontLocation}
         style={style}
       >

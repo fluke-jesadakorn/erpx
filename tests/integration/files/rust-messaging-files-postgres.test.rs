@@ -3,12 +3,12 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
-use erpx_collaboration_server::public::messaging_http::{
-    MessagingFilesBindRequest, MessagingFilesContentRequest, MessagingFilesPort,
-};
 use erpx_collaboration_server::public::messaging_file_discard::{
     DiscardReceipt, MessagingFileDiscardFuture, MessagingFileDiscardPort,
     MessagingFileWithdrawRequest, discard_file,
+};
+use erpx_collaboration_server::public::messaging_http::{
+    MessagingFilesBindRequest, MessagingFilesContentRequest, MessagingFilesPort,
 };
 use erpx_collaboration_server::public::messaging_native::MessagingActor;
 use erpx_files_server::public::attachment_command::{
@@ -20,10 +20,12 @@ use erpx_files_server::public::messaging_files::{
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
-    load_migrations, migrate_database,
+    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, PgWorkFuture,
+    TransactionOptions, load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, TimestampMillis};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, TimestampMillis,
+};
 use sqlx::PgConnection;
 use std::future::Future;
 use std::sync::Arc;
@@ -363,8 +365,7 @@ impl AttachmentWithdrawAuthority for TestWithdrawAuthority {
         target: &'c WithdrawTarget<'c>,
     ) -> PgWorkFuture<'c, (), BusinessError> {
         Box::pin(async move {
-            if target.company_id != self.company.as_str()
-                || target.target_type != "messaging_room"
+            if target.company_id != self.company.as_str() || target.target_type != "messaging_room"
             {
                 return Err(PgTransactionError::Business(BusinessError::new(
                     FailureKind::Forbidden,
@@ -438,9 +439,7 @@ async fn discard(
 ) -> Result<DiscardReceipt, PgTransactionError<BusinessError>> {
     let unit = PgUnitOfWork::new(pool.clone());
     let port = TestDiscardPort {
-        authority: TestWithdrawAuthority {
-            company: company(),
-        },
+        authority: TestWithdrawAuthority { company: company() },
     };
     let actor = actor.clone();
     let file_id = file_id.to_owned();

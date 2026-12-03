@@ -15,11 +15,11 @@ use erpx_finance_server::public::sales_invoice_edit::{
     SalesInvoiceEditInput, SalesInvoiceEditLine, SalesInvoiceVoidInput,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -41,8 +41,8 @@ fn service(p: &Prepared) -> FinanceJournalDetailService<facts::TestClock> {
 fn owned_maker(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }
@@ -370,14 +370,15 @@ async fn sales_invoice_void_writes_terminal_state_and_rejects_stale_versions() {
         assert_eq!(invoice.try_get::<i64, _>("outstanding_minor").unwrap(), 0);
         assert_eq!(invoice.try_get::<i64, _>("version").unwrap(), 2);
 
-        let receipt = sqlx::query(
-            "SELECT operation FROM command_receipts WHERE command_id=$1",
-        )
-        .bind(key)
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
-        assert_eq!(receipt.try_get::<String, _>("operation").unwrap(), "finance.invoice.void");
+        let receipt = sqlx::query("SELECT operation FROM command_receipts WHERE command_id=$1")
+            .bind(key)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(
+            receipt.try_get::<String, _>("operation").unwrap(),
+            "finance.invoice.void"
+        );
 
         let replay = service(&p)
             .void_sales_invoice(
@@ -408,7 +409,9 @@ async fn sales_invoice_void_writes_terminal_state_and_rejects_stale_versions() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "VERSION_CONFLICT");
             }
             other => panic!("stale void must conflict: {other:?}"),

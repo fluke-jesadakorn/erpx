@@ -11,10 +11,10 @@ use erpx_files_server::public::field_visit_intake::{
     FieldIntakeAvailability, FieldSetRequest, create_field_set, prepare_field_intake,
 };
 use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use erpx_platform_composition::field_attachment_intake::{
     FieldAttachmentIntakeAuthority, FieldAttachmentIntakeSources,
 };
+use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -94,11 +94,24 @@ async fn actual_field_proof_commits_one_set_and_reuses_its_original_draft() {
 
 #[derive(Clone)]
 struct FieldFileSavepointSources;
-impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation for FieldFileSavepointSources {
-    fn prepare<'c>(&'c self,c:&'c mut sqlx::PgConnection)->erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c,(),erpx_platform_shared_server::public::BusinessError> {
+impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation
+    for FieldFileSavepointSources
+{
+    fn prepare<'c>(
+        &'c self,
+        c: &'c mut sqlx::PgConnection,
+    ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<
+        'c,
+        (),
+        erpx_platform_shared_server::public::BusinessError,
+    > {
         Box::pin(async move {
-            sqlx::query("SELECT pg_current_xact_id()").execute(&mut *c).await?;
-            sqlx::query("SAVEPOINT before_field_file_sources").execute(&mut *c).await?;
+            sqlx::query("SELECT pg_current_xact_id()")
+                .execute(&mut *c)
+                .await?;
+            sqlx::query("SAVEPOINT before_field_file_sources")
+                .execute(&mut *c)
+                .await?;
             erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation::prepare(&FieldAttachmentIntakeSources,c).await
         })
     }
@@ -131,7 +144,10 @@ async fn field_file_source_rechecks_utility_locks_after_savepoint_rollback() {
 
 #[tokio::test]
 async fn field_file_require_held_distinguishes_read_and_bind_modes() {
-    use erpx_field_service_server::public::file_source::{FieldFileSourceLockMode as Mode,lock_field_file_bind_sources,lock_field_file_sources,require_field_file_sources_held};
+    use erpx_field_service_server::public::file_source::{
+        FieldFileSourceLockMode as Mode, lock_field_file_bind_sources, lock_field_file_sources,
+        require_field_file_sources_held,
+    };
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;let db=p.pool().raw();
         let mut outside=db.acquire().await.unwrap();assert!(require_field_file_sources_held(&mut outside,Mode::Read).await.is_err());drop(outside);
@@ -147,7 +163,9 @@ async fn field_file_require_held_distinguishes_read_and_bind_modes() {
 
 #[tokio::test]
 async fn selected_field_bind_writer_rejects_read_only_source_fence() {
-    use erpx_field_service_server::public::file_source::{bind_field_file_evidence,read_field_file_source};
+    use erpx_field_service_server::public::file_source::{
+        bind_field_file_evidence, read_field_file_source,
+    };
     use erpx_platform_runtime_server::public::postgres::PgTransactionError;
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;let clock=p.review.system.scenario.clock.clone();
@@ -168,9 +186,15 @@ async fn selected_field_bind_writer_rejects_read_only_source_fence() {
 
 #[tokio::test]
 async fn files_workflow_finance_batch_classifies_both_global_payment_branches() {
-    use erpx_files_server::public::field_attachment_ancestry::{inspect_field_attachment_ancestry,lock_field_attachment_ancestry};
-    use erpx_workflow_server::public::record_origin::{inspect_field_payment_receipt_batch,lock_payment_origin_candidate_sources};
-    use erpx_finance_server::public::raw_field_payment_allocation_marker::{inspect_field_payment_origin_batch,lock_raw_field_payment_allocation_sources};
+    use erpx_files_server::public::field_attachment_ancestry::{
+        inspect_field_attachment_ancestry, lock_field_attachment_ancestry,
+    };
+    use erpx_finance_server::public::raw_field_payment_allocation_marker::{
+        inspect_field_payment_origin_batch, lock_raw_field_payment_allocation_sources,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_payment_receipt_batch, lock_payment_origin_candidate_sources,
+    };
     // Uses the actual three owner ports on a migrated Holding DB. This is a
     // routing predicate test, not selected authorization or purchase evidence.
     facts::account::with_system(|system| async move {
@@ -257,15 +281,32 @@ async fn files_workflow_finance_batch_classifies_both_global_payment_branches() 
 
 #[tokio::test]
 async fn files_finance_inventory_batch_classifies_global_field_journals() {
-    use erpx_files_server::public::field_attachment_ancestry::{CurrentFieldAttachmentAncestry,inspect_field_attachment_ancestry,lock_field_attachment_ancestry};
+    use erpx_files_server::public::field_attachment_ancestry::{
+        CurrentFieldAttachmentAncestry, inspect_field_attachment_ancestry,
+        lock_field_attachment_ancestry,
+    };
+    use erpx_finance_server::public::raw_field_journal_marker::{
+        inspect_field_journal_marker_batch, lock_raw_field_journal_marker_sources_nowait,
+    };
+    use erpx_inventory_server::public::field_journal_consumption_marker::{
+        FieldJournalTargets, inspect_field_journal_consumption_batch,
+        lock_field_journal_consumption_batch_sources,
+    };
     use erpx_workflow_server::public::record_origin::FieldPaymentTargets;
-    use erpx_inventory_server::public::field_journal_consumption_marker::{FieldJournalTargets,inspect_field_journal_consumption_batch,lock_field_journal_consumption_batch_sources};
-    use erpx_finance_server::public::raw_field_journal_marker::{inspect_field_journal_marker_batch,lock_raw_field_journal_marker_sources_nowait};
     struct InventorySource<'a>(&'a CurrentFieldAttachmentAncestry);
     impl FieldJournalTargets for InventorySource<'_> {
-        fn relation_identifier(&self)->&str{FieldPaymentTargets::relation_identifier(self.0)}
-        fn require_current<'a>(&'a self,c:&'a mut sqlx::PgConnection)->erpx_platform_runtime_server::public::postgres::PgWorkFuture<'a,(),erpx_platform_shared_server::public::BusinessError>{
-            Box::pin(async move{self.0.require_current(c).await})
+        fn relation_identifier(&self) -> &str {
+            FieldPaymentTargets::relation_identifier(self.0)
+        }
+        fn require_current<'a>(
+            &'a self,
+            c: &'a mut sqlx::PgConnection,
+        ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<
+            'a,
+            (),
+            erpx_platform_shared_server::public::BusinessError,
+        > {
+            Box::pin(async move { self.0.require_current(c).await })
         }
     }
     // Raw routing evidence only. Deferred owner write guards remain enabled;
@@ -373,16 +414,42 @@ async fn files_finance_inventory_batch_classifies_global_field_journals() {
 
 #[tokio::test]
 async fn no_temp_files_workflow_finance_routing_retains_separate_path_vectors() {
-    use erpx_files_server::public::field_attachment_routing::{inspect_field_attachment_routing,lock_field_attachment_routing_sources};
-    use erpx_workflow_server::public::record_origin::{inspect_field_payment_routing,lock_field_payment_routing_sources};
-    use erpx_finance_server::public::field_attachment_routing::{inspect_finance_field_routing,lock_field_attachment_finance_routing,PathFlags};
-    use erpx_inventory_server::public::field_journal_consumption_marker::{FieldJournalRoutingSource,inspect_field_journal_routing,lock_field_journal_routing_sources};
-    struct InventorySource<'a>(&'a erpx_files_server::public::field_attachment_routing::CurrentFieldAttachmentRouting);
+    use erpx_files_server::public::field_attachment_routing::{
+        inspect_field_attachment_routing, lock_field_attachment_routing_sources,
+    };
+    use erpx_finance_server::public::field_attachment_routing::{
+        PathFlags, inspect_finance_field_routing, lock_field_attachment_finance_routing,
+    };
+    use erpx_inventory_server::public::field_journal_consumption_marker::{
+        FieldJournalRoutingSource, inspect_field_journal_routing,
+        lock_field_journal_routing_sources,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_payment_routing, lock_field_payment_routing_sources,
+    };
+    struct InventorySource<'a>(
+        &'a erpx_files_server::public::field_attachment_routing::CurrentFieldAttachmentRouting,
+    );
     impl FieldJournalRoutingSource for InventorySource<'_> {
-        fn selected_link_id(&self)->&str{self.0.selected_link_id()}
-        fn company_id(&self)->&str{self.0.company_id()}
-        fn ancestry_sql(&self)->&'static str{erpx_files_server::public::field_attachment_routing::FIELD_ATTACHMENT_ANCESTRY_SQL}
-        fn require_current<'a>(&'a self,c:&'a mut sqlx::PgConnection)->erpx_platform_runtime_server::public::postgres::PgWorkFuture<'a,(),erpx_platform_shared_server::public::BusinessError>{Box::pin(async move{self.0.require_current(c).await})}
+        fn selected_link_id(&self) -> &str {
+            self.0.selected_link_id()
+        }
+        fn company_id(&self) -> &str {
+            self.0.company_id()
+        }
+        fn ancestry_sql(&self) -> &'static str {
+            erpx_files_server::public::field_attachment_routing::FIELD_ATTACHMENT_ANCESTRY_SQL
+        }
+        fn require_current<'a>(
+            &'a self,
+            c: &'a mut sqlx::PgConnection,
+        ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<
+            'a,
+            (),
+            erpx_platform_shared_server::public::BusinessError,
+        > {
+            Box::pin(async move { self.0.require_current(c).await })
+        }
     }
     // Owner-proof fixture uses the existing test administrator. This proves no
     // TEMP is used in the path, not restricted application-role permissions.
@@ -483,9 +550,11 @@ async fn no_temp_files_workflow_finance_routing_retains_separate_path_vectors() 
 #[tokio::test]
 async fn initial_count_terminal_history_matches_actual_supply_sql_and_version_chain() {
     use erpx_files_server::public::count_history_attachment_sources::*;
-    use erpx_inventory_server::public::{count_terminal_history_source::*,initial_count_history_source::*};
-    use erpx_workflow_server::public::record_origin::*;
+    use erpx_inventory_server::public::{
+        count_terminal_history_source::*, initial_count_history_source::*,
+    };
     use erpx_platform_composition::initial_count_terminal_history::inspect_initial_count_terminal_history;
+    use erpx_workflow_server::public::record_origin::*;
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;
         let mut tx=p.pool().raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
@@ -519,7 +588,7 @@ async fn field_file_source_accepts_large_persisted_reservation_history() {
     // Read the original retired owner function at its immutable cutover parent.
     // Actual owner dependency exports still supply the SQL fragments; the
     // original query is executed in the same leased Holding transaction.
-    let script=r#"
+    let script = r#"
 if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');
 const {execFileSync}=await import('node:child_process');
 const source=execFileSync('git',['show','e4be8bddb^:modules/field-service/server/src/adapters/purchases.ts'],{encoding:'utf8'});
@@ -536,10 +605,23 @@ const js=new Bun.Transpiler({loader:'ts'}).transformSync(fnMatch[0].replace(/^ex
 const query=Function('scope','fieldServiceTechnicianPredicate','fieldServiceCustomerSourceRows','fieldServiceAssetSourceRows','fieldServiceTicketSourceRows',js+'\nreturn serviceOwnerSourceQuery;')(JSON.parse(scopeMatch[1]),fieldServiceTechnicianPredicate,fieldServiceCustomerSourceRows,fieldServiceAssetSourceRows,fieldServiceTicketSourceRows)({kind:'order',id:'issue-order'},true);
 let n=0;process.stdout.write(query.replace(/\?/g,()=>'$'+(++n)));
 "#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();
-    assert!(out.status.success(),"original TypeScript Field source oracle unavailable");let query=String::from_utf8(out.stdout).unwrap();
-    let source_sql=format!("SELECT octet_length(image),jsonb_array_length(image::jsonb->'parts'),encode(sha256(convert_to((image::jsonb->'parts')::text,'UTF8')),'hex') FROM ({query}) original");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .arg("--conditions=react-server")
+            .arg("-e")
+            .arg(script)
+            .output()
+            .unwrap();
+    assert!(
+        out.status.success(),
+        "original TypeScript Field source oracle unavailable"
+    );
+    let query = String::from_utf8(out.stdout).unwrap();
+    let source_sql = format!(
+        "SELECT octet_length(image),jsonb_array_length(image::jsonb->'parts'),encode(sha256(convert_to((image::jsonb->'parts')::text,'UTF8')),'hex') FROM ({query}) original"
+    );
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;
         // Historical schema-valid released rows: 2,800-char reasons satisfy

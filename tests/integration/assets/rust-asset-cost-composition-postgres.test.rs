@@ -6,9 +6,11 @@
 mod fixture;
 
 use erpx_assets_server::public::asset_register::{AcquisitionCostProvider, NewAsset};
-use erpx_platform_runtime_server::public::postgres::{MigrationTrack, load_migrations, migrate_database};
-use erpx_platform_shared_server::public::{Clock, CompanyId, TimestampMillis};
 use erpx_platform_composition::asset_http::FinanceAssetCost;
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, load_migrations, migrate_database,
+};
+use erpx_platform_shared_server::public::{Clock, CompanyId, TimestampMillis};
 
 struct TestClock;
 
@@ -19,14 +21,18 @@ impl Clock for TestClock {
 }
 
 fn asset(cost_minor: i64, currency: &str, acquired_date: &str) -> NewAsset {
-    NewAsset::parse(&serde_json::json!({
-        "branchId": "branch",
-        "code": "COMPOSITION-COST-1",
-        "name": "Composition cost asset",
-        "category": "equipment",
-        "currency": currency,
-        "acquiredDate": acquired_date,
-    }), cost_minor).expect("valid Asset fixture")
+    NewAsset::parse(
+        &serde_json::json!({
+            "branchId": "branch",
+            "code": "COMPOSITION-COST-1",
+            "name": "Composition cost asset",
+            "category": "equipment",
+            "currency": currency,
+            "acquiredDate": acquired_date,
+        }),
+        cost_minor,
+    )
+    .expect("valid Asset fixture")
 }
 
 #[tokio::test]
@@ -99,12 +105,29 @@ async fn composition_finance_cost_snapshot_is_exact_and_rolls_back_with_the_asse
 
 #[tokio::test]
 async fn maintenance_purchase_image_matches_real_ts_query_for_work_and_plan() {
-    use erpx_assets_server::public::asset_purchase_source::{inspect_asset_maintenance_join,lock_asset_purchase_sources};
-    use erpx_maintenance_server::public::{asset_purchase_locks::{bind_maintenance_asset_purchase_sources,lock_maintenance_asset_purchase_sources},asset_purchase_record::{observe_maintenance_asset_purchase_record,MaintenanceAssetPurchaseKind}};
-    use erpx_identity_access_server::public::{permission_catalog_lock::lock_permission_catalog_sources,sales_recipient::{lock_sales_recipient_sources,inspect_sales_assignment_join,inspect_sales_iam_boundary}};
-    use erpx_people_payroll_server::public::{workforce_reference::inspect_sales_workforce_join,identity_facts::inspect_people_sales_authority_boundary};
-    use erpx_organization_server::public::inspect_organization_sales_authority_boundary;
+    use erpx_assets_server::public::asset_purchase_source::{
+        inspect_asset_maintenance_join, lock_asset_purchase_sources,
+    };
+    use erpx_identity_access_server::public::{
+        permission_catalog_lock::lock_permission_catalog_sources,
+        sales_recipient::{
+            inspect_sales_assignment_join, inspect_sales_iam_boundary, lock_sales_recipient_sources,
+        },
+    };
+    use erpx_maintenance_server::public::{
+        asset_purchase_locks::{
+            bind_maintenance_asset_purchase_sources, lock_maintenance_asset_purchase_sources,
+        },
+        asset_purchase_record::{
+            MaintenanceAssetPurchaseKind, observe_maintenance_asset_purchase_record,
+        },
+    };
     use erpx_manage_erpx_server::public::inspect_beta_policy_authority_boundary;
+    use erpx_organization_server::public::inspect_organization_sales_authority_boundary;
+    use erpx_people_payroll_server::public::{
+        identity_facts::inspect_people_sales_authority_boundary,
+        workforce_reference::inspect_sales_workforce_join,
+    };
     use erpx_platform_composition::maintenance_asset_purchase_image::MaintenanceAssetPurchaseSources;
     fixture::with_database(2,|pool|async move {
         let files=load_migrations(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),MigrationTrack::HoldingWrite).await.unwrap();
@@ -170,8 +193,12 @@ async fn maintenance_purchase_image_matches_real_ts_query_for_work_and_plan() {
 
 #[tokio::test]
 async fn linked_asset_purchase_image_matches_actual_ts_and_revalidates() {
-    use erpx_assets_server::public::asset_purchase_source::{lock_asset_purchase_sources,observe_asset_purchase_source};
-    use erpx_finance_server::public::asset_purchase_source::{lock_asset_purchase_finance_source,inspect_asset_purchase_finance_join};
+    use erpx_assets_server::public::asset_purchase_source::{
+        lock_asset_purchase_sources, observe_asset_purchase_source,
+    };
+    use erpx_finance_server::public::asset_purchase_source::{
+        inspect_asset_purchase_finance_join, lock_asset_purchase_finance_source,
+    };
     use erpx_platform_composition::asset_purchase_image::AssetPurchaseSources;
     fixture::with_database(2,|pool|async move {
         let files=load_migrations(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),MigrationTrack::HoldingWrite).await.unwrap();
@@ -202,21 +229,69 @@ async fn linked_asset_purchase_image_matches_actual_ts_and_revalidates() {
 
 #[tokio::test]
 async fn retirement_work_port_uses_actual_maintenance_witness_and_global_predicate() {
-    use erpx_assets_server::public::asset_register::{AssetAction,AssetActor,AssetChange,AssetFuture,AssetRepository,NoCommandLedger,PgAssetRegister,asset_after,change_asset};
-    use erpx_platform_shared_server::public::{RecordId,UserId};
-    use erpx_assets_server::public::asset_purchase_source::{lock_asset_purchase_sources,observe_asset_purchase_source};
+    use erpx_assets_server::public::asset_purchase_source::{
+        lock_asset_purchase_sources, observe_asset_purchase_source,
+    };
+    use erpx_assets_server::public::asset_register::{
+        AssetAction, AssetActor, AssetChange, AssetFuture, AssetRepository, NoCommandLedger,
+        PgAssetRegister, asset_after, change_asset,
+    };
+    use erpx_assets_server::public::retirement_work::{
+        AssetRetirementWorkEffect, AssetRetirementWorkSource, prepare_asset_retirement_work,
+    };
+    use erpx_maintenance_server::public::{
+        asset_purchase_locks::{
+            MaintenanceAssetPurchaseLocks, bind_maintenance_asset_purchase_sources,
+            lock_maintenance_asset_purchase_sources,
+        },
+        asset_purchase_record::{CurrentAssetRetirementWork, observe_asset_retirement_work},
+    };
     use erpx_platform_composition::asset_retirement_work::inspect_asset_retirement_guard;
-    use erpx_assets_server::public::retirement_work::{AssetRetirementWorkEffect,AssetRetirementWorkSource,prepare_asset_retirement_work};
-    use erpx_maintenance_server::public::{asset_purchase_locks::{MaintenanceAssetPurchaseLocks,lock_maintenance_asset_purchase_sources,bind_maintenance_asset_purchase_sources},asset_purchase_record::{CurrentAssetRetirementWork,observe_asset_retirement_work}};
     use erpx_platform_runtime_server::public::postgres::PgTransactionError;
     use erpx_platform_shared_server::public::BusinessError;
-    type Error=PgTransactionError<BusinessError>;
+    use erpx_platform_shared_server::public::{RecordId, UserId};
+    type Error = PgTransactionError<BusinessError>;
     struct Source<'a>(&'a MaintenanceAssetPurchaseLocks);
     struct Effect<'a>(CurrentAssetRetirementWork<'a>);
-    impl AssetRetirementWorkEffect for Effect<'_>{fn is_clear(&self)->bool{self.0.is_clear()}fn require_current<'a>(&'a self,c:&'a mut sqlx::PgConnection)->AssetFuture<'a,(),Error>{Box::pin(async move{self.0.require_current(c).await})}}
-    impl<'s> AssetRetirementWorkSource for Source<'s>{type Effect=Effect<'s>;fn observe<'a>(&'a mut self,c:&'a mut sqlx::PgConnection,id:&'a str)->AssetFuture<'a,Self::Effect,Error>{let locks=self.0;Box::pin(async move{Ok(Effect(observe_asset_retirement_work(c,locks,id).await?))})}}
+    impl AssetRetirementWorkEffect for Effect<'_> {
+        fn is_clear(&self) -> bool {
+            self.0.is_clear()
+        }
+        fn require_current<'a>(
+            &'a self,
+            c: &'a mut sqlx::PgConnection,
+        ) -> AssetFuture<'a, (), Error> {
+            Box::pin(async move { self.0.require_current(c).await })
+        }
+    }
+    impl<'s> AssetRetirementWorkSource for Source<'s> {
+        type Effect = Effect<'s>;
+        fn observe<'a>(
+            &'a mut self,
+            c: &'a mut sqlx::PgConnection,
+            id: &'a str,
+        ) -> AssetFuture<'a, Self::Effect, Error> {
+            let locks = self.0;
+            Box::pin(async move { Ok(Effect(observe_asset_retirement_work(c, locks, id).await?)) })
+        }
+    }
     struct WriterSource<'s>(&'s MaintenanceAssetPurchaseLocks);
-    impl<'s> AssetRetirementWorkSource for WriterSource<'s>{type Effect=Box<dyn AssetRetirementWorkEffect+'s>;fn observe<'a>(&'a mut self,c:&'a mut sqlx::PgConnection,id:&'a str)->AssetFuture<'a,Self::Effect,Error>{let locks=self.0;Box::pin(async move{Ok(Box::new(Effect(observe_asset_retirement_work(c,locks,id).await?)) as Box<dyn AssetRetirementWorkEffect+'s>)})}}
+    impl<'s> AssetRetirementWorkSource for WriterSource<'s> {
+        type Effect = Box<dyn AssetRetirementWorkEffect + 's>;
+        fn observe<'a>(
+            &'a mut self,
+            c: &'a mut sqlx::PgConnection,
+            id: &'a str,
+        ) -> AssetFuture<'a, Self::Effect, Error> {
+            let locks = self.0;
+            Box::pin(async move {
+                Ok(
+                    Box::new(Effect(observe_asset_retirement_work(c, locks, id).await?))
+                        as Box<dyn AssetRetirementWorkEffect + 's>,
+                )
+            })
+        }
+    }
     fixture::with_database(2,|pool|async move{
         let files=load_migrations(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&files).await.unwrap();
         sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('company','company','company','Company',NULL,'company',NULL,'active'),('branch','branch','branch','Branch','company','company',NULL,'active'),('foreign','company','foreign','Foreign',NULL,'foreign',NULL,'active'),('foreign-branch','branch','foreign-branch','Foreign branch','foreign','foreign',NULL,'active'); INSERT INTO operational_assets(id,company_id,branch_id,code,name,category,currency,cost_minor,acquired_date,created_by,created_at,updated_at) VALUES('blocked','company','branch','B','Blocked','equipment','THB',0,'2026-01-01','fixture',1,1),('clear','company','branch','C','Clear','equipment','THB',0,'2026-01-01','fixture',1,1); INSERT INTO maintenance_work_orders(id,company_id,branch_id,asset_id,title,priority,status,owner_id,created_by,created_at,updated_at) VALUES('foreign-work','foreign','foreign-branch','blocked','Work','normal','open','worker','fixture',1,1)").execute(pool.raw()).await.unwrap();

@@ -487,10 +487,12 @@ fn link_caption_and_component_ref_use_byte_bounds() {
 
 #[test]
 fn asset_descriptor_scope_matches_actual_typescript_policy() {
-    use erpx_files_server::public::attachment_read::{AssetReadDescriptor,asset_descriptor_read_scope};
+    use erpx_files_server::public::attachment_read::{
+        AssetReadDescriptor, asset_descriptor_read_scope,
+    };
     // Invoke the actual TS application policy and registry. The mock is only
     // the already-retained assignment/Asset descriptor; purchase is separate.
-    let script=r#"
+    let script = r#"
 import {createAttachmentPolicy} from '@erpx/files-server/application/attachments/policy';
 import {createOperationalAttachmentPolicy} from '@erpx/files-server/application/attachments/remaining-operational-policy';
 const api=createAttachmentPolicy({clock:{now:()=>1},error:(status,code,message)=>Object.assign(new Error(message),{status,code})});
@@ -564,11 +566,23 @@ const output=[];for(const [allowed,branch,department,row,hasModule=true] of case
         ),
         (true, false, None, None, Some(("branch", None, 1))),
     ];
-    for (index,(allowed,has_module,branch,department,row)) in cases.into_iter().enumerate(){
-        let descriptor=row.map(|(branch,department,version)|AssetReadDescriptor{company_id:"company",branch_id:Some(branch),department_id:department,version});
-        match asset_descriptor_read_scope(allowed,has_module,branch,department,descriptor){
-            Ok(actual)=>{let expected=&oracle[index]["ok"];assert_eq!(expected["companyId"],actual.company_id);assert_eq!(expected["branchId"].as_str(),actual.branch_id);assert_eq!(expected["departmentId"].as_str(),actual.department_id);assert_eq!(expected["version"].as_f64(),Some(actual.version));assert_eq!(expected["editable"],actual.editable);}
-            Err(error)=>assert_eq!(oracle[index]["code"],error.code,"case {index}"),
+    for (index, (allowed, has_module, branch, department, row)) in cases.into_iter().enumerate() {
+        let descriptor = row.map(|(branch, department, version)| AssetReadDescriptor {
+            company_id: "company",
+            branch_id: Some(branch),
+            department_id: department,
+            version,
+        });
+        match asset_descriptor_read_scope(allowed, has_module, branch, department, descriptor) {
+            Ok(actual) => {
+                let expected = &oracle[index]["ok"];
+                assert_eq!(expected["companyId"], actual.company_id);
+                assert_eq!(expected["branchId"].as_str(), actual.branch_id);
+                assert_eq!(expected["departmentId"].as_str(), actual.department_id);
+                assert_eq!(expected["version"].as_f64(), Some(actual.version));
+                assert_eq!(expected["editable"], actual.editable);
+            }
+            Err(error) => assert_eq!(oracle[index]["code"], error.code, "case {index}"),
         }
     }
 }

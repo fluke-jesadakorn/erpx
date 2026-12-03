@@ -16,9 +16,6 @@ use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 #[cfg(feature = "private-field-api")]
 use erpx_identity_access_server::public::SystemAuthenticationSecrets;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
-use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
-use erpx_workflow_server::public::commands::CommandJson;
 #[cfg(feature = "private-field-api")]
 use erpx_platform_composition::private_development_api::{
     DevelopmentApiConfiguration, assemble_development_api,
@@ -26,10 +23,17 @@ use erpx_platform_composition::private_development_api::{
 use erpx_platform_composition::{
     business_http::BusinessScopeSlugs, field_service_http::*, field_service_parts::*,
 };
+use erpx_platform_runtime_server::public::postgres::{
+    PersistenceError, PgTransactionError, PgWorkFuture,
+};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
+use erpx_workflow_server::public::commands::CommandJson;
 use facts::*;
-use sqlx::PgConnection;
 #[cfg(feature = "private-field-api")]
 use sqlx::Acquire;
+use sqlx::PgConnection;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -60,32 +64,174 @@ use tower::ServiceExt;
 /// Exercise the unmounted Field-source classifier against actual committed
 /// owner rows in an isolated test Holding. It grants no IAM or purchase right.
 #[cfg(feature = "private-field-api")]
-async fn assert_actual_field_journal_history(db:&sqlx::PgPool,id:&str,company:&str,expected:bool,stale_order:Option<&str>) {
-    use erpx_field_service_server::public::finance_lineage::{field_finance_source,inspect_field_history_join,lock_field_history_join_sources};
-    use erpx_finance_server::public::attachment_target_source::{FinanceAttachmentTargetKind,inspect_canonical_finance_history_journal_roots,lock_canonical_finance_attachment_targets,lock_canonical_finance_history_book_roots,observe_canonical_finance_attachment_target};
-    use erpx_finance_server::public::field_history_candidates::{inspect_field_history_finance_candidates,lock_field_history_finance_candidate_sources};
-    use erpx_finance_server::public::field_history_money_lines::{inspect_field_history_money_lines,lock_field_history_money_line_sources};
-    use erpx_inventory_server::public::field_history_consumption::{inspect_field_history_consumption_join,lock_field_history_consumption_join_sources};
-    use erpx_workflow_server::public::record_origin::{inspect_field_history_receipt_join,lock_field_history_receipt_join_sources};
-    use erpx_platform_composition::field_finance_history::{FieldFinanceHistoryPhase,inspect_field_finance_history};
+async fn assert_actual_field_journal_history(
+    db: &sqlx::PgPool,
+    id: &str,
+    company: &str,
+    expected: bool,
+    stale_order: Option<&str>,
+) {
+    use erpx_field_service_server::public::finance_lineage::{
+        field_finance_source, inspect_field_history_join, lock_field_history_join_sources,
+    };
+    use erpx_finance_server::public::attachment_target_source::{
+        FinanceAttachmentTargetKind, inspect_canonical_finance_history_journal_roots,
+        lock_canonical_finance_attachment_targets, lock_canonical_finance_history_book_roots,
+        observe_canonical_finance_attachment_target,
+    };
+    use erpx_finance_server::public::field_history_candidates::{
+        inspect_field_history_finance_candidates, lock_field_history_finance_candidate_sources,
+    };
+    use erpx_finance_server::public::field_history_money_lines::{
+        inspect_field_history_money_lines, lock_field_history_money_line_sources,
+    };
+    use erpx_inventory_server::public::field_history_consumption::{
+        inspect_field_history_consumption_join, lock_field_history_consumption_join_sources,
+    };
+    use erpx_platform_composition::field_finance_history::{
+        FieldFinanceHistoryPhase, inspect_field_finance_history,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_history_receipt_join, lock_field_history_receipt_join_sources,
+    };
     // Oracles are the owner's fixed Rust SQL contract; no TypeScript source
     // import and no Node runtime are needed for the retired literals.
-    let original=|source:&str|format!("SELECT EXISTS(SELECT 1 FROM public.finance_journals d WHERE d.id=$1 AND d.company_id=$2 AND EXISTS(SELECT 1 FROM (SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM public.finance_book_postings b JOIN public.finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id) root JOIN ({source}) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id))");
-    let journal_sql=original(field_finance_source("journal"));let parts_sql=original(field_finance_source("partsJournal"));
-    let mut tx=db.begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
+    let original = |source: &str| {
+        format!(
+            "SELECT EXISTS(SELECT 1 FROM public.finance_journals d WHERE d.id=$1 AND d.company_id=$2 AND EXISTS(SELECT 1 FROM (SELECT d.id,d.company_id UNION SELECT p.id,p.company_id FROM public.finance_book_postings b JOIN public.finance_journals p ON p.id=b.primary_journal_id AND p.company_id=d.company_id WHERE b.secondary_journal_id=d.id) root JOIN ({source}) owner_source ON owner_source.id=root.id AND owner_source.company_id=root.company_id))"
+        )
+    };
+    let journal_sql = original(field_finance_source("journal"));
+    let parts_sql = original(field_finance_source("partsJournal"));
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     // Utility locks precede the first protected snapshot. This isolated test
     // demonstrates one coordinator order, not a proof of global lock ordering.
-    lock_canonical_finance_attachment_targets(&mut tx).await.unwrap();lock_canonical_finance_history_book_roots(&mut tx).await.unwrap();lock_field_history_finance_candidate_sources(&mut tx).await.unwrap();lock_field_history_money_line_sources(&mut tx).await.unwrap();lock_field_history_receipt_join_sources(&mut tx).await.unwrap();lock_field_history_consumption_join_sources(&mut tx).await.unwrap();lock_field_history_join_sources(&mut tx).await.unwrap();
-    let company=CompanyId::new(company).unwrap();let target=observe_canonical_finance_attachment_target(&mut tx,FinanceAttachmentTargetKind::Journal,&company,id).await.unwrap();let roots=inspect_canonical_finance_history_journal_roots(&mut tx,&target).await.unwrap();let finance=inspect_field_history_finance_candidates(&mut tx,&target,Some(&roots)).await.unwrap();let money=inspect_field_history_money_lines(&mut tx,&finance).await.unwrap();let workflow=inspect_field_history_receipt_join(&mut tx).await.unwrap();let inventory=inspect_field_history_consumption_join(&mut tx).await.unwrap();let field=inspect_field_history_join(&mut tx).await.unwrap();
-    let inclusion=inspect_field_finance_history(&mut tx,&finance,&money,&workflow,&inventory,&field,FieldFinanceHistoryPhase::Inclusion).await.unwrap();let parts=inspect_field_finance_history(&mut tx,&finance,&money,&workflow,&inventory,&field,FieldFinanceHistoryPhase::PartsSupplement).await.unwrap();
-    let oracle_included:bool=sqlx::query_scalar(sqlx::AssertSqlSafe(journal_sql.as_str())).bind(id).bind(company.as_str()).fetch_one(&mut *tx).await.unwrap();let oracle_parts:bool=sqlx::query_scalar(sqlx::AssertSqlSafe(parts_sql.as_str())).bind(id).bind(company.as_str()).fetch_one(&mut *tx).await.unwrap();
-    assert_eq!((inclusion.decision(),parts.decision()),(oracle_included,oracle_parts));assert_eq!((oracle_included,oracle_parts),(expected,expected));inclusion.require_current(&mut tx).await.unwrap();parts.require_current(&mut tx).await.unwrap();
-    if let Some(order)=stale_order {
+    lock_canonical_finance_attachment_targets(&mut tx)
+        .await
+        .unwrap();
+    lock_canonical_finance_history_book_roots(&mut tx)
+        .await
+        .unwrap();
+    lock_field_history_finance_candidate_sources(&mut tx)
+        .await
+        .unwrap();
+    lock_field_history_money_line_sources(&mut tx)
+        .await
+        .unwrap();
+    lock_field_history_receipt_join_sources(&mut tx)
+        .await
+        .unwrap();
+    lock_field_history_consumption_join_sources(&mut tx)
+        .await
+        .unwrap();
+    lock_field_history_join_sources(&mut tx).await.unwrap();
+    let company = CompanyId::new(company).unwrap();
+    let target = observe_canonical_finance_attachment_target(
+        &mut tx,
+        FinanceAttachmentTargetKind::Journal,
+        &company,
+        id,
+    )
+    .await
+    .unwrap();
+    let roots = inspect_canonical_finance_history_journal_roots(&mut tx, &target)
+        .await
+        .unwrap();
+    let finance = inspect_field_history_finance_candidates(&mut tx, &target, Some(&roots))
+        .await
+        .unwrap();
+    let money = inspect_field_history_money_lines(&mut tx, &finance)
+        .await
+        .unwrap();
+    let workflow = inspect_field_history_receipt_join(&mut tx).await.unwrap();
+    let inventory = inspect_field_history_consumption_join(&mut tx)
+        .await
+        .unwrap();
+    let field = inspect_field_history_join(&mut tx).await.unwrap();
+    let inclusion = inspect_field_finance_history(
+        &mut tx,
+        &finance,
+        &money,
+        &workflow,
+        &inventory,
+        &field,
+        FieldFinanceHistoryPhase::Inclusion,
+    )
+    .await
+    .unwrap();
+    let parts = inspect_field_finance_history(
+        &mut tx,
+        &finance,
+        &money,
+        &workflow,
+        &inventory,
+        &field,
+        FieldFinanceHistoryPhase::PartsSupplement,
+    )
+    .await
+    .unwrap();
+    let oracle_included: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(journal_sql.as_str()))
+        .bind(id)
+        .bind(company.as_str())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let oracle_parts: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(parts_sql.as_str()))
+        .bind(id)
+        .bind(company.as_str())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(
+        (inclusion.decision(), parts.decision()),
+        (oracle_included, oracle_parts)
+    );
+    assert_eq!((oracle_included, oracle_parts), (expected, expected));
+    inclusion.require_current(&mut tx).await.unwrap();
+    parts.require_current(&mut tx).await.unwrap();
+    if let Some(order) = stale_order {
         // A real owner row is changed only within this rolled-back test unit;
         // deferred guards stay enabled and no invalid mutation is committed.
-        sqlx::query("SAVEPOINT field_history_stale").execute(&mut *tx).await.unwrap();sqlx::query("UPDATE public.field_service_orders SET version=1 WHERE id=$1 AND company_id=$2").bind(order).bind(company.as_str()).execute(&mut *tx).await.unwrap();
-        assert!(!sqlx::query_scalar::<_,bool>(sqlx::AssertSqlSafe(journal_sql.as_str())).bind(id).bind(company.as_str()).fetch_one(&mut *tx).await.unwrap());assert!(!sqlx::query_scalar::<_,bool>(sqlx::AssertSqlSafe(parts_sql.as_str())).bind(id).bind(company.as_str()).fetch_one(&mut *tx).await.unwrap());assert!(inclusion.require_current(&mut tx).await.is_err());assert!(parts.require_current(&mut tx).await.is_err());
-        sqlx::query("ROLLBACK TO SAVEPOINT field_history_stale").execute(&mut *tx).await.unwrap();inclusion.require_current(&mut tx).await.unwrap();parts.require_current(&mut tx).await.unwrap();
+        sqlx::query("SAVEPOINT field_history_stale")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE public.field_service_orders SET version=1 WHERE id=$1 AND company_id=$2",
+        )
+        .bind(order)
+        .bind(company.as_str())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        assert!(
+            !sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(journal_sql.as_str()))
+                .bind(id)
+                .bind(company.as_str())
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(parts_sql.as_str()))
+                .bind(id)
+                .bind(company.as_str())
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap()
+        );
+        assert!(inclusion.require_current(&mut tx).await.is_err());
+        assert!(parts.require_current(&mut tx).await.is_err());
+        sqlx::query("ROLLBACK TO SAVEPOINT field_history_stale")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        inclusion.require_current(&mut tx).await.unwrap();
+        parts.require_current(&mut tx).await.unwrap();
     }
     tx.rollback().await.unwrap();
 }
@@ -1188,7 +1334,6 @@ async fn physical_scope_agreement_to_request_order_visit_parts_and_finance() {
  }).await;
 }
 
-
 #[tokio::test]
 #[cfg(feature = "private-field-api")]
 async fn private_workspace_returns_real_scoped_rows_and_references() {
@@ -1639,8 +1784,10 @@ async fn service_posting_history_owner_images_match_original_postgres_text() {
     use erpx_inventory_server::public::service_parts_posting::{
         lock_service_parts_inventory_history, read_service_parts_inventory_history,
     };
+    use erpx_platform_composition::service_parts_posting_setup::{
+        PostingHistoryImages, retained_history_image,
+    };
     use erpx_platform_runtime_server::public::postgres::{PgUnitOfWork, TransactionOptions};
-    use erpx_platform_composition::service_parts_posting_setup::{PostingHistoryImages, retained_history_image};
     account::with_system(|system| async move {
         let p=setup_workspace(system).await;
         PgUnitOfWork::new(p.pool().clone()).run::<_,BusinessError,_>(TransactionOptions::default(),|c|Box::pin(async move {
@@ -1718,11 +1865,11 @@ use service_posting_fixture::service_posting_finance_fixture;
 async fn service_posting_setup_initializes_and_replays_actual_owner_transaction() {
     use erpx_commerce_server::public::service_parts_posting::PostingMode;
     use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_parts_posting_setup::{
         ServicePostingEnvironment, ServicePostingSources, execute_service_posting_setup,
         normalize_service_posting_command, read_service_posting_setup,
     };
+    use erpx_workflow_server::public::commands::CommandJson;
     account::with_system(|system|async move{
         let p=service_posting_finance_fixture(system).await;let pool=&p.system.holdings[0];
         let access=||WorkAuthorizationRequest{permission:"finance.read".into(),module:None,destination:"services/field-service".into(),api:true};
@@ -1753,11 +1900,11 @@ async fn service_posting_setup_initializes_and_replays_actual_owner_transaction(
 async fn service_posting_setup_confirms_existing_mapping_without_rewriting_it() {
     use erpx_commerce_server::public::service_parts_posting::PostingMode;
     use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_parts_posting_setup::{
         ServicePostingEnvironment, ServicePostingSources, execute_service_posting_setup,
         normalize_service_posting_command, read_service_posting_setup,
     };
+    use erpx_workflow_server::public::commands::CommandJson;
     account::with_system(|system|async move {
         let p=service_posting_finance_fixture(system).await;let pool=&p.system.holdings[0];
         sqlx::query("INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id) VALUES('company','chart','THB','part-ar','part-ap','part-revenue','part-inventory','part-clearing','part-cogs','part-input','part-output','part-cash')").execute(pool.raw()).await.unwrap();
@@ -1903,11 +2050,11 @@ async fn service_posting_context_matches_javascript_with_actual_same_unit_source
         },
     };
     use erpx_inventory_server::public::service_parts_posting::read_service_parts_inventory_history;
-    use erpx_workflow_server::public::service_parts_posting::read_service_posting_receipt;
     use erpx_platform_composition::service_parts_posting_setup::{
         PostingHistoryImages, ServicePostingEnvironment, ServicePostingSources,
         read_service_posting_setup, retained_history_image,
     };
+    use erpx_workflow_server::public::service_parts_posting::read_service_posting_receipt;
     use std::io::Write;
     use std::process::{Command, Stdio};
     #[derive(serde::Serialize)]
@@ -2016,7 +2163,6 @@ async fn service_prerequisite_read_rejects_unsafe_javascript_metadata() {
     }).await;
 }
 
-
 #[tokio::test]
 async fn service_prerequisite_commands_preserve_approve_only_and_legacy_authority() {
     use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
@@ -2064,7 +2210,6 @@ async fn service_prerequisite_private_http_all_four_and_exact_replay() {
 async fn service_stock_workspace_uses_actual_mapping_receipt_and_stock_authority() {
     use erpx_commerce_server::public::service_parts_posting::PostingMode;
     use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_parts_posting_setup::{
         ServicePostingEnvironment, ServicePostingSources, execute_service_posting_setup,
         normalize_service_posting_command, read_service_posting_setup,
@@ -2073,6 +2218,7 @@ async fn service_stock_workspace_uses_actual_mapping_receipt_and_stock_authority
         ServiceStockSources, execute_service_stock_master, normalize_service_stock_master,
         read_service_stock_workspace,
     };
+    use erpx_workflow_server::public::commands::CommandJson;
     account::with_system(|system|async move{
   let p=service_posting_finance_fixture(system).await;let pool=&p.system.holdings[0];let clock=p.system.scenario.clock.clone();
   let finance=||WorkAuthorizationRequest{permission:"finance.read".into(),module:None,destination:"services/field-service".into(),api:true};
@@ -2121,10 +2267,12 @@ async fn service_stock_workspace_uses_actual_mapping_receipt_and_stock_authority
 #[cfg(feature = "private-field-api")]
 async fn direct_selected_field_bind_persists_and_replays_scanned_source() {
     use erpx_files_server::public::attachment_scan::*;
-    use erpx_platform_runtime_server::public::postgres::{PgUnitOfWork,TransactionOptions};
-    use erpx_platform_shared_server::public::RecordId;
     use erpx_platform_composition::field_service_parts::FieldServicePartsEnvironment;
-    use erpx_platform_composition::field_service_reservation_read::{FieldServiceReservationReadConfiguration,FieldServiceReservationReadService};
+    use erpx_platform_composition::field_service_reservation_read::{
+        FieldServiceReservationReadConfiguration, FieldServiceReservationReadService,
+    };
+    use erpx_platform_runtime_server::public::postgres::{PgUnitOfWork, TransactionOptions};
+    use erpx_platform_shared_server::public::RecordId;
     account::with_system(|system| async move {
         let p=setup_workspace(system).await;let db=p.pool().raw();let clock=p.review.system.scenario.clock.clone();
         let now=clock.now().get();let checksum="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -2191,7 +2339,9 @@ async fn selected_workspace_omits_null_general_ticket_order_without_losing_neigh
 #[cfg(feature = "private-field-api")]
 async fn selected_field_attachment_denies_null_general_ticket_source() {
     use erpx_platform_composition::field_service_parts::FieldServicePartsEnvironment;
-    use erpx_platform_composition::field_service_reservation_read::{FieldServiceReservationReadConfiguration,FieldServiceReservationReadService};
+    use erpx_platform_composition::field_service_reservation_read::{
+        FieldServiceReservationReadConfiguration, FieldServiceReservationReadService,
+    };
     account::with_system(|system| async move {
         let p=setup_workspace(system).await;let db=p.pool().raw();let clock=p.review.system.scenario.clock.clone();let now=clock.now().get();
         let mut tx=db.begin().await.unwrap();
@@ -2213,7 +2363,9 @@ async fn selected_field_attachment_denies_null_general_ticket_source() {
 
 #[tokio::test]
 async fn workspace_empty_asset_reference_matches_original_typescript_flags() {
-    use erpx_platform_composition::field_service_reservation_read::{FieldServiceReservationReadConfiguration,FieldServiceReservationReadService};
+    use erpx_platform_composition::field_service_reservation_read::{
+        FieldServiceReservationReadConfiguration, FieldServiceReservationReadService,
+    };
     use std::io::Write;
     account::with_system(|system| async move {
         let p=setup_workspace_without_parts(system).await;
@@ -2295,8 +2447,8 @@ process.stdout.write(JSON.stringify(predicate({},order,{settleExisting:true},{se
 #[tokio::test]
 async fn final_root_projection_sources_match_native_oracle_under_postgres_fence() {
     use erpx_field_service_server::public::final_root_projection::{
-        inspect_final_root_projection_sources, lock_final_root_projection_sources,
-        FinalRootProjectionSource,
+        FinalRootProjectionSource, inspect_final_root_projection_sources,
+        lock_final_root_projection_sources,
     };
     const NATIVE_SQL: [(FinalRootProjectionSource, &str); 5] = [
         (

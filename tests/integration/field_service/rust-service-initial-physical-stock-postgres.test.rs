@@ -11,19 +11,21 @@ mod facts;
 #[path = "../../support/rust-postgres.rs"]
 mod projection_fixture;
 use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-use erpx_pms_server::public::initial_count_modules::InitialCountModuleMode;
-use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
 use erpx_platform_composition::service_initial_physical_stock::*;
-#[cfg(feature="field-service-http")]
+#[cfg(feature = "field-service-http")]
 use erpx_platform_composition::service_initial_physical_stock_transport::*;
-#[cfg(feature="field-service-http")]
-use erpx_platform_shared_server::public::{CompanyId,HoldingId};
+use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
+#[cfg(feature = "field-service-http")]
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+use erpx_pms_server::public::initial_count_modules::InitialCountModuleMode;
 use facts::*;
 use sqlx::Acquire;
 
 #[test]
 fn initial_count_wire_uses_zod_codepoint_bounds_and_retains_fingerprint() {
-    use erpx_platform_composition::service_initial_physical_stock::{normalize_initial_count_action, normalize_initial_count_create};
+    use erpx_platform_composition::service_initial_physical_stock::{
+        normalize_initial_count_action, normalize_initial_count_create,
+    };
     use erpx_platform_composition::service_initial_physical_stock_update::normalize_service_count_update;
     let lot = "😀".repeat(100);
     let reason = "😀".repeat(2000);
@@ -34,12 +36,20 @@ fn initial_count_wire_uses_zod_codepoint_bounds_and_retains_fingerprint() {
     assert!(parsed.normalized.as_str().contains(&lot));
     let update = normalize_service_count_update(&input.to_string()).unwrap();
     assert!(update.normalized.as_str().contains(&lot));
-    let action = normalize_initial_count_action(&serde_json::json!({"expectedVersion":1,"reason":reason}).to_string()).unwrap();
+    let action = normalize_initial_count_action(
+        &serde_json::json!({"expectedVersion":1,"reason":reason}).to_string(),
+    )
+    .unwrap();
     assert!(action.normalized.as_str().contains(&reason));
     let mut too_long = input.clone();
     too_long["lines"][0]["allocations"][0]["lotCode"] = serde_json::json!("😀".repeat(101));
     assert!(normalize_service_count_update(&too_long.to_string()).is_err());
-    assert!(normalize_initial_count_action(&serde_json::json!({"expectedVersion":1,"reason":"😀".repeat(2001)}).to_string()).is_err());
+    assert!(
+        normalize_initial_count_action(
+            &serde_json::json!({"expectedVersion":1,"reason":"😀".repeat(2001)}).to_string()
+        )
+        .is_err()
+    );
 }
 struct Ids;
 impl IdentifierSource for Ids {
@@ -72,20 +82,73 @@ fn environment() -> ServiceInitialPhysicalStockEnvironment {
     })
     .clone()
 }
-#[cfg(feature="field-service-http")]
-fn target(clock: std::sync::Arc<account::fixture::MutableClock>) -> ServiceInitialCountTarget<account::fixture::MutableClock> {
- ServiceInitialCountTarget { holding:HoldingId::new("h001").unwrap(),company:CompanyId::new("company").unwrap().into(),clock,environment:environment(),files_features:CountBindingFeatures{enabled:true,read_only:false,uploads_frozen:false} }
+#[cfg(feature = "field-service-http")]
+fn target(
+    clock: std::sync::Arc<account::fixture::MutableClock>,
+) -> ServiceInitialCountTarget<account::fixture::MutableClock> {
+    ServiceInitialCountTarget {
+        holding: HoldingId::new("h001").unwrap(),
+        company: CompanyId::new("company").unwrap().into(),
+        clock,
+        environment: environment(),
+        files_features: CountBindingFeatures {
+            enabled: true,
+            read_only: false,
+            uploads_frozen: false,
+        },
+    }
 }
-#[cfg(feature="field-service-http")]
-fn count_http(method:&str,path:&str,cookie:&str,key:Option<&str>,body:String)->axum::http::Request<axum::body::Body> {
- let mut r=axum::http::Request::builder().method(method).uri(path).header("host","acme.example.test").header("origin","https://acme.example.test").header("cookie",cookie).header("x-erpx-context-company","company").header("x-erpx-context-revision","8").header("x-erpx-context-assignment","field-fixture-a").header("x-erpx-context-assignment-version","3");if let Some(k)=key{r=r.header("idempotency-key",k);}r.body(axum::body::Body::from(body)).unwrap()
+#[cfg(feature = "field-service-http")]
+fn count_http(
+    method: &str,
+    path: &str,
+    cookie: &str,
+    key: Option<&str>,
+    body: String,
+) -> axum::http::Request<axum::body::Body> {
+    let mut r = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", "acme.example.test")
+        .header("origin", "https://acme.example.test")
+        .header("cookie", cookie)
+        .header("x-erpx-context-company", "company")
+        .header("x-erpx-context-revision", "8")
+        .header("x-erpx-context-assignment", "field-fixture-a")
+        .header("x-erpx-context-assignment-version", "3");
+    if let Some(k) = key {
+        r = r.header("idempotency-key", k);
+    }
+    r.body(axum::body::Body::from(body)).unwrap()
 }
-#[cfg(feature="field-service-http")]
-async fn count_http_raw(router:&axum::Router,request:axum::http::Request<axum::body::Body>)->(axum::http::StatusCode,String) {
- use tower::ServiceExt;let response=router.clone().oneshot(request).await.unwrap();let status=response.status();assert_eq!(response.headers().get("cache-control").and_then(|v|v.to_str().ok()),Some("private, no-store"));let bytes=axum::body::to_bytes(response.into_body(),2*1024*1024).await.unwrap();(status,String::from_utf8(bytes.to_vec()).unwrap())
+#[cfg(feature = "field-service-http")]
+async fn count_http_raw(
+    router: &axum::Router,
+    request: axum::http::Request<axum::body::Body>,
+) -> (axum::http::StatusCode, String) {
+    use tower::ServiceExt;
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    assert_eq!(
+        response
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("private, no-store")
+    );
+    let bytes = axum::body::to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
 }
-#[cfg(feature="field-service-http")]
-async fn count_http_response(router:&axum::Router,request:axum::http::Request<axum::body::Body>)->(axum::http::StatusCode,serde_json::Value) {let (status,body)=count_http_raw(router,request).await;(status,serde_json::from_str(&body).unwrap())}
+#[cfg(feature = "field-service-http")]
+async fn count_http_response(
+    router: &axum::Router,
+    request: axum::http::Request<axum::body::Body>,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    let (status, body) = count_http_raw(router, request).await;
+    (status, serde_json::from_str(&body).unwrap())
+}
 
 fn access() -> WorkAuthorizationRequest {
     WorkAuthorizationRequest {
@@ -104,9 +167,15 @@ struct CountedSources {
     inner: ServiceInitialPhysicalStockSources,
     attempts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
-impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation for CountedSources {
-    fn prepare<'c>(&'c self, c: &'c mut sqlx::PgConnection) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c, (), BusinessError> {
-        self.attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation
+    for CountedSources
+{
+    fn prepare<'c>(
+        &'c self,
+        c: &'c mut sqlx::PgConnection,
+    ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c, (), BusinessError> {
+        self.attempts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.inner.prepare(c)
     }
 }

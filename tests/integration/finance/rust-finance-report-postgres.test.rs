@@ -9,11 +9,11 @@ use axum::{
 };
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -35,8 +35,8 @@ fn service(p: &Prepared) -> FinanceJournalDetailService<facts::TestClock> {
 fn owned_maker(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }
@@ -52,10 +52,38 @@ async fn seed(pool: &DatabasePool) {
     .await
     .unwrap();
     let journals = [
-        ("report-jan", "J-REPORT-JAN", "2026-01-10", "manual", "2026-01-01", "2026-01-31"),
-        ("report-feb", "J-REPORT-FEB", "2026-02-10", "manual", "2026-02-01", "2026-02-28"),
-        ("report-opening", "J-REPORT-OPEN", "2025-12-31", "manual", "2025-12-01", "2025-12-31"),
-        ("report-close", "J-REPORT-CLOSE", "2026-03-31", "fiscal_close", "2026-03-01", "2026-03-31"),
+        (
+            "report-jan",
+            "J-REPORT-JAN",
+            "2026-01-10",
+            "manual",
+            "2026-01-01",
+            "2026-01-31",
+        ),
+        (
+            "report-feb",
+            "J-REPORT-FEB",
+            "2026-02-10",
+            "manual",
+            "2026-02-01",
+            "2026-02-28",
+        ),
+        (
+            "report-opening",
+            "J-REPORT-OPEN",
+            "2025-12-31",
+            "manual",
+            "2025-12-01",
+            "2025-12-31",
+        ),
+        (
+            "report-close",
+            "J-REPORT-CLOSE",
+            "2026-03-31",
+            "fiscal_close",
+            "2026-03-01",
+            "2026-03-31",
+        ),
     ];
     for (id, number, date, source, start, end) in journals {
         let period_id = if id == "report-jan" {
@@ -91,7 +119,13 @@ async fn seed(pool: &DatabasePool) {
         ("report-feb-rent", "report-feb", "rent", 20_000, 0),
         ("report-feb-cash", "report-feb", "cash", 0, 20_000),
         ("report-opening-cash", "report-opening", "cash", 50_000, 0),
-        ("report-opening-equity", "report-opening", "equity", 0, 50_000),
+        (
+            "report-opening-equity",
+            "report-opening",
+            "equity",
+            0,
+            50_000,
+        ),
         ("report-close-sales", "report-close", "sales", 100_000, 0),
         ("report-close-equity", "report-close", "equity", 0, 100_000),
     ];
@@ -206,8 +240,13 @@ async fn report_reads_trial_balance_and_statements() {
             .await
         {
             Ok(empty) => assert!(empty.data.trial_balance.is_empty()),
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
-                assert!(matches!(error.kind, erpx_platform_shared_server::public::FailureKind::NotFound));
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
+                assert!(matches!(
+                    error.kind,
+                    erpx_platform_shared_server::public::FailureKind::NotFound
+                ));
             }
             other => panic!("foreign chart must be isolated: {other:?}"),
         }
@@ -223,7 +262,9 @@ async fn report_reads_trial_balance_and_statements() {
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "FINANCE_REPORT_QUERY_INVALID");
             }
             other => panic!("inverted range must fail: {other:?}"),
@@ -252,7 +293,10 @@ async fn report_http_route_accepts_real_session() {
             .method("GET")
             .uri("/api/v1/holdings/acme/finance/reports?chart=chart&periodId=period")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://acme.example.test")
             .header("x-erpx-context-company", "company")
             .header("x-erpx-context-assignment", "finance-fixture-a")
@@ -262,7 +306,9 @@ async fn report_http_route_accepts_real_session() {
             .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let body = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["data"]["balanceSheet"]["assets"], "1500.00");
         assert_eq!(value["data"]["profitAndLoss"]["netProfit"], "1000.00");
@@ -272,7 +318,10 @@ async fn report_http_route_accepts_real_session() {
             .method("GET")
             .uri("/api/v1/holdings/acme/finance/reports?startDate=2026-03-01&endDate=2026-02-01")
             .header("host", "acme.example.test")
-            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header(
+                "cookie",
+                format!("__Host-erpx-product={}", p.maker_token.expose()),
+            )
             .header("origin", "https://acme.example.test")
             .header("x-erpx-context-company", "company")
             .header("x-erpx-context-assignment", "finance-fixture-a")

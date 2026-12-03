@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "bun scripts/assets/prepare-pdf-assets.ts && bun scripts/local/dev.ts",
+    "cache:report": "bun scripts/local/build-cache.ts report",
+    "cache:prune": "bun scripts/local/build-cache.ts prune",
     "build": "bun scripts/testing/scoped.ts build",
     "start": "node .next/standalone/server.js",
     "lint": "eslint",

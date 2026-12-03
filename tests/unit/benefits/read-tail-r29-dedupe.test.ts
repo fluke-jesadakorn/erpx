@@ -115,3 +115,120 @@ describe('benefits read-tail r29 exists-head extension dedupe', () => {
     expect(kpi()).toBeLessThan(31);
   });
 });
+
+// Pre-retirement literals for the sensitive dependent/election point reads.
+// The native owner registry carries them byte for byte; the adapter issues no
+// SQL of its own.
+const dependentPointSql = `SELECT d.company_id,d.version,d.status,e.branch_id,e.department_id,
+        CASE WHEN iam_same_person(p.user_id,?,d.company_id) THEN 1 ELSE 0 END is_owner
+      FROM benefit_dependents d
+      JOIN hr_people p ON p.id=d.person_id AND p.company_id=d.company_id LEFT JOIN LATERAL (SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON true
+      WHERE d.id=? AND d.company_id=?`;
+const electionPointSql = `SELECT x.company_id,x.version,x.status,e.branch_id,e.department_id,
+        CASE WHEN iam_same_person(p.user_id,?,x.company_id) THEN 1 ELSE 0 END is_owner
+      FROM benefit_elections x
+      JOIN hr_people p ON p.id=x.person_id AND p.company_id=x.company_id JOIN hr_engagements e ON e.id=x.engagement_id AND e.company_id=x.company_id
+      WHERE x.id=? AND x.company_id=?`;
+const pointReadOnly = (sql: string) => {
+  expect(sql).toContain('SELECT ');
+  expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+};
+const plannedReply = (sql: string) => ({
+  statements: [{ sql, values: ['user-1', 'target-1', 'company-1'] }],
+});
+const ownerConfig = (privateBaseUrl: string) =>
+  JSON.stringify({ privateBaseUrl, host: 'acme.example.com', holdingSlug: 'acme', origin: 'https://acme.example.com', timeoutMs: 1000 });
+let ownerServer: Server | undefined;
+afterEach(() => {
+  ownerServer?.close();
+  ownerServer = undefined;
+  delete process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG];
+});
+async function ownerListen(read: () => { status: number; value: unknown }): Promise<string> {
+  ownerServer = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      const result = read();
+      res.writeHead(result.status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(result.value));
+    });
+  });
+  await new Promise<void>(resolve => ownerServer!.listen(0, '127.0.0.1', resolve));
+  const address = ownerServer.address();
+  if (!address || typeof address === 'string') throw new Error('no listener');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+describe('benefits read-tail r29 native owner read registry', () => {
+  test('the registry carries the retired sensitive-fact literals byte for byte', () => {
+    const plans = src('native_owner_read_sql.rs');
+    expect(plans).toContain(dependentPointSql);
+    expect(plans).toContain(electionPointSql);
+    expect(plans).toContain('benefits_rd_attachment_benefit_dependents');
+    expect(plans).toContain('benefits_rd_attachment_benefit_elections');
+    expect(sha(dependentPointSql)).toBe('51dbb88ff593d909889ca050c83a49639dc6a0f9ce1e1920cd515c2dd1e93988');
+    expect(sha(electionPointSql)).toBe('84c66452fd0c837573b84e60e603038fa3da995fc66a6591a0e574bf091cf10b');
+    pointReadOnly(dependentPointSql);
+    pointReadOnly(electionPointSql);
+  });
+
+  test('the adapter delegates both reads and keeps the three-bind order', () => {
+    const text = src('attachments-sensitive-facts.ts');
+    expect(text.match(/nativeBenefitReadFirst<SensitiveFact>/g) ?? []).toHaveLength(2);
+    expect(text.match(/\[facts\.userId,facts\.targetId,facts\.companyId\]/g) ?? []).toHaveLength(2);
+    expect(text).toContain('RD_ATTACHMENT_BENEFIT_DEPENDENTS');
+    expect(text).toContain('RD_ATTACHMENT_BENEFIT_ELECTIONS');
+    expect(text).not.toContain('SELECT d.company_id');
+    expect(text).not.toContain('SELECT x.company_id');
+    expect(text).not.toContain('benefitDependentParticipants');
+    expect(text).not.toContain('benefitElectionParticipants');
+  });
+
+  test('unknown kinds, wrong bind counts and malformed replies fail closed', () => {
+    expect(() => readBenefitReadReply({ data: { statements: [] } }, 3)).toThrow();
+    expect(() => readBenefitReadReply({ data: plannedReply('SELECT 1') }, 2)).toThrow();
+    expect(() => readBenefitReadReply({ data: { statements: [{ sql: 1, values: [] }] } }, 0)).toThrow();
+    expect(readBenefitReadReply({ data: plannedReply(dependentPointSql) }, 3))
+      .toEqual({ sql: dependentPointSql, values: ['user-1', 'target-1', 'company-1'] });
+  });
+
+  test('nativeBenefitReadFirst plans then executes on the caller unit', async () => {
+    const base = await ownerListen(() => ({ status: 200, value: { data: plannedReply(electionPointSql) } }));
+    process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG] = ownerConfig(base);
+    const row = { company_id: 'company-1', version: 1, status: 'pending', branch_id: null, department_id: null, is_owner: 1 };
+    const calls: { sql: string; values: readonly unknown[] }[] = [];
+    const database = {
+      prepare(sql: string) {
+        return {
+          bind(...values: unknown[]) {
+            calls.push({ sql, values });
+            return { first: async () => row };
+          },
+        };
+      },
+    } as unknown as SqlDatabase;
+    await expect(
+      nativeBenefitReadFirst(RD_ATTACHMENT_BENEFIT_ELECTIONS, ['user-1', 'target-1', 'company-1'], database),
+    ).resolves.toEqual(row);
+    expect(calls).toEqual([{ sql: electionPointSql, values: ['user-1', 'target-1', 'company-1'] }]);
+    expect(calls[0].sql).not.toBe(dependentPointSql);
+  });
+
+  test('the client posts the kind and values and fails closed on reserved ports', async () => {
+    const bodies: string[] = [];
+    const base = await ownerListen(() => ({ status: 200, value: { data: plannedReply(dependentPointSql) } }));
+    const cfg = benefitOwnerReadConfiguration(ownerConfig(base));
+    const plan = createBenefitOwnerReadClient(cfg, async (url, headers, body) => {
+      bodies.push(body);
+      const response = await fetch(url, { method: 'POST', headers, body });
+      return { status: response.status, value: await response.json() };
+    });
+    await expect(plan(RD_ATTACHMENT_BENEFIT_DEPENDENTS, ['user-1', 'target-1', 'company-1']))
+      .resolves.toEqual({ sql: dependentPointSql, values: ['user-1', 'target-1', 'company-1'] });
+    expect(JSON.parse(bodies[0])).toEqual({ kind: RD_ATTACHMENT_BENEFIT_DEPENDENTS, values: ['user-1', 'target-1', 'company-1'] });
+    for (const raw of [undefined, '{bad', ownerConfig('http://127.0.0.1:3100')]) {
+      expect(() => benefitOwnerReadConfiguration(raw)).toThrow();
+    }
+  });
+});

@@ -4,6 +4,12 @@
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
 
+use erpx_platform_composition::finance_journal_detail_http::FinanceJournalReadScopeHeaders;
+use erpx_platform_composition::records::{RecordsBackend, RecordsConfiguration, RecordsService};
+use erpx_platform_composition::records_command::RecordsCommandService;
+use erpx_platform_composition::records_request_ai::{RequestAiConfiguration, RequestAiService};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_shared_server::public::{BusinessError, Clock, CommandKey, CompanyId, HoldingId};
 use erpx_records_server::public::record_registry_http::{
     RecordsRegistryHttpTarget, records_registry_http_router,
 };
@@ -11,13 +17,7 @@ use erpx_records_server::public::record_write::{
     ArchiveRecordInput, CreateRecordInput, RecordFieldInput, ReferenceRecordInput,
     TransitionRecordInput, UpdateRecordInput,
 };
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CommandKey, CompanyId, HoldingId};
 use erpx_workflow_server::public::commands::CommandJson;
-use erpx_platform_composition::finance_journal_detail_http::FinanceJournalReadScopeHeaders;
-use erpx_platform_composition::records::{RecordsBackend, RecordsConfiguration, RecordsService};
-use erpx_platform_composition::records_command::RecordsCommandService;
-use erpx_platform_composition::records_request_ai::{RequestAiConfiguration, RequestAiService};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

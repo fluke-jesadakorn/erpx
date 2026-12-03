@@ -7,11 +7,11 @@ use axum::{
     http::Request,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkContextInspector;
-use erpx_platform_shared_server::public::{Clock, HoldingId};
 use erpx_platform_composition::{
     field_service_reservation_read_http::FieldServiceReadScopeHeaders,
     native_work_roles_http::{NativeWorkRoleTarget, native_work_roles_router},
 };
+use erpx_platform_shared_server::public::{Clock, HoldingId};
 use std::{io::Write, sync::Arc};
 use tower::ServiceExt;
 #[tokio::test]
@@ -84,8 +84,10 @@ async fn marketing_command_uses_real_account_role_boundaries() {
     use erpx_marketing_server::public::lead_candidate_command_http::{
         MarketingLeadCommandHttpTarget, marketing_lead_command_http_router,
     };
+    use erpx_platform_composition::marketing::{
+        MarketingBackend, MarketingConfiguration, MarketingService,
+    };
     use erpx_platform_shared_server::public::CompanyId;
-    use erpx_platform_composition::marketing::{MarketingBackend, MarketingConfiguration, MarketingService};
     review::account::with_system(|system|async move {
   let p=review::setup_with_finance(system,false).await;let db=p.system.holdings[0].raw();let now=p.system.scenario.clock.now().get();
   sqlx::query("UPDATE assignments SET modules_json='[\"finance\",\"marketing\"]' WHERE id='finance-fixture-a'").execute(db).await.unwrap();

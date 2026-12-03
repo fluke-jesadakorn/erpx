@@ -4,28 +4,30 @@ mod binding;
 mod decision;
 #[path = "../../../platform/composition/src/procurement_rfq_approval.rs"]
 mod procurement_rfq_approval;
+#[path = "../../../platform/composition/src/procurement_rfq_quantity.rs"]
+mod procurement_rfq_quantity;
 #[path = "../../../platform/composition/src/procurement_rfq_access.rs"]
 mod request_access;
 #[path = "../../../platform/composition/src/procurement_rfq_detail.rs"]
 mod request_detail;
-#[path = "../../../platform/composition/src/procurement_rfq_quantity.rs"]
-mod procurement_rfq_quantity;
 use request_access as procurement_rfq_access;
-#[path = "../../../platform/composition/src/procurement_rfq_request.rs"]
-mod procurement_rfq_request;
 #[path = "../../../platform/composition/src/procurement_rfq_assertions.rs"]
 mod procurement_rfq_assertions;
+#[path = "../../../platform/composition/src/procurement_rfq_request.rs"]
+mod procurement_rfq_request;
 use procurement_rfq_assertions as rfq_assertions;
-#[path = "../../../platform/composition/src/procurement_rfq_receipt.rs"]
-mod rfq_receipt;
 #[path = "../../../platform/composition/src/procurement_rfq_materialization.rs"]
 mod procurement_rfq_materialization;
+#[path = "../../../platform/composition/src/procurement_rfq_receipt.rs"]
+mod rfq_receipt;
 use procurement_rfq_materialization as rfq_materialization;
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
 use erpx_identity_access_server::public::effective_authority::{
     HoldingWorkSourcePreparation, WorkAuthorizationRequest,
 };
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use erpx_procurement_server::public::{
     rfq_target_source::{lock_rfq_target_sources, observe_rfq_target},
     rfq_transition::RfqTransitionAction,
@@ -34,8 +36,6 @@ use erpx_procurement_server::public::{
 use erpx_records_server::public::rfq_request_source::{
     lock_rfq_request_sources, observe_rfq_quotation_row, observe_rfq_request,
 };
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use erpx_workflow_server::public::source_ordered_json::SourceOrderedJson;
 use sqlx::PgConnection;
 use std::sync::Arc;

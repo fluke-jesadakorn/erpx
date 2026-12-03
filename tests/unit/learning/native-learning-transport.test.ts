@@ -82,6 +82,48 @@ beforeEach(()=>{controls.mockReset();controls.mockResolvedValue(undefined);});
 afterEach(()=>{delete process.env.ERPX_NATIVE_LEARNING_CONFIG;vi.unstubAllEnvs();});
 
 describe('native Learning transport',()=>{
+ it('reads Executive metrics with the selected session and rejects a mismatched source page',async()=>{
+  const query={metric:'overdue-required-learning',breakdown:'default'} as const;
+  const data=[{label:'Training',value:'1'}];
+  const source={label:'Training',page:1};
+  const row={id:'assignment-1',facts:{id:'assignment-1',due_date:'2026-12-01',status:'assigned',
+    version:1,created_at:0,updated_at:1},owner_id:'assignment-1',
+    owner_kind:'learning_assignment',owner_args:null};
+  const page={page:1,rows:[row],hasNext:false};
+  const send=vi.fn()
+    .mockResolvedValueOnce(ok({context,data}))
+    .mockResolvedValueOnce(ok({context,data:{page:2,rows:[],hasNext:false}}))
+    .mockResolvedValueOnce(ok({context,data:{available:true}}))
+    .mockResolvedValueOnce(ok({context,data:page}))
+    .mockResolvedValueOnce(ok({context,data:{...page,rows:[{...row,owner_id:'unrelated'}]}}))
+    .mockResolvedValueOnce(ok({context,data:{...page,rows:[{...row,facts:{...row.facts,result_evidence:'private'}}]}}))
+    .mockResolvedValueOnce(ok({context,data:{...page,hasNext:true}}))
+    .mockResolvedValueOnce(ok({context,data:page}));
+  const client=createNativeLearningClient(nativeLearningConfiguration(config()),send);
+  await expect(client.executiveMetric(incoming(),actor,input,query)).resolves.toEqual(data);
+  const [method,url,headers,body]=send.mock.calls[0]!;
+  expect(method).toBe('POST');
+  expect(url.pathname).toBe('/api/v1/holdings/acme/learning/executive-metric');
+  expect(headers.get('cookie')).toBe('__Host-erpx-product=session');
+  expect(headers.get('x-erpx-context-revision')).toBe('7');
+  expect(headers.has('idempotency-key')).toBe(false);
+  expect(JSON.parse(body)).toEqual(query);
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,source:{label:'Training',page:1}}))
+    .rejects.toMatchObject({code:'NATIVE_LEARNING_RESPONSE_INVALID'});
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,accessOnly:true}))
+    .resolves.toEqual({available:true});
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,source}))
+    .resolves.toEqual(page);
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,source}))
+    .rejects.toMatchObject({code:'NATIVE_LEARNING_RESPONSE_INVALID'});
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,source}))
+    .rejects.toMatchObject({code:'NATIVE_LEARNING_RESPONSE_INVALID'});
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,source}))
+    .rejects.toMatchObject({code:'NATIVE_LEARNING_RESPONSE_INVALID'});
+  await expect(client.executiveMetric(incoming(),actor,input,{...query,source:{...source,recordId:'unrelated'}}))
+    .rejects.toMatchObject({code:'NATIVE_LEARNING_RESPONSE_INVALID'});
+ });
+
  it('reads safe-integer course durations and UTF-16 text boundaries',async()=>{
   const bounded={...course,title:'ก'.repeat(160),description:'ก'.repeat(3000),provider:'😀'.repeat(80),required_for:'😀'.repeat(60),duration_minutes:Number.MAX_SAFE_INTEGER};
   const response=(item:unknown)=>ok({data:{courses:[item],assignments:[],people:[],canWrite:true,canReview:true,actorId:'reviewer'},context});

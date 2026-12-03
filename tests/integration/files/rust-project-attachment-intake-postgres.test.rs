@@ -9,22 +9,21 @@
 mod fixture;
 
 use erpx_files_server::public::field_visit_upload::LocalFieldQuarantineWriter;
-use erpx_files_server::public::project_attachment_intake::{
-    ProjectAttachmentFileRequest, ProjectAttachmentIntakeAvailability,
-    ProjectAttachmentSetRequest, complete_project_attachment_upload,
-    create_project_attachment_set, project_attachment_upload_status,
-    reserve_project_attachment_file,
-};
 use erpx_files_server::public::project_attachment::{
     ProjectAttachmentScanRead, bind_project_attachment_with_current_facts,
 };
-use erpx_projects_server::public::project_attachment::{
-    ProjectAttachmentActor, ProjectAttachmentBindingCommand,
+use erpx_files_server::public::project_attachment_intake::{
+    ProjectAttachmentFileRequest, ProjectAttachmentIntakeAvailability, ProjectAttachmentSetRequest,
+    complete_project_attachment_upload, create_project_attachment_set,
+    project_attachment_upload_status, reserve_project_attachment_file,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
+use erpx_projects_server::public::project_attachment::{
+    ProjectAttachmentActor, ProjectAttachmentBindingCommand,
+};
 
 const NOW: i64 = 1_800_000_000_000;
 const HOLDING: &str = "h001";
@@ -304,7 +303,10 @@ async fn rejects_foreign_authority_oversize_and_cross_key_reuse() {
             NOW,
         )
         .await;
-        assert_eq!(business(frozen.unwrap_err()).code, "PROJECT_STRUCTURE_FROZEN");
+        assert_eq!(
+            business(frozen.unwrap_err()).code,
+            "PROJECT_STRUCTURE_FROZEN"
+        );
 
         // An old expected version is a conflict, not a silent retry.
         let stale = create_project_attachment_set(
@@ -435,10 +437,7 @@ async fn replays_set_reservation_and_completion_without_duplicate_effects() {
             NOW,
         )
         .await;
-        assert_eq!(
-            business(conflict.unwrap_err()).code,
-            "IDEMPOTENCY_CONFLICT"
-        );
+        assert_eq!(business(conflict.unwrap_err()).code, "IDEMPOTENCY_CONFLICT");
 
         // A different key for the same exact slot reuses the draft set.
         let reused = create_project_attachment_set(
@@ -481,7 +480,10 @@ async fn replays_set_reservation_and_completion_without_duplicate_effects() {
         .await
         .unwrap();
         assert_eq!(reserved.upload_intent_id, reserved_again.upload_intent_id);
-        assert_eq!(reserved.attachment_link_id, reserved_again.attachment_link_id);
+        assert_eq!(
+            reserved.attachment_link_id,
+            reserved_again.attachment_link_id
+        );
         assert_eq!(reserved.expires_at, reserved_again.expires_at);
         assert!(!reserved.replay);
         assert!(reserved_again.replay);

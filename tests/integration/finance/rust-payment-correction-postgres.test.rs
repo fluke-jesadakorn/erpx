@@ -97,11 +97,12 @@ async fn allocation_updates_payment_and_invoice_with_guards() {
         assert_eq!(result["allocated"], "6.00");
         assert_eq!(result["paymentVersion"], 2);
         assert_eq!(result["invoiceVersion"], 2);
-        let paid: i64 =
-            sqlx::query_scalar("SELECT outstanding_minor FROM finance_payments WHERE id='pay-alloc'")
-                .fetch_one(&mut *tx)
-                .await
-                .unwrap();
+        let paid: i64 = sqlx::query_scalar(
+            "SELECT outstanding_minor FROM finance_payments WHERE id='pay-alloc'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
         let open: i64 = sqlx::query_scalar(
             "SELECT outstanding_minor FROM finance_invoices WHERE id='bill-open'",
         )
@@ -227,7 +228,9 @@ async fn reversal_rejects_creator_closed_period_and_stale_version() {
             )
             .await
             {
-                Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e)) => {
+                Err(
+                    erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e),
+                ) => {
                     assert_eq!(e.code, code)
                 }
                 Err(other) => panic!("expected business denial {code}, got {other:?}"),
@@ -244,6 +247,7 @@ async fn reversal_rejects_creator_closed_period_and_stale_version() {
 // are exercised directly; the composition receipt/IAM/purchase/HTTP gates are
 // separate and supplied by the lead's mount.
 // ---------------------------------------------------------------------------
+use erpx_finance_server::public::sales_invoice_create::SalesInvoiceCommandActor;
 use erpx_finance_server::public::supplier_batch::{
     NoSupplierBatchNotifications, SupplierBatchCreateInput, SupplierBatchDecisionInput,
     SupplierBatchExportInput, SupplierBatchItemInput, SupplierInstructionConfirmInput,
@@ -252,7 +256,6 @@ use erpx_finance_server::public::supplier_batch::{
     export_supplier_batch, record_supplier_instruction_result, recover_supplier_export,
     supplier_export_content,
 };
-use erpx_finance_server::public::sales_invoice_create::SalesInvoiceCommandActor;
 
 fn batch_actor(user: &str) -> SalesInvoiceCommandActor {
     SalesInvoiceCommandActor {
@@ -304,7 +307,8 @@ fn batch_input() -> SupplierBatchCreateInput {
 
 #[test]
 fn supplier_export_csv_quotes_and_neutralizes_formula_cells() {
-    let batch = serde_json::json!({"planned_date":"2026-01-15","currency":"THB","bank_account_id":"bank"});
+    let batch =
+        serde_json::json!({"planned_date":"2026-01-15","currency":"THB","bank_account_id":"bank"});
     let items = vec![serde_json::json!({
         "id":"supplier-batch-k-0",
         "invoice_number":"=SUM(1)",
@@ -697,9 +701,7 @@ use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn supplier_batch_service(
-    p: &facts::Prepared,
-) -> FinanceJournalDetailService<facts::TestClock> {
+fn supplier_batch_service(p: &facts::Prepared) -> FinanceJournalDetailService<facts::TestClock> {
     FinanceJournalDetailService::new(
         p.authorizer.clone(),
         FinanceJournalReadConfiguration::new(
@@ -811,7 +813,9 @@ async fn supplier_batch_http_route_creates_approves_and_replays() {
             .clone()
             .oneshot(supplier_batch_request(
                 "POST",
-                &format!("/api/v1/holdings/acme/finance/supplier-batches/supplier-batch-{key}/approve"),
+                &format!(
+                    "/api/v1/holdings/acme/finance/supplier-batches/supplier-batch-{key}/approve"
+                ),
                 &p.reviewer_token,
                 "finance-fixture-b",
                 Some("supplier-batch-http-approve-0001"),
@@ -856,14 +860,13 @@ async fn supplier_batch_http_route_creates_approves_and_replays() {
         .await
         .unwrap();
         assert_eq!(batch, ("approved".into(), Some("fixture-b".into()), 2));
-        let receipts: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM command_receipts WHERE command_id IN ($1,$2)",
-        )
-        .bind(key)
-        .bind("supplier-batch-http-approve-0001")
-        .fetch_one(p.system.holdings[0].raw())
-        .await
-        .unwrap();
+        let receipts: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id IN ($1,$2)")
+                .bind(key)
+                .bind("supplier-batch-http-approve-0001")
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
         assert_eq!(receipts, 2);
     })
     .await;

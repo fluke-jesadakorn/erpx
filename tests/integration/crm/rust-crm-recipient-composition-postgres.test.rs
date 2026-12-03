@@ -5,14 +5,27 @@ mod projection_fixture;
 
 #[tokio::test]
 async fn crm_sales_recipient_join_matches_real_ts_predicate_for_owner_sources() {
-    use erpx_crm_server::public::activity_source::{lock_crm_activity_sources, inspect_crm_activity_recipient_source, CrmActivitySourceKind, CrmActivitySourceRequest};
-    use erpx_identity_access_server::public::{permission_catalog_lock::lock_permission_catalog_sources, sales_recipient::{lock_sales_recipient_sources,inspect_sales_assignment_join,inspect_sales_iam_boundary}};
-    use erpx_people_payroll_server::public::{workforce_reference::inspect_sales_workforce_join, identity_facts::inspect_people_sales_authority_boundary};
-    use erpx_organization_server::public::inspect_organization_sales_authority_boundary;
+    use erpx_crm_server::public::activity_source::{
+        CrmActivitySourceKind, CrmActivitySourceRequest, inspect_crm_activity_recipient_source,
+        lock_crm_activity_sources,
+    };
+    use erpx_identity_access_server::public::{
+        permission_catalog_lock::lock_permission_catalog_sources,
+        sales_recipient::{
+            inspect_sales_assignment_join, inspect_sales_iam_boundary, lock_sales_recipient_sources,
+        },
+    };
     use erpx_manage_erpx_server::public::inspect_beta_policy_authority_boundary;
-    use erpx_platform_runtime_server::public::postgres::{load_migrations,migrate_database,MigrationTrack};
-    use erpx_platform_shared_server::public::CompanyId;
+    use erpx_organization_server::public::inspect_organization_sales_authority_boundary;
+    use erpx_people_payroll_server::public::{
+        identity_facts::inspect_people_sales_authority_boundary,
+        workforce_reference::inspect_sales_workforce_join,
+    };
     use erpx_platform_composition::crm_recipient_eligibility::inspect_crm_sales_recipient_eligibility;
+    use erpx_platform_runtime_server::public::postgres::{
+        MigrationTrack, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::CompanyId;
     projection_fixture::with_database(2,|pool|async move {
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
         let migrations=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();
@@ -59,20 +72,39 @@ async fn crm_sales_recipient_join_matches_real_ts_predicate_for_owner_sources() 
 
 #[tokio::test]
 async fn staged_reassign_binds_collaboration_notice_to_real_crm_witness() {
-    use erpx_crm_server::public::{activities_native::{ActivityActor,ActivityChangeInput,PgCrmActivityCommands,RetainedCrmActivityReassign},activity_source::lock_crm_activity_sources};
-    use erpx_collaboration_server::public::crm_activity_notification::{CrmActivityNotificationFacts,PgCrmActivityNotificationSource,lock_crm_activity_notifications,prepare_crm_activity_notification};
-    use erpx_platform_runtime_server::public::postgres::{load_migrations,migrate_database,MigrationTrack,PgTransactionError};
+    use erpx_collaboration_server::public::crm_activity_notification::{
+        CrmActivityNotificationFacts, PgCrmActivityNotificationSource,
+        lock_crm_activity_notifications, prepare_crm_activity_notification,
+    };
+    use erpx_crm_server::public::{
+        activities_native::{
+            ActivityActor, ActivityChangeInput, PgCrmActivityCommands, RetainedCrmActivityReassign,
+        },
+        activity_source::lock_crm_activity_sources,
+    };
+    use erpx_platform_runtime_server::public::postgres::{
+        MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+    };
     use erpx_platform_shared_server::public::BusinessError;
     use sqlx::PgConnection;
-    type Error=PgTransactionError<BusinessError>;
+    type Error = PgTransactionError<BusinessError>;
     // This is test-local composition of the two public owner ports. The
     // persisted CRM witness, not caller-provided notification labels, supplies
     // the facts and the same-unit before/after source verification.
-    struct Source<'a>{crm:&'a RetainedCrmActivityReassign,facts:CrmActivityNotificationFacts}
-    impl PgCrmActivityNotificationSource for Source<'_>{
-        fn facts(&self)->&CrmActivityNotificationFacts{&self.facts}
-        async fn require_before(&self,c:&mut PgConnection)->Result<(),Error>{self.crm.require_current(c).await}
-        async fn require_after(&self,c:&mut PgConnection)->Result<(),Error>{self.crm.require_current(c).await}
+    struct Source<'a> {
+        crm: &'a RetainedCrmActivityReassign,
+        facts: CrmActivityNotificationFacts,
+    }
+    impl PgCrmActivityNotificationSource for Source<'_> {
+        fn facts(&self) -> &CrmActivityNotificationFacts {
+            &self.facts
+        }
+        async fn require_before(&self, c: &mut PgConnection) -> Result<(), Error> {
+            self.crm.require_current(c).await
+        }
+        async fn require_after(&self, c: &mut PgConnection) -> Result<(), Error> {
+            self.crm.require_current(c).await
+        }
     }
     projection_fixture::with_database(2,|pool|async move{
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let files=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&files).await.unwrap();
@@ -98,7 +130,7 @@ fn crm_reassign_raw_wire_matches_actual_json_parse_and_ts_schema() {
     use erpx_platform_composition::crm_reassign_wire::parse_crm_reassign_wire;
     // Exercise JSON.parse itself, including duplicate keys and isolated UTF-16;
     // compare logical receipt identity rather than lossy PostgreSQL storage.
-    let cases=[
+    let cases = [
         r#"{"id":"asset-1","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"  Reviewed  ","extra":{"x":1}}"#,
         r#"{"reason":" old ","id":"first","ownerId":"bad","expectedVersion":99,"action":"reassign","id":"second","ownerId":"owner","expectedVersion":1e0,"dueDate":"2026-12-05","reason":"  New reason  "}"#,
         r#"{"id":"\ud800","action":"reassign","expectedVersion":1,"ownerId":"new\udc00","dueDate":"2026-12-05","reason":"\ufeffx\ud800y\u00a0"}"#,
@@ -112,9 +144,23 @@ fn crm_reassign_raw_wire_matches_actual_json_parse_and_ts_schema() {
         r#"{"id":"a","action":"cancel","expectedVersion":1,"reason":"valid"}"#,
         r#"{"id":"a","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"valid""#,
     ];
-    let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const cases=JSON.parse(process.argv[2]);const units=s=>Array.from({length:s.length},(_,i)=>s.charCodeAt(i));function unsafe(s){for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c===0)return true;if(c>=0xd800&&c<=0xdbff){if(i+1>=s.length||s.charCodeAt(i+1)<0xdc00||s.charCodeAt(i+1)>0xdfff)return true;i++}else if(c>=0xdc00&&c<=0xdfff)return true}return false}process.stdout.write(JSON.stringify(cases.map(raw=>{try{const obj=JSON.parse(raw);if(!obj||typeof obj!=='object'||typeof obj.id!=='string')return null;const parsed=m.crmActivityChangeSchema.safeParse(obj);if(!parsed.success||parsed.data.action!=='reassign')return null;return {target:units(obj.id),input:JSON.stringify(parsed.data),unsafe:unsafe(obj.id)||unsafe(parsed.data.ownerId)}}catch{return null}})));"#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");let module=root.join("modules/crm/server/src/domain/activities.ts");let out=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(module).arg(serde_json::to_string(&cases).unwrap()).output().unwrap();assert!(out.status.success(),"actual TS schema oracle unavailable");let expected:Vec<serde_json::Value>=serde_json::from_slice(&out.stdout).unwrap();
-    for (index,raw) in cases.iter().enumerate(){let actual=parse_crm_reassign_wire(raw.as_bytes()).ok().map(|wire|serde_json::json!({"target":wire.target_utf16,"input":wire.input.as_str(),"unsafe":wire.unsafe_lookup})).unwrap_or(serde_json::Value::Null);assert_eq!(actual,expected[index],"raw case {index}");}
+    let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const cases=JSON.parse(process.argv[2]);const units=s=>Array.from({length:s.length},(_,i)=>s.charCodeAt(i));function unsafe(s){for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c===0)return true;if(c>=0xd800&&c<=0xdbff){if(i+1>=s.length||s.charCodeAt(i+1)<0xdc00||s.charCodeAt(i+1)>0xdfff)return true;i++}else if(c>=0xdc00&&c<=0xdfff)return true}return false}process.stdout.write(JSON.stringify(cases.map(raw=>{try{const obj=JSON.parse(raw);if(!obj||typeof obj!=='object'||typeof obj.id!=='string')return null;const parsed=m.crmActivityChangeSchema.safeParse(obj);if(!parsed.success||parsed.data.action!=='reassign')return null;return {target:units(obj.id),input:JSON.stringify(parsed.data),unsafe:unsafe(obj.id)||unsafe(parsed.data.ownerId)}}catch{return null}})));"#;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let module = root.join("modules/crm/server/src/domain/activities.ts");
+    let out =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .args(["--conditions=react-server", "-e", script])
+            .arg(module)
+            .arg(serde_json::to_string(&cases).unwrap())
+            .output()
+            .unwrap();
+    assert!(out.status.success(), "actual TS schema oracle unavailable");
+    let expected: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    for (index, raw) in cases.iter().enumerate() {
+        let actual=parse_crm_reassign_wire(raw.as_bytes()).ok().map(|wire|serde_json::json!({"target":wire.target_utf16,"input":wire.input.as_str(),"unsafe":wire.unsafe_lookup})).unwrap_or(serde_json::Value::Null);
+        assert_eq!(actual, expected[index], "raw case {index}");
+    }
 }
 
 #[test]
@@ -124,49 +170,148 @@ fn crm_reassign_raw_wire_known_size_and_depth_mismatches_are_visible() {
     use std::process::Stdio;
     // The retained Next route uses Request.json() and Zod strips unknown keys.
     // These in-process Request cases are not an HTTP gateway size measurement.
-    let large=format!(r#"{{"id":"activity","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review","unknown":"{}"}}"#,"x".repeat(2*1024*1024));
-    let depth=format!(r#"{{"id":"activity","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review","unknown":{}0{}}}"#,"[".repeat(130),"]".repeat(130));
+    let large = format!(
+        r#"{{"id":"activity","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review","unknown":"{}"}}"#,
+        "x".repeat(2 * 1024 * 1024)
+    );
+    let depth = format!(
+        r#"{{"id":"activity","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review","unknown":{}0{}}}"#,
+        "[".repeat(130),
+        "]".repeat(130)
+    );
     let small=r#"{"id":"activity","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review"}"#.to_owned();
-    let cases=vec![small,large,depth];
-    let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const cases=JSON.parse(await Bun.stdin.text());const out=[];for(const body of cases){try{const raw=await new Request('https://acme.example.test',{method:'POST',body}).json();const p=m.crmActivityChangeSchema.safeParse(raw);out.push(p.success&&p.data.action==='reassign'&&typeof raw.id==='string')}catch{out.push(false)}}process.stdout.write(JSON.stringify(out));"#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");let module=root.join("modules/crm/server/src/domain/activities.ts");
-    let mut child=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(module).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();child.stdin.take().unwrap().write_all(serde_json::to_string(&cases).unwrap().as_bytes()).unwrap();let result=child.wait_with_output().unwrap();assert!(result.status.success(),"actual Request.json/CRM schema oracle unavailable");let accepted:Vec<bool>=serde_json::from_slice(&result.stdout).unwrap();assert_eq!(accepted,vec![true,true,true]);
+    let cases = vec![small, large, depth];
+    let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const cases=JSON.parse(await Bun.stdin.text());const out=[];for(const body of cases){try{const raw=await new Request('https://acme.example.test',{method:'POST',body}).json();const p=m.crmActivityChangeSchema.safeParse(raw);out.push(p.success&&p.data.action==='reassign'&&typeof raw.id==='string')}catch{out.push(false)}}process.stdout.write(JSON.stringify(out));"#;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let module = root.join("modules/crm/server/src/domain/activities.ts");
+    let mut child =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .args(["--conditions=react-server", "-e", script])
+            .arg(module)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(serde_json::to_string(&cases).unwrap().as_bytes())
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(
+        result.status.success(),
+        "actual Request.json/CRM schema oracle unavailable"
+    );
+    let accepted: Vec<bool> = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(accepted, vec![true, true, true]);
     assert!(parse_crm_reassign_wire(cases[0].as_bytes()).is_ok());
-    assert!(parse_crm_reassign_wire(cases[1].as_bytes()).is_err(),"CommandJson 2 MiB bound currently rejects this TS-accepted body");
-    assert!(parse_crm_reassign_wire(cases[2].as_bytes()).is_err(),"CommandJson 128-level bound currently rejects this TS-accepted body");
+    assert!(
+        parse_crm_reassign_wire(cases[1].as_bytes()).is_err(),
+        "CommandJson 2 MiB bound currently rejects this TS-accepted body"
+    );
+    assert!(
+        parse_crm_reassign_wire(cases[2].as_bytes()).is_err(),
+        "CommandJson 128-level bound currently rejects this TS-accepted body"
+    );
 }
 
 #[test]
 fn crm_reassign_node_request_json_bom_and_invalid_utf8_match() {
     use erpx_platform_composition::crm_reassign_wire::parse_crm_reassign_wire;
     let base=br#"{"id":"activity","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review"}"#.to_vec();
-    let mut bom=vec![0xef,0xbb,0xbf];bom.extend_from_slice(&base);
-    let mut malformed=base.clone();let at=malformed.windows(6).position(|w|w==b"Review").unwrap()+2;malformed.insert(at,0xff);
-    fn insert_at(base:&[u8],marker:&[u8],offset:usize,bytes:&[u8])->Vec<u8>{let mut out=base.to_vec();let at=out.windows(marker.len()).position(|w|w==marker).unwrap()+offset;out.splice(at..at,bytes.iter().copied());out}
-    let truncated=insert_at(&base,b"Review",6,&[0xe2,0x82]);
-    let bad_continuation=insert_at(&base,b"Review",2,&[0xe2,0x28,0xa1]);
-    let overlong=insert_at(&base,b"Review",2,&[0xc0,0xaf]);
-    let bad_id=insert_at(&base,b"activity",3,&[0xff]);
-    let bad_owner=insert_at(&base,b"owner\"",2,&[0xf0,0x9f]);
-    let mut double_bom=vec![0xef,0xbb,0xbf,0xef,0xbb,0xbf];double_bom.extend_from_slice(&base);
-    let mut triple_bom=vec![0xef,0xbb,0xbf,0xef,0xbb,0xbf,0xef,0xbb,0xbf];triple_bom.extend_from_slice(&base);
+    let mut bom = vec![0xef, 0xbb, 0xbf];
+    bom.extend_from_slice(&base);
+    let mut malformed = base.clone();
+    let at = malformed.windows(6).position(|w| w == b"Review").unwrap() + 2;
+    malformed.insert(at, 0xff);
+    fn insert_at(base: &[u8], marker: &[u8], offset: usize, bytes: &[u8]) -> Vec<u8> {
+        let mut out = base.to_vec();
+        let at = out.windows(marker.len()).position(|w| w == marker).unwrap() + offset;
+        out.splice(at..at, bytes.iter().copied());
+        out
+    }
+    let truncated = insert_at(&base, b"Review", 6, &[0xe2, 0x82]);
+    let bad_continuation = insert_at(&base, b"Review", 2, &[0xe2, 0x28, 0xa1]);
+    let overlong = insert_at(&base, b"Review", 2, &[0xc0, 0xaf]);
+    let bad_id = insert_at(&base, b"activity", 3, &[0xff]);
+    let bad_owner = insert_at(&base, b"owner\"", 2, &[0xf0, 0x9f]);
+    let mut double_bom = vec![0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf];
+    double_bom.extend_from_slice(&base);
+    let mut triple_bom = vec![0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf];
+    triple_bom.extend_from_slice(&base);
     let escape=br#"{"id":"\ud800","action":"reassign","expectedVersion":1,"ownerId":"owner","dueDate":"2026-12-05","reason":"Review"}"#.to_vec();
-    let broken_escape=insert_at(&escape,b"\\ud800",3,&[0xff]);
-    let cases=vec![base,bom,malformed,truncated,bad_continuation,overlong,bad_id,bad_owner,double_bom,escape,broken_escape,triple_bom];
-    let script=r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const m=await import(process.argv[1]);const cases=JSON.parse(process.argv[2]);const unsafe=s=>{for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c===0)return true;if(c>=0xd800&&c<=0xdbff){if(i+1>=s.length||s.charCodeAt(i+1)<0xdc00||s.charCodeAt(i+1)>0xdfff)return true;i++}else if(c>=0xdc00&&c<=0xdfff)return true}return false};const out=[];for(const bytes of cases){try{const obj=await new Request('https://acme.example.test',{method:'POST',body:Uint8Array.from(bytes)}).json();const parsed=m.crmActivityChangeSchema.safeParse(obj);if(typeof obj.id!=='string'||!parsed.success||parsed.data.action!=='reassign'){out.push(null);continue}out.push({target:Array.from({length:obj.id.length},(_,i)=>obj.id.charCodeAt(i)),input:JSON.stringify(parsed.data),unsafe:unsafe(obj.id)||unsafe(parsed.data.ownerId)})}catch{out.push(null)}}process.stdout.write(JSON.stringify(out));"#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");let module=root.join("modules/crm/server/src/domain/activities.ts");
-    let out=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required")).current_dir(root).args(["--conditions=react-server","--input-type=module","-e",script]).arg(module).arg(serde_json::to_string(&cases).unwrap()).output().unwrap();
-    assert!(out.status.success(),"Node Request.json and actual TS schema oracle: {}",String::from_utf8_lossy(&out.stderr));
-    let expected:Vec<serde_json::Value>=serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(expected.len(),12);assert!(expected[..8].iter().all(|v|!v.is_null()));
-    assert_eq!(expected[8],expected[0],"Node Request.json accepts two leading BOMs");
-    assert!(expected[11].is_null(),"three leading BOMs are rejected");
-    assert_eq!(expected[9]["unsafe"],true,"lone surrogate retains unsafe lookup protection");
-    assert!(expected[10].is_null(),"malformed bytes inside a Unicode escape must not parse");
-    assert!(expected[6]["target"].as_array().unwrap().contains(&serde_json::json!(65533)));
+    let broken_escape = insert_at(&escape, b"\\ud800", 3, &[0xff]);
+    let cases = vec![
+        base,
+        bom,
+        malformed,
+        truncated,
+        bad_continuation,
+        overlong,
+        bad_id,
+        bad_owner,
+        double_bom,
+        escape,
+        broken_escape,
+        triple_bom,
+    ];
+    let script = r#"if(process.version!=='v26.11.1')throw Error('PINNED_NODE_REQUIRED');const m=await import(process.argv[1]);const cases=JSON.parse(process.argv[2]);const unsafe=s=>{for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c===0)return true;if(c>=0xd800&&c<=0xdbff){if(i+1>=s.length||s.charCodeAt(i+1)<0xdc00||s.charCodeAt(i+1)>0xdfff)return true;i++}else if(c>=0xdc00&&c<=0xdfff)return true}return false};const out=[];for(const bytes of cases){try{const obj=await new Request('https://acme.example.test',{method:'POST',body:Uint8Array.from(bytes)}).json();const parsed=m.crmActivityChangeSchema.safeParse(obj);if(typeof obj.id!=='string'||!parsed.success||parsed.data.action!=='reassign'){out.push(null);continue}out.push({target:Array.from({length:obj.id.length},(_,i)=>obj.id.charCodeAt(i)),input:JSON.stringify(parsed.data),unsafe:unsafe(obj.id)||unsafe(parsed.data.ownerId)})}catch{out.push(null)}}process.stdout.write(JSON.stringify(out));"#;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let module = root.join("modules/crm/server/src/domain/activities.ts");
+    let out =
+        std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
+            .current_dir(root)
+            .args([
+                "--conditions=react-server",
+                "--input-type=module",
+                "-e",
+                script,
+            ])
+            .arg(module)
+            .arg(serde_json::to_string(&cases).unwrap())
+            .output()
+            .unwrap();
+    assert!(
+        out.status.success(),
+        "Node Request.json and actual TS schema oracle: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let expected: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(expected.len(), 12);
+    assert!(expected[..8].iter().all(|v| !v.is_null()));
+    assert_eq!(
+        expected[8], expected[0],
+        "Node Request.json accepts two leading BOMs"
+    );
+    assert!(expected[11].is_null(), "three leading BOMs are rejected");
+    assert_eq!(
+        expected[9]["unsafe"], true,
+        "lone surrogate retains unsafe lookup protection"
+    );
+    assert!(
+        expected[10].is_null(),
+        "malformed bytes inside a Unicode escape must not parse"
+    );
+    assert!(
+        expected[6]["target"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!(65533))
+    );
     assert!(expected[7]["input"].as_str().unwrap().contains('�'));
-    assert_eq!(expected[1],expected[0],"Request.json strips the leading UTF-8 BOM");
-    assert!(expected[2]["input"].as_str().unwrap().contains('�'),"malformed UTF-8 becomes U+FFFD before schema parsing");
+    assert_eq!(
+        expected[1], expected[0],
+        "Request.json strips the leading UTF-8 BOM"
+    );
+    assert!(
+        expected[2]["input"].as_str().unwrap().contains('�'),
+        "malformed UTF-8 becomes U+FFFD before schema parsing"
+    );
     let actual:Vec<_>=cases.iter().map(|raw|parse_crm_reassign_wire(raw).ok().map(|wire|serde_json::json!({"target":wire.target_utf16,"input":wire.input.as_str(),"unsafe":wire.unsafe_lookup})).unwrap_or(serde_json::Value::Null)).collect();
-    assert_eq!(actual,expected,"Rust wire normalization must match Node Request.json and the actual CRM schema");
+    assert_eq!(
+        actual, expected,
+        "Rust wire normalization must match Node Request.json and the actual CRM schema"
+    );
 }

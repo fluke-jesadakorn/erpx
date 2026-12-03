@@ -8,7 +8,9 @@ use erpx_files_server::public::asset_descriptor_binding::{
     AssetDescriptorEvidence, AssetDescriptorFacts, AssetDescriptorPort, AssetReadAccess,
     bind_asset_attachment_target_scope,
 };
-use erpx_files_server::public::attachment_read::{asset_descriptor_read_scope, AssetReadDescriptor};
+use erpx_files_server::public::attachment_read::{
+    AssetReadDescriptor, asset_descriptor_read_scope,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use std::sync::{Arc, Mutex};
@@ -98,9 +100,10 @@ impl AssetDescriptorPort<()> for FakePort {
 #[tokio::test]
 async fn binds_owner_descriptor_and_agrees_with_the_verified_policy() {
     let port = FakePort::new(Some(row("branch", Some("department"), 7)));
-    let scope = bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
-        .await
-        .unwrap();
+    let scope =
+        bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
+            .await
+            .unwrap();
     assert_eq!(scope.company_id.as_str(), "company");
     assert_eq!(scope.branch_id.as_deref(), Some("branch"));
     assert_eq!(scope.department_id.as_deref(), Some("department"));
@@ -132,9 +135,10 @@ async fn binds_owner_descriptor_and_agrees_with_the_verified_policy() {
 async fn keeps_the_exact_bigint_version() {
     let version = 9_007_199_254_740_993_i64;
     let port = FakePort::new(Some(row("branch", None, version)));
-    let scope = bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
-        .await
-        .unwrap();
+    let scope =
+        bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
+            .await
+            .unwrap();
     assert_eq!(scope.version, version);
 }
 
@@ -176,10 +180,11 @@ async fn denies_without_the_assets_module() {
 #[tokio::test]
 async fn missing_descriptor_is_target_not_found() {
     let port = FakePort::new(None);
-    let error = bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
-        .await
-        .err()
-        .unwrap();
+    let error =
+        bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
+            .await
+            .err()
+            .unwrap();
     match error {
         PgTransactionError::Business(e) => assert_eq!(e.code, "ATTACHMENT_TARGET_NOT_FOUND"),
         other => panic!("expected not found, got {other:?}"),
@@ -188,10 +193,7 @@ async fn missing_descriptor_is_target_not_found() {
 
 #[tokio::test]
 async fn rejects_branch_and_department_scope_mismatch() {
-    for (actor_branch, actor_department) in [
-        (Some("other"), None),
-        (None, Some("other")),
-    ] {
+    for (actor_branch, actor_department) in [(Some("other"), None), (None, Some("other"))] {
         let port = FakePort::new(Some(row("branch", Some("department"), 1)));
         let a = AssetReadAccess {
             actor_branch,
@@ -227,10 +229,11 @@ async fn empty_actor_selectors_are_inactive() {
 async fn stale_owner_descriptor_aborts_the_bind() {
     let mut port = FakePort::new(Some(row("branch", None, 1)));
     port.stale = true;
-    let error = bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
-        .await
-        .err()
-        .unwrap();
+    let error =
+        bind_asset_attachment_target_scope(&mut (), &port, access(), &company(), "asset-id")
+            .await
+            .err()
+            .unwrap();
     match error {
         PgTransactionError::Business(e) => {
             assert_eq!(e.code, "ASSET_ATTACHMENT_DESCRIPTOR_CHANGED")

@@ -7,11 +7,11 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::support_evidence_command::SupportEvidenceCommand;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId};
 use erpx_support_server::public::support_evidence::{EvidenceBind, EvidenceRevoke};
 use erpx_workflow_server::public::commands::CommandJson;
-use erpx_platform_composition::support_evidence_command::SupportEvidenceCommand;
 use std::sync::Arc;
 
 #[derive(Clone)]

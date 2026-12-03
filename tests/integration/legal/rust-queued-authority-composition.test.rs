@@ -14,9 +14,9 @@ use auth::*;
 use erpx_identity_access_server::public::effective_authority::{
     HoldingWorkAuthorizer, PgQueuedWorkAuthorizer, QueuedWorkBinding, WorkAuthorizationRequest,
 };
+use erpx_platform_composition::legal_queue_source::LegalQueuedSource;
 use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
 use erpx_platform_shared_server::public::{CompanyId, HoldingId, RecordId};
-use erpx_platform_composition::legal_queue_source::LegalQueuedSource;
 use std::sync::atomic::Ordering;
 fn source() -> LegalQueuedSource {
     LegalQueuedSource::new(
@@ -70,8 +70,13 @@ fn legal_access() -> WorkAuthorizationRequest {
 
 #[tokio::test]
 async fn citation_http_uses_actual_account_authority_and_retains_legal_sources() {
-    use axum::{body::{Body, to_bytes}, http::{Request, StatusCode}};
-    use erpx_legal_server::public::auxiliary::{LegalAuxiliaryHttpService, LegalAuxiliaryHttpTarget};
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use erpx_legal_server::public::auxiliary::{
+        LegalAuxiliaryHttpService, LegalAuxiliaryHttpTarget,
+    };
     use erpx_platform_composition::finance_journal_detail_http::FinanceJournalReadScopeHeaders;
     use erpx_platform_composition::legal::{LegalBackend, LegalConfiguration, LegalService};
     use std::sync::Arc;
@@ -290,11 +295,13 @@ mod split_worker {
     use super::*;
     use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
     use erpx_legal_server::public::*;
+    use erpx_platform_composition::legal_pdf_worker::{
+        LegalPdfBridgeFactory, run_legal_pdf_short_transactions,
+    };
     use erpx_platform_runtime_server::public::postgres::PgTransactionError;
     use erpx_platform_shared_server::public::{
         BusinessError, CommandKey, FailureKind, IdentifierSource, TimestampMillis, UserId,
     };
-    use erpx_platform_composition::legal_pdf_worker::{LegalPdfBridgeFactory, run_legal_pdf_short_transactions};
     use sqlx::PgConnection;
     use std::sync::{Arc, atomic::AtomicUsize};
     type Error = PgTransactionError<BusinessError>;
@@ -597,11 +604,11 @@ mod actual_owners {
         AuthorizedPdfSnapshot, PdfVerificationEvidence, PdfVerificationFailure, PdfVerifierProcess,
     };
     use erpx_platform_administration_server::public::legal_release::current_legal_release_catalogue;
-    use erpx_pms_server::public::scheduled_legal::ScheduledReleaseMode;
-    use erpx_platform_shared_server::public::TimestampMillis;
     use erpx_platform_composition::{
         legal_owner_policy::LegalOwnerConfiguration, legal_pdf_bridge::run_current_legal_pdf,
     };
+    use erpx_platform_shared_server::public::TimestampMillis;
+    use erpx_pms_server::public::scheduled_legal::ScheduledReleaseMode;
     use sha2::{Digest, Sha256};
     use std::{
         fs,
@@ -789,7 +796,9 @@ mod actual_owners {
         }
     }
     #[cfg(feature = "legal-queue")]
-    fn queue_request(key: &str) -> erpx_platform_composition::legal_queue_administration::LegalQueueRequest {
+    fn queue_request(
+        key: &str,
+    ) -> erpx_platform_composition::legal_queue_administration::LegalQueueRequest {
         erpx_platform_composition::legal_queue_administration::LegalQueueRequest {
             key: erpx_platform_shared_server::public::CommandKey::new(key).unwrap(),
             document_id: RecordId::new("legal-document").unwrap(),
@@ -1056,20 +1065,21 @@ mod actual_owners {
                     holding_registry(),
                 );
                 let (_root, store) = store();
-                let denied = erpx_platform_composition::legal_document_bridge::run_current_legal_extraction(
-                    &queued,
-                    source(),
-                    configuration(),
-                    store,
-                    &ExtractionPort {
-                        holding: holding.clone(),
-                        control,
-                        change: true,
-                        fail: false,
-                    },
-                    clock,
-                )
-                .await;
+                let denied =
+                    erpx_platform_composition::legal_document_bridge::run_current_legal_extraction(
+                        &queued,
+                        source(),
+                        configuration(),
+                        store,
+                        &ExtractionPort {
+                            holding: holding.clone(),
+                            control,
+                            change: true,
+                            fail: false,
+                        },
+                        clock,
+                    )
+                    .await;
                 assert!(denied.is_err());
                 assert_eq!(
                     sqlx::query_scalar::<_, i64>("SELECT count(*)FROM legal_document_inspections")

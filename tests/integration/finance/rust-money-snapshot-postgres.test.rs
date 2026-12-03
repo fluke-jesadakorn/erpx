@@ -125,17 +125,28 @@ async fn inserts_retains_and_rejects_replay_of_the_exact_money_source() {
         assert_eq!(evidence.captured_at, NOW);
         let retained = prepared.persist(&mut tx).await.unwrap();
         retained.require_current(&mut tx).await.unwrap();
-        let stored: (String, String, String, String, String, i32, String, String, Option<String>, bool, i64) =
-            sqlx::query_as(
-                "SELECT source_type,source_id,amount_kind,transaction_date::text,currency,\
+        let stored: (
+            String,
+            String,
+            String,
+            String,
+            String,
+            i32,
+            String,
+            String,
+            Option<String>,
+            bool,
+            i64,
+        ) = sqlx::query_as(
+            "SELECT source_type,source_id,amount_kind,transaction_date::text,currency,\
                  currency_scale::int,amount_units::text,usd_units::text,fx_rate_id,\
                  used_latest_fallback,captured_at FROM public.money_transaction_snapshots \
                  WHERE company_id='company' AND source_type='ecommerce_listing' \
                  AND source_id='listing-1' AND amount_kind='unit_price'",
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
         assert_eq!(
             stored,
             (
@@ -297,10 +308,11 @@ async fn scale_rate_and_company_rules_fail_closed_without_partial_rows() {
             ]
         );
         tx.rollback().await.unwrap();
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM public.money_transaction_snapshots")
-            .fetch_one(pool.raw())
-            .await
-            .unwrap();
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM public.money_transaction_snapshots")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(count, 0);
         // The unit must be serializable and hold the exact Finance locks.
         let mut missing_lock = pool.raw().begin().await.unwrap();

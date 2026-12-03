@@ -2,27 +2,59 @@
 #[allow(dead_code)]
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
-use axum::{body::{Body, to_bytes}, http::{Request, StatusCode}};
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
+use erpx_people_payroll_server::public::payroll_summary_http::{
+    PayrollReadHttpTarget, people_payroll_router,
+};
+use erpx_platform_composition::{
+    field_service_reservation_read_http::FieldServiceReadScopeHeaders,
+    people_payroll::{PeoplePayrollBackend, PeoplePayrollConfiguration, PeoplePayrollService},
+};
 use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
-use erpx_people_payroll_server::public::payroll_summary_http::{PayrollReadHttpTarget, people_payroll_router};
-use erpx_platform_composition::{field_service_reservation_read_http::FieldServiceReadScopeHeaders, people_payroll::{PeoplePayrollBackend, PeoplePayrollConfiguration, PeoplePayrollService}};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-async fn get(router: &axum::Router, cookie: Option<&str>, query: &str, branch: bool) -> (StatusCode, serde_json::Value) {
-    let mut request = Request::builder().method("GET").uri(format!("/api/v1/holdings/acme/people/payroll/runs-page{query}"))
+async fn get(
+    router: &axum::Router,
+    cookie: Option<&str>,
+    query: &str,
+    branch: bool,
+) -> (StatusCode, serde_json::Value) {
+    let mut request = Request::builder()
+        .method("GET")
+        .uri(format!(
+            "/api/v1/holdings/acme/people/payroll/runs-page{query}"
+        ))
         .header("host", "acme.example.test");
-    if let Some(value) = cookie { request = request.header("cookie", format!("__Host-erpx-product={value}")); }
-    if branch { request = request.header("x-erpx-workspace-branch", "branch"); }
-    let response = router.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+    if let Some(value) = cookie {
+        request = request.header("cookie", format!("__Host-erpx-product={value}"));
+    }
+    if branch {
+        request = request.header("x-erpx-workspace-branch", "branch");
+    }
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
     let status = response.status();
     let body = to_bytes(response.into_body(), 512 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null))
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+    )
 }
 
 #[tokio::test]
 async fn history_http_uses_current_account_and_company_payroll_authority() {
-    assert_eq!(std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT").unwrap_or_else(|_| "disabled".into()), "disabled", "run this case in a disabled-mode process");
+    assert_eq!(
+        std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT").unwrap_or_else(|_| "disabled".into()),
+        "disabled",
+        "run this case in a disabled-mode process"
+    );
     review::account::with_system(|system| async move {
         let p = review::setup_without_finance_references(system).await;
         let pool = &p.system.holdings[0];

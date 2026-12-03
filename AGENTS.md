@@ -20,6 +20,8 @@ Run `bun scripts/testing/rust-migration-work.ts status --json` and `validate` be
 
 Before stopping, record source SHA, actual checks, retained TS consumers, blockers and an executable next action, then hand off or release the claim. Commit/push coherent milestones only to `origin/codex/rust-backend-migration`, verify the remote SHA and preserve unrelated changes. Migration progress is separate from existing owner/workflow certification; full acceptance stays deferred.
 
+Run ordinary Rust build, check, and test commands against the checkout's default Cargo `target/`. Reuse it across tasks in that checkout and reserve `CARGO_TARGET_DIR` overrides for isolated builds. Keep compiled targets separate across physical checkouts, architectures, and toolchains.
+
 ## Tooling
 
 Use Bun 1.4.3, Node.js 26.11.1, Next.js 16.4 and the Rust toolchain pinned by `rust-toolchain.toml`. New standalone releases target Node.js 26.11.1; the installed private production service remains on Node.js 24.20.0 until a reviewed release is deployed. PostgreSQL 18.6, private local files and durable PostgreSQL jobs run behind Cloudflare Tunnel (ADR-024). ADR-052 introduces the new Cargo workspace incrementally; the migration register, rather than scaffold existence, identifies completed owners. The earlier Rust/Dioxus/Tonic system remains archived on `backup/rust-2026-09-02` tag `rust-archive-2026-09-02` and baseline `cc0887d` per the recovery references in `README.md`; do not restore its obsolete runtime or schema.
@@ -41,6 +43,8 @@ bun run test:dev --watch
 bun run test:ci --base=<sha> --head=<sha>
 bun run build:affected
 ```
+
+Use `bun run cache:report` to measure local build output. `bun run cache:prune --next=finance` previews removal of that app's `.next` directory. With the development gateway and any Next process using that app stopped, add `--apply` to remove it. Restart dev after pruning.
 
 ## Form presentation
 

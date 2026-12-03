@@ -3,11 +3,11 @@ use erpx_files_server::public::project_attachment::{
     PROJECT_ATTACHMENT_BINDING_TYPE, PROJECT_ATTACHMENT_PURPOSES,
     validate_project_attachment_binding,
 };
+use erpx_platform_shared_server::public::CompanyId;
 use erpx_projects_server::public::project_attachment::{
     ProjectAttachmentBindingCommand, ProjectAttachmentGrant, ProjectAttachmentPurpose,
     ProjectAttachmentTargetType,
 };
-use erpx_platform_shared_server::public::CompanyId;
 
 fn grant_fixture() -> ProjectAttachmentGrant {
     ProjectAttachmentGrant {

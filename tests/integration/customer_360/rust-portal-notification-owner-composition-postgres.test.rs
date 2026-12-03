@@ -1,14 +1,17 @@
 //! Owner-port interaction only: this test does not establish Control session,
 //! purchase authority, global lock order or a production Portal backend.
 #![allow(dead_code)]
-#[path = "../../support/rust-postgres.rs"] mod fixture;
+#[path = "../../support/rust-postgres.rs"]
+mod fixture;
 use erpx_collaboration_server::public::customer_portal_notification::*;
-use erpx_customer_360_server::public::portal_action_source::*;
 use erpx_commerce_server::public::portal_notification_source::*;
+use erpx_customer_360_server::public::portal_action_source::*;
 use erpx_identity_access_server::public::staff_notifications::customer_portal_recipients;
-use erpx_platform_runtime_server::public::postgres::{MigrationTrack,load_migrations,migrate_database,PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError,CompanyId,FailureKind};
-use sqlx::{Connection,PgConnection};
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
+use sqlx::{Connection, PgConnection};
 async fn setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
@@ -44,19 +47,63 @@ async fn setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePo
     .await
     .unwrap();
 }
-struct Bridge<'a>{ facts:PortalNotificationFacts,action:&'a PortalActionWitness,order:&'a PortalOrderScopeWitness }
+struct Bridge<'a> {
+    facts: PortalNotificationFacts,
+    action: &'a PortalActionWitness,
+    order: &'a PortalOrderScopeWitness,
+}
 impl PortalNotificationSource for Bridge<'_> {
- fn facts(&self)->&PortalNotificationFacts { &self.facts }
- async fn require_current(&self,c:&mut PgConnection)->Result<(),PgTransactionError<BusinessError>> {
-  self.action.require_current(c).await?;self.order.require_current(c).await?;
-  let a=self.action.facts();let o=self.order.scope();let expected=match self.facts.action{PortalNotificationAction::RequestSupport=>"request_support",PortalNotificationAction::AcknowledgeDelivery=>"acknowledge_delivery"};
-  if a.id!=self.facts.action_id || a.company_id!=o.company_id || a.order_id!=o.id || a.action!=expected || self.facts.company_id!=o.company_id || self.facts.order_id!=o.id || self.facts.order_version!=o.version || self.facts.branch_id!=o.branch_id || self.facts.department_id!=o.department_id {return Err(BusinessError::new(FailureKind::Conflict,"TEST_BRIDGE_CHANGED","Owner facts changed.").into());}Ok(())
- }
- async fn recipients(&self,c:&mut PgConnection)->Result<Vec<String>,PgTransactionError<BusinessError>> {customer_portal_recipients(c,&self.facts.company_id,self.facts.branch_id.as_deref(),self.facts.department_id.as_deref()).await.map_err(Into::into)}
+    fn facts(&self) -> &PortalNotificationFacts {
+        &self.facts
+    }
+    async fn require_current(
+        &self,
+        c: &mut PgConnection,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
+        self.action.require_current(c).await?;
+        self.order.require_current(c).await?;
+        let a = self.action.facts();
+        let o = self.order.scope();
+        let expected = match self.facts.action {
+            PortalNotificationAction::RequestSupport => "request_support",
+            PortalNotificationAction::AcknowledgeDelivery => "acknowledge_delivery",
+        };
+        if a.id != self.facts.action_id
+            || a.company_id != o.company_id
+            || a.order_id != o.id
+            || a.action != expected
+            || self.facts.company_id != o.company_id
+            || self.facts.order_id != o.id
+            || self.facts.order_version != o.version
+            || self.facts.branch_id != o.branch_id
+            || self.facts.department_id != o.department_id
+        {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "TEST_BRIDGE_CHANGED",
+                "Owner facts changed.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+    async fn recipients(
+        &self,
+        c: &mut PgConnection,
+    ) -> Result<Vec<String>, PgTransactionError<BusinessError>> {
+        customer_portal_recipients(
+            c,
+            &self.facts.company_id,
+            self.facts.branch_id.as_deref(),
+            self.facts.department_id.as_deref(),
+        )
+        .await
+        .map_err(Into::into)
+    }
 }
 #[tokio::test]
 async fn real_owner_witnesses_and_iam_select_notifications_in_one_unit() {
- fixture::with_database(4,|pool| async move {
+    fixture::with_database(4,|pool| async move {
   setup(&pool).await;
   sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES('company','company','company','Company',NULL,'company',NULL,'active',1),('branch-1','branch','branch-1','Branch','company','company',NULL,'active',1),('dept-1','department','dept-1','Department','branch-1','company','branch-1','active',1);\
   INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at) VALUES('party','company','customer','C1','Customer','THB','active',1,0,0);\

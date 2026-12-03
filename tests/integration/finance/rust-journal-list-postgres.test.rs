@@ -10,11 +10,11 @@ use axum::{
 };
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -157,7 +157,9 @@ async fn finance_journal_list_http_route_accepts_real_session_and_rendered_conte
             .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         let status = response.status();
-        let body = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let body = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(status, StatusCode::OK, "{value}");
         assert_eq!(value["context"]["companyId"], "company");
@@ -179,7 +181,10 @@ async fn finance_journal_list_http_route_accepts_real_session_and_rendered_conte
             .header("x-erpx-context-assignment-version", "3")
             .body(Body::empty())
             .unwrap();
-        assert_eq!(app.oneshot(stale).await.unwrap().status(), StatusCode::CONFLICT);
+        assert_eq!(
+            app.oneshot(stale).await.unwrap().status(),
+            StatusCode::CONFLICT
+        );
     })
     .await;
 }

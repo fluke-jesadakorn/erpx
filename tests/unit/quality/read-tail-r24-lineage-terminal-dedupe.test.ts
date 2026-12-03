@@ -114,7 +114,6 @@ describe('quality read-tail r24 protected families', () => {
     expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
     expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');
     expect(read('adapters/attachments-policy-facts.ts')).toContain('descriptorTargets');
-    expect(read('adapters/attachments-service-facts.ts')).toContain('UPDATE ${descriptor.table} SET version=version+1');
     expect(read('adapters/customer_return_hold_statement.rs')).toContain('customer_return_hold_statements');
     expect(read('adapters/customer_return_hold_http.rs')).toContain('customer_return_hold');
     const counts: Record<string, number> = {

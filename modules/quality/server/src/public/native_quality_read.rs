@@ -5,7 +5,7 @@
 //! request and the owner rows.
 pub use crate::adapters::native_quality_read::*;
 pub use crate::adapters::native_quality_read_sql::{
-    RD_ALERT_HOLD_ID, RD_ATTACH_HOLD_CAS, RD_ATTACH_SPEC_CAS, RD_ATTACHMENT_DESCRIPTOR,
+    RD_ALERT_HOLD_ID, RD_ATTACH_SPEC_CAS, RD_ATTACHMENT_DESCRIPTOR,
     RD_ATTACHMENT_SPEC_SCOPE, RD_HOLD_EXISTS, RD_LEGACY_ATTACHMENT_SCOPE,
     RD_SPEC_EXISTS, data_statement, plan_statement,
 };

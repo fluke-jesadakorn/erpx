@@ -140,6 +140,28 @@
 .wrap {
   max-width: 1240px;
 }
+.errorWrap {
+  max-width: 42rem;
+}
+.errorWrap .card {
+  margin-top: clamp(0px, 4vh, 2rem);
+}
+.errorWrap .title {
+  margin-top: 0;
+  line-height: 1.25;
+}
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.errorReference {
+  margin-top: 1.25rem;
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
 .pickerLayout {
   display: grid;
   gap: 22px;

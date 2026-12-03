@@ -99,7 +99,6 @@ describe('quality native committed read route', () => {
     expect(data).toContain('RD_HOLD_EXISTS => Some(&READ_HOLD_EXISTS)');
     expect(data).toContain('RD_SPEC_EXISTS => Some(&READ_SPEC_EXISTS)');
     for (const kind of [
-      'RD_ATTACH_HOLD_CAS',
       'RD_ATTACH_SPEC_CAS',
       'RD_ATTACHMENT_DESCRIPTOR',
       'RD_ATTACHMENT_SPEC_SCOPE',

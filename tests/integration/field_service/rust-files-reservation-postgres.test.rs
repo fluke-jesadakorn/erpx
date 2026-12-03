@@ -16,19 +16,49 @@ use sqlx::PgConnection;
 #[derive(Clone)]
 struct CleanupFixture(sqlx::PgPool);
 impl erpx_files_server::public::field_visit_upload::FieldCleanupTransactions for CleanupFixture {
-    async fn metadata<T,F>(&self, work:F)->Result<T,erpx_platform_runtime_server::public::postgres::PgTransactionError<BusinessError>>
-    where T:Send+'static, F:for<'a> Fn(&'a mut PgConnection,&'a erpx_platform_shared_server::public::CompanyId)->PgWorkFuture<'a,T,BusinessError>+Clone+Send+Sync+'static {
-        let mut tx=self.0.begin().await?;
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await?;
-        let company=erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
-        let result=work(&mut tx,&company).await?; tx.commit().await?; Ok(result)
+    async fn metadata<T, F>(
+        &self,
+        work: F,
+    ) -> Result<T, erpx_platform_runtime_server::public::postgres::PgTransactionError<BusinessError>>
+    where
+        T: Send + 'static,
+        F: for<'a> Fn(
+                &'a mut PgConnection,
+                &'a erpx_platform_shared_server::public::CompanyId,
+            ) -> PgWorkFuture<'a, T, BusinessError>
+            + Clone
+            + Send
+            + Sync
+            + 'static,
+    {
+        let mut tx = self.0.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await?;
+        let company = erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
+        let result = work(&mut tx, &company).await?;
+        tx.commit().await?;
+        Ok(result)
     }
-    async fn physical<T,F>(&self, work:F)->Result<T,erpx_platform_runtime_server::public::postgres::PgTransactionError<BusinessError>>
-    where T:Send+'static, F:for<'a> FnOnce(&'a mut PgConnection,&'a erpx_platform_shared_server::public::CompanyId)->PgWorkFuture<'a,T,BusinessError>+Send+'static {
-        let mut tx=self.0.begin().await?;
+    async fn physical<T, F>(
+        &self,
+        work: F,
+    ) -> Result<T, erpx_platform_runtime_server::public::postgres::PgTransactionError<BusinessError>>
+    where
+        T: Send + 'static,
+        F: for<'a> FnOnce(
+                &'a mut PgConnection,
+                &'a erpx_platform_shared_server::public::CompanyId,
+            ) -> PgWorkFuture<'a, T, BusinessError>
+            + Send
+            + 'static,
+    {
+        let mut tx = self.0.begin().await?;
         sqlx::query("LOCK TABLE attachment_links, attachment_sets, attachment_storage_ledger, attachments, field_upload_object_cleanup_claims, field_upload_publication_pins, upload_intents IN SHARE MODE").execute(&mut *tx).await?;
-        let company=erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
-        let result=work(&mut tx,&company).await?; tx.commit().await?; Ok(result)
+        let company = erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
+        let result = work(&mut tx, &company).await?;
+        tx.commit().await?;
+        Ok(result)
     }
 }
 struct Authority;
@@ -59,12 +89,26 @@ impl FieldIntakeAuthority for Authority {
         Box::pin(async { Ok(()) })
     }
 }
-struct DenialCurrent { fail_after: bool, calls: std::sync::atomic::AtomicUsize }
+struct DenialCurrent {
+    fail_after: bool,
+    calls: std::sync::atomic::AtomicUsize,
+}
 impl erpx_files_server::public::field_visit_upload::FieldDenialActorCurrent for DenialCurrent {
-    fn require_current<'a>(&'a self, _: &'a mut PgConnection, _: &'a AuthorizedWorkContext, _: i64) -> PgWorkFuture<'a, (), BusinessError> {
+    fn require_current<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a AuthorizedWorkContext,
+        _: i64,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
         Box::pin(async move {
             let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            if self.fail_after && n > 0 { return Err(BusinessError::invalid("FIXTURE_CURRENT_CHANGED", "Current actor changed.").into()); }
+            if self.fail_after && n > 0 {
+                return Err(BusinessError::invalid(
+                    "FIXTURE_CURRENT_CHANGED",
+                    "Current actor changed.",
+                )
+                .into());
+            }
             Ok(())
         })
     }
@@ -310,8 +354,10 @@ async fn late_link_mutation_rolls_back_completion_and_keeps_pin_for_recovery() {
 #[tokio::test]
 async fn attachment_company_scope_uses_selected_actor_and_rejects_unconfigured_company() {
     use erpx_platform_composition::field_service_parts::FieldServicePartsEnvironment;
-    use erpx_platform_composition::field_service_reservation_read::{FieldServiceReservationReadConfiguration,FieldServiceReservationReadService};
-    use std::{collections::BTreeSet,sync::Arc};
+    use erpx_platform_composition::field_service_reservation_read::{
+        FieldServiceReservationReadConfiguration, FieldServiceReservationReadService,
+    };
+    use std::{collections::BTreeSet, sync::Arc};
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;
         let now=p.review.system.scenario.clock.now().get();
@@ -333,7 +379,9 @@ async fn attachment_company_scope_uses_selected_actor_and_rejects_unconfigured_c
 
 #[tokio::test]
 async fn field_draft_expiry_retains_history_and_is_idempotent() {
-    use erpx_files_server::public::field_visit_upload::{expire_field_drafts,next_field_cleanup_candidate};
+    use erpx_files_server::public::field_visit_upload::{
+        expire_field_drafts, next_field_cleanup_candidate,
+    };
     facts::account::with_system(|system| async move {
         let p=facts::setup_workspace(system).await;let now=p.review.system.scenario.clock.now().get();
         sqlx::query("INSERT INTO attachment_sets(id,company_id,branch_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at) VALUES('expire-set','company','branch','field_service_visit','issue-order','record','site_photo',3,1,'internal','{}','draft','fixture-a',$1,$1)").bind(now).execute(p.pool().raw()).await.unwrap();

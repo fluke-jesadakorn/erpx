@@ -5,9 +5,9 @@
 #[path = "../../support/files/system-scan-facts.rs"]
 mod system;
 use erpx_files_server::public::attachment_scan::{AttachmentScanScope, AttachmentScanTransactions};
+use erpx_platform_composition::files_system_scan::*;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{CompanyId, HoldingId};
-use erpx_platform_composition::files_system_scan::*;
 use std::collections::BTreeMap;
 use system::{clock, config, facts, fixture, lease, missing, state};
 #[tokio::test]
@@ -161,27 +161,81 @@ async fn actual_deferred_after_image_mutation_rolls_back_the_whole_settlement_be
 
 #[tokio::test]
 async fn field_candidate_cursor_survives_worker_restart_and_skips_bad_sources_without_verdicts() {
- fixture::account::with_system(|s| async move {
-  let first=facts::seed_source_with_receipt(&s.holdings[0],"cursor-a",facts::TestOrigin::ManagedField,"text/csv",facts::bytes(),false).await;
-  let second=facts::seed_source_with_receipt(&s.holdings[0],"cursor-b",facts::TestOrigin::ManagedField,"text/csv",facts::bytes(),false).await;
-  let valid=facts::seed_source(&s.holdings[0],"cursor-c",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
-  let worker=assemble_development_files_scan(config(&s,"company-owned").await,clock()).await.unwrap().field_only();
-  assert_eq!(worker.next_field_candidate().await.unwrap().unwrap(),first);
-  assert!(worker.claim_and_prepare(Some(first.as_str())).await.is_err());
-  assert_eq!(worker.next_field_candidate().await.unwrap().unwrap(),second);
-  assert!(worker.claim_and_prepare(Some(second.as_str())).await.is_err());
-  worker.close().await;
-  let worker=assemble_development_files_scan(config(&s,"company-owned").await,clock()).await.unwrap().field_only();
-  assert_eq!(worker.next_field_candidate().await.unwrap().unwrap(),valid);
-  assert!(worker.claim_and_prepare(Some(valid.as_str())).await.unwrap().is_some());
-  for bad in [&first,&second] {assert_eq!(state(&s,bad.as_str()).await,("quarantined".into(),"pending".into(),1,0));}
-  worker.close().await;
- }).await;
+    fixture::account::with_system(|s| async move {
+        let first = facts::seed_source_with_receipt(
+            &s.holdings[0],
+            "cursor-a",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+            false,
+        )
+        .await;
+        let second = facts::seed_source_with_receipt(
+            &s.holdings[0],
+            "cursor-b",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+            false,
+        )
+        .await;
+        let valid = facts::seed_source(
+            &s.holdings[0],
+            "cursor-c",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+        )
+        .await;
+        let worker = assemble_development_files_scan(config(&s, "company-owned").await, clock())
+            .await
+            .unwrap()
+            .field_only();
+        assert_eq!(worker.next_field_candidate().await.unwrap().unwrap(), first);
+        assert!(
+            worker
+                .claim_and_prepare(Some(first.as_str()))
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            worker.next_field_candidate().await.unwrap().unwrap(),
+            second
+        );
+        assert!(
+            worker
+                .claim_and_prepare(Some(second.as_str()))
+                .await
+                .is_err()
+        );
+        worker.close().await;
+        let worker = assemble_development_files_scan(config(&s, "company-owned").await, clock())
+            .await
+            .unwrap()
+            .field_only();
+        assert_eq!(worker.next_field_candidate().await.unwrap().unwrap(), valid);
+        assert!(
+            worker
+                .claim_and_prepare(Some(valid.as_str()))
+                .await
+                .unwrap()
+                .is_some()
+        );
+        for bad in [&first, &second] {
+            assert_eq!(
+                state(&s, bad.as_str()).await,
+                ("quarantined".into(), "pending".into(), 1, 0)
+            );
+        }
+        worker.close().await;
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn cleanup_phase_uses_current_control_binding_and_exact_configured_company() {
- fixture::account::with_system(|s|async move {
+    fixture::account::with_system(|s|async move {
   sqlx::query("INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status) VALUES('company-owned','company','cleanup-company','Cleanup Company','company-owned','active') ON CONFLICT(id) DO UPDATE SET status='active'").execute(s.holdings[0].raw()).await.unwrap();
   let worker=assemble_development_files_scan(config(&s,"company-owned").await,clock()).await.unwrap();
   let selected=worker.run_field_cleanup_phase(|c,scope| Box::pin(async move {
@@ -201,26 +255,102 @@ mod field_cleanup_composition_tests;
 
 // The actual TS function sends its fixed SQL to this same transaction through
 // an in-test adapter; it never substitutes a fabricated marker/scoped value.
-async fn ts_link_route(c:&mut sqlx::PgConnection,company:&str,link:&str)->serde_json::Value {
-    use std::io::{BufRead,BufReader,Write};use std::process::Stdio;
-    let script=r#"import {createInterface} from 'node:readline';if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();const first=await lines.next();const [company,id]=JSON.parse(first.value);const db={prepare(sql){return {bind(...args){return {async first(){process.stdout.write(JSON.stringify({sql,args})+'\n');const r=await lines.next();return JSON.parse(r.value)}}}}}};try{const route=await m.fieldFileWriterOwnerInDatabase(db,{companyId:company},{kind:'link',id});process.stdout.write(JSON.stringify({route})+'\n')}catch(e){process.stdout.write(JSON.stringify({error:e.code,status:e.status})+'\n')}"#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");let module=root.join("modules/files/server/src/adapters/field-file-writer-owner.ts");
-    let mut child=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(module).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-    let mut input=child.stdin.take().unwrap();let mut output=BufReader::new(child.stdout.take().unwrap());writeln!(input,"{}",serde_json::json!([company,link])).unwrap();input.flush().unwrap();
-    let result=loop {let mut line=String::new();assert!(output.read_line(&mut line).unwrap()>0,"TS routing oracle ended early");let value:serde_json::Value=serde_json::from_str(&line).unwrap();if let Some(sql)=value.get("sql").and_then(serde_json::Value::as_str){let args=value["args"].as_array().unwrap();let mut index=0;let mut adapted=String::new();for ch in sql.chars(){if ch=='?'{index+=1;adapted.push('$');adapted.push_str(&index.to_string());}else{adapted.push(ch);}}assert_eq!(index,args.len());let mut query=sqlx::query_as::<_,(bool,bool)>(sqlx::AssertSqlSafe(adapted));for arg in args{query=query.bind(arg.as_str().expect("routing SQL binds are strings").to_owned());}let (marker,scoped)=query.fetch_one(&mut *c).await.unwrap();writeln!(input,"{}",serde_json::json!({"marker":marker,"scoped":scoped})).unwrap();input.flush().unwrap();}else{break value}};
-    drop(input);assert!(child.wait().unwrap().success(),"TS routing oracle failed");result
+async fn ts_link_route(c: &mut sqlx::PgConnection, company: &str, link: &str) -> serde_json::Value {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let script = r#"import {createInterface} from 'node:readline';if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();const first=await lines.next();const [company,id]=JSON.parse(first.value);const db={prepare(sql){return {bind(...args){return {async first(){process.stdout.write(JSON.stringify({sql,args})+'\n');const r=await lines.next();return JSON.parse(r.value)}}}}}};try{const route=await m.fieldFileWriterOwnerInDatabase(db,{companyId:company},{kind:'link',id});process.stdout.write(JSON.stringify({route})+'\n')}catch(e){process.stdout.write(JSON.stringify({error:e.code,status:e.status})+'\n')}"#;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let module = root.join("modules/files/server/src/adapters/field-file-writer-owner.ts");
+    let mut child =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(root)
+            .args(["--conditions=react-server", "-e", script])
+            .arg(module)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    writeln!(input, "{}", serde_json::json!([company, link])).unwrap();
+    input.flush().unwrap();
+    let result = loop {
+        let mut line = String::new();
+        assert!(
+            output.read_line(&mut line).unwrap() > 0,
+            "TS routing oracle ended early"
+        );
+        let value: serde_json::Value = serde_json::from_str(&line).unwrap();
+        if let Some(sql) = value.get("sql").and_then(serde_json::Value::as_str) {
+            let args = value["args"].as_array().unwrap();
+            let mut index = 0;
+            let mut adapted = String::new();
+            for ch in sql.chars() {
+                if ch == '?' {
+                    index += 1;
+                    adapted.push('$');
+                    adapted.push_str(&index.to_string());
+                } else {
+                    adapted.push(ch);
+                }
+            }
+            assert_eq!(index, args.len());
+            let mut query = sqlx::query_as::<_, (bool, bool)>(sqlx::AssertSqlSafe(adapted));
+            for arg in args {
+                query = query.bind(
+                    arg.as_str()
+                        .expect("routing SQL binds are strings")
+                        .to_owned(),
+                );
+            }
+            let (marker, scoped) = query.fetch_one(&mut *c).await.unwrap();
+            writeln!(
+                input,
+                "{}",
+                serde_json::json!({"marker":marker,"scoped":scoped})
+            )
+            .unwrap();
+            input.flush().unwrap();
+        } else {
+            break value;
+        }
+    };
+    drop(input);
+    assert!(child.wait().unwrap().success(), "TS routing oracle failed");
+    result
 }
 
 #[tokio::test]
 async fn global_field_attachment_marker_matches_installed_1093_1097() {
-    use erpx_files_server::public::field_attachment_routing::{inspect_field_attachment_routing,lock_field_attachment_routing_sources,observe_global_attachment_ancestry};
-    use erpx_finance_server::public::field_attachment_routing::{lock_field_attachment_finance_routing,inspect_global_field_payment_finance_sources,inspect_global_field_journal_finance_source};
-    use erpx_inventory_server::public::field_history_consumption::{lock_field_history_consumption_join_sources,inspect_field_history_consumption_join};
-    use erpx_workflow_server::public::record_origin::{lock_field_history_receipt_join_sources,inspect_field_history_receipt_join};
+    use erpx_files_server::public::field_attachment_routing::{
+        inspect_field_attachment_routing, lock_field_attachment_routing_sources,
+        observe_global_attachment_ancestry,
+    };
+    use erpx_files_server::public::field_attachment_routing::{
+        observe_unscoped_attachment_link, observe_unscoped_global_attachment_ancestry,
+    };
+    use erpx_finance_server::public::field_attachment_routing::{
+        inspect_global_field_journal_finance_source, inspect_global_field_payment_finance_sources,
+        lock_field_attachment_finance_routing,
+    };
+    use erpx_inventory_server::public::field_history_consumption::{
+        inspect_field_history_consumption_join, lock_field_history_consumption_join_sources,
+    };
     use erpx_platform_composition::field_attachment_global_marker::FieldAttachmentMarkerSources;
-    use erpx_platform_composition::field_attachment_link_routing::{validate_field_link_selector,FieldLinkRoute,FieldLinkRoutingSources};
-    use erpx_files_server::public::field_attachment_routing::{observe_unscoped_attachment_link,observe_unscoped_global_attachment_ancestry};
-    for id in ["","bad\0id"] {let error=validate_field_link_selector(id).unwrap_err();assert_eq!(error.code,"ATTACHMENT_NOT_FOUND");assert_eq!(error.kind,erpx_platform_shared_server::public::FailureKind::NotFound);}
+    use erpx_platform_composition::field_attachment_link_routing::{
+        FieldLinkRoute, FieldLinkRoutingSources, validate_field_link_selector,
+    };
+    use erpx_workflow_server::public::record_origin::{
+        inspect_field_history_receipt_join, lock_field_history_receipt_join_sources,
+    };
+    for id in ["", "bad\0id"] {
+        let error = validate_field_link_selector(id).unwrap_err();
+        assert_eq!(error.code, "ATTACHMENT_NOT_FOUND");
+        assert_eq!(
+            error.kind,
+            erpx_platform_shared_server::public::FailureKind::NotFound
+        );
+    }
     fixture::account::with_system(|system|async move {
         let db=&system.holdings[0];let attachment=facts::seed_managed(db,"global-marker").await;let attachment_id=attachment.as_str().to_owned();
         let mut tx=db.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();sqlx::query("SET LOCAL search_path TO pg_catalog, public, pg_temp").execute(&mut *tx).await.unwrap();

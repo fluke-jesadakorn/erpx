@@ -472,7 +472,7 @@ describe('Identity access project-worker startup native plan cutover', () => {
 });
 
 describe('Identity access read-tail r36 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 361', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -483,6 +483,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(367);
+    expect(total).toBe(361);
   });
 });

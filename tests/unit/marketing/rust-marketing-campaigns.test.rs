@@ -1018,7 +1018,7 @@ mod asset_review_facts {
 fn asset_request_and_legacy_fingerprint_differences_are_explicit() {
     use erpx_marketing_server::public::lead_candidate::MarketingAssetCreateInput;
     let node = std::env::var("ERPX_NODE_BIN").expect("pinned Node required");
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let out = std::process::Command::new(node)
         .current_dir(root)
         .args([
@@ -1120,7 +1120,7 @@ fn asset_normalization_matches_actual_typescript_source_order() {
     ].into_iter().map(str::to_owned));
     let script = r#"const {readFileSync}=require('node:fs');const {assetSchema}=require('./modules/marketing/server/src/domain/asset.ts');const {marketingPresentationReferences}=require('./modules/marketing/server/src/domain/presentation.ts');const cases=JSON.parse(readFileSync(0,'utf8'));process.stdout.write(JSON.stringify(cases.map(raw=>{try{const x=assetSchema.parse(JSON.parse(raw));if(x.kind==='form'){marketingPresentationReferences(x.configuration);if(x.configuration.consentRequired!==true)return {error:'MARKETING_CONSENT_REQUIRED',message:'Lead capture forms must require consent before they can be saved.'};}return {json:JSON.stringify(x)};}catch(e){return {error:e.code??'VALIDATION_FAILED',message:e.issues?.[0]?.message??e.message}}})));"#;
     let mut child = std::process::Command::new(std::env::var("ERPX_NODE_BIN").unwrap())
-        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
         .args(["--conditions=react-server", "--import=tsx", "-e", script])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

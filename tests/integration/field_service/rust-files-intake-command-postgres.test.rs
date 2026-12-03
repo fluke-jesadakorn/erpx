@@ -8,13 +8,13 @@
 mod facts;
 use erpx_files_server::public::field_visit_intake::{FieldIntakeAvailability, FieldSetRequest};
 use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, HoldingId};
 use erpx_platform_composition::field_attachment_intake_command::{
     FieldAttachmentIntakeCommand, FieldAttachmentIntakeCommandSources,
     FieldIntakeProviderReadiness, FieldIntakeProviderStatus, FieldSetCommandResponse,
     execute_field_attachment_intake, execute_field_attachment_intake_with_live_readiness,
 };
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, HoldingId};
 use std::sync::Arc;
 
 // A real command takes time between its receipt and owner effects. The
@@ -24,11 +24,15 @@ struct CommandClock<C> {
     ticks: std::sync::atomic::AtomicI64,
     advancing: bool,
 }
-impl<C: erpx_platform_shared_server::public::Clock> erpx_platform_shared_server::public::Clock for CommandClock<C> {
+impl<C: erpx_platform_shared_server::public::Clock> erpx_platform_shared_server::public::Clock
+    for CommandClock<C>
+{
     fn now(&self) -> erpx_platform_shared_server::public::TimestampMillis {
         let offset = if self.advancing {
             self.ticks.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
-        } else { 0 };
+        } else {
+            0
+        };
         erpx_platform_shared_server::public::TimestampMillis::new(self.source.now().get() + offset)
     }
 }
@@ -314,8 +318,8 @@ async fn new_session_and_read_only_role_replay_but_other_users_get_their_own_key
 }
 
 #[tokio::test]
-async fn native_field_intake_outbox_uses_files_identity_and_survives_corrupt_receipt(){
- facts::account::with_system(|system|async move{
+async fn native_field_intake_outbox_uses_files_identity_and_survives_corrupt_receipt() {
+    facts::account::with_system(|system|async move{
   let p=facts::setup_workspace(system).await;
   let created=execute(&p,"field-outbox-create","technician_report").await.unwrap();
   let db=p.pool().raw();
@@ -350,8 +354,8 @@ async fn native_field_intake_outbox_uses_files_identity_and_survives_corrupt_rec
 }
 
 #[tokio::test]
-async fn native_field_dead_letter_recovery_requires_current_source_and_preserves_failure_audit(){
- facts::account::with_system(|system|async move{
+async fn native_field_dead_letter_recovery_requires_current_source_and_preserves_failure_audit() {
+    facts::account::with_system(|system|async move{
   use erpx_workflow_server::public::service_count_outbox::{claim,fail,eligible,complete,DeadLetterRetry,retry_owned_dead_letter};
   let p=facts::setup_workspace(system).await;
   execute(&p,"field-outbox-recovery","exception_evidence").await.unwrap();

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 fn oracle() -> serde_json::Value {
     serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/identity_access/directory/conformance.v1.json"
+        "/../../../fixtures/identity_access/directory/conformance.v1.json"
     )))
     .unwrap()
 }

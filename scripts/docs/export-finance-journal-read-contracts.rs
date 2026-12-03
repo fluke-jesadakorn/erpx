@@ -1,6 +1,7 @@
-use erpx_platform_composition::finance_field_journal_flow::{FinanceFieldJournalFlowAccess,FinanceFieldJournalFlowRuntime,FinanceFieldJournalFlowResponse,FinanceFieldJournalFlowInput,FinanceFieldJournalFlowResult,FinanceFieldJournalFlowCommandResponse};
-use erpx_finance_server::public::service_no_charge::{ServiceNoChargeControls,ServiceNoChargeInput,ServiceNoChargeResult,ServiceNoChargeStatus,ServiceNoChargeResponse};
-use erpx_platform_composition::finance_presentation::FinancePurchaseAccess;
+use erpx_finance_server::public::service_no_charge::{
+    ServiceNoChargeControls, ServiceNoChargeInput, ServiceNoChargeResponse, ServiceNoChargeResult,
+    ServiceNoChargeStatus,
+};
 use erpx_finance_server::public::{
     field_service_invoice_read::{
         FinanceInvoiceOptions, FinanceServiceInvoiceSource, FinanceServiceInvoiceWorkspace,
@@ -8,10 +9,16 @@ use erpx_finance_server::public::{
     journal_detail::*,
     journal_workspace::FinanceJournalRecordWorkspace,
 };
-use erpx_platform_composition::finance_journal_detail::{
-    FinanceJournalReadResponse, FinanceJournalWorkspaceReadResponse, FinanceRenderedWorkContext,
-    FinanceServiceInvoiceWorkspaceResponse, FinanceFieldWorkResponse,
+use erpx_platform_composition::finance_field_journal_flow::{
+    FinanceFieldJournalFlowAccess, FinanceFieldJournalFlowCommandResponse,
+    FinanceFieldJournalFlowInput, FinanceFieldJournalFlowResponse, FinanceFieldJournalFlowResult,
+    FinanceFieldJournalFlowRuntime,
 };
+use erpx_platform_composition::finance_journal_detail::{
+    FinanceFieldWorkResponse, FinanceJournalReadResponse, FinanceJournalWorkspaceReadResponse,
+    FinanceRenderedWorkContext, FinanceServiceInvoiceWorkspaceResponse,
+};
+use erpx_platform_composition::finance_presentation::FinancePurchaseAccess;
 use ts_rs::{Config, TS};
 #[utoipa::path(get,path="/api/v1/holdings/{holding_slug}/finance/journals/{id}",params(("holding_slug"=String,Path,description="Exact registered Holding slug"),("id"=String,Path,description="Journal identity")),responses((status=200,body=FinanceJournalReadResponse,description="Journal detail and original render context from one retained authorization unit"),(status=401,description="Current session required"),(status=403,description="Finance read/purchase history denied"),(status=404,description="Unavailable or unsupported source"),(status=409,description="Supplied rendered context is stale")))]
 fn get_detail() {}
@@ -23,20 +30,28 @@ const _: fn() = get_workspace;
 fn get_service_invoice_workspace() {}
 const _: fn() = get_service_invoice_workspace;
 #[utoipa::path(get,path="/api/v1/holdings/{holding_slug}/finance/field-work",params(("holding_slug"=String,Path)),responses((status=200,body=FinanceFieldWorkResponse,description="Source-qualified native Field invoice and spare-cost journal Work with the captured rendering context"),(status=401,description="Current Account session required"),(status=403,description="Finance read denied"),(status=409,description="Source or selected identity changed")))]
-fn get_field_work(){}
-const _:fn()=get_field_work;
+fn get_field_work() {}
+const _: fn() = get_field_work;
 #[utoipa::path(post,path="/api/v1/holdings/{holding_slug}/finance/invoices/{id}/confirm-no-charge",params(("holding_slug"=String,Path),("id"=String,Path)),request_body=ServiceNoChargeInput,responses((status=200,body=ServiceNoChargeResponse,description="Exact independently confirmed Field zero-demand receipt"),(status=403,description="Current independent Finance reviewer required"),(status=409,description="Source, context, responsibility or retained proof changed")))]
 fn confirm_service_no_charge() {}
-const _:fn()=confirm_service_no_charge;
+const _: fn() = confirm_service_no_charge;
 #[utoipa::path(get,path="/api/v1/holdings/{holding_slug}/finance/journals/{id}/flow",params(("holding_slug"=String,Path),("id"=String,Path)),responses((status=200,body=FinanceFieldJournalFlowResponse,description="Source-verified native Field journal Flow or explicit non-Field legacy partition; rendered context from the same authorization unit"),(status=401,description="Current session required"),(status=403,description="Finance source history denied"),(status=409,description="Rendered context or source changed")))]
-fn get_field_journal_flow(){}
-const _:fn()=get_field_journal_flow;
+fn get_field_journal_flow() {}
+const _: fn() = get_field_journal_flow;
 #[utoipa::path(post,path="/api/v1/holdings/{holding_slug}/finance/journals/{id}/flow",params(("holding_slug"=String,Path),("id"=String,Path)),request_body=FinanceFieldJournalFlowInput,responses((status=200,body=FinanceFieldJournalFlowCommandResponse,description="Exact native Field journal responsibility receipt"),(status=403,description="Current Company administrator required"),(status=409,description="Source, responsibility or rendered context changed")))]
-fn assign_field_journal_flow(){}
-const _:fn()=assign_field_journal_flow;
+fn assign_field_journal_flow() {}
+const _: fn() = assign_field_journal_flow;
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(get_detail, get_workspace, get_service_invoice_workspace,get_field_work,confirm_service_no_charge,get_field_journal_flow,assign_field_journal_flow),
+    paths(
+        get_detail,
+        get_workspace,
+        get_service_invoice_workspace,
+        get_field_work,
+        confirm_service_no_charge,
+        get_field_journal_flow,
+        assign_field_journal_flow
+    ),
     components(schemas(
         FinanceFieldJournalFlowAccess,
         FinanceFieldJournalFlowRuntime,

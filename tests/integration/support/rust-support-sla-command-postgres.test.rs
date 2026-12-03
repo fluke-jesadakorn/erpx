@@ -7,6 +7,8 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::support_sla_command::{SupportSlaCommand, drain_support_sla};
+use erpx_platform_composition::support_ticket_command::SupportTicketCommand;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, Clock, CommandKey, CompanyId, HoldingId,
@@ -20,8 +22,6 @@ use erpx_support_server::public::sla_drain::{
 };
 use erpx_support_server::public::ticket::TicketChange;
 use erpx_workflow_server::public::commands::CommandJson;
-use erpx_platform_composition::support_sla_command::{SupportSlaCommand, drain_support_sla};
-use erpx_platform_composition::support_ticket_command::SupportTicketCommand;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -556,7 +556,9 @@ async fn support_sla_http_route_accepts_real_session_and_rendered_context() {
         http::Request,
     };
     use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
-    use erpx_platform_composition::support_sla_http::{SupportSlaHttpTarget, support_sla_http_router};
+    use erpx_platform_composition::support_sla_http::{
+        SupportSlaHttpTarget, support_sla_http_router,
+    };
     use tower::ServiceExt;
     review::account::with_system(|system| async move {
         let (p, sla, _) = support_setup(system).await;

@@ -8,8 +8,8 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
-use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId};
 use erpx_platform_composition::inventory_stock_read::InventoryStockRegisterService;
+use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -220,7 +220,9 @@ async fn stock_register_and_receipt_source_http_accept_a_real_session() {
             .await
             .unwrap();
         assert_eq!(empty_branch.status(), 200);
-        let body = to_bytes(empty_branch.into_body(), 256 * 1024).await.unwrap();
+        let body = to_bytes(empty_branch.into_body(), 256 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert!(value["data"]["stock"].as_array().unwrap().is_empty());
         assert!(value["data"]["lots"].as_array().unwrap().is_empty());

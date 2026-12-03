@@ -3,7 +3,7 @@ import {holdingHostForHost} from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import {holdingFetch} from '@erpx/platform-contracts/holding-fetch';
 import { verifiedFormSubmissions } from "@erpx/identity-access-ui/lib/verified-form-submit";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type FormEvent } from 'react';
-import { Check, ChevronDown, LogIn, Plus, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Check, ChevronDown, LogIn, Plus, ShieldCheck, X } from 'lucide-react';
 import { Button, Field, TextInput, Select, Popover, PopoverTrigger, PopoverContent } from '@erpx/platform-ui/components/foundation';
 import { Dialog } from '@erpx/platform-ui/components/dialog';
 import { InteractionSuspension } from '@erpx/platform-ui/components/interaction-suspension';
@@ -307,22 +307,26 @@ export function ProductAccountTrigger(props: Placement) {
       <PersonAvatar name={user.name} identity={user.email} small/><span className={styles.identity}><strong>{user.name}</strong><small>{props.roleLabel ?? menu.roles?.roles.find(role=>role.selected)?.label ?? menu.roles?.provider?.choices.find(role=>role.id===menu.roles?.provider?.selectedId)?.label ?? t('บัญชีและบทบาท', 'Account and roles')}</small></span><ChevronDown size={15} aria-hidden="true"/>
     </PopoverTrigger>
     <PopoverContent className={styles.menu} aria-label={t('บัญชีและบทบาท', 'Account and roles')}>
-      <div data-account-switcher>
-        <div className={styles.heading}><UserRound size={18}/><div><strong>{user.name}</strong><small>{user.email}</small></div></div>
-        <h2>{t('บัญชีบนอุปกรณ์นี้', 'Accounts on this device')}</h2>
+      <div className={styles.sections} data-account-switcher>
+        <div className={styles.heading}><PersonAvatar name={user.name} identity={user.email}/><div><strong>{user.name}</strong><small>{user.email}</small></div></div>
+        <section className={styles.section} aria-labelledby={`${id}-accounts`}>
+        <div className={styles.sectionHeader}>
+          <h2 id={`${id}-accounts`}>{t('บัญชีบนอุปกรณ์นี้', 'Accounts on this device')}</h2>
+          <Button appearance="standard" variant="ghost" className={styles.addAccount} disabled={menu.busy} onClick={menu.add}><Plus size={16} aria-hidden="true"/>{t('เพิ่มบัญชี', 'Add account')}</Button>
+        </div>
         <div className={styles.accounts}>{menu.accounts?.accounts.map(account => <div className={styles.accountRow} key={account.handle}>
           <Button appearance="standard" variant="plain" className={styles.accountChoice} disabled={menu.busy || account.current} aria-pressed={account.current} onClick={() => menu.choose(account.handle)}>
             <PersonAvatar name={account.name} identity={account.email} small/><span className={styles.identity}><strong>{account.name}</strong><small>{account.email}</small></span>{account.current && <Check size={17} aria-label={t('บัญชีปัจจุบัน','Current account')}/>}
           </Button>
-          <Button appearance="standard" variant="plain" disabled={menu.busy} aria-label={t(`นำ ${account.email} ออกจากอุปกรณ์นี้`, `Remove ${account.email} from this device`)} onClick={() => menu.remove(account.handle)}><X size={15}/></Button>
+          <Button appearance="standard" variant="ghost" className={styles.removeAccount} disabled={menu.busy} aria-label={t(`นำ ${account.email} ออกจากอุปกรณ์นี้`, `Remove ${account.email} from this device`)} onClick={() => menu.remove(account.handle)}><X size={15} aria-hidden="true"/></Button>
         </div>)}</div>
-        <Button appearance="standard" variant="ghost" disabled={menu.busy} onClick={menu.add}><Plus size={17}/>{t('เพิ่มบัญชี', 'Add account')}</Button>
-        <div className={styles.roles}>
-          <h2><ShieldCheck size={17}/>{t('บทบาทงาน', 'Work roles')}</h2>
-          <Field appearance="standard">{t('บริษัท / พื้นที่ทำงาน', 'Company / workspace')}<Select appearance="standard" value={menu.workspace} disabled={menu.loading || menu.busy} onChange={event => menu.setWorkspace(event.target.value)}>
+        </section>
+        <section className={`${styles.section} ${styles.roles}`} aria-labelledby={`${id}-roles`}>
+          <h2 id={`${id}-roles`}><ShieldCheck size={16} aria-hidden="true"/>{t('บทบาทงาน', 'Work roles')}</h2>
+          {menu.roles?.workspaces.length === 0 ? <p className={styles.empty}>{t('บัญชีนี้ไม่มีพื้นที่ทำงานในเว็บไซต์นี้', 'This account has no workspaces on this site.')}</p> : <Field appearance="standard">{t('บริษัท / พื้นที่ทำงาน', 'Company / workspace')}<Select appearance="standard" value={menu.workspace} disabled={menu.loading || menu.busy} onChange={event => menu.setWorkspace(event.target.value)}>
             <option value="">{t('เลือกพื้นที่ทำงาน', 'Choose a workspace')}</option>
             {menu.roles?.workspaces.map(workspace => <option key={workspace.key} value={workspace.key}>{workspace.label}</option>)}
-          </Select></Field>
+          </Select></Field>}
           {menu.loading && <p role="status">{t('กำลังตรวจบทบาท…', 'Checking roles…')}</p>}
           {menu.roles?.workspace && <Field appearance="standard">{t('บทบาท', 'Role')}<Select appearance="standard" value={menu.roles.roles.find(role => role.selected)?.id ?? ''} disabled={menu.loading || menu.busy} onChange={event => { const role = menu.roles?.roles.find(role => role.id === event.target.value); if (role) menu.chooseRole(role); }}>
             <option value="" disabled>{t('เลือกบทบาท', 'Choose a role')}</option>{menu.roles.roles.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}
@@ -330,9 +334,12 @@ export function ProductAccountTrigger(props: Placement) {
           {menu.roles?.provider && <Field appearance="standard">Platform / Provider<Select appearance="standard" value={menu.roles.provider.selectedId} disabled={menu.loading || menu.busy} onChange={event => { const role = menu.roles?.provider?.choices.find(choice => choice.id === event.target.value); if (role) menu.chooseRole({ ...role, selected: false }, true); }}>
             {menu.roles.provider.choices.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}
           </Select></Field>}
-        </div>
+        </section>
         {menu.error && <p role="alert" className={styles.error}>{menu.error}</p>}
-        <Appearance appearance="standard" initialTheme={preferences?.preference?.appearance??'system'}/>
+        <section className={`${styles.section} ${styles.theme}`} aria-labelledby={`${id}-theme`}>
+          <h2 id={`${id}-theme`}>{t('ธีมหน้าจอ', 'Theme')}</h2>
+          <Appearance appearance="standard" initialTheme={preferences?.preference?.appearance??'system'}/>
+        </section>
         <div className={styles.links}><a data-product-switch href={menu.accountOrigin+'/my-profile'}>{t('โปรไฟล์', 'My profile')}</a><a data-product-switch href={menu.accountOrigin+'/my-access'}>{t('สิทธิ์ของฉัน','My access')}</a><a data-product-switch href={menu.accountOrigin+'/security'}>{t('ความปลอดภัย','Security')}</a><a data-product-switch href={menu.appsHref}>Apps</a></div>
       </div>
     </PopoverContent>

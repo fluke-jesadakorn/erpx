@@ -1,25 +1,32 @@
 //! Two leased databases and real owner data; test-local session bridge is not
 //! production composition, TS wrapper parity or distributed atomicity.
 #![allow(dead_code)]
-#[path = "../../support/rust-postgres.rs"] mod fixture;
+#[path = "../../support/rust-postgres.rs"]
+mod fixture;
+use erpx_customer_360_server::public::customer_portal::{
+    PgCustomerPortal, PortalAction, PortalCommandFacts, PortalCommandInput, PortalCustomerActor,
+};
+use erpx_customer_authority_server::public::portal_session::{
+    PgPortalEnrollment, PortalCustomerRequest, PortalSessionEvidence, PortalSessionFuture,
+    PortalSessionVerifier, resolve_portal_customer,
+};
 use erpx_identity_access_server::public::portal_private_session_lease::AuthenticatedPortalLease;
 use erpx_identity_access_server::public::portal_session::PortalSessionReadRequest;
-use erpx_customer_authority_server::public::portal_session::{PgPortalEnrollment,PortalCustomerRequest,PortalSessionEvidence,PortalSessionVerifier,PortalSessionFuture,resolve_portal_customer};
-use erpx_customer_360_server::public::customer_portal::{PgCustomerPortal,PortalCustomerActor,PortalCommandFacts,PortalCommandInput,PortalAction};
-use erpx_platform_runtime_server::public::postgres::{DatabasePool,MigrationTrack,load_migrations,migrate_database,PgTransactionError};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
 use erpx_platform_shared_server::public::BusinessError;
-use sqlx::{Connection,PgConnection};
-const NOW:i64=1_800_000_000_000;
+use sqlx::{Connection, PgConnection};
+const NOW: i64 = 1_800_000_000_000;
 async fn setup_control(pool: &DatabasePool) {
-        let root =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
-        let files = load_migrations(root, MigrationTrack::Control)
-            .await
-            .unwrap();
-        migrate_database(pool, MigrationTrack::Control, &files)
-            .await
-            .unwrap();
-        sqlx::raw_sql(
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
+    let files = load_migrations(root, MigrationTrack::Control)
+        .await
+        .unwrap();
+    migrate_database(pool, MigrationTrack::Control, &files)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
             r#"
             INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES
               ('user-valid','Valid','valid@example.test',1,100,100),
@@ -77,7 +84,7 @@ async fn setup_control(pool: &DatabasePool) {
         .execute(pool.raw())
         .await
         .unwrap();
-    }
+}
 
 async fn setup_holding(pool: &DatabasePool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
@@ -126,37 +133,189 @@ async fn setup_holding(pool: &DatabasePool) {
 // verification. It does not itself provide production authentication.
 struct VerifiedSession(PortalSessionEvidence);
 impl PortalSessionVerifier for VerifiedSession {
- type Error=PgTransactionError<BusinessError>;
- fn verify_session<'a>(&'a mut self,_:&'a PortalCustomerRequest<'_>,_:i64)->PortalSessionFuture<'a,Option<PortalSessionEvidence>,Self::Error>{Box::pin(async move {Ok(Some(self.0.clone()))})}
+    type Error = PgTransactionError<BusinessError>;
+    fn verify_session<'a>(
+        &'a mut self,
+        _: &'a PortalCustomerRequest<'_>,
+        _: i64,
+    ) -> PortalSessionFuture<'a, Option<PortalSessionEvidence>, Self::Error> {
+        Box::pin(async move { Ok(Some(self.0.clone())) })
+    }
 }
-async fn write_action(c:&mut PgConnection,session:PortalSessionEvidence,action:PortalAction,id:&str,key:&str)->Result<(),PgTransactionError<BusinessError>>{
- let request=PortalCustomerRequest{token:"child-valid-token",audience:Some("portal"),environment:"development",holding_id:"h001",holding_slug:"acme"};
- let mut verifier=VerifiedSession(session);let mut enrollment=PgPortalEnrollment::new(&mut *c);
- let resolved=resolve_portal_customer(&mut verifier,&mut enrollment,&request,NOW).await?;
- let actor=PortalCustomerActor::new(resolved.user_id,resolved.email,None)?;let mut repo=PgCustomerPortal::new(c);
- let binding=repo.binding("binding-valid",&actor.email).await?.expect("seeded actual binding");assert!(repo.identity("binding-valid",&actor).await?);
- let facts=PortalCommandFacts{input:PortalCommandInput{binding_id:"binding-valid".into(),expected_binding_version:2,action,note:"".into(),attachment_set_ids:vec![]},key:key.into(),id:id.into(),now:NOW,request_hash:"a".repeat(64),actor,binding};repo.record(&facts).await
+async fn write_action(
+    c: &mut PgConnection,
+    session: PortalSessionEvidence,
+    action: PortalAction,
+    id: &str,
+    key: &str,
+) -> Result<(), PgTransactionError<BusinessError>> {
+    let request = PortalCustomerRequest {
+        token: "child-valid-token",
+        audience: Some("portal"),
+        environment: "development",
+        holding_id: "h001",
+        holding_slug: "acme",
+    };
+    let mut verifier = VerifiedSession(session);
+    let mut enrollment = PgPortalEnrollment::new(&mut *c);
+    let resolved = resolve_portal_customer(&mut verifier, &mut enrollment, &request, NOW).await?;
+    let actor = PortalCustomerActor::new(resolved.user_id, resolved.email, None)?;
+    let mut repo = PgCustomerPortal::new(c);
+    let binding = repo
+        .binding("binding-valid", &actor.email)
+        .await?
+        .expect("seeded actual binding");
+    assert!(repo.identity("binding-valid", &actor).await?);
+    let facts = PortalCommandFacts {
+        input: PortalCommandInput {
+            binding_id: "binding-valid".into(),
+            expected_binding_version: 2,
+            action,
+            note: "".into(),
+            attachment_set_ids: vec![],
+        },
+        key: key.into(),
+        id: id.into(),
+        now: NOW,
+        request_hash: "a".repeat(64),
+        actor,
+        binding,
+    };
+    repo.record(&facts).await
 }
 #[tokio::test]
 async fn control_lease_holds_session_writer_until_holding_commit() {
- fixture::with_database(4,|control| async move {fixture::with_database(3,move |holding| async move {
-  setup_control(&control).await;setup_holding(&holding).await;let request=PortalSessionReadRequest{token:"child-valid-token",audience:Some("portal"),environment:"development"};
-  let mut lease=AuthenticatedPortalLease::authenticate(&control,&request,NOW).await.unwrap();
-  let view=lease.verified_identity(NOW).await.unwrap();let session=PortalSessionEvidence{session_id:view.session_id().into(),user_id:view.user_id().into(),email:view.email().into(),email_verified:view.email_verified(),authenticated_at:view.authenticated_at(),expires_at:view.expires_at()};
-  let mut tx=holding.raw().begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE").await.unwrap();write_action(&mut tx,session,PortalAction::RequestSupport,"action-1","command-key").await.unwrap();
-  let other=control.clone();let (send,recv)=tokio::sync::oneshot::channel();let writer=tokio::spawn(async move {let mut c=other.raw().acquire().await.unwrap();let pid:i32=sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *c).await.unwrap();send.send(pid).unwrap();sqlx::query("DELETE FROM session WHERE id='child-valid'").execute(&mut *c).await.unwrap();});
-  let pid=recv.await.unwrap();let mut blocked=false;for _ in 0..200 {blocked=sqlx::query_scalar("SELECT cardinality(pg_blocking_pids($1))>0").bind(pid).fetch_one(control.raw()).await.unwrap();if blocked{break;}tokio::time::sleep(std::time::Duration::from_millis(10)).await;}assert!(blocked,"Control session writer must wait");
-  lease.require_current(NOW+1).await.unwrap();tx.commit().await.unwrap();lease.commit().await.unwrap();tokio::time::timeout(std::time::Duration::from_secs(5),writer).await.unwrap().unwrap();
-  let count:i64=sqlx::query_scalar("SELECT count(*) FROM customer_portal_actions WHERE id='action-1'").fetch_one(holding.raw()).await.unwrap();assert_eq!(count,1);
- }).await;}).await;
+    fixture::with_database(4, |control| async move {
+        fixture::with_database(3, move |holding| async move {
+            setup_control(&control).await;
+            setup_holding(&holding).await;
+            let request = PortalSessionReadRequest {
+                token: "child-valid-token",
+                audience: Some("portal"),
+                environment: "development",
+            };
+            let mut lease = AuthenticatedPortalLease::authenticate(&control, &request, NOW)
+                .await
+                .unwrap();
+            let view = lease.verified_identity(NOW).await.unwrap();
+            let session = PortalSessionEvidence {
+                session_id: view.session_id().into(),
+                user_id: view.user_id().into(),
+                email: view.email().into(),
+                email_verified: view.email_verified(),
+                authenticated_at: view.authenticated_at(),
+                expires_at: view.expires_at(),
+            };
+            let mut tx = holding
+                .raw()
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            write_action(
+                &mut tx,
+                session,
+                PortalAction::RequestSupport,
+                "action-1",
+                "command-key",
+            )
+            .await
+            .unwrap();
+            let other = control.clone();
+            let (send, recv) = tokio::sync::oneshot::channel();
+            let writer = tokio::spawn(async move {
+                let mut c = other.raw().acquire().await.unwrap();
+                let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                send.send(pid).unwrap();
+                sqlx::query("DELETE FROM session WHERE id='child-valid'")
+                    .execute(&mut *c)
+                    .await
+                    .unwrap();
+            });
+            let pid = recv.await.unwrap();
+            let mut blocked = false;
+            for _ in 0..200 {
+                blocked = sqlx::query_scalar("SELECT cardinality(pg_blocking_pids($1))>0")
+                    .bind(pid)
+                    .fetch_one(control.raw())
+                    .await
+                    .unwrap();
+                if blocked {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            assert!(blocked, "Control session writer must wait");
+            lease.require_current(NOW + 1).await.unwrap();
+            tx.commit().await.unwrap();
+            lease.commit().await.unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), writer)
+                .await
+                .unwrap()
+                .unwrap();
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM customer_portal_actions WHERE id='action-1'",
+            )
+            .fetch_one(holding.raw())
+            .await
+            .unwrap();
+            assert_eq!(count, 1);
+        })
+        .await;
+    })
+    .await;
 }
 #[tokio::test]
 async fn expired_control_session_before_holding_commit_rolls_back_action() {
- fixture::with_database(4,|control| async move {fixture::with_database(3,move |holding| async move {
-  setup_control(&control).await;setup_holding(&holding).await;let request=PortalSessionReadRequest{token:"child-valid-token",audience:Some("portal"),environment:"development"};let mut lease=AuthenticatedPortalLease::authenticate(&control,&request,NOW).await.unwrap();
-  let view=lease.verified_identity(NOW).await.unwrap();let session=PortalSessionEvidence{session_id:view.session_id().into(),user_id:view.user_id().into(),email:view.email().into(),email_verified:view.email_verified(),authenticated_at:view.authenticated_at(),expires_at:view.expires_at()};
-  let mut tx=holding.raw().begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE").await.unwrap();write_action(&mut tx,session,PortalAction::RequestSupport,"action-1","command-key").await.unwrap();
-  assert!(lease.require_current(NOW+60_000).await.is_err());tx.rollback().await.unwrap();lease.rollback().await.unwrap();
-  let count:i64=sqlx::query_scalar("SELECT count(*) FROM customer_portal_actions WHERE id='action-1'").fetch_one(holding.raw()).await.unwrap();assert_eq!(count,0);
- }).await;}).await;
+    fixture::with_database(4, |control| async move {
+        fixture::with_database(3, move |holding| async move {
+            setup_control(&control).await;
+            setup_holding(&holding).await;
+            let request = PortalSessionReadRequest {
+                token: "child-valid-token",
+                audience: Some("portal"),
+                environment: "development",
+            };
+            let mut lease = AuthenticatedPortalLease::authenticate(&control, &request, NOW)
+                .await
+                .unwrap();
+            let view = lease.verified_identity(NOW).await.unwrap();
+            let session = PortalSessionEvidence {
+                session_id: view.session_id().into(),
+                user_id: view.user_id().into(),
+                email: view.email().into(),
+                email_verified: view.email_verified(),
+                authenticated_at: view.authenticated_at(),
+                expires_at: view.expires_at(),
+            };
+            let mut tx = holding
+                .raw()
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            write_action(
+                &mut tx,
+                session,
+                PortalAction::RequestSupport,
+                "action-1",
+                "command-key",
+            )
+            .await
+            .unwrap();
+            assert!(lease.require_current(NOW + 60_000).await.is_err());
+            tx.rollback().await.unwrap();
+            lease.rollback().await.unwrap();
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM customer_portal_actions WHERE id='action-1'",
+            )
+            .fetch_one(holding.raw())
+            .await
+            .unwrap();
+            assert_eq!(count, 0);
+        })
+        .await;
+    })
+    .await;
 }

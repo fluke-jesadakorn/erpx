@@ -26,6 +26,7 @@ export type RuntimeEnv = BetaEnvironment & {
   H001_DB: SqlDatabase; H001_READ_DB: SqlDatabase; H001_FILES: FileStore;
   H002_DB: SqlDatabase; H002_READ_DB: SqlDatabase; H002_FILES: FileStore;
   H003_DB: SqlDatabase; H003_READ_DB: SqlDatabase; H003_FILES: FileStore;
+  H004_DB: SqlDatabase; H004_READ_DB: SqlDatabase; H004_FILES: FileStore;
   [key: string]: unknown;
 };
 const manifestSchema = z.object({ version: z.literal(1), databases: z.record(z.string(), z.string().url()),

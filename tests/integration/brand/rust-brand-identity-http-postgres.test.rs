@@ -1,24 +1,24 @@
 //! Native Brand HTTP ingress over the actual Account session and current IAM
 //! authority. Exercises GET workspace, POST draft save and closed failures.
 #![allow(dead_code)]
-#[path = "../../support/finance/review-composition.rs"]
-mod review;
 #[path = "../../support/runtime/private-session-config.rs"]
 mod private_fixture;
-use erpx_identity_access_server::public::SystemAuthenticationSecrets;
-use erpx_platform_composition::private_development_api::{DevelopmentApiConfiguration, assemble_development_api};
+#[path = "../../support/finance/review-composition.rs"]
+mod review;
 use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_composition::brand_identity::{
-    BrandIdentityConfiguration, BrandIdentityService,
-};
-use erpx_platform_composition::brand_identity_http::{BrandIdentityTarget, brand_identity_router};
-use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
+use erpx_identity_access_server::public::SystemAuthenticationSecrets;
 use erpx_identity_access_server::public::account_holding_bindings::{
     ConfiguredAccountHolding, ConfiguredHoldingRegistry,
+};
+use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
+use erpx_platform_composition::brand_identity::{BrandIdentityConfiguration, BrandIdentityService};
+use erpx_platform_composition::brand_identity_http::{BrandIdentityTarget, brand_identity_router};
+use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
+use erpx_platform_composition::private_development_api::{
+    DevelopmentApiConfiguration, assemble_development_api,
 };
 use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use std::sync::Arc;
@@ -27,8 +27,8 @@ use tower::ServiceExt;
 fn owned_maker(
     p: &review::Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }
@@ -369,13 +369,24 @@ async fn brand_http_independent_publication_replays_and_rejects_self_review() {
     // The retained TS policy is an oracle for its own error contract. Native
     // must return the same forbidden status and code for the same condition.
     let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);try{m.assertBrandIndependentPublisher(id=>id==='fixture-a','fixture-a','fixture-a');throw Error('EXPECTED_REJECTION')}catch(e){process.stdout.write(JSON.stringify({status:e.status,code:e.code}))}"#;
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-        .current_dir(&root).args(["--conditions=react-server","-e",script])
-        .arg(root.join("modules/brand/server/src/domain/policy.ts")).output().unwrap();
-    assert!(oracle.status.success(),"actual TS Brand oracle: {}",String::from_utf8_lossy(&oracle.stderr));
-    let ts_error:serde_json::Value=serde_json::from_slice(&oracle.stdout).unwrap();
-    assert_eq!(ts_error,serde_json::json!({"status":403,"code":"BRAND_INDEPENDENT_PUBLICATION"}));
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let oracle =
+        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
+            .current_dir(&root)
+            .args(["--conditions=react-server", "-e", script])
+            .arg(root.join("modules/brand/server/src/domain/policy.ts"))
+            .output()
+            .unwrap();
+    assert!(
+        oracle.status.success(),
+        "actual TS Brand oracle: {}",
+        String::from_utf8_lossy(&oracle.stderr)
+    );
+    let ts_error: serde_json::Value = serde_json::from_slice(&oracle.stdout).unwrap();
+    assert_eq!(
+        ts_error,
+        serde_json::json!({"status":403,"code":"BRAND_INDEPENDENT_PUBLICATION"})
+    );
     review::account::with_system(|system| async move {
         let p=review::setup_with_finance(system,false).await;
         seed(&p).await;

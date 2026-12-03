@@ -1,13 +1,15 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
-use erpx_workflow_server::public::service_count_outbox::*;
 use erpx_inventory_server::public::service_count_outbox::*;
-use erpx_platform_runtime_server::public::postgres::{load_migrations,migrate_database,MigrationTrack};
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, load_migrations, migrate_database,
+};
+use erpx_workflow_server::public::service_count_outbox::*;
 use std::path::Path;
 
 #[tokio::test]
 async fn malformed_source_is_quarantined_retried_and_dead_lettered_without_legacy_claim() {
- fixture::with_database(2,|pool|async move{
+    fixture::with_database(2,|pool|async move{
   let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
   let migrations=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();
   migrate_database(&pool,MigrationTrack::HoldingWrite,&migrations).await.unwrap();
@@ -34,7 +36,7 @@ async fn malformed_source_is_quarantined_retried_and_dead_lettered_without_legac
 
 #[tokio::test]
 async fn projection_survives_crash_between_databases_and_lost_lease() {
- fixture::with_database(2,|write|async move{
+    fixture::with_database(2,|write|async move{
   fixture::with_database(2,move|read|async move{
    let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
    let migrations=load_migrations(&root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&write,MigrationTrack::HoldingWrite,&migrations).await.unwrap();
@@ -56,7 +58,7 @@ async fn projection_survives_crash_between_databases_and_lost_lease() {
 
 #[tokio::test]
 async fn simultaneous_claimants_cannot_acquire_the_same_event() {
- fixture::with_database(3,|pool|async move{
+    fixture::with_database(3,|pool|async move{
   let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
   let migrations=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&migrations).await.unwrap();
   sqlx::query("INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) VALUES('only','command','inventory.count.update','inventory_count','count',1,'{}',1)").execute(pool.raw()).await.unwrap();
@@ -72,7 +74,7 @@ async fn simultaneous_claimants_cannot_acquire_the_same_event() {
 
 #[tokio::test]
 async fn flow_identity_is_append_only_while_progression_remains_mutable() {
- fixture::with_database(2,|pool|async move{
+    fixture::with_database(2,|pool|async move{
   let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let migrations=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&migrations).await.unwrap();
   sqlx::query("INSERT INTO flow_events(id,command_id,company_id,kind,record_id,step_key,action,actor_user_id,actor_name,reason,record_version,created_at) VALUES('f','command','company','expense','same','draft','assign','actor','Actor','reason',1,1)").execute(pool.raw()).await.unwrap();
   for command in ["UPDATE flow_events SET kind='stock_count' WHERE id='f'", "UPDATE flow_events SET actor_name='forged' WHERE id='f'", "DELETE FROM flow_events WHERE id='f'"] {
@@ -86,7 +88,7 @@ async fn flow_identity_is_append_only_while_progression_remains_mutable() {
 
 #[tokio::test]
 async fn colliding_flow_kinds_are_classified_by_consistent_retained_evidence() {
- fixture::with_database(2,|pool|async move{
+    fixture::with_database(2,|pool|async move{
   let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let migrations=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();let before:Vec<_>=migrations.iter().filter(|m| !m.name().starts_with("1077_")).cloned().collect();migrate_database(&pool,MigrationTrack::HoldingWrite,&before).await.unwrap();
   // A non-object create receipt is an owned malformed source and provides a
   // collision without forging a valid Service source.
@@ -114,7 +116,7 @@ async fn colliding_flow_kinds_are_classified_by_consistent_retained_evidence() {
 
 #[tokio::test]
 async fn assignment_cardinality_fences_concurrent_and_later_inserts() {
- fixture::with_database(3,|pool|async move{
+    fixture::with_database(3,|pool|async move{
   let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let migrations=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&migrations).await.unwrap();
   let mut first=pool.raw().begin().await.unwrap();
   sqlx::query("INSERT INTO flow_events(id,command_id,company_id,kind,record_id,step_key,action,actor_user_id,actor_name,reason,record_version,created_at) VALUES('first','same-command','company','stock_count','count','draft','assign','actor','Actor','reason',1,1)").execute(&mut *first).await.unwrap();
@@ -135,8 +137,8 @@ async fn assignment_cardinality_fences_concurrent_and_later_inserts() {
 }
 
 #[tokio::test]
-async fn conflicting_projection_receipt_cannot_be_acknowledged_as_idempotent_replay(){
- fixture::with_database(2,|read|async move{
+async fn conflicting_projection_receipt_cannot_be_acknowledged_as_idempotent_replay() {
+    fixture::with_database(2,|read|async move{
   let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let files=load_migrations(&root,MigrationTrack::HoldingRead).await.unwrap();migrate_database(&read,MigrationTrack::HoldingRead,&files).await.unwrap();
   sqlx::query("INSERT INTO projection_receipts(event_id,aggregate_id,aggregate_version,applied_at)VALUES('event','other',99,1)").execute(read.raw()).await.unwrap();
   let event=ServiceCountEvent{id:"event".into(),aggregate_id:"actual".into(),aggregate_version:2,attempts:1,lease_token:"lease".into()};

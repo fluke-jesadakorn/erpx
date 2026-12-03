@@ -328,7 +328,9 @@ async fn insertion_during_empty_list_revalidation_rolls_back() {
 
 #[tokio::test]
 async fn field_record_source_requires_public_locks_and_retains_the_unit() {
-    use erpx_field_service_server::public::source_record::{lock_source_record, read_source_record};
+    use erpx_field_service_server::public::source_record::{
+        lock_source_record, read_source_record,
+    };
     use erpx_platform_shared_server::public::CompanyId;
     use sqlx::Connection;
     facts::account::with_system(|system| async move {

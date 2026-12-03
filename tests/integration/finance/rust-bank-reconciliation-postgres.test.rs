@@ -3,8 +3,8 @@
 #![allow(dead_code)]
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
-use erpx_finance_server::public::bank_reconciliation::*;
 use erpx_finance_server::public::FinanceActor;
+use erpx_finance_server::public::bank_reconciliation::*;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CompanyId, HoldingId, UserId};
 
 fn actor(user: &str, company: &str) -> FinanceActor {
@@ -158,24 +158,35 @@ async fn import_rejects_unbalanced_duplicate_and_foreign_scope() {
         let clock = p.system.scenario.clock.clone();
         let maker = actor("fixture-a", "company");
         for (input, code) in [
-            ({
-                let mut input = import("unbalanced");
-                input.closing = "99.00".into();
-                input
-            }, "STATEMENT_UNBALANCED"),
-            ({
-                let mut input = import("duplicate");
-                input.rows[1].external_id = input.rows[0].external_id.clone();
-                input
-            }, "DUPLICATE_TRANSACTION"),
+            (
+                {
+                    let mut input = import("unbalanced");
+                    input.closing = "99.00".into();
+                    input
+                },
+                "STATEMENT_UNBALANCED",
+            ),
+            (
+                {
+                    let mut input = import("duplicate");
+                    input.rows[1].external_id = input.rows[0].external_id.clone();
+                    input
+                },
+                "DUPLICATE_TRANSACTION",
+            ),
         ] {
             let mut tx = pool.raw().begin().await.unwrap();
             sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
                 .execute(&mut *tx)
                 .await
                 .unwrap();
-            match prepare_bank_import(&mut tx, &maker, "bank-invalid", &input, clock.as_ref()).await {
-                Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            match prepare_bank_import(&mut tx, &maker, "bank-invalid", &input, clock.as_ref()).await
+            {
+                Err(
+                    erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                        error,
+                    ),
+                ) => {
                     assert_eq!(error.code, code)
                 }
                 Err(other) => panic!("expected {code}, got {other:?}"),
@@ -189,8 +200,18 @@ async fn import_rejects_unbalanced_duplicate_and_foreign_scope() {
             .await
             .unwrap();
         let foreign = actor("fixture-a", "foreign");
-        match prepare_bank_import(&mut tx, &foreign, "bank-foreign", &import("foreign"), clock.as_ref()).await {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+        match prepare_bank_import(
+            &mut tx,
+            &foreign,
+            "bank-foreign",
+            &import("foreign"),
+            clock.as_ref(),
+        )
+        .await
+        {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "BANK_ACCOUNT_INVALID")
             }
             Err(other) => panic!("expected BANK_ACCOUNT_INVALID, got {other:?}"),

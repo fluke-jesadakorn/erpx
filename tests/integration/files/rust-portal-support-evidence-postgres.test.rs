@@ -1,10 +1,15 @@
 #![allow(dead_code)]
-#[path = "../../support/rust-postgres.rs"] mod fixture;
-use erpx_files_server::public::portal_support_evidence::{PortalSupportEvidenceError,prepare_portal_support_evidence,bind_portal_support_evidence};
-use erpx_platform_runtime_server::public::postgres::{DatabasePool,MigrationTrack,PgTransactionError,load_migrations,migrate_database};
+#[path = "../../support/rust-postgres.rs"]
+mod fixture;
+use erpx_files_server::public::portal_support_evidence::{
+    PortalSupportEvidenceError, bind_portal_support_evidence, prepare_portal_support_evidence,
+};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
 use erpx_platform_shared_server::public::CompanyId;
+use sha2::{Digest, Sha256};
 use sqlx::Connection;
-use sha2::{Digest,Sha256};
 async fn setup(pool: &DatabasePool) {
     let files = load_migrations(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres"),
@@ -34,7 +39,7 @@ async fn setup(pool: &DatabasePool) {
 }
 #[tokio::test]
 async fn portal_evidence_is_ordered_and_transaction_bound() {
- fixture::with_database(3,|pool| async move {
+    fixture::with_database(3,|pool| async move {
   setup(&pool).await; let company=CompanyId::new("company").unwrap();
   sqlx::query("INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,withdrawn_at,withdrawn_by,withdrawal_reason) VALUES('withdrawn','set-1','attachment-1','withdrawn','fixture',0,4102444800000,2,'fixture','withdrawn')").execute(pool.raw()).await.unwrap();
   let mut c=pool.raw().acquire().await.unwrap(); let mut tx=c.begin().await.unwrap();
@@ -87,26 +92,76 @@ async fn portal_evidence_is_ordered_and_transaction_bound() {
 
 #[tokio::test]
 async fn preparation_waits_for_files_writer_before_source_snapshot() {
- fixture::with_database(4,|pool| async move {
-  setup(&pool).await;
-  let mut owner=pool.raw().begin().await.unwrap();
-  sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *owner).await.unwrap();
-  let owner_pid:i32=sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *owner).await.unwrap();
-  sqlx::query("UPDATE attachment_links SET attachment_id=NULL WHERE id='link-1'").execute(&mut *owner).await.unwrap();
-  let other=pool.clone(); let (send,receive)=tokio::sync::oneshot::channel();
-  let worker=tokio::spawn(async move {
-   let mut conn=other.raw().acquire().await.unwrap();
-   let pid:i32=sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *conn).await.unwrap();send.send(pid).unwrap();
-   let mut tx=conn.begin().await.unwrap();
-   sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
-   let result=prepare_portal_support_evidence(&mut tx,&CompanyId::new("company").unwrap(),"binding-1",1,&["set-1".into()],123).await;
-   tx.rollback().await.unwrap();result.err().map(|e|format!("{e:?}"))
-  });
-  let pid=receive.await.unwrap();let mut blocked=false;
-  for _ in 0..200 {blocked=sqlx::query_scalar("SELECT $1=ANY(pg_blocking_pids($2))").bind(owner_pid).bind(pid).fetch_one(pool.raw()).await.unwrap();if blocked {break;}tokio::time::sleep(std::time::Duration::from_millis(10)).await;}
-  assert!(blocked,"Files prepare must wait for the source writer before snapshot");
-  owner.commit().await.unwrap();
-  let result=tokio::time::timeout(std::time::Duration::from_secs(5),worker).await.expect("preparation did not resume").unwrap();
-  assert!(result.as_deref().is_some_and(|e|e.contains("ATTACHMENT_SCAN_PENDING")),"preparation must observe committed missing source: {result:?}");
- }).await;
+    fixture::with_database(4, |pool| async move {
+        setup(&pool).await;
+        let mut owner = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *owner)
+            .await
+            .unwrap();
+        let owner_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *owner)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE attachment_links SET attachment_id=NULL WHERE id='link-1'")
+            .execute(&mut *owner)
+            .await
+            .unwrap();
+        let other = pool.clone();
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let worker = tokio::spawn(async move {
+            let mut conn = other.raw().acquire().await.unwrap();
+            let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+            send.send(pid).unwrap();
+            let mut tx = conn.begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let result = prepare_portal_support_evidence(
+                &mut tx,
+                &CompanyId::new("company").unwrap(),
+                "binding-1",
+                1,
+                &["set-1".into()],
+                123,
+            )
+            .await;
+            tx.rollback().await.unwrap();
+            result.err().map(|e| format!("{e:?}"))
+        });
+        let pid = receive.await.unwrap();
+        let mut blocked = false;
+        for _ in 0..200 {
+            blocked = sqlx::query_scalar("SELECT $1=ANY(pg_blocking_pids($2))")
+                .bind(owner_pid)
+                .bind(pid)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(
+            blocked,
+            "Files prepare must wait for the source writer before snapshot"
+        );
+        owner.commit().await.unwrap();
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+            .await
+            .expect("preparation did not resume")
+            .unwrap();
+        assert!(
+            result
+                .as_deref()
+                .is_some_and(|e| e.contains("ATTACHMENT_SCAN_PENDING")),
+            "preparation must observe committed missing source: {result:?}"
+        );
+    })
+    .await;
 }

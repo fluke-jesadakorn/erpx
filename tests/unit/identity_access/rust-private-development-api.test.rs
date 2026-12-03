@@ -384,8 +384,7 @@ fn finance_read_requires_distinct_registered_holdings_and_valid_companies() {
     }
     // One registered Holding may host several Companies; only an exact
     // duplicate pair is invalid.
-    d["financeJournalReads"] =
-        serde_json::json!([{ "holdingId": "h001", "companyId": "company" }, { "holdingId": "h001", "companyId": "other" }]);
+    d["financeJournalReads"] = serde_json::json!([{ "holdingId": "h001", "companyId": "company" }, { "holdingId": "h001", "companyId": "other" }]);
     assert!(parses(&d));
 }
 
@@ -413,15 +412,22 @@ fn production_configuration_requires_durable_loopback_databases_and_real_authori
     assert!(!parses_production(&invalid));
 
     let mut invalid = production.clone();
-    invalid.as_object_mut().unwrap().remove("accountSecurityKeys");
+    invalid
+        .as_object_mut()
+        .unwrap()
+        .remove("accountSecurityKeys");
     assert!(!parses_production(&invalid));
 
     let mut invalid = production.clone();
-    invalid.as_object_mut().unwrap().remove("servicePackageLifecycle");
+    invalid
+        .as_object_mut()
+        .unwrap()
+        .remove("servicePackageLifecycle");
     assert!(!parses_production(&invalid));
 
     let mut invalid = production.clone();
-    invalid["control"]["url"] = "postgres://erpx:synthetic@db.example.test:5432/erpx_control".into();
+    invalid["control"]["url"] =
+        "postgres://erpx:synthetic@db.example.test:5432/erpx_control".into();
     assert!(!parses_production(&invalid));
 
     let mut invalid = production.clone();
@@ -477,11 +483,11 @@ async fn production_assembly_rejects_a_development_configuration() {
 #[test]
 fn manual_create_configuration_admits_production_gated() {
     use erpx_commercial_server::public::purchases::current_package_catalogue;
-    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
     use erpx_platform_composition::{
         finance_journal_create::FinanceJournalCreateConfiguration,
         finance_journal_review::FinanceJournalEnvironment,
     };
+    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
     assert!(
         FinanceJournalCreateConfiguration::new(
             FinanceJournalEnvironment::Production,
@@ -496,11 +502,11 @@ fn manual_create_configuration_admits_production_gated() {
 #[test]
 fn service_reservation_read_never_admits_production() {
     use erpx_commercial_server::public::purchases::current_package_catalogue;
-    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
     use erpx_platform_composition::{
         field_service_parts::FieldServicePartsEnvironment,
         field_service_reservation_read::FieldServiceReservationReadConfiguration,
     };
+    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
     assert!(
         FieldServiceReservationReadConfiguration::new(
             FieldServicePartsEnvironment::Production,

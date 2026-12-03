@@ -1,4 +1,7 @@
-#![allow(dead_code, reason="Path anchors generate OpenAPI metadata; runtime handlers live in composition")]
+#![allow(
+    dead_code,
+    reason = "Path anchors generate OpenAPI metadata; runtime handlers live in composition"
+)]
 use erpx_platform_composition::field_service_reservation_read::FieldServiceRenderedContext;
 use erpx_platform_composition::service_initial_physical_stock_contracts::*;
 use ts_rs::{Config, TS};
@@ -108,13 +111,23 @@ fn main() {
         let mut document = Document::openapi();
         document.info.title = "ERPX native Service initial physical Count".into();
         let mut value = serde_json::to_value(document).unwrap();
-        value["paths"]["/api/v1/holdings/{holding_slug}/field-service/initial-physical-stock/{id}/update"]["post"]["requestBody"]["description"] = serde_json::json!("The private ingress accepts at most 2 MiB. Unknown object keys are stripped by the legacy-compatible update projection.");
+        value["paths"]["/api/v1/holdings/{holding_slug}/field-service/initial-physical-stock/{id}/update"]
+            ["post"]["requestBody"]["description"] = serde_json::json!(
+            "The private ingress accepts at most 2 MiB. Unknown object keys are stripped by the legacy-compatible update projection."
+        );
         value["components"]["schemas"]["CountCreateInput"]["properties"]["expectedVersion"] =
             serde_json::json!({"type":"integer","const":0});
         value["components"]["schemas"]["CountAssignmentInput"]["properties"]["saveDefault"] =
             serde_json::json!({"type":"boolean","const":false});
-        if let Some(variants)=value["components"]["schemas"]["CountGenericValue"]["anyOf"].as_array_mut() {
-            for variant in variants { if variant["type"] == "integer" { variant["minimum"]=(-9007199254740991i64).into(); variant["maximum"]=9007199254740991i64.into(); } }
+        if let Some(variants) =
+            value["components"]["schemas"]["CountGenericValue"]["anyOf"].as_array_mut()
+        {
+            for variant in variants {
+                if variant["type"] == "integer" {
+                    variant["minimum"] = (-9007199254740991i64).into();
+                    variant["maximum"] = 9007199254740991i64.into();
+                }
+            }
         }
         let update = &mut value["components"]["schemas"];
         update["CountUpdateInput"]["properties"]["warehouseId"]["minLength"] = 1.into();
@@ -128,7 +141,8 @@ fn main() {
             update["CountUpdateAllocation"]["properties"][key]["maxLength"] = maximum.into();
         }
         for name in ["CountUpdateLine", "CountUpdateAllocation"] {
-            update[name]["properties"]["countedQuantity"]["pattern"] = r"^\d{1,12}(\.\d{1,3})?$".into();
+            update[name]["properties"]["countedQuantity"]["pattern"] =
+                r"^\d{1,12}(\.\d{1,3})?$".into();
             update[name]["properties"]["unitCost"]["pattern"] = r"^\d{1,12}(\.\d{1,2})?$".into();
         }
         for key in ["manufacturedDate", "expiryDate"] {
@@ -136,8 +150,10 @@ fn main() {
         }
         update["CountUpdateLine"]["properties"]["allocations"]["default"] = serde_json::json!([]);
         let generic = &mut value["components"]["schemas"];
-        generic["GenericCountActionInput"]["properties"]["attachmentSetIds"]["items"]["minLength"] = 1.into();
-        generic["GenericCountActionInput"]["properties"]["attachmentSetIds"]["default"] = serde_json::json!([]);
+        generic["GenericCountActionInput"]["properties"]["attachmentSetIds"]["items"]["minLength"] =
+            1.into();
+        generic["GenericCountActionInput"]["properties"]["attachmentSetIds"]["default"] =
+            serde_json::json!([]);
         for name in ["GenericCountActionInput", "GenericCountAssignmentInput"] {
             generic[name]["properties"]["reason"]["minLength"] = 3.into();
             generic[name]["properties"]["reason"]["maxLength"] = 2000.into();
@@ -146,7 +162,8 @@ fn main() {
         generic["GenericCountAssignmentInput"]["properties"]["stepKey"]["maxLength"] = 100.into();
         generic["GenericCountAssignmentInput"]["properties"]["userId"]["minLength"] = 1.into();
         generic["GenericCountAssignmentInput"]["properties"]["userId"]["maxLength"] = 180.into();
-        generic["GenericCountAssignmentInput"]["properties"]["saveDefault"]["default"] = false.into();
+        generic["GenericCountAssignmentInput"]["properties"]["saveDefault"]["default"] =
+            false.into();
         if let Some(schemas) = value["components"]["schemas"].as_object_mut() {
             for name in [
                 "CountCreateInput",

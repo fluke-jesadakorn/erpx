@@ -10,8 +10,10 @@ use erpx_identity_access_server::public::{
     account_security::*, directory::*, effective_authority::HoldingWorkAuthorizer, work_context::*,
     *,
 };
-use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId, RecordId};
 use erpx_platform_composition::directory_source_administration::*;
+use erpx_platform_shared_server::public::{
+    AssignmentId, Clock, CommandKey, CompanyId, HoldingId, RecordId,
+};
 pub use security::fixture as account;
 use std::{collections::BTreeMap, sync::Arc};
 pub const HOST: &str = "acme.example.test";

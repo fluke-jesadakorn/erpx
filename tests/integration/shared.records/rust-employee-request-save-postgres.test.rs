@@ -5,11 +5,11 @@
 mod review;
 
 use erpx_platform_composition::records::{RecordsConfiguration, RecordsService};
+use erpx_platform_composition::records_command::ActEmployeeRequestInput;
 use erpx_platform_composition::records_command::RecordsCommandService;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, Clock, CommandKey, CompanyId, HoldingId};
 use erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput;
-use erpx_platform_composition::records_command::ActEmployeeRequestInput;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -149,13 +149,12 @@ async fn saves_and_edits_one_request_with_receipt_audit_outbox_and_replay() {
             .await
             .unwrap();
         assert_eq!(replay.0.as_str(), created.0.as_str());
-        let events: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM employee_request_events WHERE request_id=$1",
-        )
-        .bind(&id)
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
+        let events: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM employee_request_events WHERE request_id=$1")
+                .bind(&id)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(events, 1);
 
         let edited = service
@@ -204,12 +203,11 @@ async fn saves_and_edits_one_request_with_receipt_audit_outbox_and_replay() {
             .await
             .unwrap_err();
         assert_eq!(business(stale).code, "VERSION_CONFLICT");
-        let version: i64 =
-            sqlx::query_scalar("SELECT version FROM employee_requests WHERE id=$1")
-                .bind(&id)
-                .fetch_one(pool.raw())
-                .await
-                .unwrap();
+        let version: i64 = sqlx::query_scalar("SELECT version FROM employee_requests WHERE id=$1")
+            .bind(&id)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
         assert_eq!(version, 2);
     })
     .await;
@@ -252,13 +250,15 @@ async fn rejects_non_owner_edit_and_missing_membership() {
             )
             .await
             .unwrap_err();
-        assert_eq!(business(denied).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
-        let title: String =
-            sqlx::query_scalar("SELECT title FROM employee_requests WHERE id=$1")
-                .bind(&id)
-                .fetch_one(pool.raw())
-                .await
-                .unwrap();
+        assert_eq!(
+            business(denied).kind,
+            erpx_platform_shared_server::public::FailureKind::Forbidden
+        );
+        let title: String = sqlx::query_scalar("SELECT title FROM employee_requests WHERE id=$1")
+            .bind(&id)
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
         assert_eq!(title, "Owner request");
     })
     .await;

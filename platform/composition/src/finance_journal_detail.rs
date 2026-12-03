@@ -57,6 +57,36 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use std::sync::Arc;
 type Error = PgTransactionError<BusinessError>;
+
+/// Mirrors the retained development rollout switch. The caller supplies the
+/// trusted validated runtime environment; invalid mode values fail closed.
+pub(crate) fn finance_purchase_mode(
+    environment: &str,
+) -> Result<PackageEnforcementMode, BusinessError> {
+    let raw =
+        std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT").unwrap_or_else(|_| "disabled".to_owned());
+    let mode = match raw.as_str() {
+        "disabled" => PackageEnforcementMode::Disabled,
+        "shadow" => PackageEnforcementMode::Shadow,
+        "enforced" => PackageEnforcementMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
+        }
+    };
+    if mode != PackageEnforcementMode::Disabled && !matches!(environment, "development" | "local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
 fn receipt_source_changed() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -4559,7 +4589,7 @@ impl<C: Clock + Send + Sync + 'static> FinanceJournalDetailService<C> {
         let witness = read_sales_receipt_original_sales_witness(c, company, receipt)
             .await?
             .ok_or_else(receipt_source_changed)?;
-        let mode = crate::finance_root_r3::finance_purchase_mode(if scheduled_release {
+        let mode = finance_purchase_mode(if scheduled_release {
             "production"
         } else {
             "development"

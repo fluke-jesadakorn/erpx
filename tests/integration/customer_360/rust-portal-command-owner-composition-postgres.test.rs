@@ -1,25 +1,32 @@
 //! Unmounted owner interaction using two leased databases; test-local bridge is not
 //! production composition, TS wrapper parity or distributed atomicity.
 #![allow(dead_code)]
-#[path = "../../support/rust-postgres.rs"] mod fixture;
+#[path = "../../support/rust-postgres.rs"]
+mod fixture;
+use erpx_customer_360_server::public::customer_portal::{
+    PgCustomerPortal, PortalAction, PortalCommandFacts, PortalCommandInput, PortalCustomerActor,
+};
+use erpx_customer_authority_server::public::portal_session::{
+    PgPortalEnrollment, PortalCustomerRequest, PortalSessionEvidence, PortalSessionFuture,
+    PortalSessionVerifier, resolve_portal_customer,
+};
 use erpx_identity_access_server::public::portal_private_session_lease::AuthenticatedPortalLease;
 use erpx_identity_access_server::public::portal_session::PortalSessionReadRequest;
-use erpx_customer_authority_server::public::portal_session::{PgPortalEnrollment,PortalCustomerRequest,PortalSessionEvidence,PortalSessionVerifier,PortalSessionFuture,resolve_portal_customer};
-use erpx_customer_360_server::public::customer_portal::{PgCustomerPortal,PortalCustomerActor,PortalCommandFacts,PortalCommandInput,PortalAction};
-use erpx_platform_runtime_server::public::postgres::{DatabasePool,MigrationTrack,load_migrations,migrate_database,PgTransactionError};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
 use erpx_platform_shared_server::public::BusinessError;
-use sqlx::{Connection,PgConnection};
-const NOW:i64=1_800_000_000_000;
+use sqlx::{Connection, PgConnection};
+const NOW: i64 = 1_800_000_000_000;
 async fn setup_control(pool: &DatabasePool) {
-        let root =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
-        let files = load_migrations(root, MigrationTrack::Control)
-            .await
-            .unwrap();
-        migrate_database(pool, MigrationTrack::Control, &files)
-            .await
-            .unwrap();
-        sqlx::raw_sql(
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
+    let files = load_migrations(root, MigrationTrack::Control)
+        .await
+        .unwrap();
+    migrate_database(pool, MigrationTrack::Control, &files)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
             r#"
             INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES
               ('user-valid','Valid','valid@example.test',1,100,100),
@@ -77,7 +84,7 @@ async fn setup_control(pool: &DatabasePool) {
         .execute(pool.raw())
         .await
         .unwrap();
-    }
+}
 
 async fn setup_holding(pool: &DatabasePool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
@@ -126,43 +133,140 @@ async fn setup_holding(pool: &DatabasePool) {
 // verification. It does not itself provide production authentication.
 struct VerifiedSession(PortalSessionEvidence);
 impl PortalSessionVerifier for VerifiedSession {
- type Error=PgTransactionError<BusinessError>;
- fn verify_session<'a>(&'a mut self,_:&'a PortalCustomerRequest<'_>,_:i64)->PortalSessionFuture<'a,Option<PortalSessionEvidence>,Self::Error>{Box::pin(async move {Ok(Some(self.0.clone()))})}
+    type Error = PgTransactionError<BusinessError>;
+    fn verify_session<'a>(
+        &'a mut self,
+        _: &'a PortalCustomerRequest<'_>,
+        _: i64,
+    ) -> PortalSessionFuture<'a, Option<PortalSessionEvidence>, Self::Error> {
+        Box::pin(async move { Ok(Some(self.0.clone())) })
+    }
 }
-async fn write_action(c:&mut PgConnection,session:PortalSessionEvidence,action:PortalAction,id:&str,key:&str)->Result<(),PgTransactionError<BusinessError>>{
- let request=PortalCustomerRequest{token:"child-valid-token",audience:Some("portal"),environment:"development",holding_id:"h001",holding_slug:"acme"};
- let mut verifier=VerifiedSession(session);let mut enrollment=PgPortalEnrollment::new(&mut *c);
- let resolved=resolve_portal_customer(&mut verifier,&mut enrollment,&request,NOW).await?;
- let actor=PortalCustomerActor::new(resolved.user_id,resolved.email,None)?;let mut repo=PgCustomerPortal::new(c);
- let binding=repo.binding("binding-valid",&actor.email).await?.expect("seeded actual binding");assert!(repo.identity("binding-valid",&actor).await?);
- let facts=PortalCommandFacts{input:PortalCommandInput{binding_id:"binding-valid".into(),expected_binding_version:2,action,note:"".into(),attachment_set_ids:vec![]},key:key.into(),id:id.into(),now:NOW,request_hash:"a".repeat(64),actor,binding};repo.record(&facts).await
+async fn write_action(
+    c: &mut PgConnection,
+    session: PortalSessionEvidence,
+    action: PortalAction,
+    id: &str,
+    key: &str,
+) -> Result<(), PgTransactionError<BusinessError>> {
+    let request = PortalCustomerRequest {
+        token: "child-valid-token",
+        audience: Some("portal"),
+        environment: "development",
+        holding_id: "h001",
+        holding_slug: "acme",
+    };
+    let mut verifier = VerifiedSession(session);
+    let mut enrollment = PgPortalEnrollment::new(&mut *c);
+    let resolved = resolve_portal_customer(&mut verifier, &mut enrollment, &request, NOW).await?;
+    let actor = PortalCustomerActor::new(resolved.user_id, resolved.email, None)?;
+    let mut repo = PgCustomerPortal::new(c);
+    let binding = repo
+        .binding("binding-valid", &actor.email)
+        .await?
+        .expect("seeded actual binding");
+    assert!(repo.identity("binding-valid", &actor).await?);
+    let facts = PortalCommandFacts {
+        input: PortalCommandInput {
+            binding_id: "binding-valid".into(),
+            expected_binding_version: 2,
+            action,
+            note: "".into(),
+            attachment_set_ids: vec![],
+        },
+        key: key.into(),
+        id: id.into(),
+        now: NOW,
+        request_hash: "a".repeat(64),
+        actor,
+        binding,
+    };
+    repo.record(&facts).await
 }
 
-use erpx_customer_authority_server::public::portal_evidence::{prepare_portal_evidence_change,record_portal_evidence_change};
-use erpx_customer_360_server::public::portal_action_source::*;
-use erpx_commerce_server::public::portal_notification_source::*;
-use erpx_files_server::public::portal_support_evidence::*;
 use erpx_collaboration_server::public::customer_portal_notification::*;
-use erpx_workflow_server::public::customer_portal_events::*;
+use erpx_commerce_server::public::portal_notification_source::*;
+use erpx_customer_360_server::public::portal_action_source::*;
+use erpx_customer_authority_server::public::portal_evidence::{
+    prepare_portal_evidence_change, record_portal_evidence_change,
+};
+use erpx_files_server::public::portal_support_evidence::*;
 use erpx_identity_access_server::public::staff_notifications::customer_portal_recipients;
-use erpx_platform_shared_server::public::{CompanyId,FailureKind};
-struct Owners {action:PortalActionWitness,order:PortalOrderScopeWitness, notification:PortalNotificationFacts,event:PortalEventFacts}
-impl Owners { async fn check(&self,c:&mut PgConnection)->Result<(),PgTransactionError<BusinessError>>{
- self.action.require_current(c).await?;self.order.require_current(c).await?;let a=self.action.facts();let o=self.order.scope();
- if a.id!=self.notification.action_id||a.id!=self.event.action_id||a.company_id!=o.company_id||a.order_id!=o.id||a.binding_id!=self.event.binding_id||a.customer_id!=self.event.customer_id||a.user_id!=self.event.actor_id||a.request_key!=self.event.command_key||a.action!="request_support"||o.version!=self.notification.order_version||o.version!=self.event.order_version {return Err(BusinessError::new(FailureKind::Conflict,"PORTAL_OWNER_SOURCE_CHANGED","Original Portal source changed.").into());}Ok(())
-} }
+use erpx_platform_shared_server::public::{CompanyId, FailureKind};
+use erpx_workflow_server::public::customer_portal_events::*;
+struct Owners {
+    action: PortalActionWitness,
+    order: PortalOrderScopeWitness,
+    notification: PortalNotificationFacts,
+    event: PortalEventFacts,
+}
+impl Owners {
+    async fn check(&self, c: &mut PgConnection) -> Result<(), PgTransactionError<BusinessError>> {
+        self.action.require_current(c).await?;
+        self.order.require_current(c).await?;
+        let a = self.action.facts();
+        let o = self.order.scope();
+        if a.id != self.notification.action_id
+            || a.id != self.event.action_id
+            || a.company_id != o.company_id
+            || a.order_id != o.id
+            || a.binding_id != self.event.binding_id
+            || a.customer_id != self.event.customer_id
+            || a.user_id != self.event.actor_id
+            || a.request_key != self.event.command_key
+            || a.action != "request_support"
+            || o.version != self.notification.order_version
+            || o.version != self.event.order_version
+        {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "PORTAL_OWNER_SOURCE_CHANGED",
+                "Original Portal source changed.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
 impl PortalNotificationSource for Owners {
- fn facts(&self)->&PortalNotificationFacts {&self.notification}
- async fn require_current(&self,c:&mut PgConnection)->Result<(),PgTransactionError<BusinessError>>{self.check(c).await}
- async fn recipients(&self,c:&mut PgConnection)->Result<Vec<String>,PgTransactionError<BusinessError>>{let s=self.order.scope();customer_portal_recipients(c,&s.company_id,s.branch_id.as_deref(),s.department_id.as_deref()).await.map_err(Into::into)}
+    fn facts(&self) -> &PortalNotificationFacts {
+        &self.notification
+    }
+    async fn require_current(
+        &self,
+        c: &mut PgConnection,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
+        self.check(c).await
+    }
+    async fn recipients(
+        &self,
+        c: &mut PgConnection,
+    ) -> Result<Vec<String>, PgTransactionError<BusinessError>> {
+        let s = self.order.scope();
+        customer_portal_recipients(
+            c,
+            &s.company_id,
+            s.branch_id.as_deref(),
+            s.department_id.as_deref(),
+        )
+        .await
+        .map_err(Into::into)
+    }
 }
 impl PortalEventSource for Owners {
- fn facts(&self)->&PortalEventFacts{&self.event}
- async fn require_current(&self,c:&mut PgConnection)->Result<(),PgTransactionError<BusinessError>>{self.check(c).await}
+    fn facts(&self) -> &PortalEventFacts {
+        &self.event
+    }
+    async fn require_current(
+        &self,
+        c: &mut PgConnection,
+    ) -> Result<(), PgTransactionError<BusinessError>> {
+        self.check(c).await
+    }
 }
 #[tokio::test]
 async fn authenticated_disabled_mode_owner_effects_share_one_unit() {
- fixture::with_database(4,|control| async move {fixture::with_database(4,move |holding| async move {
+    fixture::with_database(4,|control| async move {fixture::with_database(4,move |holding| async move {
   setup_control(&control).await;setup_holding(&holding).await;
   sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','portal_reader','Portal reader',true,1,'active');\
   INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','portal_reader',1,'[\"commerce.read\"]','[]','[\"holding\"]','fixture',0);\

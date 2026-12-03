@@ -44,7 +44,35 @@ function unavailable(): never {
 }
 
 function configuration(): Settings {
-  const raw = process.env.ERPX_NATIVE_PLATFORM_RELEASE_COMMAND_CONFIG;
+  let raw = process.env.ERPX_NATIVE_PLATFORM_RELEASE_COMMAND_CONFIG;
+  if (raw === undefined) {
+    // Reuse the already-provisioned owner-write transport config when the
+    // dedicated release-command config is absent, so the cut needs no new
+    // environment wiring.
+    const owner = process.env.ERPX_NATIVE_PLATFORM_OWNER_WRITE_CONFIG;
+    if (!owner) return unavailable();
+    try {
+      const parsed: unknown = JSON.parse(owner);
+      if (
+        record(parsed) && typeof parsed.privateBaseUrl === 'string' &&
+        typeof parsed.holdingSlug === 'string' && typeof parsed.holdingId === 'string' &&
+        typeof parsed.origin === 'string' && typeof parsed.timeoutMs === 'number'
+      ) {
+        raw = JSON.stringify({
+          privateBaseUrl: parsed.privateBaseUrl,
+          timeoutMs: parsed.timeoutMs,
+          holdings: [{
+            origin: parsed.origin,
+            holdingSlug: parsed.holdingSlug,
+            holdingId: parsed.holdingId,
+            companyId: '',
+          }],
+        });
+      }
+    } catch {
+      return unavailable();
+    }
+  }
   if (!raw) return unavailable();
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return unavailable(); }
@@ -258,5 +286,6 @@ export async function executeReleaseCommand(
 }
 
 export function nativeReleaseCommandAvailable(): boolean {
-  return process.env.ERPX_NATIVE_PLATFORM_RELEASE_COMMAND_CONFIG !== undefined;
+  return process.env.ERPX_NATIVE_PLATFORM_RELEASE_COMMAND_CONFIG !== undefined ||
+    process.env.ERPX_NATIVE_PLATFORM_OWNER_WRITE_CONFIG !== undefined;
 }

@@ -12,12 +12,11 @@
 mod fixture;
 
 use erpx_finance_server::public::native_finance_read::{
-    read_statement, RD_TAX_CHART, RD_TAX_CLOSE_PROFILE, RD_TAX_CORRECTION,
-    RD_TAX_CURRENT_ENTRY, RD_TAX_ENTRY, RD_TAX_ORIGINAL_ENTRY, RD_TAX_PACKAGE,
-    RD_TAX_PENDING_CORRECTION_COUNT, RD_TAX_PENDING_FAMILY, RD_TAX_PREVIOUS_ENTRY,
-    RD_TAX_PROFILE, RD_TAX_PROFILES,
+    RD_TAX_CHART, RD_TAX_CLOSE_PROFILE, RD_TAX_CORRECTION, RD_TAX_CURRENT_ENTRY, RD_TAX_ENTRY,
+    RD_TAX_ORIGINAL_ENTRY, RD_TAX_PACKAGE, RD_TAX_PENDING_CORRECTION_COUNT, RD_TAX_PENDING_FAMILY,
+    RD_TAX_PREVIOUS_ENTRY, RD_TAX_PROFILE, RD_TAX_PROFILES, read_statement,
 };
-use sqlx::{postgres::PgRow, AssertSqlSafe, Connection, PgConnection, Row};
+use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgRow};
 
 // Owner-local tax tables with TEXT projections so live and native rows compare
 // column-for-column. `source_type` is retained in the name for readability.
@@ -41,10 +40,12 @@ const LIVE_PROFILE: &str = "SELECT * FROM finance_accounting_profiles WHERE comp
 const LIVE_PACKAGE: &str = "SELECT * FROM finance_statutory_packages WHERE id=? AND company_id=? AND form_code='PP30' AND filing_month IS NOT NULL";
 const LIVE_CORRECTION: &str = "SELECT * FROM finance_vat_corrections WHERE id=? AND company_id=?";
 const LIVE_ENTRY: &str = "SELECT * FROM finance_tax_entries WHERE id=? AND company_id=?";
-const LIVE_PREVIOUS_ENTRY: &str = "SELECT * FROM finance_current_tax_entries WHERE id=? AND company_id=? AND status='approved'";
+const LIVE_PREVIOUS_ENTRY: &str =
+    "SELECT * FROM finance_current_tax_entries WHERE id=? AND company_id=? AND status='approved'";
 const LIVE_ORIGINAL_ENTRY: &str = "SELECT * FROM finance_current_tax_entries WHERE company_id=? AND source_type='invoice' AND source_id=? AND status='approved'";
 const LIVE_PENDING_FAMILY: &str = "SELECT 1 FROM finance_vat_corrections WHERE company_id=? AND family_source_id=? AND status='prepared'";
-const LIVE_PROFILES: &str = "SELECT * FROM finance_accounting_profiles WHERE company_id=? AND status='approved'";
+const LIVE_PROFILES: &str =
+    "SELECT * FROM finance_accounting_profiles WHERE company_id=? AND status='approved'";
 const LIVE_CHART: &str = "SELECT 1 FROM finance_charts WHERE id=? AND company_id=?";
 const LIVE_CURRENT_ENTRY: &str = "SELECT id FROM finance_current_tax_entries WHERE company_id=? AND source_type=? AND source_id=? AND status='approved'";
 const LIVE_PENDING_CORRECTION_COUNT: &str = "SELECT COUNT(*) FROM finance_vat_corrections c JOIN finance_tax_entries t ON t.id=c.root_entry_id WHERE c.company_id=? AND c.chart_id=? AND c.status='prepared' AND t.accounting_date<=?";
@@ -93,7 +94,11 @@ async fn rows(
         .await
         .unwrap()
         .iter()
-        .map(|row| (0..row.columns().len()).map(|index| cell(row, index)).collect())
+        .map(|row| {
+            (0..row.columns().len())
+                .map(|index| cell(row, index))
+                .collect()
+        })
         .collect()
 }
 
@@ -105,9 +110,14 @@ async fn parity(
     live_values: Vec<Option<String>>,
     kind: &str,
 ) {
-    let statement = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered owner read"));
+    let statement =
+        read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered owner read"));
     assert_eq!(statement.sql.trim(), live_sql.trim(), "{kind}: exact SQL");
-    assert_eq!(statement.bind_count, live_values.len(), "{kind}: bind count");
+    assert_eq!(
+        statement.bind_count,
+        live_values.len(),
+        "{kind}: bind count"
+    );
     let live = rows(conn, live_sql, &live_values).await;
     let native = rows(conn, statement.sql, &live_values).await;
     assert!(!live.is_empty(), "{kind}: fixture must return rows");

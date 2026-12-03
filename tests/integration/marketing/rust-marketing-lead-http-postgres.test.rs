@@ -13,11 +13,11 @@ use erpx_marketing_server::public::lead_candidate_command_http::{
 use erpx_marketing_server::public::lead_candidate_http::{
     MarketingLeadHttpTarget, marketing_lead_http_router,
 };
-use erpx_platform_shared_server::public::Clock;
 use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
 use erpx_platform_composition::marketing::{
     MarketingBackend, MarketingConfiguration, MarketingService,
 };
+use erpx_platform_shared_server::public::Clock;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -44,7 +44,12 @@ async fn json(response: axum::response::Response) -> serde_json::Value {
     serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)
 }
 
-fn command_request(path: &str, p: &review::Prepared, key: &str, body: serde_json::Value) -> Request<Body> {
+fn command_request(
+    path: &str,
+    p: &review::Prepared,
+    key: &str,
+    body: serde_json::Value,
+) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri(path)
@@ -249,8 +254,13 @@ async fn marketing_lead_http_reads_assets_and_detail_with_same_unit_purchase_his
         assert_eq!(detail["data"]["candidate"]["id"], "candidate-1");
         assert_eq!(detail["data"]["history"].as_array().unwrap().len(), 1);
         assert_eq!(detail["data"]["purchase"]["history"], true);
-        assert!(detail["data"]["purchase"]["revision"].as_str().unwrap().len() > 0);
-
+        assert!(
+            detail["data"]["purchase"]["revision"]
+                .as_str()
+                .unwrap()
+                .len()
+                > 0
+        );
     })
     .await;
 }
@@ -270,8 +280,12 @@ async fn marketing_lead_http_denies_without_a_current_purchase_history() {
         let denied = json(denied).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
         assert!(
-            ["PURCHASE_REQUIRED", "DEPENDENCY_REQUIRED", "PACKAGE_REQUIRED"]
-                .contains(&denied["error"]["code"].as_str().unwrap_or(""))
+            [
+                "PURCHASE_REQUIRED",
+                "DEPENDENCY_REQUIRED",
+                "PACKAGE_REQUIRED"
+            ]
+            .contains(&denied["error"]["code"].as_str().unwrap_or(""))
         );
     })
     .await;
@@ -288,7 +302,12 @@ async fn marketing_lead_command_records_versioned_engagement_history_and_replays
 
         let response = app
             .clone()
-            .oneshot(command_request(path, &p, "engagement-browser", engagement(1)))
+            .oneshot(command_request(
+                path,
+                &p,
+                "engagement-browser",
+                engagement(1),
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -333,7 +352,12 @@ async fn marketing_lead_command_records_versioned_engagement_history_and_replays
 
         let replay = app
             .clone()
-            .oneshot(command_request(path, &p, "engagement-browser", engagement(1)))
+            .oneshot(command_request(
+                path,
+                &p,
+                "engagement-browser",
+                engagement(1),
+            ))
             .await
             .unwrap();
         assert_eq!(replay.status(), StatusCode::OK);

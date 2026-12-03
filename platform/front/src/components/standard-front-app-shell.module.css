@@ -61,3 +61,30 @@
  .quickAccess, .skipLink { display: none !important; }
  .withQuickAccess { display: block; }
 }
+
+@media screen {
+  .app[data-front-demo="ezze-sushi"] {
+    --ui-paper: light-dark(#f7f3ed, #171715);
+    --ui-card: light-dark(#fffdf8, #23221f);
+    --ui-card-2: light-dark(#f0e8dd, #302d28);
+    --ui-ink: light-dark(#302821, #ede6db);
+    --ui-ink-strong: light-dark(#211b17, #fff8ec);
+    --ui-muted: light-dark(#645849, #c5b8a7);
+    --ui-line: light-dark(#e0d3c4, #474036);
+    --ui-control-border: light-dark(#968775, #887a69);
+    --ui-brand: light-dark(#a03525, #ff9d82);
+    --ui-brand-strong: light-dark(#84281b, #ffbaa6);
+    --ui-brand-soft: light-dark(#f7e2d8, #452921);
+    --ui-on-brand: light-dark(#fffaf4, #241710);
+    --ui-radius-md: 10px;
+    --ui-radius-lg: 16px;
+  }
+  .app[data-front-demo="ezze-sushi"] .header { border-top: 3px solid var(--ui-brand); min-height: 70px; }
+  .app[data-front-demo="ezze-sushi"] .mark { background: var(--ui-brand); color: var(--ui-on-brand); }
+  .app[data-front-demo="ezze-sushi"] .workArea:not(.withQuickAccess) { width: min(1420px, 100%); }
+  .app[data-front-demo="ezze-sushi"] .content { padding-block-start: clamp(16px, 2.5vw, 32px); }
+  @media (min-width: 850px) {
+    .app[data-front-demo="ezze-sushi"] .header { flex-direction: row; align-items: center; }
+    .app[data-front-demo="ezze-sushi"] .controls { width: auto; }
+  }
+}

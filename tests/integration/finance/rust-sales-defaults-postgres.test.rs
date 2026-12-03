@@ -12,11 +12,11 @@ use erpx_finance_server::public::sales_defaults::{
     SalesDefaultsDecisionInput, SalesDefaultsPrepareInput,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use erpx_platform_composition::finance_journal_detail::*;
 use erpx_platform_composition::finance_journal_detail_http::*;
 use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
+use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
 use facts::{Prepared, account, setup};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -46,8 +46,8 @@ fn reviewer(p: &Prepared) -> HoldingWorkspaceRequest {
 fn owned_maker(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = maker(p);
     move || Ok(request)
 }
@@ -55,8 +55,8 @@ fn owned_maker(
 fn owned_reviewer(
     p: &Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = reviewer(p);
     move || Ok(request)
 }
@@ -264,7 +264,9 @@ async fn sales_defaults_reject_branch_scope_duplicate_accounts_and_stale_version
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert!(matches!(
                     error.kind,
                     erpx_platform_shared_server::public::FailureKind::Conflict
@@ -286,7 +288,9 @@ async fn sales_defaults_reject_branch_scope_duplicate_accounts_and_stale_version
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "SALES_ACCOUNTS_INVALID");
             }
             other => panic!("duplicate accounts must fail: {other:?}"),
@@ -312,7 +316,9 @@ async fn sales_defaults_reject_branch_scope_duplicate_accounts_and_stale_version
             )
             .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "VERSION_CONFLICT");
             }
             other => panic!("stale version must fail: {other:?}"),
@@ -354,9 +360,16 @@ async fn sales_defaults_http_routes_accept_real_session_and_command_key() {
             .unwrap();
         let response = app.clone().oneshot(read).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let body = to_bytes(response.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap();
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert!(!value["data"]["options"]["charts"].as_array().unwrap().is_empty());
+        assert!(
+            !value["data"]["options"]["charts"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
 
         let key = "sales-defaults-http-0001";
         let prepare = Request::builder()
@@ -402,7 +415,9 @@ async fn sales_defaults_http_routes_accept_real_session_and_command_key() {
             .header("x-erpx-context-assignment", "finance-fixture-b")
             .header("x-erpx-context-revision", "7")
             .header("x-erpx-context-assignment-version", "3")
-            .body(Body::from(serde_json::to_vec(&decision("approve", 1)).unwrap()))
+            .body(Body::from(
+                serde_json::to_vec(&decision("approve", 1)).unwrap(),
+            ))
             .unwrap();
         let response = app.oneshot(decide).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);

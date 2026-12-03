@@ -10,6 +10,7 @@ import { filtersSchema, generateSchema, metricIds, shareSchema, sharePreviewSche
 import { createReport, reportLibrary, reportView, reportData, reportAccess, saveReport, saveSchema, saveShare, revokeShare, recipients, restoreReport, recipientPreviewContexts, previewShare, ownershipCandidates, transferReportOwnership } from "@erpx/platform-runtime-server/public/executive/reports";
 import { queueGeneration, generationHistory, cancelGeneration, drainExecutiveGeneration } from "@erpx/platform-runtime-server/public/executive/generation";
 import { executiveAiContext } from "@erpx/platform-runtime-server/public/executive/context";
+import { canViewEzzeDemo, generateEzzeNarrative, readEzzeMetrics } from "@erpx/platform-runtime-server/public/executive/ezze-demo";
 import { requireAuthor } from "@erpx/platform-runtime-server/public/executive/access";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -65,12 +66,24 @@ export async function GET(request:Request,context:Context) {
 export async function POST(request:Request,context:Context) {
   try {
     if(request.headers.get("origin")!==requestPublicOrigin(request))throw new ApiError(403,"ORIGIN_FORBIDDEN","Use the application origin.");
+    const { holdingSlug, path = [] } = await context.params;
+    if (path.length === 1 && path[0] === "ezze-demo") {
+      const host = request.headers.get("host");
+      if (process.env.NODE_ENV !== "development" || holdingSlug !== "ezze" || host !== "ezze-dev.jesadakorn.com") {
+        throw new ApiError(404, "NOT_FOUND", "This Executive action does not exist.");
+      }
+      const actor = await requireWorkContext(holdingSlug);
+      if (!canViewEzzeDemo(actor, host)) throw new ApiError(403, "EZZE_DEMO_ACCESS_REQUIRED", "Select the Ezze Demo Owner work role.");
+      const metrics = await readEzzeMetrics(actor, host);
+      const narrative = await generateEzzeNarrative(actor, host, metrics);
+      return Response.json({ data: { metrics, narrative } }, { headers });
+    }
     const key=request.headers.get("Idempotency-Key");if(!key||!/^[a-zA-Z0-9_-]{8,100}$/.test(key))throw new ApiError(422,"COMMAND_KEY_REQUIRED","Use a valid Idempotency-Key.");
     const reader=request.body?.getReader();if(!reader)throw new ApiError(422,"INVALID_JSON","A request body is required.");
     let body="",bytes=0;const decoder=new TextDecoder();
     while(true){const p=await reader.read();if(p.done)break;bytes+=p.value.byteLength;if(bytes>256000){await reader.cancel();throw new ApiError(413,"BODY_TOO_LARGE","This report request is too large.");}body+=decoder.decode(p.value,{stream:true});}
     let raw:unknown;try{raw=JSON.parse(body+decoder.decode());}catch{throw new ApiError(422,"INVALID_JSON","Use valid JSON.");}
-    const {holdingSlug,path=[]}=await context.params,a=await requireWorkContext(holdingSlug),{write}=await holdingResources(a.holdingId),[id,action]=path;
+    const a=await requireWorkContext(holdingSlug),{write}=await holdingResources(a.holdingId),[id,action]=path;
     const {withHolding}=await import('@erpx/platform-runtime-server/public/runtime/holding-scope');
     return await withHolding(a.holdingId,async()=>{
     let data:unknown;

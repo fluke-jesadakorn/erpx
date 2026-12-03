@@ -6,17 +6,17 @@
 //! the caller's already-open unit, so the files command never opens a second
 //! transaction while the caller holds attachment row locks.
 use erpx_files_server::public::files_wave1b::{
-    FilesCommandInput, RD_FINANCE_REFUND_PROOF_SETS, RD_LEGAL_DOCUMENT_CLEAN_SOURCE,
-    RD_OVERTIME_EVIDENCE_SETS, RD_PMS_ATTACHMENT_LINK_SET, RD_PMS_UPLOAD_FACT,
-    RD_POS_IMAGE_SOURCE, RD_PROJECT_ATTACHMENT_TARGET, RD_SUPPORT_ATTACHMENT_TARGET,
-    RD_FRONT_LOGO_PUBLICATION, RD_LEGAL_CORPUS_SOURCE_LINK, RD_PMS_BOOKING_PUBLICATIONS,
-    RD_RECORDS_EVIDENCE_SETS, RD_WORKFLOW_APPROVAL_EVIDENCE, is_read, plan,
+    FilesCommandInput, RD_FINANCE_REFUND_PROOF_SETS, RD_FRONT_LOGO_PUBLICATION,
+    RD_LEGAL_CORPUS_SOURCE_LINK, RD_LEGAL_DOCUMENT_CLEAN_SOURCE, RD_OVERTIME_EVIDENCE_SETS,
+    RD_PMS_ATTACHMENT_LINK_SET, RD_PMS_BOOKING_PUBLICATIONS, RD_PMS_UPLOAD_FACT,
+    RD_POS_IMAGE_SOURCE, RD_PROJECT_ATTACHMENT_TARGET, RD_RECORDS_EVIDENCE_SETS,
+    RD_SUPPORT_ATTACHMENT_TARGET, RD_WORKFLOW_APPROVAL_EVIDENCE, is_read, plan,
 };
 use erpx_files_server::public::files_wave1b_http::{
     FilesCommandBackend, FilesCommandFuture, FilesCommandPlanFuture, FilesCommandRequest,
     FilesCommandTarget, files_command_router,
 };
-use erpx_platform_runtime_server::public::http_support::{serve, serde_json};
+use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
 use erpx_platform_shared_server::public::CompanyId;
 use std::sync::Arc;
 
@@ -70,10 +70,16 @@ fn sr058_plan_converts_placeholders_and_keeps_ledger_shape() {
     assert!(statements[1].sql.contains(
         "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json)"
     ));
-    assert!(statements[1].sql.contains("ON CONFLICT(command_id) DO NOTHING"));
-    assert!(statements[1]
-        .sql
-        .contains("jsonb_build_object('kind', 'SR_058', 'rows', 0)"));
+    assert!(
+        statements[1]
+            .sql
+            .contains("ON CONFLICT(command_id) DO NOTHING")
+    );
+    assert!(
+        statements[1]
+            .sql
+            .contains("jsonb_build_object('kind', 'SR_058', 'rows', 0)")
+    );
     assert!(statements[1].sql.contains("'files-test-key-0001'"));
     assert!(statements[1].sql.contains("'files.command.SR_058'"));
     assert!(statements[1].sql.contains("'test-key-0001'"));
@@ -96,9 +102,11 @@ fn sr058_plan_converts_placeholders_and_keeps_ledger_shape() {
         "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at)"
     ));
     assert!(statements[3].sql.contains("ON CONFLICT(id) DO NOTHING"));
-    assert!(statements[3]
-        .sql
-        .contains("jsonb_build_object('kind', 'SR_058', 'rows', 0)"));
+    assert!(
+        statements[3]
+            .sql
+            .contains("jsonb_build_object('kind', 'SR_058', 'rows', 0)")
+    );
     assert!(statements[3].sql.contains("'files-outbox-test-key-0001'"));
     assert!(statements[3].values.is_empty());
 }
@@ -161,7 +169,10 @@ fn rd_support_attachment_target_plans_owner_read_without_write_ledger() {
     );
     assert_eq!(
         statements[0].values,
-        vec![serde_json::json!("set-support-1"), serde_json::json!("company")]
+        vec![
+            serde_json::json!("set-support-1"),
+            serde_json::json!("company")
+        ]
     );
     let ledger = statements[0].sql.to_ascii_uppercase();
     assert!(!ledger.contains("INSERT"));
@@ -257,7 +268,11 @@ fn pms_front_attachment_read_kinds_plan_owner_sql_without_write_ledger() {
     let error = plan(
         &company(),
         "test-key-pms-link-arity",
-        &input(RD_PMS_ATTACHMENT_LINK_SET, serde_json::json!(["link-1"]), now),
+        &input(
+            RD_PMS_ATTACHMENT_LINK_SET,
+            serde_json::json!(["link-1"]),
+            now,
+        ),
     )
     .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
@@ -311,7 +326,11 @@ fn rd_overtime_evidence_sets_plans_array_read_without_write_ledger() {
         let statements = plan(
             &company(),
             "test-key-overtime-evidence-cardinality",
-            &input(RD_OVERTIME_EVIDENCE_SETS, serde_json::json!(["company", ids]), now),
+            &input(
+                RD_OVERTIME_EVIDENCE_SETS,
+                serde_json::json!(["company", ids]),
+                now,
+            ),
         )
         .unwrap();
         assert_eq!(statements[0].values.len(), 2);
@@ -321,7 +340,11 @@ fn rd_overtime_evidence_sets_plans_array_read_without_write_ledger() {
     let error = plan(
         &company(),
         "test-key-overtime-evidence-arity",
-        &input(RD_OVERTIME_EVIDENCE_SETS, serde_json::json!(["company"]), now),
+        &input(
+            RD_OVERTIME_EVIDENCE_SETS,
+            serde_json::json!(["company"]),
+            now,
+        ),
     )
     .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
@@ -365,7 +388,11 @@ fn rd_finance_refund_proof_sets_plans_array_read_without_write_ledger() {
         let statements = plan(
             &company(),
             "test-key-finance-refund-proof-cardinality",
-            &input(RD_FINANCE_REFUND_PROOF_SETS, serde_json::json!(["company", ids]), now),
+            &input(
+                RD_FINANCE_REFUND_PROOF_SETS,
+                serde_json::json!(["company", ids]),
+                now,
+            ),
         )
         .unwrap();
         assert_eq!(statements[0].values.len(), 2);
@@ -375,7 +402,11 @@ fn rd_finance_refund_proof_sets_plans_array_read_without_write_ledger() {
     let error = plan(
         &company(),
         "test-key-finance-refund-proof-arity",
-        &input(RD_FINANCE_REFUND_PROOF_SETS, serde_json::json!(["company"]), now),
+        &input(
+            RD_FINANCE_REFUND_PROOF_SETS,
+            serde_json::json!(["company"]),
+            now,
+        ),
     )
     .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
@@ -654,7 +685,10 @@ fn rd_records_evidence_sets_plans_array_read_without_write_ledger() {
     );
     assert_eq!(statements[0].sql.matches('?').count(), 2);
     assert!(!statements[0].sql.contains('$'));
-    assert_eq!(statements[0].values, vec![serde_json::json!("company"), ids]);
+    assert_eq!(
+        statements[0].values,
+        vec![serde_json::json!("company"), ids]
+    );
     let upper = statements[0].sql.to_ascii_uppercase();
     assert!(!upper.contains("INSERT"));
     assert!(!upper.contains("UPDATE"));
@@ -679,7 +713,11 @@ fn rd_records_evidence_sets_plans_array_read_without_write_ledger() {
     let error = plan(
         &company(),
         "test-key-records-evidence-sets-arity",
-        &input(RD_RECORDS_EVIDENCE_SETS, serde_json::json!(["company"]), now),
+        &input(
+            RD_RECORDS_EVIDENCE_SETS,
+            serde_json::json!(["company"]),
+            now,
+        ),
     )
     .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
@@ -793,14 +831,22 @@ fn plan_preserves_casts_on_converted_placeholders() {
 #[test]
 fn plan_rejects_unknown_kind_and_arity() {
     let now = 1_700_000_000_000i64;
-    let error = plan(&company(), "test-key-0004", &input("NOPE", serde_json::json!([]), now))
-        .unwrap_err();
+    let error = plan(
+        &company(),
+        "test-key-0004",
+        &input("NOPE", serde_json::json!([]), now),
+    )
+    .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
     // SR_058 binds five distinct placeholders; four values fail closed.
     let error = plan(
         &company(),
         "test-key-0005",
-        &input("SR_058", serde_json::json!([now, "record", "mfg-event-k", "link-1"]), now),
+        &input(
+            "SR_058",
+            serde_json::json!([now, "record", "mfg-event-k", "link-1"]),
+            now,
+        ),
     )
     .unwrap_err();
     assert_eq!(error.code, "FILES_COMMAND_INVALID");
@@ -823,7 +869,9 @@ fn brand_publication_kinds_plan_byte_identical_sql() {
         "test-key-brand-71p",
         &input(
             "BRAND_PUB_71P",
-            serde_json::json!(["holding", "scope-1", "company", "holding", "user-1", now, "pub-1"]),
+            serde_json::json!([
+                "holding", "scope-1", "company", "holding", "user-1", now, "pub-1"
+            ]),
             now,
         ),
     )
@@ -840,19 +888,27 @@ fn brand_publication_kinds_plan_byte_identical_sql() {
         "test-key-brand-71i",
         &input(
             "BRAND_PUB_71I",
-            serde_json::json!(["branch", "scope-2", "company", "branch", "user-1", now, "pub-2"]),
+            serde_json::json!([
+                "branch", "scope-2", "company", "branch", "user-1", now, "pub-2"
+            ]),
             now,
         ),
     )
     .unwrap();
-    assert!(statements[0]
-        .sql
-        .contains("inverse_publication_id=excluded.inverse_publication_id"));
+    assert!(
+        statements[0]
+            .sql
+            .contains("inverse_publication_id=excluded.inverse_publication_id")
+    );
     // 72 publishes the storefront logo from the company row.
     let statements = plan(
         &company(),
         "test-key-brand-72",
-        &input("BRAND_PUB_72", serde_json::json!(["user-1", now, "pub-3", "company"]), now),
+        &input(
+            "BRAND_PUB_72",
+            serde_json::json!(["user-1", now, "pub-3", "company"]),
+            now,
+        ),
     )
     .unwrap();
     assert!(statements[0].sql.contains("logo_publication_id"));
@@ -861,7 +917,11 @@ fn brand_publication_kinds_plan_byte_identical_sql() {
     let statements = plan(
         &company(),
         "test-key-brand-73p",
-        &input("BRAND_PUB_73P", serde_json::json!(["holding", "scope-1", "pub-1"]), now),
+        &input(
+            "BRAND_PUB_73P",
+            serde_json::json!(["holding", "scope-1", "pub-1"]),
+            now,
+        ),
     )
     .unwrap();
     assert!(statements[0].sql.contains("primary_publication_id=NULL"));
@@ -943,7 +1003,10 @@ async fn http(addr: std::net::SocketAddr, raw: &[u8]) -> (u16, serde_json::Value
         .and_then(|value| value.parse().ok())
         .unwrap();
     let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-    (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+    (
+        status,
+        serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+    )
 }
 
 fn request(
@@ -1003,13 +1066,22 @@ async fn command_plan_serves_the_owner_plan_for_the_caller_unit() {
     assert_eq!(status, 200);
     let statements = payload["data"]["statements"].as_array().unwrap();
     assert_eq!(statements.len(), 4);
-    assert_eq!(statements[0]["sql"].as_str().unwrap().matches('?').count(), 5);
+    assert_eq!(
+        statements[0]["sql"].as_str().unwrap().matches('?').count(),
+        5
+    );
     assert_eq!(statements[0]["values"].as_array().unwrap().len(), 5);
 
     // A foreign origin never reaches the owner plan.
     let (status, payload) = http(
         addr,
-        &request("POST", PLAN, Some("https://evil.example.test"), Some("test-key-0001"), &bytes),
+        &request(
+            "POST",
+            PLAN,
+            Some("https://evil.example.test"),
+            Some("test-key-0001"),
+            &bytes,
+        ),
     )
     .await;
     assert_eq!(status, 403);

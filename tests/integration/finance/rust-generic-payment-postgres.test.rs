@@ -9,7 +9,9 @@ use erpx_finance_server::public::bank_reconciliation::{
 };
 use erpx_finance_server::public::generic_payment::*;
 use erpx_finance_server::public::service_receipt::*;
-use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId, UserId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, Clock, CommandKey, CompanyId, HoldingId, UserId,
+};
 use facts::{account, setup};
 
 fn actor(user: &str) -> erpx_finance_server::public::FinanceActor {
@@ -175,7 +177,9 @@ async fn generic_payment_rejects_expense_claim_and_wrong_invoice_kind() {
         )
         .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                e,
+            )) => {
                 assert_eq!(e.code, "PAYMENT_SETTLEMENT_SOURCE_INVALID")
             }
             Err(other) => panic!("expected business denial, got {other:?}"),
@@ -194,8 +198,22 @@ async fn generic_payment_confirmation_posts_payable_and_receivable_directions() 
         seed(pool).await;
         let clock = p.system.scenario.clock.clone();
         for (kind, invoice, party, id, control, control_debit) in [
-            ("payment", "bill-open", "supplier", "pay-confirm", "ap", true),
-            ("receipt", "invoice-open", "customer", "rcpt-confirm", "ar", false),
+            (
+                "payment",
+                "bill-open",
+                "supplier",
+                "pay-confirm",
+                "ap",
+                true,
+            ),
+            (
+                "receipt",
+                "invoice-open",
+                "customer",
+                "rcpt-confirm",
+                "ar",
+                false,
+            ),
         ] {
             let mut tx = pool.raw().begin().await.unwrap();
             sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
@@ -245,7 +263,12 @@ async fn generic_payment_confirmation_posts_payable_and_receivable_directions() 
                 &ServiceReceiptConfirmInput {
                     expected_version: 3,
                     period_id: "period".into(),
-                    bank_transaction_id: if kind == "payment" { "bankrow-payment" } else { "bankrow-receipt" }.into(),
+                    bank_transaction_id: if kind == "payment" {
+                        "bankrow-payment"
+                    } else {
+                        "bankrow-receipt"
+                    }
+                    .into(),
                     bank_version: 1,
                     bank_reference: "REF-1".into(),
                     proof: "Reviewed the bank result".into(),
@@ -266,10 +289,16 @@ async fn generic_payment_confirmation_posts_payable_and_receivable_directions() 
             assert_eq!(lines.len(), 2);
             assert_eq!(lines[0].account_id, control);
             assert_eq!(lines[0].debit, if control_debit { "10.00" } else { "0.00" });
-            assert_eq!(lines[0].credit, if control_debit { "0.00" } else { "10.00" });
+            assert_eq!(
+                lines[0].credit,
+                if control_debit { "0.00" } else { "10.00" }
+            );
             assert_eq!(lines[1].account_id, "bank");
             assert_eq!(lines[1].debit, if control_debit { "0.00" } else { "10.00" });
-            assert_eq!(lines[1].credit, if control_debit { "10.00" } else { "0.00" });
+            assert_eq!(
+                lines[1].credit,
+                if control_debit { "10.00" } else { "0.00" }
+            );
             tx.rollback().await.unwrap();
         }
     })
@@ -506,7 +535,15 @@ async fn generic_supplier_payment_bank_import_then_confirm() {
         read_service_receipt_review(&mut tx, &releaser, id)
             .await
             .unwrap()
-            .apply(&mut tx, &releaser, false, 2, false, false, clock.now().get())
+            .apply(
+                &mut tx,
+                &releaser,
+                false,
+                2,
+                false,
+                false,
+                clock.now().get(),
+            )
             .await
             .unwrap();
         let bank = prepare_bank_import(
@@ -592,18 +629,11 @@ async fn generic_payment_workspace_lists_matching_unmatched_bank_rows() {
         .persist(&mut tx)
         .await
         .unwrap();
-        let workspace = read_generic_payment_workspace(
-            &mut tx,
-            &maker,
-            "pay-workspace",
-            "bill-open",
-            true,
-        )
-        .await
-        .unwrap();
-        let rows = workspace.data()["bankTransactions"]
-            .as_array()
-            .unwrap();
+        let workspace =
+            read_generic_payment_workspace(&mut tx, &maker, "pay-workspace", "bill-open", true)
+                .await
+                .unwrap();
+        let rows = workspace.data()["bankTransactions"].as_array().unwrap();
         assert!(rows.iter().any(|row| row["id"] == "bankrow-payment"));
         assert!(rows.iter().all(|row| row["match_status"] != "matched"));
         tx.rollback().await.unwrap();

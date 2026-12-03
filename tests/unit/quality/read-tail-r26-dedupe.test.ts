@@ -159,7 +159,6 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
     expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_specs');
     expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');
     expect(read('adapters/supply-package-obligations.ts')).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_cancellations');
-    expect(read('adapters/attachments-service-facts.ts')).toContain('UPDATE ${descriptor.table} SET version=version+1');
     const calendar = read('adapters/calendar-quality-facts.ts');
     expect(calendar).toContain("import {qualityClockCte,scopeSql} from \"@erpx/quality-server/adapters/quality-scope-sql\";");
     expect(calendar).toContain("IN ${scopeSql('jsonb_array_elements_text(?::jsonb)')}");

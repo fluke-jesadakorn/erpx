@@ -45,7 +45,11 @@ impl LearningHttpBackend for Probe {
                     "eligibility|{}|{}|{}",
                     query.person_id, query.eligibility_code, query.effective_date
                 ),
-                LearningHttpCommand::ExecutiveMetric { projection, source } => {
+                LearningHttpCommand::ExecutiveMetric {
+                    projection,
+                    source,
+                    access_only,
+                } => {
                     let metric = match projection {
                         LearningMetricProjection::Completions {
                             from,
@@ -67,6 +71,7 @@ impl LearningHttpBackend for Probe {
                                 selection.record_id.unwrap_or_default(),
                             )
                         }
+                        None if *access_only => format!("metric-access|{metric}"),
                         None => format!("metric|{metric}"),
                     }
                 }
@@ -151,8 +156,13 @@ impl LearningHttpBackend for Probe {
                         "eligible": true,
                         "certificates": []
                     }),
+                    LearningHttpCommand::ExecutiveMetric {
+                        access_only: true, ..
+                    } => {
+                        serde_json::json!({"available": true})
+                    }
                     LearningHttpCommand::ExecutiveMetric { source: None, .. } => {
-                        serde_json::json!({"rows": [{"label": "2025-01", "value": "2"}]})
+                        serde_json::json!([{"label": "2025-01", "value": "2"}])
                     }
                     LearningHttpCommand::ExecutiveMetric {
                         source: Some(source),
@@ -268,7 +278,10 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
 
     let (status, body, response) = http(addr, post(PATH, HOST, None, AGGREGATE)).await;
     assert_eq!(status, 200);
-    assert_eq!(body["data"]["rows"][0]["value"], "2");
+    assert_eq!(
+        body["data"],
+        serde_json::json!([{"label": "2025-01", "value": "2"}])
+    );
     assert_eq!(body["context"]["userId"], "reviewer");
     assert!(
         response
@@ -288,6 +301,16 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
     assert_eq!(body["data"]["page"], 2);
     assert_eq!(body["data"]["hasNext"], false);
 
+    let access = post(
+        PATH,
+        HOST,
+        None,
+        r#"{"metric":"overdue-required-learning","breakdown":"default","accessOnly":true}"#,
+    );
+    let (status, body, _) = http(addr, access).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"], serde_json::json!({"available": true}));
+
     for invalid in [
         r#"{"metric":"learning-completions","breakdown":"default","from":100,"toExclusive":100}"#,
         r#"{"metric":"learning-completions","breakdown":"status","from":100,"toExclusive":200}"#,
@@ -297,6 +320,7 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
         r#"{"metric":"overdue-required-learning","breakdown":"status","breakdown":"default"}"#,
         r#"{"metric":"overdue-required-learning","breakdown":"status","source":{"label":"assigned","page":0}}"#,
         r#"{"metric":"overdue-required-learning","breakdown":"status","source":{"label":"assigned","page":1,"companyId":"elsewhere"}}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","accessOnly":true,"source":{"label":"assigned","page":1}}"#,
     ] {
         assert_eq!(
             http(addr, post(PATH, HOST, None, invalid)).await.0,
@@ -337,6 +361,7 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
         [
             "metric|completions|100|200|Month",
             "metric|overdue|Status|assigned||2|assignment-1",
+            "metric-access|overdue|Course",
         ]
     );
     let (status, body, _) = http(

@@ -20,7 +20,7 @@ impl<'a> PgNativeCommandRepository<'a> {
 
 type BoundQuery<'q> = Query<'q, sqlx::Postgres, PgArguments>;
 
-fn bind(query: BoundQuery<'_>, value: Value) -> BoundQuery<'_> {
+pub(crate) fn bind(query: BoundQuery<'_>, value: Value) -> BoundQuery<'_> {
     match value {
         Value::Null => query.bind(Option::<&str>::None),
         Value::Bool(flag) => query.bind(flag),
@@ -52,7 +52,7 @@ fn bind(query: BoundQuery<'_>, value: Value) -> BoundQuery<'_> {
     }
 }
 
-fn bind_batch(mut query: BoundQuery<'_>, values: Vec<Value>) -> BoundQuery<'_> {
+pub(crate) fn bind_batch(mut query: BoundQuery<'_>, values: Vec<Value>) -> BoundQuery<'_> {
     for value in values {
         query = bind(query, value);
     }

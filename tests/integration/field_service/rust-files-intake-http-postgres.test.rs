@@ -6,7 +6,6 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, HoldingId};
 use erpx_platform_composition::{
     field_attachment_intake_http::{
         FieldIntakeMode, FieldIntakePolicy, FieldIntakeProviderReadiness,
@@ -14,6 +13,7 @@ use erpx_platform_composition::{
     },
     field_service_reservation_read_http::FieldServiceReadScopeHeaders,
 };
+use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, HoldingId};
 use std::{
     future::Future,
     pin::Pin,
@@ -111,7 +111,7 @@ async fn private_route_enforces_account_and_replay_readiness() {
 
 #[tokio::test]
 async fn field_upload_http_preserves_selected_authority_and_short_units() {
- facts::account::with_system(|system| async move {
+    facts::account::with_system(|system| async move {
   let p=facts::setup_workspace(system).await;
   let central=facts::account::login(&p.review.system,"a@example.test",None).await;
   let child=facts::account::child(&p.review.system,&central,facts::account::ACME).await;

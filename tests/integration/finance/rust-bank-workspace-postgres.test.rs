@@ -1,12 +1,10 @@
 //! Native Finance bank workspace read over leased PostgreSQL: exact Company,
 //! chart, cursor, unmatched-payment and selected-movement evidence.
 #![allow(dead_code)]
-#[path = "../../support/finance/review-composition.rs"]
-mod review;
 #[path = "../../support/runtime/private-session-config.rs"]
 mod private_fixture;
-use erpx_identity_access_server::public::SystemAuthenticationSecrets;
-use erpx_platform_composition::private_development_api::{DevelopmentApiConfiguration, assemble_development_api};
+#[path = "../../support/finance/review-composition.rs"]
+mod review;
 use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
@@ -14,14 +12,18 @@ use axum::{
 use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_finance_server::public::FinanceActor;
 use erpx_finance_server::public::bank_workspace::{BankWorkspaceQuery, read_bank_workspace};
+use erpx_identity_access_server::public::SystemAuthenticationSecrets;
 use erpx_identity_access_server::public::account_holding_bindings::{
     ConfiguredAccountHolding, ConfiguredHoldingRegistry,
 };
-use erpx_platform_shared_server::public::{AssignmentId, CompanyId, HoldingId, UserId};
 use erpx_platform_composition::finance_bank_workspace::{
     BankWorkspaceScopeHeaders, FinanceBankWorkspaceConfiguration, FinanceBankWorkspaceService,
     FinanceBankWorkspaceTarget, finance_bank_workspace_router,
 };
+use erpx_platform_composition::private_development_api::{
+    DevelopmentApiConfiguration, assemble_development_api,
+};
+use erpx_platform_shared_server::public::{AssignmentId, CompanyId, HoldingId, UserId};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -264,7 +266,9 @@ async fn reads_company_chart_cursor_payments_and_selected_transaction() {
             .await
         };
         match missing {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "BANK_TRANSACTION_NOT_FOUND")
             }
             Err(other) => panic!("expected BANK_TRANSACTION_NOT_FOUND, got {other:?}"),
@@ -301,7 +305,9 @@ async fn denies_without_the_current_banking_purchase() {
             )
             .await;
         match result {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert_eq!(error.code, "PACKAGE_REQUIRED")
             }
             Err(other) => panic!("expected PACKAGE_REQUIRED, got {other:?}"),
@@ -325,7 +331,9 @@ async fn denies_a_changed_selected_assignment() {
             )
             .await;
         match result {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                error,
+            )) => {
                 assert!(matches!(
                     error.code,
                     "WORK_CONTEXT_CHANGED" | "WORK_ASSIGNMENT_CHANGED" | "FORBIDDEN"
@@ -339,9 +347,9 @@ async fn denies_a_changed_selected_assignment() {
 }
 
 fn router(p: &review::Prepared) -> axum::Router {
-    router_for(p,false)
+    router_for(p, false)
 }
-fn router_for(p: &review::Prepared,two_companies:bool) -> axum::Router {
+fn router_for(p: &review::Prepared, two_companies: bool) -> axum::Router {
     let policy = review::account::fixture::account::policy();
     let registry = ConfiguredHoldingRegistry::new(
         &policy,
@@ -363,8 +371,27 @@ fn router_for(p: &review::Prepared,two_companies:bool) -> axum::Router {
         ],
     )
     .unwrap();
-    let mut targets=vec![FinanceBankWorkspaceTarget {host:"acme.example.test".into(),holding_slug:"acme".into(),service:Arc::new(service(p))}];
-    if two_companies {targets.push(FinanceBankWorkspaceTarget {host:"acme.example.test".into(),holding_slug:"acme".into(),service:Arc::new(FinanceBankWorkspaceService::new(p.authorizer.clone(),FinanceBankWorkspaceConfiguration::new(HoldingId::new("h001").unwrap(),CompanyId::new("foreign").unwrap(),Arc::new(current_package_catalogue().unwrap())).unwrap(),p.system.scenario.clock.clone()))});}
+    let mut targets = vec![FinanceBankWorkspaceTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        service: Arc::new(service(p)),
+    }];
+    if two_companies {
+        targets.push(FinanceBankWorkspaceTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            service: Arc::new(FinanceBankWorkspaceService::new(
+                p.authorizer.clone(),
+                FinanceBankWorkspaceConfiguration::new(
+                    HoldingId::new("h001").unwrap(),
+                    CompanyId::new("foreign").unwrap(),
+                    Arc::new(current_package_catalogue().unwrap()),
+                )
+                .unwrap(),
+                p.system.scenario.clock.clone(),
+            )),
+        });
+    }
     finance_bank_workspace_router(
         Arc::new(policy),
         Arc::new(registry),
@@ -396,8 +423,14 @@ async fn bank_workspace_http_reads_under_a_normal_finance_session() {
         seed(&p).await;
         let app = router(&p);
         let cookie = format!("__Host-erpx-product={}", p.maker_token.expose());
-        let mut legacy=get("/api/v1/holdings/acme/finance/bank",&cookie,"company");legacy.headers_mut().remove("x-erpx-context-company");
-        let legacy=app.clone().oneshot(legacy).await.unwrap();assert_eq!(legacy.status(),StatusCode::OK,"single Company legacy read must remain available without Company header");
+        let mut legacy = get("/api/v1/holdings/acme/finance/bank", &cookie, "company");
+        legacy.headers_mut().remove("x-erpx-context-company");
+        let legacy = app.clone().oneshot(legacy).await.unwrap();
+        assert_eq!(
+            legacy.status(),
+            StatusCode::OK,
+            "single Company legacy read must remain available without Company header"
+        );
         let request = get(
             "/api/v1/holdings/acme/finance/bank?chart=chart&view=unmatched&match=txn-010",
             &cookie,

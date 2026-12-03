@@ -631,6 +631,33 @@ const READ_REPORT_PERIOD: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_REPORT_PACKAGE: &str = "finance_rd_report_package";
+const SQL_RD_REPORT_PACKAGE: &str = "SELECT * FROM finance_statement_packages WHERE id=? AND company_id=?";
+const READ_REPORT_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_PACKAGE,
+    sql: SQL_RD_REPORT_PACKAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_REPORT_YEAR_CLOSING: &str = "finance_rd_report_year_closing";
+const SQL_RD_REPORT_YEAR_CLOSING: &str = "SELECT * FROM finance_year_closings WHERE id=? AND company_id=?";
+const READ_REPORT_YEAR_CLOSING: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_YEAR_CLOSING,
+    sql: SQL_RD_REPORT_YEAR_CLOSING,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_REPORT_EQUITY_ACCOUNT: &str = "finance_rd_report_equity_account";
+const SQL_RD_REPORT_EQUITY_ACCOUNT: &str = "SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND category='equity' AND status='active' AND currency=?";
+const READ_REPORT_EQUITY_ACCOUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_EQUITY_ACCOUNT,
+    sql: SQL_RD_REPORT_EQUITY_ACCOUNT,
+    bind_count: 4,
+    scope: "holding",
+};
+
 /// Native successors of the static `finance-withholding` point/list reads.
 /// Assertion guards and lock-bearing owner statements stay in the caller's
 /// transaction; only these byte-identical read plans cross the boundary.
@@ -1509,6 +1536,9 @@ const READS: &[NativeReadStatement] = &[
     READ_REPORT_CHART_EXISTS,
     READ_REPORT_EXISTING_CLOSING,
     READ_REPORT_PERIOD,
+    READ_REPORT_PACKAGE,
+    READ_REPORT_YEAR_CLOSING,
+    READ_REPORT_EQUITY_ACCOUNT,
     READ_WITHHOLDING_BANK_ACCOUNT,
     READ_WITHHOLDING_LIABILITY_ACCOUNT,
     READ_WITHHOLDING_INVOICE,
@@ -1672,6 +1702,9 @@ mod tests {
             RD_REPORT_CHART_EXISTS,
             RD_REPORT_EXISTING_CLOSING,
             RD_REPORT_PERIOD,
+            RD_REPORT_PACKAGE,
+            RD_REPORT_YEAR_CLOSING,
+            RD_REPORT_EQUITY_ACCOUNT,
             RD_WITHHOLDING_BANK_ACCOUNT,
             RD_WITHHOLDING_LIABILITY_ACCOUNT,
             RD_WITHHOLDING_INVOICE,
@@ -1773,7 +1806,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 144);
+        assert_eq!(READS.len(), 147);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

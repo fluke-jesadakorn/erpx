@@ -5,7 +5,9 @@ mod account;
 #[allow(dead_code)]
 #[path = "../../support/runtime/private-session-config.rs"]
 mod configuration;
-use erpx_platform_runtime_server::public::postgres::{MigrationTrack, load_migrations, migrate_database};
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, load_migrations, migrate_database,
+};
 use std::time::Duration;
 
 #[tokio::test]
@@ -59,8 +61,8 @@ mod field;
 
 #[tokio::test]
 async fn field_cli_projects_native_command_only_for_enforced_holding_and_closes_leases() {
-    use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
     use erpx_platform_composition::field_collaboration_command::*;
+    use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
     field::account::with_system(|system|async move{
   let mut p=field::setup_workspace(system).await;
   field::account::database::with_database(2,|read|async move{

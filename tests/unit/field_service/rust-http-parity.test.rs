@@ -120,7 +120,9 @@ fn actual_schema_probe_families_preserve_first_zod_messages() {
 }
 #[test]
 fn source_recorded_dispatch_branches_match_prepared_wire() {
-    use erpx_platform_composition::field_service_http::{OtherPostBranch, SharedPostWire, classify_shared_post};
+    use erpx_platform_composition::field_service_http::{
+        OtherPostBranch, SharedPostWire, classify_shared_post,
+    };
     let fixture = CommandJson::parse(include_str!(
         "../../../fixtures/field_service/rust-http/conformance.v1.json"
     ))
@@ -649,8 +651,8 @@ async fn shared_handler_retains_source_review_numeric_and_nested_object_messages
 
 #[test]
 fn service_posting_context_matches_retained_javascript_ordered_json() {
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_parts_posting_setup::retained_context_key;
+    use erpx_workflow_server::public::commands::CommandJson;
     use std::io::Write;
     use std::process::{Command, Stdio};
     let identity = CommandJson::parse(r#"["company",null,null,"user","assignment","finance",{"sessionId":"session","revision":8,"assignmentVersion":3},{"personUserIds":["user"],"emergencyUntil":null,"roleRevision":1,"identityVersion":1,"permissions":["finance.read"],"grantablePermissions":[],"principalId":"local:user","personId":null,"freshUntil":null,"queuedAssignmentVersion":3}]"#).unwrap();
@@ -685,8 +687,8 @@ fn service_posting_context_matches_retained_javascript_ordered_json() {
 #[test]
 fn service_posting_wire_preserves_normalization_and_optional_fingerprint() {
     use erpx_commerce_server::public::service_parts_posting::PostingMode;
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_parts_posting_setup::normalize_service_posting_command;
+    use erpx_workflow_server::public::commands::CommandJson;
     let key = "a".repeat(64);
     let body = format!(
         r#"{{"reason":"  Test  ","contextKey":"{key}","expectedVersion":0,"chartId":" chart ","currency":"THB","receivableAccountId":"r","payableAccountId":"p","revenueAccountId":"v","inventoryAccountId":"i","clearingAccountId":"c","cogsAccountId":"g","inputTaxAccountId":"x","outputTaxAccountId":"y","cashAccountId":"s"}}"#
@@ -730,8 +732,8 @@ fn service_posting_wire_preserves_normalization_and_optional_fingerprint() {
 
 #[test]
 fn service_prerequisite_wire_preserves_defaults_optional_fields_and_utf16() {
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_parts_prerequisite_setup::normalize_service_prerequisite;
+    use erpx_workflow_server::public::commands::CommandJson;
     let context = "a".repeat(64);
     let raw = format!(
         r#"{{"expectedVersion":0,"contextKey":"{context}","input":{{"chartId":"chart","code":"  X  ","name":"  \ud800  ","category":"asset","parentId":null}}}}"#
@@ -769,8 +771,8 @@ fn service_prerequisite_wire_preserves_defaults_optional_fields_and_utf16() {
 
 #[test]
 fn service_stock_master_wire_preserves_retained_defaults_and_logical_utf16() {
-    use erpx_workflow_server::public::commands::CommandJson;
     use erpx_platform_composition::service_stock_setup::normalize_service_stock_master;
+    use erpx_workflow_server::public::commands::CommandJson;
     let product =
         CommandJson::parse(r#"{"sku":" A1 ","name":" \ud800x ","price":"00012.30"}"#).unwrap();
     let value = normalize_service_stock_master(&product, "products").unwrap();

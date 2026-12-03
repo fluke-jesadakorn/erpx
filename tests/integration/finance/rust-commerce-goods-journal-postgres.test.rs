@@ -121,11 +121,16 @@ fn delivery(journal: &str, value: i64) -> CommerceGoodsJournalPosting {
 }
 
 fn denied<T>(
-    result: Result<T, erpx_platform_runtime_server::public::postgres::PgTransactionError<BusinessError>>,
+    result: Result<
+        T,
+        erpx_platform_runtime_server::public::postgres::PgTransactionError<BusinessError>,
+    >,
     code: &str,
 ) {
     match result {
-        Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) => {
+        Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+            error,
+        )) => {
             assert_eq!(error.code, code)
         }
         _ => panic!("expected {code}"),
@@ -351,7 +356,11 @@ async fn goods_journal_requires_the_caller_transaction() {
         )
         .await
         {
-            Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(error)) => {
+            Err(
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(
+                    error,
+                ),
+            ) => {
                 assert_eq!(error.code, "GOODS_FINANCE_TRANSACTION_REQUIRED")
             }
             _ => panic!("expected GOODS_FINANCE_TRANSACTION_REQUIRED"),

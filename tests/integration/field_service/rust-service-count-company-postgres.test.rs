@@ -3,26 +3,57 @@
 #[expect(unused_imports, reason = "Shared real Account fixture helpers")]
 #[path = "../../support/field_service/parts.rs"]
 mod facts;
-use axum::{body::{Body,to_bytes},http::{Request,StatusCode}};
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
 use erpx_commercial_server::public::purchases::current_package_catalogue;
-use erpx_platform_shared_server::public::{Clock,CompanyId,HoldingId};
-use erpx_platform_composition::{field_service_parts::FieldServicePartsEnvironment,field_service_reservation_read::{FieldServiceReservationReadConfiguration,FieldServiceReservationReadService},field_service_reservation_read_http::{field_service_reservation_read_router,FieldServiceReservationReadTarget,FieldServiceReadScopeHeaders},service_initial_physical_stock::CountBindingFeatures};
+use erpx_platform_composition::{
+    field_service_parts::FieldServicePartsEnvironment,
+    field_service_reservation_read::{
+        FieldServiceReservationReadConfiguration, FieldServiceReservationReadService,
+    },
+    field_service_reservation_read_http::{
+        FieldServiceReadScopeHeaders, FieldServiceReservationReadTarget,
+        field_service_reservation_read_router,
+    },
+    service_initial_physical_stock::CountBindingFeatures,
+};
+use erpx_platform_shared_server::public::{Clock, CompanyId, HoldingId};
 use facts::*;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn request(path:&str,cookie:&str,company:&str,assignment:&str,revision:&str)->Request<Body>{
- Request::builder().method("GET").uri(path).header("host","acme.example.test").header("cookie",cookie)
- .header("x-erpx-context-company",company).header("x-erpx-context-assignment",assignment)
- .header("x-erpx-context-revision",revision).header("x-erpx-context-assignment-version","3").body(Body::empty()).unwrap()
+fn request(
+    path: &str,
+    cookie: &str,
+    company: &str,
+    assignment: &str,
+    revision: &str,
+) -> Request<Body> {
+    Request::builder()
+        .method("GET")
+        .uri(path)
+        .header("host", "acme.example.test")
+        .header("cookie", cookie)
+        .header("x-erpx-context-company", company)
+        .header("x-erpx-context-assignment", assignment)
+        .header("x-erpx-context-revision", revision)
+        .header("x-erpx-context-assignment-version", "3")
+        .body(Body::empty())
+        .unwrap()
 }
-async fn call(router:&axum::Router,request:Request<Body>)->(StatusCode,serde_json::Value){
- let response=router.clone().oneshot(request).await.unwrap();let status=response.status();
- let bytes=to_bytes(response.into_body(),2*1024*1024).await.unwrap();(status,serde_json::from_slice(&bytes).unwrap())
+async fn call(router: &axum::Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
 }
 #[tokio::test]
-async fn selected_account_isolates_two_companies_and_rejects_stale_or_foreign_context(){
- account::with_system(|system| async move {
+async fn selected_account_isolates_two_companies_and_rejects_stale_or_foreign_context() {
+    account::with_system(|system| async move {
   let p=setup_workspace(system).await;let db=p.pool().raw();let now=p.review.system.scenario.clock.now().get();
   sqlx::raw_sql(r#"
    INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('company-b','company','company-b','Second synthetic Company',NULL,'company-b',NULL,'active');

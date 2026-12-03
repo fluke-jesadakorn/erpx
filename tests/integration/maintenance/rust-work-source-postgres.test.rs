@@ -14,11 +14,11 @@ mod auth;
 mod fixture;
 use auth::*;
 use erpx_maintenance_server::public::{MaintenanceTransition, work_source::*};
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, RecordId, TimestampMillis};
 use erpx_platform_composition::maintenance_parts::{
     MaintenancePartsSourcePreparation, PgMaintenancePartsSource, prepare_issue_part_inventory,
 };
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_shared_server::public::{BusinessError, RecordId, TimestampMillis};
 fn error<T>(result: Result<T, PgTransactionError<BusinessError>>, code: &str) {
     assert!(
         matches!(result,Err(PgTransactionError::Business(ref e))if e.code==code),
@@ -282,8 +282,10 @@ fn simple_command(
     erpx_maintenance_server::public::work_wire::normalize_maintenance_change(&bytes)
         .unwrap()
         .into_command(
-            erpx_platform_shared_server::public::CommandKey::new(format!("synthetic-{action}-effects"))
-                .unwrap(),
+            erpx_platform_shared_server::public::CommandKey::new(format!(
+                "synthetic-{action}-effects"
+            ))
+            .unwrap(),
             id(),
         )
 }

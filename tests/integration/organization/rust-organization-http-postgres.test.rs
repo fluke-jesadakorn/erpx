@@ -12,20 +12,22 @@ use erpx_identity_access_server::public::{
     account_holding_bindings::{ConfiguredAccountHolding, ConfiguredHoldingRegistry},
     work_context::HoldingWorkspaceRequest,
 };
-use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
 use erpx_platform_composition::organization_nodes::{
     OrganizationNodeService, OrganizationNodesConfiguration,
 };
-use erpx_platform_composition::organization_nodes_http::{OrganizationNodesTarget, organization_nodes_router};
+use erpx_platform_composition::organization_nodes_http::{
+    OrganizationNodesTarget, organization_nodes_router,
+};
+use erpx_platform_shared_server::public::{CompanyId, HoldingId};
 use std::sync::Arc;
 use tower::ServiceExt;
 
 fn owned_maker(
     p: &review::Prepared,
 ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, erpx_platform_shared_server::public::BusinessError>
-       + Send
-       + 'static {
++ Send
++ 'static {
     let request = p.maker_selection.clone();
     move || Ok(request)
 }
@@ -138,7 +140,12 @@ fn read_request(p: &review::Prepared, reviewer: bool, company: &str) -> Request<
         .unwrap()
 }
 
-fn save_request(p: &review::Prepared, key: &str, origin: Option<&str>, company: &str) -> Request<Body> {
+fn save_request(
+    p: &review::Prepared,
+    key: &str,
+    origin: Option<&str>,
+    company: &str,
+) -> Request<Body> {
     let mut builder = Request::builder()
         .method("POST")
         .uri("/api/v1/holdings/acme/people/organization/changes")

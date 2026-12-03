@@ -4,11 +4,13 @@
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
 
+use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
 use erpx_platform_composition::records::RecordsConfiguration;
 use erpx_platform_composition::records::records_preview::RecordsPreviewService;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use erpx_records_server::public::employee_request_save::{SaveEmployeeRequestInput, SaveItem};
 use std::sync::Arc;
 
@@ -123,12 +125,14 @@ fn input(kind: &str, category: &str, needed_date: &str, item: bool) -> SaveEmplo
         needed_date: needed_date.into(),
         currency: "THB".into(),
         items: item
-            .then(|| vec![SaveItem {
-                description: "Laptop".into(),
-                quantity: "1".into(),
-                unit: "each".into(),
-                estimated_cost: String::new(),
-            }])
+            .then(|| {
+                vec![SaveItem {
+                    description: "Laptop".into(),
+                    quantity: "1".into(),
+                    unit: "each".into(),
+                    estimated_cost: String::new(),
+                }]
+            })
             .unwrap_or_default(),
         parent_request_id: None,
         expected_version: 1,
@@ -189,10 +193,12 @@ async fn previews_service_equipment_and_purchase_routes_without_writing() {
             uncovered["setupPath"],
             "/settings?section=approvals&tab=templates#service-teams"
         );
-        assert!(uncovered["blockers"][0]
-            .as_str()
-            .unwrap()
-            .contains("coverage"));
+        assert!(
+            uncovered["blockers"][0]
+                .as_str()
+                .unwrap()
+                .contains("coverage")
+        );
 
         let equipment = run(
             &service,
@@ -208,9 +214,14 @@ async fn previews_service_equipment_and_purchase_routes_without_writing() {
         assert_eq!(equipment["steps"][0]["person"], "Head Person");
         assert_eq!(equipment["setupPath"], format!("/profiles/fixture-a"));
 
-        let purchase = run(&service, &p, input("purchase", "purchasing", "", true), None)
-            .await
-            .unwrap();
+        let purchase = run(
+            &service,
+            &p,
+            input("purchase", "purchasing", "", true),
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(purchase["blockers"], serde_json::json!([]));
         let steps = purchase["steps"].as_array().unwrap();
         assert_eq!(steps.len(), 3);

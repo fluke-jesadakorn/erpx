@@ -1,14 +1,18 @@
 //! Unmounted owner lock interaction only; no Control/purchase authority or
 //! complete proof of all deadlock interleavings.
 #![allow(dead_code)]
-#[path = "../../support/rust-postgres.rs"] mod fixture;
-#[path = "../../../platform/composition/src/customer_portal_locks.rs"] mod locks;
+#[path = "../../support/rust-postgres.rs"]
+mod fixture;
+#[path = "../../../platform/composition/src/customer_portal_locks.rs"]
+mod locks;
 use erpx_commercial_server::public::purchases::PackageEnforcementMode;
-use erpx_platform_runtime_server::public::postgres::{MigrationTrack,load_migrations,migrate_database};
+use erpx_platform_runtime_server::public::postgres::{
+    MigrationTrack, load_migrations, migrate_database,
+};
 use sqlx::Connection;
 #[tokio::test]
-async fn enabled_chain_orders_locks_before_snapshot_disabled_takes_none(){
- fixture::with_database(5,|pool| async move {
+async fn enabled_chain_orders_locks_before_snapshot_disabled_takes_none() {
+    fixture::with_database(5,|pool| async move {
   let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");let files=load_migrations(root,MigrationTrack::HoldingWrite).await.unwrap();migrate_database(&pool,MigrationTrack::HoldingWrite,&files).await.unwrap();
   sqlx::query("INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at) VALUES('party','company','customer','C1','Original','THB','active',1,0,0)").execute(pool.raw()).await.unwrap();
   let mut tx=pool.raw().begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE").await.unwrap();locks::lock_portal_enabled_sources(&mut tx,PackageEnforcementMode::Disabled).await.unwrap();

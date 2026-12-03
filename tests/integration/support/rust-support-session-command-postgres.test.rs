@@ -7,13 +7,11 @@ use erpx_commercial_server::public::purchases::current_package_catalogue;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::support_session_command::SupportSessionCommand;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{AssignmentId, Clock, CommandKey, CompanyId, HoldingId};
-use erpx_support_server::public::session::{
-    CapabilityCode, SessionAction, SessionRequest,
-};
+use erpx_support_server::public::session::{CapabilityCode, SessionAction, SessionRequest};
 use erpx_workflow_server::public::commands::CommandJson;
-use erpx_platform_composition::support_session_command::SupportSessionCommand;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -437,7 +435,14 @@ async fn support_session_rejects_ineligible_and_invalid_requests() {
                 || Ok(selection("support-fixture-a")),
                 general.clone(),
                 CommandJson::from_serializable(&general).unwrap(),
-                CommandKey::new(format!("session-general-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())).unwrap(),
+                CommandKey::new(format!(
+                    "session-general-{}",
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_nanos()
+                ))
+                .unwrap(),
             )
             .await
         {

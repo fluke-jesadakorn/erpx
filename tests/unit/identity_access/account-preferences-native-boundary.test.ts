@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-const h=vi.hoisted(()=>({nativeRequest:vi.fn(),profile:vi.fn(),parse:vi.fn(),key:vi.fn(),authorizer:vi.fn(),reply:{current:()=>({})}}));
+const h=vi.hoisted(()=>({nativeRequest:vi.fn(),profile:vi.fn(),parse:vi.fn(),key:vi.fn(),authorizer:vi.fn(),reply:{current:():unknown=>({})}}));
 vi.mock('server-only',()=>({}));
 vi.mock('@erpx/platform-runtime-server/public/native-http',()=>({nativeRequest:h.nativeRequest}));
 vi.mock('../../../modules/identity-access/server/src/adapters/native-session',()=>({createIdentitySessionAuthenticator:()=>h.authorizer}));

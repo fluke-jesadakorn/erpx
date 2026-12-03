@@ -6,15 +6,15 @@ use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use erpx_identity_access_server::public::work_context::{
     ExpectedWorkSelection, HoldingWorkspaceRequest,
 };
+use erpx_platform_composition::field_service_parts::{
+    FieldServicePartsAdministration, FieldServicePartsAdministrationError,
+    FieldServicePartsConfiguration, FieldServicePartsEnvironment,
+};
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{
     AssignmentId, Clock, CommandKey, CompanyId, HoldingId, RecordId, TimestampMillis,
 };
 use erpx_workflow_server::public::commands::CommandOutcome;
-use erpx_platform_composition::field_service_parts::{
-    FieldServicePartsAdministration, FieldServicePartsAdministrationError,
-    FieldServicePartsConfiguration, FieldServicePartsEnvironment,
-};
 pub use review::{Error, account, business, post, reverse};
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -26,46 +26,53 @@ pub async fn setup(system: account::System) -> Parts {
     setup_tracking(system, "none").await
 }
 pub async fn setup_tracking(system: account::System, tracking: &str) -> Parts {
-    setup_with_grants(system, tracking, true, true, false, "THB",false).await
+    setup_with_grants(system, tracking, true, true, false, "THB", false).await
 }
 /// Source-order test fixture without a Service purchase or retained Service history.
 pub async fn setup_without_service_history(system: account::System) -> Parts {
-    setup_with_grants(system, "none", false, true, false, "THB",false).await
+    setup_with_grants(system, "none", false, true, false, "THB", false).await
 }
 pub async fn setup_without_finance_history(system: account::System) -> Parts {
-    setup_with_grants(system, "none", true, false, false, "THB",false).await
+    setup_with_grants(system, "none", true, false, false, "THB", false).await
 }
 /// Configure the original retained agreement before insertion, preserving its
 /// immutable currency guard while exercising actual native foreign settlement.
-pub async fn setup_without_finance_history_in_currency(system: account::System,currency:&str) -> Parts {
-    setup_with_grants(system,"none",true,false,false,currency,false).await
+pub async fn setup_without_finance_history_in_currency(
+    system: account::System,
+    currency: &str,
+) -> Parts {
+    setup_with_grants(system, "none", true, false, false, currency, false).await
 }
 /// A separate realistic-size fixture for complete workspace reads; original stress fixtures remain unchanged.
 /// Retained realistic private-file source before any Service purchase. This is
 /// a historical fixture only, never a new unauthorised Field business journey.
-pub async fn setup_workspace_without_service_history(system:account::System)->Parts {
+pub async fn setup_workspace_without_service_history(system: account::System) -> Parts {
     // The original purchase negative uses an actual bound warranty Asset.
-    setup_with_grants(system,"none",false,false,true,"THB",true).await
+    setup_with_grants(system, "none", false, false, true, "THB", true).await
 }
 pub async fn setup_workspace(system: account::System) -> Parts {
-    setup_with_grants(system, "none", true, true, true, "THB",false).await
+    setup_with_grants(system, "none", true, true, true, "THB", false).await
 }
 /// Realistic workspace with only the base Service purchase, no parts History.
 pub async fn setup_workspace_tracking(system: account::System, tracking: &str) -> Parts {
-    setup_with_grants(system, tracking, true, true, true, "THB",false).await
+    setup_with_grants(system, tracking, true, true, true, "THB", false).await
 }
 pub async fn setup_workspace_without_parts(system: account::System) -> Parts {
-    setup_service_only_fixture(system,true,false).await
+    setup_service_only_fixture(system, true, false).await
 }
 pub async fn setup_service_only_without_finance(system: account::System) -> Parts {
-    setup_service_only_fixture(system,false,false).await
+    setup_service_only_fixture(system, false, false).await
 }
 /// Retained reviewed history for masking reads, not a newly accepted journey.
 pub async fn setup_workspace_covered_without_parts(system: account::System) -> Parts {
-    setup_service_only_fixture(system,true,true).await
+    setup_service_only_fixture(system, true, true).await
 }
-async fn setup_service_only_fixture(system: account::System,finance:bool,covered:bool) -> Parts {
-    let p = setup_with_grants(system, "none", false, finance, true, "THB",covered).await;
+async fn setup_service_only_fixture(
+    system: account::System,
+    finance: bool,
+    covered: bool,
+) -> Parts {
+    let p = setup_with_grants(system, "none", false, finance, true, "THB", covered).await;
     let now = p.review.system.scenario.clock.now().get();
     let db = p.pool().raw();
     let mut tx = db.begin().await.unwrap();
@@ -74,10 +81,10 @@ async fn setup_service_only_fixture(system: account::System,finance:bool,covered
     tx.commit().await.unwrap();
     p
 }
-pub async fn setup_without_finance_history_covered(system:account::System)->Parts{
+pub async fn setup_without_finance_history_covered(system: account::System) -> Parts {
     // A normal covered-visit payload must also satisfy the existing bounded Files source read.
     // The adversarial oversized issue remains in the other Parts fixtures.
-    setup_with_grants(system,"none",true,false,true,"THB",true).await
+    setup_with_grants(system, "none", true, false, true, "THB", true).await
 }
 async fn setup_with_grants(
     system: account::System,
@@ -86,15 +93,21 @@ async fn setup_with_grants(
     finance: bool,
     realistic: bool,
     currency: &str,
-    covered:bool,
+    covered: bool,
 ) -> Parts {
-    assert!(matches!(currency,"THB"|"USD"));
+    assert!(matches!(currency, "THB" | "USD"));
     assert!(matches!(tracking, "none" | "lot" | "serial"));
     let review = review::setup_with_finance(system, finance).await;
     let pool = &review.system.holdings[0];
     let now = review.system.scenario.clock.now().get();
     sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES('branch','branch','north','Synthetic North','company','company','branch','active');INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','custom_field_parts','Synthetic actual Service parts operator',false,1,'active');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','custom_field_parts',1,'[\"records.read\",\"records.write\",\"module.field_service.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic',0);INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at)VALUES('field-person','fixture-a','company','PRIVATE_SYNTHETIC_WORKER','TH','fixture-a',0,0);INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)VALUES('field-engagement','field-person','company','employee','salaried','active','2100-01-01','PRIVATE_JOB','THB','fixture-a',0,0);INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES('company','fixture-a','local:fixture-a','field-person','active','local',1);INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)VALUES('customer','company','customer','SYNTHETIC','PRIVATE_CUSTOMER','THB',0,0);INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,created_at,updated_at)VALUES('inventory','company','chart','110','Inventory','asset','THB',0,0),('expense','company','chart','510','Expense','expense','THB',0,0);INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id)VALUES('company','chart','USD','inventory','inventory','sales','inventory','inventory','expense','inventory','inventory','cash');INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name)VALUES('warehouse','company','branch','SYNTHETIC','Synthetic warehouse');").execute(pool.raw()).await.unwrap();
-    if currency!="THB" {sqlx::query("UPDATE finance_parties SET currency=$1 WHERE id='customer'").bind(currency).execute(pool.raw()).await.unwrap();}
+    if currency != "THB" {
+        sqlx::query("UPDATE finance_parties SET currency=$1 WHERE id='customer'")
+            .bind(currency)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+    }
     let mut stock = pool.raw().begin().await.unwrap();
     sqlx::query("INSERT INTO commerce_products(id,company_id,sku,name,price_minor,tracking_mode)VALUES('product','company','SYNTHETIC','Synthetic spare',100,$1)").bind(tracking).execute(&mut*stock).await.unwrap();
     sqlx::query("INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor)VALUES('warehouse','product',$1,$2)").bind(if covered{3000_i64}else{5000_i64}).bind(if covered{600_i64}else{1000_i64}).execute(&mut*stock).await.unwrap();
@@ -239,10 +252,14 @@ impl Parts {
         sqlx::query_as("SELECT(SELECT count(*)FROM command_receipts WHERE command_id=$1),(SELECT count(*)FROM audit_events WHERE command_id=$1),(SELECT count(*)FROM outbox_events WHERE command_id=$1),(SELECT count(*)FROM operational_inventory_consumptions WHERE id='operational-part-'||$1),(SELECT count(*)FROM staff_notifications WHERE id='service-order-notice-'||$1)").bind(key).fetch_one(self.pool().raw()).await.unwrap()
     }
 }
-pub async fn withdraw(p: &Parts, package: &str) {grant_state(p,package,"inactive").await}
-pub async fn drain(p: &Parts, package: &str) {grant_state(p,package,"draining").await}
-async fn grant_state(p: &Parts, package: &str,state:&str) {
-    assert!(matches!(state,"inactive"|"draining"));
+pub async fn withdraw(p: &Parts, package: &str) {
+    grant_state(p, package, "inactive").await
+}
+pub async fn drain(p: &Parts, package: &str) {
+    grant_state(p, package, "draining").await
+}
+async fn grant_state(p: &Parts, package: &str, state: &str) {
+    assert!(matches!(state, "inactive" | "draining"));
     let mut tx = p.pool().raw().begin().await.unwrap();
     let now = p.review.system.scenario.clock.now().get();
     let before:serde_json::Value=sqlx::query_scalar("SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence)FROM company_package_grants WHERE company_id='company'AND package_id=$1").bind(package).fetch_one(&mut*tx).await.unwrap();
@@ -285,32 +302,108 @@ pub async fn setup_agreement_review_facts(p: &Parts, now: i64) {
 
 // Synthetic startup policy belongs only to this owned leased test fixture.
 // Actual lifecycle preview/apply uses native Platform/MFA authority instead.
-struct InitialServiceFixturePolicy { company: erpx_platform_shared_server::public::CompanyId }
-type GrantError=erpx_platform_runtime_server::public::postgres::PgTransactionError<erpx_platform_shared_server::public::BusinessError>;
-impl erpx_commercial_server::public::purchases::PgPackageGrantPolicy for InitialServiceFixturePolicy {
- async fn prepare_sources(&mut self,c:&mut sqlx::PgConnection,input:&erpx_commercial_server::public::purchases::GrantChange)->Result<(),GrantError>{
-  let g=&input.grant;
-  assert!(g.company_id==self.company.as_str()&&matches!(g.package_id.as_str(),"service"|"service-parts-assets")&&g.package_version==1&&g.version==1&&g.state=="active"&&g.starts_at==0&&g.ends_at.is_none()&&input.expected_version==0,"only explicit fresh synthetic Service purchases");
-  erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c).await?;
-  erpx_organization_server::public::lock_hierarchy_sources(c).await?;Ok(())
- }
- async fn authorize(&mut self,c:&mut sqlx::PgConnection,h:&erpx_platform_shared_server::public::HoldingId,co:&erpx_platform_shared_server::public::CompanyId)->Result<erpx_platform_shared_server::public::UserId,GrantError>{
-  assert_eq!(h.as_str(),"h001");assert_eq!(co,&self.company);
-  let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$1 AND kind='company' AND status='active')").bind(co.as_str()).fetch_one(c).await?;assert!(exists,"owned active synthetic Company required");
-  Ok(erpx_platform_shared_server::public::UserId::new("isolated-Service-parts-provider")?)
- }
- async fn obligations(&mut self,_:&mut sqlx::PgConnection,_:&erpx_platform_shared_server::public::CompanyId,_:&str)->Result<i64,GrantError>{
-  Err(erpx_platform_shared_server::public::BusinessError::invalid("FIXTURE_WITHDRAWAL_FORBIDDEN","The startup fixture cannot withdraw a purchase.").into())
- }
+struct InitialServiceFixturePolicy {
+    company: erpx_platform_shared_server::public::CompanyId,
 }
-pub async fn seed_initial_service_purchases(p:&Parts,company:&str,include_parts:bool)->Result<(),GrantError>{
- use erpx_commercial_server::public::purchases::*;
- let co=erpx_platform_shared_server::public::CompanyId::new(company).unwrap();
- let mut unit=p.pool().raw().begin().await?;sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *unit).await?;
- let catalogue=current_package_catalogue()?;let mut policy=InitialServiceFixturePolicy{company:co.clone()};
- for package in ["service","service-parts-assets"].into_iter().filter(|p|include_parts||*p=="service"){
-  let input=GrantChange{expected_version:0,idempotency_key:format!("fixture-service-{}",uuid::Uuid::new_v4()),grant:CompanyPackageGrant{company_id:company.into(),package_id:package.into(),package_version:1,state:"active".into(),starts_at:0,ends_at:None,version:1,reason:"Declared native Service-only parts startup".into(),evidence:"test:Service-parts-fresh-Company".into()}};
-  PgPackageGrantCommands::new(erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),co.clone(),&mut unit,&catalogue,&mut policy,p.review.system.scenario.clock.as_ref()).apply(&input).await?;
- }
- unit.commit().await?;Ok(())
+type GrantError = erpx_platform_runtime_server::public::postgres::PgTransactionError<
+    erpx_platform_shared_server::public::BusinessError,
+>;
+impl erpx_commercial_server::public::purchases::PgPackageGrantPolicy
+    for InitialServiceFixturePolicy
+{
+    async fn prepare_sources(
+        &mut self,
+        c: &mut sqlx::PgConnection,
+        input: &erpx_commercial_server::public::purchases::GrantChange,
+    ) -> Result<(), GrantError> {
+        let g = &input.grant;
+        assert!(
+            g.company_id == self.company.as_str()
+                && matches!(g.package_id.as_str(), "service" | "service-parts-assets")
+                && g.package_version == 1
+                && g.version == 1
+                && g.state == "active"
+                && g.starts_at == 0
+                && g.ends_at.is_none()
+                && input.expected_version == 0,
+            "only explicit fresh synthetic Service purchases"
+        );
+        erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c).await?;
+        erpx_organization_server::public::lock_hierarchy_sources(c).await?;
+        Ok(())
+    }
+    async fn authorize(
+        &mut self,
+        c: &mut sqlx::PgConnection,
+        h: &erpx_platform_shared_server::public::HoldingId,
+        co: &erpx_platform_shared_server::public::CompanyId,
+    ) -> Result<erpx_platform_shared_server::public::UserId, GrantError> {
+        assert_eq!(h.as_str(), "h001");
+        assert_eq!(co, &self.company);
+        let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$1 AND kind='company' AND status='active')").bind(co.as_str()).fetch_one(c).await?;
+        assert!(exists, "owned active synthetic Company required");
+        Ok(erpx_platform_shared_server::public::UserId::new(
+            "isolated-Service-parts-provider",
+        )?)
+    }
+    async fn obligations(
+        &mut self,
+        _: &mut sqlx::PgConnection,
+        _: &erpx_platform_shared_server::public::CompanyId,
+        _: &str,
+    ) -> Result<i64, GrantError> {
+        Err(erpx_platform_shared_server::public::BusinessError::invalid(
+            "FIXTURE_WITHDRAWAL_FORBIDDEN",
+            "The startup fixture cannot withdraw a purchase.",
+        )
+        .into())
+    }
+}
+pub async fn seed_initial_service_purchases(
+    p: &Parts,
+    company: &str,
+    include_parts: bool,
+) -> Result<(), GrantError> {
+    use erpx_commercial_server::public::purchases::*;
+    let co = erpx_platform_shared_server::public::CompanyId::new(company).unwrap();
+    let mut unit = p.pool().raw().begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *unit)
+        .await?;
+    let catalogue = current_package_catalogue()?;
+    let mut policy = InitialServiceFixturePolicy {
+        company: co.clone(),
+    };
+    for package in ["service", "service-parts-assets"]
+        .into_iter()
+        .filter(|p| include_parts || *p == "service")
+    {
+        let input = GrantChange {
+            expected_version: 0,
+            idempotency_key: format!("fixture-service-{}", uuid::Uuid::new_v4()),
+            grant: CompanyPackageGrant {
+                company_id: company.into(),
+                package_id: package.into(),
+                package_version: 1,
+                state: "active".into(),
+                starts_at: 0,
+                ends_at: None,
+                version: 1,
+                reason: "Declared native Service-only parts startup".into(),
+                evidence: "test:Service-parts-fresh-Company".into(),
+            },
+        };
+        PgPackageGrantCommands::new(
+            erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),
+            co.clone(),
+            &mut unit,
+            &catalogue,
+            &mut policy,
+            p.review.system.scenario.clock.as_ref(),
+        )
+        .apply(&input)
+        .await?;
+    }
+    unit.commit().await?;
+    Ok(())
 }

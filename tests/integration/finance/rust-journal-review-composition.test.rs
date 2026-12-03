@@ -6,9 +6,9 @@
 mod facts;
 use erpx_finance_server::public::journal_review::*;
 use erpx_identity_access_server::public::RequestAudience;
+use erpx_platform_composition::finance_journal_review::*;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::Clock;
-use erpx_platform_composition::finance_journal_review::*;
 use facts::*;
 use sqlx::PgConnection;
 
@@ -259,27 +259,44 @@ async fn production_release_guard_waits_for_release_writer_before_denial() {
             FinanceJournalEnvironment::Production,
             erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),
             erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),
-            std::sync::Arc::new(erpx_commercial_server::public::purchases::current_package_catalogue().unwrap()),
-        ).unwrap();
+            std::sync::Arc::new(
+                erpx_commercial_server::public::purchases::current_package_catalogue().unwrap(),
+            ),
+        )
+        .unwrap();
         let administration = FinanceJournalReviewAdministration::new(
-            p.authorizer.clone(), config, p.system.scenario.clock.clone(),
+            p.authorizer.clone(),
+            config,
+            p.system.scenario.clock.clone(),
         );
         let proof = p.reviewer.clone();
         let selection = p.reviewer_selection.clone();
         let task = tokio::spawn(async move {
-            administration.review("acme.example.test", proof, selection,
-                command("journal-release-lock", "post-release-lock", post())).await
+            administration
+                .review(
+                    "acme.example.test",
+                    proof,
+                    selection,
+                    command("journal-release-lock", "post-release-lock", post()),
+                )
+                .await
         });
         let waiting = blocked_by(&p.system.control, &database, pid).await;
         assert!(!task.is_finished());
         writer.commit().await.unwrap();
         waiting.expect("production release guard must wait for the release writer");
         let outcome = tokio::time::timeout(std::time::Duration::from_secs(15), task)
-            .await.unwrap().unwrap();
+            .await
+            .unwrap()
+            .unwrap();
         business(outcome, "FINANCE_PRODUCTION_RELEASE_REQUIRED");
-        assert_eq!(journal(pool, "journal-release-lock").await, ("draft".into(), 1));
+        assert_eq!(
+            journal(pool, "journal-release-lock").await,
+            ("draft".into(), 1)
+        );
         assert_eq!(counts(pool, "post-release-lock").await, (0, 0, 0));
-    }).await;
+    })
+    .await;
 }
 #[tokio::test]
 async fn actual_audit_constraint_and_final_source_or_identity_withdrawal_roll_back_every_effect() {
