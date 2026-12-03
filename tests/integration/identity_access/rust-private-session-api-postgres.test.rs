@@ -215,8 +215,10 @@ async fn signed_account_and_holding_time_preference_uses_one_control_row_and_rec
 async fn session_only_router_keeps_anonymous_null_and_closed_host_proxy_method_cookie_and_readiness_boundaries()
  {
     account::with_system(|system| async move {
-        let config =
-            DevelopmentApiConfiguration::parse(&document(&system).await.to_string()).unwrap();
+        use erpx_platform_runtime_server::public::native_r3_ready::OPERATOR_READINESS_PATH;
+        let doc = document(&system).await;
+        let loopback = doc["listen"].as_str().unwrap();
+        let config = DevelopmentApiConfiguration::parse(&doc.to_string()).unwrap();
         let runtime = assemble_development_api(
             config,
             system.scenario.clock.clone(),
@@ -248,6 +250,7 @@ async fn session_only_router_keeps_anonymous_null_and_closed_host_proxy_method_c
             ),
             ("GET", "/api/health", StatusCode::OK),
             ("GET", "/api/ready", StatusCode::SERVICE_UNAVAILABLE),
+            ("GET", OPERATOR_READINESS_PATH, StatusCode::NOT_FOUND),
         ] {
             let request = Request::builder()
                 .method(method)
@@ -262,6 +265,26 @@ async fn session_only_router_keeps_anonymous_null_and_closed_host_proxy_method_c
                 let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
                 assert_eq!(body["acceptance"], false);
                 assert_eq!(body["error"]["code"], "RUST_MIGRATION_INCOMPLETE");
+            }
+        }
+        if std::env::var_os("ERPX_TEST_OPERATOR_READINESS").is_some() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+            for (heartbeat, status, body) in [
+                (now - 60_000, StatusCode::SERVICE_UNAVAILABLE, br#"{"status":"unavailable"}"#.as_slice()),
+                (now, StatusCode::OK, br#"{"status":"ready"}"#.as_slice()),
+            ] {
+                sqlx::query("INSERT INTO runtime_health(service, heartbeat_at) VALUES ('jobs', $1) ON CONFLICT (service) DO UPDATE SET heartbeat_at = EXCLUDED.heartbeat_at")
+                    .bind(heartbeat)
+                    .execute(system.control.raw())
+                    .await.unwrap();
+                let request = Request::get(OPERATOR_READINESS_PATH)
+                    .header("host", loopback)
+                    .body(Body::empty()).unwrap();
+                let response = router.clone().oneshot(request).await.unwrap();
+                assert_eq!(response.status(), status);
+                assert_eq!(response.headers()["cache-control"], "private, no-store");
+                assert_eq!(to_bytes(response.into_body(), 4096).await.unwrap().as_ref(), body);
             }
         }
         for key in [

@@ -1,8 +1,6 @@
 //! Native R3 read parity for `/api/ready`.
 //!
-//! Retained Next route: `packages/workplace/src/routes/api/ready/route.ts`.
-//! Additive only: this module never deletes or rewrites the Next route and does
-//! not mount anything; the lead owns the composition mount and cutover.
+//! Operator readiness backed by the Control jobs heartbeat and maintenance flag.
 
 use crate::adapters::postgres::pool::DatabasePool;
 use axum::{
@@ -169,18 +167,30 @@ async fn ready<S: ReadySource>(State(state): State<Arc<ReadyState<S>>>) -> Respo
     render(state.source.snapshot().await.assess())
 }
 
-/// Owner-owned router constructor. Composition mounts it under `/api/ready`;
-/// this module does not replace the retained foundation route by itself.
+/// Loopback ingress for the gateway to distinguish jobs readiness from
+/// foundation migration diagnostics.
+pub const OPERATOR_READINESS_PATH: &str = "/internal/operator-readiness";
+
 pub fn r3_ready_router<S: ReadySource>(source: S) -> Router {
     Router::new()
-        .route("/api/ready", get(ready::<S>))
+        .route(OPERATOR_READINESS_PATH, get(ready::<S>).options(options))
         .with_state(Arc::new(ReadyState { source }))
+}
+
+async fn options() -> impl IntoResponse {
+    (
+        StatusCode::NO_CONTENT,
+        [(header::ALLOW, "GET, HEAD, OPTIONS")],
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{body::{Body, to_bytes}, http::Request};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
     use tower::ServiceExt;
 
     #[derive(Clone)]
@@ -267,7 +277,7 @@ mod tests {
             let response = r3_ready_router(Fixed(snapshot(status)))
                 .oneshot(
                     Request::builder()
-                        .uri("/api/ready")
+                        .uri(OPERATOR_READINESS_PATH)
                         .body(Body::empty())
                         .unwrap(),
                 )
@@ -280,5 +290,33 @@ mod tests {
                 body
             );
         }
+    }
+
+    #[tokio::test]
+    async fn router_preserves_head_and_options() {
+        let router = r3_ready_router(Fixed(snapshot(ReadyStatus::Ready)));
+        let head = router
+            .clone()
+            .oneshot(
+                Request::head(OPERATOR_READINESS_PATH)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(head.status(), StatusCode::OK);
+        assert_eq!(head.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(to_bytes(head.into_body(), 0).await.unwrap().is_empty());
+
+        let options = router
+            .oneshot(
+                Request::options(OPERATOR_READINESS_PATH)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(options.status(), StatusCode::NO_CONTENT);
+        assert_eq!(options.headers()[header::ALLOW], "GET, HEAD, OPTIONS");
     }
 }

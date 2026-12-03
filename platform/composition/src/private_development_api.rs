@@ -3097,6 +3097,17 @@ async fn assemble_checked(
             Arc::new(SharedClock(clock.clone())),
         ),
     );
+    if let Some(data_dir) = std::env::var_os("ERPX_DATA_DIR").map(std::path::PathBuf::from)
+        && data_dir.is_absolute()
+    {
+        use erpx_platform_runtime_server::public::native_r3_ready::{
+            ControlReadySource, r3_ready_router,
+        };
+        router = router.merge(r3_ready_router(ControlReadySource::new(
+            pools[0].clone(),
+            data_dir,
+        )));
+    }
     if config.profile == Profile::Test {
         router = router.merge(test_account_password_hash_router());
     }
@@ -11630,6 +11641,13 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
     // cannot set Host from Node fetch. The Company-keyed native command route is
     // therefore reachable on the loopback listener, which is never public.
     let path = request.uri().path();
+    if path == erpx_platform_runtime_server::public::native_r3_ready::OPERATOR_READINESS_PATH {
+        return if host == state.loopback {
+            Ok(())
+        } else {
+            Err(BoundaryDenial::NotFound)
+        };
+    }
     let finance_expansion = path.starts_with("/api/v1/companies/")
         && path.ends_with("/finance/expansion-close/pending");
     if finance_expansion && host != state.loopback {
