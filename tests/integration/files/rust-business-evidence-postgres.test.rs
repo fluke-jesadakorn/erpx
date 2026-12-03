@@ -9,16 +9,16 @@ use erpx_files_server::public::business_evidence::{
     PgBusinessEvidenceFiles, PreparedBusinessEvidence, evidence_context, policy_fact,
 };
 use erpx_files_server::public::employee_request_attachment::PgEmployeeRequestAttachment;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use erpx_records_server::public::business_evidence::{
     BusinessEvidenceRequest, prepare_business_evidence,
 };
 use erpx_records_server::public::employee_request_attachment::{
     EmployeeRequestAttachmentRequest, attachment_evidence, prepare_employee_request_attachment,
 };
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
-};
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use sqlx::PgConnection;
 
 const NOW: i64 = 1_800_000_000_000;
@@ -33,9 +33,9 @@ async fn legal_citation_metadata_matches_legacy_sql_and_retains_absence() {
     fixture::with_database(3, |pool| async move {
         setup(&pool).await;
         sqlx::query("UPDATE attachment_links SET state='bound',bound_at=1,binding_type='legal_document',binding_id='doc' WHERE id='link-1'").execute(pool.raw()).await.unwrap();
-        let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const {finalRootOwnerProjectionSources}=await import('./modules/files/server/src/adapters/final-root-owner-projection-sources.ts');const text=await Bun.file('modules/legal/server/src/adapters/legal/knowledge.ts').text();const match=text.match(/export const legalEvidenceDocumentAvailableSql = (`[^`]*`);/);if(!match)throw Error('LEGAL_PREDICATE_NOT_FOUND');process.stdout.write(new Function('filesProjectionSources',`return ${match[1]}`)(finalRootOwnerProjectionSources));"#;
+        let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const text=await Bun.file('modules/legal/server/src/adapters/legal/knowledge.ts').text();const match=text.match(/export const legalEvidenceDocumentAvailableSql = (`[^`]*`);/);if(!match)throw Error('LEGAL_PREDICATE_NOT_FOUND');const {legalAttachmentAvailableSql}=await import('./modules/legal/server/src/adapters/legal-read-tail-r47-sources.ts');const {legalDisposedGuardSql}=await import('./modules/legal/server/src/adapters/legal-read-tail-r39-sources.ts');const {legalActiveDestructionGuardHead}=await import('./modules/legal/server/src/adapters/legal-read-tail-r46-sources.ts');process.stdout.write(new Function('legalAttachmentAvailableSql','legalDisposedGuardSql','legalActiveDestructionGuardHead',`return ${match[1]}`)(legalAttachmentAvailableSql,legalDisposedGuardSql,legalActiveDestructionGuardHead));"#;
         let result=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .arg("--conditions=react-server").arg("-e").arg(script).output().unwrap();
         assert!(result.status.success(),"actual Legal TS predicate unavailable");
         let predicate=String::from_utf8(result.stdout).unwrap();
