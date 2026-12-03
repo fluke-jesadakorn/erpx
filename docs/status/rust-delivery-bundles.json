@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27137,
+    "revision": 27143,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -286569,75 +286569,71 @@
         "goalId": "G4",
         "owner": "shared",
         "kind": "migration",
-        "title": "Retire unreferenced TypeScript SQL exports",
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261204-g5-lead-a",
-          "agentId": "worker-unused-exports",
-          "claimedAt": "2026-12-03T21:37:22.762Z",
-          "heartbeatAt": "2026-12-03T21:37:22.762Z",
-          "expiresAt": "2026-12-03T22:07:22.762Z",
-          "generation": 281
-        },
+        "title": "Retire three unreferenced TypeScript SQL exports",
+        "status": "migrated",
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703",
+        "lastPushedSha": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703",
+        "checks": [
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703"
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703",
+            "detail": "executeCommand call sites 0"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703",
+            "before": 2,
+            "after": 0,
+            "detail": "Three deleted unreferenced exports; two LOCK statements and one indirect prepare path removed from live modules"
+          },
+          {
+            "command": "vitest affected unit files",
+            "result": "passed",
+            "sourceSha": "3ce11ac506bd1fa8d8c2d0e7f7de7ef43eb1d703",
+            "detail": "267/267 across 18 files"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
+        "handoff": {
+          "runId": "run-20261204-g5-lead-a",
+          "agentId": "worker-unused-exports",
+          "at": "2026-12-03T21:46:58.586Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Three exports verified unreferenced and deleted; narrow the packet to those paths."
+        },
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "workstream": "S01",
-        "scope": "Delete exported TypeScript functions and SQL constants that no production or test module imports and that are not referenced inside their own file. Each deletion removes unreachable owner SQL from a live module; no behavior is replaced because the symbols have no caller.",
+        "scope": "Delete only the three exported symbols proven to have no production importer, behavior-test importer or internal reference. The other twelve candidates remain because live callers or behavior tests require them.",
         "allowedPaths": [
-          "modules/procurement/server/src/adapters/supplier-bills.ts",
-          "modules/identity-access/server/src/adapters/operations-staff-policy-facts.ts",
-          "modules/learning/server/src/adapters/learning.ts",
-          "modules/commercial/server/src/adapters/projection.ts",
-          "modules/identity-access/server/src/adapters/directory-field-mapping.ts",
           "modules/inventory/server/src/adapters/inventory-transfers.ts",
-          "modules/billing/server/src/adapters/billing-api.ts",
           "modules/manufacturing/server/src/adapters/posting-profiles.ts",
-          "modules/records/server/src/adapters/records.ts",
-          "modules/talent/server/src/adapters/talent.ts",
           "modules/customer-authority/server/src/adapters/portal-projection-unit.ts",
-          "modules/identity-access/server/src/adapters/directory-lookup.ts",
-          "modules/records/server/src/adapters/source-record-policy.ts",
-          "modules/organization/server/src/adapters/member-profile-view.ts",
-          "modules/pms/server/src/adapters/finance-record-sources.ts",
-          "modules/procurement/server/src/public",
-          "modules/identity-access/server/src/public",
-          "modules/learning/server/src/public",
-          "modules/commercial/server/src/public",
-          "modules/inventory/server/src/public",
-          "modules/billing/server/src/public",
-          "modules/manufacturing/server/src/public",
-          "modules/records/server/src/public",
-          "modules/talent/server/src/public",
-          "modules/customer-authority/server/src/public",
-          "modules/organization/server/src/public",
-          "modules/pms/server/src/public",
-          "tests/unit/procurement",
-          "tests/unit/learning",
-          "tests/unit/commercial",
-          "tests/unit/identity_access",
-          "tests/unit/inventory",
-          "tests/unit/billing",
-          "tests/unit/manufacturing",
-          "tests/unit/records",
-          "tests/unit/talent",
-          "tests/unit/customer_authority",
-          "tests/unit/organization",
-          "tests/unit/pms",
-          "tests/unit/support"
+          "tests/unit/customer_authority/read-tail-r23-dedupe.test.ts",
+          "tests/unit/manufacturing/native-manufacturing-bom-transport.test.ts"
         ],
         "resources": [
           "owner:shared-unused-exports"
         ],
         "scopeRefinementRequired": false,
-        "nextAction": "Delete each listed unreferenced export and its now-orphaned SQL helper; prune public barrel re-exports, then pass typecheck, strict SQL audit delta and unit tests.",
+        "nextAction": "Verified on pushed 3ce11ac50; continue with the next native slice.",
         "procedureRef": "executionPlan.sliceProcedure"
       }
     ],
@@ -286648,20 +286644,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2632,
-      "migratedPackets": 1959,
+      "migratedPackets": 1960,
       "statusCounts": {
         "pending": 18,
-        "in_progress": 2,
+        "in_progress": 1,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1959,
+        "migrated": 1960,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 281,
-    "updatedAt": "2026-12-03T21:37:22.770Z",
+    "updatedAt": "2026-12-03T21:47:06.434Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
