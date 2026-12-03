@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26452,
+    "revision": 26467,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:28:47.150Z",
-      "expiresAt": "2026-12-03T11:58:47.150Z",
+      "heartbeatAt": "2026-12-03T11:34:24.100Z",
+      "expiresAt": "2026-12-03T12:04:24.100Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285401,6 +285401,92 @@
         "nextAction": "Port the TypeScript attachment reconciliation and publish binding into the Rust Social/Files transaction. Check active selected organization, team, project and participant audience/link authority in Disabled and Enforced, and verify legacy implicit branch for department actors. Test exact signed create, update and publish through the assembled Work gateway before removing all three fallback branches. Record fallback count 3 to 0 only after deleting those call sites.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "cutover.finance.supplier-confirmation-unused-money",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Delete the orphaned TypeScript Supplier confirmation Money branches",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "retire.finance.supplier-batches"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supplier-payment-money.ts",
+          "modules/finance/server/src/adapters/supplier-payment-purchases.ts",
+          "modules/finance/server/src/public/supplier-payment-purchases.ts",
+          "tests/unit/finance/read-tail-r54-dedupe.test.ts",
+          "tests/unit/finance/read-tail-r53-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.finance.supplier-confirmation-unused-money"
+        ],
+        "claim": null,
+        "baseSha": "687e58c0535a1c9157bc00c615240f315f3aa62b",
+        "implementedCommit": "11c84de054533cfdfe9300c190330fbb14a49b80",
+        "lastPushedSha": "11c84de054533cfdfe9300c190330fbb14a49b80",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "note": "Six orphaned TypeScript Supplier confirmation/purchase function entrypoints deleted; zero definitions, imports or callers on the pushed source.",
+            "result": "passed",
+            "sourceSha": "11c84de054533cfdfe9300c190330fbb14a49b80",
+            "before": 6,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/finance/server/src/adapters/supplier-payment-money.ts#prepareSupplierConfirmationMoney",
+              "modules/finance/server/src/adapters/supplier-payment-money.ts#withSupplierConfirmationMoney",
+              "modules/finance/server/src/adapters/supplier-payment-purchases.ts#withSupplierPaymentPurchaseCommand",
+              "modules/finance/server/src/adapters/supplier-payment-purchases.ts#supplierBatchSourceDocuments",
+              "modules/finance/server/src/adapters/supplier-payment-purchases.ts#supplierBatchSourceWitness",
+              "modules/finance/server/src/adapters/supplier-payment-purchases.ts#supplierBatchSourceReadLocks"
+            ]
+          },
+          {
+            "command": "Finance SELECT-literal and scoped SQL removal inventory",
+            "note": "Git tracked Finance SELECT literals 1536 to 1534. One witness query (two SELECT literals) and one table LOCK removed. Repo-wide Next route inventory stays 1020. Static literal count is not a global reachable SQL audit.",
+            "result": "passed",
+            "sourceSha": "11c84de054533cfdfe9300c190330fbb14a49b80"
+          },
+          {
+            "command": "payment_correction_postgres",
+            "note": "8/8 leased PostgreSQL in Enforced, including Rust Supplier Batch confirmation, native HTTP and Reversal.",
+            "result": "passed",
+            "sourceSha": "11c84de054533cfdfe9300c190330fbb14a49b80"
+          },
+          {
+            "command": "Finance retirement Vitest and Apps Finance typecheck",
+            "note": "16/16 tests; Finance app typecheck, structure and catalogue pass.",
+            "result": "passed",
+            "sourceSha": "11c84de054533cfdfe9300c190330fbb14a49b80"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/supplier-payment-money.ts",
+            "removalTaskId": "retire.finance",
+            "removalCondition": "Replace the live TypeScript Supplier payment reversal evidence path after same-transaction native reversal parity."
+          },
+          {
+            "path": "modules/finance/server/src/adapters/supplier-payment-purchases.ts",
+            "removalTaskId": "retire.finance",
+            "removalCondition": "Cut retained Finance Supplier purchase read callers to typed native reads."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue with Messaging file metadata oracle retirement. Move the old uploader-only draft visibility and membership checks to the signed native file endpoint before deleting the TypeScript metadata query. Track live Finance reversal and source reads in retire.finance.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T11:36:52.119Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Apply the same existing retirement ceiling to the other affected finance dedupe suite."
+        }
       }
     ],
     "migrationProgress": {
@@ -285409,21 +285495,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2625,
-      "migratedPackets": 1938,
+      "totalPackets": 2626,
+      "migratedPackets": 1939,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1938,
+        "migrated": 1939,
         "blocked": 639,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:31:58.920Z",
+    "updatedAt": "2026-12-03T11:37:51.521Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
