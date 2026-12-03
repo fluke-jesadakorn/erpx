@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26192,
+    "revision": 26224,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T08:49:45.857Z",
-      "expiresAt": "2026-12-03T09:19:45.858Z",
+      "heartbeatAt": "2026-12-03T08:56:31.294Z",
+      "expiresAt": "2026-12-03T09:26:31.294Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -282365,6 +282365,492 @@
         },
         "scopeRefinementRequired": false,
         "nextAction": "Two verified increments landed. First, the TypeScript private-session preference unit, its public re-export and the two session-scoped port entrypoints were deleted after every caller moved to the mounted native command; the strict SQL audit fell from 4367 to 4358, identity-access owner TS files 457 to 455, work-projection 208 to 207, repository total 5587 to 5584. Second, the missing ERPX_NATIVE_LEGAL_COMMAND_CONFIG is now published by the shared native test proxy, which moves the legal lane past its unavailable-service failure to assertion-level failures. Blocked from migrated because identity_account.product-sso.integration still reports 14 failures and the coordinator requires every latest check at the implementation SHA to pass. Next: migrate.identity_access.provider-context-store, which is the only remaining importer of assertAccountPreferenceSession together with private-session-read.ts, so porting it starts the chain that makes account-preference-session.ts and the PC_PREF_* plan kinds deletable."
+      },
+      {
+        "id": "ports.collaboration.inbox-field-candidates",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Compose authorized Field candidate source in Axum Inbox page and summary, with exact selection and cursor ordering.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "platform/composition/src/field_inbox_read.rs",
+          "modules/collaboration/server/src/adapters/inbox_pg.rs",
+          "modules/collaboration/server/src/public/inbox.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-field-candidates"
+        ],
+        "claim": null,
+        "baseSha": "dd6e4a770dd7e21bcbb9511e3099999e606e2e35",
+        "implementedCommit": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "lastPushedSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "checks": [
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Archived parent with exact current Rust and fixture changes. 1/1 with Apps package enforcement Enforced and 1/1 Disabled. Preserves selected session, stale rejection, Field target denial, ordinary notice, scoped category, long UTF-16 ID cursor and unread counts.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "cargo test --locked -p erpx-collaboration-server --lib inbox",
+            "note": "104/104 on isolated candidate; includes canonical HTTP and UTF-16 cursor.",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Open retire.collaboration.native-inbox-read at the 17 test-only inboxPage sites. Port them to native signed fixtures before removing the legacy TS SQL and three private native statement fragments. Independently qualify Finance receipt generic detail/export first for direct TS SQL reduction.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.inbox-field-candidates",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Prove mixed native Field and ordinary selected Inbox page and summary through signed PostgreSQL.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.collaboration.inbox-field-candidates"
+        ],
+        "claim": null,
+        "baseSha": "dd6e4a770dd7e21bcbb9511e3099999e606e2e35",
+        "implementedCommit": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "lastPushedSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "checks": [
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Archived parent with exact current Rust and fixture changes. 1/1 with Apps package enforcement Enforced and 1/1 Disabled. Preserves selected session, stale rejection, Field target denial, ordinary notice, scoped category, long UTF-16 ID cursor and unread counts.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "bun run typecheck",
+            "note": "Application tsc completes; test-project tsc is blocked by existing Account Preferences TS2322 at tests/unit/identity_access/account-preferences-native-boundary.test.ts:50.",
+            "result": "failed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Open retire.collaboration.native-inbox-read at the 17 test-only inboxPage sites. Port them to native signed fixtures before removing the legacy TS SQL and three private native statement fragments. Independently qualify Finance receipt generic detail/export first for direct TS SQL reduction.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.talent.candidate-privacy-legacy-fallback",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Retire one live Recruit candidate privacy fallback after signed Axum lifecycle parity.",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/recruit/ui/src/routes/api/v1/holdings/[holdingSlug]/talent/route.ts",
+          "modules/talent/server/src/public/native-talent-lifecycle-page.ts",
+          "modules/people-payroll/server/src/adapters/people-handoffs.ts",
+          "modules/people-payroll/server/src/application/people-handoffs.ts",
+          "modules/people-payroll/server/src/public/people-handoffs.ts"
+        ],
+        "resources": [
+          "lane:cutover.talent.candidate-privacy-legacy-fallback"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-03T08:56:34.004Z",
+          "heartbeatAt": "2026-12-03T08:56:34.004Z",
+          "expiresAt": "2026-12-03T09:26:34.004Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Retire one live Recruit candidate privacy fallback after signed Axum lifecycle parity.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.talent.candidate-privacy-selected",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Compose and verify selected Candidate Privacy history/settlement gate and independent legal authority.",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/talent_lifecycle.rs",
+          "tests/integration/talent/talent.test.ts"
+        ],
+        "resources": [
+          "lane:ports.talent.candidate-privacy-selected"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-03T08:57:48.729Z",
+          "heartbeatAt": "2026-12-03T08:57:48.729Z",
+          "expiresAt": "2026-12-03T09:27:48.729Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Compose and verify selected Candidate Privacy history/settlement gate and independent legal authority.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-notifications-pagination",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Preserve legacy public Inbox Notifications query and cursor handling in Axum.",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/inbox_http.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-notifications-pagination"
+        ],
+        "claim": null,
+        "baseSha": "dd6e4a770dd7e21bcbb9511e3099999e606e2e35",
+        "implementedCommit": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "lastPushedSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "checks": [
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Archived parent with exact current Rust and fixture changes. 1/1 with Apps package enforcement Enforced and 1/1 Disabled. Preserves selected session, stale rejection, Field target denial, ordinary notice, scoped category, long UTF-16 ID cursor and unread counts.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "cargo test --locked -p erpx-collaboration-server --lib inbox",
+            "note": "104/104 on isolated candidate; includes canonical HTTP and UTF-16 cursor.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "Pinned Node Vitest native-inbox-screen and native-inbox-read",
+            "note": "18/18, including selected session/Host/CAS, query coercion and fail-closed GET without Holding SQL.",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Open retire.collaboration.native-inbox-read at the 17 test-only inboxPage sites. Port them to native signed fixtures before removing the legacy TS SQL and three private native statement fragments. Independently qualify Finance receipt generic detail/export first for direct TS SQL reduction.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.collaboration.inbox-field-bootstrap",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Mount Field Inbox selected-owner classifier from the enabled Holding profile",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.inbox-field-bootstrap"
+        ],
+        "claim": null,
+        "baseSha": "dd6e4a770dd7e21bcbb9511e3099999e606e2e35",
+        "implementedCommit": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "lastPushedSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "checks": [
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Archived parent with exact current Rust and fixture changes. 1/1 with Apps package enforcement Enforced and 1/1 Disabled. Preserves selected session, stale rejection, Field target denial, ordinary notice, scoped category, long UTF-16 ID cursor and unread counts.",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Open retire.collaboration.native-inbox-read at the 17 test-only inboxPage sites. Port them to native signed fixtures before removing the legacy TS SQL and three private native statement fragments. Independently qualify Finance receipt generic detail/export first for direct TS SQL reduction.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.collaboration.inbox-notifications-fallback",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Retire the live Next Notifications TypeScript fallback",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+          "modules/collaboration/server/src/public/native-inbox-page.ts",
+          "tests/unit/collaboration/native-inbox-screen.test.ts"
+        ],
+        "resources": [
+          "lane:cutover.collaboration.inbox-notifications-fallback"
+        ],
+        "claim": null,
+        "baseSha": "dd6e4a770dd7e21bcbb9511e3099999e606e2e35",
+        "implementedCommit": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "lastPushedSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+        "checks": [
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "retirement:ts-entrypoints",
+            "note": "Removed the live Next GET /inbox/notifications TS fallback, 1 to 0. No entire TS file or SQL source was deleted in this slice. The old reader remains test-reachable.",
+            "result": "passed",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts#GET notifications TS fallback"
+            ]
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "mounted_inbox_merges_field_and_ordinary_candidates_with_visible_seek",
+            "note": "Archived parent with exact current Rust and fixture changes. 1/1 with Apps package enforcement Enforced and 1/1 Disabled. Preserves selected session, stale rejection, Field target denial, ordinary notice, scoped category, long UTF-16 ID cursor and unread counts.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "cargo test --locked -p erpx-collaboration-server --lib inbox",
+            "note": "104/104 on isolated candidate; includes canonical HTTP and UTF-16 cursor.",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "77a6e7f5a6fdbbb0aa51d981f1cf734770116153",
+            "command": "Pinned Node Vitest native-inbox-screen and native-inbox-read",
+            "note": "18/18, including selected session/Host/CAS, query coercion and fail-closed GET without Holding SQL.",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/collaboration/server/src/adapters/inbox.ts",
+            "removalTaskId": "retire.collaboration.native-inbox-read",
+            "removalCondition": "Replace the 17 integration-test files that call inboxPage directly with signed native PostgreSQL coverage, then delete the TS reader, projection and private statement fragments. No production caller remains for inboxPage."
+          },
+          {
+            "path": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+            "removalTaskId": "retire.collaboration.native-inbox-read",
+            "removalCondition": "Qualify native People selected Account authority and DTO. Inbox Summary already delegates through the native adapter. Notice send and notification state POST are separate command cutovers."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Open retire.collaboration.native-inbox-read at the 17 test-only inboxPage sites. Port them to native signed fixtures before removing the legacy TS SQL and three private native statement fragments. Independently qualify Finance receipt generic detail/export first for direct TS SQL reduction.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.talent.candidate-privacy-next-transport",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Prove selected Candidate Privacy transport and lack of TS fallback",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/talent/native-talent-requisition-transport.test.ts"
+        ],
+        "resources": [
+          "lane:verify.talent.candidate-privacy-next-transport"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-03T09:01:10.701Z",
+          "heartbeatAt": "2026-12-03T09:01:10.701Z",
+          "expiresAt": "2026-12-03T09:31:10.701Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Exercise exact real Next route scope headers and native-only errors.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.finance.sales-receipt-read-export",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Retire generic sales receipt TypeScript reads",
+        "kind": "migration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/sales/[[...path]]/route.ts",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/finance/sales/receipts/[id]/screen.tsx",
+          "modules/finance/ui/src/adapters/server/native-sales-receipt.ts",
+          "modules/finance/server/src/adapters/sales.ts",
+          "modules/finance/server/src/adapters/sales-customer-receipts.ts",
+          "modules/finance/server/src/public/sales.ts"
+        ],
+        "resources": [
+          "lane:retire.finance.sales-receipt-read-export"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "agent-audit",
+          "claimedAt": "2026-12-03T09:08:52.102Z",
+          "heartbeatAt": "2026-12-03T09:08:52.102Z",
+          "expiresAt": "2026-12-03T09:38:52.102Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Verify Field-first handling and the selected signed generic detail/export contracts, then remove the live fallback and exact TS SELECT heads. Preserve receipt issuance and external signed-test work in progress.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.finance.sales-receipt-retired-oracles",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Verify and migrate legacy receipt parity cases",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/finance/finance-sales-workspace.test.ts"
+        ],
+        "resources": [
+          "lane:verify.finance.sales-receipt-retired-oracles"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "agent-audit",
+          "claimedAt": "2026-12-03T09:09:57.024Z",
+          "heartbeatAt": "2026-12-03T09:09:57.024Z",
+          "expiresAt": "2026-12-03T09:39:57.024Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Preserve issuance and source authority assertions when replacing two retired generic receipt TS SELECT heads. Compare selected, stale and package denials against signed Axum.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.talent.candidate-privacy-ingress",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Mount selected Candidate Privacy POST in private ingress",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:ports.talent.candidate-privacy-ingress"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "coordinator",
+          "claimedAt": "2026-12-03T09:09:57.931Z",
+          "heartbeatAt": "2026-12-03T09:09:57.931Z",
+          "expiresAt": "2026-12-03T09:39:57.931Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Allow only the exact configured signed Candidate Privacy POST through the existing private Holding ingress and qualify the mounted route.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.talent.candidate-privacy-postgres",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Verify signed Candidate Privacy lifecycle parity",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.talent.candidate-privacy-postgres"
+        ],
+        "claim": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "coordinator",
+          "claimedAt": "2026-12-03T09:09:58.806Z",
+          "heartbeatAt": "2026-12-03T09:09:58.806Z",
+          "expiresAt": "2026-12-03T09:39:58.806Z",
+          "generation": 274
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Qualify selected Company, CAS, exact legal entitlement and package lifecycle with the signed owner fixture.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -282373,21 +282859,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2614,
-      "migratedPackets": 1929,
+      "totalPackets": 2616,
+      "migratedPackets": 1930,
       "statusCounts": {
         "pending": 18,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1929,
+        "migrated": 1930,
         "blocked": 636,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T08:55:15.312Z",
+    "updatedAt": "2026-12-03T09:09:58.812Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
