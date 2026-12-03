@@ -14,7 +14,7 @@ import {saveSpendingTemplate,spendingTemplateSchema} from '@erpx/people-payroll-
 import { expenseRoute } from "@erpx/people-payroll-server/public/expense-routing";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
-import {organizationOverview,organizationNodeChangeSchema,previewOrganizationNodeChange} from '@erpx/organization-server/public/organization';
+import {organizationOverview} from '@erpx/organization-server/public/organization';
 import { nativeOrganizationAcceptance, nativeOrganizationChange, nativeOrganizationFailure, nativeOrganizationOverview, nativeOrganizationPositionMoveCommand, nativeOrganizationPositionMoveList, nativeOrganizationPositionSave, nativeOrganizationWorkspace } from "@erpx/organization-ui/lib/native-organization";
 import { ownedPeoplePayrollRun, ownedPeoplePayrollRuns, ownedPeoplePayrollSummary } from "@erpx/people-payroll-ui/public/native-payroll-summary-owned";
 import { nativePeoplePayrollCommand, nativePeoplePayrollFailure, peoplePayrollPageContext } from "@erpx/people-payroll-ui/public/native-payroll-summary-page";
@@ -221,14 +221,13 @@ export async function POST(request: Request, context: Context) {
       if(p[1]==="positions" && p.length<=3)throw new ApiError(503,"NATIVE_ORGANIZATION_UNAVAILABLE","The native organization position service is unavailable.");
       if(p[1]==="templates" && (p.length===2 || p.length===3 || (p.length===4 && p[3]==="apply")))throw new ApiError(503,"NATIVE_ORGANIZATION_UNAVAILABLE","The native organization template service is unavailable.");
       const {write}=await holdingResources(actor.holdingId);
-      if(p[1]==="changes"&&p[2]==="preview"&&p.length===3)return Response.json(canonicalDestinationLinks({data:await previewOrganizationNodeChange(write,actor,parsed(organizationNodeChangeSchema.safeParse(input)))}));
       if(p[1]==="positions" && p[2] && p[3]==="default-pay")return Response.json(canonicalDestinationLinks({data:await savePositionPayDefault(write,actor,p[2],parsed(positionPayInput.safeParse(input)),id)}));
       if(p[1]==="levels" && p[2] && p[3]==="default-leave")return Response.json(canonicalDestinationLinks({data:await saveLevelLeaveDefault(write,actor,p[2],parsed(levelLeaveInput.safeParse(input)),id)}));
       if(p[1]==="spending-template")return Response.json(canonicalDestinationLinks({data:await saveSpendingTemplate(write,actor,parsed(spendingTemplateSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="submit") return Response.json(canonicalDestinationLinks({data:await submitCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceSubmitSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="review") return Response.json(canonicalDestinationLinks({data:await decideCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceDecisionSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="revoke") return Response.json(canonicalDestinationLinks({data:await revokeCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceRevokeSchema.safeParse(input)),id)}));
-      // Node-change save/review/cancel are native-only. `nativeOrganizationChange`
+      // Node-change preview/save/review/cancel are native-only. `nativeOrganizationChange`
       // fails closed above when the native owner is unavailable; no TS writer remains reachable here.
     }
     if(p[0]==="directory"&&p[2]==="invite")return Response.json(canonicalDestinationLinks({data:await invitePerson(actor,p[1],parsed(grantSchema.safeParse(input)),id)}));

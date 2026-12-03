@@ -102,9 +102,9 @@ export function nativeOrganizationSelector(parts: readonly string[]):
   return undefined;
 }
 
-/** The three node-change commands are native-only: a missing configuration
+/** Node-change previews and commands are native-only: a missing configuration
  * fails closed instead of falling back to the replaced TypeScript writer.
- * Preview, levels and templates keep their explicit opt-in behavior. */
+ * Levels and templates keep their explicit opt-in behavior. */
 export async function nativeOrganizationChange(
   actor: WorkContext,
   holdingSlug: string,
@@ -115,7 +115,7 @@ export async function nativeOrganizationChange(
 ): Promise<Row | undefined> {
   const selector = nativeOrganizationSelector(parts);
   if (!selector) return undefined;
-  const nativeOnly = selector.kind === 'save' || selector.kind === 'review' || selector.kind === 'cancel';
+  const nativeOnly = selector.kind === 'preview' || selector.kind === 'save' || selector.kind === 'review' || selector.kind === 'cancel';
   const native = client(actor);
   if (!native) {
     if (nativeOnly) throw new NativeOrganizationError('NATIVE_ORGANIZATION_UNAVAILABLE');

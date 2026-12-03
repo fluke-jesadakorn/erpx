@@ -115,6 +115,26 @@ describe('native organization setup transport', () => {
     expect(calls[0]!.headers.get('x-erpx-context-company')).toBe('company');
   });
 
+  it('preserves relocation evidence from the signed native preview', async () => {
+    const data = {
+      sourceBranchId: 'source',
+      destinationBranchId: 'target',
+      impact: { staff: 0, positions: 0, assignments: 0, approvals: 0, tasks: 0 },
+      previewSnapshot: 'preview-snapshot',
+    };
+    const { api, calls } = client({ data });
+    await expect(api.change(incoming, actor, {
+      path: '/changes/preview',
+      body: { action: 'relocate', targetNodeId: 'department', branchId: 'target' },
+      idempotencyKey: 'preview-command-key',
+      preview: true,
+    })).resolves.toEqual(data);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('http://127.0.0.1:3999/api/v1/holdings/acme/people/organization/changes/preview');
+    expect(calls[0]!.headers.get('x-erpx-context-revision')).toBe('7');
+    expect(calls[0]!.headers.get('cookie')).toBe('erpx_session=current');
+  });
+
   it('uses one path for create and update but keeps the exact template receipt', async () => {
     const created = client({ data: { id: 'org-template-key', version: 1 } });
     await expect(
@@ -259,7 +279,7 @@ describe('native position selector and transport', () => {
     }
   });
 
-  it('fails closed for all three node-change commands without a native configuration', async () => {
+  it('fails closed for node-change previews and commands without a native configuration', async () => {
     const previous = process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
     delete process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
     try {
@@ -281,7 +301,7 @@ describe('native position selector and transport', () => {
           'preview-key-0001',
           incoming,
         ),
-      ).resolves.toBeUndefined();
+      ).rejects.toMatchObject({ code: 'NATIVE_ORGANIZATION_UNAVAILABLE' });
     } finally {
       if (previous !== undefined) process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = previous;
     }
@@ -304,8 +324,8 @@ describe('People catch-all node-change cutover', () => {
     expect(route).toContain('nativeOrganizationChange(');
   });
 
-  it('keeps the preview oracle and the retained command families', () => {
-    expect(route).toContain('previewOrganizationNodeChange(');
+  it('removes the preview fallback and keeps other command families', () => {
+    expect(route).not.toContain('previewOrganizationNodeChange');
     expect(route).toContain('submitCompanyBusinessAcceptance(');
     expect(route).toContain('savePositionPayDefault(');
   });

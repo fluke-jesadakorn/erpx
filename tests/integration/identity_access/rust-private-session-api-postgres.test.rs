@@ -7319,6 +7319,90 @@ async fn mounted_platform_provision_requires_the_current_holding_and_platform_as
     }).await;
 }
 
+#[cfg(feature = "existing-business")]
+#[tokio::test]
+async fn mounted_organization_preview_preserves_relocation_scope_and_evidence() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let system = &prepared.system;
+        let db = system.holdings[0].raw();
+        sqlx::raw_sql(
+            "UPDATE assignments SET role='holding_owner' WHERE id='finance-fixture-a';
+             INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+             VALUES('preview-source','branch','preview-source','Source branch','company','company','preview-source','active'),
+                   ('preview-target','branch','preview-target','Target branch','company','company','preview-target','active'),
+                   ('preview-department','department','preview-department','Test department','preview-source','company','preview-source','active');"
+        ).execute(db).await.unwrap();
+
+        let mut config = document(system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let command = json!({
+                "action":"relocate","kind":"department","slug":null,"displayName":"Test department",
+                "branchId":"preview-target","targetNodeId":"preview-department","expectedNodeVersion":1,
+                "expectedVersion":0,"reason":"Preview the department placement",
+            });
+            let request = |signed: bool, owner: bool, revision: &str, origin: &str, company: &str| {
+                let (assignment, token) = if owner {
+                    ("finance-fixture-a", &prepared.maker_token)
+                } else {
+                    ("finance-fixture-b", &prepared.reviewer_token)
+                };
+                let mut request = Request::builder().method("POST")
+                    .uri("/api/v1/holdings/acme/people/organization/changes/preview")
+                    .header("host","acme.example.test")
+                    .header("origin",origin)
+                    .header("content-type","application/json")
+                    .header("x-erpx-context-company",company)
+                    .header("x-erpx-context-assignment",assignment)
+                    .header("x-erpx-context-assignment-version","3")
+                    .header("x-erpx-context-revision",revision);
+                if signed {
+                    request = request.header("cookie",format!("__Host-erpx-product={}",token.expose()));
+                }
+                request.body(Body::from(command.to_string())).unwrap()
+            };
+            let call = |signed, owner, revision, origin, company| {
+                router.clone().oneshot(request(signed, owner, revision, origin, company))
+            };
+            let origin = "https://acme.example.test";
+            let preview = |reply: axum::response::Response| async move {
+                let (parts, body) = reply.into_parts();
+                let bytes = to_bytes(body, 32 * 1024).await.unwrap();
+                assert_eq!(parts.status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                assert_eq!(parts.headers["cache-control"], "private, no-store");
+                let value: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(value.as_object().unwrap().len(), 1);
+                value["data"].clone()
+            };
+            let first = preview(call(true, true, "7", origin, "company").await.unwrap()).await;
+            assert_eq!(first["sourceBranchId"], "preview-source");
+            assert_eq!(first["destinationBranchId"], "preview-target");
+            assert_eq!(first["impact"]["staff"], 0);
+            assert_eq!(first["impact"]["positions"], 0);
+            assert!(!first["previewSnapshot"].as_str().unwrap().is_empty());
+            let repeat = preview(call(true, true, "7", origin, "company").await.unwrap()).await;
+            assert_eq!(repeat, first);
+            assert_eq!(call(false, true, "7", origin, "company").await.unwrap().status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(call(true, true, "6", origin, "company").await.unwrap().status(), StatusCode::CONFLICT);
+            assert_eq!(call(true, false, "7", origin, "company").await.unwrap().status(), StatusCode::FORBIDDEN);
+            assert_eq!(call(true, true, "7", "https://other.example.test", "company").await.unwrap().status(), StatusCode::FORBIDDEN);
+            let branch: String = sqlx::query_scalar("SELECT branch_id FROM organization_nodes WHERE id='preview-department'")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(branch, "preview-source");
+        }).await;
+    }).await;
+}
+
 #[tokio::test]
 async fn mounted_admin_branding_browser_preserves_signed_reads_and_patch_targets() {
     use serde_json::{Value, json};
