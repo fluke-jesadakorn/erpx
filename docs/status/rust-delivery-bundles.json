@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26428,
+    "revision": 26436,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:14:11.345Z",
-      "expiresAt": "2026-12-03T11:44:11.345Z",
+      "heartbeatAt": "2026-12-03T11:20:23.766Z",
+      "expiresAt": "2026-12-03T11:50:23.766Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -280428,24 +280428,154 @@
         "owner": "shared.integration",
         "title": "Cut public operator readiness over to the native jobs heartbeat",
         "kind": "migration",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "allowedPaths": [],
+        "allowedPaths": [
+          "platform/runtime/server/src/adapters/native_r3_ready.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
         "resources": [
           "owner:platform-runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "scopeRefinementRequired": true,
-        "nextAction": "Bind the existing Rust operator-readiness owner to an exact Control heartbeat and the ERPX_DATA_DIR maintenance flag. Prove 200/503 body and cache parity plus automatic HEAD/OPTIONS on registered Holding, Account, retired dev Console, loopback, compiled gateway and future direct standalone paths. Preserve foundation migration diagnostics on their own ingress and avoid a duplicate Axum GET. Remove the 22 app route wrappers and shared TS readiness implementation only after all ingress profiles are verified.",
-        "blocker": null,
-        "handoff": null
+        "baseSha": "58997f721378464a8d7e0b4bcdd879daf4689bfd",
+        "implementedCommit": "4cce677cfb98fc543f22edd722dcafa56e82f7a1",
+        "lastPushedSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-runtime-server --lib native_r3_ready",
+            "note": "5 passed: freshness, maintenance flag, SQL, response and HEAD/OPTIONS",
+            "result": "passed",
+            "sourceSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1"
+          },
+          {
+            "command": "private_session_api_postgres session_only_router_keeps_anonymous_null_and_closed_host_proxy_method_cookie_and_readiness_boundaries",
+            "note": "Passed with ERPX_TEST_OPERATOR_READINESS and scratch ERPX_DATA_DIR: real Control heartbeat 200/503, private cache header, direct browser alias denied, foundation diagnostics remain available independently",
+            "result": "passed",
+            "sourceSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1"
+          },
+          {
+            "command": "bun run structure:check and bun run test:catalogue",
+            "note": "Passed",
+            "result": "passed",
+            "sourceSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1"
+          },
+          {
+            "command": "git tree readiness route inventory",
+            "note": "Verified source: 23 Next readiness files before and after; overall tracked Next API routes 1020 before and after. No retirement gate claimed.",
+            "result": "passed",
+            "sourceSha": "4cce677cfb98fc543f22edd722dcafa56e82f7a1"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "apps/account/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/admin/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/assets/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/booking/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/compat/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/finance/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/forms/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/launcher/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/learn/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/legal-portal/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/legal/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/manufacturing/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/people/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/pms/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/portal/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/pos/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/projects/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/recruit/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/sales/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/service/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/supply/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "apps/support/src/app/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          },
+          {
+            "path": "platform/workplace/src/routes/api/ready/route.ts",
+            "removalCondition": "Verify native readiness across development gateway, compiled release and direct standalone/probe entrypoints, then delete legacy Next routes in one milestone."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Refine gateway, launcher/probe and exact Next route paths. Rewrite public /api/ready to private loopback /internal/operator-readiness in development and compiled release gateways, ensure API launchers pass absolute ERPX_DATA_DIR and audit direct standalone/probes, preserving existing methods and each 200/503 body/cache contract. Re-run public profile parity and remove the 22 wrappers and shared handler in the same verified push.",
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261203-inbox-resume",
+          "agentId": "codex-lead",
+          "at": "2026-12-03T11:23:46.176Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Refine gateway, launcher/probe and exact Next route paths. Rewrite public /api/ready to private loopback /internal/operator-readiness in development and compiled release gateways, ensure API launchers pass absolute ERPX_DATA_DIR and audit direct standalone/probes, preserving existing methods and each 200/503 body/cache contract. Re-run public profile parity and remove the 22 wrappers and shared handler in the same verified push."
+        },
+        "scope": "Establish a separate exact Axum jobs readiness ingress on the private composition listener with Control heartbeat and maintenance sources. Expand scope for gateway and Next removal after verifying ingress parity."
       },
       {
         "id": "verify.collaboration.messaging-history-selected-postgres",
@@ -285225,18 +285355,18 @@
       "totalPackets": 2625,
       "migratedPackets": 1938,
       "statusCounts": {
-        "pending": 18,
+        "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
         "migrated": 1938,
-        "blocked": 638,
+        "blocked": 639,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:18:30.198Z",
+    "updatedAt": "2026-12-03T11:23:46.191Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
