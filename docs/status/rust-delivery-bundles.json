@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26406,
+    "revision": 26416,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:54:02.520Z",
-      "expiresAt": "2026-12-03T11:24:02.520Z",
+      "heartbeatAt": "2026-12-03T10:57:01.465Z",
+      "expiresAt": "2026-12-03T11:27:01.465Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -284923,6 +284923,128 @@
         "nextAction": "Port legacy Work/Projects/PMS purchase and linked-source checks into same-transaction Social draft save/publish, then preserve Workflow receipt replay for existing social.draft.save and social.post.publish with exact payload binding and re-authorization (including original published draft readback). Qualify private exact POST feed/drafts mount and publish through signed PostgreSQL before deleting the three Apps Beta fallback branches. Keep Operations Handover and PMS shared TS callers tracked separately.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.social-draft-purchase",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Bind native Social draft commands to purchased authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "platform/composition/src/collaboration_social_home.rs",
+          "tests/integration/collaboration/rust-field-collaboration-selected-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.social-draft-purchase"
+        ],
+        "claim": null,
+        "baseSha": "1e8c9280d61b4dfb641e8d33a2088ec7e37a700e",
+        "implementedCommit": "c04450898e71893108add901b67c7244f41e7d45",
+        "lastPushedSha": "c04450898e71893108add901b67c7244f41e7d45",
+        "checks": [
+          {
+            "command": "native_social_draft_commands_require_new_work_and_preserve_native_history",
+            "note": "Signed directly composed Axum router, leased PostgreSQL: Enforced and Disabled 1/1 each. Enforced denies missing/draining purchase, active draft save and publish pass, draining exact native publish replay succeeds without a new receipt. Native draft receipt status now retained during final owner checks. This is not assembled private gateway mount proof.",
+            "result": "passed",
+            "sourceSha": "c04450898e71893108add901b67c7244f41e7d45"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Pass. External Collaboration field test WIP left unchanged. No TypeScript paths removed.",
+            "result": "passed",
+            "sourceSha": "c04450898e71893108add901b67c7244f41e7d45"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port exact pre-cutover Social save/publish receipts and fresh-key published recovery, then qualify linked Project/PMS capabilities, release and late mutations with signed tests. Add exact private gateway POST feed/drafts routes only after parity; remove three Apps Beta fallback branches in the same cutover. Confirm Handover and PMS shared writer callers separately.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.social-draft-purchase-signed",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Qualify signed native Social draft purchase and history",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.collaboration.social-draft-purchase-signed"
+        ],
+        "claim": null,
+        "baseSha": "1e8c9280d61b4dfb641e8d33a2088ec7e37a700e",
+        "implementedCommit": "c04450898e71893108add901b67c7244f41e7d45",
+        "lastPushedSha": "c04450898e71893108add901b67c7244f41e7d45",
+        "checks": [
+          {
+            "command": "native_social_draft_commands_require_new_work_and_preserve_native_history",
+            "note": "Signed directly composed Axum router, leased PostgreSQL: Enforced and Disabled 1/1 each. Enforced denies missing/draining purchase, active draft save and publish pass, draining exact native publish replay succeeds without a new receipt. Native draft receipt status now retained during final owner checks. This is not assembled private gateway mount proof.",
+            "result": "passed",
+            "sourceSha": "c04450898e71893108add901b67c7244f41e7d45"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Pass. External Collaboration field test WIP left unchanged. No TypeScript paths removed.",
+            "result": "passed",
+            "sourceSha": "c04450898e71893108add901b67c7244f41e7d45"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port exact pre-cutover Social save/publish receipts and fresh-key published recovery, then qualify linked Project/PMS capabilities, release and late mutations with signed tests. Add exact private gateway POST feed/drafts routes only after parity; remove three Apps Beta fallback branches in the same cutover. Confirm Handover and PMS shared writer callers separately.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.collaboration.native-social-receipt-status-parity",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Accept native Social owner result statuses on receipt revalidation",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/social_pg.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.native-social-receipt-status-parity"
+        ],
+        "claim": null,
+        "baseSha": "1e8c9280d61b4dfb641e8d33a2088ec7e37a700e",
+        "implementedCommit": "c04450898e71893108add901b67c7244f41e7d45",
+        "lastPushedSha": "c04450898e71893108add901b67c7244f41e7d45",
+        "checks": [
+          {
+            "command": "native_social_draft_commands_require_new_work_and_preserve_native_history",
+            "note": "Signed directly composed Axum router, leased PostgreSQL: Enforced and Disabled 1/1 each. Enforced denies missing/draining purchase, active draft save and publish pass, draining exact native publish replay succeeds without a new receipt. Native draft receipt status now retained during final owner checks. This is not assembled private gateway mount proof.",
+            "result": "passed",
+            "sourceSha": "c04450898e71893108add901b67c7244f41e7d45"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Pass. External Collaboration field test WIP left unchanged. No TypeScript paths removed.",
+            "result": "passed",
+            "sourceSha": "c04450898e71893108add901b67c7244f41e7d45"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port exact pre-cutover Social save/publish receipts and fresh-key published recovery, then qualify linked Project/PMS capabilities, release and late mutations with signed tests. Add exact private gateway POST feed/drafts routes only after parity; remove three Apps Beta fallback branches in the same cutover. Confirm Handover and PMS shared writer callers separately.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -284945,7 +285067,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T10:55:37.854Z",
+    "updatedAt": "2026-12-03T11:02:35.347Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
