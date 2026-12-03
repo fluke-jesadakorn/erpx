@@ -6760,7 +6760,7 @@
   ],
   "executionPlan": {
     "generatedAt": "2026-11-10T22:40:10+07:00",
-    "sourceHead": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+    "sourceHead": "540d40884e151d8704578bf04802a7ba86e5b462",
     "interpretation": "Model-neutral migration-first execution. Implementation progress is independent of strict owner/workflow qualification. Inventory is not implementation; unqualified does not mean no Rust code. The seven surface owners are outside the 41-owner denominator. Historical evidence remains scoped to its original source.",
     "ownerTotals": {
       "brand": {
@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27086,
+    "revision": 27089,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261203-g5-reconcile-2",
+      "runId": "run-20261203-g5-reconcile-3",
       "agentId": "codex-lead",
-      "startedAt": "2026-12-03T12:53:28.251Z",
-      "heartbeatAt": "2026-12-03T12:53:28.251Z",
-      "expiresAt": "2026-12-03T13:23:28.251Z",
-      "generation": 275,
-      "tokenHash": "58309bf88deb037d2b646ea7b92bc9faf7c0be65d89b5c67afae426324d38a26"
+      "startedAt": "2026-12-03T13:30:31.917Z",
+      "heartbeatAt": "2026-12-03T13:30:31.917Z",
+      "expiresAt": "2026-12-03T14:00:31.918Z",
+      "generation": 276,
+      "tokenHash": "51d3df5e1e11cd638f3e3802d19f1380cc0e5f65f2d2c82a5ea59dec94c3638b"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -17792,7 +17792,28 @@
         ],
         "requiredPorts": [],
         "allowedPaths": [
-          "apps/account/src/**"
+          "apps/account/src/**",
+          "products/account/ui/src/routes/**",
+          "platform/workplace/src/routes/api/v1/account/work-context/route.ts",
+          "platform/workplace/src/routes/work-role/page.tsx",
+          "platform/workplace/src/routes/product-entry/page.tsx",
+          "platform/workplace/src/routes/choose-work-role/page.tsx",
+          "modules/identity-access/ui/src/components/account-home.tsx",
+          "modules/identity-access/server/src/adapters/account-work-context.ts",
+          "modules/identity-access/server/src/public/account-work-context.ts",
+          "modules/identity-access/server/src/adapters/account-quick-access-request.ts",
+          "modules/identity-access/server/src/adapters/account-self-access.ts",
+          "modules/identity-access/server/src/adapters/iam-my-access.ts",
+          "modules/identity-access/server/src/adapters/iam-api.ts",
+          "modules/work-projection/server/src/adapters/quick-access-preferences.ts",
+          "modules/work-projection/server/src/adapters/account-switcher.ts",
+          "modules/organization/server/src/adapters/workspace-choices.ts",
+          "modules/organization/server/src/adapters/product-company.ts",
+          "modules/manage-erpx/server/src/adapters/beta-team.ts",
+          "modules/legal/server/src/adapters/legal/enrollment.ts",
+          "modules/legal/server/src/adapters/enrollment-continuation.ts",
+          "tests/unit/identity_access/**",
+          "tests/integration/identity_access/**"
         ],
         "resources": [
           "surface:account"
@@ -17805,7 +17826,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: After its owner packets complete, bind the account surface routes to the native owner ports, run surface transport tests/typecheck and report the exact diff to the lead.",
+        "nextAction": "Scope expanded to the real Account implementations (products/account/ui routes, workplace account/work-role entries, identity-access adapters, work-projection quick access, organization choices, manage-erpx join, legal enrollment). Delivery order from the 2026-12-03 audit: (1) account work-context/work-role read via the mounted field-service work-roles access/context/companies routes; (2) quick-access SSR/API switch to the native session-preferences read+command; (3) account IAM security GET/single-session revoke via account_security/recovery HTTP; (4) my-profile AccountHome organization choices via native work-role companies; (5) join and legal enrollment/continuation only after their native ports. P0 prerequisite: native provider-context read/select port (currently only Rust authority internals; TS provider-context-store holds the lock and nativePrepare) because it gates the 14 remaining product-sso failures.",
         "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -17869,7 +17890,39 @@
         ],
         "requiredPorts": [],
         "allowedPaths": [
-          "apps/admin/src/**"
+          "apps/admin/src/**",
+          "products/admin/ui/src/routes/**",
+          "platform/workplace/src/lib/native-admin-organization.ts",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/administration/**",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/erpx-management/**",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/technology/**",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/settings/business-readiness/**",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/settings/pilot-features/**",
+          "modules/identity-access/server/src/adapters/provider-context-store.ts",
+          "modules/identity-access/server/src/adapters/provider-context-selection.ts",
+          "modules/identity-access/server/src/adapters/provider-context.ts",
+          "modules/identity-access/server/src/adapters/provider-switcher.ts",
+          "modules/identity-access/server/src/adapters/authorization.ts",
+          "modules/identity-access/server/src/adapters/presentation-context-queries.ts",
+          "modules/identity-access/server/src/adapters/technology.ts",
+          "modules/identity-access/server/src/adapters/iam-api.ts",
+          "modules/platform-administration/server/src/adapters/release-acceptance.ts",
+          "modules/platform-administration/server/src/adapters/release-predicate.ts",
+          "modules/platform-administration/server/src/adapters/system-evidence.ts",
+          "modules/billing/server/src/adapters/billing-presentation.ts",
+          "modules/commercial/server/src/adapters/provider-page-context.ts",
+          "modules/commercial/server/src/adapters/provider-commercial.ts",
+          "modules/commercial/server/src/adapters/usage.ts",
+          "modules/commercial/server/src/adapters/projection.ts",
+          "modules/organization/server/src/adapters/department-authority-reads.ts",
+          "modules/organization/server/src/adapters/department-authority.ts",
+          "modules/organization/server/src/adapters/department-decisions.ts",
+          "modules/organization/server/src/adapters/native_r3_authority.rs",
+          "modules/pms/server/src/adapters/hospitality-rollout.ts",
+          "tests/unit/identity_access/**",
+          "tests/integration/identity_access/**",
+          "tests/integration/organization/**",
+          "tests/unit/admin/**"
         ],
         "resources": [
           "surface:admin"
@@ -17882,7 +17935,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: After its owner packets complete, bind the admin surface routes to the native owner ports, run surface transport tests/typecheck and report the exact diff to the lead.",
+        "nextAction": "Scope expanded to the real Admin implementations (products/admin/ui routes, workplace administration/erpx-management/settings presenters, identity-access provider/IAM/technology, platform-administration release, billing presentation, commercial provider/usage, organization authority, PMS rollout). Delivery order from the 2026-12-03 audit: first the P0 native provider-context read/select port (gates product-sso, Admin provider and IAM pages), then Admin organization-access fallback removal via the mounted people/access route, then Admin IAM GET via a real native lane-44 IAM backend (current backend rejects RouteFamily::Iam), then billing, release acceptance, commercial provider and PMS usage. Runtime configs ERPX_NATIVE_PLATFORM_IAM_CONFIG, ERPX_NATIVE_PLATFORM_RELEASE_COMMAND_CONFIG and ERPX_NATIVE_IAM_ROUTES_CONFIG are not published by dev/fixtures; do not switch those routes until the native backend and configuration exist.",
         "handoff": null,
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -285861,23 +285914,23 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 275,
-    "updatedAt": "2026-12-03T13:21:53.932Z",
+    "lastCoordinatorGeneration": 276,
+    "updatedAt": "2026-12-03T13:30:32.799Z",
     "handoff": {
       "fromRun": "run-20261128-route",
-      "verifiedPushedCheckpoint": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+      "verifiedPushedCheckpoint": "540d40884e151d8704578bf04802a7ba86e5b462",
       "remoteVerifiedAt": "origin/codex/rust-backend-migration contained 9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc when this closure evidence was recorded",
-      "summary": "Closed the Finance family, four native read tails, the brand/identity_access/commerce sales-delivery/finance writer packets and the manufacturing file-bind repair. Removed seven deferred duplicate brand scaffolds that blocked integration.final. Current-layout writer DML is zero for the closed owners; remaining SELECT read tails stay bound to named retire tasks. A1 acceptance and production traffic remain deferred."
+      "summary": "Closed nine native read/writer packets plus the manufacturing repair, removed seven deferred duplicate scaffolds, and expanded the Account/Admin surface scopes to their real products/platform/owner paths. The 2026-12-03 Account/Admin audit records the delivery order and the P0 native provider-context blocker; no route was switched without its native backend and runtime configuration. Strict audit remains 4347; A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261203-inbox-resume",
-      "runId": "run-20261203-g5-reconcile-2",
-      "at": "2026-12-03T12:53:28.251Z",
-      "reason": "Previous inbox-resume lease expired during a reviewed ledger path-scope reconciliation; no task claims were active, WIP preserved and checkout verified.",
+      "previousRunId": "run-20261203-g5-reconcile-2",
+      "runId": "run-20261203-g5-reconcile-3",
+      "at": "2026-12-03T13:30:31.918Z",
+      "reason": "Previous reconcile-2 lease expired during the reviewed Account/Admin scope refinement; no task claims were active, tree clean and pushed at 540d40884.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "9ceb2cc8caf44f5467ba5838df1d9c61d89d43dc",
+    "lastPushedSha": "540d40884e151d8704578bf04802a7ba86e5b462",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
