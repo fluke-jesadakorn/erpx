@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26416,
+    "revision": 26420,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T10:57:01.465Z",
-      "expiresAt": "2026-12-03T11:27:01.465Z",
+      "heartbeatAt": "2026-12-03T11:03:43.490Z",
+      "expiresAt": "2026-12-03T11:33:43.490Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285045,6 +285045,48 @@
         "nextAction": "Port exact pre-cutover Social save/publish receipts and fresh-key published recovery, then qualify linked Project/PMS capabilities, release and late mutations with signed tests. Add exact private gateway POST feed/drafts routes only after parity; remove three Apps Beta fallback branches in the same cutover. Confirm Handover and PMS shared writer callers separately.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.social-draft-legacy-publish-replay",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Recover published Social drafts with legacy Workflow receipts",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/collaboration.rs",
+          "platform/composition/src/collaboration_social_home.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.social-draft-legacy-publish-replay"
+        ],
+        "claim": null,
+        "baseSha": "69e91f65c85e8cc0f7c381848678808f1c4855a7",
+        "implementedCommit": "fd56318e5779f2aa04e441f49eb8c2d26191b565",
+        "lastPushedSha": "fd56318e5779f2aa04e441f49eb8c2d26191b565",
+        "checks": [
+          {
+            "command": "native_social_draft_commands_require_new_work_and_preserve_native_history",
+            "note": "Signed directly composed Axum/PostgreSQL: Enforced and Disabled 1/1 each. Fixture seeds exact legacy SHA-256 JSON.stringify field order and TS receipt without status. Original and fresh retry return the same published post without writes, mixed operation and changed-version reuse conflict, archived underlying post hidden. Earlier native save/publish and history cases retained.",
+            "result": "passed",
+            "sourceSha": "fd56318e5779f2aa04e441f49eb8c2d26191b565"
+          },
+          {
+            "command": "structure and test catalogue",
+            "note": "Both pass. No TypeScript paths removed. Assembled private mount and legacy save receipt remain unqualified.",
+            "result": "passed",
+            "sourceSha": "fd56318e5779f2aa04e441f49eb8c2d26191b565"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Preserve legacy Social draft save replay with the ordered TS schema shape (including optional/null distinctions and default expectedVersion), qualify purchase/source and gateway route parity, then delete Apps Beta POST draft fallbacks. Retain Handover and PMS shared callers under their own retirement scope.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -285067,7 +285109,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:02:35.347Z",
+    "updatedAt": "2026-12-03T11:06:34.509Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
