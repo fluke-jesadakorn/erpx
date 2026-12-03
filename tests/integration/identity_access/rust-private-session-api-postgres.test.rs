@@ -7527,6 +7527,8 @@ async fn mounted_candidate_privacy_preserves_company_legal_authority_and_purchas
                  consented_at,retention_until,created_by,created_at,updated_at)
                  VALUES ('candidate-native','company','Synthetic candidate','candidate@example.test','12345',
                            'Synthetic consent',0,'2028-01-01','fixture-a',0,0),
+                        ('candidate-retained','company','Retained candidate','retained-candidate@example.test',NULL,
+                           'Synthetic consent',0,'2028-01-01','fixture-a',0,0),
                         ('candidate-foreign','foreign-company','Foreign candidate','foreign@example.test',NULL,
                            'Synthetic consent',0,'2028-01-01','fixture-b',0,0);"#,
         ).execute(db).await.unwrap();
@@ -7584,7 +7586,10 @@ async fn mounted_candidate_privacy_preserves_company_legal_authority_and_purchas
                          SELECT 'privacy-recruit-active',company_id,package_id,'fixture-a','fixture',NULL,
                            jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
                             'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
-                         FROM company_package_grants WHERE company_id='company' AND package_id='recruit';"#,
+                         FROM company_package_grants WHERE company_id='company' AND package_id='recruit';
+                       INSERT INTO company_package_history_rights(company_id,package_id,package_version,
+                           source_event_id,source_image,source_grant_version,retained_at)
+                         VALUES('company','recruit',1,'privacy-recruit-active','after',1,0);"#,
                 ).execute(db).await.unwrap();
             }
             let (status, held) = send(false, "candidate-native", "hold", 1, "privacy-hold", "7").await;
@@ -7646,6 +7651,49 @@ async fn mounted_candidate_privacy_preserves_company_legal_authority_and_purchas
                 "SELECT action FROM talent_candidate_privacy_events WHERE candidate_id='candidate-native' ORDER BY candidate_version",
             ).fetch_all(db).await.unwrap();
             assert_eq!(events, ["hold", "withdraw", "release", "erase"]);
+            let redacted: (String, String, Option<String>, i64, bool) = sqlx::query_as(
+                "SELECT legal_name,email,phone,version,privacy_hold FROM talent_candidates WHERE id='candidate-native'",
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(redacted, ("Erased recruitment contact".to_owned(), "candidate-native@erased.invalid".to_owned(), None, 5, false));
+            let audit_counts: (i64, i64) = sqlx::query_as(
+                "SELECT (SELECT count(*) FROM audit_events WHERE record_id='candidate-native' AND action LIKE 'talent.privacy.%'),
+                        (SELECT count(*) FROM outbox_events WHERE aggregate_id='candidate-native' AND event_type LIKE 'talent.privacy.%')",
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(audit_counts, (4, 4));
+
+            if enforce {
+                let (status, retained_hold) = send(false, "candidate-retained", "hold", 1, "privacy-retained-hold", "7").await;
+                assert_eq!(status, StatusCode::OK, "{retained_hold}");
+                for (state, version) in [("draining", 2_i32), ("inactive", 3_i32)] {
+                    // Exact audited package transition. Commercial obligations have their own leased integration.
+                    sqlx::query(
+                        "WITH prior AS MATERIALIZED (
+                             SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                               'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence) value
+                             FROM company_package_grants WHERE company_id='company' AND package_id='recruit'
+                         ), changed AS (
+                             UPDATE company_package_grants SET state=$1,version=$2,updated_at=0
+                             WHERE company_id='company' AND package_id='recruit' RETURNING *
+                         )
+                         INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                         SELECT 'privacy-recruit-'||changed.state,changed.company_id,changed.package_id,'fixture-a','fixture',prior.value,
+                           jsonb_build_object('companyId',changed.company_id,'packageId',changed.package_id,'packageVersion',changed.package_version,
+                            'state',changed.state,'startsAt',changed.starts_at,'endsAt',changed.ends_at,'version',changed.version,
+                            'reason',changed.reason,'evidence',changed.evidence),0
+                         FROM changed CROSS JOIN prior",
+                    ).bind(state).bind(version).execute(db).await.unwrap();
+                    let (status, withdrawal) = send(false, "candidate-retained", "withdraw", 2, "privacy-retained-withdraw", "7").await;
+                    assert_eq!(status, StatusCode::OK, "{withdrawal}");
+                    assert_eq!(withdrawal["data"], json!({"id":"candidate-retained","status":"withdrawn","version":3,"privacyHold":true}));
+                }
+                let (status, held) = send(true, "candidate-retained", "erase", 3, "privacy-retained-erase", "7").await;
+                assert_eq!(status, StatusCode::CONFLICT, "{held}");
+                assert_eq!(held["error"]["code"], "CANDIDATE_ERASURE_BLOCKED");
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM talent_candidate_privacy_events WHERE candidate_id='candidate-retained'",
+                ).fetch_one(db).await.unwrap();
+                assert_eq!(count, 2);
+            }
         }).await;
     }).await;
 }

@@ -1,1 +1,1 @@
-export {hireHandoffPayGroupSourceLocks,hireHandoffPayGroupSourceImage,talentPurchaseControls,withTalentHirePurchasedCommand,withTalentPrivacyPurchasedCommand,withTalentPurchasedRead} from "@erpx/talent-server/adapters/purchases";
+export {hireHandoffPayGroupSourceLocks,hireHandoffPayGroupSourceImage,talentPurchaseControls,withTalentHirePurchasedCommand,withTalentPurchasedRead} from "@erpx/talent-server/adapters/purchases";

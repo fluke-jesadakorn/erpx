@@ -1,4 +1,4 @@
-import {z} from 'zod';import {samePerson} from "@erpx/identity-access-ui/lib/iam";import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import type {snapshotMoney} from '@erpx/finance-server/public/company-money';import {BusinessRuleError,type Clock} from '@erpx/platform-shared-server/index';import type {PayrollStatutoryCommands} from '@erpx/people-payroll-server/application/payroll-statutory';import {hireConsumptionSchema,candidatePrivacySchema,type Source,companyScope} from '@erpx/people-payroll-server/domain/people-handoffs';export interface PeopleHandoffRepository<Effect>{readHireSourceRow(id:string,companyId:string):Promise<Source|null>;
+import {z} from 'zod';import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import type {snapshotMoney} from '@erpx/finance-server/public/company-money';import {BusinessRuleError,type Clock} from '@erpx/platform-shared-server/index';import type {PayrollStatutoryCommands} from '@erpx/people-payroll-server/application/payroll-statutory';import {hireConsumptionSchema,type Source,companyScope} from '@erpx/people-payroll-server/domain/people-handoffs';export interface PeopleHandoffRepository<Effect>{readHireSourceRow(id:string,companyId:string):Promise<Source|null>;
 readHireHandoffQueueEffect(companyId:string):Promise<{results:(Record<string,unknown>)[]}>;
 readConsumeHireHandoffReceipt(id:string,companyId:string):Promise<Record<string,unknown>|null>;
 readConsumeHireHandoffGroup(payGroupId:string,companyId:string):Promise<{id:string;currency:string;frequency:string}|null>;
@@ -16,12 +16,7 @@ stageConsumeHireHandoffEffect3(personId:string,companyId:string,legal_name:strin
 stageConsumeHireHandoffEffect4(engagementId:string,personId:string,companyId:string,branch_id:string,department_id:string | null,start_date:string,job_title:string,currency:string,payGroupId:string,userId:string,now:number,now2:number):Promise<Effect>;
 stageConsumeHireHandoffEffect5(compensationId:string,engagementId:string,start_date:string,frequency:string,base_amount_minor:number,currency:string,userId:string,now:number,now2:number,companyId:string):Promise<Effect>;
 stageConsumeHireHandoffEffect6(id:string,id2:string,companyId:string,personId:string,engagementId:string,compensationId:string,offer_version:number,candidate_version:number,digest:string,evidenceRef:string,userId:string,key:string,now:number):Effect;
-readChangeCandidatePrivacyRow(candidateId:string,companyId:string):Promise<{id:string;status:string;privacy_hold:boolean;privacy_requested_by:string|null;version:number;retention_until:string}|null>;
-stageChangeCandidatePrivacyEffect(candidateId:string):Effect;
-guard21(key:string,value:"candidate-privacy",candidateId:string,companyId:string,version:number,status:string,value2:0 | 1):Effect;
-stageChangeCandidatePrivacyEffect2(value:string,version:number,now:number,candidateId:string):Effect;
-stageChangeCandidatePrivacyEffect3(status:string,privacyHold:boolean,action:"hold" | "release" | "withdraw",userId:string,version:number,now:number,candidateId:string):Effect;
-stageChangeCandidatePrivacyEffect4(value:string,candidateId:string,companyId:string,action:"hold" | "release" | "withdraw" | "erase",version:number,userId:string,reason:string,key:string,now:number):Effect;}export interface PeopleHandoffPorts<Effect>{repository:PeopleHandoffRepository<Effect>;clock:Clock;hash(value:string):Promise<string>;authorize(actor:WorkContext,permission:string):WorkContext;prepare(holdingId:string):Promise<void>;commands:PayrollStatutoryCommands<Effect>;money(actor:WorkContext,input:Parameters<typeof snapshotMoney>[2]):Promise<{statement:Effect}>;}export function createPeopleHandoffApplication<Effect>(ports:PeopleHandoffPorts<Effect>){const repository=ports.repository;async function hireSource(actor:WorkContext,id:string){
+}export interface PeopleHandoffPorts<Effect>{repository:PeopleHandoffRepository<Effect>;clock:Clock;hash(value:string):Promise<string>;authorize(actor:WorkContext,permission:string):WorkContext;prepare(holdingId:string):Promise<void>;commands:PayrollStatutoryCommands<Effect>;money(actor:WorkContext,input:Parameters<typeof snapshotMoney>[2]):Promise<{statement:Effect}>;}export function createPeopleHandoffApplication<Effect>(ports:PeopleHandoffPorts<Effect>){const repository=ports.repository;async function hireSource(actor:WorkContext,id:string){
   const row=await repository.readHireSourceRow(id,actor.companyId);if(!row)throw new BusinessRuleError(404,"HIRE_HANDOFF_NOT_FOUND","Hire handoff not found.");return row;
 }
 async function hireHandoffQueue(actor:WorkContext){
@@ -55,18 +50,4 @@ async function consumeHireHandoff(actor:WorkContext,input:z.infer<typeof hireCon
     money.statement,repository.stageConsumeHireHandoffEffect6(id,source.id,actor.companyId,personId,engagementId,compensationId,source.offer_version,source.candidate_version,digest,input.evidenceRef,actor.userId,key,now),
   ]);
 }
-async function changeCandidatePrivacy(actor:WorkContext,candidateId:string,input:z.infer<typeof candidatePrivacySchema>,key:string){
-  actor=ports.authorize(actor,input.action==="hold"?"legal.hold":input.action==="release"?"legal.hold.release":input.action==="erase"?"legal.destroy":"people.manage");companyScope(actor);
-  await ports.prepare(actor.holdingId);const operation=`talent.privacy.${input.action}`,prior=await ports.commands.replay(actor,key,operation,candidateId,input);if(prior)return prior;
-  const row=await repository.readChangeCandidatePrivacyRow(candidateId,actor.companyId);if(!row)throw new BusinessRuleError(404,"CANDIDATE_NOT_FOUND","Candidate not found.");
-  if(row.version!==input.expectedVersion||row.status==="erased")throw new BusinessRuleError(409,"CANDIDATE_CHANGED","Review the current candidate revision.");
-  if(input.action==="hold"&&row.privacy_hold||input.action==="release"&&!row.privacy_hold||input.action==="withdraw"&&row.status!=="active")throw new BusinessRuleError(409,"CANDIDATE_PRIVACY_STATE","This privacy action is unavailable in the current state.");
-  if(input.action==="erase"&&(row.status!=="withdrawn"||row.privacy_hold))throw new BusinessRuleError(409,"CANDIDATE_ERASURE_BLOCKED","Withdraw recruitment processing and release active preservation holds before erasure.");
-  if(input.action==="erase"&&samePerson(actor,row.privacy_requested_by))throw new BusinessRuleError(403,"SELF_APPROVAL","Another Legal destruction reviewer must authorize recruitment contact erasure.");
-  const status=input.action==="erase"?"erased":input.action==="withdraw"?"withdrawn":row.status,version=row.version+1,result={id:candidateId,status,version,privacyHold:input.action==="hold"?true:input.action==="release"?false:row.privacy_hold};
-  return ports.commands.commit(actor,key,operation,input,candidateId,version,result,[
-    repository.stageChangeCandidatePrivacyEffect(candidateId),repository.guard21(key,"candidate-privacy",candidateId,actor.companyId,row.version,row.status,row.privacy_hold?1:0),
-    ...(input.action==="erase"?[repository.stageChangeCandidatePrivacyEffect2(`${candidateId}@erased.invalid`,version,ports.clock.now(),candidateId)]:[repository.stageChangeCandidatePrivacyEffect3(status,result.privacyHold,input.action,actor.userId,version,ports.clock.now(),candidateId)]),
-    repository.stageChangeCandidatePrivacyEffect4(`candidate-privacy-${key}`,candidateId,actor.companyId,input.action,version,actor.userId,input.reason,key,ports.clock.now()),
-  ]);
-}return {hireHandoffQueue,consumeHireHandoff,changeCandidatePrivacy};}
+return {hireHandoffQueue,consumeHireHandoff};}

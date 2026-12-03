@@ -175,8 +175,8 @@ vi.mock('next/headers',()=>({headers:async()=>new Headers({host:sourcePage.host,
 vi.mock("@erpx/identity-access-server/public/authorization",()=>({requireWorkContext:async()=>sourcePage.learningActor??sourceActor,publicScope:(value:WorkContext)=>value.scope}));
 vi.mock("@erpx/platform-workplace/lib/native-learning",()=>({nativeLearningDetailPage:sourcePage.learning,nativeLearningWorkspacePage:sourcePage.learning}));
 vi.mock("@erpx/talent-server/public/talent",()=>({talentDetail:sourcePage.talent}));
-vi.mock("@erpx/talent-server/public/native-talent-lifecycle-page",()=>({nativeTalentLifecycleAvailable:()=>false,nativeTalentLifecycleCommand:vi.fn()}));
-vi.mock("@erpx/people-payroll-server/public/people-handoffs",async()=>({...await import('@erpx/people-payroll-server/domain/people-handoffs'),changeCandidatePrivacy:sourcePage.privacyCommand}));
+vi.mock("@erpx/talent-server/public/native-talent-lifecycle-page",()=>({nativeTalentLifecycleAvailable:()=>false,nativeTalentLifecycleCommand:vi.fn(),nativeCandidatePrivacyCommand:sourcePage.privacyCommand}));
+vi.mock("@erpx/people-payroll-server/public/people-handoffs",async()=>({...await import('@erpx/people-payroll-server/domain/people-handoffs')}));
 vi.mock("@erpx/people-payroll-server/public/hire-handoff-workspace",()=>({hireHandoffWorkspace:sourcePage.hire}));
 vi.mock("@erpx/talent-server/public/candidate-privacy-workspace",()=>({candidatePrivacyWorkspace:sourcePage.privacy}));
 vi.mock("@erpx/work-projection-server/public/page-error",()=>({pageError:(error:unknown)=>{throw error;}}));
@@ -250,8 +250,9 @@ describe('Bounded Company candidate privacy without contact disclosure',()=>{
    const nonObject=await talentPOST(request('null'),context);expect(nonObject.status).toBe(422);expect(await nonObject.json()).toMatchObject({error:{code:'INVALID_BODY'}});
    const wrongOrigin=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'}),'original-key','https://attacker.test'),context);expect(wrongOrigin.status).toBe(403);
    const missingKey=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'}),''),context);expect(missingKey.status).toBe(422);
-   const accepted=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'})),context);
-   expect(accepted.status).toBe(200);expect(accepted.headers.get('Cache-Control')).toBe('private, no-store');expect(sourcePage.privacyCommand).toHaveBeenCalledExactlyOnceWith(sourceActor,'actual-private-candidate',{action:'hold',expectedVersion:1,reason:'Preserve evidence'},'original-key');
+   const acceptedRequest=request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'}));
+   const accepted=await talentPOST(acceptedRequest,context);
+   expect(accepted.status).toBe(200);expect(accepted.headers.get('Cache-Control')).toBe('private, no-store');expect(sourcePage.privacyCommand).toHaveBeenCalledExactlyOnceWith(acceptedRequest,sourceActor,'actual-private-candidate',{action:'hold',expectedVersion:1,reason:'Preserve evidence'},'original-key');
    const extra=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence',companyId:'foreign'})),context);expect(extra.status).toBe(422);expect(sourcePage.privacyCommand).toHaveBeenCalledOnce();
   }finally{sourcePage.learningActor=undefined;}
  });

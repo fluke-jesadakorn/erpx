@@ -45,16 +45,13 @@ describe('talent read-tail r29 assertion EXISTS guard family dedupe', () => {
   it('keeps source consumers, binds and locks unchanged', async () => {
     const text = await readFile(file, 'utf8');
     for (const ref of [
-      'const candidateLockSql=(mode:\'SHARE\'|\'UPDATE\')=>`SELECT id FROM talent_candidates WHERE id=? FOR ${mode}`;',
-      'stageConsumeHireHandoffEffect2(candidate_id:string){return database.prepare(candidateLockSql("SHARE")).bind(candidate_id);}',
-      'stageChangeCandidatePrivacyEffect(candidateId:string){return database.prepare(candidateLockSql("UPDATE")).bind(candidateId);}',
-      'existsVersionRow("talent_candidates"," AND status=? AND privacy_hold::int=?")',
+      'stageConsumeHireHandoffEffect2(candidate_id:string){return database.prepare("SELECT id FROM talent_candidates WHERE id=? FOR SHARE").bind(candidate_id);}',
       '[id,companyId,expectedOfferVersion,expectedCandidateVersion,today]',
       '[id]);}',
       'guard9(key:string,value:"hire-source"',
       'guard10(key:string,value:"hire-not-consumed"',
     ]) expect(text, ref).toContain(ref);
-    expect(text).not.toMatch(/LOCK TABLE|pg_advisory/i);
+    expect(text).not.toMatch(/candidate-privacy|FOR UPDATE|LOCK TABLE|pg_advisory/i);
   });
 
   it('lowers the talent owner SELECT KPI strictly below the recorded 50 r28 baseline', async () => {

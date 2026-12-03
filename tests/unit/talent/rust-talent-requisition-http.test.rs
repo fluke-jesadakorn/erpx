@@ -502,45 +502,21 @@ async fn command_plan_returns_owner_authored_hire_handoff_reads() {
         serde_json::json!(["handoff-1", "company"])
     );
 
-    let (status, body, _) = http(
-        addr,
-        post(
-            "/api/v1/holdings/acme/talent/command-plan",
-            "acme.example.test",
-            None,
-            r#"{"kind":"talent_rd_change_candidate_privacy_row","values":["cand-1","company"]}"#,
-        ),
-    )
-    .await;
-    assert_eq!(status, 200);
-    assert_eq!(
-        body["data"]["statements"][0]["sql"],
-        serde_json::json!(
-            "SELECT id,status,privacy_hold,privacy_requested_by,version,retention_until FROM talent_candidates WHERE id=? AND company_id=?"
-        )
-    );
-    assert_eq!(
-        body["data"]["statements"][0]["values"],
-        serde_json::json!(["cand-1", "company"])
-    );
-
-    // Wrong bind arity fails closed for both registered kinds.
-    for kind in [
-        "talent_rd_consume_hire_handoff_receipt",
-        "talent_rd_change_candidate_privacy_row",
+    for (payload, expected) in [
+        (r#"{"kind":"talent_rd_change_candidate_privacy_row","values":["cand-1","company"]}"#, 422),
+        (r#"{"kind":"talent_rd_consume_hire_handoff_receipt","values":["cand-1"]}"#, 422),
     ] {
-        let payload = format!(r#"{{"kind":"{kind}","values":["cand-1"]}}"#);
         let (status, _, _) = http(
             addr,
             post(
                 "/api/v1/holdings/acme/talent/command-plan",
                 "acme.example.test",
                 None,
-                &payload,
+                payload,
             ),
         )
         .await;
-        assert_eq!(status, 422);
+        assert_eq!(status, expected);
     }
 
     server.abort();

@@ -80,17 +80,6 @@ const READ_CONSUME_HIRE_HANDOFF_RECEIPT: NativeTalentReadStatement = NativeTalen
     bind_count: 2,
 };
 
-/// Native successor of the TypeScript `peopleHireHandoffFacts` candidate
-/// privacy row read. The caller binds `[candidate_id, company_id]` on its unit.
-pub const RD_CHANGE_CANDIDATE_PRIVACY_ROW: &str = "talent_rd_change_candidate_privacy_row";
-const SQL_RD_CHANGE_CANDIDATE_PRIVACY_ROW: &str =
-    "SELECT id,status,privacy_hold,privacy_requested_by,version,retention_until FROM talent_candidates WHERE id=? AND company_id=?";
-const READ_CHANGE_CANDIDATE_PRIVACY_ROW: NativeTalentReadStatement = NativeTalentReadStatement {
-    kind: RD_CHANGE_CANDIDATE_PRIVACY_ROW,
-    sql: SQL_RD_CHANGE_CANDIDATE_PRIVACY_ROW,
-    bind_count: 2,
-};
-
 /// Native successors of the TypeScript `nativeTalentWorkspace` list reads. The
 /// caller binds `[company_id, branch_id, branch_id, department_id,
 /// department_id]` (requisitions) or `[company_id]` (candidates) on its unit.
@@ -344,7 +333,6 @@ const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_HIRE_HANDOFFS,
     READ_PRIVACY_HISTORY,
     READ_CONSUME_HIRE_HANDOFF_RECEIPT,
-    READ_CHANGE_CANDIDATE_PRIVACY_ROW,
     READ_WORKSPACE_REQUISITIONS,
     READ_WORKSPACE_CANDIDATES,
     READ_SENSITIVE_OFFER,
@@ -401,7 +389,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 29);
+        assert_eq!(STATEMENTS.len(), 28);
     }
 
     #[test]
@@ -539,10 +527,6 @@ mod tests {
                 RD_CONSUME_HIRE_HANDOFF_RECEIPT,
                 SQL_RD_CONSUME_HIRE_HANDOFF_RECEIPT,
             ),
-            (
-                RD_CHANGE_CANDIDATE_PRIVACY_ROW,
-                SQL_RD_CHANGE_CANDIDATE_PRIVACY_ROW,
-            ),
         ];
         for (kind, sql) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
@@ -560,7 +544,7 @@ mod tests {
             assert_eq!(sql.matches('?').count(), 2);
         }
         assert!(read_statement("talent_rd_consume_hire_handoff_receipt").is_some());
-        assert!(read_statement("talent_rd_change_candidate_privacy_row").is_some());
+        assert!(read_statement("talent_rd_change_candidate_privacy_row").is_none());
     }
 
     #[test]
@@ -779,7 +763,7 @@ mod tests {
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 29);
+        assert_eq!(STATEMENTS.len(), 28);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
