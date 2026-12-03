@@ -354,13 +354,17 @@ const receiptUnavailable = () => new ApiError(
 );
 
 async function receiptBusinessError(response: Response): Promise<ApiError> {
-  if ([401, 403, 404, 409, 422].includes(response.status)) {
+  if ([401, 403, 404, 409, 422, 503].includes(response.status)) {
     try {
       const value: unknown = JSON.parse(new TextDecoder().decode(await bytes(response.body, 8192)));
-      if (object(value) && object(value.error) &&
-          text(value.error.code, 120) && /^[A-Z][A-Z0-9_]+$/.test(value.error.code) &&
-          text(value.error.message, 512)) {
-        return new ApiError(response.status, value.error.code, value.error.message);
+      if (object(value) && object(value.error)) {
+        const { code, message } = value.error;
+        if (response.status === 503) {
+          if (code === 'NATIVE_FINANCE_RECEIPT_REQUIRED')
+            return new ApiError(503, code, 'Use the native Field receipt interface. Native confirmation retains its issued copy.');
+        } else if (text(code, 120) && /^[A-Z][A-Z0-9_]+$/.test(code) && text(message, 512)) {
+          return new ApiError(response.status, code, message);
+        }
       }
     } catch { /* The owner error envelope is optional. */ }
     if (response.status === 404)

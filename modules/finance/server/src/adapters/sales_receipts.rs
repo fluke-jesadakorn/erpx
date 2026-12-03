@@ -330,7 +330,17 @@ pub async fn read_customer_receipt(
         return Ok(None);
     };
     if row.try_get::<bool, _>("field_owned")? {
-        return Ok(None);
+        // The Field receipt workspace admits Company-scope Finance only.
+        // Scoped callers receive the same result as an absent receipt.
+        if branch.is_some() || department.is_some() {
+            return Ok(None);
+        }
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "NATIVE_FINANCE_RECEIPT_REQUIRED",
+            "Use the native Field receipt interface. Native confirmation retains its issued copy.",
+        )
+        .into());
     }
     let snapshot_json: String = row.try_get("snapshot_json")?;
     let snapshot = serde_json::from_str(&snapshot_json).map_err(|_| unavailable())?;

@@ -1433,6 +1433,8 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
                VALUES('mounted-ordinary-payment','company','receipt','RCT-MOUNTED','2026-01-02',
                          'THB',10000,0,'settled','fixture-a',0,0),
                      ('mounted-foreign-payment','receipt-other','receipt','RCT-OTHER','2026-01-02',
+                         'THB',10000,0,'settled','fixture-a',0,0),
+                     ('mounted-field-payment','company','receipt','RCT-FIELD','2026-01-02',
                          'THB',10000,0,'settled','fixture-a',0,0);",
         )
         .execute(db.raw())
@@ -1444,6 +1446,8 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
                VALUES('mounted-ordinary','company','mounted-ordinary-payment','RC-MOUNTED','2026-01-02',
                          'THB',10000,$1,$2,$3,'fixture-a',0),
                      ('mounted-foreign','receipt-other','mounted-foreign-payment','RC-OTHER','2026-01-02',
+                         'THB',10000,'{}',$2,$3,'fixture-a',0),
+                     ('mounted-field','company','mounted-field-payment','RC-FIELD','2026-01-02',
                          'THB',10000,'{}',$2,$3,'fixture-a',0)",
         )
         .bind(SNAPSHOT)
@@ -1518,6 +1522,25 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
         )
         .bind(HTML)
         .bind(&sha)
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        // Attach the exact persisted owner marker after the synthetic payment and receipt
+        // are present. The real Field writer and its authorization are exercised separately.
+        sqlx::raw_sql(
+            r#"INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,due_date,
+                 currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,debit_account_id,
+                 credit_account_id,source_type,source_id,created_by,created_at,updated_at)
+               VALUES('mounted-field-invoice','company','mounted-sales-customer','receivable','MOUNTED-FI',
+                         '2026-01-02','2026-01-31','THB',10000,0,10000,10000,'cash','sales',
+                         'field_service','mounted-field-visit','fixture-a',0,0);
+               INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at)
+               VALUES('mounted-field-payment-origin','finance.payment.create','fixture-a','synthetic',
+                         'mounted-field-payment','{"settlementInvoiceId":"mounted-field-invoice"}',0),
+                     ('mounted-foreign-field-origin','finance.payment.create','fixture-a','synthetic',
+                         'mounted-foreign-payment','{"settlementInvoiceId":"mounted-field-invoice"}',0);"#,
+        )
         .execute(db.raw())
         .await
         .unwrap();
@@ -1608,21 +1631,35 @@ async fn mounted_finance_sales_receipt_preserves_selected_read_authority() {
                     )
                     .await;
                 }
-                let mut scoped = request("GET", "mounted-sales-original", export, true, "7");
-                scoped.headers_mut().insert(
-                    "x-erpx-workspace-branch",
-                    axum::http::HeaderValue::from_static("receipt-branch"),
+                let field = send("GET", "mounted-field", export, true, "7").await.unwrap();
+                let status = field.status();
+                assert_eq!(field.headers()["cache-control"], "private, no-store");
+                let bytes = to_bytes(field.into_body(), 64 * 1024).await.unwrap();
+                assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{}", String::from_utf8_lossy(&bytes));
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+                    serde_json::json!({"error":{
+                        "code":"NATIVE_FINANCE_RECEIPT_REQUIRED",
+                        "message":"Use the native Field receipt interface. Native confirmation retains its issued copy."
+                    }}),
                 );
-                scoped.headers_mut().insert(
-                    "x-erpx-workspace-department",
-                    axum::http::HeaderValue::from_static("receipt-department"),
-                );
-                error(
-                    router.clone().oneshot(scoped).await.unwrap(),
-                    StatusCode::NOT_FOUND,
-                    "RECEIPT_NOT_FOUND",
-                )
-                .await;
+                for id in [original, "mounted-field"] {
+                    let mut scoped = request("GET", id, export, true, "7");
+                    scoped.headers_mut().insert(
+                        "x-erpx-workspace-branch",
+                        axum::http::HeaderValue::from_static("receipt-branch"),
+                    );
+                    scoped.headers_mut().insert(
+                        "x-erpx-workspace-department",
+                        axum::http::HeaderValue::from_static("receipt-department"),
+                    );
+                    error(
+                        router.clone().oneshot(scoped).await.unwrap(),
+                        StatusCode::NOT_FOUND,
+                        "RECEIPT_NOT_FOUND",
+                    )
+                    .await;
+                }
                 if enforced {
                     error(
                         send("GET", "mounted-ordinary", export, true, "7").await.unwrap(),

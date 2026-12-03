@@ -159,6 +159,28 @@ describe('strict native Finance sales-receipt transport', () => {
     }
   });
 
+  it('preserves the Field owner 503 with fixed public text for detail and export', async () => {
+    const examples = [
+      [
+        'NATIVE_FINANCE_RECEIPT_REQUIRED',
+        'NATIVE_FINANCE_RECEIPT_REQUIRED',
+        'Use the native Field receipt interface. Native confirmation retains its issued copy.',
+      ],
+      ['INTERNAL_STORAGE_FAILURE', 'NATIVE_FINANCE_SALES_RECEIPT_UNAVAILABLE', 'Unable to load the receipt.'],
+    ] as const;
+    for (const [ownerCode, code, message] of examples) {
+      const transport = vi.fn(async () => Response.json(
+        { error: { code: ownerCode, message: 'Internal owner detail' } },
+        { status: 503 },
+      ));
+      const reader = createStrictNativeSalesReceiptTransport(config(), transport);
+      await expect(reader.detail(headers(), actor, 'acme', receipt.id))
+        .rejects.toMatchObject({ status: 503, code, message });
+      await expect(reader.export(headers(), actor, 'acme', receipt.id))
+        .rejects.toMatchObject({ status: 503, code, message });
+    }
+  });
+
   it('serves the immutable HTML copy and standard headers and rejects a missing hash', async () => {
     const html = '<!doctype html>ใบเสร็จ\n';
     const transport = vi.fn()
