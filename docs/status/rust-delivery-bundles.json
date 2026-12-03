@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27143,
+    "revision": 27144,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -268287,7 +268287,7 @@
           "shared-integration",
           "database-browser"
         ],
-        "nextAction": "Mount is verified. Next: add a dedicated native Leave transport for SSR/API, switch leaveSummary/listOwnLeavePage and the four summary route files, then delete the TS read SQL. Attestation/media R3 mounts remain unwired."
+        "nextAction": "Mount is verified but not parity-complete. Add native Workforce purchase controls and the revoked-assignment PEOPLE_ACCESS_CHANGED refusal to the summary, then switch the Next transport/SSR callers and delete the TS read SQL. Attestation/media R3 mounts remain unwired."
       },
       {
         "goalId": "G4",
@@ -286657,7 +286657,7 @@
       }
     },
     "lastCoordinatorGeneration": 281,
-    "updatedAt": "2026-12-03T21:47:06.434Z",
+    "updatedAt": "2026-12-03T21:47:42.813Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
