@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26424,
+    "revision": 26428,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261203-inbox-resume",
       "agentId": "codex-lead",
       "startedAt": "2026-12-03T08:49:45.857Z",
-      "heartbeatAt": "2026-12-03T11:08:05.989Z",
-      "expiresAt": "2026-12-03T11:38:05.989Z",
+      "heartbeatAt": "2026-12-03T11:14:11.345Z",
+      "expiresAt": "2026-12-03T11:44:11.345Z",
       "generation": 274,
       "tokenHash": "30d1e92b995bb449ec29602f509b937472e60249a44e61f2acec32ad8def2c40"
     },
@@ -285131,6 +285131,89 @@
         "nextAction": "Prove signed Social draft save/update/publish via the assembled private gateway and exact selected Work authority. Align create body id stripping, update path identity and validation, explicit audience null and selected branch/department, then cut the three Apps Beta TS fallback branches with purchase and historical receipt checks. Handover and PMS remain separate consumers.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.social-draft-audience-and-path",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Bind Social Draft audience and resource path to owner scope",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/application/social.rs",
+          "modules/collaboration/server/src/adapters/social.rs",
+          "modules/collaboration/server/src/adapters/social_http.rs",
+          "modules/collaboration/server/src/adapters/social_http_wire.rs",
+          "modules/collaboration/server/src/public/native-social-page.ts",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/beta/[[...path]]/route.ts",
+          "tests/integration/collaboration/rust-social-postgres.test.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:ports.collaboration.social-draft-audience-and-path"
+        ],
+        "claim": null,
+        "baseSha": "56b1972ceb14344e82dba2d1e501ff2f7a707829",
+        "implementedCommit": "2b237e22ecbc09083f96e25acd91ba3c650d382f",
+        "lastPushedSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-collaboration-server --test social_postgres -- draft",
+            "result": "passed",
+            "note": "6 PostgreSQL cases",
+            "sourceSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f"
+          },
+          {
+            "command": "signed Social Draft integration, package enforced",
+            "result": "passed",
+            "note": "1 PostgreSQL case against the Social router",
+            "sourceSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f"
+          },
+          {
+            "command": "signed Social Draft integration, package disabled",
+            "result": "passed",
+            "note": "1 PostgreSQL case against the Social router",
+            "sourceSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f"
+          },
+          {
+            "command": "Vitest work-social-api.test.ts",
+            "result": "passed",
+            "note": "4 unit cases",
+            "sourceSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "note": "Repository layout passes",
+            "sourceSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f"
+          },
+          {
+            "command": "bun run test:catalogue",
+            "result": "passed",
+            "note": "Test catalogue validates",
+            "sourceSha": "2b237e22ecbc09083f96e25acd91ba3c650d382f"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/beta/[[...path]]/route.ts",
+            "consumers": [
+              "draft create",
+              "draft update",
+              "draft publish"
+            ],
+            "before": 3,
+            "after": 3,
+            "removalCondition": "Verify Files reconciliation and publication binding plus audience membership in both package modes through the assembled private gateway; remove all three TS fallbacks in the qualifying milestone."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Port the TypeScript attachment reconciliation and publish binding into the Rust Social/Files transaction. Check active selected organization, team, project and participant audience/link authority in Disabled and Enforced, and verify legacy implicit branch for department actors. Test exact signed create, update and publish through the assembled Work gateway before removing all three fallback branches. Record fallback count 3 to 0 only after deleting those call sites.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -285153,7 +285236,7 @@
       }
     },
     "lastCoordinatorGeneration": 274,
-    "updatedAt": "2026-12-03T11:12:16.055Z",
+    "updatedAt": "2026-12-03T11:18:30.198Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
