@@ -137,7 +137,10 @@ describe('Identity access read-tail r43 retirement check', () => {
       }
     };
     walk(srcRoot);
+    // Measured after the private-session preferences command moved to Rust:
+    // its TypeScript unit and public re-export were deleted, so the owner
+    // SELECT count falls from the stale recorded 367 to 361.
     expect(total).toBeLessThan(372);
-    expect(total).toBe(367);
+    expect(total).toBe(361);
   });
 });

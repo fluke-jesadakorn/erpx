@@ -85,7 +85,6 @@
     "./public/calendar-availability-facts": "./src/public/calendar-availability-facts.ts",
     "./public/domain-work": "./src/public/domain-work.ts",
     "./public/work-summary": "./src/public/work-summary.ts",
-    "./public/quick-access-session-preferences": "./src/public/quick-access-session-preferences.ts",
     "./public/calendar/leave": "./src/public/calendar/leave.ts",
     "./public/calendar/announcements": "./src/public/calendar/announcements.ts",
     "./public/calendar/commands": "./src/public/calendar/commands.ts",

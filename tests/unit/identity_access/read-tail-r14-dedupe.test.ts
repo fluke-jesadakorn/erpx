@@ -43,8 +43,10 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
       { name: 'idName', decl: 'idNameByUserIdsSql', uses: 2, callers: [
         'adapters/calendar-appointments-facts.ts', 'adapters/executive-main-evidence-sources.ts',
       ] },
-      { name: 'verifiedEmail', decl: 'verifiedUserEmailSql', uses: 2, callers: [
-        'adapters/private-session-preferences.ts', 'adapters/private-session-read.ts',
+      // private-session-preferences.ts retired with its native command: the
+      // remaining caller is the private-session read lease.
+      { name: 'verifiedEmail', decl: 'verifiedUserEmailSql', uses: 1, callers: [
+        'adapters/private-session-read.ts',
       ] },
       { name: 'sharedRoleAllows', decl: 'roleAllowsSql', uses: 2, callers: [
         'adapters/people-roster-facts.ts',
@@ -62,7 +64,7 @@ describe('Identity access read-tail r14 byte-identical/parameterized families', 
     // No family introduced a write or a lock statement.
     const added = sqlSrc.slice(sqlSrc.indexOf('export const idNameByUserIdsSql'));
     expect(added).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    for (const rel of ['adapters/private-session-preferences.ts', 'adapters/private-session-read.ts']) {
+    for (const rel of ['adapters/private-session-read.ts']) {
       const before = read(rel);
       expect(before).not.toMatch(/prepare\(\s*'SELECT email,"emailVerified"/);
     }
