@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27305,
+    "revision": 27307,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T10:36:28.011Z",
-      "expiresAt": "2026-12-04T11:06:28.011Z",
+      "heartbeatAt": "2026-12-04T10:42:51.415Z",
+      "expiresAt": "2026-12-04T11:12:51.415Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,13 +112111,13 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T10:36:28.011Z",
-          "expiresAt": "2026-12-04T11:06:28.011Z",
+          "heartbeatAt": "2026-12-04T10:42:51.415Z",
+          "expiresAt": "2026-12-04T11:12:51.415Z",
           "generation": 288
         },
-        "baseSha": "cd5262b743a573409a61a8e407a019c5e9d2809f",
-        "implementedCommit": "fc58236d66e9395bf99fcc565f095f863df9e3ec",
-        "lastPushedSha": "fc58236d66e9395bf99fcc565f095f863df9e3ec",
+        "baseSha": "fb52d2abfed1361f327f3feb7a5d2409c2bb02bd",
+        "implementedCommit": "85644f6de86f921283246e0199f8f44e06c48d52",
+        "lastPushedSha": "85644f6de86f921283246e0199f8f44e06c48d52",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -112674,6 +112674,39 @@
             "result": "failed",
             "sourceSha": "fc58236d66e9395bf99fcc565f095f863df9e3ec",
             "detail": "3882 static sites after the Files guard and Finance tax batches."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "85644f6de86f921283246e0199f8f44e06c48d52"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "85644f6de86f921283246e0199f8f44e06c48d52",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-messaging-files-postgres.integration",
+            "result": "passed",
+            "sourceSha": "85644f6de86f921283246e0199f8f44e06c48d52",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "85644f6de86f921283246e0199f8f44e06c48d52"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "85644f6de86f921283246e0199f8f44e06c48d52"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "85644f6de86f921283246e0199f8f44e06c48d52",
+            "detail": "3880 static sites (was 3882)."
           }
         ],
         "retainedLegacy": [],
@@ -112686,7 +112719,7 @@
           "reason": "handoff",
           "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "Files guard-plan route and eight guard sites are native at fc58236d66e9395bf99fcc565f095f863df9e3ec; audit 3882 with the Finance tax batch.",
+        "nextAction": "Messaging upload rollback object reference is native at 85644f6de86f921283246e0199f8f44e06c48d52; audit 3882 -> 3880.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -232009,8 +232042,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:36:28.474Z",
-          "heartbeatAt": "2026-12-04T10:36:28.474Z",
-          "expiresAt": "2026-12-04T11:06:28.474Z",
+          "heartbeatAt": "2026-12-04T10:42:51.415Z",
+          "expiresAt": "2026-12-04T11:12:51.415Z",
           "generation": 288
         },
         "baseSha": "cd5262b743a573409a61a8e407a019c5e9d2809f",
@@ -288484,7 +288517,7 @@
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T10:36:28.913Z",
+    "updatedAt": "2026-12-04T10:42:51.913Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
