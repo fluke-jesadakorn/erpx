@@ -1,7 +1,8 @@
 //! Native Files wave-1b Postgres adapter. Executes owner SQL in the caller's
 //! serializable unit and writes receipt/audit/outbox rows in that same unit.
 use crate::application::files_wave1b::{
-    CommandResult, FilesCommandFuture, FilesCommandInput, FilesCommandPort, unit_error, validate,
+    CommandResult, FilesCommandFuture, FilesCommandInput, FilesCommandPort, envelope, unit_error,
+    validate,
 };
 use crate::domain::files_wave1b::{invalid, sql};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
@@ -69,6 +70,8 @@ fn question_placeholders(
 /// transport headers only scope rows, never substitute for authority.
 pub fn plan(
     company: &CompanyId,
+    user_id: &str,
+    assignment_id: &str,
     key: &str,
     input: &FilesCommandInput,
 ) -> Result<Vec<PlannedStatement>, BusinessError> {
@@ -80,6 +83,17 @@ pub fn plan(
     // receipt/audit/outbox here would turn a pure read into a write.
     if crate::domain::files_wave1b::is_read(&input.kind) {
         return Ok(vec![PlannedStatement { sql: statement, values: statement_values }]);
+    }
+    if input.has_envelope() {
+        return plan_envelope(
+            company,
+            user_id,
+            assignment_id,
+            key,
+            input,
+            statement,
+            statement_values,
+        );
     }
     let id = format!("files-{}", key);
     let operation = format!("files.command.{}", input.kind);
@@ -119,6 +133,75 @@ pub fn plan(
     Ok(vec![
         PlannedStatement { sql: statement, values: statement_values },
         PlannedStatement { sql: receipt, values: vec![] },
+        PlannedStatement { sql: audit, values: vec![] },
+        PlannedStatement { sql: outbox, values: vec![] },
+    ])
+}
+
+/// Plan the caller-envelope ledger exactly as `ledger_envelope` executes it:
+/// the caller Idempotency-Key is the receipt command id, the actor and
+/// assignment are the caller facts, and the receipt result/authority are the
+/// caller's envelope values. The owner statement stays first in the batch.
+fn plan_envelope(
+    _company: &CompanyId,
+    user_id: &str,
+    assignment_id: &str,
+    key: &str,
+    input: &FilesCommandInput,
+    statement: String,
+    statement_values: Vec<Value>,
+) -> Result<Vec<PlannedStatement>, BusinessError> {
+    let receipt = envelope(input)?;
+    let result = serde_json::to_string(&receipt.result).map_err(|_| invalid())?;
+    let authority = serde_json::to_string(&receipt.authority).map_err(|_| invalid())?;
+    let version = receipt
+        .result
+        .get("version")
+        .and_then(Value::as_i64)
+        .filter(|value| *value >= 1)
+        .unwrap_or(1);
+    let record_type = receipt.operation.split('.').take(2).collect::<Vec<_>>().join("_");
+    let command_receipt = format!(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+         VALUES({}, {}, {}, {}, {}, {}, {}, {}) ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id",
+        lit(key),
+        lit(&receipt.operation),
+        lit(user_id),
+        lit(&receipt.request_hash),
+        lit(&receipt.record_id),
+        lit(&result),
+        input.now,
+        lit(&authority),
+    );
+    let audit = format!(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+         VALUES({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, (SELECT authority_json FROM command_receipts WHERE command_id = {})) ON CONFLICT(id) DO NOTHING",
+        lit(&format!("files-native-audit-{}", key)),
+        lit(key),
+        lit(user_id),
+        lit(assignment_id),
+        lit(&receipt.operation),
+        lit(&record_type),
+        lit(&receipt.record_id),
+        version,
+        lit(&receipt.operation),
+        input.now,
+        lit(key),
+    );
+    let outbox = format!(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+         VALUES({}, {}, {}, {}, {}, {}, jsonb_build_object('rows', 0), {}) ON CONFLICT(id) DO NOTHING",
+        lit(&format!("files-native-outbox-{}", key)),
+        lit(key),
+        lit(&receipt.operation),
+        lit(&record_type),
+        lit(&receipt.record_id),
+        version,
+        input.now,
+    );
+    Ok(vec![
+        PlannedStatement { sql: statement, values: statement_values },
+        PlannedStatement { sql: command_receipt, values: vec![] },
         PlannedStatement { sql: audit, values: vec![] },
         PlannedStatement { sql: outbox, values: vec![] },
     ])

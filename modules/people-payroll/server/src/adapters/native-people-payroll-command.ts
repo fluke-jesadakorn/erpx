@@ -453,7 +453,7 @@ async function nativePpReceipt(
   await nativePpLedger(actor, companyId, receiptValues, key, context.now ?? Date.now(), receipt);
 }
 
-type ShmContext = Readonly<{ companyId?: string; actor?: WorkContext; key?: string; now?: number }>;
+type ShmContext = Readonly<{ companyId?: string; actor?: WorkContext; key?: string; now?: number; db?: SqlDatabase }>;
 
 /** D1-compatible statement shim whose terminal methods route to the axum
  * command route. It never prepares or executes SQL in TypeScript. */
@@ -463,13 +463,16 @@ export function nativePpStatement(kind: string, context: ShmContext = {}): SqlSt
     const values = bound.slice();
     const key = context.key ?? keyFor(kind, values);
     const unit = callerUnit.getStore();
-    if (unit) {
+    // A native effect driven by another owner carries the caller unit as
+    // explicit context instead of the People Payroll AsyncLocalStorage store.
+    const database = unit?.database ?? context.db;
+    if (database) {
       const plan = context.actor
         ? await nativePpPlan(context.actor, kind, values)
         : await nativePpPlanSystem(context.companyId ?? '', kind, values);
-      const results = await executeNativePlan(unit.database, plan);
+      const results = await executeNativePlan(database, plan);
       const rows = results.reduce((sum, result) => sum + result.meta.changes, 0);
-      if (unit.ledger) await nativePpReceipt(context, kind, values, key, rows);
+      if (unit?.ledger) await nativePpReceipt(context, kind, values, key, rows);
       return { results: [], success: true, meta: { changes: rows, duration: 0 } };
     }
     const result = context.actor

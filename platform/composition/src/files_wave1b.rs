@@ -192,7 +192,14 @@ impl FilesCommandBackend for FilesCommandBackendImpl {
         Box::pin(async move {
             let company = browser_company(request.headers)?;
             let company = CompanyId::new(&company).map_err(|_| invalid())?;
-            plan(&company, request.key.as_str(), request.input)
+            let caller = caller(request.headers)?;
+            plan(
+                &company,
+                &caller.user_id,
+                &caller.assignment_id,
+                request.key.as_str(),
+                request.input,
+            )
         })
     }
 

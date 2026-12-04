@@ -111,6 +111,7 @@ export async function nativeFilesCommandCommit<Result>(
       key,
       Date.now(),
       { operation, recordId, requestHash, result: result as Record<string, unknown>, authority },
+      db,
     );
   } catch (error) {
     const finance = financialConstraintError(error);

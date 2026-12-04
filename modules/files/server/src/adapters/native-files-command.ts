@@ -3,7 +3,8 @@ import { Agent, request as httpRequest } from 'node:http';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
 
 /**
  * Strict owner transport for the ONE native Files axum command router.
@@ -252,6 +253,7 @@ export async function filesNativeCommandReceipt(
   key: string,
   now: number,
   receipt: NativeFilesReceipt,
+  database?: SqlDatabase,
 ): Promise<NativeResult> {
   const config = configuration();
   const holding = (actor.holdingId && actor.holdingSlug)
@@ -292,12 +294,26 @@ export async function filesNativeCommandReceipt(
   let response: { status: number; value: unknown };
   try {
     response = await post(
-      new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/files/commands`, config.privateBaseUrl),
+      new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/files/${database ? 'command-plan' : 'commands'}`, config.privateBaseUrl),
       headers,
       body,
       config.timeoutMs,
     );
   } catch { throw new ApiError(503, 'NATIVE_FILES_UNAVAILABLE', 'The native Files service is unavailable.'); }
+  if (database) {
+    const planned = response.value as
+      | { data?: { statements?: { sql?: unknown; values?: unknown }[] }; error?: { code?: string; message?: string } }
+      | null;
+    if (response.status !== 200 || !Array.isArray(planned?.data?.statements))
+      throw new ApiError(response.status, planned?.error?.code ?? 'NATIVE_FILES_FAILED', planned?.error?.message ?? 'The native Files plan failed.');
+    const statements = planned.data.statements.map(statement => {
+      if (typeof statement.sql !== 'string' || !Array.isArray(statement.values))
+        throw new ApiError(503, 'NATIVE_FILES_RESPONSE_INVALID', 'The native Files plan was invalid.');
+      return { sql: statement.sql, values: statement.values };
+    });
+    await executeNativePlan(database, statements);
+    return { rows: 0 };
+  }
   const payload = response.value as
     | { data?: NativeResult; error?: { code?: string; message?: string } }
     | null;
