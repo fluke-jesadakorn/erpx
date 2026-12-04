@@ -1,6 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+vi.mock('server-only', () => ({}));
+import {
+  nativeCollaborationGuard,
+  nativeOwnerReadAll,
+  nativeOwnerReadFirst,
+  nativeOwnerReadPlan,
+} from '../../../modules/collaboration/server/src/adapters/native-owner-read';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 const src = (f: string) => readFileSync(resolve(root, 'adapters', f), 'utf8');
@@ -52,7 +60,146 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(284);
+  });
+});
+
+const OWNER_READS = [
+  ['social_home_teams', 'SELECT t.id,t.name FROM messaging_teams t WHERE t.company_id=? AND NOT t.organization_managed\n      AND EXISTS(SELECT 1 FROM messaging_team_members m WHERE m.team_id=t.id AND m.user_id=?) ORDER BY t.name,t.id LIMIT 100'],
+  ['social_home_draft_comment_exists', 'SELECT 1 FROM social_post_drafts WHERE id=? AND comment_parent_post_id IS NOT NULL'],
+  ['social_home_draft_rich_exists', 'SELECT 1 FROM social_post_drafts WHERE id=? AND rich_content_json IS NOT NULL'],
+  ['social_home_draft_publish_read', 'SELECT * FROM social_post_drafts WHERE id=? AND company_id=? AND author_id=?'],
+  ['social_home_revisions', 'SELECT prior_version,action,body,created_at FROM social_post_revisions\n    WHERE post_id=? ORDER BY prior_version DESC'],
+  ['social_home_comment', 'SELECT author_id,author_kind,state,version,rich_content_json,mentions_json FROM social_comments WHERE id=? AND post_id=?'],
+  ['work_social_draft_post', 'SELECT COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id FROM social_post_drafts WHERE id=? AND company_id=?'],
+  ['work_social_command_receipt', 'SELECT operation,actor_id,record_id FROM command_receipts WHERE command_id=?'],
+  ['work_social_ai_phase_identity', "SELECT jsonb_build_object('draft',(SELECT to_jsonb(d)-ARRAY['state','result_json'] FROM social_ai_drafts d WHERE d.id=?),'usage',(SELECT to_jsonb(u)-ARRAY['state','input_tokens','output_tokens','lease_until'] FROM social_ai_usage u WHERE u.id=?),'reply',(SELECT to_jsonb(r)-ARRAY['state','error','error_code','lease_until','updated_at'] FROM social_agent_replies r WHERE r.id=?))::text image"],
+  ['work_social_source_rows', 'SELECT source_kind kind,source_id id FROM social_post_sources s JOIN social_posts p ON p.id=s.post_id WHERE p.id=? AND p.company_id=? ORDER BY s.ordinal'],
+  ['social_agent_reply_read', 'SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?'],
+  ['social_agent_comment_identity', "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state='published'"],
+] as const;
+
+const OWNER_GUARDS = [
+  ['social_home_team_audience_guard', 'EXISTS(SELECT 1 FROM messaging_teams t JOIN messaging_team_members m ON m.team_id=t.id WHERE t.id=? AND t.company_id=? AND NOT t.organization_managed AND m.user_id=?)'],
+  ['social_home_draft_version_guard', 'EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND author_id=? AND version=? AND published_post_id IS NULL)'],
+  ['messaging_team_owner_guard', 'EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?)'],
+  ['messaging_team_owner_version_guard', 'EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=? AND version=?)'],
+  ['messaging_room_owner_version_guard', 'EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND owner_id=? AND version=?)'],
+  ['messaging_file_guard', 'EXISTS(SELECT 1 FROM messaging_files WHERE id=? AND room_id=? AND created_by=? AND message_id IS NULL)'],
+] as const;
+
+describe('Collaboration native owner-read family 2', () => {
+  beforeEach(() => {
+    process.env.ERPX_NATIVE_COLLABORATION_CONFIG = JSON.stringify({
+      privateBaseUrl: 'http://127.0.0.1:44991',
+      timeoutMs: 1000,
+    });
+  });
+  afterEach(() => {
+    delete process.env.ERPX_NATIVE_COLLABORATION_CONFIG;
+    vi.unstubAllGlobals();
+  });
+
+  it('registers every retired read and guard byte for byte', () => {
+    for (const [kind, sql] of [...OWNER_READS, ...OWNER_GUARDS]) {
+      expect(planner).toContain(`"${kind}" => "${sql.replaceAll('\n', '\\n')}"`);
+      expect(sql).not.toMatch(/INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|FOR\s+UPDATE|LOCK\s+TABLE|pg_advisory/i);
+    }
+  });
+
+  it('sends only a closed kind and ordered values, then executes the plan through the platform helpers', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { kind?: string; valuesJson?: string };
+      bodies.push(body as Record<string, unknown>);
+      const sql = body.kind === 'social_home_comment' ? OWNER_READS[5][1] : OWNER_READS[4][1];
+      return new Response(JSON.stringify({ data: { sql, values: JSON.parse(body.valuesJson ?? '[]') } }), { status: 200 });
+    }));
+    const plan = await nativeOwnerReadPlan('company-1', 'social_home_revisions', ['post-1']);
+    expect(plan).toEqual({ sql: OWNER_READS[4][1], values: ['post-1'] });
+    expect(bodies[0]).toMatchObject({ kind: 'social_home_revisions', valuesJson: '["post-1"]' });
+    expect(JSON.stringify(bodies[0])).not.toContain('SELECT');
+
+    const calls: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        calls.push(sql);
+        return {
+          bind(...values: unknown[]) {
+            calls.push(JSON.stringify(values));
+            return {
+              async all() { return { results: [{ id: 'post-1' }], success: true, meta: { changes: 0, duration: 0 } }; },
+              async first() { return { id: 'post-1' }; },
+            };
+          },
+        };
+      },
+    } as unknown as SqlDatabase;
+    expect((await nativeOwnerReadAll(db, 'company-1', 'social_home_revisions', ['post-1'])).results).toEqual([{ id: 'post-1' }]);
+    expect(await nativeOwnerReadFirst(db, 'company-1', 'social_home_comment', ['comment-1', 'post-1'])).toEqual({ id: 'post-1' });
+    expect(calls).toEqual([OWNER_READS[4][1], '["post-1"]', OWNER_READS[5][1], '["comment-1","post-1"]']);
+  });
+
+  it('plans a caller-unit guard before running the unchanged workflow assertion on that unit', async () => {
+    const urls: string[] = [];
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      urls.push(String(url));
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      bodies.push(body);
+      return String(url).includes('/collaboration/notification-statement')
+        ? new Response(JSON.stringify({ data: { sql: OWNER_GUARDS[1][1], values: ['draft-1', 'user-1', 3] } }), { status: 200 })
+        : new Response(JSON.stringify({ data: { sql: 'SELECT 1', values: [], changes: 1 } }), { status: 200 });
+    }));
+    const calls: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        calls.push(sql);
+        return { bind() { return { async run() { return { results: [], success: true, meta: { changes: 1, duration: 0 } }; } }; } };
+      },
+    } as unknown as SqlDatabase;
+    const guard = nativeCollaborationGuard(db, 'system', 'social_home_draft_version_guard', 'key-1', 'draft-version', ['draft-1', 'user-1', 3]);
+    expect((guard as unknown as { __nativeGuard: boolean }).__nativeGuard).toBe(true);
+    await guard.withContext({ db, companyId: 'company-1', key: 'key-1', now: 1 }).run();
+    expect(urls[0]).toContain('/companies/company-1/collaboration/notification-statement');
+    expect(bodies[0]).toMatchObject({ kind: 'social_home_draft_version_guard', valuesJson: '["draft-1","user-1",3]' });
+    expect(urls[1]).toContain('/companies/company-1/workflow/wave3-command');
+    expect(bodies[1]).toMatchObject({ kind: 'wf_native_command_assertions_3' });
+    expect(calls).toEqual(['SELECT 1']);
+  });
+
+  it('leaves dynamic purchase/scope fragments and caller-unit locks in TypeScript', () => {
+    expect(purchases).toContain('LOCK TABLE social_posts');
+    expect(purchases).toContain('socialPostByIdPredicate(sourceAccessSql');
+    expect(src('social-home.ts')).toContain('${purchase.prefix}${socialPostIdHead');
+    expect(src('social-agent.ts')).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
+    expect(planner).not.toContain('"social_home_feed_ids"');
+  });
+
+  it('deletes the retired SQL from the five prioritized adapters', () => {
+    const home = src('social-home.ts');
+    expect(home).not.toContain('FROM messaging_teams t WHERE t.company_id=? AND NOT t.organization_managed\n      AND');
+    expect(home).not.toContain('FROM social_post_drafts WHERE id=? AND comment_parent_post_id IS NOT NULL');
+    expect(home).not.toContain('FROM social_post_drafts WHERE id=? AND rich_content_json IS NOT NULL');
+    expect(home).not.toContain("${socialPostDraftById('*')} AND author_id=?");
+    expect(home).not.toContain('SELECT prior_version,action,body,created_at FROM social_post_revisions');
+    expect(home).not.toContain('SELECT author_id,author_kind,state,version,rich_content_json,mentions_json');
+
+    expect(purchases).not.toContain('commandReceiptById');
+    expect(purchases).not.toContain('socialAiPhaseImageSql');
+    expect(purchases).not.toContain('draftPostSql');
+
+    const messaging = src('messaging.ts');
+    expect(messaging).not.toContain('messagingOwnerGuard("messaging_teams"');
+    expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_files WHERE id=?');
+
+    const draftPolicy = src('work-social-draft-policy.ts');
+    expect(draftPolicy).not.toContain('const sourceSql=');
+    expect(draftPolicy).not.toContain('database.prepare(sourceSql)');
+
+    const agent = src('social-agent.ts');
+    expect(agent).not.toContain("db.prepare(socialAgentReplyById('*'))");
+    expect(agent).not.toContain('db.prepare(publishedCommentByIdSql).bind(owner_id, post_id).first()');
   });
 });

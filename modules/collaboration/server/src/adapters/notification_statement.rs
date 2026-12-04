@@ -546,6 +546,27 @@ pub fn plan_values_statement(
         // the caller runs them on its own unit with the same ordered binds.
         "social_agent_recent_comments" => "SELECT id FROM social_comments WHERE post_id=? AND state='published' AND created_at<=? ORDER BY created_at DESC,id DESC LIMIT 10",
         "social_agent_post_content" => "SELECT content_json FROM social_posts WHERE id=? AND company_id=? AND state='published'",
+        // Social home and Work Social fixed reads/guards. Each kind is the
+        // exact retired TypeScript statement; callers bind in the same order
+        // and execute or assert it on their own serializable unit.
+        "social_home_teams" => "SELECT t.id,t.name FROM messaging_teams t WHERE t.company_id=? AND NOT t.organization_managed\n      AND EXISTS(SELECT 1 FROM messaging_team_members m WHERE m.team_id=t.id AND m.user_id=?) ORDER BY t.name,t.id LIMIT 100",
+        "social_home_team_audience_guard" => "EXISTS(SELECT 1 FROM messaging_teams t JOIN messaging_team_members m ON m.team_id=t.id WHERE t.id=? AND t.company_id=? AND NOT t.organization_managed AND m.user_id=?)",
+        "social_home_draft_comment_exists" => "SELECT 1 FROM social_post_drafts WHERE id=? AND comment_parent_post_id IS NOT NULL",
+        "social_home_draft_rich_exists" => "SELECT 1 FROM social_post_drafts WHERE id=? AND rich_content_json IS NOT NULL",
+        "social_home_draft_version_guard" => "EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND author_id=? AND version=? AND published_post_id IS NULL)",
+        "social_home_draft_publish_read" => "SELECT * FROM social_post_drafts WHERE id=? AND company_id=? AND author_id=?",
+        "social_home_revisions" => "SELECT prior_version,action,body,created_at FROM social_post_revisions\n    WHERE post_id=? ORDER BY prior_version DESC",
+        "social_home_comment" => "SELECT author_id,author_kind,state,version,rich_content_json,mentions_json FROM social_comments WHERE id=? AND post_id=?",
+        "work_social_draft_post" => "SELECT COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id FROM social_post_drafts WHERE id=? AND company_id=?",
+        "work_social_command_receipt" => "SELECT operation,actor_id,record_id FROM command_receipts WHERE command_id=?",
+        "work_social_ai_phase_identity" => "SELECT jsonb_build_object('draft',(SELECT to_jsonb(d)-ARRAY['state','result_json'] FROM social_ai_drafts d WHERE d.id=?),'usage',(SELECT to_jsonb(u)-ARRAY['state','input_tokens','output_tokens','lease_until'] FROM social_ai_usage u WHERE u.id=?),'reply',(SELECT to_jsonb(r)-ARRAY['state','error','error_code','lease_until','updated_at'] FROM social_agent_replies r WHERE r.id=?))::text image",
+        "messaging_team_owner_guard" => "EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?)",
+        "messaging_team_owner_version_guard" => "EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=? AND version=?)",
+        "messaging_room_owner_version_guard" => "EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND owner_id=? AND version=?)",
+        "messaging_file_guard" => "EXISTS(SELECT 1 FROM messaging_files WHERE id=? AND room_id=? AND created_by=? AND message_id IS NULL)",
+        "work_social_source_rows" => "SELECT source_kind kind,source_id id FROM social_post_sources s JOIN social_posts p ON p.id=s.post_id WHERE p.id=? AND p.company_id=? ORDER BY s.ordinal",
+        "social_agent_reply_read" => "SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?",
+        "social_agent_comment_identity" => "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state='published'",
         // Web-push fanout/delivery reads retained on the caller's unit. Their
         // SQL and bind order are byte-identical to the retired TS literals.
         "web_push_subscription_table" => "SELECT to_regclass('push_subscriptions') AS name",
@@ -953,6 +974,110 @@ mod tests {
             "SELECT user_id FROM social_handover_acknowledgements\n    WHERE post_id=? AND post_version=? AND user_id IN (?,?)"
         );
         assert_eq!(planned.values.len(), 4);
+    }
+
+    #[test]
+    fn social_home_and_work_social_read_kinds_render_the_retired_sql_byte_for_byte() {
+        let cases = [
+            (
+                "social_home_teams",
+                "SELECT t.id,t.name FROM messaging_teams t WHERE t.company_id=? AND NOT t.organization_managed\n      AND EXISTS(SELECT 1 FROM messaging_team_members m WHERE m.team_id=t.id AND m.user_id=?) ORDER BY t.name,t.id LIMIT 100",
+                vec!["company-1", "user-1"],
+            ),
+            (
+                "social_home_team_audience_guard",
+                "EXISTS(SELECT 1 FROM messaging_teams t JOIN messaging_team_members m ON m.team_id=t.id WHERE t.id=? AND t.company_id=? AND NOT t.organization_managed AND m.user_id=?)",
+                vec!["team-1", "company-1", "user-1"],
+            ),
+            (
+                "social_home_draft_comment_exists",
+                "SELECT 1 FROM social_post_drafts WHERE id=? AND comment_parent_post_id IS NOT NULL",
+                vec!["draft-1"],
+            ),
+            (
+                "social_home_draft_rich_exists",
+                "SELECT 1 FROM social_post_drafts WHERE id=? AND rich_content_json IS NOT NULL",
+                vec!["draft-1"],
+            ),
+            (
+                "social_home_draft_version_guard",
+                "EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND author_id=? AND version=? AND published_post_id IS NULL)",
+                vec!["draft-1", "user-1", "3"],
+            ),
+            (
+                "social_home_draft_publish_read",
+                "SELECT * FROM social_post_drafts WHERE id=? AND company_id=? AND author_id=?",
+                vec!["draft-1", "company-1", "user-1"],
+            ),
+            (
+                "social_home_revisions",
+                "SELECT prior_version,action,body,created_at FROM social_post_revisions\n    WHERE post_id=? ORDER BY prior_version DESC",
+                vec!["post-1"],
+            ),
+            (
+                "social_home_comment",
+                "SELECT author_id,author_kind,state,version,rich_content_json,mentions_json FROM social_comments WHERE id=? AND post_id=?",
+                vec!["comment-1", "post-1"],
+            ),
+            (
+                "work_social_draft_post",
+                "SELECT COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id FROM social_post_drafts WHERE id=? AND company_id=?",
+                vec!["draft-1", "company-1"],
+            ),
+            (
+                "work_social_command_receipt",
+                "SELECT operation,actor_id,record_id FROM command_receipts WHERE command_id=?",
+                vec!["key-1"],
+            ),
+            (
+                "work_social_ai_phase_identity",
+                "SELECT jsonb_build_object('draft',(SELECT to_jsonb(d)-ARRAY['state','result_json'] FROM social_ai_drafts d WHERE d.id=?),'usage',(SELECT to_jsonb(u)-ARRAY['state','input_tokens','output_tokens','lease_until'] FROM social_ai_usage u WHERE u.id=?),'reply',(SELECT to_jsonb(r)-ARRAY['state','error','error_code','lease_until','updated_at'] FROM social_agent_replies r WHERE r.id=?))::text image",
+                vec!["reservation-1", "reservation-1", "reply-1"],
+            ),
+            (
+                "messaging_team_owner_guard",
+                "EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?)",
+                vec!["team-1", "company-1", "user-1"],
+            ),
+            (
+                "messaging_team_owner_version_guard",
+                "EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=? AND version=?)",
+                vec!["team-1", "company-1", "user-1", "3"],
+            ),
+            (
+                "messaging_room_owner_version_guard",
+                "EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND owner_id=? AND version=?)",
+                vec!["room-1", "company-1", "user-1", "3"],
+            ),
+            (
+                "messaging_file_guard",
+                "EXISTS(SELECT 1 FROM messaging_files WHERE id=? AND room_id=? AND created_by=? AND message_id IS NULL)",
+                vec!["file-1", "room-1", "user-1"],
+            ),
+            (
+                "work_social_source_rows",
+                "SELECT source_kind kind,source_id id FROM social_post_sources s JOIN social_posts p ON p.id=s.post_id WHERE p.id=? AND p.company_id=? ORDER BY s.ordinal",
+                vec!["post-1", "company-1"],
+            ),
+            (
+                "social_agent_reply_read",
+                "SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?",
+                vec!["reply-1", "company-1", "user-1"],
+            ),
+            (
+                "social_agent_comment_identity",
+                "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state='published'",
+                vec!["comment-1", "post-1"],
+            ),
+        ];
+        for (kind, sql, values) in cases {
+            let planned = super::plan_values_statement(kind, &read_input(kind, &values))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
     }
 
     #[test]

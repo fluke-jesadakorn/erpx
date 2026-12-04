@@ -42,7 +42,7 @@ describe('Work Social image projection family on the native planner', () => {
 
   it('AI phase image reads use the owner planner', () => {
     expect(purchases).toContain("const aiRows=async(database:SqlDatabase)=>(await ownerRead(database,actor.companyId,'work_social_ai_phase_image',[phase.reservationId,phase.reservationId,phase.reply?.id??null])).first<string>('image')");
-    expect(purchases).toContain('socialAiPhaseImageSql("-ARRAY[\'state\',\'result_json\']"');
+    expect(purchases).toContain("'work_social_ai_phase_identity',[phase.reservationId,phase.reservationId,phase.reply?.id??null],'image'");
   });
 
   it('protects locked claim and finalize reads', () => {
@@ -62,7 +62,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(272);
   });
 });

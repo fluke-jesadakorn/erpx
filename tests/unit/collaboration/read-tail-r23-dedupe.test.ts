@@ -7,6 +7,7 @@ const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
 const socialHome = readFileSync(resolve(adapters, 'social-home.ts'), 'utf8');
+const planner = readFileSync(resolve(adapters, 'notification_statement.rs'), 'utf8');
 // Byte-identical draft-existence guards that appeared at three read sites in
 // social-home.ts: the version guard constant, the edit-upload assertion and the
 // comment-upload assertion. Only the trailing field predicate varies, so it is
@@ -28,10 +29,11 @@ describe('Collaboration read-tail r23 parameterized draft-existence family', () 
 
   test('the shared fragment is declared once, all inline literals are gone, call sites remain', () => {
     expect(shared.match(/export const socialPostDraftExists=/g) ?? []).toHaveLength(1);
-    // one import + three call sites in the consumer file
-    expect(socialHome.split('socialPostDraftExists').length - 1).toBe(4);
+    // one import + two retained call sites; the version guard is native
+    expect(socialHome.split('socialPostDraftExists').length - 1).toBe(3);
     expect(socialHome).not.toContain(INLINE);
-    expect(socialHome).toContain("socialPostDraftExists('version=? AND published_post_id IS NULL')");
+    expect(planner).toContain(`"social_home_draft_version_guard" => "${DRAFT_VERSION}"`);
+    expect(socialHome).toContain("'social_home_draft_version_guard'");
     expect(socialHome).toContain("socialPostDraftExists('company_id=? AND edit_post_id=? AND edit_post_version=? AND edit_saved_version IS NULL AND cancelled_at IS NULL')");
     expect(socialHome).toContain("socialPostDraftExists('comment_parent_post_id=? AND published_comment_id IS NULL AND cancelled_at IS NULL')");
   });

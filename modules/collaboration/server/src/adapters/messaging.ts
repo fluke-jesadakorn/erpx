@@ -20,7 +20,8 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { createMessagingApplication, type MessagingRepository } from '@erpx/collaboration-server/application/messaging';
 import { nativeOwnerWrite } from '@erpx/collaboration-server/adapters/native-owner-write';
 import {requireMessagingCurrentAccount,requireMessagingPurchase,withMessagingPurchasedCommand} from '@erpx/collaboration-server/adapters/messaging-purchases';
-import {messagingMemberIds,messagingOwnerGuard,messagingTeamAccessSql,messagingRoomByIdSql,messagingTeamMemberGuard} from './read-tail-sql';
+import {messagingMemberIds,messagingTeamAccessSql,messagingRoomByIdSql,messagingTeamMemberGuard} from './read-tail-sql';
+import {nativeCollaborationGuard} from './native-owner-read';
 async function inward<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -58,11 +59,11 @@ function application(db: SqlDatabase, actor: WorkContext) {
         }, prepareRoom(id: string, companyId: string, kind: "direct" | "group", name: string, userId: string, directKey: string | null, now: number) {
             return write('msg_room_insert', [id, companyId, kind, name, userId, directKey, now], `msg-room:${id}`);
         }, guardTeamOwner(key: string, value: "team-owner", teamId: string, companyId: string, userId: string) {
-            return assertion(db, key, value, messagingOwnerGuard("messaging_teams", ""), [teamId, companyId, userId]);
+            return nativeCollaborationGuard(db, companyId, 'messaging_team_owner_guard', key, value, [teamId, companyId, userId]);
         }, prepareChannel(id: string, companyId: string, name: string, userId: string, teamId: string, privateRoom: boolean, now: number) {
             return write('msg_channel_insert', [id, companyId, name, userId, teamId, privateRoom, now], `msg-channel:${id}`);
         }, guardOwnerVersion(key: string, value: "owner-version", id: string, companyId: string, userId: string, expectedVersion: number, isTeam: boolean) {
-            return assertion(db, key, value, messagingOwnerGuard(isTeam ? "messaging_teams" : "messaging_rooms", " AND version=?"), [id, companyId, userId, expectedVersion]);
+            return nativeCollaborationGuard(db, companyId, isTeam ? "messaging_team_owner_version_guard" : "messaging_room_owner_version_guard", key, value, [id, companyId, userId, expectedVersion]);
         }, rename(name: string, id: string, isTeam: boolean) {
             return write('msg_rename', [name, id], `msg-rename:${id}`, { target: isTeam ? 'team' : 'room' });
         }, removeMembers(id: string, members: string[], isTeam: boolean) {
@@ -80,7 +81,7 @@ function application(db: SqlDatabase, actor: WorkContext) {
                 attachment_set_id: string | null;
             }>();
         }, guardFile(key: string, value: string, file: string, roomId: string, userId: string) {
-            return assertion(db, key, value, "EXISTS(SELECT 1 FROM messaging_files WHERE id=? AND room_id=? AND created_by=? AND message_id IS NULL)", [file, roomId, userId]);
+            return nativeCollaborationGuard(db, 'system', 'messaging_file_guard', key, value, [file, roomId, userId]);
         }, advanceRoom(roomId: string, hasBinding: boolean) {
             return write(hasBinding ? "msg_advance_room_versioned" : "msg_advance_room", [roomId], `room-advance:${roomId}`);
         }, prepareMessage(id: string, userId: string, name: string, body: string, now: number, roomId: string) {

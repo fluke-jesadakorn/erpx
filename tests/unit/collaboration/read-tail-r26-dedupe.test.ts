@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialAgentReplyStateGuard, messagingOwnerGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialAgentReplyStateGuard, ownerVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -31,31 +31,31 @@ describe('Collaboration read-tail r26 parameterized families', () => {
     for (const sql of [FAILED, RUNNING]) expect(sql.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('messagingOwnerGuard stays byte-identical to all pre-dedupe literals', () => {
-    expect(messagingOwnerGuard('messaging_teams', '')).toBe(TEAM_OWNER);
-    expect(messagingOwnerGuard('messaging_teams', ' AND version=?')).toBe(TEAM_VERSION);
-    expect(messagingOwnerGuard('messaging_rooms', ' AND version=?')).toBe(ROOM_VERSION);
+  test('the owner-version renderer stays byte-identical to all pre-dedupe literals', () => {
+    expect(ownerVersionGuard('messaging_teams', 'owner_id', '')).toBe(TEAM_OWNER);
+    expect(ownerVersionGuard('messaging_teams', 'owner_id', ' AND version=?')).toBe(TEAM_VERSION);
+    expect(ownerVersionGuard('messaging_rooms', 'owner_id', ' AND version=?')).toBe(ROOM_VERSION);
     for (const sql of [TEAM_OWNER, TEAM_VERSION, ROOM_VERSION]) expect(sql.split('SELECT ').length - 1).toBe(1);
   });
 
   test('shared fragments are declared once, inline literals are gone, call sites remain', () => {
     expect(shared.match(/export const socialAgentReplyStateGuard=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const messagingOwnerGuard=/g) ?? []).toHaveLength(1);
+    expect(shared.match(/export const messagingOwnerGuard=/g) ?? []).toHaveLength(0);
     expect(agent).not.toContain("EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='");
     expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?');
     expect(agent).toContain('socialAgentReplyStateGuard("state=\'failed\'")');
     expect(agent).toContain('socialAgentReplyStateGuard("state=\'running\' AND lease_token=? AND lease_until>?")');
-    expect(messaging).toContain('messagingOwnerGuard("messaging_teams", "")');
-    expect(messaging).toContain('messagingOwnerGuard(isTeam ? "messaging_teams" : "messaging_rooms", " AND version=?")');
+    expect(messaging).toContain("'messaging_team_owner_guard'");
+    expect(messaging).toContain('"messaging_team_owner_version_guard" : "messaging_room_owner_version_guard"');
     // one import + one call per former inline reader
     expect(agent.split('socialAgentReplyStateGuard').length - 1).toBe(3);
-    expect(messaging.split('messagingOwnerGuard').length - 1).toBe(3);
+    expect(messaging.split('nativeCollaborationGuard').length - 1).toBe(4);
   });
 
   test('keeps the emitted SQL read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     for (const sql of [FAILED, RUNNING, TEAM_OWNER, TEAM_VERSION, ROOM_VERSION]) expect(sql).not.toMatch(lockRe);
-    for (const [text, helper] of [[agent, 'socialAgentReplyStateGuard('], [messaging, 'messagingOwnerGuard(']] as const) {
+    for (const [text, helper] of [[agent, 'socialAgentReplyStateGuard('], [messaging, 'nativeCollaborationGuard(']] as const) {
       for (const line of text.split('\n').filter(l => l.includes(helper) && !l.includes('import'))) {
         expect(line).not.toMatch(lockRe);
       }
@@ -65,8 +65,8 @@ describe('Collaboration read-tail r26 parameterized families', () => {
   test('bind order at all four former inline call sites is unchanged', () => {
     expect(agent).toContain('socialAgentReplyStateGuard("state=\'failed\'"), [id]');
     expect(agent).toContain('socialAgentReplyStateGuard("state=\'running\' AND lease_token=? AND lease_until>?"), [id, lease_token, finish]');
-    expect(messaging).toContain('messagingOwnerGuard("messaging_teams", ""), [teamId, companyId, userId]');
-    expect(messaging).toContain('messagingOwnerGuard(isTeam ? "messaging_teams" : "messaging_rooms", " AND version=?"), [id, companyId, userId, expectedVersion]');
+    expect(messaging).toContain("'messaging_team_owner_guard', key, value, [teamId, companyId, userId]");
+    expect(messaging).toContain('"messaging_team_owner_version_guard" : "messaging_room_owner_version_guard", key, value, [id, companyId, userId, expectedVersion]');
   });
 });
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { attachmentVersionGuard, messagingOwnerGuard, ownerVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { attachmentVersionGuard, ownerVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -24,21 +24,21 @@ const SITES = [
     table: 'messaging_teams', col: 'owner_id', tail: '',
     sql: 'EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?)',
     sqlSha: 'd927523e009dd90970f2540796365887017aecf7e2189aa25a35d0f432000fd2',
-    binds: 3, via: 'messagingOwnerGuard',
+    binds: 3, via: 'ownerVersionGuard',
   },
   {
     name: 'team version (r26 TEAM_VERSION)',
     table: 'messaging_teams', col: 'owner_id', tail: ' AND version=?',
     sql: 'EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=? AND version=?)',
     sqlSha: 'd40ee1f4c8ef8180275f03e40c6c5770f8472312141213762c2141124f406dc2',
-    binds: 4, via: 'messagingOwnerGuard',
+    binds: 4, via: 'ownerVersionGuard',
   },
   {
     name: 'room version (r26 ROOM_VERSION)',
     table: 'messaging_rooms', col: 'owner_id', tail: ' AND version=?',
     sql: 'EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND owner_id=? AND version=?)',
     sqlSha: 'a07b1fa50256cf323296b19a1fbda5e3e0623e245da7d5562ad62c2ec8b24822',
-    binds: 4, via: 'messagingOwnerGuard',
+    binds: 4, via: 'ownerVersionGuard',
   },
   {
     name: 'published post attachment (r33 POST_PUBLISHED)',
@@ -64,9 +64,9 @@ const SITES = [
 ] as const;
 
 const guard = (site: (typeof SITES)[number]) =>
-  site.via === 'messagingOwnerGuard'
-    ? messagingOwnerGuard(site.table, site.tail)
-    : attachmentVersionGuard(site.table, site.tail);
+  site.via === 'attachmentVersionGuard'
+    ? attachmentVersionGuard(site.table, site.tail)
+    : ownerVersionGuard(site.table, site.col, site.tail);
 
 describe('Collaboration read-tail r47 per-site byte oracles', () => {
   for (const site of SITES) {
@@ -85,27 +85,21 @@ describe('Collaboration read-tail r47 per-site byte oracles', () => {
 });
 
 describe('Collaboration read-tail r47 owner/version family', () => {
-  test('one renderer plus two retained thin wrappers replace the two guards', () => {
+  test('one renderer plus the retained attachment wrapper replace the owner guards', () => {
     expect(shared.match(/export const ownerVersionGuard=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const messagingOwnerGuard=/g) ?? []).toHaveLength(1);
     expect(shared.match(/export const attachmentVersionGuard=/g) ?? []).toHaveLength(1);
     expect(shared).toContain('(table:string,col:string,tail:string)=>`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND ${col}=?${tail})`');
     expect(sha(line(shared, 'export const ownerVersionGuard='))).toBe('ed078b70686181c1dd8259d61fd4fe1b414b8906928acf5eedb94919ff132a4e');
-    expect(sha(line(shared, 'export const messagingOwnerGuard='))).toBe('644c487a818d528078a1c1cd3f0ed86aeda6bf14f635de1d6a8ef11f35d8037b');
     expect(sha(line(shared, 'export const attachmentVersionGuard='))).toBe('fc1aabaf92fb2f93e1d711fbf8ce37e886fdf425509cd8ee15b492adc57cd975');
-    for (const marker of ['export const messagingOwnerGuard=', 'export const attachmentVersionGuard=']) {
-      const wrapper = line(shared, marker);
-      expect(wrapper).not.toContain('SELECT ');
-      expect(wrapper).toContain('ownerVersionGuard(table,');
-    }
-    expect(line(shared, 'export const messagingOwnerGuard=')).toContain("ownerVersionGuard(table,'owner_id',tail)");
-    expect(line(shared, 'export const attachmentVersionGuard=')).toContain("ownerVersionGuard(table,'version',tail)");
+    const wrapper = line(shared, 'export const attachmentVersionGuard=');
+    expect(wrapper).not.toContain('SELECT ');
+    expect(wrapper).toContain('ownerVersionGuard(table,');
+    expect(wrapper).toContain("ownerVersionGuard(table,'version',tail)");
   });
 
   test('consumers keep their original imports, calls and bind arrays', () => {
-    expect(messaging).toContain('messagingOwnerGuard,messagingTeamAccessSql');
-    expect(messaging).toContain('messagingOwnerGuard("messaging_teams", ""), [teamId, companyId, userId]');
-    expect(messaging).toContain('messagingOwnerGuard(isTeam ? "messaging_teams" : "messaging_rooms", " AND version=?"), [id, companyId, userId, expectedVersion]');
+    expect(messaging).toContain("nativeCollaborationGuard(db, companyId, 'messaging_team_owner_guard', key, value, [teamId, companyId, userId])");
+    expect(messaging).toContain("nativeCollaborationGuard(db, companyId, isTeam ? \"messaging_team_owner_version_guard\" : \"messaging_room_owner_version_guard\", key, value, [id, companyId, userId, expectedVersion])");
     expect(portalFacts).toContain("attachmentVersionGuard('social_posts', \" AND state='published'\")");
     expect(serviceFacts).toContain('attachmentVersionGuard(item.table, item.extra ? ` AND ${item.extra}` : \'\')');
     expect(portalFacts).not.toContain("EXISTS(SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND version=?");
@@ -163,7 +157,7 @@ describe('Collaboration read-tail r47 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical owner/version guards -> one owner-local renderer with
     // two thin column wrappers. Net: 336 -> 335.
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(336);
   });
 });

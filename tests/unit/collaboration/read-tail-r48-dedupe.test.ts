@@ -144,7 +144,7 @@ describe('Collaboration read-tail r48 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical member-aggregate heads -> one member-local renderer
     // with two thin table/scope wrappers. Net: 335 -> 334.
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(335);
   });
 });

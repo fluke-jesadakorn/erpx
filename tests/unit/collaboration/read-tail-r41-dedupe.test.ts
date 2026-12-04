@@ -112,10 +112,11 @@ describe('Collaboration read-tail r41 team/room member-existence family', () => 
     expect(shared).not.toContain('${messagingTeamMemberExists}');
     expect(sourcePolicy.match(/messagingMemberExists\('messaging_room_members','room_id','r.id'\)/g) ?? []).toHaveLength(2);
     expect(sourcePolicy).not.toContain('${messagingRoomMemberExists}');
-    expect(home).toContain("${messagingMemberExists('messaging_team_members','team_id','t.id')} ORDER BY t.name,t.id LIMIT 100");
+    expect(home).toContain("'social_home_teams'");
+    expect(home).not.toContain('${messagingMemberExists(');
     expect(sha(line(shared, 'export const messagingTeamAccessSql='))).toBe('d89b76e6b0632df460040fe917d87a5f68e3a12d32665808eb49a543d6d3d984');
     expect(sha(line(sourcePolicy, 'export function messagingRoomAccessSql'))).toBe('80fc3d08db9023a32af2ed4751a467f3a5f6310dae1f257ca34d9b58c5ed5b2f');
-    expect(sha(line(home, '      AND ${messagingMemberExists('))).toBe('cb280b0fa7cf916d987b096b95e56c3e8862c35da301b9cb1c98cd14d7472a5c');
+    expect(home).not.toContain('AND ${messagingMemberExists(');
   });
 });
 
@@ -165,7 +166,7 @@ describe('Collaboration read-tail r41 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(355);
   });
 });

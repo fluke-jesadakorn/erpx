@@ -13,40 +13,42 @@ function configuration(): Settings {
   catch { throw new ApiError(503, 'NATIVE_COLLABORATION_CONFIGURATION_INVALID', 'Collaboration transport is misconfigured.'); }
 }
 
-/** Ask the native Collaboration owner for an authoritative notification INSERT
- * using a Company id only (no browser WorkContext). Reachable only on the
- * private native API. The caller executes the statement in its own unit. */
-export async function nativeSystemNotificationStatement(
-  db: SqlDatabase,
+export type NativeOwnerPlan = Readonly<{ sql: string; values: unknown[] }>;
+
+export type NativeSystemNotificationInput = {
+  userId: string;
+  recordType: string;
+  recordId: string;
+  recordVersion: number;
+  message: string;
+  kind?: string;
+  node_id?: string;
+  scope_node_id?: string;
+  runtime_predicate?: string;
+  table_name?: string;
+  cte_prefix?: string;
+  source_access_sql?: string;
+  target_kind?: string;
+  target_id?: string;
+  identifier?: string;
+  item_id?: string;
+  timestamp?: number;
+  order_id?: string;
+  source_hash?: string;
+  event?: string;
+  values_json?: string;
+  documentTable?: string;
+  recipientSql?: string;
+};
+
+/** Ask the native Collaboration owner for one fixed owner-planned statement on
+ * the Company-keyed private route. The caller owns execution and binds. */
+export async function nativeSystemNotificationPlan(
   companyId: string,
-  input: {
-    userId: string;
-    recordType: string;
-    recordId: string;
-    recordVersion: number;
-    message: string;
-    kind?: string;
-    node_id?: string;
-    scope_node_id?: string;
-    runtime_predicate?: string;
-    table_name?: string;
-    cte_prefix?: string;
-    source_access_sql?: string;
-    target_kind?: string;
-    target_id?: string;
-    identifier?: string;
-    item_id?: string;
-    timestamp?: number;
-    order_id?: string;
-    source_hash?: string;
-    event?: string;
-    values_json?: string;
-    documentTable?: string;
-    recipientSql?: string;
-  },
+  input: NativeSystemNotificationInput,
   key: string,
   now: number,
-): Promise<SqlStatement> {
+): Promise<NativeOwnerPlan> {
   const config = configuration();
   const headers = new Headers({
     'content-type': 'application/json',
@@ -73,7 +75,20 @@ export async function nativeSystemNotificationStatement(
   const body = (await response.json().catch(() => null)) as { data?: Statement; error?: { code?: string; message?: string } } | null;
   if (!response.ok || !body?.data)
     throw new ApiError(response.status, body?.error?.code ?? 'NATIVE_COLLABORATION_FAILED', body?.error?.message ?? 'The native Collaboration request failed.');
-  return nativeStatement(db, { sql: body.data.sql, values: body.data.values });
+  return { sql: body.data.sql, values: body.data.values };
+}
+
+/** Ask the native Collaboration owner for an authoritative notification INSERT
+ * using a Company id only (no browser WorkContext). Reachable only on the
+ * private native API. The caller executes the statement in its own unit. */
+export async function nativeSystemNotificationStatement(
+  db: SqlDatabase,
+  companyId: string,
+  input: NativeSystemNotificationInput,
+  key: string,
+  now: number,
+): Promise<SqlStatement> {
+  return nativeStatement(db, await nativeSystemNotificationPlan(companyId, input, key, now));
 }
 
 

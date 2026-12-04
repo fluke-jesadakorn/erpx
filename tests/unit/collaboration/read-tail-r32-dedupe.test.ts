@@ -48,9 +48,9 @@ describe('Collaboration read-tail r32 parameterized families', () => {
     expect(socialPostDraftById('sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id')).toBe('SELECT sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id' + DRAFT_HEAD);
     expect(socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id')).toBe('SELECT comment_parent_post_id,edit_post_id,published_post_id' + DRAFT_HEAD);
     expect(shared.match(/export const socialPostDraftById=/g) ?? []).toHaveLength(1);
-    expect(socialHome).toContain("socialPostDraftById('*')");
+    expect(socialHome).toContain("'social_home_draft_publish_read'");
     expect(homeRead).toContain("socialPostDraftById('*')");
-    expect(purchases).toContain("socialPostDraftById('COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id')");
+    expect(purchases).toContain("'work_social_draft_post'");
     expect(policy).toContain("socialPostDraftById('sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id')");
     expect(policy).toContain("socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id')");
     expect(purchases).not.toContain('SELECT COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id FROM social_post_drafts WHERE id=?');
@@ -118,7 +118,7 @@ describe('Collaboration read-tail r32 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(375);
   });
 });

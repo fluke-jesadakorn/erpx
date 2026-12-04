@@ -57,7 +57,7 @@ describe('Collaboration read-tail r43 draft-by-id reuse family', () => {
   test('both call sites keep their binds, newline gap and UNION tail', () => {
     expect(purchases).toContain("socialPostDraftById('audience_id id',' ',\" AND audience_kind='project'\")");
     expect(handover).toContain("socialPostDraftById('body,participants_json,sources_json,published_post_id','\\n    ',' AND author_id=?')");
-    expect(purchases.match(/socialPostDraftById\('/g) ?? []).toHaveLength(2);
+    expect(purchases.match(/socialPostDraftById\('/g) ?? []).toHaveLength(1);
     expect(handover.match(/socialPostDraftById\('/g) ?? []).toHaveLength(1);
     expect(purchases).toContain("${await nativeInboxSqlFragment(actor.companyId,'work_social_audience_by_draft')}");
     expect(handover).toContain('.bind(value, companyId, userId)');
@@ -164,7 +164,7 @@ describe('Collaboration read-tail r43 KPI pins', () => {
     // 344 replaced 350; locks and notification targets were not touched.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(344);
   });
 });

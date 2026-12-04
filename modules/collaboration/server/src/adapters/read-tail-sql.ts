@@ -137,10 +137,6 @@ export const socialPostByIdGuard=(tail:string)=>socialPostScopedRead('1','',tail
  * company column references vary; the fixed `social_posts p` head, zero binds
  * and lock semantics stay unchanged. */
 export const absentSocialPostGuard=(idRef:string,companyRef:string)=>`NOT EXISTS(SELECT 1 FROM social_posts p WHERE p.id=${idRef} AND p.company_id=${companyRef})`;
-/** Byte-identical Social draft-field existence guard shared by the retained comment
- * and rich draft readers in social-home.ts. Only the trailing field predicate
- * varies; the fixed `id=?` prefix, bind order and lock semantics stay unchanged. */
-export const socialPostDraftFieldGuard=(tail:string)=>`SELECT 1 FROM social_post_drafts WHERE id=? AND ${tail}`;
 /** Byte-identical Social agent-reply state guard shared by the failed-reply and
  * current-lease readers in social-agent.ts. Only the trailing state predicate
  * varies; the fixed `id=?` prefix, bind order and lock semantics stay unchanged. */
@@ -150,14 +146,6 @@ export const socialAgentReplyStateGuard=(tail:string)=>`EXISTS(SELECT 1 FROM soc
  * trailing predicate vary; the fixed `id=? AND company_id=?` prefix, bind
  * order and lock semantics stay unchanged. */
 export const ownerVersionGuard=(table:string,col:string,tail:string)=>`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND ${col}=?${tail})`;
-/** Retained r26 messaging wrapper: renders the `owner_id` column through
- * ownerVersionGuard so existing consumers and bind order stay unchanged. */
-export const messagingOwnerGuard=(table:string,tail:string)=>ownerVersionGuard(table,'owner_id',tail);
-/** Byte-identical AI-phase image projection shared by the raw and redacted
- * readers in work-social-purchases.ts. Only the per-field `-ARRAY[...]`
- * redaction suffixes vary; the query heads, bind order and lock semantics
- * stay unchanged. */
-export const socialAiPhaseImageSql=(draft:string,usage:string,reply:string)=>`SELECT jsonb_build_object('draft',(SELECT to_jsonb(d)${draft} FROM social_ai_drafts d WHERE d.id=?),'usage',(SELECT to_jsonb(u)${usage} FROM social_ai_usage u WHERE u.id=?),'reply',(SELECT to_jsonb(r)${reply} FROM social_agent_replies r WHERE r.id=?))::text image`;
 /** Byte-identical social-post revisions aggregate head shared by the work social
  * purchase image projection, the task purchase-source image projection, the work
  * social attachment witness and the task purchase-source file rows. Only the row
@@ -194,11 +182,6 @@ export const socialAgentReplyById=(cols:string)=>`SELECT ${cols} FROM social_age
 /** Retained r33 attachment wrapper: renders the `version` column through
  * ownerVersionGuard so existing consumers and bind order stay unchanged. */
 export const attachmentVersionGuard=(table:string,tail:string)=>ownerVersionGuard(table,'version',tail);
-/** Byte-identical command-receipt by command-id read shared across the replay and
- * receipt-image readers in work-social-purchases.ts. Only the projected column
- * list and table alias vary; the fixed `command_id=?` predicate, bind order and
- * lock semantics stay unchanged. */
-export const commandReceiptById=(cols:string,alias='')=>`SELECT ${cols} FROM command_receipts${alias ? ` ${alias}` : ''} WHERE command_id=?`;
 /** Byte-identical staff-notifications legacy CTE body shared by the list and page
  * readers. Callers pass only fixed owner-local SQL fragments: the native rowset,
  * clock, projected columns, partition guard and the ordered purchase-scope

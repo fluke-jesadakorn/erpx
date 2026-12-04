@@ -30,7 +30,8 @@ describe('Social agent read oracles on the native planner', () => {
   it('leaves lock and guard SQL untouched', () => {
     expect(agent).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
     expect(agent).toContain('socialAgentReplyStateGuard("state=\'failed\'")');
-    expect(agent).toContain("db.prepare(socialAgentReplyById('*'))");
+    expect(agent).toContain("nativeOwnerReadFirst<Reply>(db, companyId, 'social_agent_reply_read', [id, companyId, userId])");
+    expect(agent).not.toContain("db.prepare(socialAgentReplyById('*'))");
   });
 });
 
@@ -45,7 +46,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(308);
   });
 });

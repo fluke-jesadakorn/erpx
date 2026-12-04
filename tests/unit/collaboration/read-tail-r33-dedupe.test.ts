@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingRoomByIdSql, socialAgentReplyById, attachmentVersionGuard, commandReceiptById } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { messagingRoomByIdSql, socialAgentReplyById, attachmentVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -36,7 +36,7 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(socialAgentReplyById('*')).toBe('SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
     expect(socialAgentReplyById('post_id')).toBe('SELECT post_id FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
     expect(shared.match(/export const socialAgentReplyById=/g) ?? []).toHaveLength(1);
-    expect(agent).toContain("db.prepare(socialAgentReplyById('*'))");
+    expect(agent).toContain("nativeOwnerReadFirst<Reply>(db, companyId, 'social_agent_reply_read', [id, companyId, userId])");
     expect(agent).toContain("db.prepare(socialAgentReplyById('post_id'))");
     expect(agent).not.toContain('SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
     expect(agent).not.toContain('SELECT post_id FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
@@ -53,13 +53,9 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(serviceFacts).not.toContain('EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?');
   });
 
-  test('commandReceiptById renders four receipt-by-command-id reads byte-identically', () => {
-    expect(commandReceiptById('operation,actor_id,record_id')).toBe('SELECT operation,actor_id,record_id FROM command_receipts WHERE command_id=?');
-    expect(commandReceiptById('to_jsonb(c)::text image', 'c')).toBe('SELECT to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?');
-    expect(commandReceiptById('operation,actor_id,record_id,to_jsonb(c)::text image', 'c')).toBe('SELECT operation,actor_id,record_id,to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?');
-    expect(commandReceiptById("operation,actor_id,record_id,authority_json::jsonb->>'companyId' company_id,result_json,to_jsonb(c)::text image", 'c')).toBe("SELECT operation,actor_id,record_id,authority_json::jsonb->>'companyId' company_id,result_json,to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?");
-    expect(shared.match(/export const commandReceiptById=/g) ?? []).toHaveLength(1);
-    expect(purchases).toContain("commandReceiptById('operation,actor_id,record_id')");
+  test('the receipt-by-command-id read moved to one native owner kind', () => {
+    expect(shared).not.toContain('export const commandReceiptById=');
+    expect(purchases).toContain("nativeOwnerReadFirst<{operation:string;actor_id:string;record_id:string}>(database,actor.companyId,'work_social_command_receipt',[command.key])");
     expect(purchases).not.toContain('SELECT operation,actor_id,record_id FROM command_receipts WHERE command_id=?');
     expect(purchases).not.toContain('SELECT to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?');
     expect(purchases).not.toContain('SELECT operation,actor_id,record_id,to_jsonb(c)::text image FROM command_receipts c WHERE command_id=?');
@@ -77,8 +73,6 @@ describe('Collaboration read-tail r33 lock/notification isolation', () => {
       socialAgentReplyById('post_id'),
       attachmentVersionGuard('social_posts', " AND state='published'"),
       attachmentVersionGuard('messaging_rooms', ''),
-      commandReceiptById('operation,actor_id,record_id'),
-      commandReceiptById('to_jsonb(c)::text image', 'c'),
     ]) expect(sql).not.toMatch(lockRe);
     expect(agent).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
     expect(purchases).not.toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
@@ -115,7 +109,7 @@ describe('Collaboration read-tail r33 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(211);
+    expect(total).toBe(198);
     expect(total).toBeLessThan(375);
   });
 });

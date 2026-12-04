@@ -38,12 +38,12 @@ import { collaborationHomeSources as operations } from '@erpx/operations-server/
 import {handoverAcknowledgements} from '@erpx/operations-server/public/handover-acknowledgement-read';
 import {workSocialReadScope,workSocialPresentation} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {withWorkSocialCommand} from '@erpx/collaboration-server/adapters/work-social-purchases';
-import {socialFollowPostExists,messagingMemberExists,publishedCommentRead,socialPostDraftById,socialPostTopicExists,socialCommentTopicExists,socialCommentAncestorStep,socialCommentHead,socialCommentProjection,socialCommentExistsGuard,socialPostDraftExists,socialPostDraftFieldGuard,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
+import {socialFollowPostExists,publishedCommentRead,socialPostTopicExists,socialCommentTopicExists,socialCommentAncestorStep,socialCommentHead,socialCommentProjection,socialCommentExistsGuard,socialPostDraftExists,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
+import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 // One column list drives both the qualified comment head and the UNION-arm
 // projections; the head renderer adds the `c.` alias, the projection does not.
 const commentCols='id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id';
 const commentColsQ=commentCols.split(',').map(c=>`c.${c}`).join(',');
-const draftVersionGuardSql = socialPostDraftExists('version=? AND published_post_id IS NULL');
 async function inward<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -66,27 +66,19 @@ async function exposed<T>(action: () => Promise<T>) {
 }
 function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSocialReadScope>>={prefix:'',where:'TRUE',args:[]},audienceProjects?:Awaited<ReturnType<typeof socialProjectAudienceOptions>>) {
     const repository: SocialHomeRepository<SqlStatement> = { async teams(companyId: string, userId: string) {
-            return db.prepare(`SELECT t.id,t.name FROM messaging_teams t WHERE t.company_id=? AND NOT t.organization_managed
-      AND ${messagingMemberExists('messaging_team_members','team_id','t.id')} ORDER BY t.name,t.id LIMIT 100`)
-                .bind(companyId, userId).all<{
-                id: string;
-                name: string;
-            }>();
+            return nativeOwnerReadAll<{ id: string; name: string }>(db, companyId, 'social_home_teams', [companyId, userId]);
         }, guardTeamAudience(key: string, value: "audience-team", id: string, companyId: string, userId: string) {
-            return assertion(db, key, value, "EXISTS(SELECT 1 FROM messaging_teams t JOIN messaging_team_members m ON m.team_id=t.id WHERE t.id=? AND t.company_id=? AND NOT t.organization_managed AND m.user_id=?)", [id, companyId, userId]);
-        }, draft(...args){return nativeSocialUploadReadRepository(db).draft(...args);}, publishedComment(...args){return nativeSocialUploadReadRepository(db).publishedComment(...args);}, editDraft(...args){return nativeSocialUploadReadRepository(db).draft(...args);}, async commentDraftExists(id: string) { return db.prepare(socialPostDraftFieldGuard('comment_parent_post_id IS NOT NULL')).bind(id).first(); }, async richDraftExists(id: string) { return db.prepare(socialPostDraftFieldGuard('rich_content_json IS NOT NULL')).bind(id).first(); }, guardDraftVersion(key: string, value: "draft-version", id: string, userId: string, expectedVersion: number) {
-            return assertion(db, key, value, draftVersionGuardSql, [id, userId, expectedVersion]);
+            return nativeCollaborationGuard(db, companyId, 'social_home_team_audience_guard', key, value, [id, companyId, userId]);
+        }, draft(...args){return nativeSocialUploadReadRepository(db).draft(...args);}, publishedComment(...args){return nativeSocialUploadReadRepository(db).publishedComment(...args);}, editDraft(...args){return nativeSocialUploadReadRepository(db).draft(...args);}, async commentDraftExists(id: string) { return nativeOwnerReadFirst<Record<string, unknown>>(db, 'system', 'social_home_draft_comment_exists', [id]); }, async richDraftExists(id: string) { return nativeOwnerReadFirst<Record<string, unknown>>(db, 'system', 'social_home_draft_rich_exists', [id]); }, guardDraftVersion(key: string, value: "draft-version", id: string, userId: string, expectedVersion: number) {
+            return nativeCollaborationGuard(db, 'system', 'social_home_draft_version_guard', key, value, [id, userId, expectedVersion]);
         }, updateDraft(body: string, branch: string | null, department: string | null, value: "company" | "branch" | "department" | "participants" | "team" | "project" | null, audienceId: string | null, value2: string, value3: string, purpose: "update" | "plan" | "blocker" | "handover" | "announcement", value4: string, value5: string | null, value6: string | null, now: number, id: string) {
             return nativeOwnerWriteDescriptor(db, 'SH_DRAFT_UPDATE', [body, branch, department, value, audienceId, value2, value3, purpose, value4, value5, value6, now, id]);
         }, prepareDraft(recordId: string, userId: string, companyId: string, branch: string | null, body: string, now: number, now2: number, department: string | null, value: "company" | "branch" | "department" | "participants" | "team" | "project" | null, audienceId: string | null, value2: string, value3: string, purpose: "update" | "plan" | "blocker" | "handover" | "announcement", value4: string, value5: string | null, value6: string | null) {
             return nativeOwnerWriteDescriptor(db, 'SH_DRAFT_PREPARE', [recordId, userId, companyId, branch, body, now, now2, department, value, audienceId, value2, value3, purpose, value4, value5, value6]);
         }, async publishDraft(id: string, companyId: string, userId: string) {
-            return db
-                .prepare(`${socialPostDraftById('*')} AND author_id=?`)
-                .bind(id, companyId, userId)
-                .first<PostDraft>();
+            return nativeOwnerReadFirst<PostDraft>(db, companyId, 'social_home_draft_publish_read', [id, companyId, userId]);
         }, guardPublishDraft(key: string, value: "draft", id: string, userId: string, version: number) {
-            return assertion(db, key, value, draftVersionGuardSql, [id, userId, version]);
+            return nativeCollaborationGuard(db, 'system', 'social_home_draft_version_guard', key, value, [id, userId, version]);
         }, preparePost(postId: string, userId: string, name: string, companyId: string, branch_id: string | null, body: string, key: string, now: number, now2: number, department_id: string | null, audience_kind: "company" | "branch" | "department" | "participants" | "team" | "project", audience_id: string | null, purpose: "update" | "plan" | "blocker" | "handover" | "announcement", value: string, content_json: string | null, rich_content_json: string | null) {
             return nativeOwnerWriteDescriptor(db, 'SH_POST_PREPARE', [postId, userId, name, companyId, branch_id, body, key, now, now2, department_id, audience_kind, audience_id, purpose, value, content_json, rich_content_json]);
         }, prepareParticipant(postId: string, userId: string) { return nativeOwnerWriteDescriptor(db, 'SH_PARTICIPANT_PREPARE', [postId, userId]); }, prepareSource(postId: string, ordinal: number, kind: "staff_task" | "staff_project" | "pms_record", id: string) {
@@ -201,24 +193,21 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
                 author_id: string;
             }>();
         }, async revisions(id: string) {
-            return db.prepare(`SELECT prior_version,action,body,created_at FROM social_post_revisions
-    WHERE post_id=? ORDER BY prior_version DESC`).bind(id)
-                .all<{
+            return nativeOwnerReadAll<{
                 prior_version: number;
                 action: "edit" | "retract";
                 body: string;
                 created_at: number;
-            }>();
+            }>(db, 'system', 'social_home_revisions', [id]);
         }, async hiddenReplayAccess(id: string, companyId: string, userId: string, now: number, now2: number, value: string[], hasAssignment: boolean) { return db.prepare(`${purchase.prefix}${socialPostByIdPredicate(`${sourceAccessSql('p', hasAssignment ? '?::text' : undefined)} AND ${purchase.where}`)}`).bind(...purchase.args,id, companyId, userId, now, now2, ...value).first(); }, async comment(commentId: string, id: string) {
-            return db.prepare("SELECT author_id,author_kind,state,version,rich_content_json,mentions_json FROM social_comments WHERE id=? AND post_id=?")
-                .bind(commentId, id).first<{
+            return nativeOwnerReadFirst<{
                 author_id: string;
                 author_kind: string;
                 state: string;
                 version: number;
                 rich_content_json: string | null;
                 mentions_json: string;
-            }>();
+            }>(db, 'system', 'social_home_comment', [commentId, id]);
         }, async ownAgentReply(id: string, userId: string, commentId: string) {
             return db.prepare("SELECT 1 FROM social_agent_replies WHERE post_id=? AND actor_id=? AND ('reply-' || id)=? AND state='completed'").bind(id, userId, commentId).first();
         }, guardCommentAuthor(key: string, value: "comment-author", commentId: string, id: string, userId: string, version: number) {

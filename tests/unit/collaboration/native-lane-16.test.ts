@@ -214,6 +214,6 @@ describe('native Collaboration lane 16 retained task and push facts', () => {
     for (const file of files) {
       count += (readFileSync(`${root}/${file}`, 'utf8').match(/SELECT /g) ?? []).length;
     }
-    expect(count).toBe(211);
+    expect(count).toBe(198);
   });
 });
