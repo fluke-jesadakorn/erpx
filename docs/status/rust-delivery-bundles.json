@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27187,
+    "revision": 27191,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-f",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T04:56:07.240Z",
-      "heartbeatAt": "2026-12-04T04:56:07.240Z",
-      "expiresAt": "2026-12-04T05:26:07.241Z",
+      "heartbeatAt": "2026-12-04T05:07:22.846Z",
+      "expiresAt": "2026-12-04T05:37:22.846Z",
       "generation": 286,
       "tokenHash": "f12e68abf8ada7cc675c41eda7619864b25432a55455ead606c5d7c34a524e82"
     },
@@ -30150,9 +30150,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "6b8de5bc895026c363cb565fda5d59c4eee89c38",
-        "implementedCommit": "469c5ba68505bb953bc2593569dfab8691a45e40",
-        "lastPushedSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+        "baseSha": "8ce55c045c8ef9e14c93bdd2dd1b56e966e3918d",
+        "implementedCommit": "1148f21d3f85de902af3ad9ba80b312f240eb023",
+        "lastPushedSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30482,6 +30482,45 @@
             "result": "reviewed",
             "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
             "detail": "884 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
+            "detail": "39/39 passed (was 38/39). The Files receipt/audit/outbox plan now executes on the caller transaction, so the two-Company concurrent bind no longer opens a second transaction or times out on the source lock."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
+            "detail": "4325 static sites; strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
+            "detail": "884 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -30499,14 +30538,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "At 469c5ba the registered suite is 38/39 and the strict audit is 4325. The two-Company concurrent bind times out on a SHARE ROW EXCLUSIVE source lock held by the other bind transaction, which is waiting on the Files receipt path. Next: plan the Files receipt/audit/outbox on the caller transaction like the People Payroll ledger, then rerun the two-Company journey.",
+        "nextAction": "At 1148f21d3 the registered self-service suite is 39/39, typecheck/cargo check/structure pass, executeCommand is 0, and the strict audit is 4325 over 884 Next API route files. Next: retire the remaining SQL and re-exports in modules/people-payroll/server/src/adapters/people-payroll.ts with its reachable callers, then move to the largest audit clusters.",
         "handoff": {
           "runId": "run-20261204-g5-lead-f",
           "agentId": "g5-lead",
-          "at": "2026-12-04T04:56:22.792Z",
+          "at": "2026-12-04T05:07:31.338Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At 469c5ba the registered suite is 38/39 and the strict audit is 4325. The two-Company concurrent bind times out on a SHARE ROW EXCLUSIVE source lock held by the other bind transaction, which is waiting on the Files receipt path. Next: plan the Files receipt/audit/outbox on the caller transaction like the People Payroll ledger, then rerun the two-Company journey."
+          "nextAction": "At 1148f21d3 the registered self-service suite is 39/39, typecheck/cargo check/structure pass, executeCommand is 0, and the strict audit is 4325 over 884 Next API route files. Next: retire the remaining SQL and re-exports in modules/people-payroll/server/src/adapters/people-payroll.ts with its reachable callers, then move to the largest audit clusters."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -287109,7 +287148,7 @@
       }
     },
     "lastCoordinatorGeneration": 286,
-    "updatedAt": "2026-12-04T04:56:22.798Z",
+    "updatedAt": "2026-12-04T05:07:31.345Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
