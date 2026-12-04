@@ -1,14 +1,10 @@
-import {ppRd54RunEvidenceGuard} from './pp-read-tail-r54-sources';
-import {ppRd46ByIdCompanyStatusIn} from './pp-read-tail-r46-sources';
-import { ppRd27IdCompanyEngagementApprovedVersionGuard } from './pp-read-tail-r27-sources';
 import { nativePpGuard, nativePpLock, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_RUN, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_ITEM, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_SLIPS, PEOPLE_PAYROLL_RD_ADJ_EDIT_ROW, PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN, PEOPLE_PAYROLL_RD_ADJ_PANEL_REVISIONS, PEOPLE_PAYROLL_RD_ADJ_INPUTS_ROW, PEOPLE_PAYROLL_RD_ADJ_PRIOR_ADJUSTMENTS, PEOPLE_PAYROLL_RD_ADJ_SOURCE_FRESH_ROW, PEOPLE_PAYROLL_RD_ADJ_PANEL_ADJUSTMENTS, PEOPLE_PAYROLL_RD_ADJ_PANEL_SOURCE, PEOPLE_PAYROLL_RD_ADJ_PANEL_TIME_OPTIONS } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_RUN, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_ITEM, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_SLIPS, PEOPLE_PAYROLL_RD_ADJ_EDIT_ROW, PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN, PEOPLE_PAYROLL_RD_ADJ_PANEL_REVISIONS, PEOPLE_PAYROLL_RD_ADJ_INPUTS_ROW, PEOPLE_PAYROLL_RD_ADJ_PRIOR_ADJUSTMENTS, PEOPLE_PAYROLL_RD_ADJ_SOURCE_FRESH_ROW, PEOPLE_PAYROLL_RD_ADJ_PANEL_ADJUSTMENTS, PEOPLE_PAYROLL_RD_ADJ_PANEL_SOURCE, PEOPLE_PAYROLL_RD_ADJ_PANEL_TIME_OPTIONS, PEOPLE_PAYROLL_RD_ADJ_TIME_SOURCES, PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT } from './native-people-payroll-read';
 import {activePayee} from './pp-read-tail-r53-native';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -32,22 +28,22 @@ function application(provided?: SqlDatabase) {
             return nativePeoplePayrollReadAll<{ source: string }>(PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_ITEM, [itemId, runId], database).then(result => result.results[0] ?? null);
         },
         readOriginalSourceSlips(runId: string, itemId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_SLIPS, [runId, itemId], database); },
-        readTimeSourcesEntries(engagement_id: unknown, company_id: unknown, ids: string[]) { return database.prepare(`SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND company_id=? AND status='approved' ${ids.length ? `AND id IN (${ids.map(() => "?").join(",")})` : "AND FALSE"} ORDER BY id`).bind(engagement_id, company_id, ...ids).all<Row>(); },
+        readTimeSourcesEntries(engagement_id: unknown, company_id: unknown, ids: string[]) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_TIME_SOURCES, [engagement_id, company_id, ids], database); },
         stageRevisionStatementsEffect(id: string, runId: string, revision: number, taxableArrearsMinor: number, nonTaxableArrearsMinor: number, socialSecurityWageMinor: number, value: string, reason: string, evidenceRef: string, userId: string, key: string, now: number) { return nativePpStatement('pp_payroll_adjustments_stmt_1').bind(id, runId, revision, taxableArrearsMinor, nonTaxableArrearsMinor, socialSecurityWageMinor, value, reason, evidenceRef, userId, key, now); },
         stageRevisionStatementsEffect2(runId: string, revision: number, timeId: string) { return nativePpStatement('pp_payroll_adjustments_stmt_2').bind(runId, revision, timeId); },
-        stageCreatePayrollAdjustmentEffect(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
+        stageCreatePayrollAdjustmentEffect(value: string) { return nativePpLock("pp_lock_advisory", [value]); },
         guard8(key: string, value: "adjustment-original", originalRunId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_adjustment_original_run", key, value, [originalRunId, companyId, expectedVersion]); },
-        guard9(key: string, value: string, value2: string, companyId: string, value3: string, value4: number) { return assertion(database, key, value, ppRd27IdCompanyEngagementApprovedVersionGuard('hr_time_entries'), [value2, companyId, value3, value4]); },
+        guard9(key: string, value: string, value2: string, companyId: string, value3: string, value4: number) { return nativePpGuard("pp_guard_adjustment_time_approved", key, value, [value2, companyId, value3, value4]); },
         stageCreatePayrollAdjustmentEffect2(id: string, companyId: string, pay_group_id: string, countryPackId: string, engagement_id: unknown, period_start: string, period_end: string, payDate: string, originalRunId: string, userId: string, now: number, now2: number) { return nativePpStatement('pp_payroll_adjustments_stmt_3').bind(id, companyId, pay_group_id, countryPackId, engagement_id, period_start, period_end, payDate, originalRunId, userId, now, now2); },
         stageCreatePayrollAdjustmentEffect3(id: string, companyId: string, originalRunId: string, originalItemId: string, engagement_id: unknown, sourceRef: string, source: string, value: string, userId: string, now: number) { return nativePpStatement('pp_payroll_adjustments_stmt_4').bind(id, companyId, originalRunId, originalItemId, engagement_id, sourceRef, source, value, userId, now); },
         readEditPayrollAdjustmentRow(runId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_EDIT_ROW, [runId, companyId], database).then(result => result.results[0] ?? null); },
         stageEditPayrollAdjustmentEffect(runId: string) { return nativePpLock("pp_lock_adjustment_by_run", [runId]); },
-        guard14(key: string, value: "adjustment-edit-version", runId: string, companyId: string, expectedVersion: number) { return assertion(database, key, value, ppRd54RunEvidenceGuard("version=? AND status IN ('draft','calculating','failed','preview') AND submitted_by", " IS NULL"), [runId, companyId, expectedVersion]); },
+        guard14(key: string, value: "adjustment-edit-version", runId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_adjustment_edit_version", key, value, [runId, companyId, expectedVersion]); },
         stageEditPayrollAdjustmentEffect2(runId: string) { return nativePpStatement('pp_payroll_adjustments_stmt_5').bind(runId); },
         stageEditPayrollAdjustmentEffect3(runId: string) { return nativePpStatement('pp_payroll_adjustments_stmt_6').bind(runId); },
         stageEditPayrollAdjustmentEffect4(now: number, runId: string) { return nativePpStatement('pp_payroll_adjustments_stmt_7').bind(now, runId); },
         readPayrollAdjustmentInputsRow(id: string, company_id: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_INPUTS_ROW, [id, company_id], database).then(r => r.results[0] ?? null); },
-        readPayrollAdjustmentInputsEngagement(engagement_id: unknown, company_id: string) { return database.prepare(ppRd46ByIdCompanyStatusIn('id,version,person_id,worker_type,employment_type,start_date,end_date,job_title,branch_id,department_id','hr_engagements',"'active','ended'")).bind(engagement_id, company_id).first<Row>(); },
+        readPayrollAdjustmentInputsEngagement(engagement_id: unknown, company_id: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT, [engagement_id, company_id], database).then(r => r.results[0] ?? null); },
         readPayrollAdjustmentInputsPayee(value: unknown, company_id: string) { return activePayee<Row>(database, value, company_id); },
         readPayrollAdjustmentInputsPriorAdjustments(original_item_id: unknown, id: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_PRIOR_ADJUSTMENTS, [original_item_id, id], database); },
         stageCalculatePayrollAdjustmentRunEffect(id: string) { return nativePpLock("pp_lock_payroll_run_row", [id]); },

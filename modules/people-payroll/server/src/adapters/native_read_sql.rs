@@ -1202,6 +1202,19 @@ const READ_ADJ_PANEL_TIME_OPTIONS: NativeReadStatement = NativeReadStatement {
     bind_count: 4,
 };
 
+pub const RD_ADJ_TIME_SOURCES: &str = "people_payroll_rd_adj_time_sources";
+const READ_ADJ_TIME_SOURCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_TIME_SOURCES,
+    sql: "SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND company_id=? AND status='approved' AND id=ANY(?::text[]) ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_ADJ_INPUTS_ENGAGEMENT: &str = "people_payroll_rd_adj_inputs_engagement";
+const READ_ADJ_INPUTS_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_INPUTS_ENGAGEMENT,
+    sql: "SELECT id,version,person_id,worker_type,employment_type,start_date,end_date,job_title,branch_id,department_id FROM hr_engagements WHERE id=? AND company_id=? AND status IN ('active','ended')",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1376,6 +1389,8 @@ const READS: &[NativeReadStatement] = &[
     READ_ADJ_PANEL_ADJUSTMENTS,
     READ_ADJ_PANEL_SOURCE,
     READ_ADJ_PANEL_TIME_OPTIONS,
+    READ_ADJ_TIME_SOURCES,
+    READ_ADJ_INPUTS_ENGAGEMENT,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1715,7 +1730,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 173);
+        assert_eq!(READS.len(), 175);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1740,7 +1755,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 173);
+        assert_eq!(READS.len(), 175);
     }
 
     #[test]

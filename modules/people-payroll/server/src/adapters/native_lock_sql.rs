@@ -24,6 +24,7 @@ pub const PP_LOCK_ROSTER_SHIFTS: &str = "pp_lock_roster_shifts";
 pub const PP_LOCK_ADJUSTMENT_BY_RUN: &str = "pp_lock_adjustment_by_run";
 pub const PP_LOCK_PAYROLL_RUN_ROW: &str = "pp_lock_payroll_run_row";
 pub const PP_LOCK_TIME_ENTRY_SHARE: &str = "pp_lock_time_entry_share";
+pub const PP_LOCK_ADVISORY: &str = "pp_lock_advisory";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -54,6 +55,11 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: PP_LOCK_PAYROLL_RUN_ROW,
         sql: "SELECT id FROM hr_payroll_runs WHERE id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_ADVISORY,
+        sql: "SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
         bind_count: 1,
     },
     NativeLockStatement {
@@ -93,11 +99,11 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_selects() {
-        assert_eq!(LOCKS.len(), 11);
+        assert_eq!(LOCKS.len(), 12);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT "));
-            assert!(upper.ends_with("FOR UPDATE") || upper.ends_with("FOR SHARE"));
+            assert!(upper.ends_with("FOR UPDATE") || upper.ends_with("FOR SHARE") || upper.contains("PG_ADVISORY_XACT_LOCK"));
             assert!(!upper.contains("INSERT"));
             assert!(!upper.contains("DELETE"));
             assert_eq!(lock.sql.matches('?').count(), lock.bind_count);
