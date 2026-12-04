@@ -22,8 +22,6 @@ const RANK1: RefCase[] = [
   { file: 'finance-company-tools.ts', table: 'finance_company_tools', predicate: 'company_id=?', orderBy: 'tool', expected: 'SELECT * FROM finance_company_tools WHERE company_id=? ORDER BY tool' },
   { file: 'finance-ai.ts', table: 'finance_ai_proposals', predicate: 'company_id=?', orderBy: 'updated_at DESC,id LIMIT 30', expected: 'SELECT * FROM finance_ai_proposals WHERE company_id=? ORDER BY updated_at DESC,id LIMIT 30' },
   { file: 'finance-assets.ts', table: 'finance_assets', predicate: 'company_id=?', orderBy: 'asset_number,id', expected: 'SELECT * FROM finance_assets WHERE company_id=? ORDER BY asset_number,id' },
-  { file: 'finance-books.ts', table: 'finance_dimension_definitions', predicate: 'company_id=?', orderBy: 'code', expected: 'SELECT * FROM finance_dimension_definitions WHERE company_id=? ORDER BY code' },
-  { file: 'finance-books.ts', table: 'finance_dimension_values', predicate: 'company_id=?', orderBy: 'dimension_id,code', expected: 'SELECT * FROM finance_dimension_values WHERE company_id=? ORDER BY dimension_id,code' },
   { file: 'finance-invoice-read.ts', table: 'finance_charts', predicate: 'company_id=?', orderBy: 'name', expected: 'SELECT * FROM finance_charts WHERE company_id=? ORDER BY name' },
   { file: 'finance-bank-automation.ts', table: 'finance_bank_csv_mappings', predicate: 'company_id=?', orderBy: 'name', expected: 'SELECT * FROM finance_bank_csv_mappings WHERE company_id=? ORDER BY name' },
 ];
@@ -31,14 +29,13 @@ const RANK1: RefCase[] = [
 type AccountCase = { file: string; projection: string; orderBy: string; expected: string };
 const RANK2: AccountCase[] = [
   { file: 'finance-accruals.ts', projection: 'id,code,name,currency', orderBy: 'code', expected: "SELECT id,code,name,currency FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
-  { file: 'finance-books.ts', projection: 'id,chart_id,code,name', orderBy: 'chart_id,code', expected: "SELECT id,chart_id,code,name FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY chart_id,code" },
   { file: 'pos-facts.ts', projection: 'id,code,name,chart_id,category,currency,control_kind', orderBy: 'code', expected: "SELECT id,code,name,chart_id,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
   { file: 'pms-hospitality-setup-facts.ts', projection: 'id,code,name,category,currency,chart_id', orderBy: 'code', expected: "SELECT id,code,name,category,currency,chart_id FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
 ];
 
 describe('Finance read-tail r51 Rank1 ordered company lists', () => {
-  test('all 14 r42 reference-list calls render byte-identically to the retired literals', () => {
-    expect(RANK1).toHaveLength(14);
+  test('all 12 r42 reference-list calls render byte-identically to the retired literals', () => {
+    expect(RANK1).toHaveLength(12);
     for (const c of RANK1) {
       expect(financeReferenceListSql(c.table, c.predicate, c.orderBy)).toBe(c.expected);
       expect(read(c.file)).not.toContain(JSON.stringify(c.expected));
@@ -56,7 +53,7 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
       'finance-company-tools.ts': 1,
       'finance-ai.ts': 1,
       'finance-assets.ts': 1,
-      'finance-books.ts': 2,
+      'finance-books.ts': 0,
       'finance-invoice-read.ts': 1,
       'finance-bank-automation.ts': 1,
     };
@@ -68,8 +65,8 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
 });
 
 describe('Finance read-tail r51 Rank2 active account lists', () => {
-  test('all four retained projection/order variants render byte-identically to the retired literals', () => {
-    expect(RANK2).toHaveLength(4);
+  test('all three retained projection/order variants render byte-identically to the retired literals', () => {
+    expect(RANK2).toHaveLength(3);
     for (const c of RANK2) {
       expect(activeAccountListSql(c.projection, c.orderBy)).toBe(c.expected);
       const src = read(c.file);
@@ -128,7 +125,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1401);
+    expect(total).toBe(1394);
     expect(total).toBeLessThan(1805);
   });
 });

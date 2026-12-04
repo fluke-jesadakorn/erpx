@@ -51,9 +51,6 @@ const CASES: Case[] = [
   { file: "record-presentation.ts", helper: 'finPartiesAllByCompanySql', tail: " AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id",
     call: "finPartiesAllByCompanySql(` AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id`)", expected: "SELECT * FROM finance_parties WHERE company_id=? AND (id=? OR (? AND status='active' AND person_id IS NULL)) ORDER BY name,id",
     sha: '03fe9035cfeb8db436ffa28cb3d50d643014219976d2d8479ade8a9e7103a44a', label: "record-presentation invoice parties" },
-  { file: "finance-books.ts", helper: 'finPeriodProbeByCompanySql', tail: " AND id=? AND state='open' AND start_date<=? AND end_date>=?",
-    call: "finPeriodProbeByCompanySql(\" AND id=? AND state='open' AND start_date<=? AND end_date>=?\")", expected: "SELECT 1 FROM finance_periods WHERE company_id=? AND id=? AND state='open' AND start_date<=? AND end_date>=?",
-    sha: 'e058b3aefa41ee2049c304fcb5b4c61359b2c24713168b8179dea4862dffbeb0', label: "finance-books opening period probe" },
   { file: "finance-starter.ts", helper: 'finPeriodProbeByCompanySql', tail: " AND start_date<=? AND end_date>=?",
     call: "finPeriodProbeByCompanySql(' AND start_date<=? AND end_date>=?')", expected: "SELECT 1 FROM finance_periods WHERE company_id=? AND start_date<=? AND end_date>=?",
     sha: 'a9614765c92d2a128b7a82fe8e9dea4941bc5d928f5bca00ddce9a2f120cc530', label: "finance-starter overlapping period (bind end,start)" },
@@ -73,8 +70,8 @@ const render = (cs: Case) => ({
 const oracle = (cs: Case) => HEADS[cs.helper] + cs.tail;
 
 describe('Finance read-tail r57 closed read-tail renderers', () => {
-  test('all 11 retained TS sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(11);
+  test('all 10 retained TS sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(10);
     for (const cs of CASES) {
       const got = render(cs);
       expect(got).toBe(cs.expected);
@@ -83,13 +80,13 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
       expect(got.startsWith(HEADS[cs.helper])).toBe(true);
       expect(got.slice(HEADS[cs.helper].length)).toBe(cs.tail);
     }
-    // The 11 retained sites span four byte-identical head families.
+    // The 10 retained sites span four byte-identical head families.
     expect(CASES.filter(c => c.helper === 'finPartyIdNameByCompanySql')).toHaveLength(2);
     expect(CASES.filter(c => c.helper === 'finPeriodIdByCompanySql')).toHaveLength(3);
     expect(CASES.filter(c => c.helper === 'finPartiesAllByCompanySql')).toHaveLength(3);
-    expect(CASES.filter(c => c.helper === 'finPeriodProbeByCompanySql')).toHaveLength(3);
+    expect(CASES.filter(c => c.helper === 'finPeriodProbeByCompanySql')).toHaveLength(2);
     expect(new Set(CASES.map(c => c.expected.split('?')[0])).size).toBe(4);
-    expect(new Set(CASES.map(c => c.sha)).size).toBe(11);
+    expect(new Set(CASES.map(c => c.sha)).size).toBe(10);
     expect(finPartyIdNameByCompanySql('')).toBe(HEADS.finPartyIdNameByCompanySql);
     expect(finPeriodIdByCompanySql('')).toBe(HEADS.finPeriodIdByCompanySql);
     expect(finPartiesAllByCompanySql('')).toBe(HEADS.finPartiesAllByCompanySql);
@@ -117,7 +114,7 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     expect(read('pos-daily-facts.ts')).toContain("regexp_replace(COALESCE(phone,''),'[^0-9]','','g')");
   });
 
-  test('delegation counts match the 2+3+3+3 retained anchors', () => {
+  test('delegation counts match the 2+3+3+2 retained anchors', () => {
     const calls = (file: string, helper: Helper) => count(read(file), helper + '(');
     expect(calls('ecommerce-customers.ts', 'finPartyIdNameByCompanySql')).toBe(1);
     // pms-command-facts.ts cut over natively; its TS helper call site is gone.
@@ -129,7 +126,8 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     expect(calls('commerce-facts.ts', 'finPartiesAllByCompanySql')).toBe(1);
     expect(calls('finance-invoice-read.ts', 'finPartiesAllByCompanySql')).toBe(1);
     expect(calls('record-presentation.ts', 'finPartiesAllByCompanySql')).toBe(1);
-    expect(calls('finance-books.ts', 'finPeriodProbeByCompanySql')).toBe(1);
+    // finance-books cut over natively; its TS probe call site is gone.
+    expect(calls('finance-books.ts', 'finPeriodProbeByCompanySql')).toBe(0);
     expect(calls('finance-starter.ts', 'finPeriodProbeByCompanySql')).toBe(1);
     expect(calls('journal-planning.ts', 'finPeriodProbeByCompanySql')).toBe(1);
   });
@@ -151,7 +149,7 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = [...new Set(CASES.map(c => c.file))].sort();
     expect(imported).toEqual([
-      'commerce-facts.ts', 'ecommerce-customers.ts', 'finance-ai.ts', 'finance-books.ts',
+      'commerce-facts.ts', 'ecommerce-customers.ts', 'finance-ai.ts',
       'finance-invoice-read.ts', 'finance-starter.ts', 'journal-planning.ts',
       'manufacturing-accounting-sources.ts',
       'pos-daily-facts.ts', 'record-presentation.ts',
@@ -168,7 +166,7 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     expect(count(helper, 'SELECT ')).toBe(4);
   });
 
-  test('retirement:ts-statements pins the current owner target of 1561', () => {
+  test('retirement:ts-statements pins the current owner target of 1394', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -179,9 +177,9 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 12 head literals collapse into four helpers (-12 literals, +4 declarations: 1718 -> 1710); r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703.
-    expect(CASES).toHaveLength(11);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
+    expect(CASES).toHaveLength(10);
+    expect(total).toBe(1394);
+    expect(total).toBe(1394);
     expect(total).toBeLessThan(1718);
   });
 });

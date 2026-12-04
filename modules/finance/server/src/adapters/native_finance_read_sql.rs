@@ -2403,6 +2403,155 @@ const READ_INTERCOMPANY_PREVIOUS_ACTOR: NativeReadStatement = NativeReadStatemen
     scope: "holding",
 };
 
+// Native successors of the retired finance-books fixed SELECT literals. The
+// workspace period list reuses the byte-identical RD_CONTRACT_WORKSPACE_PERIODS
+// plan; the rule row lock and the transaction advisory lock stay inline at the
+// calling adapter, and the opening-period assertion routes through the native
+// GUARD_FINANCE_GUARD_PERIOD_OPEN_DATES guard.
+pub const RD_BOOK_OPENING_BALANCES: &str = "finance_rd_book_opening_balances";
+const SQL_RD_BOOK_OPENING_BALANCES: &str = "SELECT l.account_id AS \"accountId\",l.dimension_json AS dimensions,SUM(l.base_debit_minor-l.base_credit_minor) AS minor\n FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id\n WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<?\n GROUP BY l.account_id,l.dimension_json HAVING SUM(l.base_debit_minor-l.base_credit_minor)<>0 ORDER BY l.account_id,l.dimension_json";
+const READ_BOOK_OPENING_BALANCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_OPENING_BALANCES,
+    sql: SQL_RD_BOOK_OPENING_BALANCES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_BOOK_SOURCE_POSTED_SINCE: &str = "finance_rd_book_source_posted_since";
+const SQL_RD_BOOK_SOURCE_POSTED_SINCE: &str = "SELECT 1 FROM finance_journals WHERE chart_id=? AND status IN ('posted','reversed') AND entry_date>=?";
+const READ_BOOK_SOURCE_POSTED_SINCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_SOURCE_POSTED_SINCE,
+    sql: SQL_RD_BOOK_SOURCE_POSTED_SINCE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_BOOK_SECONDARY_RULE_ACTIVE: &str = "finance_rd_book_secondary_rule_active";
+const SQL_RD_BOOK_SECONDARY_RULE_ACTIVE: &str = "SELECT 1 FROM finance_book_rules WHERE secondary_chart_id=? AND status='approved'";
+const READ_BOOK_SECONDARY_RULE_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_SECONDARY_RULE_ACTIVE,
+    sql: SQL_RD_BOOK_SECONDARY_RULE_ACTIVE,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_POSTED_CHART: &str = "finance_rd_book_posted_chart";
+const SQL_RD_BOOK_POSTED_CHART: &str = "SELECT 1 FROM finance_journals WHERE chart_id=? AND status IN ('posted','reversed')";
+const READ_BOOK_POSTED_CHART: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_POSTED_CHART,
+    sql: SQL_RD_BOOK_POSTED_CHART,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_WORKSPACE_RULES: &str = "finance_rd_book_workspace_rules";
+const SQL_RD_BOOK_WORKSPACE_RULES: &str = "SELECT r.*,p.name primary_name,s.name secondary_name FROM finance_book_rules r JOIN finance_charts p ON p.id=r.primary_chart_id JOIN finance_charts s ON s.id=r.secondary_chart_id WHERE r.company_id=? ORDER BY r.effective_date DESC,r.created_at DESC";
+const READ_BOOK_WORKSPACE_RULES: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_WORKSPACE_RULES,
+    sql: SQL_RD_BOOK_WORKSPACE_RULES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_WORKSPACE_MAPPINGS: &str = "finance_rd_book_workspace_mappings";
+const SQL_RD_BOOK_WORKSPACE_MAPPINGS: &str = "SELECT m.* FROM finance_book_account_mappings m JOIN finance_book_rules r ON r.id=m.rule_id WHERE r.company_id=? ORDER BY m.rule_id,m.primary_account_id";
+const READ_BOOK_WORKSPACE_MAPPINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_WORKSPACE_MAPPINGS,
+    sql: SQL_RD_BOOK_WORKSPACE_MAPPINGS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_WORKSPACE_DEFINITIONS: &str = "finance_rd_book_workspace_definitions";
+const SQL_RD_BOOK_WORKSPACE_DEFINITIONS: &str = "SELECT * FROM finance_dimension_definitions WHERE company_id=? ORDER BY code";
+const READ_BOOK_WORKSPACE_DEFINITIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_WORKSPACE_DEFINITIONS,
+    sql: SQL_RD_BOOK_WORKSPACE_DEFINITIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_WORKSPACE_VALUES: &str = "finance_rd_book_workspace_values";
+const SQL_RD_BOOK_WORKSPACE_VALUES: &str = "SELECT * FROM finance_dimension_values WHERE company_id=? ORDER BY dimension_id,code";
+const READ_BOOK_WORKSPACE_VALUES: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_WORKSPACE_VALUES,
+    sql: SQL_RD_BOOK_WORKSPACE_VALUES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_ACTIVE_CHARTS: &str = "finance_rd_book_active_charts";
+const SQL_RD_BOOK_ACTIVE_CHARTS: &str = "SELECT id,name,base_currency FROM finance_charts WHERE company_id=? AND status='active' ORDER BY name";
+const READ_BOOK_ACTIVE_CHARTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_ACTIVE_CHARTS,
+    sql: SQL_RD_BOOK_ACTIVE_CHARTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_WORKSPACE_ACCOUNTS: &str = "finance_rd_book_workspace_accounts";
+const SQL_RD_BOOK_WORKSPACE_ACCOUNTS: &str = "SELECT id,chart_id,code,name FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY chart_id,code";
+const READ_BOOK_WORKSPACE_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_WORKSPACE_ACCOUNTS,
+    sql: SQL_RD_BOOK_WORKSPACE_ACCOUNTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_CHART_PAIR: &str = "finance_rd_book_chart_pair";
+const SQL_RD_BOOK_CHART_PAIR: &str = "SELECT * FROM finance_charts WHERE company_id=? AND id IN (?,?) AND status='active'";
+const READ_BOOK_CHART_PAIR: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_CHART_PAIR,
+    sql: SQL_RD_BOOK_CHART_PAIR,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_BOOK_CHAIN: &str = "finance_rd_book_chain";
+const SQL_RD_BOOK_CHAIN: &str = "SELECT 1 FROM finance_book_rules WHERE company_id=? AND status='approved' AND (secondary_chart_id=? OR primary_chart_id=?)";
+const READ_BOOK_CHAIN: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_CHAIN,
+    sql: SQL_RD_BOOK_CHAIN,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_BOOK_PRIMARY_CHART_BY_RULE: &str = "finance_rd_book_primary_chart_by_rule";
+const SQL_RD_BOOK_PRIMARY_CHART_BY_RULE: &str = "SELECT primary_chart_id FROM finance_book_rules WHERE secondary_chart_id=? AND status='approved' ORDER BY effective_date DESC LIMIT 1";
+const READ_BOOK_PRIMARY_CHART_BY_RULE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_PRIMARY_CHART_BY_RULE,
+    sql: SQL_RD_BOOK_PRIMARY_CHART_BY_RULE,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_BOOK_OPEN_PERIOD: &str = "finance_rd_book_open_period";
+const SQL_RD_BOOK_OPEN_PERIOD: &str = "SELECT 1 FROM finance_periods WHERE company_id=? AND id=? AND state='open' AND start_date<=? AND end_date>=?";
+const READ_BOOK_OPEN_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_OPEN_PERIOD,
+    sql: SQL_RD_BOOK_OPEN_PERIOD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_BOOK_ACCOUNTS: &str = "finance_rd_book_accounts";
+const SQL_RD_BOOK_ACCOUNTS: &str = "SELECT id,chart_id,category,control_kind,currency,status FROM finance_accounts WHERE company_id=? AND chart_id IN (?,?)";
+const READ_BOOK_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_ACCOUNTS,
+    sql: SQL_RD_BOOK_ACCOUNTS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_BOOK_MAPPING_CHANGED: &str = "finance_rd_book_mapping_changed";
+const SQL_RD_BOOK_MAPPING_CHANGED: &str = "SELECT 1 FROM finance_book_account_mappings m JOIN finance_book_rules r ON r.id=m.rule_id WHERE r.secondary_chart_id=? AND r.status='approved' AND m.primary_account_id=? AND m.secondary_account_id<>?";
+const READ_BOOK_MAPPING_CHANGED: NativeReadStatement = NativeReadStatement {
+    kind: RD_BOOK_MAPPING_CHANGED,
+    sql: SQL_RD_BOOK_MAPPING_CHANGED,
+    bind_count: 3,
+    scope: "holding",
+};
+
 // Native caller-unit guards for the commerce, Thai-document, consolidation and intercompany families.
 /// Native successor of the commerce fulfillment invoiced guard.
 pub const FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED: &str = "finance_guard_commerce_fulfillment_invoiced";
@@ -2683,6 +2832,22 @@ const READS: &[NativeReadStatement] = &[
     READ_INTERCOMPANY_AVAILABLE_COMPANIES,
     READ_INTERCOMPANY_EXISTING_ENTITY,
     READ_INTERCOMPANY_PREVIOUS_ACTOR,
+    READ_BOOK_OPENING_BALANCES,
+    READ_BOOK_SOURCE_POSTED_SINCE,
+    READ_BOOK_SECONDARY_RULE_ACTIVE,
+    READ_BOOK_POSTED_CHART,
+    READ_BOOK_WORKSPACE_RULES,
+    READ_BOOK_WORKSPACE_MAPPINGS,
+    READ_BOOK_WORKSPACE_DEFINITIONS,
+    READ_BOOK_WORKSPACE_VALUES,
+    READ_BOOK_ACTIVE_CHARTS,
+    READ_BOOK_WORKSPACE_ACCOUNTS,
+    READ_BOOK_CHART_PAIR,
+    READ_BOOK_CHAIN,
+    READ_BOOK_PRIMARY_CHART_BY_RULE,
+    READ_BOOK_OPEN_PERIOD,
+    READ_BOOK_ACCOUNTS,
+    READ_BOOK_MAPPING_CHANGED,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -3087,6 +3252,22 @@ mod tests {
             RD_INTERCOMPANY_AVAILABLE_COMPANIES,
             RD_INTERCOMPANY_EXISTING_ENTITY,
             RD_INTERCOMPANY_PREVIOUS_ACTOR,
+            RD_BOOK_OPENING_BALANCES,
+            RD_BOOK_SOURCE_POSTED_SINCE,
+            RD_BOOK_SECONDARY_RULE_ACTIVE,
+            RD_BOOK_POSTED_CHART,
+            RD_BOOK_WORKSPACE_RULES,
+            RD_BOOK_WORKSPACE_MAPPINGS,
+            RD_BOOK_WORKSPACE_DEFINITIONS,
+            RD_BOOK_WORKSPACE_VALUES,
+            RD_BOOK_ACTIVE_CHARTS,
+            RD_BOOK_WORKSPACE_ACCOUNTS,
+            RD_BOOK_CHART_PAIR,
+            RD_BOOK_CHAIN,
+            RD_BOOK_PRIMARY_CHART_BY_RULE,
+            RD_BOOK_OPEN_PERIOD,
+            RD_BOOK_ACCOUNTS,
+            RD_BOOK_MAPPING_CHANGED,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -3101,7 +3282,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 242);
+        assert_eq!(READS.len(), 258);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

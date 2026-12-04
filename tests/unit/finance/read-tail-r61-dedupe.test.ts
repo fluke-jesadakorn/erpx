@@ -23,14 +23,6 @@ type Case = {
 };
 
 const CASES: Case[] = [
-  { file: 'finance-books.ts',
-    tail: "secondary_chart_id=? AND status='approved' ORDER BY effective_date DESC LIMIT 1",
-    call: 'primaryChartIdByRuleSql("secondary_chart_id=? AND status=\'approved\' ORDER BY effective_date DESC LIMIT 1")',
-    binds: '.bind(secondaryChartId) .first<{ primary_chart_id: string }>()',
-    bindCount: 1,
-    expected: "SELECT primary_chart_id FROM finance_book_rules WHERE secondary_chart_id=? AND status='approved' ORDER BY effective_date DESC LIMIT 1",
-    sha: 'df83d221a269664a71fd087217b178a2313f13eaa967497cf23e422c1b0f256f',
-    label: 'approved book rule by secondary chart' },
   { file: 'finance-collections.ts',
     tail: "company_id=? AND secondary_chart_id=? AND status='approved' AND effective_date<=? ORDER BY effective_date DESC LIMIT 1",
     call: 'primaryChartIdByRuleSql("company_id=? AND secondary_chart_id=? AND status=\'approved\' AND effective_date<=? ORDER BY effective_date DESC LIMIT 1")',
@@ -45,8 +37,8 @@ const CASES: Case[] = [
 const oracle = (cs: Case) => HEAD + cs.tail;
 
 describe('Finance read-tail r61 primary-chart read renderer', () => {
-  test('both sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(2);
+  test('the retained site renders byte-identically to the retired literal', () => {
+    expect(CASES).toHaveLength(1);
     for (const cs of CASES) {
       const got = primaryChartIdByRuleSql(cs.tail);
       expect(got, cs.label).toBe(cs.expected);
@@ -56,9 +48,9 @@ describe('Finance read-tail r61 primary-chart read renderer', () => {
       expect(got.slice(HEAD.length), cs.label).toBe(cs.tail);
       expect((got.match(/\?/g) ?? []).length, cs.label).toBe(cs.bindCount);
     }
-    // One byte-identical bind-bearing head with two distinct rendered tails.
-    expect(new Set(CASES.map(c => c.tail)).size).toBe(2);
-    expect(new Set(CASES.map(c => c.sha)).size).toBe(2);
+    // One byte-identical bind-bearing head with one distinct rendered tail.
+    expect(new Set(CASES.map(c => c.tail)).size).toBe(1);
+    expect(new Set(CASES.map(c => c.sha)).size).toBe(1);
     expect(primaryChartIdByRuleSql('')).toBe(HEAD);
     expect(sha(HEAD)).toBe(HEAD_SHA);
   });
@@ -73,8 +65,9 @@ describe('Finance read-tail r61 primary-chart read renderer', () => {
     }
   });
 
-  test('delegation counts match the 1+1 anchor', () => {
-    expect(count(read('finance-books.ts'), 'primaryChartIdByRuleSql(')).toBe(1);
+  test('delegation counts match the single anchor', () => {
+    // finance-books cut over natively; its TS helper call site is gone.
+    expect(count(read('finance-books.ts'), 'primaryChartIdByRuleSql(')).toBe(0);
     expect(count(read('finance-collections.ts'), 'primaryChartIdByRuleSql(')).toBe(1);
   });
 });
@@ -123,7 +116,7 @@ describe('Finance read-tail r61 protected families and retirement', () => {
     expect(helper).not.toMatch(/pg_advisory/i);
   });
 
-  test('retirement:ts-statements pins the current owner target of 1561', () => {
+  test('retirement:ts-statements pins the current owner target of 1394', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -134,10 +127,10 @@ describe('Finance read-tail r61 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 2 head literals collapse into one renderer (-2 literals, +1 declaration: 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
-    expect(CASES).toHaveLength(2);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
+    expect(CASES).toHaveLength(1);
+    expect(total).toBe(1394);
+    expect(total).toBe(1394);
+    expect(total).toBe(1394);
     expect(total).toBeLessThan(1705);
   });
 });
