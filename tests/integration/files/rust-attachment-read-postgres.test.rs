@@ -1430,15 +1430,12 @@ async fn no_temp_selected_link_observation_retains_scoped_absence_and_present_ro
         let mut tx=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();lock_field_attachment_routing_sources(&mut tx).await.unwrap();
         let present=observe_field_attachment_routing(&mut tx,&company,"link-observation").await.unwrap();
         assert_eq!(present.company_id(),"company");assert_eq!(present.selected_link_id(),"link-observation");assert!(present.routing().is_some());
-        // Obtain the query and parameter order by calling the real TS owner
-        // function; the local test substitutes SQLx parameters, never user SQL.
-        let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const db={prepare(sql){return {bind(...args){return {async first(){return {sql,args}}}}}}};const x=await m.attachmentReadRoute(db,'company','link-observation');let n=0;process.stdout.write(JSON.stringify({sql:x.sql.replace(/\?/g,()=>'$'+(++n)),args:x.args}));"#;
-        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/private-attachment-reads.ts");
-        let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).arg("--conditions=react-server").arg("-e").arg(script).arg(path).output().unwrap();
-        assert!(output.status.success(),"actual Files attachmentReadRoute oracle unavailable");
-        let oracle:serde_json::Value=serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(oracle["args"],serde_json::json!(["link-observation","company"]));
-        let route_sql=format!("SELECT row_to_json(route) FROM ({}) route",oracle["sql"].as_str().unwrap());
+        // Compare the observed native route against the owner registry SQL.
+        let statement=erpx_files_server::public::files_wave1b::sql("RD_FILES_PRIVATE_READ_ROUTE")
+            .expect("registered private attachment route read");
+        let mut n=0;
+        let numbered=statement.chars().map(|c| if c=='?' { n+=1; format!("${n}") } else { c.to_string() }).collect::<String>();
+        let route_sql=format!("SELECT row_to_json(route) FROM ({numbered}) route");
         let real:Option<serde_json::Value>=sqlx::query_scalar(sqlx::AssertSqlSafe(route_sql.as_str())).bind("link-observation").bind("company").fetch_optional(&mut *tx).await.unwrap();
         assert_eq!(real,Some(serde_json::to_value(present.routing().unwrap().read_route()).unwrap()));
         for absent_id in ["missing-observation","link-observation-foreign"] {

@@ -12,23 +12,17 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {AttachmentComponentKind} from '@erpx/files-server/public/attachments/types';
-import {SCANS_WITNESS_SQL} from './read-tail-dedupe-sql';
+import {nativeFilesRead} from './native-files-command';
 
 /** A pool observation selects a fresh owned reader; it never authorizes bytes.
  * Draft sets and links are mutable, so every field must match after leases. */
 export type AttachmentReadRoute={setId:string;targetType:string;targetId:string;purposeKey:string;componentKind:AttachmentComponentKind;componentRef:string|null};
 export type AttachmentReadSource=AttachmentReadRoute&{witness:string};
-const routeColumns='s.id "setId",s.target_type "targetType",s.target_id "targetId",s.purpose_key "purposeKey",s.component_kind "componentKind",s.component_ref "componentRef"';
 export async function attachmentReadRoute(database:SqlDatabase,companyId:string,linkId:string):Promise<AttachmentReadRoute|null>{
- return database.prepare(`SELECT ${routeColumns} FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=? AND s.company_id=?`).bind(linkId,companyId).first<AttachmentReadRoute>();
+ return nativeFilesRead<AttachmentReadRoute>('RD_FILES_PRIVATE_READ_ROUTE', [linkId, companyId], database, companyId);
 }
 export async function attachmentReadSource(database:SqlDatabase,companyId:string,linkId:string):Promise<AttachmentReadSource|null>{
- return database.prepare(`SELECT ${routeColumns},jsonb_build_object('link',to_jsonb(l),'set',to_jsonb(s),'source',to_jsonb(a),'intent',to_jsonb(u),
- ${SCANS_WITNESS_SQL}
- FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id
- LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
- LEFT JOIN upload_intents u ON u.id=coalesce(l.upload_intent_id,a.upload_id) AND u.company_id=s.company_id
- WHERE l.id=? AND s.company_id=?`).bind(linkId,companyId).first<AttachmentReadSource>();
+ return nativeFilesRead<AttachmentReadSource>('RD_FILES_PRIVATE_READ_SOURCE', [linkId, companyId], database, companyId);
 }
 export function attachmentPrivateReadSourceLocks(database:SqlDatabase){
  // An access audit's deferred effects can write these relations. SRE avoids

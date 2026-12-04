@@ -334,6 +334,13 @@ pub const RD_FILES_SUPPORT_SHARED: &str = "RD_FILES_SUPPORT_SHARED";
 pub const RD_FILES_MARKETING_CREATIVE: &str = "RD_FILES_MARKETING_CREATIVE";
 pub const RD_FILES_APP_PORTAL_RESERVATION: &str = "RD_FILES_APP_PORTAL_RESERVATION";
 pub const RD_FILES_COMMERCE_DELIVERY_ROWS: &str = "RD_FILES_COMMERCE_DELIVERY_ROWS";
+pub const RD_FILES_PRIVATE_READ_ROUTE: &str = "RD_FILES_PRIVATE_READ_ROUTE";
+const SQL_RD_FILES_PRIVATE_READ_ROUTE: &str = "SELECT s.id \"setId\",s.target_type \"targetType\",s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\",s.component_ref \"componentRef\" FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
+pub const RD_FILES_PRIVATE_READ_SOURCE: &str = "RD_FILES_PRIVATE_READ_SOURCE";
+const SQL_RD_FILES_PRIVATE_READ_SOURCE: &str = "SELECT s.id \"setId\",s.target_type \"targetType\",s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\",s.component_ref \"componentRef\",jsonb_build_object('link',to_jsonb(l),'set',to_jsonb(s),'source',to_jsonb(a),'intent',to_jsonb(u),'scans',(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id) FROM attachment_scan_attempts scan WHERE scan.attachment_id=a.id))::text witness FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id LEFT JOIN upload_intents u ON u.id=coalesce(l.upload_intent_id,a.upload_id) AND u.company_id=s.company_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
+pub const RD_FILES_FINANCE_REVIEW_SOURCES: &str = "RD_FILES_FINANCE_REVIEW_SOURCES";
+const SQL_RD_FILES_FINANCE_REVIEW_SOURCES: &str = "SELECT l.id link_id,l.attachment_id source_id,l.state link_state,s.state set_state,s.purpose_key,a.checksum_sha256,a.media_type,a.bytes,a.source_state FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE s.company_id=$1 AND s.target_type=$2 AND s.target_id=$3 AND l.state IN ('draft','bound') ORDER BY s.purpose_key,l.id"; // binds=3
+
 const SQL_RD_FILES_COMMERCE_DELIVERY_ROWS: &str = "SELECT a.id attachment_id,a.original_name,a.media_type,a.bytes,a.checksum_sha256,a.created_at FROM attachments a WHERE a.owner_type='commerce_order_delivery' AND a.owner_id=$1 AND a.purpose='proof_of_delivery' AND a.revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM attachment_links canonical WHERE canonical.attachment_id=a.id) AND NOT EXISTS(SELECT 1 FROM (SELECT \"fulfillment_id\",\"attachment_id\",\"linked_by\",\"linked_at\" FROM commerce_fulfillment_evidence) e WHERE e.attachment_id=a.id) ORDER BY a.created_at DESC,a.id"; // binds=1
 pub const RD_FILES_COMMERCE_DELIVERY_EXISTS: &str = "RD_FILES_COMMERCE_DELIVERY_EXISTS";
 const SQL_RD_FILES_COMMERCE_DELIVERY_EXISTS: &str = "SELECT 1 ok FROM attachments a WHERE a.id=$1 AND a.owner_type='commerce_order_delivery' AND a.owner_id=$2 AND a.purpose='proof_of_delivery' AND a.revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM attachment_links canonical WHERE canonical.attachment_id=a.id) AND NOT EXISTS(SELECT 1 FROM (SELECT \"fulfillment_id\",\"attachment_id\",\"linked_by\",\"linked_at\" FROM commerce_fulfillment_evidence) e WHERE e.attachment_id=a.id)"; // binds=2
@@ -691,6 +698,9 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_COMMERCE_DELIVERY_ROWS, SQL_RD_FILES_COMMERCE_DELIVERY_ROWS),
     (RD_FILES_COMMERCE_DELIVERY_EXISTS, SQL_RD_FILES_COMMERCE_DELIVERY_EXISTS),
     (RD_FILES_COMMERCE_DRAFT_SET, SQL_RD_FILES_COMMERCE_DRAFT_SET),
+    (RD_FILES_PRIVATE_READ_ROUTE, SQL_RD_FILES_PRIVATE_READ_ROUTE),
+    (RD_FILES_PRIVATE_READ_SOURCE, SQL_RD_FILES_PRIVATE_READ_SOURCE),
+    (RD_FILES_FINANCE_REVIEW_SOURCES, SQL_RD_FILES_FINANCE_REVIEW_SOURCES),
 ];
 
 pub fn is_read(kind: &str) -> bool {
