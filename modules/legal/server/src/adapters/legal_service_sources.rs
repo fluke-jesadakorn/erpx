@@ -1,11 +1,10 @@
 //! Native-owned Legal register/detail read contract.
 //!
-//! The list search clause, total/state counts, hold and link reads plus the
-//! hold-preservable guard were the last TypeScript statement tokens in
-//! legal/service.ts. The exact templates now live in this owner's JSON contract,
-//! bound into Rust with `include_str!` and imported by the TypeScript adapter.
-//! Callers supply only the owner-built visibility, hold-scope, link-scope and
-//! purchase fragments plus the contracted hold-own-target fragment.
+//! The list search clause, total/state counts, hold and link reads were the
+//! last TypeScript statement tokens in legal/service.ts. The exact templates
+//! now live in this owner's JSON contract, bound into Rust with `include_str!`
+//! and imported by the TypeScript adapter. Callers supply only the owner-built
+//! visibility, hold-scope, link-scope and purchase fragments.
 use serde::Deserialize;
 use std::sync::OnceLock;
 
@@ -21,8 +20,6 @@ pub struct LegalServiceSources {
     pub state_counts: String,
     pub holds: String,
     pub links: String,
-    #[serde(rename = "holdPreservable")]
-    pub hold_preservable: String,
 }
 
 static SOURCES: OnceLock<LegalServiceSources> = OnceLock::new();
@@ -71,13 +68,6 @@ pub fn render_legal_links(link_scope: &str) -> String {
         .replace("{linkScope}", link_scope)
 }
 
-/// Render the hold-preservable guard with the contracted hold-own target.
-pub fn render_legal_hold_preservable(hold_own_target: &str) -> String {
-    legal_service_sources()
-        .hold_preservable
-        .replace("{holdOwnTarget}", hold_own_target)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,7 +81,7 @@ mod tests {
     fn contract_is_byte_exact_and_read_only() {
         assert_eq!(
             digest(LEGAL_SERVICE_SOURCES_JSON),
-            "88908af744d8fe2de5d815f8e92e49e22fd2179cb30c82e5500346983b187405"
+            "b97ae8e89901370b82020c1a1e7cb8f1d56e3ff89187640a4c996feeb1ed07ce"
         );
         let clause = render_legal_list_clause("i.company_id=?");
         assert!(clause.starts_with("i.company_id=? AND (?::text IS NULL OR i.kind=?)"));
@@ -115,17 +105,12 @@ mod tests {
             render_legal_links("ls=?"),
             "SELECT l.target_id,l.relation,t.title FROM legal_links l JOIN legal_items t ON t.id=l.target_id WHERE l.source_id=? AND ls=?"
         );
-        assert_eq!(
-            render_legal_hold_preservable("own=?"),
-            "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id JOIN legal_destructions d ON d.item_id=t.item_id WHERE h.state!='released' AND d.state IN ('executing','completed') AND (h.item_id=? OR own=?))"
-        );
         for sql in [
             clause.as_str(),
             &render_legal_total("c", "p"),
             &render_legal_state_counts("v", "p"),
             holds.as_str(),
             &render_legal_links("ls"),
-            &render_legal_hold_preservable("own"),
         ] {
             for write in [
                 "INSERT INTO",
@@ -162,8 +147,5 @@ mod tests {
         let links = render_legal_links("ls.$1");
         assert!(links.contains("ls.$1"));
         assert!(!links.contains("{linkScope}"));
-        let guard = render_legal_hold_preservable("own.$2");
-        assert!(guard.contains("own.$2"));
-        assert!(!guard.contains("{holdOwnTarget}"));
     }
 }

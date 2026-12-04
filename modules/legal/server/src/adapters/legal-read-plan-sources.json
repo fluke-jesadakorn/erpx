@@ -33,5 +33,14 @@
   "legal_rd_document_destroying": "SELECT 1 FROM legal_destructions WHERE item_id=? AND state='executing'",
   "legal_rd_item_image": "SELECT to_jsonb(i) image FROM legal_items i WHERE id=? AND company_id=?",
   "legal_rd_settings_enabled": "SELECT 1 FROM legal_settings WHERE company_id=? AND enabled=true",
-  "legal_rd_service_submissions": "SELECT u.id,u.name,u.checksum,u.created_by,u.created_at FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100"
+  "legal_rd_service_submissions": "SELECT u.id,u.name,u.checksum,u.created_by,u.created_at FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100",
+  "legal_rd_member_edit_point": "SELECT 1 FROM legal_members WHERE item_id=? AND user_id=? AND access='edit'",
+  "legal_rd_eligible_probe": "SELECT 1 WHERE legal_person_eligible(?,?,?,?,?)",
+  "legal_rd_ops_envelopes": "SELECT e.*,s.user_id,s.ordinal,s.state signer_state,s.signed_at,s.evidence FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.item_id=? ORDER BY e.created_at,s.ordinal",
+  "legal_rd_ops_feature_history": "SELECT * FROM legal_feature_history WHERE item_id=? ORDER BY created_at,id",
+  "legal_rd_ops_proposed_ai": "SELECT source_version,source_hash,proposal FROM legal_ai_proposals WHERE id=? AND item_id=? AND created_by=? AND state='proposed'",
+  "legal_rd_document_submission": "SELECT u.*,s.item_id FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE u.id=?",
+  "legal_rd_command_receipt": "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
+  "legal_rd_law_review": "SELECT * FROM legal_law_revisions WHERE id=? AND rule_id=? AND company_id=?",
+  "legal_rd_law_text_review": "SELECT * FROM legal_text_reviews WHERE id=? AND item_id=? AND company_id=?"
 }

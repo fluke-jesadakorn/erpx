@@ -71,7 +71,7 @@ const presMembers = [
 ];
 
 const extCallers: Record<string, number> = {
-  'legal/documents.ts': 1,
+  'legal/documents.ts': 0,
   'legal/service.ts': 0,
   'legal/destruction-sources.ts': 2,
   'canonical-attachment-read.ts': 1,
@@ -136,6 +136,7 @@ describe('legal read-tail r44 parameterized external-upload and preservation hea
       expect(text).not.toContain(extHead);
     }
     expect(await src('legal/service.ts')).toContain('LEGAL_RD_SERVICE_SUBMISSIONS');
+    expect(await src('legal/documents.ts')).toContain('LEGAL_RD_DOCUMENT_SUBMISSION');
     for (const [file, count] of Object.entries(presCallers)) {
       const text = await src(file);
       expect(text.match(/legalFilePreservationHoldTargetHead\(/g) ?? []).toHaveLength(count);

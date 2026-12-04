@@ -50,13 +50,11 @@ describe('legal read-tail r69 disposed-document head reuse', () => {
     expect(inList).toBe('SELECT 1 FROM legal_disposals WHERE document_id IN (?,?)');
     expect(point.match(/\?/g)).toHaveLength(1);
     expect(inList.match(/\?/g)).toHaveLength(2);
-    expect(documents).toContain('${legalDisposedDocumentPrefix}=?');
-    expect(documents).toContain('NOT EXISTS(${legalDisposedDocumentPrefix}=?)');
+    expect(documents).toContain('LEGAL_GUARD_EXECUTED_AUTHORITY');
+    expect(documents).not.toContain('legalDisposedDocumentPrefix');
     expect(copies).toContain('NOT EXISTS(${legalDisposedDocumentPrefix} IN (?,?))');
-    for (const [name, text] of [['documents', documents], ['executed-copies', copies]]) {
-      expect(text).not.toContain(retired);
-      expect(text).toMatch(/legalDisposedDocumentPrefix/);
-    }
+    expect(copies).toMatch(/legalDisposedDocumentPrefix/);
+    expect(documents).not.toContain(retired);
   });
 
   it('retirement:ts-statements lowers the legal SELECT KPI from 36 to 35', async () => {

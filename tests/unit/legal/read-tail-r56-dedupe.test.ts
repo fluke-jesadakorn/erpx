@@ -106,7 +106,7 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
     expect(corpus).not.toContain('legalLawSourceCheckPendingSql');
     expect(corpus).not.toContain('legalLawSourceCurrentSql');
     expect(corpus).not.toContain('legalLawSourceCheckCurrentSql');
-    expect(corpus).toContain('`EXISTS(${legalLawApplicabilityCurrentSql()})`');
+    expect(corpus).toContain('LEGAL_GUARD_LAW_APPLICABILITY_CURRENT');
     expect(corpus).toContain('`EXISTS(${legalLawReviewCurrentSql(reviewTables[reviewKind].table,retiring)})`');
     expect(worker).toContain('legalLawSourceCheckUnchangedSql()');
     expect(features).toContain('legalCounselConflictClearedSql()');
@@ -125,18 +125,18 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
     expect(contract).toContain("'billing',(SELECT jsonb_agg(to_jsonb(entry) ORDER BY entry.id) FROM legal_counsel_entries entry WHERE entry.item_id=i.id AND entry.created_by=?)");
   });
 
-  it('leaves advisory, FOR UPDATE OF, LOCK TABLE, command_receipts and quoted projections intact', async () => {
-    const [r9, destructionWorker, retention, purchases, closedProjection, receiptContract] = await Promise.all([
+  it('leaves advisory, FOR UPDATE OF, LOCK TABLE, native command_receipts and quoted projections intact', async () => {
+    const [r9, destructionWorker, retention, purchases, closedProjection, readPlan] = await Promise.all([
       src('legal-read-tail-r9-sources.ts'), src('legal/destruction-worker.ts'),
       src('retention-execution.ts'), src('purchases.ts'), src('closed-projection-source.ts'),
-      src('legal-purchases-sources.json'),
+      src('legal-read-plan-sources.json'),
     ]);
     expect(r9).toContain('legalFilesAdvisoryLockSql');
     expect(r9).toContain('legalCompanyAdvisoryLockSql');
     expect(destructionWorker).toContain('FOR UPDATE OF x,i');
     expect(retention).toContain('LOCK TABLE legal_settings,legal_retention_execution_authorizations');
-    expect(receiptContract).toContain('command_receipts');
-    expect(purchases).toContain('contract.replayReceipt');
+    expect(readPlan).toContain('command_receipts');
+    expect(purchases).toContain('LEGAL_RD_COMMAND_RECEIPT');
     expect(closedProjection).toContain('cols.map((c) => `"${c}"`).join(sep)');
   });
 

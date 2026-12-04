@@ -20,8 +20,6 @@ pub struct LegalPurchasesSources {
     pub source_witness: String,
     #[serde(rename = "featureImage")]
     pub feature_image: String,
-    #[serde(rename = "replayReceipt")]
-    pub replay_receipt: String,
 }
 
 static SOURCES: OnceLock<LegalPurchasesSources> = OnceLock::new();
@@ -82,10 +80,6 @@ pub fn render_legal_feature_image(table: &str) -> String {
         .replace("{table}", table)
 }
 
-pub fn legal_replay_receipt_sql() -> &'static str {
-    &legal_purchases_sources().replay_receipt
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,7 +93,7 @@ mod tests {
     fn contract_is_byte_exact_and_read_only() {
         assert_eq!(
             digest(LEGAL_PURCHASES_SOURCES_JSON),
-            "9f68725068bab609237f673d18b0f7cd585493ba35799ba2e228dc8ae94f0fef"
+            "c9ec11a983316eac5fe24c04563719d64b9575885b235a17339d8e95e995bbfe"
         );
         assert_eq!(
             render_legal_authority("assignment_project", "actor_scope"),
@@ -131,16 +125,11 @@ mod tests {
             render_legal_feature_image("legal_case_events"),
             "SELECT to_jsonb(f) image FROM legal_case_events f WHERE f.item_id=i.id"
         );
-        assert_eq!(
-            legal_replay_receipt_sql(),
-            "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
-        );
         for sql in [
             render_legal_authority("a", "s"),
             render_legal_configuration_image("legal_settings", "company_id"),
             witness,
             render_legal_feature_image("legal_matters"),
-            legal_replay_receipt_sql().to_owned(),
         ] {
             for write in [
                 "INSERT INTO",

@@ -4,11 +4,9 @@ import {legalCorePermission,type LegalPurchaseCapability} from '@erpx/legal-serv
 import {legalReadScope,withLegalPurchasedCommand,inLegalOwnerUnit} from '@erpx/legal-server/adapters/purchases';
 import {parseItem} from '@erpx/legal-server/domain/model';
 import { finalRootOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/final-root-owner-projection-sources";
-import { legalManagerAvailableSql, legalSettingsEnabledSql } from "../legal-read-tail-r9-sources";
+import { legalManagerAvailableSql } from "../legal-read-tail-r9-sources";
 import { legalItemSelectSql } from "../legal-read-tail-r16-sources";
-import { legalHoldTargetGuardPrefix } from "../legal-read-tail-r24-sources";
-import { legalHoldOwnTargetSql } from "../legal-read-tail-r39-sources";
-import {nativeLegalReadAll,LEGAL_RD_SERVICE_COMMENTS,LEGAL_RD_SERVICE_DOCUMENTS,LEGAL_RD_SERVICE_ENVELOPES,LEGAL_RD_SERVICE_EVENTS,LEGAL_RD_SERVICE_MEMBERS,LEGAL_RD_SERVICE_SHARES,LEGAL_RD_SERVICE_SIGNERS,LEGAL_RD_SERVICE_SUBMISSIONS} from "../native-legal-read";
+import {nativeLegalGuard,nativeLegalReadAll,LEGAL_GUARD_HOLD_PRESERVABLE,LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE,LEGAL_GUARD_SETTINGS_ENABLED,LEGAL_RD_SERVICE_COMMENTS,LEGAL_RD_SERVICE_DOCUMENTS,LEGAL_RD_SERVICE_ENVELOPES,LEGAL_RD_SERVICE_EVENTS,LEGAL_RD_SERVICE_MEMBERS,LEGAL_RD_SERVICE_SHARES,LEGAL_RD_SERVICE_SIGNERS,LEGAL_RD_SERVICE_SUBMISSIONS} from "../native-legal-read";
 import contract from '../legal-service-sources.json' with {type:'json'};
 import {nativeLegalHoldNotice} from "../native-legal-hold-notice";
 import "server-only";
@@ -108,28 +106,10 @@ retainOwnerMembership:async facts=>stage(await nativeSvc.retainOwnerMembership({
 advanceRecord:async facts=>stage(await nativeSvc.advanceRecord(facts)),
 expandHoldTargets:async ()=>stage(await nativeSvc.expandHoldTargets()),
 notifyHoldTargets:async(facts:{timestamp:number;companyId:string;})=>{return stage(await nativeLegalHoldNotice(db,a,facts.timestamp));},
-requireEnabled:(key:string)=>stage(assertion(
-          db,
-          key,
-          "legal-enabled",
-          `EXISTS(${legalSettingsEnabledSql})`,
-          [a.companyId],
-        )),
+requireEnabled:(key:string)=>stage(nativeLegalGuard(LEGAL_GUARD_SETTINGS_ENABLED,key,"legal-enabled",[a.companyId],db)),
 requireRequesterRouting:(key:string)=>stage(assertion(db,key,"legal-request-routing",`EXISTS(${legalManagerAvailableSql})`,[a.companyId,a.branchId,a.departmentId])),
-requireHoldPreservable:(key:string,id:string)=>stage(assertion(
-        db,
-        key,
-        "hold-preservable",
-        fill(contract.holdPreservable,{holdOwnTarget:legalHoldOwnTargetSql('h')}),
-        [id, id],
-      )),
-requireHoldSourcesPreservable:(key:string,id:string)=>stage(assertion(
-        db,
-        key,
-        "hold-sources-preservable",
-        "NOT EXISTS("+legalHoldTargetGuardPrefix+`hold.state!='released' AND legal_item_has_destroyed_attachment(target.item_id) AND (hold.item_id=? OR ${legalHoldOwnTargetSql('hold')}))`,
-        [id, id],
-      )),
+requireHoldPreservable:(key:string,id:string)=>stage(nativeLegalGuard(LEGAL_GUARD_HOLD_PRESERVABLE,key,"hold-preservable",[id, id],db)),
+requireHoldSourcesPreservable:(key:string,id:string)=>stage(nativeLegalGuard(LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE,key,"hold-sources-preservable",[id, id],db)),
 enabled:()=>enabled(db,a),companyLock:()=>stage(lock(db,a.companyId)),guardChanges:(id,version,key,edit,allowFrozen,preparation)=>guards(db,a,id,version,key,edit,allowFrozen,preparation).map(stage),personGuard:(key,id,scope,permission)=>stage(personGuard(db,a,key,id,scope,permission)),featureGuard:key=>productionFeatureGuard(db,key,a.companyId,"legal").map(stage),
 event:async(id,action,note,version,identifier,now)=>stage(await nativeSvc.event({id,action,note,version,identifier,now})),
 replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),

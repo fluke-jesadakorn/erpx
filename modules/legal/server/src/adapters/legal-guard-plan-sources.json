@@ -1,4 +1,14 @@
 {
   "legal_guard_law_source_current": "EXISTS(SELECT 1 FROM legal_law_sources WHERE id=? AND company_id=? AND rule_id=? AND state='active')",
-  "legal_guard_law_source_check_current": "EXISTS(SELECT 1 FROM legal_law_source_checks WHERE id=? AND state='pending_review' AND checksum=? AND candidate_revision_id IS NULL)"
+  "legal_guard_law_source_check_current": "EXISTS(SELECT 1 FROM legal_law_source_checks WHERE id=? AND state='pending_review' AND checksum=? AND candidate_revision_id IS NULL)",
+  "legal_guard_settings_enabled": "EXISTS(SELECT 1 FROM legal_settings WHERE company_id=? AND enabled)",
+  "legal_guard_settings_enabled_true": "EXISTS(SELECT 1 FROM legal_settings WHERE company_id=? AND enabled=true)",
+  "legal_guard_items_preparation": "EXISTS(SELECT 1 FROM legal_items WHERE id=? AND kind IN ('rule','template'))",
+  "legal_guard_destruction_active": "NOT EXISTS(SELECT 1 FROM legal_destructions WHERE item_id=? AND state IN ('executing','completed'))",
+  "legal_guard_hold_preservable": "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id JOIN legal_destructions d ON d.item_id=t.item_id WHERE h.state!='released' AND d.state IN ('executing','completed') AND (h.item_id=? OR EXISTS(SELECT 1 FROM legal_hold_targets own WHERE own.hold_id=h.id AND own.item_id=?)))",
+  "legal_guard_hold_sources_preservable": "NOT EXISTS(SELECT 1 FROM legal_hold_targets target JOIN legal_holds hold ON hold.id=target.hold_id WHERE hold.state!='released' AND legal_item_has_destroyed_attachment(target.item_id) AND (hold.item_id=? OR EXISTS(SELECT 1 FROM legal_hold_targets own WHERE own.hold_id=hold.id AND own.item_id=?)))",
+  "legal_guard_executed_approval": "EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND NOT EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle>?)",
+  "legal_guard_executed_authority": "EXISTS(SELECT 1 FROM legal_documents WHERE id=? AND item_id=?) AND NOT EXISTS(SELECT 1 FROM legal_disposals WHERE document_id=?)",
+  "legal_guard_law_revision_current": "EXISTS(SELECT 1 FROM legal_law_revisions WHERE id=? AND rule_id=? AND state='approved')",
+  "legal_guard_law_applicability_current": "EXISTS(SELECT 1 FROM legal_law_applicability WHERE id=? AND version=? AND state='pending' AND NOT iam_same_person(created_by,?,company_id))"
 }

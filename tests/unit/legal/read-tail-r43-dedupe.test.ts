@@ -40,7 +40,7 @@ const members = [
 const callers: Record<string, number> = {
   'legal/portal.ts': 0,
   'legal/signing.ts': 1,
-  'legal/operations.ts': 1,
+  'legal/operations.ts': 0,
   'legal/integrations.ts': 1,
 };
 
@@ -66,6 +66,7 @@ describe('legal read-tail r43 parameterized envelope/signer read head family', (
     const portal = await src('legal/portal.ts');
     expect(portal).toContain('LEGAL_RD_PORTAL_ENVELOPES');
     expect(portal).toContain('LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE');
+    expect(await src('legal/operations.ts')).toContain('LEGAL_RD_OPS_ENVELOPES');
   });
 
   it('leaves the corpus/citation/lock-bearing reads intact', async () => {

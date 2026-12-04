@@ -58,7 +58,9 @@ describe('legal read-tail r53 three-key law reads and id+key head consolidation'
     expect(corpus).not.toContain('SELECT * FROM ${reviewTables[facts.reviewKind].table} WHERE id=?');
     expect(corpus).toContain('LEGAL_RD_LAW_APPLICABILITY_POINT');
     expect(corpus).not.toContain("legalPointByIdKeyAndCompanySql('id,version,state,created_by'");
-    expect(corpus).toContain("legalPointByIdKeyAndCompanySql('*',reviewTables[facts.reviewKind].table,reviewTables[facts.reviewKind].column)).bind(facts.id,facts.id2,facts.companyId).first<ReviewRow>()");
+    expect(corpus).toContain('LEGAL_RD_LAW_REVIEW');
+    expect(corpus).toContain('LEGAL_RD_LAW_TEXT_REVIEW');
+    expect(corpus).not.toContain('legalPointByIdKeyAndCompanySql');
     // Corpus SELECT-only reads, assertions, advisory locks and FOR UPDATE OF locks are untouched.
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(corpus).toContain('legalCorpusSourceCleanHead(');

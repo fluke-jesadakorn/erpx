@@ -100,10 +100,11 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
     expect(retention).toContain("legalOrderedKeyHeadSql('*','legal_retention_execution_authorizations','destruction_id')");
     expect(service).toContain('LEGAL_RD_SERVICE_SIGNERS');
     expect(service).not.toContain('legalOrderedKeyHeadSql');
-    expect(corpus).toContain("`EXISTS(${legalStatePointSql('1','legal_law_revisions','rule_id','approved')})`");
+    expect(corpus).toContain('LEGAL_GUARD_LAW_REVISION_CURRENT');
     expect(corpus).toContain('LEGAL_RD_LAW_INSPECTION_OCR');
     expect(corpus).not.toContain("legalPointByIdAndKeySql('result_json','legal_document_inspections','document_id')");
-    expect(operations).toContain('legalPointByIdAndKeySql("source_version,source_hash,proposal","legal_ai_proposals","item_id")');
+    expect(operations).toContain('LEGAL_RD_OPS_PROPOSED_AI');
+    expect(operations).not.toContain('legalPointByIdAndKeySql');
 
     // Protected text is never routed through a helper.
     expect(r9).toContain('legalFilesAdvisoryLockSql');

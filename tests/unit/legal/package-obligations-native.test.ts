@@ -50,7 +50,26 @@ import {
   LEGAL_RD_ITEM_IMAGE,
   LEGAL_RD_SETTINGS_ENABLED,
   LEGAL_RD_SERVICE_SUBMISSIONS,
+  LEGAL_RD_MEMBER_EDIT_POINT,
+  LEGAL_RD_ELIGIBLE_PROBE,
+  LEGAL_RD_OPS_ENVELOPES,
+  LEGAL_RD_OPS_FEATURE_HISTORY,
+  LEGAL_RD_OPS_PROPOSED_AI,
+  LEGAL_RD_DOCUMENT_SUBMISSION,
+  LEGAL_RD_COMMAND_RECEIPT,
+  LEGAL_RD_LAW_REVIEW,
+  LEGAL_RD_LAW_TEXT_REVIEW,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
+  LEGAL_GUARD_SETTINGS_ENABLED,
+  LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
+  LEGAL_GUARD_ITEMS_PREPARATION,
+  LEGAL_GUARD_DESTRUCTION_ACTIVE,
+  LEGAL_GUARD_HOLD_PRESERVABLE,
+  LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE,
+  LEGAL_GUARD_EXECUTED_APPROVAL,
+  LEGAL_GUARD_EXECUTED_AUTHORITY,
+  LEGAL_GUARD_LAW_REVISION_CURRENT,
+  LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,
   nativeLegalGuard,
   nativeLegalReadAll,
   nativeLegalReadFirst,
@@ -315,6 +334,15 @@ const fixedKinds = [
   LEGAL_RD_ITEM_IMAGE,
   LEGAL_RD_SETTINGS_ENABLED,
   LEGAL_RD_SERVICE_SUBMISSIONS,
+  LEGAL_RD_MEMBER_EDIT_POINT,
+  LEGAL_RD_ELIGIBLE_PROBE,
+  LEGAL_RD_OPS_ENVELOPES,
+  LEGAL_RD_OPS_FEATURE_HISTORY,
+  LEGAL_RD_OPS_PROPOSED_AI,
+  LEGAL_RD_DOCUMENT_SUBMISSION,
+  LEGAL_RD_COMMAND_RECEIPT,
+  LEGAL_RD_LAW_REVIEW,
+  LEGAL_RD_LAW_TEXT_REVIEW,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -384,6 +412,31 @@ describe('native Legal fixed read cutover', () => {
     expect(reads[LEGAL_RD_SERVICE_SHARES]).toBe(
       'SELECT id,email,document_id,user_id,expires_at,revoked_at FROM legal_shares WHERE item_id=? ORDER BY created_at DESC LIMIT 100',
     );
+    expect(reads[LEGAL_RD_MEMBER_EDIT_POINT]).toBe(
+      "SELECT 1 FROM legal_members WHERE item_id=? AND user_id=? AND access='edit'",
+    );
+    expect(reads[LEGAL_RD_ELIGIBLE_PROBE]).toBe('SELECT 1 WHERE legal_person_eligible(?,?,?,?,?)');
+    expect(reads[LEGAL_RD_OPS_ENVELOPES]).toBe(
+      'SELECT e.*,s.user_id,s.ordinal,s.state signer_state,s.signed_at,s.evidence FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.item_id=? ORDER BY e.created_at,s.ordinal',
+    );
+    expect(reads[LEGAL_RD_OPS_FEATURE_HISTORY]).toBe(
+      'SELECT * FROM legal_feature_history WHERE item_id=? ORDER BY created_at,id',
+    );
+    expect(reads[LEGAL_RD_OPS_PROPOSED_AI]).toBe(
+      "SELECT source_version,source_hash,proposal FROM legal_ai_proposals WHERE id=? AND item_id=? AND created_by=? AND state='proposed'",
+    );
+    expect(reads[LEGAL_RD_DOCUMENT_SUBMISSION]).toBe(
+      'SELECT u.*,s.item_id FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE u.id=?',
+    );
+    expect(reads[LEGAL_RD_COMMAND_RECEIPT]).toBe(
+      "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
+    );
+    expect(reads[LEGAL_RD_LAW_REVIEW]).toBe(
+      'SELECT * FROM legal_law_revisions WHERE id=? AND rule_id=? AND company_id=?',
+    );
+    expect(reads[LEGAL_RD_LAW_TEXT_REVIEW]).toBe(
+      'SELECT * FROM legal_text_reviews WHERE id=? AND item_id=? AND company_id=?',
+    );
   });
 
   it('plans a caller-unit guard from the owner contract and rejects wrong arity', () => {
@@ -406,6 +459,36 @@ describe('native Legal fixed read cutover', () => {
     ]);
     expect(() =>
       nativeLegalGuard(LEGAL_GUARD_LAW_SOURCE_CURRENT, 'key', 'step', ['id'], database),
+    ).toThrow();
+    expect(guards.legal_guard_executed_approval).toBe(
+      "EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND NOT EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle>?)",
+    );
+    expect(guards.legal_guard_destruction_active).toBe(
+      "NOT EXISTS(SELECT 1 FROM legal_destructions WHERE item_id=? AND state IN ('executing','completed'))",
+    );
+    expect(guards.legal_guard_law_applicability_current).toBe(
+      'EXISTS(SELECT 1 FROM legal_law_applicability WHERE id=? AND version=? AND state=\'pending\' AND NOT iam_same_person(created_by,?,company_id))',
+    );
+    const executed = nativeLegalGuard(
+      LEGAL_GUARD_EXECUTED_APPROVAL,
+      'key',
+      'step',
+      ['item', 1, 'document', 'hash', 'item', 1],
+      database,
+    ) as unknown as { values: unknown[] };
+    expect(executed.values).toEqual([
+      'key',
+      'step',
+      'item',
+      1,
+      'document',
+      'hash',
+      'item',
+      1,
+      guards.legal_guard_executed_approval,
+    ]);
+    expect(() =>
+      nativeLegalGuard(LEGAL_GUARD_EXECUTED_APPROVAL, 'key', 'step', ['item'], database),
     ).toThrow();
   });
 
@@ -503,7 +586,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 35]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 44]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

@@ -37,7 +37,8 @@ describe('legal read-tail r30 parameterized family dedupe', () => {
     // the TypeScript caller is now a strict transport only.
     expect(executedCopies).toContain("from '../native-lane-26/client'");
     expect(executedCopies).not.toContain('legalOrderedHistorySql');
-    expect(operations).toContain('legalOrderedHistorySql("legal_feature_history","item_id")');
+    expect(operations).toContain('LEGAL_RD_OPS_FEATURE_HISTORY');
+    expect(operations).not.toContain('legalOrderedHistorySql');
     for (const file of [executedCopies, operations]) {
       expect(file).not.toMatch(/SELECT \* FROM legal_\w+ WHERE \w+=\? ORDER BY created_at,id"/);
     }

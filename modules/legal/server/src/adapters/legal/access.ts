@@ -10,11 +10,11 @@ import type { LegalItem, LegalKind } from "@erpx/legal-server/public/rules/model
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import { legalEvent } from '@erpx/collaboration-server/public/native/native-legal-event';
-import {legalCompanyAdvisoryLockSql,legalFilesAdvisoryLockSql,legalDestructionActiveSql,legalSettingsEnabledSql} from '../legal-read-tail-r9-sources';
+import {legalCompanyAdvisoryLockSql,legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
 import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import {legalMemberEditExistsSql} from '../legal-read-tail-r25-sources';
-import {legalReleasedItemGuardSql,legalMemberEditPointSql,legalFactDataSql} from '../legal-read-tail-r38-sources';
-import {nativeLegalReadFirst,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
+import {legalReleasedItemGuardSql,legalFactDataSql} from '../legal-read-tail-r38-sources';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_DESTRUCTION_ACTIVE,LEGAL_GUARD_ITEMS_PREPARATION,LEGAL_GUARD_SETTINGS_ENABLED_TRUE,LEGAL_RD_ELIGIBLE_PROBE,LEGAL_RD_MEMBER_EDIT_POINT,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
 import contract from '../legal-access-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -68,9 +68,9 @@ function application(db:SqlDatabase,a:WorkContext){
  return createLegalAccessApplication({actor:a,require:permission=>requirePermission(a,permission),error:(status,code,message)=>new ApiError(status,code,message),repository:{
   visible:id=>db.prepare(`${legalItemSelectSql}i.id=? AND ${scope.sql}`).bind(id,...scope.values).first<Omit<LegalItem,"data">>(),
   enabled:()=>enabled(db,a),
-  editor:async id=>Boolean(await db.prepare(legalMemberEditPointSql('?')).bind(id,a.userId).first()),
+  editor:async id=>Boolean(await nativeLegalReadFirst(LEGAL_RD_MEMBER_EDIT_POINT,[id,a.userId],db)),
   data:(id,kind)=>db.prepare(legalFactDataSql(tables[kind],'?')).bind(id).first<{data:LegalItem["data"]}>(),
-  eligible:async(id,scope,permission)=>Boolean(await db.prepare(contract.eligibleProbe).bind(a.companyId,id,scope.branch_id,scope.department_id,permission).first()),
+  eligible:async(id,scope,permission)=>Boolean(await nativeLegalReadFirst(LEGAL_RD_ELIGIBLE_PROBE,[a.companyId,id,scope.branch_id,scope.department_id,permission],db)),
  }});
 }
 export async function access(db:SqlDatabase,a:WorkContext,id:string,permission="legal.read"){const item=await application(db,a).access(id,permission);await requireLegalItemPurchasedRead(db,a,item);return item;}
@@ -93,24 +93,24 @@ export function guards(
   return [
     db.prepare(legalFilesAdvisoryLockSql),
     lock(db, a.companyId),
-    ...(preparation&&!a.branchId&&!a.departmentId&&hasPermission(a,"legal.manage")?[assertion(db,key,"legal-preparation-only",contract.preparationGuard,[id])]:productionFeatureGuard(db,key,a.companyId,"legal")),
+    ...(preparation&&!a.branchId&&!a.departmentId&&hasPermission(a,"legal.manage")?[nativeLegalGuard(LEGAL_GUARD_ITEMS_PREPARATION,key,"legal-preparation-only",[id],db)]:productionFeatureGuard(db,key,a.companyId,"legal")),
     ...(!allowFrozen
       ? [
-          assertion(
-            db,
+          nativeLegalGuard(
+            LEGAL_GUARD_DESTRUCTION_ACTIVE,
             key,
             "legal-content-available",
-            `NOT EXISTS(${legalDestructionActiveSql})`,
             [id],
+            db,
           ),
         ]
       : []),
-    assertion(
-      db,
+    nativeLegalGuard(
+      LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
       key,
       "legal-enabled",
-      `EXISTS(${legalSettingsEnabledSql}=true)`,
       [a.companyId],
+      db,
     ),
     assertion(
       db,

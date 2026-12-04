@@ -625,7 +625,7 @@ it("keeps the runtime-gate settings predicate, capability probe and health read 
 });
 
 
-it("keeps the access visibility member guard, eligibility probe and preparation guard in the native contract", async () => {
+it("keeps the access visibility member guard in the native contract with fixed native reads and guards", async () => {
   const [shared, rust] = await Promise.all([
     readFile(new URL("../../../modules/legal/server/src/adapters/legal/access.ts", import.meta.url), "utf8"),
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_access_sources.rs", import.meta.url), "utf8"),
@@ -633,11 +633,12 @@ it("keeps the access visibility member guard, eligibility probe and preparation 
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-access-sources.json");
   expect(accessContract.visibilityMemberGuard).toContain("{alias}");
-  expect(accessContract.eligibleProbe).toBe("SELECT 1 WHERE legal_person_eligible(?,?,?,?,?)");
-  expect(accessContract.preparationGuard).toContain("kind IN ('rule','template')");
+  expect(shared).toContain("LEGAL_RD_ELIGIBLE_PROBE");
+  expect(shared).toContain("LEGAL_RD_MEMBER_EDIT_POINT");
+  expect(shared).toContain("LEGAL_GUARD_ITEMS_PREPARATION");
   expect(rust).toContain('include_str!("legal-access-sources.json")');
   expect(rust).toContain('render_legal_visibility_member_guard');
-  expect(rust).toContain('1451a1bbfcdd12d64532b3761c1e417ab65310487ed930d739587c888ceaed0d');
+  expect(rust).toContain('3c3fac29cdeec1715348d9d136b884a3d09a91322aab0a2f0c7983b1da954de6');
 });
 
 
@@ -725,7 +726,7 @@ it("keeps the integrations task, approval and calendar reads in the native contr
 });
 
 
-it("keeps the register list, count, hold, link and hold-preservable reads in the native contract", async () => {
+it("keeps the register list, count, hold and link reads in the native contract with hold-preservable guards", async () => {
   const [shared, rust] = await Promise.all([
     readFile(new URL("../../../modules/legal/server/src/adapters/legal/service.ts", import.meta.url), "utf8"),
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_service_sources.rs", import.meta.url), "utf8"),
@@ -737,7 +738,9 @@ it("keeps the register list, count, hold, link and hold-preservable reads in the
   expect(shared).toContain("fill(contract.stateCounts");
   expect(shared).toContain("fill(contract.holds");
   expect(shared).toContain("fill(contract.links");
-  expect(shared).toContain("fill(contract.holdPreservable");
+  expect(shared).toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
+  expect(shared).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
+  expect(shared).toContain('LEGAL_GUARD_SETTINGS_ENABLED');
   expect(serviceContract.listClause.startsWith("{visibility} AND (?::text IS NULL OR i.kind=?)")).toBe(true);
   expect(serviceContract.listClause).toContain("SELECT 1 FROM legal_documents d");
   expect(serviceContract.listClause).toContain("SELECT 1 FROM legal_document_inspections x");
@@ -750,16 +753,13 @@ it("keeps the register list, count, hold, link and hold-preservable reads in the
   expect(serviceContract.holds).toContain("{holdScope}");
   expect(serviceContract.holds).toContain("acknowledged_at");
   expect(serviceContract.links).toContain("{linkScope}");
-  expect(serviceContract.holdPreservable).toContain("{holdOwnTarget}");
-  expect(serviceContract.holdPreservable).toContain("d.state IN ('executing','completed')");
   expect(rust).toContain('include_str!("legal-service-sources.json")');
   expect(rust).toContain('render_legal_list_clause');
   expect(rust).toContain('render_legal_total');
   expect(rust).toContain('render_legal_state_counts');
   expect(rust).toContain('render_legal_holds');
   expect(rust).toContain('render_legal_links');
-  expect(rust).toContain('render_legal_hold_preservable');
-  expect(rust).toContain('88908af744d8fe2de5d815f8e92e49e22fd2179cb30c82e5500346983b187405');
+  expect(rust).toContain('b97ae8e89901370b82020c1a1e7cb8f1d56e3ff89187640a4c996feeb1ed07ce');
 });
 
 
@@ -774,8 +774,8 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
   expect(shared).toContain("fill(contract.configurationImage");
   expect(shared).toContain("fill(contract.sourceWitness");
   expect(shared).toContain("fill(contract.featureImage");
-  expect(shared).toContain("contract.replayReceipt");
   expect(shared).toContain("LEGAL_RD_ITEM_IMAGE");
+  expect(shared).toContain("LEGAL_RD_COMMAND_RECEIPT");
   expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(1);
   expect(purchasesContract.authority).toBe(
     "SELECT {assignment} allowed FROM ({actorScope}) legal_current_scope",
@@ -789,16 +789,12 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
   expect(purchasesContract.featureImage).toBe(
     "SELECT to_jsonb(f) image FROM {table} f WHERE f.item_id=i.id",
   );
-  expect(purchasesContract.replayReceipt).toBe(
-    "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
-  );
   expect(rust).toContain('include_str!("legal-purchases-sources.json")');
   expect(rust).toContain('render_legal_authority');
   expect(rust).toContain('render_legal_configuration_image');
   expect(rust).toContain('render_legal_source_witness');
   expect(rust).toContain('render_legal_feature_image');
-  expect(rust).toContain('legal_replay_receipt_sql');
-  expect(rust).toContain('9f68725068bab609237f673d18b0f7cd585493ba35799ba2e228dc8ae94f0fef');
+  expect(rust).toContain('c9ec11a983316eac5fe24c04563719d64b9575885b235a17339d8e95e995bbfe');
 });
 
 

@@ -78,13 +78,11 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
       src('legal/documents.ts'), src('legal/executed-copies.ts'),
       src('legal/destruction-worker.ts'), src('portal-purchases.ts'),
     ]);
-    for (const file of [documents, copies]) {
-      expect(file).toContain('legalLaterApprovalGuardSql');
-      expect(file).not.toContain(GUARD);
-    }
-    expect(documents).toContain(
-      "legalExistsPointGuardHeadSql('legal_approvals','item_id')",
-    );
+    expect(copies).toContain('legalLaterApprovalGuardSql');
+    expect(copies).not.toContain(GUARD);
+    expect(documents).toContain('LEGAL_GUARD_EXECUTED_APPROVAL');
+    expect(documents).not.toContain('legalLaterApprovalGuardSql');
+    expect(documents).not.toContain(GUARD);
     expect(copies).toContain('"legal-executed-current"');
     expect(worker).toContain('FOR UPDATE OF x,i');
     expect(purchases).toContain(

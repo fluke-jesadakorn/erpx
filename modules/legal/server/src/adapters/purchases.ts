@@ -26,7 +26,7 @@ import {legalJsonbAggByItemSql} from './legal-read-tail-r25-sources';
 import {legalReleasedItemGuardSql,legalFactDataSql} from './legal-read-tail-r38-sources';
 import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
 import contract from './legal-purchases-sources.json' with {type:'json'};
-import {nativeLegalReadFirst,LEGAL_RD_ITEM_IMAGE} from './native-legal-read';
+import {nativeLegalReadFirst,LEGAL_RD_COMMAND_RECEIPT,LEGAL_RD_ITEM_IMAGE} from './native-legal-read';
 import {requireQueuedCommandAuthority,requireQueuedAccountAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {legalKindCapability,type LegalPurchaseCapability,type LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
 export type {LegalPurchaseCapability,LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
@@ -74,7 +74,7 @@ const identity=(row:Record<string,unknown>)=>JSON.stringify(['id','company_id','
 export async function withLegalPurchasedCommand<Result>(owner:SqlDatabase,actor:WorkContext,command:{key:string;operation:string;id?:string;createKind?:LegalKind;purpose:CapabilityPurpose;permission:string;additionalPermissions?:string[];additional?:LegalPurchaseCapability[];configuration?:boolean;ownerSource?:ConfigurationSource},run:(database:SqlDatabase)=>Promise<Result>){
  const mode=await legalPackageEnforcementMode();if(mode==='disabled')return run(owner);
  return inLegalOwnerUnit(owner,actor.companyId,async database=>{
-  const prior=await database.prepare(contract.replayReceipt).bind(command.key,actor.userId,actor.companyId).first<{operation:string}>(),replay=prior?.operation===command.operation,purpose=replay?'history':command.purpose,before=command.id?await source(database,actor,command.id):null;
+  const prior=await nativeLegalReadFirst<{operation:string}>(LEGAL_RD_COMMAND_RECEIPT,[command.key,actor.userId,actor.companyId],database),replay=prior?.operation===command.operation,purpose=replay?'history':command.purpose,before=command.id?await source(database,actor,command.id):null;
   if(command.id&&!command.createKind&&!before)throw new ApiError(404,'LEGAL_NOT_FOUND','Legal source not found in this Company.');
   const kind=(before?.kind??command.createKind) as LegalKind|undefined,scopes=[...new Set<LegalPurchaseCapability>([...(kind?[legalKindCapability(kind)]:[]),...(command.configuration?['legal.access' as const]:[]),...(command.additional??[])])].map(capability=>({companyId:actor.companyId,capability,purpose}));
   const key=`legal-purchase:${randomUUID()}`,boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);for(const permission of [command.permission,...(command.additionalPermissions??[])])await requireCurrentLegalCommandAuthority(database,actor,key,permission);await database.batch(boundaries.flatMap(item=>item.boundary.before));

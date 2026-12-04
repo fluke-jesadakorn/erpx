@@ -84,9 +84,18 @@ pub const LEGAL_RD_DOCUMENT_DESTROYING: &str = "legal_rd_document_destroying";
 pub const LEGAL_RD_ITEM_IMAGE: &str = "legal_rd_item_image";
 pub const LEGAL_RD_SETTINGS_ENABLED: &str = "legal_rd_settings_enabled";
 pub const LEGAL_RD_SERVICE_SUBMISSIONS: &str = "legal_rd_service_submissions";
+pub const LEGAL_RD_MEMBER_EDIT_POINT: &str = "legal_rd_member_edit_point";
+pub const LEGAL_RD_ELIGIBLE_PROBE: &str = "legal_rd_eligible_probe";
+pub const LEGAL_RD_OPS_ENVELOPES: &str = "legal_rd_ops_envelopes";
+pub const LEGAL_RD_OPS_FEATURE_HISTORY: &str = "legal_rd_ops_feature_history";
+pub const LEGAL_RD_OPS_PROPOSED_AI: &str = "legal_rd_ops_proposed_ai";
+pub const LEGAL_RD_DOCUMENT_SUBMISSION: &str = "legal_rd_document_submission";
+pub const LEGAL_RD_COMMAND_RECEIPT: &str = "legal_rd_command_receipt";
+pub const LEGAL_RD_LAW_REVIEW: &str = "legal_rd_law_review";
+pub const LEGAL_RD_LAW_TEXT_REVIEW: &str = "legal_rd_law_text_review";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 35] = [
+pub const LEGAL_RD_KINDS: [&str; 44] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -122,6 +131,15 @@ pub const LEGAL_RD_KINDS: [&str; 35] = [
     LEGAL_RD_ITEM_IMAGE,
     LEGAL_RD_SETTINGS_ENABLED,
     LEGAL_RD_SERVICE_SUBMISSIONS,
+    LEGAL_RD_MEMBER_EDIT_POINT,
+    LEGAL_RD_ELIGIBLE_PROBE,
+    LEGAL_RD_OPS_ENVELOPES,
+    LEGAL_RD_OPS_FEATURE_HISTORY,
+    LEGAL_RD_OPS_PROPOSED_AI,
+    LEGAL_RD_DOCUMENT_SUBMISSION,
+    LEGAL_RD_COMMAND_RECEIPT,
+    LEGAL_RD_LAW_REVIEW,
+    LEGAL_RD_LAW_TEXT_REVIEW,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -150,11 +168,31 @@ pub const LEGAL_GUARD_PLAN_SOURCES_JSON: &str = include_str!("legal-guard-plan-s
 
 pub const LEGAL_GUARD_LAW_SOURCE_CURRENT: &str = "legal_guard_law_source_current";
 pub const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT: &str = "legal_guard_law_source_check_current";
+pub const LEGAL_GUARD_SETTINGS_ENABLED: &str = "legal_guard_settings_enabled";
+pub const LEGAL_GUARD_SETTINGS_ENABLED_TRUE: &str = "legal_guard_settings_enabled_true";
+pub const LEGAL_GUARD_ITEMS_PREPARATION: &str = "legal_guard_items_preparation";
+pub const LEGAL_GUARD_DESTRUCTION_ACTIVE: &str = "legal_guard_destruction_active";
+pub const LEGAL_GUARD_HOLD_PRESERVABLE: &str = "legal_guard_hold_preservable";
+pub const LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE: &str = "legal_guard_hold_sources_preservable";
+pub const LEGAL_GUARD_EXECUTED_APPROVAL: &str = "legal_guard_executed_approval";
+pub const LEGAL_GUARD_EXECUTED_AUTHORITY: &str = "legal_guard_executed_authority";
+pub const LEGAL_GUARD_LAW_REVISION_CURRENT: &str = "legal_guard_law_revision_current";
+pub const LEGAL_GUARD_LAW_APPLICABILITY_CURRENT: &str = "legal_guard_law_applicability_current";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 2] = [
+pub const LEGAL_GUARD_KINDS: [&str; 12] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
+    LEGAL_GUARD_SETTINGS_ENABLED,
+    LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
+    LEGAL_GUARD_ITEMS_PREPARATION,
+    LEGAL_GUARD_DESTRUCTION_ACTIVE,
+    LEGAL_GUARD_HOLD_PRESERVABLE,
+    LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE,
+    LEGAL_GUARD_EXECUTED_APPROVAL,
+    LEGAL_GUARD_EXECUTED_AUTHORITY,
+    LEGAL_GUARD_LAW_REVISION_CURRENT,
+    LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -343,7 +381,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "35bd4fd6cd2b742bc38297ba734bf9d9cf60df587d1d188aaf57326465c656f6"
+            "d2a9349e05dfa754747f50f9016221d9e9962df855bce911f2c7b8a39c12ab66"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -385,16 +423,19 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "2d8bd7e44635c96c3c794b8f564e1b308cfe33ae625cbb529d90d8870085bda1"
+            "6ddf8ba9a1867e58e338482317055ff5a768be07bf176ed2340ac47cf8d85af6"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());
         for kind in LEGAL_GUARD_KINDS {
             let sql = legal_guard_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
-            assert!(sql.starts_with("EXISTS(SELECT 1 FROM legal_"), "{kind}");
+            assert!(
+                sql.starts_with("EXISTS(") || sql.starts_with("NOT EXISTS("),
+                "{kind}"
+            );
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = sql.matches('?').count();
-            assert!((1..=4).contains(&binds), "{kind}:{binds}");
+            assert!((1..=6).contains(&binds), "{kind}:{binds}");
             for write in [
                 "INSERT INTO",
                 "UPDATE ",

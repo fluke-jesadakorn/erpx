@@ -1,10 +1,9 @@
 //! Native-owned Legal access-guard contract.
 //!
-//! The visibility member guard, the eligibility probe and the preparation guard
-//! were the last TypeScript statement tokens in legal/access.ts. The exact
-//! templates now live in this owner's JSON contract, bound into Rust with
-//! `include_str!` and imported by the TypeScript adapter. Callers supply only
-//! the trusted table alias for the member guard.
+//! The visibility member guard was the last TypeScript statement token in
+//! legal/access.ts. The exact template now lives in this owner's JSON contract,
+//! bound into Rust with `include_str!` and imported by the TypeScript adapter.
+//! Callers supply only the trusted table alias for the member guard.
 use serde::Deserialize;
 use std::sync::OnceLock;
 
@@ -15,10 +14,6 @@ pub const LEGAL_ACCESS_SOURCES_JSON: &str = include_str!("legal-access-sources.j
 pub struct LegalAccessSources {
     #[serde(rename = "visibilityMemberGuard")]
     pub visibility_member_guard: String,
-    #[serde(rename = "eligibleProbe")]
-    pub eligible_probe: String,
-    #[serde(rename = "preparationGuard")]
-    pub preparation_guard: String,
 }
 
 static SOURCES: OnceLock<LegalAccessSources> = OnceLock::new();
@@ -37,14 +32,6 @@ pub fn render_legal_visibility_member_guard(alias: &str) -> String {
         .replace("{alias}", alias)
 }
 
-pub fn legal_eligible_probe_sql() -> &'static str {
-    &legal_access_sources().eligible_probe
-}
-
-pub fn legal_preparation_guard_sql() -> &'static str {
-    &legal_access_sources().preparation_guard
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,7 +45,7 @@ mod tests {
     fn contract_is_byte_exact_and_read_only() {
         assert_eq!(
             digest(LEGAL_ACCESS_SOURCES_JSON),
-            "1451a1bbfcdd12d64532b3761c1e417ab65310487ed930d739587c888ceaed0d"
+            "3c3fac29cdeec1715348d9d136b884a3d09a91322aab0a2f0c7983b1da954de6"
         );
         assert_eq!(
             render_legal_visibility_member_guard("i"),
@@ -68,19 +55,7 @@ mod tests {
             render_legal_visibility_member_guard("legal_native"),
             "EXISTS(SELECT 1 FROM legal_members lm WHERE lm.item_id=legal_native.id AND lm.user_id=?)"
         );
-        assert_eq!(
-            legal_eligible_probe_sql(),
-            "SELECT 1 WHERE legal_person_eligible(?,?,?,?,?)"
-        );
-        assert_eq!(
-            legal_preparation_guard_sql(),
-            "EXISTS(SELECT 1 FROM legal_items WHERE id=? AND kind IN ('rule','template'))"
-        );
-        for sql in [
-            render_legal_visibility_member_guard("i"),
-            legal_eligible_probe_sql().to_owned(),
-            legal_preparation_guard_sql().to_owned(),
-        ] {
+        for sql in [render_legal_visibility_member_guard("i")] {
             for write in [
                 "INSERT INTO",
                 "DELETE FROM",
@@ -103,7 +78,5 @@ mod tests {
             "EXISTS(SELECT 1 FROM legal_members lm WHERE lm.item_id=$&.id AND lm.user_id=?)"
         );
         assert!(!guard.contains("{alias}"));
-        assert_eq!(legal_eligible_probe_sql().matches('?').count(), 5);
-        assert_eq!(legal_preparation_guard_sql().matches('?').count(), 1);
     }
 }

@@ -50,12 +50,31 @@ export const LEGAL_RD_DOCUMENT_DESTROYING = 'legal_rd_document_destroying';
 export const LEGAL_RD_ITEM_IMAGE = 'legal_rd_item_image';
 export const LEGAL_RD_SETTINGS_ENABLED = 'legal_rd_settings_enabled';
 export const LEGAL_RD_SERVICE_SUBMISSIONS = 'legal_rd_service_submissions';
+export const LEGAL_RD_MEMBER_EDIT_POINT = 'legal_rd_member_edit_point';
+export const LEGAL_RD_ELIGIBLE_PROBE = 'legal_rd_eligible_probe';
+export const LEGAL_RD_OPS_ENVELOPES = 'legal_rd_ops_envelopes';
+export const LEGAL_RD_OPS_FEATURE_HISTORY = 'legal_rd_ops_feature_history';
+export const LEGAL_RD_OPS_PROPOSED_AI = 'legal_rd_ops_proposed_ai';
+export const LEGAL_RD_DOCUMENT_SUBMISSION = 'legal_rd_document_submission';
+export const LEGAL_RD_COMMAND_RECEIPT = 'legal_rd_command_receipt';
+export const LEGAL_RD_LAW_REVIEW = 'legal_rd_law_review';
+export const LEGAL_RD_LAW_TEXT_REVIEW = 'legal_rd_law_text_review';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
  * and executes the condition on the caller's open unit. */
 export const LEGAL_GUARD_LAW_SOURCE_CURRENT = 'legal_guard_law_source_current';
 export const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT = 'legal_guard_law_source_check_current';
+export const LEGAL_GUARD_SETTINGS_ENABLED = 'legal_guard_settings_enabled';
+export const LEGAL_GUARD_SETTINGS_ENABLED_TRUE = 'legal_guard_settings_enabled_true';
+export const LEGAL_GUARD_ITEMS_PREPARATION = 'legal_guard_items_preparation';
+export const LEGAL_GUARD_DESTRUCTION_ACTIVE = 'legal_guard_destruction_active';
+export const LEGAL_GUARD_HOLD_PRESERVABLE = 'legal_guard_hold_preservable';
+export const LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE = 'legal_guard_hold_sources_preservable';
+export const LEGAL_GUARD_EXECUTED_APPROVAL = 'legal_guard_executed_approval';
+export const LEGAL_GUARD_EXECUTED_AUTHORITY = 'legal_guard_executed_authority';
+export const LEGAL_GUARD_LAW_REVISION_CURRENT = 'legal_guard_law_revision_current';
+export const LEGAL_GUARD_LAW_APPLICABILITY_CURRENT = 'legal_guard_law_applicability_current';
 
 const MAX_SQL = 20_000;
 const MAX_VALUE = 200;

@@ -6,10 +6,6 @@ import {createHash} from "node:crypto";
 import type {SqlDatabase,SqlStatement,FileStore} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {legalLaterApprovalGuardSql} from "../legal-read-tail-r15-sources";
-import {legalExistsPointGuardHeadSql} from "../legal-read-tail-r40-sources";
-import {legalExternalUploadShareJoinHead} from "../legal-read-tail-r44-sources";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {attachmentsV2ReadOnly} from "@erpx/files-server/public/attachments/feature";
@@ -23,8 +19,7 @@ import {legalDocumentProvider} from "@erpx/legal-server/adapters/legal/document-
 import {nativeLane26Scope} from '../native-lane-26/client';
 import { legalDocuments } from '@erpx/collaboration-server/public/native/native-legal-documents';
 import {legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
-import {legalDisposedDocumentPrefix} from '../legal-read-tail-r20-sources';
-import {nativeLegalReadFirst,LEGAL_RD_APPROVED_VERSION,LEGAL_RD_DOCUMENT,LEGAL_RD_DOCUMENT_DESTROYING,LEGAL_RD_DOCUMENT_DISPOSED,LEGAL_RD_NEXT_DOCUMENT_VERSION} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_EXECUTED_APPROVAL,LEGAL_GUARD_EXECUTED_AUTHORITY,LEGAL_RD_APPROVED_VERSION,LEGAL_RD_DOCUMENT,LEGAL_RD_DOCUMENT_DESTROYING,LEGAL_RD_DOCUMENT_DISPOSED,LEGAL_RD_DOCUMENT_SUBMISSION,LEGAL_RD_NEXT_DOCUMENT_VERSION} from '../native-legal-read';
 type InspectionFacts={inspectionId:string;id:string;kind:"ocr"|"verify";resultJson:string;actorId:string;now:number;item_id:string};
 function application(db:SqlDatabase,a:WorkContext,storage?:FileStore):ReturnType<typeof createLegalDocumentApplication>{const nativeDocs=legalDocuments(db,a.companyId,a.userId);const inspections=new WeakMap<LegalWrite,InspectionFacts>();const fileFacts=legalDocumentSourceFacts(db),nativeWrites=new WeakMap<LegalWrite,SqlStatement>();const stage=(statement:SqlStatement):LegalWrite=>{const write:LegalWrite={owner:"legal"};nativeWrites.set(write,statement);return write;};const resolve=(writes:LegalWrite[])=>writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_DOCUMENT_REPOSITORY_MISMATCH");return statement;});const files=()=>{if(!storage)throw new Error("LEGAL_DOCUMENT_FILES_REQUIRED");return storage;};
 return createLegalDocumentApplication({actor:a,access:(id,p)=>access(db,a,id,p),storage:{get:key=>files().get(key),head:key=>files().head(key),put:(key,bytes,options)=>files().put(key,bytes,options)} satisfies DocumentStorage,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:bytes=>createHash("sha256").update(bytes).digest("hex"),utf8:value=>Buffer.from(value),ascii:bytes=>Buffer.from(bytes).toString(),hex:bytes=>Buffer.from(bytes).toString("hex"),error:(status,code,message)=>new ApiError(status,code,message),provider:legalDocumentProvider(nativeLane26Scope(a),(status,code,message)=>new ApiError(status,code,message)),fileIntake:{readOnly:()=>attachmentsV2ReadOnly(),createSet:(input,key,options)=>createAttachmentSet(db,a,input,key,options),reserve:(set,input,key,options)=>reserveAttachmentFile(db,a,set,input,key,options),complete:(intent,bytes,options)=>completeAttachmentUpload(db,files(),a,intent,bytes,options),scan:id=>scanAttachmentNow(db,files(),id),binding:async(input,options)=>{const result=await prepareAttachmentBinding(db,a,input,options);return {...result,guards:result.guards.map(stage),steps:result.steps.map(stage)};},content:(link,variant,options)=>attachmentContent(db,files(),a,link,variant,options)},repository:{
@@ -45,7 +40,7 @@ async recordExport(facts){await (await nativeDocs.accessEvent({identifier:facts.
 preservationLock:()=>stage(db.prepare(legalFilesAdvisoryLockSql)),
 async insertInspection(facts){const write=stage(await nativeDocs.inspection({inspectionId:facts.inspectionId,id:facts.id,kind:facts.kind,resultJson:facts.resultJson,actorId:facts.actorId,now:facts.now,itemId:facts.item_id}));inspections.set(write,facts);return write;},
 async recordInspectionRead(facts){await (await nativeDocs.accessEvent({identifier:facts.identifier,itemId:facts.item_id,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();},
-submission:(facts:{id:string;})=>db.prepare(legalExternalUploadShareJoinHead('u.*,s.item_id','u','s')+'WHERE u.id=?').bind(facts.id).first<{
+submission:(facts:{id:string;})=>nativeLegalReadFirst<{
       id: string;
       item_id: string;
       object_key: string;
@@ -55,10 +50,10 @@ submission:(facts:{id:string;})=>db.prepare(legalExternalUploadShareJoinHead('u.
       bytes: number;
       attachment_link_id: string | null;
       attachment_source_id: string | null;
-    }>(),
+    }>(LEGAL_RD_DOCUMENT_SUBMISSION,[facts.id],db),
 async recordSubmissionRead(facts){await (await nativeDocs.accessEvent({identifier:facts.identifier,itemId:facts.item_id,id:facts.null,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();},
-requireExecutedApproval:(key:string,values:(string | number)[])=>stage(assertion(db,key,"legal-executed-approval",`${legalExistsPointGuardHeadSql('legal_approvals','item_id')}cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND `+legalLaterApprovalGuardSql,values)),
-requireExecutedAuthority:(key:string,documentId:string,values:string[])=>stage(assertion(db,key,`legal-executed-authority-${documentId}`,`${legalExistsPointGuardHeadSql('legal_documents','id')}item_id=?) AND NOT EXISTS(${legalDisposedDocumentPrefix}=?)`,values)),
+requireExecutedApproval:(key:string,values:(string | number)[])=>stage(nativeLegalGuard(LEGAL_GUARD_EXECUTED_APPROVAL,key,"legal-executed-approval",values,db)),
+requireExecutedAuthority:(key:string,documentId:string,values:string[])=>stage(nativeLegalGuard(LEGAL_GUARD_EXECUTED_AUTHORITY,key,`legal-executed-authority-${documentId}`,values,db)),
 persistInspection:async (writes):Promise<number>=>{if(await legalPackageEnforcementMode()==="disabled")return(await db.batch(resolve(writes)))[1].meta.changes;const facts=writes.map(write=>inspections.get(write)).find((value):value is InspectionFacts=>!!value);if(!facts||writes.length!==2)throw new ApiError(503,"LEGAL_INSPECTION_SOURCE_REQUIRED","Inspection requires its original owner source.");return withLegalPurchasedCommand(db,a,{key:`legal-inspection:${facts.inspectionId}`,id:facts.item_id,operation:"legal.document.inspect",purpose:"settle-existing",permission:"legal.read",additional:["legal.documents"]},async owner=>{const source=await documentAccess(owner,a,facts.id),result=JSON.parse(facts.resultJson) as {checksum?:string};if(source.item_id!==facts.item_id||result.checksum!==source.checksum)throw new ApiError(409,"LEGAL_SOURCE_CHANGED","The inspected Legal original changed.");const outcome=await owner.batch([owner.prepare(legalFilesAdvisoryLockSql),await legalDocuments(owner,a.companyId,a.userId).inspection({inspectionId:facts.inspectionId,id:facts.id,kind:facts.kind,resultJson:facts.resultJson,actorId:facts.actorId,now:facts.now,itemId:facts.item_id})]);return outcome[1].meta.changes;});},
 guardChanges:(id,version,key,edit,allowFrozen,preparation)=>guards(db,a,id,version,key,edit,allowFrozen,preparation).map(stage),
 event:async(id,action,note,version,identifier,now)=>stage(await nativeDocs.event({id,action,note,version,identifier,now})),replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),commit:async(key,operation,input,id,version,result,writes)=>nativeLegalCommandCommit(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_DOC_REPOSITORY_MISMATCH");return statement;})),

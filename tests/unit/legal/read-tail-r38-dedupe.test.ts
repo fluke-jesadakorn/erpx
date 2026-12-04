@@ -66,7 +66,8 @@ describe('legal read-tail r38 fragment families', () => {
     expect(purchases).toContain("legalReleasedItemGuardSql('company_id')");
     expect(purchases).toContain("legalFactDataSql(table,'i.id')");
     expect(access).toContain("legalReleasedItemGuardSql('version')");
-    expect(access).toContain("legalMemberEditPointSql('?')");
+    expect(access).toContain('LEGAL_RD_MEMBER_EDIT_POINT');
+    expect(access).not.toContain('legalMemberEditPointSql');
     expect(access).toContain("legalFactDataSql(tables[kind],'?')");
     expect(attachmentPurchases).toContain("legalMemberEditPointSql('legal_file_source.id')");
     expect(metric).toContain("legalMetricCountPrefix(label,'s.id')");
