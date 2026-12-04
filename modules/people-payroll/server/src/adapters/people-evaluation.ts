@@ -1,11 +1,10 @@
 import {ppRd57CompRevisionByEngagementSql} from './pp-read-tail-r57-sources';
-import {ppRd63CompRevisionEngagementGuard} from './pp-read-tail-r63-sources';
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
 import { ppRd31StatusGuard } from './pp-read-tail-r31-sources';
 import { PP_RD23_EVAL_ASSESSMENT_VERSION_GUARD } from './pp-read-tail-r23-sources';
 import { PP_RD22_ENGAGEMENT_VERSION_GUARD } from './pp-read-tail-r22-sources';
 import { ppRd21IdVersionStatusGuard } from './pp-read-tail-r21-sources';
-import { nativePpLock, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpLock, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_EVALUATION_DEFINITIONS, PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENTS, PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_PROJECTION, PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_EVIDENCE, PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_HISTORY, PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_SALARY, PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID, PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT, PEOPLE_PAYROLL_RD_EVALUATION_LAST_RUN, PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT, PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID } from './native-people-payroll-read';
 import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import{nativeEvaluationReadRepository}from '@erpx/people-payroll-server/adapters/people-evaluation-read';
@@ -52,7 +51,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         },
         readSaveEvaluationDefinitionPosition(...args) { return peopleEvaluationOrganizationFacts(database, actor).readSaveEvaluationDefinitionPosition(...args); },
         readSaveEvaluationDefinitionEffect(...args) { return peopleEvaluationOrganizationFacts(database, actor).readSaveEvaluationDefinitionEffect(...args); },
-        guard7(key: string, value: "unique-cycle", companyId: string, id: string, year: number) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE company_id=? AND kind='cycle' AND id<>? AND (payload_json::jsonb->>'year')::integer=?)", [companyId, id, year]); },
+        guard7(key: string, value: "unique-cycle", companyId: string, id: string, year: number) { return nativePpGuard("pp_guard_eval_unique_cycle", key, value, [companyId, id, year]); },
         stageSaveEvaluationDefinitionEffect(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
         guard9(key: string, value: "criteria-version", id: string, companyId: string, kind: "skill" | "benchmark" | "policy" | "role" | "band" | "cycle", expectedVersion: number) { return assertion(database, key, value, ppRd30Exists4Guard('hr_evaluation_definitions','id','company_id','kind','version'), [id, companyId, kind, expectedVersion]); },
         stageSaveEvaluationDefinitionEffect2(value: string, userId: string, reason: string, now: number, id: string) { return nativePpStatement('people_eval_stmt_1').bind(value, userId, reason, now, id); },
@@ -78,14 +77,14 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard24(key: string, value: "engagement-version", id: string, companyId: string, version: number) { return assertion(database, key, value, PP_RD22_ENGAGEMENT_VERSION_GUARD, [id, companyId, version]); },
         stageCreateEvaluationAssessmentEffect2(id: string) { return nativePpLock("pp_lock_definition", [id]); },
         guard26(key: string, value: "cycle-open", cycleId: string, version: number) { return assertion(database, key, value, PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, [cycleId, version]); },
-        guard27(key: string, value: "period-overlap", id: string, cycleId: string, periodEnd: string, periodStart: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE engagement_id=? AND cycle_id=? AND period_start<=? AND period_end>=?)", [id, cycleId, periodEnd, periodStart]); },
+        guard27(key: string, value: "period-overlap", id: string, cycleId: string, periodEnd: string, periodStart: string) { return nativePpGuard("pp_guard_eval_period_overlap", key, value, [id, cycleId, periodEnd, periodStart]); },
         stageCreateEvaluationAssessmentEffect3(id: string, companyId: string, id2: string, cycleId: string, id3: string, version: number, periodStart: string, periodEnd: string, value: string, userId: string, reason: string, now: number, now2: number) { return nativePpStatement('people_eval_stmt_4').bind(id, companyId, id2, cycleId, id3, version, periodStart, periodEnd, value, userId, reason, now, now2); },
         readSaveEvaluationAssessmentEvidence(assessmentId: string, companyId: string) {
             return nativePeoplePayrollReadAll<{ id: string; observed_on: string }>(PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_PROJECTION, [assessmentId, companyId], database);
         },
         stageSaveEvaluationAssessmentGuards(id: string) { return nativePpLock("pp_lock_engagement", [id]); },
         guard31(key: string, value: "engagement-version", id: string, version: number) { return assertion(database, key, value, PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [id, version]); },
-        guard32(key: string, value: "period-overlap", id: string, cycle_id: string, assessmentId: string, periodEnd: string, periodStart: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE engagement_id=? AND cycle_id=? AND id<>? AND period_start<=? AND period_end>=?)", [id, cycle_id, assessmentId, periodEnd, periodStart]); },
+        guard32(key: string, value: "period-overlap", id: string, cycle_id: string, assessmentId: string, periodEnd: string, periodStart: string) { return nativePpGuard("pp_guard_eval_period_overlap_update", key, value, [id, cycle_id, assessmentId, periodEnd, periodStart]); },
         stageSaveEvaluationAssessmentGuards2(assessmentId: string) { return nativePpLock("pp_lock_assessment", [assessmentId]); },
         stageSaveEvaluationAssessmentGuards3(id: string) { return nativePpLock("pp_lock_definition", [id]); },
         guard35(key: string, value: "cycle-open", cycle_id: string, version: number) { return assertion(database, key, value, PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, [cycle_id, version]); },
@@ -121,7 +120,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         readReadEvaluationEvidenceEvidence(evidenceId: string, companyId: string) { return one<Row>(PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID, [evidenceId, companyId]); },
         stageConfirmEvaluationPayBasisEffect(engagementId: string) { return nativePpLock("pp_lock_engagement", [engagementId]); },
         guard67(key: string, value: "engagement-version", engagementId: string, version: number) { return assertion(database, key, value, PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagementId, version]); },
-        guard68(key: string, value: "basis-version", engagementId: string, expectedVersion: number) { return assertion(database, key, value, "COALESCE((SELECT max(version) FROM hr_evaluation_pay_basis WHERE engagement_id=?),0)=?", [engagementId, expectedVersion]); },
+        guard68(key: string, value: "basis-version", engagementId: string, expectedVersion: number) { return nativePpGuard("pp_guard_eval_basis_version", key, value, [engagementId, expectedVersion]); },
         stageConfirmEvaluationPayBasisEffect2(engagementId: string, companyId: string, value: number, effectiveFrom: string, value2: string, userId: string, now: number) { return nativePpStatement('people_eval_stmt_9').bind(engagementId, companyId, value, effectiveFrom, value2, userId, now); },
         readCreateEvaluationCompensationDraftE(id: string, companyId: string) {
             return one<{ pay_group_id: string | null; status: string }>(PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT, [id, companyId]);
@@ -150,13 +149,13 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
         guard84(key: string, value: "pay-draft-version", draftId: string, expectedVersion: number) { return assertion(database, key, value, ppRd21IdVersionStatusGuard('hr_evaluation_compensation_drafts', 'draft'), [draftId, expectedVersion]); },
         guard85(key: string, value: "assessment-version", id: string, value2: number) { return assertion(database, key, value, ppRd21IdVersionStatusGuard('hr_evaluation_assessments', 'confirmed'), [id, value2]); },
         guard86(key: string, value: "engagement-version", id: string, value2: number) { return assertion(database, key, value, PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, [id, value2]); },
-        guard87(key: string, value: "basis-version", id: string, effective: string, value2: number) { return assertion(database, key, value, "(SELECT version FROM hr_evaluation_pay_basis WHERE engagement_id=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1)=?", [id, effective, value2]); },
-        guard88(key: string, value: "policy-version", value2: string, companyId: string, value3: number) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND company_id=? AND version=? AND payload_json::jsonb->>'confirmed'='true')", [value2, companyId, value3]); },
-        guard89(key: string, value: "previous-version", value2: string, value3: number, effective: string, effective2: string) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status='approved' AND effective_from<? AND (effective_to IS NULL OR effective_to>=?))", [value2, value3, effective, effective2]); },
+        guard87(key: string, value: "basis-version", id: string, effective: string, value2: number) { return nativePpGuard("pp_guard_eval_basis_effective", key, value, [id, effective, value2]); },
+        guard88(key: string, value: "policy-version", value2: string, companyId: string, value3: number) { return nativePpGuard("pp_guard_eval_policy_confirmed", key, value, [value2, companyId, value3]); },
+        guard89(key: string, value: "previous-version", value2: string, value3: number, effective: string, effective2: string) { return nativePpGuard("pp_guard_eval_previous_wage", key, value, [value2, value3, effective, effective2]); },
         guard90(key: string, value: "new-wage-version", value2: string, value3: 1) { return assertion(database, key, value, ppRd21IdVersionStatusGuard('hr_compensation_revisions', 'draft'), [value2, value3]); },
-        guard91(key: string, value: "proposed-pay-snapshot", draftId: string) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_compensation_revisions c JOIN hr_evaluation_compensation_drafts d ON d.compensation_id=c.id WHERE d.id=? AND c.base_amount_minor=(d.proposed_json::jsonb->>'base_amount_minor')::bigint AND c.hourly_rate_minor=(d.proposed_json::jsonb->>'hourly_rate_minor')::bigint AND c.daily_rate_minor=(d.proposed_json::jsonb->>'daily_rate_minor')::bigint AND c.standard_daily_hours=(d.proposed_json::jsonb->>'standard_daily_hours')::numeric AND c.expected_hours=(d.proposed_json::jsonb->>'expected_hours')::numeric AND c.effective_to IS NOT DISTINCT FROM (d.proposed_json::jsonb->>'effective_to') AND c.components_json=d.proposed_json::jsonb->>'components_json' AND c.currency=d.proposed_json::jsonb->>'currency' AND c.pay_frequency=d.proposed_json::jsonb->>'pay_frequency' AND c.effective_from=d.proposed_json::jsonb->>'effective_from')", [draftId]); },
-        guard92(key: string, value: "no-published-payroll", id: string, effective: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.engagement_id=? AND r.period_end>=? AND r.status IN ('approved','posted'))", [id, effective]); },
-        guard93(key: string, value: "no-other-wage", id: string, value2: string, value3: string, effective: string) { return assertion(database, key, value, ppRd63CompRevisionEngagementGuard(" AND id NOT IN (?,?) AND status='approved' AND (effective_to IS NULL OR effective_to>=?)"), [id, value2, value3, effective]); },
+        guard91(key: string, value: "proposed-pay-snapshot", draftId: string) { return nativePpGuard("pp_guard_eval_proposed_snapshot", key, value, [draftId]); },
+        guard92(key: string, value: "no-published-payroll", id: string, effective: string) { return nativePpGuard("pp_guard_eval_no_published_payroll", key, value, [id, effective]); },
+        guard93(key: string, value: "no-other-wage", id: string, value2: string, value3: string, effective: string) { return nativePpGuard("pp_guard_eval_no_other_wage", key, value, [id, value2, value3, effective]); },
         stageApproveEvaluationCompensationEffect3(value: string, now: number, previous_id: unknown) { return nativePpStatement('people_eval_stmt_12').bind(value, now, previous_id); },
         stageApproveEvaluationCompensationEffect4(userId: string, now: number, compensation_id: unknown) { return nativePpStatement('people_eval_stmt_13').bind(userId, now, compensation_id); },
         stageApproveEvaluationCompensationEffect5(userId: string, reason: string, now: number, draftId: string) { return nativePpStatement('people_eval_stmt_14').bind(userId, reason, now, draftId); },
