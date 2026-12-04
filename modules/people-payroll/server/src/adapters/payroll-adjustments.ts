@@ -1,14 +1,10 @@
-import {ppRd38SinglePredTail} from './pp-read-tail-r38-sources';
 import {ppRd54RunEvidenceGuard} from './pp-read-tail-r54-sources';
-import {ppRd56EngagementGuard} from './pp-read-tail-r56-sources';
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd46ByIdCompanyStatusIn} from './pp-read-tail-r46-sources';
 import { PP_RD22_ACTIVE_PERSON_VERSION_GUARD } from './pp-read-tail-r22-sources';
-import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd35PayrollItemsByRun } from './pp-read-tail-r35-sources';
 import { ppRd27IdCompanyEngagementApprovedVersionGuard } from './pp-read-tail-r27-sources';
-import { ppRd21IdCompanyStatusVersionGuard } from './pp-read-tail-r21-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_RUN, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_ITEM, PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_SLIPS, PEOPLE_PAYROLL_RD_ADJ_EDIT_ROW, PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN, PEOPLE_PAYROLL_RD_ADJ_PANEL_REVISIONS } from './native-people-payroll-read';
 import {activePayee} from './pp-read-tail-r53-native';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import "server-only";
@@ -32,25 +28,21 @@ export { payrollAdjustmentValuesSchema, payrollAdjustmentCreateSchema, payrollAd
 function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: PayrollAdjustmentRepository<SqlStatement> = { readOriginalSourceRun(runId: string, companyId: string) {
-            return database.prepare("SELECT to_jsonb(r)::text source FROM hr_payroll_runs r WHERE id=? AND company_id=? AND status='posted' AND mode='production' AND adjustment_of_run_id IS NULL").bind(runId, companyId).first<{
-                source: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ source: string }>(PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_RUN, [runId, companyId], database).then(result => result.results[0] ?? null);
         },
         readOriginalSourceItem(itemId: string, runId: string) {
-            return database.prepare("SELECT to_jsonb(i)::text source FROM hr_payroll_items i WHERE id=? AND run_id=? AND status='posted'").bind(itemId, runId).first<{
-                source: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ source: string }>(PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_ITEM, [itemId, runId], database).then(result => result.results[0] ?? null);
         },
-        readOriginalSourceSlips(runId: string, itemId: string) { return database.prepare(ppRd36TwoPredTail("id,source_digest,export_sha256", "hr_issued_payslips", "run_id", "item_id", " ORDER BY id")).bind(runId, itemId).all<Row>(); },
+        readOriginalSourceSlips(runId: string, itemId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_SLIPS, [runId, itemId], database); },
         readTimeSourcesEntries(engagement_id: unknown, company_id: unknown, ids: string[]) { return database.prepare(`SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND company_id=? AND status='approved' ${ids.length ? `AND id IN (${ids.map(() => "?").join(",")})` : "AND FALSE"} ORDER BY id`).bind(engagement_id, company_id, ...ids).all<Row>(); },
         stageRevisionStatementsEffect(id: string, runId: string, revision: number, taxableArrearsMinor: number, nonTaxableArrearsMinor: number, socialSecurityWageMinor: number, value: string, reason: string, evidenceRef: string, userId: string, key: string, now: number) { return nativePpStatement('pp_payroll_adjustments_stmt_1').bind(id, runId, revision, taxableArrearsMinor, nonTaxableArrearsMinor, socialSecurityWageMinor, value, reason, evidenceRef, userId, key, now); },
         stageRevisionStatementsEffect2(runId: string, revision: number, timeId: string) { return nativePpStatement('pp_payroll_adjustments_stmt_2').bind(runId, revision, timeId); },
         stageCreatePayrollAdjustmentEffect(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
-        guard8(key: string, value: "adjustment-original", originalRunId: string, companyId: string, expectedVersion: number) { return assertion(database, key, value, ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted'), [originalRunId, companyId, expectedVersion]); },
+        guard8(key: string, value: "adjustment-original", originalRunId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_adjustment_original_run", key, value, [originalRunId, companyId, expectedVersion]); },
         guard9(key: string, value: string, value2: string, companyId: string, value3: string, value4: number) { return assertion(database, key, value, ppRd27IdCompanyEngagementApprovedVersionGuard('hr_time_entries'), [value2, companyId, value3, value4]); },
         stageCreatePayrollAdjustmentEffect2(id: string, companyId: string, pay_group_id: string, countryPackId: string, engagement_id: unknown, period_start: string, period_end: string, payDate: string, originalRunId: string, userId: string, now: number, now2: number) { return nativePpStatement('pp_payroll_adjustments_stmt_3').bind(id, companyId, pay_group_id, countryPackId, engagement_id, period_start, period_end, payDate, originalRunId, userId, now, now2); },
         stageCreatePayrollAdjustmentEffect3(id: string, companyId: string, originalRunId: string, originalItemId: string, engagement_id: unknown, sourceRef: string, source: string, value: string, userId: string, now: number) { return nativePpStatement('pp_payroll_adjustments_stmt_4').bind(id, companyId, originalRunId, originalItemId, engagement_id, sourceRef, source, value, userId, now); },
-        readEditPayrollAdjustmentRow(runId: string, companyId: string) { return database.prepare("SELECT a.*,r.status,r.submitted_by,r.created_by preparer,r.version,r.pay_date FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id WHERE a.run_id=? AND a.company_id=?").bind(runId, companyId).first<Row>(); },
+        readEditPayrollAdjustmentRow(runId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_EDIT_ROW, [runId, companyId], database).then(result => result.results[0] ?? null); },
         stageEditPayrollAdjustmentEffect(runId: string) { return database.prepare("SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE").bind(runId); },
         guard14(key: string, value: "adjustment-edit-version", runId: string, companyId: string, expectedVersion: number) { return assertion(database, key, value, ppRd54RunEvidenceGuard("version=? AND status IN ('draft','calculating','failed','preview') AND submitted_by", " IS NULL"), [runId, companyId, expectedVersion]); },
         stageEditPayrollAdjustmentEffect2(runId: string) { return nativePpStatement('pp_payroll_adjustments_stmt_5').bind(runId); },
@@ -70,16 +62,16 @@ function application(provided?: SqlDatabase) {
                 input_snapshot_json: string;
             }>();
         },
-        readPayrollAdjustmentPanelRun(runId: string, companyId: string) { return database.prepare(ppRd25ByIdCompany('hr_payroll_runs')).bind(runId, companyId).first<Row>(); },
+        readPayrollAdjustmentPanelRun(runId: string, companyId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN, [runId, companyId], database).then(result => result.results[0] ?? null); },
         readPayrollAdjustmentPanelAdjustments(runId: string, companyId: string) { return database.prepare('SELECT r.id,r.status,r.pay_date,r.version,a.source_ref FROM hr_payroll_runs r JOIN hr_payroll_adjustments a ON a.run_id=r.id WHERE a.original_run_id=? AND a.company_id=? ORDER BY r.created_at,r.id').bind(runId, companyId).all<Row>(); },
         readPayrollAdjustmentPanelSource(runId: string, companyId: string) { return database.prepare('SELECT a.*,v.taxable_arrears_minor,v.non_taxable_arrears_minor,v.social_security_wage_minor,v.time_entries_json,v.reason,v.evidence_ref FROM hr_payroll_adjustments a JOIN hr_payroll_adjustment_revisions v ON v.run_id=a.run_id AND v.revision=a.source_revision WHERE a.run_id=? AND a.company_id=?').bind(runId, companyId).first<Row>(); },
-        readPayrollAdjustmentPanelRevisions(runId: string) { return database.prepare(ppRd38SinglePredTail('revision,taxable_arrears_minor,non_taxable_arrears_minor,time_entries_json,reason,created_at', 'hr_payroll_adjustment_revisions', 'run_id', ' ORDER BY revision')).bind(runId).all<Row>(); },
+        readPayrollAdjustmentPanelRevisions(runId: string) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_ADJ_PANEL_REVISIONS, [runId], database); },
         readPayrollAdjustmentPanelTimeOptions(runId: string, companyId: string, period_start: unknown, period_end: unknown) { return database.prepare("SELECT t.id,t.engagement_id,t.work_date,t.overtime_hours,p.legal_name FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id JOIN hr_people p ON p.id=e.person_id JOIN hr_payroll_items i ON i.engagement_id=e.id AND i.run_id=? WHERE t.company_id=? AND t.status='approved' AND t.regular_hours=0 AND t.overtime_hours>0 AND t.work_date BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(i.input_snapshot_json::jsonb->'hours'->'entries') old WHERE old->>'id'=t.id) AND NOT EXISTS(SELECT 1 FROM hr_payroll_adjustment_time_claims c WHERE c.time_entry_id=t.id AND c.active) ORDER BY t.work_date,t.id").bind(runId, companyId, period_start, period_end).all<Row>(); },
         stagePayrollAdjustmentGuardsEffect(id: string) { return database.prepare("SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE").bind(id); },
         guard34(key: string, value: "adjustment-revision", id: string, company_id: string, sourceRevision: number, value2: string) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_payroll_adjustments WHERE run_id=? AND company_id=? AND source_revision=? AND source_digest=? AND active)", [id, company_id, sourceRevision, value2]); },
         guard35(key: string, value: "adjustment-current-payee", value2: string, company_id: string, value3: number) { return assertion(database, key, value, PP_RD22_ACTIVE_PERSON_VERSION_GUARD, [value2, company_id, value3]); },
-        guard36(key: string, value: "adjustment-current-engagement", value2: string, company_id: string, value3: number) { return assertion(database, key, value, ppRd56EngagementGuard("version=? AND status IN ('active','ended')"), [value2, company_id, value3]); },
-        guard37(key: string, value: "adjustment-prior-count", value2: string, id: string, length: number) { return assertion(database, key, value, "(SELECT COUNT(*) FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id WHERE a.original_item_id=? AND r.status='posted' AND r.id<>?)=?", [value2, id, length]); },
+        guard36(key: string, value: "adjustment-current-engagement", value2: string, company_id: string, value3: number) { return nativePpGuard("pp_guard_adjustment_engagement", key, value, [value2, company_id, value3]); },
+        guard37(key: string, value: "adjustment-prior-count", value2: string, id: string, length: number) { return nativePpGuard("pp_guard_adjustment_prior_count", key, value, [value2, id, length]); },
         stagePayrollAdjustmentGuardsEffect2(id: unknown) { return database.prepare("SELECT id FROM hr_time_entries WHERE id=? FOR SHARE").bind(id); },
         guard39(key: string, value: string, value2: string, value3: number, id: string, sourceRevision: number) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_time_entries t JOIN hr_payroll_adjustment_time_claims c ON c.time_entry_id=t.id WHERE t.id=? AND t.version=? AND t.status='approved' AND c.run_id=? AND c.source_revision=? AND c.active)", [value2, value3, id, sourceRevision]); } };
     return createPayrollAdjustmentApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, money: (actor, input) => snapshotMoney(database, actor, input), pack: run => thaiPackForRun(database, run), evidence: (run, id) => thaiEvidenceForEmployee(database, run, id), evidenceGuards: (...args) => thaiEvidenceGuards(database, ...args), moduleEnabled: (company, module) => assertProductionModuleEnabled(database, company, module), featureGuards: (...args) => productionFeatureGuard(database, ...args) });

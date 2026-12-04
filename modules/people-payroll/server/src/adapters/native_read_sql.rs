@@ -982,6 +982,43 @@ const READ_LIFECYCLE_ENGAGEMENT_STATUS: NativeReadStatement = NativeReadStatemen
     bind_count: 3,
 };
 
+pub const RD_ADJ_ORIGINAL_RUN: &str = "people_payroll_rd_adj_original_run";
+const READ_ADJ_ORIGINAL_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_ORIGINAL_RUN,
+    sql: "SELECT to_jsonb(r)::text source FROM hr_payroll_runs r WHERE id=? AND company_id=? AND status='posted' AND mode='production' AND adjustment_of_run_id IS NULL",
+    bind_count: 2,
+};
+pub const RD_ADJ_ORIGINAL_ITEM: &str = "people_payroll_rd_adj_original_item";
+const READ_ADJ_ORIGINAL_ITEM: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_ORIGINAL_ITEM,
+    sql: "SELECT to_jsonb(i)::text source FROM hr_payroll_items i WHERE id=? AND run_id=? AND status='posted'",
+    bind_count: 2,
+};
+pub const RD_ADJ_ORIGINAL_SLIPS: &str = "people_payroll_rd_adj_original_slips";
+const READ_ADJ_ORIGINAL_SLIPS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_ORIGINAL_SLIPS,
+    sql: "SELECT id,source_digest,export_sha256 FROM hr_issued_payslips WHERE run_id=? AND item_id=? ORDER BY id",
+    bind_count: 2,
+};
+pub const RD_ADJ_EDIT_ROW: &str = "people_payroll_rd_adj_edit_row";
+const READ_ADJ_EDIT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_EDIT_ROW,
+    sql: "SELECT a.*,r.status,r.submitted_by,r.created_by preparer,r.version,r.pay_date FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id WHERE a.run_id=? AND a.company_id=?",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_RUN: &str = "people_payroll_rd_adj_panel_run";
+const READ_ADJ_PANEL_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_RUN,
+    sql: "SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_REVISIONS: &str = "people_payroll_rd_adj_panel_revisions";
+const READ_ADJ_PANEL_REVISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_REVISIONS,
+    sql: "SELECT revision,taxable_arrears_minor,non_taxable_arrears_minor,time_entries_json,reason,created_at FROM hr_payroll_adjustment_revisions WHERE run_id=? ORDER BY revision",
+    bind_count: 1,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1120,6 +1157,12 @@ const READS: &[NativeReadStatement] = &[
     READ_LIFECYCLE_SETTINGS_DEFINITION,
     READ_LIFECYCLE_MANAGER_USER,
     READ_LIFECYCLE_ENGAGEMENT_STATUS,
+    READ_ADJ_ORIGINAL_RUN,
+    READ_ADJ_ORIGINAL_ITEM,
+    READ_ADJ_ORIGINAL_SLIPS,
+    READ_ADJ_EDIT_ROW,
+    READ_ADJ_PANEL_RUN,
+    READ_ADJ_PANEL_REVISIONS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1459,7 +1502,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 137);
+        assert_eq!(READS.len(), 143);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1484,7 +1527,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 137);
+        assert_eq!(READS.len(), 143);
     }
 
     #[test]

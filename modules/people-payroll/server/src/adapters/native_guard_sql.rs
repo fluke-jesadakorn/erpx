@@ -80,6 +80,10 @@ pub const PP_GUARD_ENGAGEMENT_ACTIVE_FOR_PERSON: &str = "pp_guard_engagement_act
 pub const PP_GUARD_LIFECYCLE_SETTINGS_VERSION: &str = "pp_guard_lifecycle_settings_version";
 pub const PP_GUARD_LIFECYCLE_POSITION_PACKAGE: &str = "pp_guard_lifecycle_position_package";
 
+pub const PP_GUARD_ADJUSTMENT_ORIGINAL_RUN: &str = "pp_guard_adjustment_original_run";
+pub const PP_GUARD_ADJUSTMENT_ENGAGEMENT: &str = "pp_guard_adjustment_engagement";
+pub const PP_GUARD_ADJUSTMENT_PRIOR_COUNT: &str = "pp_guard_adjustment_prior_count";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -311,6 +315,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_ORIGINAL_RUN,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='posted' AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_ENGAGEMENT,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND status IN ('active','ended'))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_PRIOR_COUNT,
+        condition: "(SELECT COUNT(*) FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id WHERE a.original_item_id=? AND r.status='posted' AND r.id<>?)=?",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_LIFECYCLE_POSITION_PACKAGE,
         condition: "EXISTS(SELECT 1 FROM people_position_packages WHERE company_id=? AND position_id=? AND package_id=? AND revision=?)",
         bind_count: 4,
@@ -397,7 +416,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 61);
+        assert_eq!(GUARDS.len(), 64);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
