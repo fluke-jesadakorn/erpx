@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27353,
+    "revision": 27361,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T12:44:05.041Z",
-      "expiresAt": "2026-12-04T13:14:05.041Z",
+      "heartbeatAt": "2026-12-04T13:05:27.764Z",
+      "expiresAt": "2026-12-04T13:35:27.764Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T12:44:05.041Z",
-          "expiresAt": "2026-12-04T13:14:05.041Z",
+          "heartbeatAt": "2026-12-04T13:05:27.764Z",
+          "expiresAt": "2026-12-04T13:35:27.764Z",
           "generation": 288
         },
         "baseSha": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
@@ -120299,9 +120299,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": "db630c477b28c8f0502bb559fed77131405d39d2",
-        "implementedCommit": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
-        "lastPushedSha": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
+        "baseSha": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
+        "implementedCommit": "5067c72ce7c08bb96d44ca10d107ba3128317e7a",
+        "lastPushedSha": "5067c72ce7c08bb96d44ca10d107ba3128317e7a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -120378,18 +120378,34 @@
             "result": "failed",
             "sourceSha": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
             "detail": "3759 static sites (was 3771); customer-authority 26 (was 38)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=customer_authority.portal-read-parity-postgres.integration",
+            "result": "passed",
+            "sourceSha": "5067c72ce7c08bb96d44ca10d107ba3128317e7a",
+            "detail": "3 passed."
+          },
+          {
+            "command": "cargo check -p erpx-customer-authority-server",
+            "result": "passed",
+            "sourceSha": "5067c72ce7c08bb96d44ca10d107ba3128317e7a"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5067c72ce7c08bb96d44ca10d107ba3128317e7a"
           }
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Portal read-tail native at c1712a279fa81b15b9578c04fab1ae694e47f64d; next CA family queued.",
+        "nextAction": "Portal read-tail and parity oracle native at 5067c72ce7c08bb96d44ca10d107ba3128317e7a.",
         "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "at": "2026-12-04T12:42:51.250Z",
+          "at": "2026-12-04T13:05:28.662Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Portal read-tail native at c1712a279fa81b15b9578c04fab1ae694e47f64d; next CA family queued."
+          "nextAction": "Portal read-tail and parity oracle native at 5067c72ce7c08bb96d44ca10d107ba3128317e7a."
         },
         "scopeRefinementRequired": false
       },
@@ -234483,31 +234499,83 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "faf5bd4bc3309a16810cedf5a9fd221da47d8611",
+        "implementedCommit": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+        "lastPushedSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "218 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "143 passed; kinds 190 -> 206, statements 1457 -> 1428."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-generic-payment-postgres.integration",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-bank-workspace-postgres.integration",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-supplier-bill-postgres.integration",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "25 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-money-snapshot-postgres.integration",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "5 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.supplier-payment-read-port.integration",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679",
+            "detail": "3736 static sites (was 3758); Finance 940 (was 962)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T12:34:09.872Z",
-          "heartbeatAt": "2026-12-04T12:44:05.041Z",
-          "expiresAt": "2026-12-04T13:14:05.041Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T19:45:50.812Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T13:05:13.255Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Finance planning 1639->1631; next family queued"
+          "nextAction": "Finance commerce/Thai families native at 982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679; next family queued."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-5",
@@ -234520,7 +234588,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Finance planning 1639->1631; next family queued"
+        "nextAction": "Finance commerce/Thai families native at 982f0ad1b628402cae6ac3bfc9cdaa1a5ef5d679; next family queued."
       },
       {
         "goalId": "G4",
@@ -289297,8 +289365,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 2,
-        "ready_for_integration": 28,
+        "in_progress": 1,
+        "ready_for_integration": 29,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 623,
@@ -289307,7 +289375,7 @@
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T12:44:05.730Z",
+    "updatedAt": "2026-12-04T13:05:28.669Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
