@@ -63,8 +63,8 @@ describe('Procurement read-tail r30 parameterized family dedupe', () => {
     expect(src('bill-purchases.ts')).toContain('assignmentScopeProbe("bill_scope",permission)');
     expect(src('purchases.ts')).not.toContain('SELECT ${assignmentReadSql(');
     expect(src('bill-purchases.ts')).not.toContain('SELECT ${assignmentReadSql(');
-    expect(src('rfqs.ts')).toContain('versionStatusScopeGuard("procurement_rfqs","r",scope)');
-    expect(src('supplier-bills.ts')).toContain('versionStatusScopeGuard("procurement_bill_matches","m",scope)');
+    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_VERSION_GUARD');
+    expect(src('supplier-bills.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD');
     expect(src('rfqs.ts')).not.toContain('EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND r.version=?');
     expect(src('supplier-bills.ts')).not.toContain('EXISTS(SELECT 1 FROM procurement_bill_matches m WHERE m.id=? AND m.version=?');
     expect(src('rfqs.ts')).not.toContain("SELECT id,sku,name,unit FROM (${commercePlatformSources.commerce_products})");

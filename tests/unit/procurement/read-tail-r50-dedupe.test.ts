@@ -45,7 +45,7 @@ const BEFORE: Record<string, string> = {
   'read-tail-r25.ts': 'd7c34051d679e09ed2389b10641a5456a7724f6bf0e3fe41487c5ce4523510a8',
   // This pin includes the later retirements of the supplier policy branch and
   // the r56 native settings/posting/variance/detail-receipt reads.
-  'supplier-bills.ts': 'fa3cab8666472248841f84a5a8ffb7bd5f7f183806840369fbb7b9f7a7eaef18',
+  'supplier-bills.ts': 'afa704e630677c00e0fa3061f7e91d6b3b5bc251ebbd131c0858ec590e493852',
 };
 const revert = (s: string) => s
   .replace(/^import \{billMatchReceiptHead\} from '\.\/read-tail-r50';\n/m, '')
@@ -102,7 +102,7 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     for (const s of [r23, r25, sb]) expect(s).toContain("import {billMatchReceiptHead} from './read-tail-r50';");
     expect(count(r23, 'billMatchReceiptHead(')).toBe(1);
     expect(count(r25, 'billMatchReceiptHead(')).toBe(1);
-    expect(count(sb, 'billMatchReceiptHead(')).toBe(2);
+    expect(count(sb, 'billMatchReceiptHead(')).toBe(1);
     expect(r23).not.toContain('EXISTS(SELECT 1 FROM procurement_bill_match_receipts ${inner} WHERE');
     expect(r25).not.toContain('NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN');
     expect(sb).not.toContain('SELECT 1 FROM procurement_bill_match_receipts br');
@@ -149,6 +149,6 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(85);
-    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
+    expect(total).toBe(67); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
   });
 });

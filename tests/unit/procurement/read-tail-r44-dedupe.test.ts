@@ -99,6 +99,6 @@ describe('Procurement read-tail r44 byte-exact helpers', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(103);
-    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
+    expect(total).toBe(67); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
   });
 });

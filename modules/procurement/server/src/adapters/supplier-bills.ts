@@ -14,12 +14,11 @@ import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {stageSupplierBillReceiptVersion,stageSupplierBillReceiptLinks} from "@erpx/commerce-server/public/supplier-bill-receipts";
 import {stageSupplierBillDraftVoid} from "@erpx/finance-server/public/supplier-bill-draft-void";
 import {nativeSupplierBillNotification} from "./native-supplier-bill-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_BILL_MATCH_RECEIPTS,PROCUREMENT_RD_BILL_MATCH_VARIANCE,PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY,PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,PROCUREMENT_RD_BILL_MATCH_EVENTS,PROCUREMENT_RD_BILL_BY_INVOICE,PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,nativeProcurementGuard,PROCUREMENT_RD_BILL_MATCH_RECEIPTS,PROCUREMENT_RD_BILL_MATCH_VARIANCE,PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY,PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,PROCUREMENT_RD_BILL_MATCH_EVENTS,PROCUREMENT_RD_BILL_BY_INVOICE,PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD} from "./native-procurement-read";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {samePerson} from "@erpx/identity-access-ui/lib/iam";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeProcurementCommit} from "./native-procurement-commit";
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
@@ -32,8 +31,6 @@ import {sourceImage} from './read-tail-r31';
 import {receiptCount,expenseAccountBy} from './read-tail-r20';
 import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';
 import {fulfillmentLinesBy} from './read-tail-r26';
-import {versionStatusScopeGuard} from './read-tail-r30';
-import {supplierBillPointGuard} from './read-tail-r34';
 import {billMatchProjection} from './read-tail-r40';
 import {supplierDetailSelect} from './read-tail-r48';
 import {billMatchReceiptHead} from './read-tail-r50';
@@ -138,11 +135,11 @@ return {lines:lines.results,receipts:receipts.results,events:events.results,acco
  matchingRequired:async()=>!!await nativeProcurementReadFirst(PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,[actor.companyId],await database()),
  billReceipts:async(id)=>(await nativeProcurementReadAll<Row>(PROCUREMENT_RD_BILL_MATCH_RECEIPTS,[id],await database())).results,
  stageInvoice:async(h)=>{const db=await database(),bill=h.bill,nextVersion=Number(bill.version)+1;
- const steps:SqlStatement[]=[assertion(db,h.key,'supplier-bill-handoff',supplierBillPointGuard(" AND company_id=? AND fulfillment_id=? AND status='approved' AND version=? AND invoice_id IS NULL"),[bill.id,actor.companyId,h.fulfillment.id,h.matchVersion])];
- for(const [index,receipt]of h.receipts.entries())steps.push(assertion(db,h.key,`supplier-bill-receipt-${index}`,`EXISTS(${billMatchReceiptHead("br")} JOIN (${commercePlatformSources.commerce_fulfillments}) f ON f.id=br.fulfillment_id WHERE br.id=? AND br.match_id=? AND br.active=TRUE AND f.version=br.captured_version AND f.invoice_id IS NULL)`,[receipt.id,bill.id]));
+ const steps:SqlStatement[]=[nativeProcurementGuard(db,h.key,'supplier-bill-handoff',PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD,[bill.id,actor.companyId,h.fulfillment.id,h.matchVersion])];
+ for(const [index,receipt]of h.receipts.entries())steps.push(nativeProcurementGuard(db,h.key,`supplier-bill-receipt-${index}`,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD,[receipt.id,bill.id]));
  steps.push(stageSupplierBillReceiptLinks(db,String(bill.id),h.invoiceId),nativeProcurementStatement('procurement_stmt_2', { now: Date.now() }).bind(h.invoiceId,h.now,bill.id),event(db,actor,String(bill.id),h.key,nextVersion,'invoice-created',`Draft invoice ${h.invoiceId} prepared from ${h.receipts.length} receipt(s) for independent GL posting`,h.now),await nativeSupplierBillNotification(db,actor,String(bill.id),h.key));return steps;},
  billByInvoice:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_BILL_BY_INVOICE,[id,actor.companyId],await database()),
- stagePosting:async(h)=>{const db=await database(),bill=h.bill;return [assertion(db,h.key,'supplier-bill-post',supplierBillPointGuard(" AND version=? AND status='invoiced' AND invoice_id=?"),[bill.id,bill.version,h.invoice.id]),nativeProcurementStatement('procurement_stmt_3', { now: Date.now() }).bind(h.now,bill.id),event(db,actor,String(bill.id),h.key,Number(bill.version)+1,'posted','Matched invoice and price variance posted to GL',h.now),await nativeSupplierBillNotification(db,actor,String(bill.id),h.key)];},
+ stagePosting:async(h)=>{const db=await database(),bill=h.bill;return [nativeProcurementGuard(db,h.key,'supplier-bill-post',PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD,[bill.id,bill.version,h.invoice.id]),nativeProcurementStatement('procurement_stmt_3', { now: Date.now() }).bind(h.now,bill.id),event(db,actor,String(bill.id),h.key,Number(bill.version)+1,'posted','Matched invoice and price variance posted to GL',h.now),await nativeSupplierBillNotification(db,actor,String(bill.id),h.key)];},
  workFacts:async(row)=>{const write=await database();
 let latest:Row|null=null,eligible=0,primary:{userId:string;name:string}|null=null,flowBlocker:string|null=null;
  if(row.status==='returned')latest=await nativeProcurementReadFirst<Row>(PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,[row.fulfillment_id],write);
@@ -159,7 +156,7 @@ async function commit<Result>(write:SqlDatabase,actor:WorkContext,m:BillMutation
   for (const [index, receipt] of receiptRows.entries()) {
     const selected = requested.find(candidate => candidate.fulfillmentId === receipt.id)!;
     steps.push(
-      assertion(write, key, `receipt-${index}`, `EXISTS(SELECT 1 FROM (${commercePlatformSources.commerce_fulfillments}) f JOIN (${financePlatformSources.finance_journals}) j ON j.id=f.journal_id WHERE f.id=? AND f.order_id=? AND f.version=? AND f.invoice_id IS NULL AND j.status='posted')`, [receipt.id, receipt.order_id, selected.expectedVersion]),
+      nativeProcurementGuard(write, key, `receipt-${index}`, PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD, [receipt.id, receipt.order_id, selected.expectedVersion]),
       nativeProcurementStatement('procurement_stmt_5', { now: Date.now() }).bind(`${id}-receipt-${index}`, id, receipt.id, selected.expectedVersion + 1),
       stageSupplierBillReceiptVersion(write,String(receipt.id)),
     );
@@ -169,8 +166,8 @@ async function commit<Result>(write:SqlDatabase,actor:WorkContext,m:BillMutation
   return nativeProcurementCommit(write, actor, key, operation, input, id, 1, result, steps, { companyId: actor.companyId, branchId: String(order.branch_id), departmentId: order.department_id ? String(order.department_id) : null });
  }
  const {input,bill,returnDraft,variance,status}=m;
- const steps:SqlStatement[]=[assertion(write,key,'bill-review',versionStatusScopeGuard("procurement_bill_matches","m",scope),[id,input.expectedVersion,bill.status,...args(actor)])];
- if(input.action==='approve'&&variance)steps.push(assertion(write,key,'variance-account',`EXISTS(${expenseAccountBy(financePlatformSources.finance_accounts,financePlatformSources.finance_charts,"1")})`,[input.varianceAccountId!,actor.companyId,bill.chart_id]));
+ const steps:SqlStatement[]=[nativeProcurementGuard(write,key,'bill-review',PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD,[id,input.expectedVersion,bill.status,...args(actor)])];
+ if(input.action==='approve'&&variance)steps.push(nativeProcurementGuard(write,key,'variance-account',PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD,[input.varianceAccountId!,actor.companyId,bill.chart_id]));
  if(returnDraft)steps.push(...await stageSupplierBillDraftVoid(write,actor.companyId,{invoiceId:String(bill.invoice_id),invoiceVersion:Number(bill.invoice_version),matchId:id},key,now),stageSupplierBillReceiptLinks(write,id,null));
  if(status==='returned')steps.push(nativeProcurementStatement('procurement_stmt_9', { now: Date.now() }).bind(id));
  steps.push(nativeProcurementStatement('procurement_stmt_10', { now: Date.now() }).bind(status,actor.userId,input.reason,input.action==='approve'&&variance?input.varianceAccountId??null:bill.variance_account_id??null,now,id),event(write,actor,id,key,input.expectedVersion+1,returnDraft?'return-ap-draft':input.action,input.reason,now),await nativeSupplierBillNotification(write,actor,id,key));

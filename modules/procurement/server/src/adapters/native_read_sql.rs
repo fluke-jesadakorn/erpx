@@ -644,6 +644,179 @@ const READ_PROGRESS_RECEIPTS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `supplier-bills` `stageInvoice` handoff
+/// guard. The caller binds `[billId, companyId, fulfillmentId, matchVersion]`.
+pub const RD_SUPPLIER_BILL_HANDOFF_GUARD: &str = "procurement_rd_supplier_bill_handoff_guard";
+const SQL_SUPPLIER_BILL_HANDOFF_GUARD: &str =
+    "EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=? AND fulfillment_id=? AND status='approved' AND version=? AND invoice_id IS NULL)";
+const READ_SUPPLIER_BILL_HANDOFF_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_HANDOFF_GUARD,
+    sql: SQL_SUPPLIER_BILL_HANDOFF_GUARD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` `stagePosting` guard.
+/// The caller binds `[billId, billVersion, invoiceId]`.
+pub const RD_SUPPLIER_BILL_POST_GUARD: &str = "procurement_rd_supplier_bill_post_guard";
+const SQL_SUPPLIER_BILL_POST_GUARD: &str =
+    "EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND version=? AND status='invoiced' AND invoice_id=?)";
+const READ_SUPPLIER_BILL_POST_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_POST_GUARD,
+    sql: SQL_SUPPLIER_BILL_POST_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` bill-review guard. The
+/// caller binds `[id, expectedVersion, status, companyId, branchId, branchId,
+/// departmentId, departmentId]`.
+pub const RD_SUPPLIER_BILL_REVIEW_GUARD: &str = "procurement_rd_supplier_bill_review_guard";
+const SQL_SUPPLIER_BILL_REVIEW_GUARD: &str = "EXISTS(SELECT 1 FROM procurement_bill_matches m WHERE m.id=? AND m.version=? AND m.status=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?))";
+const READ_SUPPLIER_BILL_REVIEW_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_REVIEW_GUARD,
+    sql: SQL_SUPPLIER_BILL_REVIEW_GUARD,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` staged-receipt guard.
+/// The caller binds `[receiptId, billId]`.
+pub const RD_SUPPLIER_BILL_RECEIPT_GUARD: &str = "procurement_rd_supplier_bill_receipt_guard";
+const SQL_SUPPLIER_BILL_RECEIPT_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM procurement_bill_match_receipts br JOIN (",
+    "SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\" FROM commerce_fulfillments",
+    ") f ON f.id=br.fulfillment_id WHERE br.id=? AND br.match_id=? AND br.active=TRUE AND f.version=br.captured_version AND f.invoice_id IS NULL)",
+);
+const READ_SUPPLIER_BILL_RECEIPT_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_RECEIPT_GUARD,
+    sql: SQL_SUPPLIER_BILL_RECEIPT_GUARD,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` capture receipt guard.
+/// The caller binds `[fulfillmentId, orderId, fulfillmentVersion]`.
+pub const RD_SUPPLIER_BILL_CAPTURE_GUARD: &str = "procurement_rd_supplier_bill_capture_guard";
+const SQL_SUPPLIER_BILL_CAPTURE_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM (",
+    "SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\" FROM commerce_fulfillments",
+    ") f JOIN (",
+    "SELECT \"id\",\"company_id\",\"chart_id\",\"period_id\",\"journal_number\",\"entry_date\",\"currency\",\"fx_rate_micros\",\"source_type\",\"source_id\",\"memo\",\"status\",\"is_opening\",\"version\",\"created_by\",\"posted_by\",\"posted_at\",\"reversed_by\",\"reversed_at\",\"created_at\",\"updated_at\" FROM finance_journals",
+    ") j ON j.id=f.journal_id WHERE f.id=? AND f.order_id=? AND f.version=? AND f.invoice_id IS NULL AND j.status='posted')",
+);
+const READ_SUPPLIER_BILL_CAPTURE_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_CAPTURE_GUARD,
+    sql: SQL_SUPPLIER_BILL_CAPTURE_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` variance-account guard.
+/// The caller binds `[accountId, companyId, chartId]`.
+pub const RD_SUPPLIER_BILL_VARIANCE_GUARD: &str = "procurement_rd_supplier_bill_variance_guard";
+const SQL_SUPPLIER_BILL_VARIANCE_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM (",
+    "SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts",
+    ") a JOIN (",
+    "SELECT \"id\",\"company_id\",\"name\",\"base_currency\",\"accounting_basis\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\" FROM finance_charts",
+    ") c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active')",
+);
+const READ_SUPPLIER_BILL_VARIANCE_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_VARIANCE_GUARD,
+    sql: SQL_SUPPLIER_BILL_VARIANCE_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` version/status/scope guard. The
+/// caller binds `[id, version, status, companyId, branchId, branchId,
+/// departmentId, departmentId]`.
+pub const RD_RFQ_VERSION_GUARD: &str = "procurement_rd_rfq_version_guard";
+const SQL_RFQ_VERSION_GUARD: &str = "EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND r.version=? AND r.status=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?))";
+const READ_RFQ_VERSION_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_VERSION_GUARD,
+    sql: SQL_RFQ_VERSION_GUARD,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` handoff currency guard. The caller
+/// binds `[companyId, currency]`.
+pub const RD_RFQ_CURRENCY_GUARD: &str = "procurement_rd_rfq_currency_guard";
+const SQL_RFQ_CURRENCY_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM (",
+    "SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings",
+    ") commerce_settings WHERE company_id=? AND currency=?)",
+);
+const READ_RFQ_CURRENCY_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_CURRENCY_GUARD,
+    sql: SQL_RFQ_CURRENCY_GUARD,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active-warehouse guard. The caller
+/// binds `[warehouseId, companyId, warehouseVersion]`.
+pub const RD_RFQ_WAREHOUSE_GUARD: &str = "procurement_rd_rfq_warehouse_guard";
+const SQL_RFQ_WAREHOUSE_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM (",
+    "SELECT \"id\",\"company_id\",\"branch_id\",\"code\",\"name\",\"status\",\"version\" FROM commerce_warehouses",
+    ") commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND version=?)",
+);
+const READ_RFQ_WAREHOUSE_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_WAREHOUSE_GUARD,
+    sql: SQL_RFQ_WAREHOUSE_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active-product guard. The caller
+/// binds `[productId, companyId, productVersion]`.
+pub const RD_RFQ_PRODUCT_GUARD: &str = "procurement_rd_rfq_product_guard";
+const SQL_RFQ_PRODUCT_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM (",
+    "SELECT \"id\",\"company_id\",\"sku\",\"name\",\"unit\",\"price_minor\",\"tax_bps\",\"status\",\"version\",\"tracking_mode\" FROM commerce_products",
+    ") commerce_products WHERE id=? AND company_id=? AND version=? AND status='active')",
+);
+const READ_RFQ_PRODUCT_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_PRODUCT_GUARD,
+    sql: SQL_RFQ_PRODUCT_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active supplier guard. The caller
+/// binds `[supplierId, companyId, supplierVersion, currency]`.
+pub const RD_RFQ_SUPPLIER_GUARD: &str = "procurement_rd_rfq_supplier_guard";
+const SQL_RFQ_SUPPLIER_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM (",
+    "SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties",
+    ") finance_parties WHERE id=? AND company_id=? AND version=? AND status='active' AND currency=?)",
+);
+const READ_RFQ_SUPPLIER_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_SUPPLIER_GUARD,
+    sql: SQL_RFQ_SUPPLIER_GUARD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchases` RFQ handoff source guard. The
+/// caller binds `[rfqId, orderId, expectedSourceImageJson]`.
+pub const RD_RFQ_HANDOFF_SOURCE_GUARD: &str = "procurement_rd_rfq_handoff_source_guard";
+const SQL_RFQ_HANDOFF_SOURCE_GUARD: &str = concat!(
+    "EXISTS(SELECT 1 FROM procurement_rfqs r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='purchase' WHERE r.id=? AND o.id=? AND jsonb_build_object('record',to_jsonb(r)-'updated_at',",
+    "'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),",
+    "'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),",
+    "'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id))=?::jsonb)",
+);
+const READ_RFQ_HANDOFF_SOURCE_GUARD: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_HANDOFF_SOURCE_GUARD,
+    sql: SQL_RFQ_HANDOFF_SOURCE_GUARD,
+    bind_count: 3,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
@@ -693,6 +866,18 @@ const READS: &[NativeReadStatement] = &[
     READ_PROGRESS_ORDERS,
     READ_PROGRESS_QUANTITIES,
     READ_PROGRESS_RECEIPTS,
+    READ_SUPPLIER_BILL_HANDOFF_GUARD,
+    READ_SUPPLIER_BILL_POST_GUARD,
+    READ_SUPPLIER_BILL_REVIEW_GUARD,
+    READ_SUPPLIER_BILL_RECEIPT_GUARD,
+    READ_SUPPLIER_BILL_CAPTURE_GUARD,
+    READ_SUPPLIER_BILL_VARIANCE_GUARD,
+    READ_RFQ_VERSION_GUARD,
+    READ_RFQ_CURRENCY_GUARD,
+    READ_RFQ_WAREHOUSE_GUARD,
+    READ_RFQ_PRODUCT_GUARD,
+    READ_RFQ_SUPPLIER_GUARD,
+    READ_RFQ_HANDOFF_SOURCE_GUARD,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -759,6 +944,18 @@ mod tests {
         assert!(is_read(RD_PROGRESS_ORDERS));
         assert!(is_read(RD_PROGRESS_QUANTITIES));
         assert!(is_read(RD_PROGRESS_RECEIPTS));
+        assert!(is_read(RD_SUPPLIER_BILL_HANDOFF_GUARD));
+        assert!(is_read(RD_SUPPLIER_BILL_POST_GUARD));
+        assert!(is_read(RD_SUPPLIER_BILL_REVIEW_GUARD));
+        assert!(is_read(RD_SUPPLIER_BILL_RECEIPT_GUARD));
+        assert!(is_read(RD_SUPPLIER_BILL_CAPTURE_GUARD));
+        assert!(is_read(RD_SUPPLIER_BILL_VARIANCE_GUARD));
+        assert!(is_read(RD_RFQ_VERSION_GUARD));
+        assert!(is_read(RD_RFQ_CURRENCY_GUARD));
+        assert!(is_read(RD_RFQ_WAREHOUSE_GUARD));
+        assert!(is_read(RD_RFQ_PRODUCT_GUARD));
+        assert!(is_read(RD_RFQ_SUPPLIER_GUARD));
+        assert!(is_read(RD_RFQ_HANDOFF_SOURCE_GUARD));
         assert!(!is_read("procurement_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
@@ -1369,6 +1566,80 @@ mod tests {
             assert_eq!(read.bind_count, binds);
             assert_eq!(read.sql.matches('?').count(), binds);
             assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn guard_read_family_matches_retired_typescript_literals() {
+        for (kind, binds, sql) in [
+            (
+                RD_SUPPLIER_BILL_HANDOFF_GUARD,
+                4usize,
+                "EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=? AND fulfillment_id=? AND status='approved' AND version=? AND invoice_id IS NULL)",
+            ),
+            (
+                RD_SUPPLIER_BILL_POST_GUARD,
+                3usize,
+                "EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND version=? AND status='invoiced' AND invoice_id=?)",
+            ),
+            (
+                RD_SUPPLIER_BILL_REVIEW_GUARD,
+                8usize,
+                "EXISTS(SELECT 1 FROM procurement_bill_matches m WHERE m.id=? AND m.version=? AND m.status=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?))",
+            ),
+            (
+                RD_SUPPLIER_BILL_RECEIPT_GUARD,
+                2usize,
+                r#"EXISTS(SELECT 1 FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id WHERE br.id=? AND br.match_id=? AND br.active=TRUE AND f.version=br.captured_version AND f.invoice_id IS NULL)"#,
+            ),
+            (
+                RD_SUPPLIER_BILL_CAPTURE_GUARD,
+                3usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=f.journal_id WHERE f.id=? AND f.order_id=? AND f.version=? AND f.invoice_id IS NULL AND j.status='posted')"#,
+            ),
+            (
+                RD_SUPPLIER_BILL_VARIANCE_GUARD,
+                3usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active')"#,
+            ),
+            (
+                RD_RFQ_VERSION_GUARD,
+                8usize,
+                "EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND r.version=? AND r.status=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?))",
+            ),
+            (
+                RD_RFQ_CURRENCY_GUARD,
+                2usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=? AND currency=?)"#,
+            ),
+            (
+                RD_RFQ_WAREHOUSE_GUARD,
+                3usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND version=?)"#,
+            ),
+            (
+                RD_RFQ_PRODUCT_GUARD,
+                3usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) commerce_products WHERE id=? AND company_id=? AND version=? AND status='active')"#,
+            ),
+            (
+                RD_RFQ_SUPPLIER_GUARD,
+                4usize,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND version=? AND status='active' AND currency=?)"#,
+            ),
+            (
+                RD_RFQ_HANDOFF_SOURCE_GUARD,
+                3usize,
+                "EXISTS(SELECT 1 FROM procurement_rfqs r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='purchase' WHERE r.id=? AND o.id=? AND jsonb_build_object('record',to_jsonb(r)-'updated_at','lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id))=?::jsonb)",
+            ),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, binds, "kind {kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "kind {kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(read.sql.starts_with("EXISTS(SELECT "));
             assert!(is_read(kind));
         }
     }

@@ -1,5 +1,6 @@
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/public/owner-source-locks";
-import {procurementCommandSourceImage,rfqLinesAgg,rfqOffersAgg,rfqOfferLinesAgg} from "@erpx/procurement-server/adapters/command-source";
+import {procurementCommandSourceImage} from "@erpx/procurement-server/adapters/command-source";
+import {nativeProcurementGuard,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD} from "./native-procurement-read";
 import {commandReplayGuard} from './read-tail-sql';
 import {assignmentScopeProbe} from './read-tail-r30';
 import "server-only";
@@ -96,7 +97,7 @@ export async function prepareRfqPurchaseHandoff(database:SqlDatabase,actor:WorkC
  deferCommerceOwnerCheck(database,actor,async()=>{
   await current(database,actor,["commerce.read","commerce.purchase"],before,boundaryKey);
   try{const observed=await database.batch([
-   assertion(database,boundaryKey,"rfq-handoff-source",`EXISTS(SELECT 1 FROM procurement_rfqs r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='purchase' WHERE r.id=? AND o.id=? AND jsonb_build_object('record',to_jsonb(r)-'updated_at','lines',${rfqLinesAgg},'offers',${rfqOffersAgg},'offerLines',${rfqOfferLinesAgg})=?::jsonb)`,[rfqId,orderId,JSON.stringify({record:expected,lines:sourceImage.lines,offers:sourceImage.offers,offerLines:sourceImage.offerLines})]),
+   nativeProcurementGuard(database,boundaryKey,"rfq-handoff-source",PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,[rfqId,orderId,JSON.stringify({record:expected,lines:sourceImage.lines,offers:sourceImage.offers,offerLines:sourceImage.offerLines})]),
    ...boundary.after,clearWorkflowCommandAssertions(database, boundaryKey)
   ]);boundary.observe?.(observed);}catch(error){throw sourceFailure(error)??error;}
  });

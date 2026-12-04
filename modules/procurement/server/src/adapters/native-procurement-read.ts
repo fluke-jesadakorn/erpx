@@ -2,7 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
 /**
  * Strict owner transport for the native Procurement `command-plan` read route.
@@ -66,6 +67,18 @@ export const PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS = 'procurement_rd_supp
 export const PROCUREMENT_RD_PROGRESS_ORDERS = 'procurement_rd_progress_orders';
 export const PROCUREMENT_RD_PROGRESS_QUANTITIES = 'procurement_rd_progress_quantities';
 export const PROCUREMENT_RD_PROGRESS_RECEIPTS = 'procurement_rd_progress_receipts';
+export const PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD = 'procurement_rd_supplier_bill_handoff_guard';
+export const PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD = 'procurement_rd_supplier_bill_post_guard';
+export const PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD = 'procurement_rd_supplier_bill_review_guard';
+export const PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD = 'procurement_rd_supplier_bill_receipt_guard';
+export const PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD = 'procurement_rd_supplier_bill_capture_guard';
+export const PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD = 'procurement_rd_supplier_bill_variance_guard';
+export const PROCUREMENT_RD_RFQ_VERSION_GUARD = 'procurement_rd_rfq_version_guard';
+export const PROCUREMENT_RD_RFQ_CURRENCY_GUARD = 'procurement_rd_rfq_currency_guard';
+export const PROCUREMENT_RD_RFQ_WAREHOUSE_GUARD = 'procurement_rd_rfq_warehouse_guard';
+export const PROCUREMENT_RD_RFQ_PRODUCT_GUARD = 'procurement_rd_rfq_product_guard';
+export const PROCUREMENT_RD_RFQ_SUPPLIER_GUARD = 'procurement_rd_rfq_supplier_guard';
+export const PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD = 'procurement_rd_rfq_handoff_source_guard';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PROCUREMENT_NATIVE_READ_UNAVAILABLE', 'The native Procurement read service is unavailable.');
@@ -102,13 +115,12 @@ function configuration(): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
- * the kind selects the SQL; only routing-scoped values cross the wire. */
-export async function nativeProcurementReadAll<T>(
+/** Plan an owner read in Rust without executing it. Pure read: the kind selects
+ * the SQL; only routing-scoped values cross the wire. */
+export async function nativeProcurementReadPlan(
   kind: string,
   values: readonly unknown[],
-  db: SqlDatabase,
-): Promise<SqlResult<T>> {
+): Promise<{ sql: string; values: unknown[] }> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = 'procurement-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
@@ -144,11 +156,20 @@ export async function nativeProcurementReadAll<T>(
   const payload = await response.json().catch((): unknown => null);
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
-  const planned = statements.map((statement: unknown) => {
-    if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return { sql: statement.sql, values: statement.values };
-  });
-  const results = await executeNativeBatch<T>(db, planned);
+  const statement = statements[0];
+  if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
+  return { sql: statement.sql, values: statement.values };
+}
+
+/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
+ * the kind selects the SQL; only routing-scoped values cross the wire. */
+export async function nativeProcurementReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const planned = await nativeProcurementReadPlan(kind, values);
+  const results = await executeNativeBatch<T>(db, [planned]);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -160,4 +181,37 @@ export async function nativeProcurementReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeProcurementReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+
+/** Plan one allow-listed Procurement guard and hand it to the Workflow
+ * assertion writer on the caller's open unit. Planning is deferred until the
+ * descriptor runs so retained synchronous guard lists keep their shape; no
+ * guard SQL is composed in TypeScript. */
+export function nativeProcurementGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const statement = await nativeProcurementReadPlan(kind, values);
+    const guard = assertionPlan(db, key, step, { sql: statement.sql, values: statement.values });
+    return (context ? guard.withContext(context) : guard).run();
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values,
+    withContext(next: GuardContext) { context = next; return descriptor; },
+    bind() { return descriptor; },
+    run() { return execute(); },
+    async first<T>() { await execute(); return null as T | null; },
+    async all<T>() { await execute(); return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>; },
+    async raw<T>() { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }

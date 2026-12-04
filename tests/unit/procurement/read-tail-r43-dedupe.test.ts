@@ -66,7 +66,7 @@ describe('Procurement read-tail r43 parameterized family dedupe', () => {
     expect(bills).toContain(".bind(actor.companyId,row.branch_id,row.department_id,row.created_by,row.created_by).first('n')");
     expect(bills).toContain('.bind(actor.companyId, bill.chart_id).all<Row>()');
     const rfqs = src('rfqs.ts');
-    expect(rfqs).toContain('`EXISTS(${settingsRead("1",commercePlatformSources.commerce_settings," AND currency=?")})`');
+    expect(rfqs).toContain('PROCUREMENT_RD_RFQ_CURRENCY_GUARD');
     expect(rfqs).not.toContain('EXISTS(SELECT 1 FROM (${commercePlatformSources.commerce_settings}) commerce_settings WHERE company_id=? AND currency=?)');
     expect(rfqs).not.toContain('currencyRead');
     expect(rfqs).toContain('PROCUREMENT_RD_RFQ_CURRENCY');
@@ -104,6 +104,6 @@ describe('Procurement read-tail r43 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(106);
-    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
+    expect(total).toBe(67); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
   });
 });

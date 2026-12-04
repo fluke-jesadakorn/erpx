@@ -42,7 +42,8 @@ describe('Procurement read-tail r34 parameterized family dedupe', () => {
     expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_SCOPED_LIST');
     expect(src('rfqs.ts')).not.toContain('rfqScopedRead');
     expect(src('rfqs.ts')).toContain('approvedRequestExists(');
-    expect(src('supplier-bills.ts')).toContain('supplierBillPointGuard(');
+    expect(src('supplier-bills.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD');
+    expect(src('supplier-bills.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD');
     expect(src('calendar-procurement-rfqs-facts.ts')).not.toContain('SELECT r.* FROM procurement_rfqs r WHERE ${branchDepartmentScope');
     expect(src('supplier-bills.ts')).not.toContain("EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=?");
     const helper = src('read-tail-r34.ts');

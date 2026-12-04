@@ -1,5 +1,3 @@
-import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as financePlatformSources } from "@erpx/finance-server/public/platform-owner-projection-sources";
 import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
 import { platformOwnerProjectionSources as recordsPlatformSources } from "@erpx/records-server/public/platform-owner-projection-sources";
 import "server-only";
@@ -18,24 +16,21 @@ import {requestQuotationSource,requestVersionGuard} from '@erpx/records-server/p
 import {serviceAuthoritySnapshot} from "@erpx/support-server/public/service-access";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {nativeRfqNotification} from "./native-rfq-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST,PROCUREMENT_RD_RFQ_DETAIL_LINES,PROCUREMENT_RD_RFQ_DETAIL_EVENTS,PROCUREMENT_RD_RFQ_OFFERS,PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS,PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES,PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS,PROCUREMENT_RD_RFQ_CURRENCY,PROCUREMENT_RD_RFQ_WAREHOUSE,PROCUREMENT_RD_RFQ_PRODUCT,PROCUREMENT_RD_RFQ_SUPPLIER} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,nativeProcurementGuard,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST,PROCUREMENT_RD_RFQ_DETAIL_LINES,PROCUREMENT_RD_RFQ_DETAIL_EVENTS,PROCUREMENT_RD_RFQ_OFFERS,PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS,PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES,PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS,PROCUREMENT_RD_RFQ_CURRENCY,PROCUREMENT_RD_RFQ_WAREHOUSE,PROCUREMENT_RD_RFQ_PRODUCT,PROCUREMENT_RD_RFQ_SUPPLIER,PROCUREMENT_RD_RFQ_VERSION_GUARD,PROCUREMENT_RD_RFQ_CURRENCY_GUARD,PROCUREMENT_RD_RFQ_WAREHOUSE_GUARD,PROCUREMENT_RD_RFQ_PRODUCT_GUARD,PROCUREMENT_RD_RFQ_SUPPLIER_GUARD} from "./native-procurement-read";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createRfqApplication,type RfqPorts,type RfqMutation} from "@erpx/procurement-server/application/rfqs";
 import type {RfqRow as Row,RfqOrderInput} from "@erpx/procurement-server/domain/rfqs";
 import {rfqActionSchema} from "@erpx/procurement-server/domain/rfqs";
 import {procurementPurchaseAccess,requireProcurementPurchasedRead,withProcurementPurchasedCommand,prepareRfqPurchaseHandoff} from "@erpx/procurement-server/adapters/purchases";
 import {branchDepartmentScope,pointRead} from './read-tail-sql';
-import {versionStatusScopeGuard} from './read-tail-r30';
-import {pointVersionGuard} from './read-tail-r19';
 import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';
-import {settingsRead} from './read-tail-r27';
 import {approvedRequestExists} from './read-tail-r34';
 export {rfqCreateSchema,rfqActionSchema} from "@erpx/procurement-server/domain/rfqs";
 type Evidence=Awaited<ReturnType<typeof prepareAttachmentBinding>>;
 type Authority=SqlStatement[];
 const scope=branchDepartmentScope("r");
 const args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];
-function guard(db:SqlDatabase,a:WorkContext,r:Row,key:string,version:number){return assertion(db,key,'rfq-version',versionStatusScopeGuard("procurement_rfqs","r",scope),[r.id,version,r.status,...args(a)]);}
+function guard(db:SqlDatabase,a:WorkContext,r:Row,key:string,version:number){return nativeProcurementGuard(db,key,'rfq-version',PROCUREMENT_RD_RFQ_VERSION_GUARD,[r.id,version,r.status,...args(a)]);}
 function event(db:SqlDatabase,a:WorkContext,id:string,key:string,version:number,action:string,evidence:string,offer:string|null,now:number){return nativeProcurementStatement('procurement_stmt_11', { now: Date.now() }).bind(`rfq-event-${key}`,id,version,action,a.userId,evidence,offer,now);}
 function application(a:WorkContext,provided?:SqlDatabase){
  let resource:Promise<SqlDatabase>|null=null;const database=()=>provided?Promise.resolve(provided):resource??=holdingResources(a.holdingId).then(x=>x.write);
@@ -67,7 +62,7 @@ function application(a:WorkContext,provided?:SqlDatabase){
  stageHandoff:async(h)=>{const db=await database(),r=h.detail.rfq;
  await prepareRfqPurchaseHandoff(db,a,String(r.id),h.orderId,h.key,h.editing);
  const sourceGuard=r.request_id?[assertion(db,h.key,'rfq-source-evidence',approvedRequestExists(`(${recordsPlatformSources.employee_requests}) e JOIN procurement_request_orders l ON l.request_id=e.id AND l.order_id=? AND l.rfq_id=?`,'e.',`e.id=? AND e.company_id=?`,'?','?'),[h.orderId,r.id,r.request_id,a.companyId,r.request_evidence_version,r.request_items_json])]:[];
- const currencyGuard=assertion(db,h.key,'rfq-currency',`EXISTS(${settingsRead("1",commercePlatformSources.commerce_settings," AND currency=?")})`,[a.companyId,r.currency]);
+ const currencyGuard=nativeProcurementGuard(db,h.key,'rfq-currency',PROCUREMENT_RD_RFQ_CURRENCY_GUARD,[a.companyId,r.currency]);
  if(h.editing)return [currencyGuard,...sourceGuard,guard(db,a,r,h.key,Number(r.version))];
  return [currencyGuard,...sourceGuard,guard(db,a,r,h.key,h.order.rfqVersion??0),nativeProcurementStatement('procurement_stmt_12', { now: Date.now() }).bind(h.orderId,h.now,r.id),event(db,a,String(r.id),h.key,Number(r.version)+1,'order-created',`Draft purchase order ${h.orderId} created; normal PO approval still required.`,String(h.selected.id),h.now),await nativeRfqNotification(db,a,String(r.id),h.key)];},
  workRows:async()=>{const write=await database();
@@ -81,8 +76,8 @@ async function commit<Result>(write:SqlDatabase,a:WorkContext,m:RfqMutation<Evid
  let steps:SqlStatement[];let branchId:string,departmentId:string|null,version:number;
  if(m.kind==='create'){
  const {source,warehouse,config}=m;version=1;branchId=String(warehouse.branch_id);departmentId=source?.request.department_id??a.departmentId;
- steps=[nativeProcurementStatement('procurement_stmt_13', { now: Date.now() }).bind(id,a.companyId,warehouse.branch_id,departmentId,m.input.warehouseId,config.currency,m.input.title,m.input.demandEvidence,m.input.neededDate,a.userId,now,now,source?.request.id??null,source?.request.version??null,source?.request.evidence_version??null,source?.request.items_json??null),assertion(write,key,'warehouse',pointVersionGuard(`(${commercePlatformSources.commerce_warehouses}) commerce_warehouses`,` AND status='active'`),[warehouse.id,a.companyId,warehouse.version]),...(m.authority??[])];
- for(const d of m.demands)steps.push(assertion(write,key,`product-${d.ordinal}`,pointVersionGuard(`(${commercePlatformSources.commerce_products}) commerce_products`,"",` AND status='active'`),[d.product.id,a.companyId,d.product.version]),nativeProcurementStatement('procurement_stmt_14', { now: Date.now() }).bind(`${id}-${d.ordinal}`,id,d.product.id,d.product.name,d.product.unit,d.quantityMilli,d.ordinal,d.mapping?.ordinal??null,d.mapping?.requestMilli??null,d.mapping?.requestUnit??null,d.mapping?.factorMilli??null));
+ steps=[nativeProcurementStatement('procurement_stmt_13', { now: Date.now() }).bind(id,a.companyId,warehouse.branch_id,departmentId,m.input.warehouseId,config.currency,m.input.title,m.input.demandEvidence,m.input.neededDate,a.userId,now,now,source?.request.id??null,source?.request.version??null,source?.request.evidence_version??null,source?.request.items_json??null),nativeProcurementGuard(write,key,'warehouse',PROCUREMENT_RD_RFQ_WAREHOUSE_GUARD,[warehouse.id,a.companyId,warehouse.version]),...(m.authority??[])];
+ for(const d of m.demands)steps.push(nativeProcurementGuard(write,key,`product-${d.ordinal}`,PROCUREMENT_RD_RFQ_PRODUCT_GUARD,[d.product.id,a.companyId,d.product.version]),nativeProcurementStatement('procurement_stmt_14', { now: Date.now() }).bind(`${id}-${d.ordinal}`,id,d.product.id,d.product.name,d.product.unit,d.quantityMilli,d.ordinal,d.mapping?.ordinal??null,d.mapping?.requestMilli??null,d.mapping?.requestUnit??null,d.mapping?.factorMilli??null));
  steps.push(event(write,a,id,key,1,'create',m.input.demandEvidence,null,now),await nativeRfqNotification(write,a,id,key));
  }else{
  const r=m.rfq;version=m.input.expectedVersion+1;branchId=String(r.branch_id);departmentId=r.department_id?String(r.department_id):null;
@@ -90,7 +85,7 @@ async function commit<Result>(write:SqlDatabase,a:WorkContext,m:RfqMutation<Evid
  if(r.request_id&&m.input.action!=='cancel')steps.push(assertion(write,key,'rfq-request-approval',approvedRequestExists(`(${recordsPlatformSources.employee_requests}) employee_requests`,'',`id=? AND company_id=? AND kind='purchase' AND state='in_progress'`,'?','?'),[r.request_id,a.companyId,r.request_evidence_version,r.request_items_json]));
  if(m.kind==='offer'){
  const offer=`rfq-offer-${key}`,supplier=m.offer.supplier;
- steps.push(...(m.evidenceBinding?.guards??[]),assertion(write,key,'supplier',pointVersionGuard(`(${financePlatformSources.finance_parties}) finance_parties`,"",` AND status='active' AND currency=?`),[supplier.id,a.companyId,supplier.version,r.currency]),nativeProcurementStatement('procurement_stmt_15', { now: Date.now() }).bind(offer,id,m.input.supplierId,m.input.expectedVersion,m.input.reference,m.input.evidence,m.input.arrivalDate,m.input.validUntil,r.currency,m.offer.subtotal,m.offer.tax,a.userId,now));
+ steps.push(...(m.evidenceBinding?.guards??[]),nativeProcurementGuard(write,key,'supplier',PROCUREMENT_RD_RFQ_SUPPLIER_GUARD,[supplier.id,a.companyId,supplier.version,r.currency]),nativeProcurementStatement('procurement_stmt_15', { now: Date.now() }).bind(offer,id,m.input.supplierId,m.input.expectedVersion,m.input.reference,m.input.evidence,m.input.arrivalDate,m.input.validUntil,r.currency,m.offer.subtotal,m.offer.tax,a.userId,now));
  for(const l of m.offer.lines)steps.push(nativeProcurementStatement('procurement_stmt_16', { now: Date.now() }).bind(`${offer}-${l.i}`,offer,l.l.lineId,l.price,l.l.taxBps,l.subtotal,l.tax));
  steps.push(...(m.evidenceBinding?.steps??[]));
  }else if(m.input.action==='submit')steps.push(nativeProcurementStatement('procurement_stmt_17', { now: Date.now() }).bind(m.offerId,m.input.reason,a.userId,id));

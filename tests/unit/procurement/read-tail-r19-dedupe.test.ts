@@ -64,8 +64,9 @@ describe('Procurement read-tail r19 byte-identical / parameterized dedupe', () =
       const literal = `EXISTS(SELECT 1 FROM ${source} WHERE id=? AND company_id=?${before} AND version=?${after})`;
       expect(pointVersionGuard(source, before, after)).toBe(literal);
       expect(rfq).not.toContain(literal);
-      expect(rfq).toContain('pointVersionGuard(');
     }
+    for (const kind of ['PROCUREMENT_RD_RFQ_WAREHOUSE_GUARD', 'PROCUREMENT_RD_RFQ_PRODUCT_GUARD', 'PROCUREMENT_RD_RFQ_SUPPLIER_GUARD'])
+      expect(rfq).toContain(kind);
   });
 
   test('receipt image aggregate renders the exact original literal', () => {
