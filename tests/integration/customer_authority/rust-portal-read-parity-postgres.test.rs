@@ -21,8 +21,8 @@ use erpx_customer_authority_server::public::{ReadScope, bind};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
 /// Retained TypeScript authority, read at compile time for source parity.
-const TS_SUPPORT: &str =
-    include_str!("../../../modules/customer-authority/server/src/adapters/portal-support.ts");
+const TS_NATIVE_OWNER: &str =
+    include_str!("../../../modules/customer-authority/server/src/adapters/native-owner-read.ts");
 const TS_SUPPORT_SOURCES: &str = include_str!(
     "../../../modules/customer-authority/server/src/adapters/portal-support-sources.ts"
 );
@@ -48,9 +48,6 @@ fn norm(value: &str) -> String {
 }
 
 /// Render the owner-owned source tokens the way the retained callers do.
-fn rendered_support() -> String {
-    norm(&TS_SUPPORT.replace(plans::TS_RESPONSE_SOURCE_TOKEN, plans::RESPONSE_SOURCE_SQL))
-}
 fn rendered_access() -> String {
     norm(&TS_ACCESS.replace(
         plans::TS_COMMERCE_ORDERS_TOKEN,
@@ -82,26 +79,18 @@ fn native_plans_match_retained_typescript_statements() {
     for (kind, source, marker) in [
         (plans::RD_SUPPORT_INSTALLED, TS_SUPPORT_SOURCES, "CA_RD_PORTAL_INSTALLED"),
         (plans::RD_BINDING_LOCK, TS_ACCESS, "CA_RD_PORTAL_BINDING_LOCK"),
-        (plans::RD_SUPPORT_STAFF_BINDING, TS_SUPPORT, "CA_RD_PORTAL_STAFF_BINDING"),
+        (plans::RD_SUPPORT_STAFF_BINDING, TS_NATIVE_OWNER, "portal-support.staff-binding"),
     ] {
         let sql = plans::plan(kind).expect("registered plan").sql;
         assert!(!norm(source).contains(&norm(sql)), "{kind}: SQL must be retired from TypeScript");
         assert!(source.contains(marker), "{kind}: missing native discriminator");
         assert!(
-            source.contains("nativePortalReadStatement") || source.contains("nativeOwnerReadStatement"),
+            ["nativePortalReadStatement", "nativeOwnerReadStatement", "nativePortalReadFirst", "nativeOwnerReadFirst", "nativePortalReadAll", "nativeOwnerReadAll"]
+                .iter().any(|client| source.contains(client)),
             "{kind}: missing native client"
         );
     }
-    // The rest render from closed builders; assert their exact call arms.
-    for call in [
-        "pointRead('id,response_version,message,created_at,actor_id','customer_portal_support_responses','request_id=?',' ORDER BY response_version DESC LIMIT 1')",
-        "pointRead('id','customer_portal_actions',\"binding_id=? AND user_id=? AND action='request_support'\")",
-        "supportRequestRead(`request.*,binding.version binding_version",
-        "supportRequestRead(`request.id,request.created_at,request.note",
-    ] {
-        assert!(TS_SUPPORT.contains(call), "{call}");
-    }
-    assert!(TS_ACCESS.contains("existenceProbe('FROM customer_access_identities','binding_id=? AND user_id=? AND email=?')"));
+    assert!(TS_ACCESS.contains("CA_RD_PORTAL_IDENTITY_EXISTS"));
 }
 
 /// Dynamic shells and the support source lease are owner-owned text but are
@@ -117,8 +106,8 @@ fn fragments_and_source_leases_match_typescript_and_stay_independent() {
     }
     // Builder-rendered fragments keep their call arms in the TypeScript source.
     assert!(TS_BINDING_SOURCE.contains("portalBindingOrderCore("));
-    assert!(TS_ACCESS.contains("portalBindingSource('b.id,')"));
-    assert!(TS_ATTACH.contains("portalBindingSource()"));
+    assert!(TS_ACCESS.contains("CA_RD_PORTAL_BINDING_LOCK"));
+    assert!(TS_ATTACH.contains("CA_RD_PORTAL_BINDING_FACTS_STAFF"));
     assert!(TS_ATTACH.contains("existenceProbe('FROM customer_access_bindings'"));
     for table in ["responses", "acknowledgements", "closures"] {
         assert!(TS_SUPPORT_SOURCES.contains(&format!("supportSource('{table}')")));
