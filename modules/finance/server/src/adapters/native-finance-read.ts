@@ -166,6 +166,16 @@ export const FINANCE_RD_FIN3_PERIOD_BY_ID = 'finance_rd_fin3_period_by_id';
 export const FINANCE_RD_FIN3_BOOK_MAPPING = 'finance_rd_fin3_book_mapping';
 export const FINANCE_RD_FIN3_OTHER_ACCOUNTS = 'finance_rd_fin3_other_accounts';
 export const FINANCE_RD_FIN4_CUSTOMER_PARTY = 'finance_rd_fin4_customer_party';export const FINANCE_RD_FIN4_REVENUE_CONTRACT_ROW = 'finance_rd_fin4_revenue_contract_row';export const FINANCE_RD_FIN4_PAYMENT_ROW = 'finance_rd_fin4_payment_row';export const FINANCE_RD_FIN4_ACTIVE_CHART_ROW = 'finance_rd_fin4_active_chart_row';export const FINANCE_RD_FIN4_PERIOD_ROW = 'finance_rd_fin4_period_row';export const FINANCE_RD_FIN4_BANK_TXN_ROW = 'finance_rd_fin4_bank_txn_row';export const FINANCE_RD_FIN4_CONTROL_ACCOUNTS = 'finance_rd_fin4_control_accounts';export const FINANCE_RD_FIN4_BANK_CLOSING = 'finance_rd_fin4_bank_closing';export const FINANCE_RD_FIN4_LEDGER_SIGNED = 'finance_rd_fin4_ledger_signed';
+export const FINANCE_RD_FIN5_PAYMENT_BANK_RECEIPTS = 'finance_rd_fin5_payment_bank_receipts';
+export const FINANCE_RD_FIN5_DRAFT_ACCOUNT_USAGE = 'finance_rd_fin5_draft_account_usage';
+export const FINANCE_RD_FIN5_CHART_CURRENCY = 'finance_rd_fin5_chart_currency';
+export const FINANCE_RD_FIN5_ACCOUNT_UNUSED = 'finance_rd_fin5_account_unused';
+export const FINANCE_RD_FIN5_CONFIRMATION_PAYMENT = 'finance_rd_fin5_confirmation_payment';
+export const FINANCE_RD_FIN5_REALIZED_FX_ACCOUNTS = 'finance_rd_fin5_realized_fx_accounts';
+export const FINANCE_RD_FIN5_BANK_ACCOUNT = 'finance_rd_fin5_bank_account';
+export const FINANCE_RD_FIN5_FX_EXPOSURE_ROWS = 'finance_rd_fin5_fx_exposure_rows';
+export const FINANCE_RD_FIN5_FX_CURRENCIES = 'finance_rd_fin5_fx_currencies';
+export const FINANCE_RD_FIN5_CLOSE_SUBLEDGER = 'finance_rd_fin5_close_subledger';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');

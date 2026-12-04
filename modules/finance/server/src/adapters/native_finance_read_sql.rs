@@ -1551,6 +1551,110 @@ const READ_FIN4_LEDGER_SIGNED: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successors of the static `finance` adapter point/list reads that
+/// remained inline after the fin4 cutover. Each plan is byte-identical to the
+/// retired literal; locks, assertions and owner-write statements stay in the
+/// caller's transaction.
+/// Native successor of the retired `getPayment` source-scoped bank receipt read. The caller binds `[paymentId, companyId]` and takes every row.
+pub const RD_FIN5_PAYMENT_BANK_RECEIPTS: &str = "finance_rd_fin5_payment_bank_receipts";
+const SQL_RD_FIN5_PAYMENT_BANK_RECEIPTS: &str = "SELECT t.id FROM finance_bank_transactions t JOIN command_receipts r ON r.record_id=t.statement_id AND r.operation='finance.bank.import' AND r.authority_json::jsonb->>'companyId'=t.company_id AND r.result_json::jsonb->>'settlementPaymentId'=? WHERE t.company_id=?";
+const READ_FIN5_PAYMENT_BANK_RECEIPTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_PAYMENT_BANK_RECEIPTS,
+    sql: SQL_RD_FIN5_PAYMENT_BANK_RECEIPTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the configuration draft-account usage probe. The caller binds `[accountId, companyId]` and takes the first row.
+pub const RD_FIN5_DRAFT_ACCOUNT_USAGE: &str = "finance_rd_fin5_draft_account_usage";
+const SQL_RD_FIN5_DRAFT_ACCOUNT_USAGE: &str = "SELECT 1 FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=? AND j.company_id=? AND j.status='draft' LIMIT 1";
+const READ_FIN5_DRAFT_ACCOUNT_USAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_DRAFT_ACCOUNT_USAGE,
+    sql: SQL_RD_FIN5_DRAFT_ACCOUNT_USAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the configuration account-import chart currency read. The caller binds `[chartId, companyId]` and takes the first row.
+pub const RD_FIN5_CHART_CURRENCY: &str = "finance_rd_fin5_chart_currency";
+const SQL_RD_FIN5_CHART_CURRENCY: &str = "SELECT base_currency FROM finance_charts WHERE id=? AND company_id=?";
+const READ_FIN5_CHART_CURRENCY: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_CHART_CURRENCY,
+    sql: SQL_RD_FIN5_CHART_CURRENCY,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the account-import structural-change probe. The caller binds the same account id six times and projects the `unused` column.
+pub const RD_FIN5_ACCOUNT_UNUSED: &str = "finance_rd_fin5_account_unused";
+const SQL_RD_FIN5_ACCOUNT_UNUSED: &str = "SELECT (NOT EXISTS(SELECT 1 FROM finance_journal_lines WHERE account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoices WHERE debit_account_id=? OR credit_account_id=? OR tax_account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoice_line_versions WHERE account_id=? OR tax_account_id=?)) unused";
+const READ_FIN5_ACCOUNT_UNUSED: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_ACCOUNT_UNUSED,
+    sql: SQL_RD_FIN5_ACCOUNT_UNUSED,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the payment confirmation source read. The caller binds `[paymentId, companyId]` and takes the first row.
+pub const RD_FIN5_CONFIRMATION_PAYMENT: &str = "finance_rd_fin5_confirmation_payment";
+const SQL_RD_FIN5_CONFIRMATION_PAYMENT: &str = "SELECT p.*,(SELECT r.result_json::jsonb->>'settlementInvoiceId' FROM command_receipts r WHERE r.record_id=p.id AND r.operation='finance.payment.create' AND r.authority_json::jsonb->>'companyId'=p.company_id ORDER BY r.created_at LIMIT 1) settlement_invoice_id FROM finance_payments p WHERE p.id=? AND p.company_id=?";
+const READ_FIN5_CONFIRMATION_PAYMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_CONFIRMATION_PAYMENT,
+    sql: SQL_RD_FIN5_CONFIRMATION_PAYMENT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the payment realized-FX account read. The caller binds `[companyId, chartId, baseCurrency, gainAccountId, lossAccountId]`.
+pub const RD_FIN5_REALIZED_FX_ACCOUNTS: &str = "finance_rd_fin5_realized_fx_accounts";
+const SQL_RD_FIN5_REALIZED_FX_ACCOUNTS: &str = "SELECT id FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND currency=? AND ((id=? AND category='other_income') OR (id=? AND category='other_expense'))";
+const READ_FIN5_REALIZED_FX_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_REALIZED_FX_ACCOUNTS,
+    sql: SQL_RD_FIN5_REALIZED_FX_ACCOUNTS,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the bank-import account read. The caller binds `[accountId, companyId]` and takes the first row.
+pub const RD_FIN5_BANK_ACCOUNT: &str = "finance_rd_fin5_bank_account";
+const SQL_RD_FIN5_BANK_ACCOUNT: &str = "SELECT a.currency,a.control_kind,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id=? AND a.company_id=? AND a.category='asset' AND a.control_kind IN ('none','bank') AND a.status='active' AND c.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.company_id=a.company_id AND r.secondary_chart_id=a.chart_id AND r.status='approved')";
+const READ_FIN5_BANK_ACCOUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_BANK_ACCOUNT,
+    sql: SQL_RD_FIN5_BANK_ACCOUNT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the FX revaluation exposure row read. The caller binds the period end date three times, then `[companyId, chartId, baseCurrency, periodEndDate]`.
+pub const RD_FIN5_FX_EXPOSURE_ROWS: &str = "finance_rd_fin5_fx_exposure_rows";
+const SQL_RD_FIN5_FX_EXPOSURE_ROWS: &str = "SELECT i.id,i.kind,i.currency,i.total_minor,i.base_total_minor,i.fx_rate_micros,i.version,\n    CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END control_account_id,\n    i.total_minor-COALESCE((SELECT SUM(a.amount_minor) FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id WHERE a.invoice_id=i.id AND p.status<>'voided' AND p.payment_date<=?),0) transaction_outstanding,\n    (CASE WHEN i.base_total_minor=0 AND i.total_minor>0 AND i.fx_rate_micros=1000000 THEN i.total_minor ELSE i.base_total_minor END)\n      -COALESCE((SELECT SUM(CASE WHEN a.base_invoice_minor=0 THEN a.amount_minor ELSE a.base_invoice_minor END) FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id WHERE a.invoice_id=i.id AND p.status<>'voided' AND p.payment_date<=?),0)\n      +COALESCE((SELECT SUM(l.adjustment_minor) FROM finance_fx_revaluation_lines l JOIN finance_fx_revaluation_runs r ON r.id=l.run_id JOIN finance_periods rp ON rp.id=r.period_id WHERE l.invoice_id=i.id AND r.status='posted' AND rp.end_date<?),0) prior_base\n    FROM finance_invoices i JOIN finance_accounts a ON a.id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END\n    WHERE i.company_id=? AND a.chart_id=? AND i.currency<>? AND i.invoice_date<=? AND i.status IN ('posted','partially_paid','paid')\n    ORDER BY i.currency,i.invoice_number,i.id";
+const READ_FIN5_FX_EXPOSURE_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_FX_EXPOSURE_ROWS,
+    sql: SQL_RD_FIN5_FX_EXPOSURE_ROWS,
+    bind_count: 7,
+    scope: "holding",
+};
+
+/// Native successor of the FX workspace currency list. The caller binds `[companyId, periodEndDate]`.
+pub const RD_FIN5_FX_CURRENCIES: &str = "finance_rd_fin5_fx_currencies";
+const SQL_RD_FIN5_FX_CURRENCIES: &str = "SELECT DISTINCT a.chart_id,c.name chart_name,c.base_currency,i.currency FROM finance_invoices i JOIN finance_accounts a ON a.id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END JOIN finance_charts c ON c.id=a.chart_id WHERE i.company_id=? AND i.currency<>c.base_currency AND i.invoice_date<=? AND i.status IN ('posted','partially_paid') AND i.outstanding_minor>0 ORDER BY c.name,i.currency";
+const READ_FIN5_FX_CURRENCIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_FX_CURRENCIES,
+    sql: SQL_RD_FIN5_FX_CURRENCIES,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the close subledger summary read. The caller binds `[companyId, periodEndDate, baseCurrency, periodId, kind, sourceAccountId]` and takes the first row.
+pub const RD_FIN5_CLOSE_SUBLEDGER: &str = "finance_rd_fin5_close_subledger";
+const SQL_RD_FIN5_CLOSE_SUBLEDGER: &str = "WITH history_cutoff AS (\n  SELECT ?::text company_id, ?::text as_of\n), historical_invoice_balances AS (\n  SELECT i.*, a.chart_id,\n    COALESCE(j.entry_date,i.invoice_date) recognition_date,\n    i.total_minor\n      - COALESCE(settlements.transaction_minor,0)\n      - COALESCE(credits.transaction_minor,0)\n      - COALESCE(billing_credits.transaction_minor,0)\n      - COALESCE(opening_reversal.transaction_minor,0)\n      + COALESCE(refunds.transaction_minor,0) historical_outstanding_minor,\n    (CASE WHEN i.base_total_minor=0 AND i.fx_rate_micros=1000000 THEN i.total_minor ELSE i.base_total_minor END)\n      - COALESCE(settlements.base_minor,0)\n      - COALESCE(credits.base_minor,0)\n      - COALESCE(billing_credits.base_minor,0)\n      - COALESCE(opening_reversal.base_minor,0)\n      + COALESCE(refunds.base_minor,0)\n      + COALESCE(revaluation.base_minor,0) historical_base_outstanding_minor,\n    (j.id IS NULL OR COALESCE(settlements.legacy_payment_evidence,false)) legacy_date_evidence\n  FROM finance_invoices i\n  JOIN history_cutoff h ON h.company_id=i.company_id\n  JOIN finance_accounts a ON a.id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END AND a.company_id=i.company_id\n  LEFT JOIN finance_journals j ON j.id=i.journal_id AND j.company_id=i.company_id\n  LEFT JOIN LATERAL (\n    SELECT SUM(x.amount_minor) transaction_minor,BOOL_OR(pj.id IS NULL) legacy_payment_evidence,\n      SUM(CASE WHEN x.base_invoice_minor=0 AND i.fx_rate_micros=1000000 THEN x.amount_minor ELSE x.base_invoice_minor END) base_minor\n    FROM finance_allocations x\n    JOIN finance_payments p ON p.id=x.payment_id AND p.company_id=i.company_id\n    LEFT JOIN finance_journals pj ON pj.id=p.journal_id AND pj.company_id=i.company_id\n    LEFT JOIN finance_payment_reversals pr ON pr.payment_id=p.id\n    LEFT JOIN finance_journals rj ON rj.id=pr.reversal_journal_id AND rj.company_id=i.company_id\n    WHERE x.invoice_id=i.id AND COALESCE(pj.entry_date,p.payment_date)<=h.as_of\n      AND (pj.status IN ('posted','reversed') OR (pj.id IS NULL AND p.status='settled'))\n      AND (rj.id IS NULL OR rj.entry_date>h.as_of)\n  ) settlements ON true\n  LEFT JOIN LATERAL (\n    SELECT SUM(r.total_minor) transaction_minor,\n      SUM((SELECT COALESCE(SUM(CASE WHEN i.kind='receivable' THEN l.base_credit_minor-l.base_debit_minor ELSE l.base_debit_minor-l.base_credit_minor END),0)\n        FROM finance_journal_lines l WHERE (l.journal_id=cj.id OR l.journal_id IN (\n          SELECT fj.id FROM finance_journals fj WHERE fj.id=r.fx_journal_id AND fj.company_id=i.company_id\n            AND fj.status IN ('posted','reversed') AND fj.entry_date<=h.as_of)) AND l.account_id=a.id)) base_minor\n    FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r\n    JOIN finance_journals cj ON cj.id=r.credit_journal_id AND cj.company_id=i.company_id\n    WHERE r.invoice_id=i.id AND cj.status IN ('posted','reversed') AND cj.entry_date<=h.as_of\n  ) credits ON true\n  LEFT JOIN LATERAL (\n    SELECT SUM(c.total_minor) transaction_minor,\n      SUM((SELECT COALESCE(SUM(l.base_credit_minor-l.base_debit_minor),0) FROM finance_journal_lines l WHERE l.journal_id=cj.id AND l.account_id=a.id)) base_minor\n    FROM finance_billing_corrections c JOIN finance_journals cj ON cj.id=c.credit_journal_id AND cj.company_id=i.company_id\n    WHERE c.invoice_id=i.id AND c.company_id=i.company_id AND c.status='posted' AND cj.status='posted' AND cj.entry_date<=h.as_of\n  ) billing_credits ON true\n  LEFT JOIN LATERAL (\n    SELECT SUM(CASE WHEN rj.id IS NOT NULL THEN i.total_minor ELSE 0 END) transaction_minor,\n      SUM(CASE WHEN rj.id IS NULL THEN 0 WHEN i.base_total_minor=0 AND i.fx_rate_micros=1000000 THEN i.total_minor ELSE i.base_total_minor END) base_minor\n    FROM finance_journals rj WHERE rj.company_id=i.company_id AND rj.source_type='reversal'\n      AND rj.source_id=j.id AND rj.status IN ('posted','reversed') AND rj.entry_date<=h.as_of\n      AND i.source_type='opening_import'\n  ) opening_reversal ON true\n  LEFT JOIN LATERAL (\n    SELECT SUM(p.amount_minor) transaction_minor,\n      SUM((SELECT COALESCE(SUM(CASE WHEN i.kind='receivable' THEN l.base_debit_minor-l.base_credit_minor ELSE l.base_credit_minor-l.base_debit_minor END),0)\n        FROM finance_journal_lines l WHERE (l.journal_id=pj.id OR l.journal_id=rfj.id) AND l.account_id=a.id)) base_minor\n    FROM finance_refund_obligations o JOIN finance_refund_instructions ri ON ri.obligation_id=o.id\n    JOIN finance_payments p ON p.id=ri.payment_id AND p.company_id=i.company_id\n    JOIN finance_journals pj ON pj.id=p.journal_id AND pj.company_id=i.company_id\n    LEFT JOIN finance_journals rfj ON rfj.id=ri.fx_journal_id AND rfj.company_id=i.company_id AND rfj.status IN ('posted','reversed') AND rfj.entry_date<=h.as_of\n    WHERE o.invoice_id=i.id AND pj.status IN ('posted','reversed') AND pj.entry_date<=h.as_of\n  ) refunds ON true\n  LEFT JOIN LATERAL (\n    SELECT SUM(l.adjustment_minor) base_minor FROM finance_fx_revaluation_lines l\n    JOIN finance_fx_revaluation_runs r ON r.id=l.run_id AND r.company_id=i.company_id\n    JOIN finance_periods rp ON rp.id=r.period_id\n    WHERE l.invoice_id=i.id AND r.status='posted' AND rp.end_date<=h.as_of\n  ) revaluation ON true\n  WHERE COALESCE(j.entry_date,i.invoice_date)<=h.as_of\n    AND (j.status IN ('posted','reversed') OR (j.id IS NULL AND i.status IN ('posted','partially_paid','paid')))\n)\n      SELECT COALESCE(SUM(i.historical_base_outstanding_minor),0) value,COUNT(*) invoice_count,\n        COUNT(*) FILTER(WHERE i.currency<>? AND i.historical_outstanding_minor>0 AND NOT EXISTS(\n          SELECT 1 FROM finance_fx_revaluation_lines l JOIN finance_fx_revaluation_runs r ON r.id=l.run_id\n          WHERE l.invoice_id=i.id AND r.period_id=? AND r.status='posted')) foreign_open_count,\n        COUNT(*) FILTER(WHERE i.legacy_date_evidence) legacy_date_count\n      FROM historical_invoice_balances i WHERE i.kind=? AND\n        CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END=?";
+const READ_FIN5_CLOSE_SUBLEDGER: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN5_CLOSE_SUBLEDGER,
+    sql: SQL_RD_FIN5_CLOSE_SUBLEDGER,
+    bind_count: 6,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -1708,6 +1812,16 @@ const READS: &[NativeReadStatement] = &[
     READ_FIN4_CONTROL_ACCOUNTS,
     READ_FIN4_BANK_CLOSING,
     READ_FIN4_LEDGER_SIGNED,
+    READ_FIN5_PAYMENT_BANK_RECEIPTS,
+    READ_FIN5_DRAFT_ACCOUNT_USAGE,
+    READ_FIN5_CHART_CURRENCY,
+    READ_FIN5_ACCOUNT_UNUSED,
+    READ_FIN5_CONFIRMATION_PAYMENT,
+    READ_FIN5_REALIZED_FX_ACCOUNTS,
+    READ_FIN5_BANK_ACCOUNT,
+    READ_FIN5_FX_EXPOSURE_ROWS,
+    READ_FIN5_FX_CURRENCIES,
+    READ_FIN5_CLOSE_SUBLEDGER,
 
 ];
 
@@ -1875,6 +1989,16 @@ mod tests {
             RD_FIN3_PERIOD_BY_ID,
             RD_FIN3_BOOK_MAPPING,
             RD_FIN3_OTHER_ACCOUNTS,
+            RD_FIN5_PAYMENT_BANK_RECEIPTS,
+            RD_FIN5_DRAFT_ACCOUNT_USAGE,
+            RD_FIN5_CHART_CURRENCY,
+            RD_FIN5_ACCOUNT_UNUSED,
+            RD_FIN5_CONFIRMATION_PAYMENT,
+            RD_FIN5_REALIZED_FX_ACCOUNTS,
+            RD_FIN5_BANK_ACCOUNT,
+            RD_FIN5_FX_EXPOSURE_ROWS,
+            RD_FIN5_FX_CURRENCIES,
+            RD_FIN5_CLOSE_SUBLEDGER,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -1889,7 +2013,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 156);
+        assert_eq!(READS.len(), 166);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

@@ -3,6 +3,7 @@ import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFi
 import { FINANCE_RD_FIN4_CUSTOMER_PARTY, FINANCE_RD_FIN4_REVENUE_CONTRACT_ROW, FINANCE_RD_FIN4_PAYMENT_ROW, FINANCE_RD_FIN4_ACTIVE_CHART_ROW, FINANCE_RD_FIN4_PERIOD_ROW, FINANCE_RD_FIN4_BANK_TXN_ROW, FINANCE_RD_FIN4_CONTROL_ACCOUNTS, FINANCE_RD_FIN4_BANK_CLOSING, FINANCE_RD_FIN4_LEDGER_SIGNED } from './native-finance-read';
 import { FINANCE_RD_FIN2_ACCOUNT_INVOICE, FINANCE_RD_FIN2_BUSINESS_BILLED, FINANCE_RD_FIN2_EDITABLE_INVOICE, FINANCE_RD_FIN2_POSTABLE_INVOICE, FINANCE_RD_FIN2_INVOICE_CHART, FINANCE_RD_FIN2_SETTLED_MONEY, FINANCE_RD_FIN2_APPROVED_PAYMENT, FINANCE_RD_FIN2_FX_RUNS } from './native-finance-read';
 import { FINANCE_RD_FIN3_BANK_ACCOUNT, FINANCE_RD_FIN3_PAID_PAYMENT, FINANCE_RD_FIN3_PAYMENT_ALLOCATIONS, FINANCE_RD_FIN3_CORRECTION_EXISTS, FINANCE_RD_FIN3_FX_RUN_PERIOD, FINANCE_RD_FIN3_PERIOD_BY_ID, FINANCE_RD_FIN3_BOOK_MAPPING, FINANCE_RD_FIN3_OTHER_ACCOUNTS } from './native-finance-read';
+import { FINANCE_RD_FIN5_PAYMENT_BANK_RECEIPTS, FINANCE_RD_FIN5_DRAFT_ACCOUNT_USAGE, FINANCE_RD_FIN5_CHART_CURRENCY, FINANCE_RD_FIN5_ACCOUNT_UNUSED, FINANCE_RD_FIN5_CONFIRMATION_PAYMENT, FINANCE_RD_FIN5_REALIZED_FX_ACCOUNTS, FINANCE_RD_FIN5_BANK_ACCOUNT, FINANCE_RD_FIN5_FX_EXPOSURE_ROWS, FINANCE_RD_FIN5_FX_CURRENCIES, FINANCE_RD_FIN5_CLOSE_SUBLEDGER } from './native-finance-read';
 import { bankMatchGuardSql, companyIdRowsSql } from './finance-read-tail-r56-sql';
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
@@ -10,13 +11,12 @@ import { PAYMENT_FULL_ROW_SQL } from './finance-read-tail-r40-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { moneySnapshotExistsSql } from './finance-read-tail-r39-sql';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { ACCOUNT_SELECT_PREFIX, INVOICE_EXISTS_PREFIX, JOURNAL_SELECT_PREFIX } from './finance-read-tail-r30-sql';
+import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import { partyKindGuardSql, FX_RUN_POSTED_GUARD_SQL } from './finance-read-tail-r46-sql';
 import { SUPPLIER_RESERVATION_GUARD_SQL, BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import {requireLegacyFinanceJournal} from './document-purchases';
-import { CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r15-sql';
 import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sql';
 import { PERIOD_BY_ID_SQL } from './finance-read-tail-r33-sql';
 import { nativeFinanceOwnerWrite } from './native-finance-owner-write';
@@ -71,7 +71,6 @@ export { moneySchema, createJournalSchema, createChartSchema, createAccountSchem
 export type { JournalLineInput, ReportDates, CloseReconciliation } from '@erpx/finance-server/domain/finance';
 
 import { prepareFlowCommand } from "@erpx/workflow-server/public/flow-command-planning";
-import { invoiceHistoryCte } from "@erpx/finance-server/public/finance-history";
 import { calculateVatCloseEvidence } from "@erpx/finance-server/public/finance-tax-register";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 
@@ -170,7 +169,7 @@ export async function workInvoiceRows(actor: WorkContext, provided?:SqlDatabase)
 export async function listPayments(actor: WorkContext, limit = 100) { return purchasedFinanceRead(actor,db=>financeReadService(db).listPayments(actor,limit),"finance.banking"); }
 export async function getPayment(actor: WorkContext, paymentId: string) { const db=(await holdingResources(actor.holdingId)).write,access=await requireFinanceDocumentHistory(db,actor,"payment",paymentId);const sourcePurchase=await servicePaymentPurchase(db,actor,{kind:"payment",id:paymentId})??await supplierPaymentCorrectionPurchase(db,actor,{kind:"payment",id:paymentId})??await salesReceiptReversalPurchase(db,actor,paymentId);const result=await financeReadService(db,!(access.canSettle||sourcePurchase?.settleExisting)).getPayment(actor,paymentId);
  if(sourcePurchase&&access.capability==="finance.service-invoice"){
-  const rows=(await db.prepare("SELECT t.id FROM finance_bank_transactions t JOIN command_receipts r ON r.record_id=t.statement_id AND r.operation='finance.bank.import' AND r.authority_json::jsonb->>'companyId'=t.company_id AND r.result_json::jsonb->>'settlementPaymentId'=? WHERE t.company_id=?").bind(paymentId,actor.companyId).all<{id:string}>()).results;const ids=new Set(rows.map(row=>row.id));result.bankTransactions=result.bankTransactions.filter(row=>ids.has(String(row.id)));
+  const rows=(await nativeFinanceReadAll<{id:string}>(FINANCE_RD_FIN5_PAYMENT_BANK_RECEIPTS,[paymentId,actor.companyId],db)).results;const ids=new Set(rows.map(row=>row.id));result.bankTransactions=result.bankTransactions.filter(row=>ids.has(String(row.id)));
  }
  if(sourcePurchase?.capability==="finance.inventory-valuation"&&access.capability==="finance.inventory-valuation"){
   const source=await supplierPaymentCorrectionSourceIds(db,actor,paymentId);result.invoices=result.invoices.filter(row=>row.id===source?.invoiceId);result.bankTransactions=result.bankTransactions.filter(row=>row.id===source?.bankTransactionId);
@@ -331,7 +330,7 @@ function configurationService(provided?: SqlDatabase,boundRequest?:unknown) {
                 is_control: number;
             }>(FINANCE_RD_FIN_ACCOUNT_ROW, [accountId, chartId, actor.companyId], await db(actor));
         },
-        draftAccountUsage: async (facts) => { const { accountId, actor } = facts; const write = await db(actor); return !!await write.prepare(JOURNAL_SELECT_PREFIX + "_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=? AND j.company_id=? AND j.status='draft' LIMIT 1").bind(accountId, actor.companyId).first(); },
+        draftAccountUsage: async (facts) => { const { accountId, actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst(FINANCE_RD_FIN5_DRAFT_ACCOUNT_USAGE, [accountId, actor.companyId], write); },
         openAccountUsage: async (facts) => { const { actor, accountId } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst(FINANCE_RD_FIN2_ACCOUNT_INVOICE, [actor.companyId, accountId, accountId], await db(actor)); },
         commitChangeAccountStatus: async (facts) => {
             const { actor, id, operation, chartId, accountId, input, result, account, now } = facts;
@@ -357,9 +356,9 @@ function accountImportService(provided?: SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined;
     const db = (actor: WorkContext) => pending ??= financeOwnedDatabase(actor, provided);
     const unused = "NOT EXISTS(SELECT 1 FROM finance_journal_lines WHERE account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoices WHERE debit_account_id=? OR credit_account_id=? OR tax_account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoice_line_versions WHERE account_id=? OR tax_account_id=?)";
-    return createAccountImport({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), prior: async (actor, key, input) => priorCommand(await db(actor), actor, key, 'finance.account.import', input), chart: async (actor, chartId) => (await db(actor)).prepare(CHART_BASE_CURRENCY_BY_ID_SQL).bind(chartId, actor.companyId).first<{
+    return createAccountImport({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), prior: async (actor, key, input) => priorCommand(await db(actor), actor, key, 'finance.account.import', input), chart: async (actor, chartId) => nativeFinanceReadFirst<{
             base_currency: string;
-        }>(), existing: async (actor, chartId, code) => nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN_ACCOUNT_BY_CODE, [chartId, actor.companyId, code], await db(actor)), unused: async (id) => !!await (await pending!).prepare(`SELECT (${unused}) unused`).bind(id, id, id, id, id, id).first('unused'), commit: async ({ actor, key, input, plans, now }) => {
+        }>(FINANCE_RD_FIN5_CHART_CURRENCY, [chartId, actor.companyId], await db(actor)), existing: async (actor, chartId, code) => nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN_ACCOUNT_BY_CODE, [chartId, actor.companyId, code], await db(actor)), unused: async (id) => !!await nativeFinanceReadScalarFirst<number>(FINANCE_RD_FIN5_ACCOUNT_UNUSED, [id, id, id, id, id, id], await pending!, 'unused'), commit: async ({ actor, key, input, plans, now }) => {
             const write = await db(actor), chartId = input.chartId, pendingStatements: SqlStatement[] = [];
             for (const { id, index, row, existing, currency, controlKind, structuralChange } of plans) {
                 if (structuralChange && existing) {
@@ -545,12 +544,12 @@ function paymentService(provided?: SqlDatabase) {
             ]);
         }, commitExport: async ({ actor, id, input, output }) => saveCommand(await db(actor), actor, id, 'finance.payment.export', input, output, []), reviewPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN4_PAYMENT_ROW, [paymentId, actor.companyId], write); },
         releasedApprovedPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN2_APPROVED_PAYMENT, [paymentId, actor.companyId], await db(actor)); },
-        confirmationPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return write.prepare("SELECT p.*,(SELECT r.result_json::jsonb->>'settlementInvoiceId' FROM command_receipts r WHERE r.record_id=p.id AND r.operation='finance.payment.create' AND r.authority_json::jsonb->>'companyId'=p.company_id ORDER BY r.created_at LIMIT 1) settlement_invoice_id FROM finance_payments p WHERE p.id=? AND p.company_id=?").bind(paymentId, actor.companyId).first<FinanceRow>(); },
+        confirmationPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN5_CONFIRMATION_PAYMENT, [paymentId, actor.companyId], write); },
         allocationInvoices: async (facts) => { const { ids, actor } = facts; const write = await db(actor); return (await write.prepare(`SELECT * FROM finance_invoices WHERE company_id=? AND id IN (${ids.map(() => "?").join(",")})`).bind(actor.companyId, ...ids).all<FinanceRow>()).results; },
         confirmationBank: async (facts) => { const { input, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN4_BANK_TXN_ROW, [input.bankTransactionId, actor.companyId], write); },
         confirmationBankAccount: async (facts) => { const { payment, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN3_BANK_ACCOUNT, [payment.bank_account, actor.companyId], write); },
         confirmationAccounts: async (facts) => { const { accountIds, actor } = facts; const write = await db(actor); return (await write.prepare(`SELECT id,chart_id,currency FROM finance_accounts WHERE company_id=? AND status='active' AND id IN (${[...new Set(accountIds)].map(() => "?").join(",")})`).bind(actor.companyId, ...new Set(accountIds)).all<FinanceRow>()).results; },
-        realizedFxAccounts: async (facts) => { const { actor, bankAccount, gain, input, loss } = facts; const write = await db(actor); return (await write.prepare(`${ACCOUNT_SELECT_PREFIX}company_id=? AND chart_id=? AND status='active' AND currency=? AND ((id=? AND category='other_income') OR (id=? AND category='other_expense'))`).bind(actor.companyId, bankAccount.chart_id, bankAccount.base_currency, gain ? input.fxGainAccountId! : "", loss ? input.fxLossAccountId! : "").all<FinanceRow>()).results; },
+        realizedFxAccounts: async (facts) => { const { actor, bankAccount, gain, input, loss } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN5_REALIZED_FX_ACCOUNTS, [actor.companyId, bankAccount.chart_id, bankAccount.base_currency, gain ? input.fxGainAccountId! : "", loss ? input.fxLossAccountId! : ""], write)).results; },
         reversedPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN3_PAID_PAYMENT, [paymentId, actor.companyId], write); },
         reversalAllocations: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN3_PAYMENT_ALLOCATIONS, [paymentId, actor.companyId], write)).results; },
         creditedSource: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst(FINANCE_RD_FIN3_CORRECTION_EXISTS, [paymentId, actor.companyId], write); },
@@ -569,11 +568,11 @@ function bankService(provided?: SqlDatabase,refundEvidence?:RefundBankEvidenceWi
         }
         return provided ?? runtime.write;
     });
-    return createFinanceBank({ error: (...args) => new ApiError(...args), authorize: requirePermission, now: Date.now, digest: hash, ready: async (actor) => { await db(actor); }, replay: async (actor, key, operation, id, input) => {const result=await replayCommand(await db(actor), actor, key, operation, id, refundEvidence?refundBankEvidenceCommandInput(input as BankImportInput,refundEvidence):payrollEvidence?payrollOtherBankCommandInput(input as BankImportInput,payrollEvidence):input);return result?publicPayrollOtherBankResult(publicBankImportResult(result)):null;}, moneyScale: async (companyId, currency) => requireFinanceMoneyScale(await pending!, companyId, currency), functionalFx: async (actor, currency, baseCurrency, date) => confirmedFunctionalFxMicros(await db(actor), actor, currency, baseCurrency, date), account: async (actor, id) => (await db(actor)).prepare(`SELECT a.currency,a.control_kind,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id=? AND a.company_id=? AND a.category='asset' AND a.control_kind IN ('none','bank') AND a.status='active' AND c.status='active' AND ${APPROVED_SECONDARY_CHART_CORRELATED_GUARD}`).bind(id, actor.companyId).first<{
+    return createFinanceBank({ error: (...args) => new ApiError(...args), authorize: requirePermission, now: Date.now, digest: hash, ready: async (actor) => { await db(actor); }, replay: async (actor, key, operation, id, input) => {const result=await replayCommand(await db(actor), actor, key, operation, id, refundEvidence?refundBankEvidenceCommandInput(input as BankImportInput,refundEvidence):payrollEvidence?payrollOtherBankCommandInput(input as BankImportInput,payrollEvidence):input);return result?publicPayrollOtherBankResult(publicBankImportResult(result)):null;}, moneyScale: async (companyId, currency) => requireFinanceMoneyScale(await pending!, companyId, currency), functionalFx: async (actor, currency, baseCurrency, date) => confirmedFunctionalFxMicros(await db(actor), actor, currency, baseCurrency, date), account: async (actor, id) => nativeFinanceReadFirst<{
             currency: string;
             control_kind: string;
             base_currency: string;
-        }>(), commitImport: async ({ actor, input, key, id, opening, closing, amounts, closingFxRate, baseClosing, digest, now }) => {
+        }>(FINANCE_RD_FIN5_BANK_ACCOUNT, [id, actor.companyId], await db(actor)), commitImport: async ({ actor, input, key, id, opening, closing, amounts, closingFxRate, baseClosing, digest, now }) => {
             const write = await db(actor);
             const result={id,imported:input.rows.length,status:"imported",...(input.settlementPaymentId?{settlementPaymentId:input.settlementPaymentId}:{}),...(refundEvidence?{refundInstructionId:refundEvidence.instructionId,refundObligationId:refundEvidence.obligationId,bankTransactionId:`bankrow-${key}-0`}:{}),...(payrollEvidence?{payrollRunId:payrollEvidence.runId,kind:payrollEvidence.request.kind,liabilityAccountId:payrollEvidence.request.liabilityAccountId,bankTransactionId:`bankrow-${key}-0`}:{})};
             const receipt=refundEvidence?refundBankEvidenceStoredResult(result,refundBankEvidenceMarker({actor,input,key,id,opening,closing,amounts,closingFxRate,baseClosing,digest,now},refundEvidence)):payrollEvidence?payrollOtherBankStoredResult(result,{actor,input,key,id,opening,closing,amounts,closingFxRate,baseClosing,digest,now},payrollEvidence):result;
@@ -606,18 +605,10 @@ function fxService(provided?: SqlDatabase) {
         exposureRows: async (facts) => {
             const { period, actor, chartId, chart } = facts;
             const write = await db(actor);
-            return (await write.prepare(`SELECT i.id,i.kind,i.currency,i.total_minor,i.base_total_minor,i.fx_rate_micros,i.version,
-    CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END control_account_id,
-    i.total_minor-COALESCE((SELECT SUM(a.amount_minor) FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id WHERE a.invoice_id=i.id AND p.status<>'voided' AND p.payment_date<=?),0) transaction_outstanding,
-    (CASE WHEN i.base_total_minor=0 AND i.total_minor>0 AND i.fx_rate_micros=1000000 THEN i.total_minor ELSE i.base_total_minor END)
-      -COALESCE((SELECT SUM(CASE WHEN a.base_invoice_minor=0 THEN a.amount_minor ELSE a.base_invoice_minor END) FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id WHERE a.invoice_id=i.id AND p.status<>'voided' AND p.payment_date<=?),0)
-      +COALESCE((SELECT SUM(l.adjustment_minor) FROM finance_fx_revaluation_lines l JOIN finance_fx_revaluation_runs r ON r.id=l.run_id JOIN finance_periods rp ON rp.id=r.period_id WHERE l.invoice_id=i.id AND r.status='posted' AND rp.end_date<?),0) prior_base
-    FROM finance_invoices i JOIN finance_accounts a ON a.id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END
-    WHERE i.company_id=? AND a.chart_id=? AND i.currency<>? AND i.invoice_date<=? AND i.status IN ('posted','partially_paid','paid')
-    ORDER BY i.currency,i.invoice_number,i.id`).bind(period.end_date, period.end_date, period.end_date, actor.companyId, chartId, chart.base_currency, period.end_date).all<FinanceRow>()).results;
+            return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN5_FX_EXPOSURE_ROWS, [period.end_date, period.end_date, period.end_date, actor.companyId, chartId, chart.base_currency, period.end_date], write)).results;
         },
         workspacePeriod: async (facts) => { const { periodId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN4_PERIOD_ROW, [periodId, actor.companyId], write); },
-        workspaceCurrencies: async (facts) => { const { actor, period } = facts; const write = await db(actor); return (await write.prepare(`SELECT DISTINCT a.chart_id,c.name chart_name,c.base_currency,i.currency FROM finance_invoices i JOIN finance_accounts a ON a.id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END JOIN finance_charts c ON c.id=a.chart_id WHERE i.company_id=? AND i.currency<>c.base_currency AND i.invoice_date<=? AND i.status IN ('posted','partially_paid') AND i.outstanding_minor>0 ORDER BY c.name,i.currency`).bind(actor.companyId, period.end_date).all<FinanceRow>()).results; },
+        workspaceCurrencies: async (facts) => { const { actor, period } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN5_FX_CURRENCIES, [actor.companyId, period.end_date], write)).results; },
         workspaceAccounts: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN3_OTHER_ACCOUNTS, [actor.companyId], write)).results; },
         workspaceRuns: async (facts) => { const { actor, periodId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN2_FX_RUNS, [actor.companyId, periodId], await db(actor))).results; },
         openPeriod: async (facts) => { const { input, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN_OPEN_PERIOD, [input.periodId, actor.companyId], await db(actor)); },
@@ -664,15 +655,7 @@ function closeService(provided?: SqlDatabase) {
         subledgerClosing: async (facts) => {
             const { actor, period, account, kind, sourceAccountId } = facts;
             const write = await db(actor);
-            return write.prepare(`${invoiceHistoryCte}
-      SELECT COALESCE(SUM(i.historical_base_outstanding_minor),0) value,COUNT(*) invoice_count,
-        COUNT(*) FILTER(WHERE i.currency<>? AND i.historical_outstanding_minor>0 AND NOT EXISTS(
-          SELECT 1 FROM finance_fx_revaluation_lines l JOIN finance_fx_revaluation_runs r ON r.id=l.run_id
-          WHERE l.invoice_id=i.id AND r.period_id=? AND r.status='posted')) foreign_open_count,
-        COUNT(*) FILTER(WHERE i.legacy_date_evidence) legacy_date_count
-      FROM historical_invoice_balances i WHERE i.kind=? AND
-        CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END=?`)
-                .bind(actor.companyId, period.end_date, account.base_currency, period.id, kind, sourceAccountId).first<FinanceRow>();
+            return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN5_CLOSE_SUBLEDGER, [actor.companyId, period.end_date, account.base_currency, period.id, kind, sourceAccountId], write);
         },
         });
 }
