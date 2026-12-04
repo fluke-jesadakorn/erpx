@@ -50,7 +50,7 @@ export function repository(db: SqlDatabase) {
         readAttachmentSets1: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare(setByIdSql).bind(facts.id, facts.companyId).first<SetRow>(); },
+        }) => { return nativeFilesRead<SetRow>('RD_FILES_SET_BY_ID', [facts.id, facts.companyId], db, facts.companyId); },
         readAttachmentLinks5: (facts: {
             id: string;
             companyId: string;
@@ -651,9 +651,7 @@ export function repository(db: SqlDatabase) {
             companyId: string;
             targetType: string;
             targetId: string;
-        }) => { return db.prepare(publicationOrderVersionSql).bind(facts.companyId, facts.targetType, facts.targetId).first<{
-            version: number;
-        }>(); },
+        }) => { return nativeFilesRead<{ version: number }>('RD_FILES_PUBLICATION_ORDER_VERSION', [facts.companyId, facts.targetType, facts.targetId], db, facts.companyId); },
         readPublicationRevocation: (facts:{eventId:string;companyId:string;userId:string;publicationId:string;reason:string;}) => db.prepare(`SELECT event.id FROM attachment_events event JOIN attachment_publications publication
           ON publication.id=? AND publication.company_id=event.company_id AND publication.source_link_id=event.link_id
           AND publication.state='revoked' AND publication.revoked_by=event.actor_id AND publication.revocation_reason=?
