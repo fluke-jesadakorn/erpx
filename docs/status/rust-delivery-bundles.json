@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27361,
+    "revision": 27366,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T13:05:27.764Z",
-      "expiresAt": "2026-12-04T13:35:27.764Z",
+      "heartbeatAt": "2026-12-04T13:18:28.103Z",
+      "expiresAt": "2026-12-04T13:48:28.103Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,13 +112111,13 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T13:05:27.764Z",
-          "expiresAt": "2026-12-04T13:35:27.764Z",
+          "heartbeatAt": "2026-12-04T13:18:28.103Z",
+          "expiresAt": "2026-12-04T13:48:28.103Z",
           "generation": 288
         },
-        "baseSha": "c1712a279fa81b15b9578c04fab1ae694e47f64d",
-        "implementedCommit": "c88d58afa6742698d765bdb7fe64341e7a872a0e",
-        "lastPushedSha": "c88d58afa6742698d765bdb7fe64341e7a872a0e",
+        "baseSha": "2c32805b7070208273d7dec06fb911760c5f17da",
+        "implementedCommit": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
+        "lastPushedSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -113153,6 +113153,46 @@
             "result": "failed",
             "sourceSha": "c88d58afa6742698d765bdb7fe64341e7a872a0e",
             "detail": "3758 static sites (was 3759); Files 27."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-read-postgres.integration",
+            "result": "passed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
+            "detail": "26 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-scan-postgres.integration",
+            "result": "failed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
+            "detail": "24/26: known byte-deletion and deadlock fixtures."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=shared.attachments.file-orphan-preservation.integration",
+            "result": "failed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
+            "detail": "2/3: FILE_STORE fixture ENOENT/PRESERVATION_SOURCE_CHANGED, unrelated to the read kind."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "142deaa22784f7efd3a28e72945bd6c1ecba8df1",
+            "detail": "3734 static sites (was 3736); Files 25."
           }
         ],
         "retainedLegacy": [],
@@ -113165,7 +113205,7 @@
           "reason": "handoff",
           "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "Portal shared preview source read is native at c88d58afa6742698d765bdb7fe64341e7a872a0e; audit 3759 -> 3758, Files 27.",
+        "nextAction": "Orphan cleanup and legacy scan claim reads native at 142deaa22784f7efd3a28e72945bd6c1ecba8df1; audit 3736 -> 3734, Files 25.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -231818,17 +231858,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T13:09:12.106Z",
+          "heartbeatAt": "2026-12-04T13:18:28.103Z",
+          "expiresAt": "2026-12-04T13:48:28.103Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-customer-authority",
@@ -234978,17 +235025,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T13:09:11.438Z",
+          "heartbeatAt": "2026-12-04T13:18:28.103Z",
+          "expiresAt": "2026-12-04T13:48:28.103Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-finance",
@@ -289365,17 +289419,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 1,
+        "in_progress": 3,
         "ready_for_integration": 29,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 623,
+        "blocked": 621,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T13:05:28.669Z",
+    "updatedAt": "2026-12-04T13:18:28.613Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
