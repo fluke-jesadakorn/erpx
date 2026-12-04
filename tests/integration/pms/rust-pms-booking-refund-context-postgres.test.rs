@@ -34,7 +34,8 @@ fn now_ms() -> i64 {
 }
 
 async fn migrate(pool: &DatabasePool, track: MigrationTrack) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(&root, track).await.unwrap();
     migrate_database(pool, track, &migrations).await.unwrap();
 }
@@ -137,10 +138,12 @@ async fn refund_context_end_to_end_against_native_service() {
         .await
         .unwrap();
     for name in [&control_name, &holding_name] {
-        sqlx::raw_sql(AssertSqlSafe(format!("CREATE DATABASE \"{name}\" TEMPLATE template0")))
-            .execute(&mut admin)
-            .await
-            .unwrap();
+        sqlx::raw_sql(AssertSqlSafe(format!(
+            "CREATE DATABASE \"{name}\" TEMPLATE template0"
+        )))
+        .execute(&mut admin)
+        .await
+        .unwrap();
     }
     let control_config =
         DatabaseConfig::from_options(admin_options.clone().database(&control_name)).unwrap();
@@ -191,8 +194,8 @@ async fn refund_context_end_to_end_against_native_service() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
-    let binary = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../target/debug/erpx-server");
+    let binary =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/debug/erpx-server");
     let mut child = std::process::Command::new(&binary)
         .arg("private-api")
         .arg("--test-config")
@@ -237,7 +240,10 @@ async fn refund_context_end_to_end_against_native_service() {
             Err(error) => panic!("native test service never listened: {error}"),
         }
     }
-    assert!(!dead.load(Ordering::SeqCst), "native test service exited during boot");
+    assert!(
+        !dead.load(Ordering::SeqCst),
+        "native test service exited during boot"
+    );
     // Health gate before exercising the route.
     let (health, _, _) = call(PORT, "/api/health", None).await;
     assert_eq!(health, 200);
@@ -280,7 +286,10 @@ async fn refund_context_end_to_end_against_native_service() {
         None,
     )
     .await;
-    assert!(denied == 401 || denied == 404, "unauthenticated must not read: {denied}");
+    assert!(
+        denied == 401 || denied == 404,
+        "unauthenticated must not read: {denied}"
+    );
 
     let _ = child.kill();
     let _ = child.wait();

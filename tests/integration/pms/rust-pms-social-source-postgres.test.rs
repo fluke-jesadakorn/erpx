@@ -5,15 +5,16 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
-use erpx_pms_server::public::pms_social_event::{
-    PMS_SOURCES_SQL, pms_social_payout_source, pms_social_source, pms_social_source_for_company,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
+use erpx_pms_server::public::pms_social_event::{
+    PMS_SOURCES_SQL, pms_social_payout_source, pms_social_source, pms_social_source_for_company,
+};
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

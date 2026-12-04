@@ -4,6 +4,11 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
+    load_migrations, migrate_database,
+};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey};
 use erpx_pms_server::public::night_audit::{
     MAX_STAYS, PgPmsNightAuditRepository, PmsBoardFuture, PmsNightAuditActor, PmsNightAuditCommand,
     PmsNightAuditGuardPort, PmsNightAuditOperation, PmsNightAuditRepository, PmsNightAuditResult,
@@ -12,16 +17,12 @@ use erpx_pms_server::public::night_audit::{
     pms_night_audit_step, read_night_audit_jobs, run_night_audit_job,
 };
 use erpx_pms_server::public::room_board::PmsBoardActor;
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
-    load_migrations, migrate_database,
-};
-use erpx_platform_shared_server::public::{BusinessError, CommandKey};
 use serde_json::{Value, json};
 use sqlx::Row;
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

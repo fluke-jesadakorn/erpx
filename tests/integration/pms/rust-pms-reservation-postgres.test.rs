@@ -4,6 +4,11 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
+use erpx_platform_runtime_server::public::http_support::serve;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use erpx_pms_server::public::reservation::{
     PgPmsReservationRepository, PmsReservationActor, PmsReservationCancelInput,
     PmsReservationChangeInput, PmsReservationCommand, PmsReservationCommandInput,
@@ -13,11 +18,6 @@ use erpx_pms_server::public::reservation::{
     lock_reservation_sources, pms_reservation, pms_reservation_router, reservation_request_hash,
 };
 use erpx_pms_server::public::room_board::PmsBoardActor;
-use erpx_platform_runtime_server::public::http_support::serve;
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
-};
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::sync::{
@@ -30,7 +30,8 @@ use tokio::{
 };
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

@@ -1,13 +1,13 @@
 //! Native PMS room-board HTTP transport facts over a real loopback listener.
+use erpx_platform_runtime_server::public::http_support::{
+    Router, serde_json::Value, serde_json::json, serve,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_pms_server::public::pms_http::{
     PmsHttpBackend, PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpReadRequest,
     PmsHttpRefundContextRequest, PmsHttpRefundRequest, PmsHttpResponse, PmsHttpTarget,
     parse_refund_command, pms_http_router,
 };
-use erpx_platform_runtime_server::public::http_support::{
-    Router, serde_json::Value, serde_json::json, serve,
-};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -109,7 +109,10 @@ impl PmsHttpBackend for Backend {
             })
         })
     }
-    fn refund<'a>(&'a self, request: PmsHttpRefundRequest<'a>) -> PmsHttpFuture<'a, PmsHttpResponse> {
+    fn refund<'a>(
+        &'a self,
+        request: PmsHttpRefundRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.seen.lock().unwrap().push(format!(
             "refund-cmd:{}:{}:{}:{}",
@@ -424,7 +427,10 @@ async fn refund_context_rejects_unknown_targets_and_malformed_queries_before_the
     let backend = Arc::new(Backend::new());
     let (address, task) = start(backend.clone()).await;
     for (path, expected) in [
-        ("/api/v1/holdings/other/pms/booking-refunds/context?request=req-1", 404),
+        (
+            "/api/v1/holdings/other/pms/booking-refunds/context?request=req-1",
+            404,
+        ),
         ("/api/v1/holdings/acme/pms/booking-refunds/context", 422),
         (
             "/api/v1/holdings/acme/pms/booking-refunds/context?request=one&request=two",
@@ -490,21 +496,26 @@ async fn refund_command_routes_all_six_actions_to_the_backend() {
     let backend = Arc::new(Backend::new());
     let (address, task) = start(backend.clone()).await;
     let bodies: Vec<(&str, &str)> = vec![
-        ("request", r#"{"action":"request","requestId":"req-1","propertyId":"prop-1","paymentId":"pay-1","wanted":[{"stayId":"stay-1","amount":1000}],"reason":"Guest asked","requestedBy":"user-1","now":1}"#),
+        (
+            "request",
+            r#"{"action":"request","requestId":"req-1","propertyId":"prop-1","paymentId":"pay-1","wanted":[{"stayId":"stay-1","amount":1000}],"reason":"Guest asked","requestedBy":"user-1","now":1}"#,
+        ),
         ("approve", r#"{"action":"approve","id":"req-1"}"#),
         ("settle", r#"{"action":"settle","id":"req-1","now":1}"#),
-        ("retry", r#"{"action":"retry","id":"req-1","reason":"provider timeout"}"#),
-        ("recover-receipt", r#"{"action":"recover-receipt","id":"req-1","reason":"missing receipt"}"#),
+        (
+            "retry",
+            r#"{"action":"retry","id":"req-1","reason":"provider timeout"}"#,
+        ),
+        (
+            "recover-receipt",
+            r#"{"action":"recover-receipt","id":"req-1","reason":"missing receipt"}"#,
+        ),
         ("finance", r#"{"action":"finance"}"#),
     ];
     let mut expected = Vec::new();
     for (action, body) in &bodies {
-        let (status, value, head) = call_post(
-            address,
-            "/api/v1/holdings/acme/pms/booking-refunds",
-            body,
-        )
-        .await;
+        let (status, value, head) =
+            call_post(address, "/api/v1/holdings/acme/pms/booking-refunds", body).await;
         assert_eq!(status, 200, "{action} returned {value}");
         assert_eq!(value["data"]["ok"], true);
         assert_eq!(value["data"]["action"], *action);
@@ -527,7 +538,10 @@ async fn refund_command_rejects_unknown_targets_and_unbounded_bodies_before_the_
     let backend = Arc::new(Backend::new());
     let (address, task) = start(backend.clone()).await;
     let path = "/api/v1/holdings/acme/pms/booking-refunds";
-    let oversized = format!(r#"{{"action":"approve","id":"{}"}}"#, "x".repeat(257 * 1024));
+    let oversized = format!(
+        r#"{{"action":"approve","id":"{}"}}"#,
+        "x".repeat(257 * 1024)
+    );
     for (target, body, expected) in [
         ("other", r#"{"action":"approve","id":"req-1"}"#, 404),
         ("acme", "", 422),
@@ -594,11 +608,12 @@ fn bounded_refund_command_parser_enforces_allow_list_and_body_limit() {
             "PMS_REFUND_COMMAND_INVALID"
         );
     }
-    let oversized = format!(r#"{{"action":"approve","reason":"{}"}}"#, "x".repeat(257 * 1024));
+    let oversized = format!(
+        r#"{{"action":"approve","reason":"{}"}}"#,
+        "x".repeat(257 * 1024)
+    );
     assert_eq!(
-        parse_refund_command(oversized.as_bytes())
-            .unwrap_err()
-            .code,
+        parse_refund_command(oversized.as_bytes()).unwrap_err().code,
         "PMS_REFUND_COMMAND_INVALID"
     );
 }
@@ -640,7 +655,10 @@ async fn command_plan_resolves_posting_journal_reads() {
     assert!(sql.starts_with("SELECT journal_id FROM pms_postings"));
     assert!(sql.contains("guestAccountId"));
     assert!(!sql.to_ascii_uppercase().contains("DELETE"));
-    assert_eq!(statement["values"], json!(["property-1", "property-1", "guest-1"]));
+    assert_eq!(
+        statement["values"],
+        json!(["property-1", "property-1", "guest-1"])
+    );
 
     let (status, value, _) = call_post(
         address,
@@ -683,7 +701,13 @@ async fn command_plan_resolves_charge_correction_pending_reads() {
         statement["sql"].as_str().unwrap(),
         "SELECT 1 FROM pms_charge_corrections WHERE entry_id=? AND status='pending'"
     );
-    assert!(!statement["sql"].as_str().unwrap().to_ascii_uppercase().contains("DELETE"));
+    assert!(
+        !statement["sql"]
+            .as_str()
+            .unwrap()
+            .to_ascii_uppercase()
+            .contains("DELETE")
+    );
     assert_eq!(statement["values"], json!(["entry-1"]));
 
     let (status, value, _) = call_post(
@@ -727,7 +751,13 @@ async fn command_plan_resolves_property_config_read() {
         statement["sql"].as_str().unwrap(),
         "SELECT config_json FROM pms_properties WHERE id=? AND company_id=?"
     );
-    assert!(!statement["sql"].as_str().unwrap().to_ascii_uppercase().contains("DELETE"));
+    assert!(
+        !statement["sql"]
+            .as_str()
+            .unwrap()
+            .to_ascii_uppercase()
+            .contains("DELETE")
+    );
     assert_eq!(statement["values"], json!(["property-1", "company-1"]));
 
     let (status, _, _) = call_post(
@@ -757,8 +787,17 @@ async fn command_plan_resolves_day_control_count_reads() {
         statement["sql"].as_str().unwrap(),
         "SELECT count(*) n FROM pms_transfer_requests WHERE company_id=? AND property_id=? AND business_date=? AND state='pending'"
     );
-    assert!(!statement["sql"].as_str().unwrap().to_ascii_uppercase().contains("DELETE"));
-    assert_eq!(statement["values"], json!(["company-1", "property-1", "2026-11-24"]));
+    assert!(
+        !statement["sql"]
+            .as_str()
+            .unwrap()
+            .to_ascii_uppercase()
+            .contains("DELETE")
+    );
+    assert_eq!(
+        statement["values"],
+        json!(["company-1", "property-1", "2026-11-24"])
+    );
 
     let (status, value, _) = call_post(
         address,
@@ -772,7 +811,10 @@ async fn command_plan_resolves_day_control_count_reads() {
         statement["sql"].as_str().unwrap(),
         "SELECT count(*) n FROM pms_booking_payments\n    WHERE property_id=? AND company_id=? AND paid_at IS NOT NULL AND status IN ('payment_pending','expired')\n    AND to_char(to_timestamp(paid_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?"
     );
-    assert_eq!(statement["values"], json!(["property-1", "company-1", "Asia/Bangkok", "2026-11-24"]));
+    assert_eq!(
+        statement["values"],
+        json!(["property-1", "company-1", "Asia/Bangkok", "2026-11-24"])
+    );
 
     let (status, _, _) = call_post(
         address,
@@ -794,7 +836,8 @@ async fn command_plan_rejects_unregistered_kinds_and_wrong_bind_counts() {
         r#"{"kind":"pms_rd_inventory_command","values":["property-1"]}"#,
         r#"{"kind":"pms_w001","values":["property-1","property-1"]}"#,
     ] {
-        let (status, _, _) = call_post(address, "/api/v1/holdings/acme/pms/command-plan", body).await;
+        let (status, _, _) =
+            call_post(address, "/api/v1/holdings/acme/pms/command-plan", body).await;
         assert_eq!(status, 422, "{body}");
     }
     task.abort();

@@ -5,12 +5,12 @@
 #![allow(dead_code)]
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, load_migrations, migrate_database,
+};
 use erpx_pms_server::public::home_metrics::{
     PgPmsHotelMetricsRead, PmsHotelMetricsFacts, PmsMetricPropertyRow, PmsMetricRecordRow,
     pms_hotel_metrics, project_hotel_metrics,
-};
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
 use serde_json::json;
 
@@ -18,7 +18,8 @@ const BD: &str = "2026-11-04";
 const COMPANY: &str = "company";
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -27,7 +28,13 @@ async fn migrate(pool: &DatabasePool) {
         .unwrap();
 }
 
-fn property(id: &str, company: &str, branch: &str, name: &str, currency: &str) -> PmsMetricPropertyRow {
+fn property(
+    id: &str,
+    company: &str,
+    branch: &str,
+    name: &str,
+    currency: &str,
+) -> PmsMetricPropertyRow {
     PmsMetricPropertyRow {
         id: id.into(),
         company_id: company.into(),

@@ -1,11 +1,11 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 use erpx_platform_administration_server::public::legal_release::EngineeringReadConfiguration;
-use erpx_pms_server::public::initial_count_modules::*;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::CompanyId;
+use erpx_pms_server::public::initial_count_modules::*;
 use sha2::{Digest, Sha256};
 use std::{fs, time::Duration};
 fn company() -> CompanyId {
@@ -125,7 +125,9 @@ where
     F: FnOnce(DatabasePool, String) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
-    use erpx_platform_runtime_server::public::postgres::{DatabaseConfig, PoolLimits, connect_pool};
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabaseConfig, PoolLimits, connect_pool,
+    };
     use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgConnectOptions};
     use std::str::FromStr;
     let options = PgConnectOptions::from_str(
