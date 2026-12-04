@@ -187,6 +187,12 @@ export const PEOPLE_PAYROLL_RD_ROSTER_DATA_TEMPLATES = 'people_payroll_rd_roster
 export const PEOPLE_PAYROLL_RD_ROSTER_DATA_REQUESTS = 'people_payroll_rd_roster_data_requests';
 export const PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENT = 'people_payroll_rd_roster_data_assignment';
 export const PEOPLE_PAYROLL_RD_ROSTER_DATA_HISTORY = 'people_payroll_rd_roster_data_history';
+export const PEOPLE_PAYROLL_RD_ADJ_INPUTS_ROW = 'people_payroll_rd_adj_inputs_row';
+export const PEOPLE_PAYROLL_RD_ADJ_PRIOR_ADJUSTMENTS = 'people_payroll_rd_adj_prior_adjustments';
+export const PEOPLE_PAYROLL_RD_ADJ_SOURCE_FRESH_ROW = 'people_payroll_rd_adj_source_fresh_row';
+export const PEOPLE_PAYROLL_RD_ADJ_PANEL_ADJUSTMENTS = 'people_payroll_rd_adj_panel_adjustments';
+export const PEOPLE_PAYROLL_RD_ADJ_PANEL_SOURCE = 'people_payroll_rd_adj_panel_source';
+export const PEOPLE_PAYROLL_RD_ADJ_PANEL_TIME_OPTIONS = 'people_payroll_rd_adj_panel_time_options';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

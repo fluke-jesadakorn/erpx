@@ -1165,6 +1165,43 @@ const READ_ROSTER_DATA_HISTORY: NativeReadStatement = NativeReadStatement {
     bind_count: 7,
 };
 
+pub const RD_ADJ_INPUTS_ROW: &str = "people_payroll_rd_adj_inputs_row";
+const READ_ADJ_INPUTS_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_INPUTS_ROW,
+    sql: "SELECT a.*,v.id revision_id,v.taxable_arrears_minor,v.non_taxable_arrears_minor,v.social_security_wage_minor,v.time_entries_json,v.reason,v.evidence_ref FROM hr_payroll_adjustments a JOIN hr_payroll_adjustment_revisions v ON v.run_id=a.run_id AND v.revision=a.source_revision WHERE a.run_id=? AND a.company_id=? AND a.active",
+    bind_count: 2,
+};
+pub const RD_ADJ_PRIOR_ADJUSTMENTS: &str = "people_payroll_rd_adj_prior_adjustments";
+const READ_ADJ_PRIOR_ADJUSTMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PRIOR_ADJUSTMENTS,
+    sql: "SELECT a.run_id,i.result_json,r.input_digest FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id JOIN hr_payroll_items i ON i.run_id=r.id WHERE a.original_item_id=? AND r.status='posted' AND r.id<>? ORDER BY r.pay_date,r.id",
+    bind_count: 2,
+};
+pub const RD_ADJ_SOURCE_FRESH_ROW: &str = "people_payroll_rd_adj_source_fresh_row";
+const READ_ADJ_SOURCE_FRESH_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_SOURCE_FRESH_ROW,
+    sql: "SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?",
+    bind_count: 1,
+};
+pub const RD_ADJ_PANEL_ADJUSTMENTS: &str = "people_payroll_rd_adj_panel_adjustments";
+const READ_ADJ_PANEL_ADJUSTMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_ADJUSTMENTS,
+    sql: "SELECT r.id,r.status,r.pay_date,r.version,a.source_ref FROM hr_payroll_runs r JOIN hr_payroll_adjustments a ON a.run_id=r.id WHERE a.original_run_id=? AND a.company_id=? ORDER BY r.created_at,r.id",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_SOURCE: &str = "people_payroll_rd_adj_panel_source";
+const READ_ADJ_PANEL_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_SOURCE,
+    sql: "SELECT a.*,v.taxable_arrears_minor,v.non_taxable_arrears_minor,v.social_security_wage_minor,v.time_entries_json,v.reason,v.evidence_ref FROM hr_payroll_adjustments a JOIN hr_payroll_adjustment_revisions v ON v.run_id=a.run_id AND v.revision=a.source_revision WHERE a.run_id=? AND a.company_id=?",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_TIME_OPTIONS: &str = "people_payroll_rd_adj_panel_time_options";
+const READ_ADJ_PANEL_TIME_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_TIME_OPTIONS,
+    sql: "SELECT t.id,t.engagement_id,t.work_date,t.overtime_hours,p.legal_name FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id JOIN hr_people p ON p.id=e.person_id JOIN hr_payroll_items i ON i.engagement_id=e.id AND i.run_id=? WHERE t.company_id=? AND t.status='approved' AND t.regular_hours=0 AND t.overtime_hours>0 AND t.work_date BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(i.input_snapshot_json::jsonb->'hours'->'entries') old WHERE old->>'id'=t.id) AND NOT EXISTS(SELECT 1 FROM hr_payroll_adjustment_time_claims c WHERE c.time_entry_id=t.id AND c.active) ORDER BY t.work_date,t.id",
+    bind_count: 4,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1333,6 +1370,12 @@ const READS: &[NativeReadStatement] = &[
     READ_ROSTER_DATA_REQUESTS,
     READ_ROSTER_DATA_ASSIGNMENT,
     READ_ROSTER_DATA_HISTORY,
+    READ_ADJ_INPUTS_ROW,
+    READ_ADJ_PRIOR_ADJUSTMENTS,
+    READ_ADJ_SOURCE_FRESH_ROW,
+    READ_ADJ_PANEL_ADJUSTMENTS,
+    READ_ADJ_PANEL_SOURCE,
+    READ_ADJ_PANEL_TIME_OPTIONS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1672,7 +1715,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 167);
+        assert_eq!(READS.len(), 173);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1697,7 +1740,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 167);
+        assert_eq!(READS.len(), 173);
     }
 
     #[test]

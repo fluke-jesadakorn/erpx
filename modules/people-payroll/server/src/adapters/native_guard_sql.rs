@@ -84,6 +84,11 @@ pub const PP_GUARD_ADJUSTMENT_ORIGINAL_RUN: &str = "pp_guard_adjustment_original
 pub const PP_GUARD_ADJUSTMENT_ENGAGEMENT: &str = "pp_guard_adjustment_engagement";
 pub const PP_GUARD_ADJUSTMENT_PRIOR_COUNT: &str = "pp_guard_adjustment_prior_count";
 
+pub const PP_GUARD_ADJUSTMENT_RUN_VERSION: &str = "pp_guard_adjustment_run_version";
+pub const PP_GUARD_ADJUSTMENT_REVISION: &str = "pp_guard_adjustment_revision";
+pub const PP_GUARD_ADJUSTMENT_PERSON: &str = "pp_guard_adjustment_person";
+pub const PP_GUARD_ADJUSTMENT_TIME_CLAIM: &str = "pp_guard_adjustment_time_claim";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -315,6 +320,26 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_RUN_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND version=? AND status IN ('draft','calculating','preview','failed') AND (submitted_by IS NULL OR status='calculating' AND approved_by IS NULL))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_REVISION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_adjustments WHERE run_id=? AND company_id=? AND source_revision=? AND source_digest=? AND active)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_PERSON,
+        condition: "EXISTS(SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND version=? AND status='active' AND merged_into_id IS NULL)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADJUSTMENT_TIME_CLAIM,
+        condition: "EXISTS(SELECT 1 FROM hr_time_entries t JOIN hr_payroll_adjustment_time_claims c ON c.time_entry_id=t.id WHERE t.id=? AND t.version=? AND t.status='approved' AND c.run_id=? AND c.source_revision=? AND c.active)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_ADJUSTMENT_ORIGINAL_RUN,
         condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='posted' AND version=?)",
         bind_count: 3,
@@ -416,7 +441,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 64);
+        assert_eq!(GUARDS.len(), 68);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));

@@ -21,6 +21,10 @@ pub const PP_LOCK_ROSTER_ASSIGNMENTS: &str = "pp_lock_roster_assignments";
 pub const PP_LOCK_ROSTER_PERSON: &str = "pp_lock_roster_person";
 pub const PP_LOCK_ROSTER_SHIFTS: &str = "pp_lock_roster_shifts";
 
+pub const PP_LOCK_ADJUSTMENT_BY_RUN: &str = "pp_lock_adjustment_by_run";
+pub const PP_LOCK_PAYROLL_RUN_ROW: &str = "pp_lock_payroll_run_row";
+pub const PP_LOCK_TIME_ENTRY_SHARE: &str = "pp_lock_time_entry_share";
+
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: PP_LOCK_ENGAGEMENT,
@@ -40,6 +44,21 @@ const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: PP_LOCK_COMPENSATION_ENGAGEMENT,
         sql: "SELECT id FROM hr_compensation_revisions WHERE engagement_id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_ADJUSTMENT_BY_RUN,
+        sql: "SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_PAYROLL_RUN_ROW,
+        sql: "SELECT id FROM hr_payroll_runs WHERE id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TIME_ENTRY_SHARE,
+        sql: "SELECT id FROM hr_time_entries WHERE id=? FOR SHARE",
         bind_count: 1,
     },
     NativeLockStatement {
@@ -74,7 +93,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_selects() {
-        assert_eq!(LOCKS.len(), 8);
+        assert_eq!(LOCKS.len(), 11);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT "));
