@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27531,
+    "revision": 27537,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-j",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T19:03:24.827Z",
-      "heartbeatAt": "2026-12-04T19:38:49.211Z",
-      "expiresAt": "2026-12-04T20:08:49.211Z",
+      "heartbeatAt": "2026-12-04T19:57:25.911Z",
+      "expiresAt": "2026-12-04T20:27:25.911Z",
       "generation": 290,
       "tokenHash": "e71e9a25ed99d5bad92a8c141872b4825a3121c18008c54aa94e7069bd247fd4"
     },
@@ -18920,8 +18920,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:21:28.115Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": "e252fc776b6d86a3ec86dc6c9befa0af4afee26d",
@@ -145126,8 +145126,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:05:47.356Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": null,
@@ -160430,8 +160430,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:25:03.945Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": null,
@@ -202656,8 +202656,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:21:45.547Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": null,
@@ -232049,31 +232049,48 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "b1dc9413c9d0b1d3df7d0e4e1a5c5f2a9a8e2b7f",
+        "implementedCommit": "d8ad79160065e6e97060432f45cf25dab47f8d00",
+        "lastPushedSha": "d8ad79160065e6e97060432f45cf25dab47f8d00",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-workflow-server --lib",
+            "result": "passed",
+            "sourceSha": "d8ad79160065e6e97060432f45cf25dab47f8d00",
+            "detail": "73 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/workflow/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d8ad79160065e6e97060432f45cf25dab47f8d00",
+            "detail": "25 files, 162 tests."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d8ad79160065e6e97060432f45cf25dab47f8d00"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "d8ad79160065e6e97060432f45cf25dab47f8d00",
+            "detail": "Workflow 22 -> 14 sites."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T19:05:47.877Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
-          "generation": 290
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-workflow",
-          "at": "2026-11-25T18:23:24.251Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T19:57:28.343Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Workflow blocked: 25 literals are cross-owner/assertion; needs authorized cross-owner slice"
+          "nextAction": "Workflow reads native at d8ad79160065e6e97060432f45cf25dab47f8d00; dynamic per-kind guards and Company-scoped receipts/caller locks remain."
         },
         "scopeRefinementRequired": false,
         "id": "retire.workflow.next-read-family",
@@ -232086,7 +232103,7 @@
         "resources": [
           "owner:workflow"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Workflow blocked: 25 literals are cross-owner/assertion; needs authorized cross-owner slice"
+        "nextAction": "Workflow reads native at d8ad79160065e6e97060432f45cf25dab47f8d00; dynamic per-kind guards and Company-scoped receipts/caller locks remain."
       },
       {
         "goalId": "G4",
@@ -234252,8 +234269,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:05:46.848Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": null,
@@ -237596,31 +237613,48 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "4d7dbbf959e90c7a38e2d9bd3f6d85ee697511d7",
+        "implementedCommit": "a09a76857197c0ce9e727f442da20501665542cf",
+        "lastPushedSha": "a09a76857197c0ce9e727f442da20501665542cf",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "a09a76857197c0ce9e727f442da20501665542cf",
+            "detail": "219 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/finance/native-finance-read-plan.test.ts tests/unit/finance/read-tail-r49-dedupe.test.ts tests/unit/finance/read-tail-r51-dedupe.test.ts tests/unit/finance/read-tail-r57-dedupe.test.ts tests/unit/finance/read-tail-r61-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "a09a76857197c0ce9e727f442da20501665542cf",
+            "detail": "5 files, 174 tests."
+          },
+          {
+            "command": "bunx tsc --noEmit -p modules/finance/server/tsconfig.json",
+            "result": "passed",
+            "sourceSha": "a09a76857197c0ce9e727f442da20501665542cf"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "a09a76857197c0ce9e727f442da20501665542cf",
+            "detail": "Finance 875 -> 857 sites."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T19:21:05.934Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
-          "generation": 290
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T20:24:20.735Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T19:55:26.707Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Asset policies 1597->1586; next queued"
+          "nextAction": "Finance reads native at a09a76857197c0ce9e727f442da20501665542cf; remaining commerce snapshots, dynamic IN lists and caller-unit locks."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-10",
@@ -237633,7 +237667,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Asset policies 1597->1586; next queued"
+        "nextAction": "Finance reads native at a09a76857197c0ce9e727f442da20501665542cf; remaining commerce snapshots, dynamic IN lists and caller-unit locks."
       },
       {
         "goalId": "G4",
@@ -239082,8 +239116,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:21:46.577Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": null,
@@ -239159,8 +239193,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:27:34.522Z",
-          "heartbeatAt": "2026-12-04T19:38:49.211Z",
-          "expiresAt": "2026-12-04T20:08:49.211Z",
+          "heartbeatAt": "2026-12-04T19:57:25.911Z",
+          "expiresAt": "2026-12-04T20:27:25.911Z",
           "generation": 290
         },
         "baseSha": null,
@@ -290541,8 +290575,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 8,
-        "ready_for_integration": 53,
+        "in_progress": 6,
+        "ready_for_integration": 55,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 592,
@@ -290551,7 +290585,7 @@
       }
     },
     "lastCoordinatorGeneration": 290,
-    "updatedAt": "2026-12-04T19:38:50.243Z",
+    "updatedAt": "2026-12-04T19:57:28.389Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
