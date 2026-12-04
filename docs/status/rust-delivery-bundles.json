@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27438,
+    "revision": 27443,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-i",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T16:39:17.398Z",
-      "heartbeatAt": "2026-12-04T17:23:16.874Z",
-      "expiresAt": "2026-12-04T17:53:16.874Z",
+      "heartbeatAt": "2026-12-04T17:35:22.622Z",
+      "expiresAt": "2026-12-04T18:05:22.622Z",
       "generation": 289,
       "tokenHash": "5931b88c38272694f1c70a84ec9523db46a0b0236e5c55eafb2307e9b269c5e6"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T16:39:17.837Z",
-          "heartbeatAt": "2026-12-04T17:23:16.874Z",
-          "expiresAt": "2026-12-04T17:53:16.874Z",
+          "heartbeatAt": "2026-12-04T17:35:22.622Z",
+          "expiresAt": "2026-12-04T18:05:22.622Z",
           "generation": 289
         },
         "baseSha": "a7bfa197d26b2320fc7f3332cb68e3727f2c0f25",
@@ -158974,8 +158974,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T16:39:18.453Z",
-          "heartbeatAt": "2026-12-04T17:23:16.874Z",
-          "expiresAt": "2026-12-04T17:53:16.874Z",
+          "heartbeatAt": "2026-12-04T17:35:22.622Z",
+          "expiresAt": "2026-12-04T18:05:22.622Z",
           "generation": 289
         },
         "baseSha": null,
@@ -202466,8 +202466,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T16:52:29.629Z",
-          "heartbeatAt": "2026-12-04T17:23:16.874Z",
-          "expiresAt": "2026-12-04T17:53:16.874Z",
+          "heartbeatAt": "2026-12-04T17:35:22.622Z",
+          "expiresAt": "2026-12-04T18:05:22.622Z",
           "generation": 289
         },
         "baseSha": null,
@@ -233564,8 +233564,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T17:23:17.389Z",
-          "heartbeatAt": "2026-12-04T17:23:17.389Z",
-          "expiresAt": "2026-12-04T17:53:17.389Z",
+          "heartbeatAt": "2026-12-04T17:35:22.622Z",
+          "expiresAt": "2026-12-04T18:05:22.622Z",
           "generation": 289
         },
         "baseSha": null,
@@ -235632,31 +235632,66 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "26508be0c331761db6919786fd5d98e2d185dd97",
+        "implementedCommit": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+        "lastPushedSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+            "detail": "81 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=crm.native-crm-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+            "detail": "8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=crm.read-tail-r25-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+            "detail": "13 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=crm.read-tail-r46-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+            "detail": "16 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=crm.read-tail-r50-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+            "detail": "9 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "1af99285bd4846e079a02b4cf4844002bf9ef1ad",
+            "detail": "3571 static sites (was 3591); CRM 53 (was 73)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T17:03:12.289Z",
-          "heartbeatAt": "2026-12-04T17:23:16.874Z",
-          "expiresAt": "2026-12-04T17:53:16.874Z",
-          "generation": 289
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-crm",
-          "at": "2026-11-25T19:56:14.322Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T17:35:09.330Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported cut landed; next family queued"
+          "nextAction": "CRM lead/purchase reads native at 1af99285bd4846e079a02b4cf4844002bf9ef1ad; remaining dynamic source/authority branches."
         },
         "scopeRefinementRequired": false,
         "id": "retire.crm.next-read-family-2",
@@ -235669,7 +235704,7 @@
         "resources": [
           "owner:crm"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported cut landed; next family queued"
+        "nextAction": "CRM lead/purchase reads native at 1af99285bd4846e079a02b4cf4844002bf9ef1ad; remaining dynamic source/authority branches."
       },
       {
         "goalId": "G4",
@@ -236689,8 +236724,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T16:42:10.849Z",
-          "heartbeatAt": "2026-12-04T17:23:16.874Z",
-          "expiresAt": "2026-12-04T17:53:16.874Z",
+          "heartbeatAt": "2026-12-04T17:35:22.622Z",
+          "expiresAt": "2026-12-04T18:05:22.622Z",
           "generation": 289
         },
         "baseSha": null,
@@ -238341,8 +238376,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T17:12:21.151Z",
-          "heartbeatAt": "2026-12-04T17:23:16.874Z",
-          "expiresAt": "2026-12-04T17:53:16.874Z",
+          "heartbeatAt": "2026-12-04T17:35:22.622Z",
+          "expiresAt": "2026-12-04T18:05:22.622Z",
           "generation": 289
         },
         "baseSha": null,
@@ -239306,11 +239341,18 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "integrating",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-i",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T17:35:23.128Z",
+          "heartbeatAt": "2026-12-04T17:35:23.128Z",
+          "expiresAt": "2026-12-04T18:05:23.128Z",
+          "generation": 289
+        },
         "baseSha": null,
         "implementedCommit": "a088acb0f152260157a3ecc65a8336483f6cb7aa",
         "lastPushedSha": "a088acb0f152260157a3ecc65a8336483f6cb7aa",
@@ -239339,7 +239381,7 @@
             "removalCondition": "Remaining Records transaction-bound plan kinds (native_records_read_sql.rs plan registry) must execute on the caller's own open unit; remove the TS plan facade and plan registry once the owner executes the remaining Records reads itself or the callers move to committed routes."
           }
         ],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-codex-continuation",
           "agentId": "projects",
@@ -289979,9 +290021,9 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 7,
+        "in_progress": 6,
         "ready_for_integration": 38,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 1962,
         "blocked": 608,
         "deferred": 0,
@@ -289989,7 +290031,7 @@
       }
     },
     "lastCoordinatorGeneration": 289,
-    "updatedAt": "2026-12-04T17:23:17.397Z",
+    "updatedAt": "2026-12-04T17:35:23.136Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
