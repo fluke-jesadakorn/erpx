@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27458,
+    "revision": 27467,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-i",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T16:39:17.398Z",
-      "heartbeatAt": "2026-12-04T17:49:23.968Z",
-      "expiresAt": "2026-12-04T18:19:23.968Z",
+      "heartbeatAt": "2026-12-04T18:02:00.532Z",
+      "expiresAt": "2026-12-04T18:32:00.532Z",
       "generation": 289,
       "tokenHash": "5931b88c38272694f1c70a84ec9523db46a0b0236e5c55eafb2307e9b269c5e6"
     },
@@ -18915,11 +18915,18 @@
         "resources": [
           "shared-integration"
         ],
-        "status": "blocked",
-        "claim": null,
-        "baseSha": "0c39d5705f35a0d654a65c4ffdfcb18c0f60b380",
-        "implementedCommit": "0c39d5705f35a0d654a65c4ffdfcb18c0f60b380",
-        "lastPushedSha": "0c39d5705f35a0d654a65c4ffdfcb18c0f60b380",
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261204-g5-lead-i",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T17:57:17.293Z",
+          "heartbeatAt": "2026-12-04T18:02:00.532Z",
+          "expiresAt": "2026-12-04T18:32:00.532Z",
+          "generation": 289
+        },
+        "baseSha": "87c4d25896aecad4d3fed8f926d8589cdbc7cf22",
+        "implementedCommit": "969d55faaba4cb6a336ab9c861a07c385ebcc0ff",
+        "lastPushedSha": "969d55faaba4cb6a336ab9c861a07c385ebcc0ff",
         "checks": [
           {
             "command": "typecheck:tsc --noEmit (repo, both projects)",
@@ -19353,11 +19360,27 @@
             "before": 1194,
             "after": 1065,
             "note": "Tracked Next API route files at the clean HEAD archive fell from the 1194 sweep baseline to 1065."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "969d55faaba4cb6a336ab9c861a07c385ebcc0ff"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "969d55faaba4cb6a336ab9c861a07c385ebcc0ff"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "969d55faaba4cb6a336ab9c861a07c385ebcc0ff",
+            "detail": "Working tree 3524 -> 3481 with concurrent slices; native transport sql-value 112 -> 90, 22 retired."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Strict TS SQL audit remains red at 4417 on pushed 0c39d570. Next: continue mounted owner slices that move SQL execution into Rust, then rerun the strict audit and combined checks before integration.final.",
+        "blocker": null,
+        "nextAction": "Pushed audit 3515 at 969d55faa; native transport sql-value 110 -> 88. Continue owner retirement and transport grouping, then close runtime evidence.",
         "handoff": {
           "runId": "run-20261202-g5-axum",
           "agentId": "opencode-g5",
@@ -202522,8 +202545,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T16:52:29.629Z",
-          "heartbeatAt": "2026-12-04T17:49:23.968Z",
-          "expiresAt": "2026-12-04T18:19:23.968Z",
+          "heartbeatAt": "2026-12-04T18:02:00.532Z",
+          "expiresAt": "2026-12-04T18:32:00.532Z",
           "generation": 289
         },
         "baseSha": null,
@@ -231985,17 +232008,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-i",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T18:02:01.008Z",
+          "heartbeatAt": "2026-12-04T18:02:01.008Z",
+          "expiresAt": "2026-12-04T18:32:01.008Z",
+          "generation": 289
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-pms",
@@ -233612,31 +233642,53 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "969d55faaba4cb6a336ab9c861a07c385ebcc0ff",
+        "implementedCommit": "2fe074697d9dfcb25d7e0190263e6fb774902980",
+        "lastPushedSha": "2fe074697d9dfcb25d7e0190263e6fb774902980",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "2fe074697d9dfcb25d7e0190263e6fb774902980",
+            "detail": "134 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/support/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2fe074697d9dfcb25d7e0190263e6fb774902980",
+            "detail": "38 files, 282 tests."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2fe074697d9dfcb25d7e0190263e6fb774902980"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "2fe074697d9dfcb25d7e0190263e6fb774902980"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "2fe074697d9dfcb25d7e0190263e6fb774902980",
+            "detail": "3502 static sites; Support 26 -> 13."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T17:23:17.389Z",
-          "heartbeatAt": "2026-12-04T17:49:23.968Z",
-          "expiresAt": "2026-12-04T18:19:23.968Z",
-          "generation": 289
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-support",
-          "at": "2026-11-25T19:05:44.903Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T18:01:31.584Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Portal replay proof 27->26; next dynamic portal image/valid-binding"
+          "nextAction": "Support reads native at 2fe074697d9dfcb25d7e0190263e6fb774902980; remaining portal visibility/purchase fragments need PMS/Commercial ports."
         },
         "scopeRefinementRequired": false,
         "id": "retire.support.next-read-family-2",
@@ -233649,7 +233701,7 @@
         "resources": [
           "owner:support"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Portal replay proof 27->26; next dynamic portal image/valid-binding"
+        "nextAction": "Support reads native at 2fe074697d9dfcb25d7e0190263e6fb774902980; remaining portal visibility/purchase fragments need PMS/Commercial ports."
       },
       {
         "goalId": "G4",
@@ -236018,8 +236070,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T17:40:01.194Z",
-          "heartbeatAt": "2026-12-04T17:49:23.968Z",
-          "expiresAt": "2026-12-04T18:19:23.968Z",
+          "heartbeatAt": "2026-12-04T18:02:00.532Z",
+          "expiresAt": "2026-12-04T18:32:00.532Z",
           "generation": 289
         },
         "baseSha": null,
@@ -236787,8 +236839,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T16:42:10.849Z",
-          "heartbeatAt": "2026-12-04T17:49:23.968Z",
-          "expiresAt": "2026-12-04T18:19:23.968Z",
+          "heartbeatAt": "2026-12-04T18:02:00.532Z",
+          "expiresAt": "2026-12-04T18:32:00.532Z",
           "generation": 289
         },
         "baseSha": null,
@@ -238672,8 +238724,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T17:43:48.134Z",
-          "heartbeatAt": "2026-12-04T17:49:23.968Z",
-          "expiresAt": "2026-12-04T18:19:23.968Z",
+          "heartbeatAt": "2026-12-04T18:02:00.532Z",
+          "expiresAt": "2026-12-04T18:32:00.532Z",
           "generation": 289
         },
         "baseSha": null,
@@ -239431,8 +239483,8 @@
           "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T17:35:23.128Z",
-          "heartbeatAt": "2026-12-04T17:49:23.968Z",
-          "expiresAt": "2026-12-04T18:19:23.968Z",
+          "heartbeatAt": "2026-12-04T18:02:00.532Z",
+          "expiresAt": "2026-12-04T18:32:00.532Z",
           "generation": 289
         },
         "baseSha": null,
@@ -290104,16 +290156,16 @@
       "statusCounts": {
         "pending": 17,
         "in_progress": 5,
-        "ready_for_integration": 41,
+        "ready_for_integration": 42,
         "integrating": 1,
         "migrated": 1962,
-        "blocked": 606,
+        "blocked": 605,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 289,
-    "updatedAt": "2026-12-04T17:49:25.129Z",
+    "updatedAt": "2026-12-04T18:02:01.015Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
