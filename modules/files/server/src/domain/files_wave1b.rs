@@ -332,6 +332,24 @@ pub const RD_FILES_ORPHAN_COLUMNS: &str = "RD_FILES_ORPHAN_COLUMNS";
 pub const RD_FILES_DOCUMENT_SOURCE: &str = "RD_FILES_DOCUMENT_SOURCE";
 pub const RD_FILES_SUPPORT_SHARED: &str = "RD_FILES_SUPPORT_SHARED";
 pub const RD_FILES_MARKETING_CREATIVE: &str = "RD_FILES_MARKETING_CREATIVE";
+pub const RD_FILES_APP_PORTAL_RESERVATION: &str = "RD_FILES_APP_PORTAL_RESERVATION";
+pub const RD_FILES_COMMERCE_DELIVERY_ROWS: &str = "RD_FILES_COMMERCE_DELIVERY_ROWS";
+const SQL_RD_FILES_COMMERCE_DELIVERY_ROWS: &str = "SELECT a.id attachment_id,a.original_name,a.media_type,a.bytes,a.checksum_sha256,a.created_at FROM attachments a WHERE a.owner_type='commerce_order_delivery' AND a.owner_id=$1 AND a.purpose='proof_of_delivery' AND a.revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM attachment_links canonical WHERE canonical.attachment_id=a.id) AND NOT EXISTS(SELECT 1 FROM (SELECT \"fulfillment_id\",\"attachment_id\",\"linked_by\",\"linked_at\" FROM commerce_fulfillment_evidence) e WHERE e.attachment_id=a.id) ORDER BY a.created_at DESC,a.id"; // binds=1
+pub const RD_FILES_COMMERCE_DELIVERY_EXISTS: &str = "RD_FILES_COMMERCE_DELIVERY_EXISTS";
+const SQL_RD_FILES_COMMERCE_DELIVERY_EXISTS: &str = "SELECT 1 ok FROM attachments a WHERE a.id=$1 AND a.owner_type='commerce_order_delivery' AND a.owner_id=$2 AND a.purpose='proof_of_delivery' AND a.revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM attachment_links canonical WHERE canonical.attachment_id=a.id) AND NOT EXISTS(SELECT 1 FROM (SELECT \"fulfillment_id\",\"attachment_id\",\"linked_by\",\"linked_at\" FROM commerce_fulfillment_evidence) e WHERE e.attachment_id=a.id)"; // binds=2
+pub const RD_FILES_COMMERCE_DRAFT_SET: &str = "RD_FILES_COMMERCE_DRAFT_SET";
+const SQL_RD_FILES_COMMERCE_DRAFT_SET: &str = "SELECT s.id FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id WHERE s.company_id=$1 AND s.target_type='invoice_payment' AND s.target_id=$2 AND s.component_kind='action' AND s.component_ref='legacy-upload-adapter' AND s.purpose_key='payment_slip' AND s.expected_target_version=$3 AND s.state='draft' AND l.state='draft' AND l.attachment_id=$4 ORDER BY s.created_at,s.id LIMIT 1"; // binds=4
+
+const SQL_RD_FILES_APP_PORTAL_RESERVATION: &str = "SELECT declared_bytes,media_type FROM upload_intents WHERE id=$1 AND attachment_set_id IS NOT NULL AND created_by=$2 AND company_id=$3"; // binds=3
+pub const RD_FILES_APP_PREVIOUS_OBJECT: &str = "RD_FILES_APP_PREVIOUS_OBJECT";
+const SQL_RD_FILES_APP_PREVIOUS_OBJECT: &str = "SELECT object_key FROM attachments WHERE id=$1"; // binds=1
+pub const RD_FILES_APP_RECONCILIATION_READY: &str = "RD_FILES_APP_RECONCILIATION_READY";
+const SQL_RD_FILES_APP_RECONCILIATION_READY: &str = "SELECT ready FROM attachment_reconciliation_runs WHERE mode='final' AND upload_frozen=true AND checksums_verified=true ORDER BY created_at DESC LIMIT 1"; // binds=0
+pub const RD_FILES_APP_CANONICAL_LINKS: &str = "RD_FILES_APP_CANONICAL_LINKS";
+const SQL_RD_FILES_APP_CANONICAL_LINKS: &str = "SELECT l.id,s.target_type FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.attachment_id=$1 AND s.company_id=$2 AND l.state IN ('draft','bound') ORDER BY CASE l.state WHEN 'bound' THEN 0 ELSE 1 END,l.created_at"; // binds=2
+pub const RD_FILES_APP_UNIVERSAL_RESERVATION: &str = "RD_FILES_APP_UNIVERSAL_RESERVATION";
+const SQL_RD_FILES_APP_UNIVERSAL_RESERVATION: &str = "SELECT u.declared_bytes,u.media_type,u.attachment_set_id,u.owner_type,u.purpose, s.component_kind,s.component_ref,s.purpose_key,s.expected_target_version, EXISTS(SELECT 1 FROM attachment_events WHERE set_id=s.id AND event.company_id=s.company_id AND event.action='set.created' AND COALESCE((event.details_json::jsonb->>'compatibilityAdapter')::boolean,false)=true) compatibility_adapter FROM upload_intents u JOIN attachment_sets s ON s.id=u.attachment_set_id WHERE u.id=$1 AND u.created_by=$2 AND u.company_id=$3"; // binds=3
+
 const SQL_RD_FILES_MARKETING_CREATIVE: &str = "SELECT p.id,p.alt_text,p.revision,p.derivative_media_type FROM attachment_publications p WHERE p.id=$1 AND EXISTS(SELECT 1 FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id AND l.state='bound' JOIN attachment_sets s ON s.id=l.set_id AND s.company_id=p.company_id AND s.state='bound' JOIN attachments a ON a.id=l.attachment_id AND a.company_id=p.company_id AND a.source_state='available' WHERE p.id=$2 AND p.company_id=$3 AND p.state='approved' AND p.target_type='marketing_asset' AND p.target_id=$4 AND s.target_type=p.target_type AND s.target_id=p.target_id AND s.purpose_key='creative')"; // binds=4
 pub const RD_FILES_MARKETING_IMAGE: &str = "RD_FILES_MARKETING_IMAGE";
 const SQL_RD_FILES_MARKETING_IMAGE: &str = "SELECT jsonb_build_array(to_jsonb(p),to_jsonb(l),to_jsonb(s),to_jsonb(a))::text image FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id WHERE p.id=$1 AND p.company_id=$2 AND p.target_type='marketing_asset' AND p.target_id=$3 AND s.company_id=p.company_id AND a.company_id=p.company_id"; // binds=3
@@ -665,6 +683,14 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_SUPPORT_ACCESS_IMAGE, SQL_RD_FILES_SUPPORT_ACCESS_IMAGE),
     (RD_FILES_MARKETING_CREATIVE, SQL_RD_FILES_MARKETING_CREATIVE),
     (RD_FILES_MARKETING_IMAGE, SQL_RD_FILES_MARKETING_IMAGE),
+    (RD_FILES_APP_PORTAL_RESERVATION, SQL_RD_FILES_APP_PORTAL_RESERVATION),
+    (RD_FILES_APP_PREVIOUS_OBJECT, SQL_RD_FILES_APP_PREVIOUS_OBJECT),
+    (RD_FILES_APP_RECONCILIATION_READY, SQL_RD_FILES_APP_RECONCILIATION_READY),
+    (RD_FILES_APP_CANONICAL_LINKS, SQL_RD_FILES_APP_CANONICAL_LINKS),
+    (RD_FILES_APP_UNIVERSAL_RESERVATION, SQL_RD_FILES_APP_UNIVERSAL_RESERVATION),
+    (RD_FILES_COMMERCE_DELIVERY_ROWS, SQL_RD_FILES_COMMERCE_DELIVERY_ROWS),
+    (RD_FILES_COMMERCE_DELIVERY_EXISTS, SQL_RD_FILES_COMMERCE_DELIVERY_EXISTS),
+    (RD_FILES_COMMERCE_DRAFT_SET, SQL_RD_FILES_COMMERCE_DRAFT_SET),
 ];
 
 pub fn is_read(kind: &str) -> bool {

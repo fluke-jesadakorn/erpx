@@ -1,21 +1,12 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {reconciliationReadySql} from "./read-tail-r30-source-sql";
-import {ATTACHMENT_EVENT_EVENT_HEAD_SQL} from "./read-tail-r38-source-sql";
+import {nativeFilesRead,nativeFilesReadAll} from "./native-files-command";
 export type AppReservedUpload = { declared_bytes: number; media_type: string; attachment_set_id: string; owner_type: string; purpose: string; component_kind: "record" | "action" | "line" | "event" | "message" | "publication"; component_ref: string | null; purpose_key: string; expected_target_version: number; compatibility_adapter: boolean };
 /** Endpoint adapters read owner facts on their already authorized supplied database. */
 export function appAttachmentSources(db: SqlDatabase) { return {
-  portalReservation: (id: string, userId: string, companyId: string) => db.prepare(`SELECT declared_bytes,media_type FROM upload_intents
-      WHERE id=? AND attachment_set_id IS NOT NULL AND created_by=? AND company_id=?`).bind(id, userId, companyId).first<{ declared_bytes: number; media_type: string }>(),
-  previousObject: (id: string) => db.prepare("SELECT object_key FROM attachments WHERE id=?").bind(id).first<{ object_key: string }>(),
-  finalReconciliation: () => db.prepare(reconciliationReadySql("mode='final' AND upload_frozen=true AND checksums_verified=true")).first<{ ready: boolean }>(),
-  canonicalLinks: async (id: string, companyId: string) => (await db.prepare(`SELECT l.id,s.target_type FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id
-      WHERE l.attachment_id=? AND s.company_id=? AND l.state IN ('draft','bound') ORDER BY CASE l.state WHEN 'bound' THEN 0 ELSE 1 END,l.created_at`).bind(id, companyId).all<{ id: string; target_type: string }>()).results,
-  universalReservation: (id: string, userId: string, companyId: string) => db.prepare(`SELECT u.declared_bytes,u.media_type,u.attachment_set_id,u.owner_type,u.purpose,
-           s.component_kind,s.component_ref,s.purpose_key,s.expected_target_version,
-           EXISTS(${ATTACHMENT_EVENT_EVENT_HEAD_SQL}set_id=s.id AND event.company_id=s.company_id
-             AND event.action='set.created' AND COALESCE((event.details_json::jsonb->>'compatibilityAdapter')::boolean,false)=true) compatibility_adapter
-         FROM upload_intents u
-         JOIN attachment_sets s ON s.id=u.attachment_set_id
-         WHERE u.id=? AND u.created_by=? AND u.company_id=?`).bind(id, userId, companyId).first<AppReservedUpload>(),
+  portalReservation: (id: string, userId: string, companyId: string) => nativeFilesRead<{ declared_bytes: number; media_type: string }>('RD_FILES_APP_PORTAL_RESERVATION', [id, userId, companyId], db, companyId),
+  previousObject: (id: string) => nativeFilesRead<{ object_key: string }>('RD_FILES_APP_PREVIOUS_OBJECT', [id], db),
+  finalReconciliation: () => nativeFilesRead<{ ready: boolean }>('RD_FILES_APP_RECONCILIATION_READY', [], db),
+  canonicalLinks: async (id: string, companyId: string) => (await nativeFilesReadAll<{ id: string; target_type: string }>('RD_FILES_APP_CANONICAL_LINKS', [id, companyId], db, companyId)).results,
+  universalReservation: (id: string, userId: string, companyId: string) => nativeFilesRead<AppReservedUpload>('RD_FILES_APP_UNIVERSAL_RESERVATION', [id, userId, companyId], db, companyId),
 }; }
