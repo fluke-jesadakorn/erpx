@@ -328,6 +328,32 @@ pub const RD_FILES_MIG_LEGACY_SOURCES: &str = "RD_FILES_MIG_LEGACY_SOURCES";
 pub const RD_FILES_SOCIAL_PUBLISH_IMAGES: &str = "RD_FILES_SOCIAL_PUBLISH_IMAGES";
 pub const RD_FILES_LEGAL_CANONICAL_SOURCE: &str = "RD_FILES_LEGAL_CANONICAL_SOURCE";
 pub const RD_FILES_LEAVE_AVAILABLE_CANONICAL: &str = "RD_FILES_LEAVE_AVAILABLE_CANONICAL";
+pub const RD_FILES_ORPHAN_COLUMNS: &str = "RD_FILES_ORPHAN_COLUMNS";
+pub const RD_FILES_DOCUMENT_SOURCE: &str = "RD_FILES_DOCUMENT_SOURCE";
+pub const RD_FILES_SUPPORT_SHARED: &str = "RD_FILES_SUPPORT_SHARED";
+pub const RD_FILES_MARKETING_CREATIVE: &str = "RD_FILES_MARKETING_CREATIVE";
+const SQL_RD_FILES_MARKETING_CREATIVE: &str = "SELECT p.id,p.alt_text,p.revision,p.derivative_media_type FROM attachment_publications p WHERE p.id=$1 AND EXISTS(SELECT 1 FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id AND l.state='bound' JOIN attachment_sets s ON s.id=l.set_id AND s.company_id=p.company_id AND s.state='bound' JOIN attachments a ON a.id=l.attachment_id AND a.company_id=p.company_id AND a.source_state='available' WHERE p.id=$2 AND p.company_id=$3 AND p.state='approved' AND p.target_type='marketing_asset' AND p.target_id=$4 AND s.target_type=p.target_type AND s.target_id=p.target_id AND s.purpose_key='creative')"; // binds=4
+pub const RD_FILES_MARKETING_IMAGE: &str = "RD_FILES_MARKETING_IMAGE";
+const SQL_RD_FILES_MARKETING_IMAGE: &str = "SELECT jsonb_build_array(to_jsonb(p),to_jsonb(l),to_jsonb(s),to_jsonb(a))::text image FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id WHERE p.id=$1 AND p.company_id=$2 AND p.target_type='marketing_asset' AND p.target_id=$3 AND s.company_id=p.company_id AND a.company_id=p.company_id"; // binds=3
+
+const SQL_RD_FILES_SUPPORT_SHARED: &str = "SELECT link.id \"linkId\",COALESCE(NULLIF(link.caption,''),'Shared support document') label,true \"previewAvailable\" FROM attachment_sets evidence_set JOIN attachment_links link ON link.set_id=evidence_set.id AND link.state='bound' JOIN attachments attachment ON attachment.id=link.attachment_id AND attachment.company_id=evidence_set.company_id WHERE evidence_set.company_id=$1 AND evidence_set.target_type='support_ticket' AND evidence_set.target_id=$2 AND evidence_set.purpose_key='customer_shareable' AND evidence_set.state='bound' AND attachment.source_state='available' AND attachment.revoked_at IS NULL AND attachment.preview_object_key IS NOT NULL ORDER BY link.bound_at,link.id"; // binds=2
+pub const RD_FILES_SUPPORT_PREVIEW: &str = "RD_FILES_SUPPORT_PREVIEW";
+const SQL_RD_FILES_SUPPORT_PREVIEW: &str = "SELECT attachment.id \"attachmentId\",attachment.preview_object_key \"objectKey\",attachment.preview_media_type \"mediaType\",jsonb_build_array(to_jsonb(evidence_set),to_jsonb(link),to_jsonb(attachment),to_jsonb(intent),(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id) FROM attachment_scan_attempts scan WHERE scan.attachment_id=attachment.id))::text witness FROM attachment_sets evidence_set JOIN attachment_links link ON link.set_id=evidence_set.id AND link.state='bound' JOIN attachments attachment ON attachment.id=link.attachment_id AND attachment.company_id=evidence_set.company_id LEFT JOIN upload_intents intent ON intent.id=COALESCE(link.upload_intent_id,attachment.upload_id) AND intent.company_id=evidence_set.company_id WHERE evidence_set.company_id=$1 AND evidence_set.target_type='support_ticket' AND evidence_set.target_id=$2 AND evidence_set.purpose_key='customer_shareable' AND evidence_set.state='bound' AND attachment.source_state='available' AND attachment.revoked_at IS NULL AND attachment.preview_object_key IS NOT NULL AND link.id=$3"; // binds=3
+pub const RD_FILES_SUPPORT_ACCESS_IMAGE: &str = "RD_FILES_SUPPORT_ACCESS_IMAGE";
+const SQL_RD_FILES_SUPPORT_ACCESS_IMAGE: &str = "SELECT to_jsonb(event)::text image FROM attachment_access_events event WHERE id=$1"; // binds=1
+
+const SQL_RD_FILES_DOCUMENT_SOURCE: &str = "SELECT * FROM attachments WHERE id=$1 AND company_id=$2 AND revoked_at IS NULL AND source_state='available' AND owner_type IN ('expense_claim','expense_payment')"; // binds=2
+pub const RD_FILES_DOCUMENT_DERIVATIVE: &str = "RD_FILES_DOCUMENT_DERIVATIVE";
+const SQL_RD_FILES_DOCUMENT_DERIVATIVE: &str = "SELECT id,checksum_sha256 FROM attachment_derivatives WHERE attachment_id=$1 AND page_number=$2 AND original_checksum=$3"; // binds=3
+
+const SQL_RD_FILES_ORPHAN_COLUMNS: &str = "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND (data_type IN ('text','character varying','json','jsonb') OR udt_name IN ('_text','_varchar')) AND table_name NOT LIKE 'pg_%' ORDER BY table_name,column_name"; // binds=0
+pub const RD_FILES_ORPHAN_SEALED: &str = "RD_FILES_ORPHAN_SEALED";
+const SQL_RD_FILES_ORPHAN_SEALED: &str = "SELECT id,object_sha256,manifest_sha256,bytes,preservation_mode FROM attachment_orphan_preservations WHERE object_key=$1"; // binds=1
+pub const RD_FILES_ORPHAN_PRIOR: &str = "RD_FILES_ORPHAN_PRIOR";
+const SQL_RD_FILES_ORPHAN_PRIOR: &str = "SELECT * FROM attachment_orphan_preservations WHERE object_key=$1"; // binds=1
+pub const RD_FILES_ORPHAN_RESTORED: &str = "RD_FILES_ORPHAN_RESTORED";
+const SQL_RD_FILES_ORPHAN_RESTORED: &str = "SELECT 1 FROM attachment_orphan_preservation_events WHERE preservation_id=$1 AND event_kind='restored'"; // binds=1
+
 const SQL_RD_FILES_LEAVE_AVAILABLE_CANONICAL: &str = "SELECT DISTINCT set_row.id,source.id source_id FROM attachment_sets set_row JOIN (SELECT \"id\",\"number\",\"employee_id\",\"company_id\",\"branch_id\",\"start_date\",\"days\",\"handover_note\",\"state\",\"version\",\"created_by\",\"prepared_by\",\"decided_by\",\"decision_note\",\"last_command_id\",\"created_at\",\"updated_at\",\"department_id\",\"person_id\",\"engagement_id\",\"leave_type_id\",\"end_date\",\"start_segment\",\"end_segment\",\"policy_version_id\",\"calculated_units\",\"calculation_snapshot\",\"cancellation_state\",\"evidence_policy_snapshot\",\"evidence_due_at\",\"evidence_version\",\"submitted_at\" FROM leave_requests) request ON request.id=set_row.target_id AND request.company_id=set_row.company_id JOIN attachment_links link ON link.set_id=set_row.id AND link.state IN ('draft','bound') JOIN attachments source ON source.id=link.attachment_id AND source.company_id=set_row.company_id AND source.source_state='available' WHERE set_row.target_type='leave_request' AND set_row.target_id=$1 AND set_row.purpose_key=$2 AND set_row.state IN ('draft','bound') ORDER BY set_row.id,source.id"; // binds=2
 pub const RD_FILES_LEAVE_AVAILABLE_LEGACY: &str = "RD_FILES_LEAVE_AVAILABLE_LEGACY";
 const SQL_RD_FILES_LEAVE_AVAILABLE_LEGACY: &str = "SELECT source.id FROM attachments source JOIN (SELECT \"id\",\"number\",\"employee_id\",\"company_id\",\"branch_id\",\"start_date\",\"days\",\"handover_note\",\"state\",\"version\",\"created_by\",\"prepared_by\",\"decided_by\",\"decision_note\",\"last_command_id\",\"created_at\",\"updated_at\",\"department_id\",\"person_id\",\"engagement_id\",\"leave_type_id\",\"end_date\",\"start_segment\",\"end_segment\",\"policy_version_id\",\"calculated_units\",\"calculation_snapshot\",\"cancellation_state\",\"evidence_policy_snapshot\",\"evidence_due_at\",\"evidence_version\",\"submitted_at\" FROM leave_requests) request ON request.id=source.owner_id AND request.company_id=source.company_id WHERE source.owner_type='leave_request' AND source.owner_id=$1 AND source.revoked_at IS NULL AND source.purpose=$2 AND source.source_state='available' AND NOT EXISTS(SELECT 1 FROM attachment_links link WHERE link.attachment_id=source.id)"; // binds=2
@@ -628,6 +654,17 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_LEAVE_CANONICAL_MANIFEST, SQL_RD_FILES_LEAVE_CANONICAL_MANIFEST),
     (RD_FILES_LEAVE_LEGACY_MANIFEST, SQL_RD_FILES_LEAVE_LEGACY_MANIFEST),
     (RD_FILES_LEAVE_PENDING, SQL_RD_FILES_LEAVE_PENDING),
+    (RD_FILES_ORPHAN_COLUMNS, SQL_RD_FILES_ORPHAN_COLUMNS),
+    (RD_FILES_ORPHAN_SEALED, SQL_RD_FILES_ORPHAN_SEALED),
+    (RD_FILES_ORPHAN_PRIOR, SQL_RD_FILES_ORPHAN_PRIOR),
+    (RD_FILES_ORPHAN_RESTORED, SQL_RD_FILES_ORPHAN_RESTORED),
+    (RD_FILES_DOCUMENT_SOURCE, SQL_RD_FILES_DOCUMENT_SOURCE),
+    (RD_FILES_DOCUMENT_DERIVATIVE, SQL_RD_FILES_DOCUMENT_DERIVATIVE),
+    (RD_FILES_SUPPORT_SHARED, SQL_RD_FILES_SUPPORT_SHARED),
+    (RD_FILES_SUPPORT_PREVIEW, SQL_RD_FILES_SUPPORT_PREVIEW),
+    (RD_FILES_SUPPORT_ACCESS_IMAGE, SQL_RD_FILES_SUPPORT_ACCESS_IMAGE),
+    (RD_FILES_MARKETING_CREATIVE, SQL_RD_FILES_MARKETING_CREATIVE),
+    (RD_FILES_MARKETING_IMAGE, SQL_RD_FILES_MARKETING_IMAGE),
 ];
 
 pub fn is_read(kind: &str) -> bool {
