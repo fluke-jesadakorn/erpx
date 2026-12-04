@@ -619,6 +619,11 @@ const GUARD_FILES_GUARD_FINANCE_REVIEW_COUNT: NativeGuard = NativeGuard { kind: 
 pub const FILES_GUARD_TAX_SIGNATURE: &str = "files_guard_tax_signature";
 const GUARD_FILES_GUARD_TAX_SIGNATURE: NativeGuard = NativeGuard { kind: FILES_GUARD_TAX_SIGNATURE, condition: "EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=? AND s.company_id=? AND s.target_id=? AND s.target_type='finance_tax_identity' AND l.state='bound' AND s.state='bound' AND a.source_state='available' AND a.checksum_sha256=?)", bind_count: 4 };
 
+pub const FILES_GUARD_LEAVE_REQUIRED_COUNT: &str = "files_guard_leave_required_count";
+const GUARD_FILES_GUARD_LEAVE_REQUIRED_COUNT: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_REQUIRED_COUNT, condition: "(SELECT count(DISTINCT evidence.source_id) FROM (SELECT source.id source_id FROM attachment_sets set_row JOIN attachment_links link ON link.set_id=set_row.id JOIN attachments source ON source.id=link.attachment_id AND source.company_id=set_row.company_id WHERE set_row.target_type='leave_request' AND set_row.target_id=? AND set_row.company_id=? AND set_row.purpose_key=? AND set_row.state IN ('draft','bound') AND link.state IN ('draft','bound') AND source.source_state='available') evidence)>=?", bind_count: 4 };
+pub const FILES_GUARD_LEAVE_REQUIRED_COUNT_LEGACY: &str = "files_guard_leave_required_count_legacy";
+const GUARD_FILES_GUARD_LEAVE_REQUIRED_COUNT_LEGACY: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_REQUIRED_COUNT_LEGACY, condition: "(SELECT count(DISTINCT evidence.source_id) FROM (SELECT source.id source_id FROM attachment_sets set_row JOIN attachment_links link ON link.set_id=set_row.id JOIN attachments source ON source.id=link.attachment_id AND source.company_id=set_row.company_id WHERE set_row.target_type='leave_request' AND set_row.target_id=? AND set_row.company_id=? AND set_row.purpose_key=? AND set_row.state IN ('draft','bound') AND link.state IN ('draft','bound') AND source.source_state='available' UNION ALL SELECT source.id source_id FROM attachments source WHERE source.owner_type='leave_request' AND source.owner_id=? AND source.company_id=? AND source.purpose=? AND source.revoked_at IS NULL AND source.source_state='available' AND NOT EXISTS(SELECT 1 FROM attachment_links link WHERE link.attachment_id=source.id)) evidence)>=?", bind_count: 7 };
+
 pub const GUARDS: &[NativeGuard] = &[
     GUARD_FILES_GUARD_SOCIAL_PUBLISH_IMAGE,
     GUARD_FILES_GUARD_SOCIAL_NO_PENDING_UPLOADS,
@@ -641,6 +646,8 @@ pub const GUARDS: &[NativeGuard] = &[
     GUARD_FILES_GUARD_COMMERCE_INVOICE_PAYMENT,
     GUARD_FILES_GUARD_FINANCE_REVIEW_COUNT,
     GUARD_FILES_GUARD_TAX_SIGNATURE,
+    GUARD_FILES_GUARD_LEAVE_REQUIRED_COUNT,
+    GUARD_FILES_GUARD_LEAVE_REQUIRED_COUNT_LEGACY,
 ]; // 21 guards
 
 pub fn is_guard(kind: &str) -> bool { GUARDS.iter().any(|guard| guard.kind == kind) }
