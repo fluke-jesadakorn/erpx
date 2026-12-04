@@ -1,34 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { BILLING_INVOICE_BY_ID_SQL } from '../../../modules/billing/server/src/adapters/billing-read-tail-r15-sql';
 
-const literal = 'SELECT * FROM billing_invoices WHERE id=$1';
+const src = (name: string) => readFile(new URL(`../../../modules/billing/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
-describe('billing read-tail r15 byte-identical SQL dedupe', () => {
-  it('keeps the invoice-by-id literal byte-identical in the r15 constants file', async () => {
-    const shared = await readFile(
-      new URL('../../../modules/billing/server/src/adapters/billing-read-tail-r15-sql.ts', import.meta.url),
-      'utf8',
-    );
-    expect(BILLING_INVOICE_BY_ID_SQL).toBe(literal);
-    expect(shared.split('SELECT ').length - 1).toBe(0); // r35 routes the constant through the r29 head
-    expect(shared.split(literal).length - 1).toBe(0);
-    expect(shared).toContain('BILLING_INVOICE_BY_ID_SQL');
-    expect(shared).not.toContain('BILLING_ACCOUNT_BY_HOLDING_SQL');
-    expect(shared).not.toContain('BILLING_CUSTOMER_BY_HOLDING_SQL');
+describe('billing read-tail r15 invoice-by-id retirement', () => {
+  it('retires the TypeScript invoice-by-id SQL text file', async () => {
+    await expect(src('billing-read-tail-r15-sql.ts')).rejects.toThrow();
   });
 
-  it('routes the account and customer point reads through the r29 text', async () => {
-    const text = await readFile(
-      new URL('../../../modules/billing/server/src/adapters/billing-jobs.ts', import.meta.url),
-      'utf8',
-    );
-    expect(text.split("'./billing-read-tail-r15-sql'").length - 1).toBe(1);
-    expect(text.split("'./billing-read-tail-r29-sql'").length - 1).toBe(1);
-    expect(text.split('BILLING_INVOICE_BY_ID_SQL').length - 1).toBe(3);
-    expect(text.split("billingPointReadSql('*','billing_accounts','holding_id=$1')").length - 1).toBe(2);
-    expect(text.split("billingPointReadSql('customer_id','billing_accounts','holding_id=$1')").length - 1).toBe(2);
-    expect(text).not.toContain('SELECT * FROM billing_accounts WHERE holding_id=$1');
-    expect(text).not.toContain('SELECT customer_id FROM billing_accounts WHERE holding_id=$1');
+  it('routes both job invoice reads through the owner-authored native kind', async () => {
+    const jobs = await src('billing-jobs.ts');
+    expect(jobs.split("nativeBillingOwnerQuery(c,'billing_rd_invoice_by_id',[v0])").length - 1).toBe(2);
+    expect(jobs).not.toContain('BILLING_INVOICE_BY_ID_SQL');
+    expect(jobs).not.toContain('SELECT * FROM billing_invoices WHERE id=$1');
+    const rust = await src('billing_owner_write.rs');
+    expect(rust).toContain('BILLING_RD_INVOICE_BY_ID => r####"SELECT * FROM billing_invoices WHERE id=$1"####');
   });
 });

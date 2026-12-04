@@ -3,15 +3,16 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
-import { BILLING_INVOICE_BY_ID_SQL } from '../../../modules/billing/server/src/adapters/billing-read-tail-r15-sql';
 import { billingProviderCostsSql, billingUsageSnapshotSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r19-sql';
 import { billingUsageMeterSql, billingSeatUsageSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r20-sql';
 import { billingPendingInboxSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r23-sql';
 import { billingStoredLedgerSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r28-sql';
-import { billingTargetMonthSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r31-sql';
-import { BILLING_LEGACY_ENROLLMENT_OVERLAP_SQL, BILLING_MONTH_INVOICE_SQL, BILLING_ROLLOUT_ELIGIBILITY_SQL } from '../../../modules/billing/server/src/adapters/billing-read-tail-r16-sql';
 import { billingMetricCountSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r27-sql';
 import { billingAccountProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r30-sql';
+
+const INVOICE_BY_ID = 'SELECT * FROM billing_invoices WHERE id=$1';
+const LEGACY_OVERLAP = "SELECT 1 FROM billing_enrollments WHERE holding_id=$1 AND plan_id<>'platform_usage'\n     AND started_at<$3 AND COALESCE(ended_at,effective_at,9223372036854775807)>$2";
+const MONTH_INVOICE = "SELECT 1 FROM billing_invoices i JOIN billing_periods p ON p.id=i.period_id\n     WHERE i.holding_id=$1 AND p.month=$2 AND i.status<>'void'";
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
@@ -25,7 +26,7 @@ const POINTS = [
     name: 'invoice/by-id', full: 'SELECT * FROM billing_invoices WHERE id=$1',
     columns: '*', table: 'billing_invoices', suffix: 'id=$1', binds: '$1',
     sha256: 'a96757ef1bdfda49b48c8b7c23ec3e3504dabc8df7741d7eef417608a6a6c981',
-    actual: () => BILLING_INVOICE_BY_ID_SQL,
+    actual: () => INVOICE_BY_ID,
   },
   {
     name: 'usage/snapshot', full: 'SELECT C FROM (SRC) billing_usage_snapshots WHERE holding_id=$1 AND month=$2',
@@ -64,12 +65,6 @@ const POINTS = [
     actual: () => billingStoredLedgerSql('C', 'WHERE'),
   },
   {
-    name: 'target/month', full: 'SELECT C FROM T WHERE holding_id=$1 AND month=$2 TAIL',
-    columns: 'C', table: 'T', suffix: 'holding_id=$1 AND month=$2 TAIL', binds: '$1,$2',
-    sha256: 'c6969dde27deda88d53af2c0d6d9679c990230c3e6b60659e7ea2a624f80b619',
-    actual: () => billingTargetMonthSql('C', 'T', ' TAIL'),
-  },
-  {
     name: 'effective/guard', full: 'SELECT 1 FROM billing_target_rollout_approvals WHERE holding_id=$1 AND effective_month<=$2',
     columns: '1', table: 'billing_target_rollout_approvals', suffix: 'holding_id=$1 AND effective_month<=$2', binds: '$1,$2',
     sha256: '01d0259e3fbc77a8acdd2db00122116bf1549b9e15fb06d088541cfcb6472b2e',
@@ -82,16 +77,16 @@ const POINTS = [
     actual: () => billingPointReadSql('COUNT(*)::int AS count, COALESCE(SUM(original_minor),0)::text AS total\n          ', 'billing_target_provider_costs', 'holding_id=$1 AND month=$2 AND provider=$3\n             AND statement_id=$4 AND original_currency=$5'),
   },
   {
-    name: 'legacy/overlap', full: "SELECT 1 FROM billing_enrollments WHERE holding_id=$1 AND plan_id<>'platform_usage'\n     AND started_at<$3 AND COALESCE(ended_at,effective_at,9223372036854775807)>$2",
+    name: 'legacy/overlap', full: LEGACY_OVERLAP,
     columns: '1', table: 'billing_enrollments', suffix: "holding_id=$1 AND plan_id<>'platform_usage'\n     AND started_at<$3 AND COALESCE(ended_at,effective_at,9223372036854775807)>$2", binds: '$1,$3,$2',
     sha256: '819d19f2e771fbf17f30afeaed85722d1f8795d16b416c064e6a9b7088161b23',
-    actual: () => BILLING_LEGACY_ENROLLMENT_OVERLAP_SQL,
+    actual: () => LEGACY_OVERLAP,
   },
   {
-    name: 'month/invoice', full: "SELECT 1 FROM billing_invoices i JOIN billing_periods p ON p.id=i.period_id\n     WHERE i.holding_id=$1 AND p.month=$2 AND i.status<>'void'",
+    name: 'month/invoice', full: MONTH_INVOICE,
     columns: '1', table: 'billing_invoices i JOIN billing_periods p ON p.id=i.period_id\n    ', suffix: "i.holding_id=$1 AND p.month=$2 AND i.status<>'void'", binds: '$1,$2',
     sha256: '078f325a94db9947a5d996f6632f7269818de114a7c462da6213023c9ab79f57',
-    actual: () => BILLING_MONTH_INVOICE_SQL,
+    actual: () => MONTH_INVOICE,
   },
   {
     name: 'provider/base', full: 'SELECT * FROM billing_target_provider_costs WHERE holding_id=$1 AND month=$2',
@@ -125,13 +120,10 @@ const PROJECTIONS = [
 
 /** Every file whose own SELECT head moved, and the head file it now imports. */
 const ROUTES = [
-  { file: 'billing-read-tail-r15-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r19-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r20-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r23-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r28-sql.ts', from: './billing-read-tail-r29-sql' },
-  { file: 'billing-read-tail-r31-sql.ts', from: './billing-read-tail-r29-sql' },
-  { file: 'billing-read-tail-r16-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r27-sql.ts', from: './billing-read-tail-r35-sql' },
   { file: 'billing-read-tail-r30-sql.ts', from: './billing-read-tail-r35-sql' },
 ] as const;
@@ -181,28 +173,22 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
       const text = await src(file);
       expect(text, file).toContain(`from '${from}'`);
     }
-    // r36 routes the r16 UNION ALL rollout guard's two SELECT 1 heads through r29.
-    for (const file of ROUTES
-      .filter(({ file }) => file !== 'billing-read-tail-r16-sql.ts')
-      .map(({ file }) => file)) {
+    // Every remaining head file now routes its SELECT text through a shared head.
+    for (const { file } of ROUTES) {
       expect((await src(file)).split('SELECT ').length - 1, file).toBe(0);
     }
     // billing.ts carries no SQL text; its reads, locks and transaction
     // boundaries are owner-authored kinds resolved by the Rust crate.
     expect((await src('billing.ts')).split('SELECT ').length - 1).toBe(0);
     expect(await src('billing.ts')).toContain('billing_rd_active_enrollment_lock');
-    expect((await src('billing-read-tail-r16-sql.ts')).split('SELECT').length - 1).toBe(0);
-    expect(await src('billing-read-tail-r16-sql.ts')).toContain('BILLING_ROLLOUT_ELIGIBILITY_SQL');
-    expect(BILLING_ROLLOUT_ELIGIBILITY_SQL.split('SELECT').length - 1).toBe(2);
-    expect(await src('billing-read-tail-r15-sql.ts')).toContain('BILLING_INVOICE_BY_ID_SQL');
     expect(await src('billing-read-tail-r27-sql.ts')).toContain('billingMetricCountSql');
     expect(await src('billing-read-tail-r30-sql.ts')).toContain('billingAccountProjectionSql');
   });
 
   it('keeps the prior per-file head call counts outside the retired command repository', async () => {
     expect((await src('billing.ts')).split('billingPointReadSql(').length - 1).toBe(0);
-    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(8);
-    expect((await src('billing-target.ts')).split('billingPointReadSql(').length - 1).toBe(4);
+    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(3);
+    expect((await src('billing-target.ts')).split('billingPointReadSql(').length - 1).toBe(0);
   });
 
   it('leaves FOR UPDATE, advisory, native and r37 owner heads intact', async () => {

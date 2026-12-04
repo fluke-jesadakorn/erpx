@@ -68,7 +68,6 @@ const ORIGINALS = [
 const ROUTES = [
   { file: 'billing-jobs.ts', route: "billingPointReadSql('id', 'billing_invoices', `holding_id=$1${extra}`)" },
   { file: 'billing-read-tail-r19-sql.ts', route: "billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`)" },
-  { file: 'billing-target.ts', route: "billingPointReadSql('o.category,o.amount_satang,e.source_state\\n     ','billing_target_operating_costs o\\n      JOIN billing_evidence e ON e.id=o.evidence_id\\n     ','o.holding_id=$1 AND o.month=$2')" },
   { file: 'billing-attachments.ts', route: "billingPointReadSql('ready,created_at','billing_evidence_reconciliation_runs',\"mode='final' AND upload_frozen=true AND checksums_verified=true ORDER BY created_at DESC,id DESC LIMIT 1\")" },
 ] as const;
 
@@ -113,6 +112,10 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
   it('routes every rewritten head through r29 and drops the inline literals', async () => {
     for (const { file, route } of ROUTES) expect((await src(file)).split(route).length - 1, file).toBe(1);
     for (const { file, literal } of REMOVED) expect(await src(file), file).not.toContain(literal);
+    // The target operating-cost read is an owner-authored fixed kind now.
+    expect(await src('billing-target.ts')).toContain("'billing_rd_target_operating_costs'");
+    const rust = await src('billing_owner_write.rs');
+    expect(rust).toContain('BILLING_RD_TARGET_OPERATING_COSTS => r####"SELECT o.category,o.amount_satang,e.source_state');
     expect(await src('billing-read-tail-r19-sql.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     expect(await src('billing-attachments.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
   });

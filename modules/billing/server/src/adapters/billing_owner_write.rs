@@ -236,6 +236,21 @@ fn sql(kind: &str) -> Option<&'static str> {
         BILLING_RD_MONTH_INVOICE_EXISTS => r####"SELECT 1 FROM billing_invoices i JOIN billing_periods p ON p.id=i.period_id
      WHERE i.holding_id=$1 AND p.month=$2 AND i.status<>'void'"####,
         BILLING_RD_TARGET_PERIOD => r####"SELECT * FROM billing_periods WHERE enrollment_id=$1 AND month=$2"####,
+        BILLING_RD_TARGET_OPERATING_COSTS => r####"SELECT o.category,o.amount_satang,e.source_state
+      FROM billing_target_operating_costs o
+      JOIN billing_evidence e ON e.id=o.evidence_id
+      WHERE o.holding_id=$1 AND o.month=$2"####,
+        BILLING_RD_TARGET_ASSIGNMENT => r####"SELECT * FROM billing_target_assignments WHERE holding_id=$1
+     AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1"####,
+        BILLING_RD_TARGET_APPROVED_RATING => r####"SELECT * FROM billing_target_rated_periods WHERE holding_id=$1 AND month=$2 AND state='approved'"####,
+        BILLING_RD_TARGET_APPROVED_INVOICE => r####"SELECT id,total_satang,status,stripe_id FROM billing_invoices WHERE id=$1"####,
+        BILLING_RD_TARGET_PAYMENT_CONSENT => r####"SELECT payment_mode,consent_at,card_json FROM billing_accounts WHERE holding_id=$1"####,
+        BILLING_RD_TARGET_PROVIDER_COSTS => r####"SELECT * FROM billing_target_provider_costs WHERE holding_id=$1 AND month=$2"####,
+        BILLING_RD_TARGET_APPROVED_EXTRAS => r####"SELECT id,kind,description,amount_satang,evidence_id FROM billing_target_extras WHERE holding_id=$1 AND month=$2 ORDER BY approved_at,id"####,
+        BILLING_RD_INVOICE_BY_ID => r####"SELECT * FROM billing_invoices WHERE id=$1"####,
+        BILLING_RD_ACCOUNT => r####"SELECT * FROM billing_accounts WHERE holding_id=$1"####,
+        BILLING_RD_ACCOUNT_CUSTOMER => r####"SELECT customer_id FROM billing_accounts WHERE holding_id=$1"####,
+        BILLING_RD_PENDING_JOBS => r####"SELECT * FROM billing_jobs WHERE holding_id=$1 AND state='pending' AND next_at<=$2 ORDER BY created_at,id LIMIT 10"####,
         _ => return None,
     })
 }
@@ -896,6 +911,95 @@ mod tests {
             .is_err(), "{kind} must reject a wrong bind count");
         }
     }
+    #[test]
+    fn target_and_job_read_tail_kinds_are_owner_authored_and_fully_bound() {
+        let holding = HoldingId::new("h001").unwrap();
+        for (kind, sql, values, wrong) in [
+            (
+                BILLING_RD_TARGET_OPERATING_COSTS,
+                "SELECT o.category,o.amount_satang,e.source_state\n      FROM billing_target_operating_costs o\n      JOIN billing_evidence e ON e.id=o.evidence_id\n      WHERE o.holding_id=$1 AND o.month=$2",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_TARGET_ASSIGNMENT,
+                "SELECT * FROM billing_target_assignments WHERE holding_id=$1\n     AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_TARGET_APPROVED_RATING,
+                "SELECT * FROM billing_target_rated_periods WHERE holding_id=$1 AND month=$2 AND state='approved'",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_TARGET_APPROVED_INVOICE,
+                "SELECT id,total_satang,status,stripe_id FROM billing_invoices WHERE id=$1",
+                vec![serde_json::json!("inv-1")],
+                vec![serde_json::json!("inv-1"), serde_json::json!("extra")],
+            ),
+            (
+                BILLING_RD_TARGET_PAYMENT_CONSENT,
+                "SELECT payment_mode,consent_at,card_json FROM billing_accounts WHERE holding_id=$1",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_TARGET_PROVIDER_COSTS,
+                "SELECT * FROM billing_target_provider_costs WHERE holding_id=$1 AND month=$2",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_TARGET_APPROVED_EXTRAS,
+                "SELECT id,kind,description,amount_satang,evidence_id FROM billing_target_extras WHERE holding_id=$1 AND month=$2 ORDER BY approved_at,id",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_INVOICE_BY_ID,
+                "SELECT * FROM billing_invoices WHERE id=$1",
+                vec![serde_json::json!("inv-1")],
+                vec![],
+            ),
+            (
+                BILLING_RD_ACCOUNT,
+                "SELECT * FROM billing_accounts WHERE holding_id=$1",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_ACCOUNT_CUSTOMER,
+                "SELECT customer_id FROM billing_accounts WHERE holding_id=$1",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_PENDING_JOBS,
+                "SELECT * FROM billing_jobs WHERE holding_id=$1 AND state='pending' AND next_at<=$2 ORDER BY created_at,id LIMIT 10",
+                vec![serde_json::json!("h001"), serde_json::json!(1_764_326_400_000i64)],
+                vec![serde_json::json!("h001")],
+            ),
+        ] {
+            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: values.clone(),
+                now: 1,
+            })
+            .unwrap_or_else(|_| panic!("{kind} is an allow-listed owner read kind"));
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert_eq!(statement.values, values, "{kind}");
+            // A missing or widened bind cannot broaden an owner-local read.
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: wrong,
+                now: 1,
+            })
+            .is_err(), "{kind} must reject a wrong bind count");
+        }
+    }
+
     #[test]
     fn r37_read_kinds_are_owner_authored_fully_bound_and_lock_safe() {
         let holding = HoldingId::new("h001").unwrap();

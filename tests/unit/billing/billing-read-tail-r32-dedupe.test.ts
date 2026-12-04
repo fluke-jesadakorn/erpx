@@ -43,6 +43,7 @@ const POINTS = [
     sha256: '43d922b694527f900c0f047f99caed09e2a5e653efa16f5034ab72a28812c685',
     routed: "billingPointReadSql('*','billing_accounts','holding_id=$1')",
     uses: 2,
+    native: "nativeBillingOwnerQuery(c,'billing_rd_account',[v0])",
   },
   {
     file: 'billing-jobs.ts',
@@ -51,6 +52,7 @@ const POINTS = [
     sha256: '516cbff0ef8df5f6b7731dfa60f967f56eea17eb2e796f6c64eeb73d3aa7a867',
     routed: "billingPointReadSql('customer_id','billing_accounts','holding_id=$1')",
     uses: 2,
+    native: "nativeBillingOwnerQuery(c,'billing_rd_account_customer',[v0])",
   },
   {
     file: 'billing-target.ts',
@@ -59,6 +61,7 @@ const POINTS = [
     sha256: '7ddea2b2b3ff981e588e34bfe063258f65f69444d10eee42001d546b508ee6f8',
     routed: "billingPointReadSql('payment_mode,consent_at,card_json','billing_accounts','holding_id=$1')",
     uses: 1,
+    native: "nativeBillingOwnerQuery(c,'billing_rd_target_payment_consent',[value0])",
   },
   {
     file: 'billing.ts',
@@ -67,6 +70,7 @@ const POINTS = [
     sha256: '69dd32a65214f1a4625ce47358d6f5a4764a1d6d6e81b9f2c259d4624230367e',
     routed: "billingPointReadSql('1','billing_target_sandbox_holdings','holding_id=$1')",
     uses: 1,
+    native: '',
   },
 ] as const;
 
@@ -128,11 +132,7 @@ describe('billing read-tail r32 dedupe', () => {
   });
 
   it('removes the r15 account/customer constants and routes every point-read site', async () => {
-    const r15 = await src('billing-read-tail-r15-sql.ts');
-    expect(r15.split('SELECT').length - 1).toBe(0);
-    expect(r15).not.toContain('"SELECT * FROM billing_invoices WHERE id=$1"');
-    expect(r15).not.toContain('BILLING_ACCOUNT_BY_HOLDING_SQL');
-    expect(r15).not.toContain('BILLING_CUSTOMER_BY_HOLDING_SQL');
+    await expect(src('billing-read-tail-r15-sql.ts')).rejects.toThrow();
     const jobs = await src('billing-jobs.ts');
     const target = await src('billing-target.ts');
     const billing = await src('billing.ts');
@@ -143,13 +143,13 @@ describe('billing read-tail r32 dedupe', () => {
         expect(text).toContain('billing_rd_sandbox_holding');
         expect(text.split(oracle.routed).length - 1).toBe(0);
       } else {
-        expect(text.split(oracle.routed).length - 1).toBe(oracle.uses);
+        expect(text.split(oracle.native).length - 1).toBe(oracle.uses);
+        expect(text.split(oracle.routed).length - 1).toBe(0);
       }
     }
-    expect(jobs).toContain("from './billing-read-tail-r29-sql'");
-    expect(jobs.split('BILLING_INVOICE_BY_ID_SQL').length - 1).toBe(3);
-    expect(jobs.split('billingPointReadSql(').length - 1).toBe(8);
-    expect(target.split('billingPointReadSql(').length - 1).toBe(4);
+    expect(jobs.split('BILLING_INVOICE_BY_ID_SQL').length - 1).toBe(0);
+    expect(jobs.split('billingPointReadSql(').length - 1).toBe(3);
+    expect(target.split('billingPointReadSql(').length - 1).toBe(0);
     expect(billing.split('billingPointReadSql(').length - 1).toBe(0);
   });
 

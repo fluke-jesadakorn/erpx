@@ -106,14 +106,15 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
     }
     // Native lane 38 removed the watermark adapter's point-read call site;
     // native retry retired billing.ts selectedJob, native statement retired
-    // the provider-statement-total point read, and the fixed read family
-    // retired the seven remaining billing.ts point-read call sites.
-    expect(calls).toBe(25);
+    // the provider-statement-total point read, the fixed read family retired
+    // the seven remaining billing.ts point-read call sites, and the target/job
+    // read tail retired the fixed assignment/account/invoice/jobs point reads.
+    expect(calls).toBe(10);
     const billing = await src('adapters/billing.ts');
     const target = await src('adapters/billing-target.ts');
     expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     expect(billing).toContain('billing_rd_receipt');
-    expect(target).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(target).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
   });
 
   it('leaves FOR UPDATE, advisory and native owner locks untouched', async () => {

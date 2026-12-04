@@ -151,6 +151,38 @@ describe('Billing target-rollout owner-local price read tail', () => {
   });
 });
 
+describe('Billing target read-tail native kinds', () => {
+  it('reads the fixed target assignment, rating, invoice, consent, cost and extras rows by typed kinds', async () => {
+    ownerQuery.mockReset();
+    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
+    const repository = nativeTargetBillingRepository({ query } as never);
+
+    await repository.operatingCosts('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_operating_costs', ['h001', '2027-02']);
+    await repository.assignment('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_assignment', ['h001', '2027-02']);
+    await repository.approvedRating('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_approved_rating', ['h001', '2027-02']);
+    await repository.approvedInvoice('inv-1');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_approved_invoice', ['inv-1']);
+    await repository.rolloutEligibility('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_rollout_eligible', ['h001', '2027-02']);
+    await repository.legacyEnrollmentOverlap('h001', 1_761_292_800_000, 1_764_326_400_000);
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_legacy_enrollment_overlap', ['h001', 1_761_292_800_000, 1_764_326_400_000]);
+    await repository.monthInvoices('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_month_invoice_exists', ['h001', '2027-02']);
+    await repository.paymentConsent('h001');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_payment_consent', ['h001']);
+    await repository.providerCosts('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_provider_costs', ['h001', '2027-02']);
+    await repository.approvedExtras('h001', '2027-02');
+    expect(ownerQuery).toHaveBeenLastCalledWith(expect.anything(), 'billing_rd_target_approved_extras', ['h001', '2027-02']);
+
+    expect(ownerQuery).toHaveBeenCalledTimes(10);
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
 describe('Billing selected/assigned target price read tail', () => {
   it('reads selected, current and assigned prices by typed owner kinds with no local SQL', async () => {
     ownerQuery.mockReset();

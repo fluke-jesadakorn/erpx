@@ -4,14 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
 import { billingStoredLedgerSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r28-sql';
-import { BILLING_ROLLOUT_ELIGIBILITY_SQL } from '../../../modules/billing/server/src/adapters/billing-read-tail-r16-sql';
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 const DUP_OBJECTS = billingStoredLedgerSql('object_key', "state='stored' GROUP BY object_key HAVING count(*)>1");
-const UNIONS = '\n     UNION ALL ';
 
 /** Verbatim pre-r36 SELECT heads captured at BEFORE=24 (base a79b5abc4). The
  * SHA-256 values are byte-identity oracles only, never live query sources. */
@@ -72,23 +70,6 @@ const HEADS = [
     actual: () => `p.id IN (${billingPointReadSql('e.plan_id', 'billing_enrollments e', 'e.holding_id=a.holding_id')})`,
     route: "billingPointReadSql('e.plan_id','billing_enrollments e','e.holding_id=a.holding_id')",
   },
-  {
-    name: 'rolloutGuard1', file: 'billing-read-tail-r16-sql.ts',
-    full: 'SELECT 1 FROM billing_target_sandbox_holdings WHERE holding_id=$1',
-    sha256: '69dd32a65214f1a4625ce47358d6f5a4764a1d6d6e81b9f2c259d4624230367e',
-    binds: '$1',
-    actual: () => BILLING_ROLLOUT_ELIGIBILITY_SQL.slice(0, BILLING_ROLLOUT_ELIGIBILITY_SQL.indexOf(UNIONS)),
-    route: "billingPointReadSql('1', 'billing_target_sandbox_holdings',",
-  },
-  {
-    name: 'rolloutGuard2', file: 'billing-read-tail-r16-sql.ts',
-    full: `SELECT 1 FROM billing_target_rollout_approvals
-     WHERE holding_id=$1 AND effective_month<=$2 LIMIT 1`,
-    sha256: 'dae4ef1c3ad6d9f7d1d756697fc9a6a24440655cb392700efbda45d89e97db03',
-    binds: '$1,$2',
-    actual: () => BILLING_ROLLOUT_ELIGIBILITY_SQL.slice(BILLING_ROLLOUT_ELIGIBILITY_SQL.indexOf(UNIONS) + UNIONS.length),
-    route: "billingPointReadSql('1', `billing_target_rollout_approvals",
-  },
 ] as const;
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -113,14 +94,12 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
     }
   });
 
-  it('recomposes all eight pre-r36 heads byte-for-byte with unchanged binds', () => {
+  it('recomposes all six pre-r36 heads byte-for-byte with unchanged binds', () => {
     for (const head of HEADS) {
       expect(sha256(head.full), head.name).toBe(head.sha256);
       expect(head.actual(), head.name).toBe(head.full);
       expect((head.full.match(/\$\d/g) ?? []).join(','), head.name).toBe(head.binds);
     }
-    expect(BILLING_ROLLOUT_ELIGIBILITY_SQL).toBe(HEADS[6].full + UNIONS + HEADS[7].full);
-    expect(BILLING_ROLLOUT_ELIGIBILITY_SQL.split('SELECT').length - 1).toBe(2);
   });
 
   it('removes every replaced inline head and routes each call site through the shared heads', async () => {
@@ -140,9 +119,8 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
     }
     const rust = await readFile(new URL('adapters/native_lane_38/postgres.rs', srcRoot), 'utf8');
     expect(rust).toContain('SELECT source_kind,record_id,plan_name,status,started_at,effective_at,record_version FROM subscriptions');
-    expect(await src('billing-read-tail-r16-sql.ts'), 'r16').toContain("from './billing-read-tail-r29-sql'");
-    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(8); // + legacyEvents inner guard
-    expect((await src('billing-read-tail-r16-sql.ts')).split('SELECT').length - 1).toBe(0);
+    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(3);
+    expect((await src('billing_owner_write.rs'))).toContain('BILLING_RD_TARGET_ROLLOUT_ELIGIBLE =>');
   });
 
   it('leaves FOR UPDATE, advisory and native owner reads untouched', async () => {

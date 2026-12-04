@@ -122,6 +122,17 @@ pub const BILLING_RD_TARGET_ROLLOUT_ELIGIBLE: &str = "billing_rd_target_rollout_
 pub const BILLING_RD_LEGACY_ENROLLMENT_OVERLAP: &str = "billing_rd_legacy_enrollment_overlap";
 pub const BILLING_RD_MONTH_INVOICE_EXISTS: &str = "billing_rd_month_invoice_exists";
 pub const BILLING_RD_TARGET_PERIOD: &str = "billing_rd_target_period";
+pub const BILLING_RD_TARGET_OPERATING_COSTS: &str = "billing_rd_target_operating_costs";
+pub const BILLING_RD_TARGET_ASSIGNMENT: &str = "billing_rd_target_assignment";
+pub const BILLING_RD_TARGET_APPROVED_RATING: &str = "billing_rd_target_approved_rating";
+pub const BILLING_RD_TARGET_APPROVED_INVOICE: &str = "billing_rd_target_approved_invoice";
+pub const BILLING_RD_TARGET_PAYMENT_CONSENT: &str = "billing_rd_target_payment_consent";
+pub const BILLING_RD_TARGET_PROVIDER_COSTS: &str = "billing_rd_target_provider_costs";
+pub const BILLING_RD_TARGET_APPROVED_EXTRAS: &str = "billing_rd_target_approved_extras";
+pub const BILLING_RD_INVOICE_BY_ID: &str = "billing_rd_invoice_by_id";
+pub const BILLING_RD_ACCOUNT: &str = "billing_rd_account";
+pub const BILLING_RD_ACCOUNT_CUSTOMER: &str = "billing_rd_account_customer";
+pub const BILLING_RD_PENDING_JOBS: &str = "billing_rd_pending_jobs";
 
 /// Fixed owner statements that carry no caller binds. Only these kinds may
 /// return an empty values array; every other owner kind stays parameterized.
@@ -249,6 +260,17 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BILLING_RD_LEGACY_ENROLLMENT_OVERLAP,
     BILLING_RD_MONTH_INVOICE_EXISTS,
     BILLING_RD_TARGET_PERIOD,
+    BILLING_RD_TARGET_OPERATING_COSTS,
+    BILLING_RD_TARGET_ASSIGNMENT,
+    BILLING_RD_TARGET_APPROVED_RATING,
+    BILLING_RD_TARGET_APPROVED_INVOICE,
+    BILLING_RD_TARGET_PAYMENT_CONSENT,
+    BILLING_RD_TARGET_PROVIDER_COSTS,
+    BILLING_RD_TARGET_APPROVED_EXTRAS,
+    BILLING_RD_INVOICE_BY_ID,
+    BILLING_RD_ACCOUNT,
+    BILLING_RD_ACCOUNT_CUSTOMER,
+    BILLING_RD_PENDING_JOBS,
 ];
 
 fn invalid() -> BusinessError {

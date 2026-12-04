@@ -34,7 +34,7 @@ const POINTS = [
     full: "SELECT * FROM billing_jobs WHERE holding_id=$1 AND state='pending' AND next_at<=$2 ORDER BY created_at,id LIMIT 10",
     columns: '*', table: 'billing_jobs', suffix: "holding_id=$1 AND state='pending' AND next_at<=$2 ORDER BY created_at,id LIMIT 10", binds: 2,
     sha256: '9be0989e939047e1a584595e1e842da9e3941fb92324f9f8e41326e1c7e97b1b',
-    routed: "billingPointReadSql('*','billing_jobs',\"holding_id=$1 AND state='pending' AND next_at<=$2 ORDER BY created_at,id LIMIT 10\")",
+    routed: "nativeBillingOwnerQuery(c,'billing_rd_pending_jobs',[v0,v1])",
     inlineAfter: 0,
   },
   {
@@ -42,7 +42,7 @@ const POINTS = [
     full: 'SELECT * FROM billing_target_assignments WHERE holding_id=$1\n     AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1',
     columns: '*', table: 'billing_target_assignments', suffix: 'holding_id=$1\n     AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1', binds: 2,
     sha256: 'bafb80b3701e361833666967fe4d792b90e2803c6268a786c2c9abeb40fcce26',
-    routed: "billingPointReadSql('*','billing_target_assignments',`holding_id=$1\n     AND effective_month<=$2 ORDER BY effective_month DESC LIMIT 1`)",
+    routed: "nativeBillingOwnerQuery(c,'billing_rd_target_assignment',[value0,value1])",
     inlineAfter: 0,
   },
   {
@@ -170,8 +170,8 @@ describe('billing read-tail r33 residual dedupe', () => {
     expect(billing).toContain('billing_rd_active_enrollment');
     expect(billing).toContain('billing_rd_automatic_open_invoices');
     expect(billing.split('billingPointReadSql(').length - 1).toBe(0);
-    expect(jobs.split('billingPointReadSql(').length - 1).toBe(8);
-    expect(target.split('billingPointReadSql(').length - 1).toBe(4);
+    expect(jobs.split('billingPointReadSql(').length - 1).toBe(3);
+    expect(target.split('billingPointReadSql(').length - 1).toBe(0);
   });
 
   it('preserves the pendingEvents scalar tail with $2 index and wrapping parens', () => {

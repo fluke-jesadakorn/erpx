@@ -22,7 +22,7 @@ const ORIGINALS = [
     full: 'SELECT id,total_satang,status,stripe_id FROM billing_invoices WHERE id=$1',
     columns: 'id,total_satang,status,stripe_id', table: 'billing_invoices', suffix: 'id=$1', binds: 1,
     sha256: 'bbdee083a1b236222b804747181ee9830a76583d07cb8d415b6a22ac2b87bbcb',
-    routed: "billingPointReadSql('id,total_satang,status,stripe_id','billing_invoices','id=$1')",
+    routed: "nativeBillingOwnerQuery(c,'billing_rd_target_approved_invoice',[value0])",
   },
   // Native retry retired the third (billing_jobs by id) point read; its
   // byte-oracle SHA-256 was 6f37e40564012526a62bae0c0c9e365f16d1f7cca68e8fb9e4e8996336c9fa8d.
@@ -57,7 +57,7 @@ describe('billing read-tail r29 point-read-by-id dedupe', () => {
     const billing = await src('billing.ts');
     const target = await src('billing-target.ts');
     expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
-    expect(target).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(target).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     for (const oracle of ORIGINALS) {
       const text = await src(oracle.file);
       expect(text.split(oracle.full).length - 1).toBe(0);
@@ -68,17 +68,14 @@ describe('billing read-tail r29 point-read-by-id dedupe', () => {
       }
     }
     expect(billing.split('billingPointReadSql(').length - 1).toBe(0);
-    expect(target.split('billingPointReadSql(').length - 1).toBe(4);
+    expect(target.split('billingPointReadSql(').length - 1).toBe(0);
   });
 
-  it('routes the r15 invoice-by-id constant through r29 and keeps FOR UPDATE/advisory untouched', async () => {
-    const r15 = await src('billing-read-tail-r15-sql.ts');
-    expect(r15.split('SELECT ').length - 1).toBe(0);
-    expect(r15).not.toContain('"SELECT * FROM billing_invoices WHERE id=$1"');
-    expect(r15).not.toContain('BILLING_ACCOUNT_BY_HOLDING_SQL');
-    expect(r15).not.toContain('BILLING_CUSTOMER_BY_HOLDING_SQL');
+  it('retires the r15 invoice-by-id constant and keeps FOR UPDATE/advisory untouched', async () => {
+    await expect(src('billing-read-tail-r15-sql.ts')).rejects.toThrow();
     const jobs = await src('billing-jobs.ts');
-    expect(jobs.split('BILLING_INVOICE_BY_ID_SQL').length - 1).toBe(3); // import + two calls
+    expect(jobs.split('BILLING_INVOICE_BY_ID_SQL').length - 1).toBe(0);
+    expect(jobs.split("nativeBillingOwnerQuery(c,'billing_rd_invoice_by_id',[v0])").length - 1).toBe(2);
     const billing = await src('billing.ts');
     expect(billing).toContain('billing_rd_active_enrollment_lock');
     expect(billing).toContain('billing_rd_locked_account');
