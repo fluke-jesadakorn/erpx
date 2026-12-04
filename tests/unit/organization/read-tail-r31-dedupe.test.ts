@@ -49,8 +49,10 @@ describe('Organization read-tail r31 company-node-by-kind projection family', ()
   test('inline literals are gone and each caller uses companyNodeByIdKind', () => {
     expect(sources).not.toContain("SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'");
     expect(engineering).not.toContain("SELECT 1 FROM organization_nodes WHERE id=? AND kind='company'");
-    expect(sources.split('companyNodeByIdKind(').length - 1).toBe(1);
-    expect(engineering.split('companyNodeByIdKind(').length - 1).toBe(1);
+    expect(sources.split('companyNodeByIdKind(').length - 1).toBe(0);
+    expect(sources).not.toContain('ORG_COMPANY_DISPLAY_NAME_SOURCE');
+    expect(engineering.split('companyNodeByIdKind(').length - 1).toBe(0);
+    expect(engineering).toContain("'org_read_company_exists'");
   });
 });
 

@@ -95,10 +95,11 @@ describe('Organization read-tail r50 dedupe', () => {
     expect(helper.split(NODE_HEAD).length - 1).toBe(1);
     expect(helper.split(POS_HEAD).length - 1).toBe(1);
     for (const [file, , source] of NODE_SITES) {
-      const expected = file === 'organization.ts' || file === 'people-directory-facts.ts' ? 0 : NODE_SITES.filter(([f]) => f === file).length;
-      expect(source.split('nodeExistsGuard(').length - 1).toBe(expected);
+      expect(source.split('nodeExistsGuard(').length - 1).toBe(0);
       expect(read(file)).toBe(source);
     }
+    expect(planning).toContain("'planning_resource_branch_guard'");
+    expect(placement).toContain("'people_hire_placement_guard'");
     expect(org).toContain("'org_guard_node_version'");
     expect(directory).toContain("'people_directory_guard_department'");
     for (const [file, , , source] of POS_SITES) {

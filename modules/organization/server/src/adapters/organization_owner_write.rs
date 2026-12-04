@@ -411,6 +411,43 @@ pub const CALENDAR_ACCESS_ORGANIZATION_NODES: &str = "calendar_access_organizati
 /// keeps its own starter authority and the transport never substitutes for it.
 pub const FINANCE_STARTER_ORGANIZATION_NODES: &str = "finance_starter_organization_nodes";
 
+// -- remaining fixed owner reads and guards -----------------------------------
+/// Native-owned active-node scope reads and guard. SELECT/EXISTS-only over the
+/// org-owned `organization_nodes` table; callers keep their scope/authority
+/// checks. The `kind` and `branch_id` predicates are bound positionally, never
+/// interpolated.
+pub const ORG_READ_NODE_ACTIVE_SCOPE: &str = "org_read_node_active_scope";
+pub const ORG_READ_NODE_ACTIVE_BRANCH: &str = "org_read_node_active_branch";
+pub const ORG_GUARD_NODE_ACTIVE_SCOPE: &str = "org_guard_node_active_scope";
+/// Native-owned optional-id branch node list retired from the Commerce facts.
+/// SELECT-only and Company keyed; the caller keeps its scope checks.
+pub const ORG_READ_BRANCH_NODES_OPTIONAL: &str = "org_read_branch_nodes_optional";
+/// Native-owned active branch list retired from the collaboration home read.
+/// SELECT-only and Company keyed with the caller's optional branch window.
+pub const ORG_READ_ACTIVE_BRANCHES: &str = "org_read_active_branches";
+/// Native-owned HR transition deadline read. SELECT-only and Company keyed over
+/// the org-owned `authority_seats` table; the policy caller keeps its authority.
+pub const ORG_READ_HR_TRANSITION_DEADLINE: &str = "org_read_hr_transition_deadline";
+/// Native-owned Company existence/identity reads retired from the engineering,
+/// finance and payroll fact adapters. SELECT-only; the caller keeps its access.
+pub const ORG_READ_COMPANY_EXISTS: &str = "org_read_company_exists";
+pub const ORG_READ_ACTIVE_COMPANY_BY_ID: &str = "org_read_active_company_by_id";
+pub const ORG_READ_COMPANY_DISPLAY_NAME: &str = "org_read_company_display_name";
+/// Native-owned appointed HR/CEO seat read retired from the approvals source
+/// repository. SELECT-only and Company keyed over `authority_seats`.
+pub const ORG_READ_APPOINTED_AUTHORITY: &str = "org_read_appointed_authority";
+/// Native-owned department flow history read. SELECT-only and Company keyed over
+/// the org-owned `department_flow_versions` table.
+pub const ORG_READ_DEPARTMENT_FLOW_HISTORY: &str = "org_read_department_flow_history";
+/// Caller-unit hire-placement and planning branch assertions retired from the
+/// Organization read tail. Fixed predicates over `organization_nodes`; the
+/// assertion writer records the audit row and evaluates them on the caller unit.
+pub const PEOPLE_HIRE_PLACEMENT_GUARD: &str = "people_hire_placement_guard";
+pub const PLANNING_RESOURCE_BRANCH_GUARD: &str = "planning_resource_branch_guard";
+/// Native-owned approval-template read and caller-unit version assertion.
+pub const SPENDING_TEMPLATE_READ: &str = "spending_template_read";
+pub const SPENDING_TEMPLATE_GUARD: &str = "spending_template_guard";
+
 /// Ledger-only kind. Business effects are already owner-native statements on
 /// the caller's unit; this kind writes the caller's workflow-compatible
 /// receipt/audit/outbox under the caller Idempotency-Key. No business SQL runs.
@@ -577,6 +614,21 @@ pub const KINDS: &[&str] = &[
     PMS_ROLLOUT_ACTIVE_BRANCH,
     CALENDAR_ACCESS_ORGANIZATION_NODES,
     FINANCE_STARTER_ORGANIZATION_NODES,
+    ORG_READ_NODE_ACTIVE_SCOPE,
+    ORG_READ_NODE_ACTIVE_BRANCH,
+    ORG_GUARD_NODE_ACTIVE_SCOPE,
+    ORG_READ_BRANCH_NODES_OPTIONAL,
+    ORG_READ_ACTIVE_BRANCHES,
+    ORG_READ_HR_TRANSITION_DEADLINE,
+    ORG_READ_COMPANY_EXISTS,
+    ORG_READ_ACTIVE_COMPANY_BY_ID,
+    ORG_READ_COMPANY_DISPLAY_NAME,
+    ORG_READ_APPOINTED_AUTHORITY,
+    ORG_READ_DEPARTMENT_FLOW_HISTORY,
+    PEOPLE_HIRE_PLACEMENT_GUARD,
+    PLANNING_RESOURCE_BRANCH_GUARD,
+    SPENDING_TEMPLATE_READ,
+    SPENDING_TEMPLATE_GUARD,
 ];
 
 /// Tables admitted for the generic attachment owner version step. Column is
@@ -1081,6 +1133,51 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         FINANCE_STARTER_ORGANIZATION_NODES => {
             "SELECT id,kind,display_name FROM organization_nodes WHERE company_id=? AND kind IN ('branch','department') AND status='active' ORDER BY kind,id"
+        }
+        ORG_READ_NODE_ACTIVE_SCOPE => {
+            "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind=? AND status='active'"
+        }
+        ORG_READ_NODE_ACTIVE_BRANCH => {
+            "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active'"
+        }
+        ORG_GUARD_NODE_ACTIVE_SCOPE => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind=? AND status='active')"
+        }
+        ORG_READ_BRANCH_NODES_OPTIONAL => {
+            "SELECT id,display_name FROM organization_nodes WHERE company_id=? AND kind='branch' AND status='active' AND (?::text IS NULL OR id=?)"
+        }
+        ORG_READ_ACTIVE_BRANCHES => {
+            "SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)"
+        }
+        ORG_READ_HR_TRANSITION_DEADLINE => {
+            "SELECT min(effective_at) AS deadline FROM authority_seats WHERE company_id=? AND kind='hr' AND scope_id=? AND effective_at>?"
+        }
+        ORG_READ_COMPANY_EXISTS => {
+            "SELECT 1 FROM organization_nodes WHERE id=? AND kind='company'"
+        }
+        ORG_READ_ACTIVE_COMPANY_BY_ID => {
+            "SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'"
+        }
+        ORG_READ_COMPANY_DISPLAY_NAME => {
+            "SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'"
+        }
+        ORG_READ_APPOINTED_AUTHORITY => {
+            "SELECT 1 FROM authority_seats WHERE company_id=? AND person_id=? AND kind IN ('ceo','hr') AND effective_at<=? LIMIT 1"
+        }
+        ORG_READ_DEPARTMENT_FLOW_HISTORY => {
+            "SELECT department_id,version,published_by,reason,created_at FROM department_flow_versions WHERE company_id=? AND department_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY created_at DESC,department_id,version DESC"
+        }
+        PEOPLE_HIRE_PLACEMENT_GUARD => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND status='active') AND (?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active'))"
+        }
+        PLANNING_RESOURCE_BRANCH_GUARD => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind IN ('branch','headquarters') AND status='active')"
+        }
+        SPENDING_TEMPLATE_READ => {
+            "SELECT version,exceptions_json,reason FROM spending_approval_templates WHERE company_id=?"
+        }
+        SPENDING_TEMPLATE_GUARD => {
+            "COALESCE((SELECT version FROM spending_approval_templates WHERE company_id=?),1)=?"
         }
         _ => return None,
     })
@@ -2845,5 +2942,127 @@ mod tests {
         assert!(upper.starts_with("SELECT "));
         assert!(!upper.contains(" INSERT ") && !upper.contains(" UPDATE ") && !upper.contains(" DELETE "));
         assert!(!upper.contains(" FOR UPDATE ") && !upper.contains(" FOR SHARE ") && !upper.contains(" LOCK TABLE "));
+    }
+
+    /// Fixed owner-local reads and caller-unit guards retired from the remaining
+    /// Organization TypeScript adapters. Every statement is byte-identical to
+    /// the literal it replaced, parameterized, SELECT/EXISTS-only and free of
+    /// locks or mutations. Callers keep every permission and scope decision.
+    #[test]
+    fn remaining_owner_read_and_guard_kinds_are_byte_identical_and_read_only() {
+        const KINDS: &[(&str, &str, usize)] = &[
+            (
+                ORG_READ_NODE_ACTIVE_SCOPE,
+                "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind=? AND status='active'",
+                3,
+            ),
+            (
+                ORG_READ_NODE_ACTIVE_BRANCH,
+                "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active'",
+                3,
+            ),
+            (
+                ORG_GUARD_NODE_ACTIVE_SCOPE,
+                "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind=? AND status='active')",
+                3,
+            ),
+            (
+                ORG_READ_BRANCH_NODES_OPTIONAL,
+                "SELECT id,display_name FROM organization_nodes WHERE company_id=? AND kind='branch' AND status='active' AND (?::text IS NULL OR id=?)",
+                3,
+            ),
+            (
+                ORG_READ_ACTIVE_BRANCHES,
+                "SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)",
+                3,
+            ),
+            (
+                ORG_READ_HR_TRANSITION_DEADLINE,
+                "SELECT min(effective_at) AS deadline FROM authority_seats WHERE company_id=? AND kind='hr' AND scope_id=? AND effective_at>?",
+                3,
+            ),
+            (
+                ORG_READ_COMPANY_EXISTS,
+                "SELECT 1 FROM organization_nodes WHERE id=? AND kind='company'",
+                1,
+            ),
+            (
+                ORG_READ_ACTIVE_COMPANY_BY_ID,
+                "SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'",
+                1,
+            ),
+            (
+                ORG_READ_COMPANY_DISPLAY_NAME,
+                "SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'",
+                1,
+            ),
+            (
+                ORG_READ_APPOINTED_AUTHORITY,
+                "SELECT 1 FROM authority_seats WHERE company_id=? AND person_id=? AND kind IN ('ceo','hr') AND effective_at<=? LIMIT 1",
+                3,
+            ),
+            (
+                ORG_READ_DEPARTMENT_FLOW_HISTORY,
+                "SELECT department_id,version,published_by,reason,created_at FROM department_flow_versions WHERE company_id=? AND department_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY created_at DESC,department_id,version DESC",
+                2,
+            ),
+            (
+                PEOPLE_HIRE_PLACEMENT_GUARD,
+                "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND status='active') AND (?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active'))",
+                6,
+            ),
+            (
+                PLANNING_RESOURCE_BRANCH_GUARD,
+                "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind IN ('branch','headquarters') AND status='active')",
+                2,
+            ),
+            (
+                SPENDING_TEMPLATE_READ,
+                "SELECT version,exceptions_json,reason FROM spending_approval_templates WHERE company_id=?",
+                1,
+            ),
+            (
+                SPENDING_TEMPLATE_GUARD,
+                "COALESCE((SELECT version FROM spending_approval_templates WHERE company_id=?),1)=?",
+                2,
+            ),
+        ];
+        assert_eq!(KINDS.len(), 15);
+        for (kind, expected, binds) in KINDS {
+            assert!(supported(kind), "kind must be allow listed: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(statement, *expected, "SQL must match the retired literal: {kind}");
+            assert!(
+                statement.starts_with("SELECT ")
+                    || statement.starts_with("EXISTS(SELECT ")
+                    || statement.starts_with("COALESCE((SELECT "),
+                "kind must be a read-only predicate: {kind}"
+            );
+            for forbidden in [
+                "INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE",
+                "LOCK TABLE", "pg_advisory",
+            ] {
+                assert!(
+                    !statement.contains(forbidden),
+                    "kind must not mutate or lock: {kind} contains {forbidden}"
+                );
+            }
+            assert!(
+                statement.contains("company_id=?") || statement.contains("WHERE id=?"),
+                "kind must be Company or id scoped: {kind}"
+            );
+            assert_eq!(
+                statement.matches('?').count(),
+                *binds,
+                "kind parameter count: {kind}"
+            );
+            let values = vec![Value::from("value"); *binds];
+            let (resolved, bound) = owner_statement(kind, &values)
+                .unwrap_or_else(|_| panic!("owner statement must bind every placeholder: {kind}"));
+            assert_eq!(resolved, *expected);
+            assert_eq!(bound.len(), *binds);
+            assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
+            assert!(owner_statement(kind, &[]).is_err(), "{kind}");
+        }
     }
 }

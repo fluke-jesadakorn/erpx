@@ -79,9 +79,12 @@ describe('Organization read-tail r26 column/alias-parameterized families', () =>
 
   test('inline literals are gone and every fact reader calls its helper', () => {
     expect(legalScope).not.toContain("AND kind=? AND status='active'");
-    expect(legalScope.split('nodeActiveScope(').length - 1).toBe(2);
+    expect(legalScope.split('nodeActiveScope(').length - 1).toBe(0);
+    expect(legalScope).toContain("'org_read_node_active_scope'");
+    expect(legalScope).toContain("'org_read_node_active_branch'");
     expect(collaborationHome).not.toContain("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind=?");
-    expect(collaborationHome.split('nodeActiveScope(').length - 1).toBe(1);
+    expect(collaborationHome.split('nodeActiveScope(').length - 1).toBe(0);
+    expect(collaborationHome).toContain("'org_guard_node_active_scope'");
     expect(staffDefaults).not.toContain('SELECT coalesce(max(version),0) version FROM');
     expect(staffDefaults.split('maxVersionSource(').length - 1).toBe(0);
     expect(staffDefaults).toContain("'staff_default_leave_version',[actor.companyId,id]");

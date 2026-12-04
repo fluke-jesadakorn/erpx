@@ -102,7 +102,7 @@ describe('Organization read-tail r57 dedupe', () => {
     // delegate to the same r57 renderer; the r51/r55 helpers stay at the site.
     const approvals = read('workflow-approvals-facts.ts');
     expect(count(approvals, 'EXISTS(SELECT 1 FROM authority_seats ')).toBe(0);
-    expect(approvals).toContain("import {authoritySeatCompanyRead} from './organization-read-tail-sources-r51';");
+    expect(approvals).toContain("import {nativeOrgOne} from './native-organization-owner-write';");
     expect(approvals).toContain("import {personEngagementJoin} from './organization-read-tail-sources-r55';");
     expect(count(approvals, 'authoritySeatExistsSql(')).toBe(2);
   });
@@ -157,7 +157,7 @@ describe('Organization read-tail r57 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(163);
+    expect(total).toBe(159);
     expect(total).toBeLessThan(214);
   });
 });

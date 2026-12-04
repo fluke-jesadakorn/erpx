@@ -142,18 +142,22 @@ describe('Organization owner-local read tail', () => {
     expect(ORG_NODE_DISPLAY_NAME_SOURCE).toBe('SELECT display_name FROM organization_nodes WHERE id=?');
   });
 
-  it('shares one canonical Company-scoped display-name source across the finance/payroll company reads', async () => {
-    const {ORG_COMPANY_DISPLAY_NAME_SOURCE} = await import('../../../modules/organization/server/src/adapters/org-sources');
+  it('routes both Company display-name reads through one native owner kind', async () => {
     const {financeSalesCompanyName} = await import('@erpx/organization-server/adapters/finance-sales-company');
     const {companySource} = await import('@erpx/organization-server/adapters/payroll-payslip-company');
-    const seen: string[] = [];
-    const first = vi.fn(async (column?: string) => column === 'display_name' ? 'Acme' : {display_name: 'Acme'});
-    const bind = vi.fn(() => ({first}));
-    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
+    one.mockClear();
+    const handle = db();
+    one.mockResolvedValueOnce({display_name: 'Acme'} as never);
     await expect(financeSalesCompanyName(handle, 'company')).resolves.toBe('Acme');
+    one.mockResolvedValueOnce({display_name: 'Acme'} as never);
     await expect(companySource(handle).company('company')).resolves.toEqual({display_name: 'Acme'});
-    expect(seen).toEqual([ORG_COMPANY_DISPLAY_NAME_SOURCE, ORG_COMPANY_DISPLAY_NAME_SOURCE]);
-    expect(ORG_COMPANY_DISPLAY_NAME_SOURCE).toBe("SELECT display_name FROM organization_nodes WHERE id=? AND kind='company'");
+    expect(one.mock.calls).toEqual([
+      [handle, 'company', 'org_read_company_display_name', ['company']],
+      [handle, 'company', 'org_read_company_display_name', ['company']],
+    ]);
+    expect(handle.prepare).not.toHaveBeenCalled();
+    one.mockResolvedValueOnce(null as never);
+    await expect(financeSalesCompanyName(handle, 'company')).resolves.toBe('company');
   });
 
   it('shares one canonical authority-seats projection fragment across the IAM and workflow consumers', async () => {
@@ -167,14 +171,18 @@ describe('Organization owner-local read tail', () => {
     const {ORG_ACTIVE_BRANCHES_SOURCE} = await import('../../../modules/organization/server/src/adapters/org-sources');
     const {collaborationHomeSources} = await import('@erpx/organization-server/adapters/collaboration-home-sources');
     const {betaManagementFacts} = await import('@erpx/organization-server/adapters/beta-management-facts');
+    all.mockClear();
     const rows = [{id: 'branch', display_name: 'Branch'}] as never[];
+    all.mockResolvedValueOnce(rows);
+    const handle = db();
+    await expect(collaborationHomeSources(handle).branches('company', 'branch', 'branch')).resolves.toEqual({results: rows});
+    expect(all).toHaveBeenCalledWith(handle, 'company', 'org_read_active_branches', ['company', 'branch', 'branch']);
     const rowsAll = vi.fn(async () => ({results: rows}));
     const bind = vi.fn(() => ({all: rowsAll}));
     const seen: string[] = [];
-    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
-    await expect(collaborationHomeSources(handle).branches('company', 'branch', 'branch')).resolves.toEqual({results: rows});
-    await expect(betaManagementFacts(handle).branches('company', 'branch', 'branch')).resolves.toEqual(rows);
-    expect(seen).toEqual([ORG_ACTIVE_BRANCHES_SOURCE, ORG_ACTIVE_BRANCHES_SOURCE]);
+    const legacy = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
+    await expect(betaManagementFacts(legacy).branches('company', 'branch', 'branch')).resolves.toEqual(rows);
+    expect(seen).toEqual([ORG_ACTIVE_BRANCHES_SOURCE]);
     expect(ORG_ACTIVE_BRANCHES_SOURCE).toBe("SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)");
   });
 
@@ -473,7 +481,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
     expect(sha(SQL)).toBe('884e6239956ea25739936acc37fdee49c341f7dfa062478905c548507826a501');
     const registry = read('organization_owner_write.rs');
     expect(registry).toContain(`pub const FINANCE_STARTER_ORGANIZATION_NODES: &str = "${KIND}";`);
-    expect(registry).toContain(`    FINANCE_STARTER_ORGANIZATION_NODES,\n];`);
+    expect(registry).toContain(`    FINANCE_STARTER_ORGANIZATION_NODES,\n`);
     expect(registry).toContain(`        FINANCE_STARTER_ORGANIZATION_NODES => {\n            "${SQL}"\n        }`);
     expect(registry).not.toMatch(/FINANCE_STARTER_ORGANIZATION_NODES => \{[\s\S]{0,200}(INSERT|UPDATE|DELETE|FOR UPDATE|LOCK TABLE)/);
   });
@@ -488,7 +496,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(163);
+    expect(total).toBe(159);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import { nodeExistsGuard } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r50';
 
 vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: (db: unknown, commandId: string, step: string, query: string, args: (string | number | null)[]) => ({
@@ -22,18 +21,19 @@ import { peopleHirePlacementFacts } from '../../../modules/organization/server/s
 import { peopleDirectoryOrganizationFacts } from '../../../modules/organization/server/src/adapters/people-directory-facts';
 
 const db = {} as never;
-type Captured = { commandId: string; step: string; query: string; args: (string | number | null)[] };
 
 describe('Organization read-tail r53 retirement', () => {
-  test('hire-placement guard13 keeps its exact SQL and binds through nodeExistsGuard', () => {
-    const guard = peopleHirePlacementFacts(db).guard13('k', 'hire-placement', 'b', 'c', 'd1', 'd2', 'c2', 'b2') as unknown as Captured;
-    expect(guard.query).toBe(
-      "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND status='active') AND (?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND status='active'))",
-    );
-    expect(guard.query).toBe(`${nodeExistsGuard("status='active'")} AND (?::text IS NULL OR ${nodeExistsGuard("branch_id=? AND status='active'")})`);
-    expect(guard.commandId).toBe('k');
+  test('hire-placement guard13 sends the typed native kind with unchanged binds', () => {
+    nativeGuard.mockClear();
+    const guard = peopleHirePlacementFacts(db).guard13('k', 'hire-placement', 'b', 'c', 'd1', 'd2', 'c2', 'b2') as unknown as {
+      kind: string; key: string; step: string; values: unknown[]; companyId: string;
+    };
+    expect(guard.kind).toBe('people_hire_placement_guard');
+    expect(guard.key).toBe('k');
     expect(guard.step).toBe('hire-placement');
-    expect(guard.args).toEqual(['b', 'c', 'd1', 'd2', 'c2', 'b2']);
+    expect(guard.values).toEqual(['b', 'c', 'd1', 'd2', 'c2', 'b2']);
+    expect(guard.companyId).toBe('c');
+    expect(nativeGuard).toHaveBeenCalledWith('people_hire_placement_guard', 'k', 'hire-placement', ['b', 'c', 'd1', 'd2', 'c2', 'b2'], db, 'c');
   });
 
   test('directory guard4 sends the typed native kind with unchanged binds', () => {
@@ -61,7 +61,7 @@ describe('Organization read-tail r53 retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(163);
+    expect(space).toBe(159);
     expect(space).toBeLessThan(224);
   });
 });

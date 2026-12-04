@@ -1,5 +1,4 @@
 import "server-only";
-import {companyNodeByIdKind} from './organization-column-alias-families-r31';
 import {activeNodeByKind} from './organization-column-alias-families-r27';
 import {ownerProjection} from './organization-column-alias-families-r35';
 
@@ -17,9 +16,6 @@ export const ORG_BRANCH_COMPANY_SOURCE =
  * Each caller keeps its own binding and supplied transaction. */
 export const ORG_NODE_DISPLAY_NAME_SOURCE =
   "SELECT display_name FROM organization_nodes WHERE id=?";
-/** Canonical Company-scoped display-name read shared by the finance/people owner facts.
- * Each caller keeps its own binding and supplied transaction. */
-export const ORG_COMPANY_DISPLAY_NAME_SOURCE = companyNodeByIdKind('display_name');
 /** Canonical active branch-list read shared by the collaboration home and beta management readers.
  * Each caller keeps its own binding and supplied transaction. */
 export const ORG_ACTIVE_BRANCHES_SOURCE =

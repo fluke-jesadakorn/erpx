@@ -84,7 +84,8 @@ describe('Organization read-tail r27 column/kind-parameterized families', () => 
 
   test('inline literals are gone and every fact reader calls its r27 helper', () => {
     expect(financeIntercompany).not.toContain("SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'");
-    expect(financeIntercompany.split('activeNodeByKind(').length - 1).toBe(1);
+    expect(financeIntercompany.split('activeNodeByKind(').length - 1).toBe(0);
+    expect(financeIntercompany).toContain("nativeOrgOne<{id:string}>(db,id,'org_read_active_company_by_id',[id])");
     expect(attachmentMigration).not.toContain("SELECT company_id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'");
     expect(attachmentMigration).not.toContain("SELECT company_id,id branch_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'");
     expect(attachmentMigration.split('activeNodeByKind(').length - 1).toBe(2);

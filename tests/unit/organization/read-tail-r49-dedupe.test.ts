@@ -125,7 +125,7 @@ describe('Organization read-tail r49 dedupe', () => {
     const approvals = read('workflow-approvals-facts.ts');
     // The owner reorg rewrote the workspace import specifiers; the SQL body is unchanged.
     expect(createHash('sha256').update(approvals).digest('hex')).toBe(
-      '0a5634bf266bc2457d46753b39a1b205941557ad260b4e32a3d3657f55b92a04',
+      '809cc769a1bd4c4ab0de04e47d0d72e56a457cfa8080b408fe89e819d887eb55',
     );
     expect(approvals.split('EXISTS(SELECT 1 FROM authority_seats').length - 1).toBe(0);
     expect(approvals.split('authoritySeatExistsSql(').length - 1).toBe(2);
@@ -149,7 +149,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59 folds two executive-metric count heads (-2 literals, +1 renderer): 209 - 1 = 208.
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
-    expect(space).toBe(163);
+    expect(space).toBe(159);
     expect(space).toBeLessThan(237);
   });
 });

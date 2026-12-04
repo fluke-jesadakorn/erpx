@@ -99,13 +99,13 @@ describe('Organization read-tail r58 dedupe', () => {
       expect(approvals).toContain('authoritySeatExistsSql(`' + c.tail + '`)');
       expect(approvals).not.toContain(oracle(c.tail));
     }
-    expect(approvals).toContain("import {authoritySeatCompanyRead} from './organization-read-tail-sources-r51';");
+    expect(approvals).toContain("import {nativeOrgOne} from './native-organization-owner-write';");
     expect(approvals).toContain("import {personEngagementJoin} from './organization-read-tail-sources-r55';");
     expect(approvals).toContain('[company_id,appointedPersonId,userId]');
     expect(approvals).toContain('value2);}};}');
     expect(approvals).not.toMatch(/FOR (UPDATE|SHARE)/);
     // The owner reorg rewrote the workspace import specifiers; the SQL body is unchanged.
-    expect(sha(approvals)).toBe('0a5634bf266bc2457d46753b39a1b205941557ad260b4e32a3d3657f55b92a04');
+    expect(sha(approvals)).toBe('809cc769a1bd4c4ab0de04e47d0d72e56a457cfa8080b408fe89e819d887eb55');
   });
 
   test('r48 holder guard, other helpers, locks and spaced joins stay untouched', () => {
@@ -155,8 +155,8 @@ describe('Organization read-tail r58 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(163);
-    expect(total).toBe(163);
+    expect(total).toBe(159);
+    expect(total).toBe(159);
     expect(total).toBeLessThan(211);
   });
 });

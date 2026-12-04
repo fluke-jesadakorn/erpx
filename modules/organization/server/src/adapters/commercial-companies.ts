@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { activeCompanyNodes } from './organization-read-tail-sources-r42';
-import { authoritySeatCompanyRead } from './organization-read-tail-sources-r51';
+import {nativeOrgOne} from './native-organization-owner-write';
 
 /** Provider listing, called only after Platform Commercial authorization. */
 export async function commercialCompanies(db: SqlDatabase) {
@@ -16,7 +16,6 @@ export async function lockLegacyOrganizationAccess(db: SqlDatabase) {
 
 /** A future HR appointment can change the published module ceiling by time alone. */
 export async function nextLegacyOrganizationTransition(db: SqlDatabase, companyId: string, observedAt: number) {
-  const row = await db.prepare(authoritySeatCompanyRead('min(effective_at) AS deadline', "kind='hr' AND scope_id=? AND effective_at>?"))
-    .bind(companyId, companyId, observedAt).first<{ deadline: number | null }>();
+  const row = await nativeOrgOne<{ deadline: number | null }>(db, companyId, 'org_read_hr_transition_deadline', [companyId, companyId, observedAt]);
   return row?.deadline === null || row?.deadline === undefined ? null : Number(row.deadline);
 }

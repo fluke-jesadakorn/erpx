@@ -1,5 +1,5 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {nodeActiveScope} from './organization-column-alias-families';
-export async function legalPeopleActiveUnit(db: SqlDatabase, companyId: string, id: string, kind: string) { return Boolean(await db.prepare(nodeActiveScope('kind')).bind(id, companyId, kind).first()); }
-export async function legalPeopleDepartmentInBranch(db: SqlDatabase, companyId: string, department: string, branch: string) { return Boolean(await db.prepare(nodeActiveScope('branch_id')).bind(department, companyId, branch).first()); }
+import {nativeOrgOne} from './native-organization-owner-write';
+export async function legalPeopleActiveUnit(db: SqlDatabase, companyId: string, id: string, kind: string) { return !!(await nativeOrgOne(db, companyId, 'org_read_node_active_scope', [id, companyId, kind])); }
+export async function legalPeopleDepartmentInBranch(db: SqlDatabase, companyId: string, department: string, branch: string) { return !!(await nativeOrgOne(db, companyId, 'org_read_node_active_branch', [department, companyId, branch])); }
