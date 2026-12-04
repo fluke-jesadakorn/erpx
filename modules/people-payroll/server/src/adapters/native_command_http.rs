@@ -62,6 +62,19 @@ pub trait NativeCommandHttpBackend: Send + Sync {
             ))
         })
     }
+
+    /// Return the fixed transaction-local command assertion for a guard kind.
+    /// The default fails closed; composition that supports caller-unit guards
+    /// overrides it with the owner condition registry.
+    fn plan_guard<'a>(&'a self, _request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_UNSUPPORTED",
+                "The native people-payroll guard plan is unavailable.",
+            ))
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -468,6 +481,72 @@ async fn company_ledger_plan(
     }
 }
 
+/// Caller-unit assertion plan on the Holding route. The owner returns the
+/// fixed `command_assertions` INSERT for the guard kind; the caller executes it
+/// in its open transaction.
+async fn guard_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        let key = mutation_key(&headers)?;
+        let command = bounded_body(request).await?;
+        if !command.kind.starts_with("pp_guard_") || command.operation.is_none() {
+            return Err(invalid());
+        }
+        target
+            .backend
+            .plan_guard(NativeCommandHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command: &command,
+                key: &key,
+            })
+            .await
+            .map(|reply| reply.value())
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn company_guard_plan(
+    State(state): State<Arc<AppState>>,
+    Path(company_id): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let backend = state.companies.get(&company_id).ok_or_else(missing)?.clone();
+        let headers = request.headers().clone();
+        let key = mutation_key(&headers)?;
+        let command = bounded_body(request).await?;
+        if !command.kind.starts_with("pp_guard_") || command.operation.is_none() {
+            return Err(invalid());
+        }
+        backend
+            .plan_guard(NativeCommandHttpRequest {
+                host: "",
+                holding_slug: "",
+                headers: &headers,
+                command: &command,
+                key: &key,
+            })
+            .await
+            .map(|reply| reply.value())
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
 /// Browser-facing router: exact registered Holding host/origin + one key.
 pub fn native_command_router(
     targets: Vec<NativeCommandHttpTarget>,
@@ -505,6 +584,10 @@ pub fn native_command_router(
             "/api/v1/holdings/{holding_slug}/people-payroll/ledger-plan",
             post(ledger_plan),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/people-payroll/guard-plan",
+            post(guard_plan),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
             companies: BTreeMap::new(),
@@ -529,6 +612,10 @@ pub fn native_command_company_router(
         .route(
             "/api/v1/companies/{company_id}/people-payroll/ledger-plan",
             post(company_ledger_plan),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/people-payroll/guard-plan",
+            post(company_guard_plan),
         )
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),

@@ -407,6 +407,59 @@ export async function nativePpLedger(
   }
 }
 
+/** Owner-planned transaction-local assertion. The Rust guard route returns the
+ * fixed `command_assertions` INSERT for the caller's key and step; this
+ * descriptor executes it on the caller's already-open unit. */
+export function nativePpGuard(kind: string, key: string, step: string, values: readonly unknown[]): SqlStatement {
+  const bound = [...values];
+  const context: { companyId?: string; now?: number; db?: SqlDatabase } = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const config = configuration();
+    const companyId = context.companyId ?? '';
+    if (!identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) || !identifier(step)) return unavailable();
+    const holding = config.holdings.find(item => item.companyId === companyId);
+    if (!holding) return unavailable();
+    const headers = target(config, holding);
+    headers['idempotency-key'] = key;
+    headers['x-erpx-context-company'] = companyId;
+    const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/people-payroll/guard-plan`, config.privateBaseUrl);
+    const body = JSON.stringify({ kind, values: bound, now: context.now ?? Date.now(), operation: step });
+    if (new TextEncoder().encode(body).length > 64 * 1024) return unavailable();
+    let response: Response;
+    try {
+      response = await nativeRequest(url, { method: 'POST', headers, body }, config.timeoutMs);
+    } catch {
+      return unavailable();
+    }
+    const payload = await response.json().catch((): unknown => null);
+    const data = record(payload) && record(payload.data) ? payload.data : null;
+    if (response.status !== 200 || !data || typeof data.sql !== 'string' || !Array.isArray(data.values)) {
+      if (response.status >= 400 && response.status < 500) {
+        const error = record(payload) && record(payload.error) ? payload.error : undefined;
+        throw new ApiError(response.status, typeof error?.code === 'string' ? error.code : 'NATIVE_PEOPLE_PAYROLL_GUARD_FAILED', typeof error?.message === 'string' ? error.message : 'The native people-payroll guard was rejected.');
+      }
+      return unavailable();
+    }
+    const database = callerUnit.getStore()?.database ?? context.db;
+    if (!database) return unavailable();
+    const statement = await database.prepare(data.sql).bind(...data.values.map(value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value)).run();
+    return { results: [], success: true, meta: { changes: Number(statement.meta?.changes ?? 1), duration: 0 } };
+  };
+  const statement: SqlStatement & {
+    __nativeWrite: true;
+    withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }): SqlStatement;
+  } = {
+    __nativeWrite: true,
+    withContext(next) { Object.assign(context, next); return statement; },
+    bind(...extra: unknown[]): SqlStatement { bound.push(...extra); return statement; },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await run(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> { await run(); return { results: [], success: true, meta: { changes: 1, duration: 0 } }; },
+    async run<T = Record<string, unknown>>(): Promise<SqlResult<T>> { const result = await run(); return result as SqlResult<T>; },
+    async raw<T = unknown[]>(): Promise<T[]> { await run(); return [] as T[]; },
+  };
+  return statement;
+}
+
 /** QueryResult-compatible view for Postgres-style call sites. The command
  * carries no SQL; only the kind and positional values cross the wire. */
 export async function nativePpQuery<T = Record<string, unknown>>(

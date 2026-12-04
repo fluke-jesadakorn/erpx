@@ -16,7 +16,7 @@ import { ppRd27IdByIdCompanySql } from './pp-read-tail-r27-sources';
 import { PP_RD28_ADVANCE_REPAYMENTS_SQL } from './pp-read-tail-r28-sources';
 import { PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, PP_RD24_STATUTORY_PACK_GUARD, PP_RD24_APPROVED_RUN_EVIDENCE_GUARD } from './pp-read-tail-r24-sources';
 import { ppRd21IdCompanyStatusVersionGuard } from './pp-read-tail-r21-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {activePayee} from './pp-read-tail-r53-native';
 import { countryPacks, payrollPostingAccountMappings } from './pp-read-tail-r65-native';
 import {PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL} from './pp-read-tail-r19-sources';
@@ -472,7 +472,7 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         guard183(commandId: string, value: string, id: string, sourceId: string, net_minor: number, input_snapshot_json: string) { return assertion(database, commandId, value, ppRd37StatusGuard5("hr_payroll_items", "run_id", "posted", "net_minor", "input_snapshot_json"), [id, sourceId, net_minor, input_snapshot_json]); },
         stageCreatePaymentBatchStatements(batchId: string, companyId: string, sourceType: "contractor" | "payroll", sourceId: string, currency: string, value: "draft", formatCode: string, total: number, value2: string | null, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_37').bind(batchId, companyId, sourceType, sourceId, currency, value, formatCode, total, value2, userId, now, now2); },
         guard185(...args) { return payrollFinanceFacts(database).guard185(...args); },
-        guard186(commandId: string, value: "contractor-batch-unique", companyId: string, sourceId: string, batchId: string) { return assertion(database, commandId, value, "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE company_id=? AND source_type='contractor' AND source_id=? AND status<>'cancelled' AND id<>?)", [companyId, sourceId, batchId]); },
+        guard186(commandId: string, value: "contractor-batch-unique", companyId: string, sourceId: string, batchId: string) { return nativePpGuard("pp_guard_contractor_batch_unique", commandId, value, [companyId, sourceId, batchId]); },
         stageCreatePaymentBatchEffect(...args) { return payrollFinanceFacts(database).stageCreatePaymentBatchEffect(...args); },
         stageCreatePaymentBatchEffect2(value: string, batchId: string, engagement_id: string | null, person_id: string | null, value2: string, value3: string, net_minor: number, currency: string) { return nativePpStatement('people_payroll_stmt_38').bind(value, batchId, engagement_id, person_id, value2, value3, net_minor, currency); },
         readPreparePaymentRetryBatch(batchId: string, companyId: string) {
@@ -481,8 +481,8 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         readPreparePaymentRetryFailed(batchId: string) {
             return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FAILED_COUNT, [batchId]);
         },
-        guard191(commandId: string, value: "batch-retry-version", batchId: string, companyId: string, expectedVersion: number) { return assertion(database, commandId, value, "EXISTS(SELECT 1 FROM hr_payment_batches WHERE id=? AND company_id=? AND source_type='payroll' AND status='partially_settled' AND version=?)", [batchId, companyId, expectedVersion]); },
-        guard192(commandId: string, value: "batch-retry-items", batchId: string) { return assertion(database, commandId, value, ppRd31StatusGuard(false, 'hr_payment_batch_items', 'batch_id', 'failed'), [batchId]); },
+        guard191(commandId: string, value: "batch-retry-version", batchId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_batch_retry_version", commandId, value, [batchId, companyId, expectedVersion]); },
+        guard192(commandId: string, value: "batch-retry-items", batchId: string) { return nativePpGuard("pp_guard_batch_retry_items", commandId, value, [batchId]); },
         stagePreparePaymentRetryEffect(userId: string, now: number, batchId: string, companyId: string, expectedVersion: number) { return nativePpStatement('people_payroll_stmt_39').bind(userId, now, batchId, companyId, expectedVersion); },
         readApprovePaymentBatchBatch(batchId: string, companyId: string) {
             return one<{ status: string; version: number; source_type: string; created_by: string; retry_requested_by: string | null }>(PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE, [batchId, companyId]);
@@ -499,10 +499,10 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         readExportPaymentBatchV2Posted(source_id: string, reference: string, source_id2: string) {
             return one<{ id: string; engagement_id: string; net_minor: number; currency: string; input_snapshot_json: string }>(PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_POSTED, [source_id, reference, source_id2]);
         },
-        guard201(commandId: string, value: string, source_id: string, id: string, id2: string, batchId: string, eligibleStatus: "failed" | "outstanding", reference: string, person_id: string, payee_name: string, amount_minor: number, currency: string, net_minor: number, currency2: string, input_snapshot_json: string) { return assertion(database, commandId, value, "EXISTS(SELECT 1 FROM hr_payment_batch_items b JOIN hr_payroll_items p ON p.run_id=? AND p.id=? WHERE b.id=? AND b.batch_id=? AND b.status=? AND b.reference=? AND b.person_id=? AND b.payee_name=? AND b.amount_minor=? AND b.currency=? AND p.status='posted' AND p.net_minor=? AND p.currency=? AND p.input_snapshot_json=?)", [source_id, id, id2, batchId, eligibleStatus, reference, person_id, payee_name, amount_minor, currency, net_minor, currency2, input_snapshot_json]); },
-        guard202(commandId: string, value: "batch-export-version", batchId: string, companyId: string, version: number) { return assertion(database, commandId, value, ppRd21IdCompanyStatusVersionGuard('hr_payment_batches', 'approved'), [batchId, companyId, version]); },
-        guard203(commandId: string, value: "batch-export-items", batchId: string, eligibleStatus: "failed" | "outstanding", length: number) { return assertion(database, commandId, value, "(SELECT COUNT(*) FROM hr_payment_batch_items WHERE batch_id=? AND status=?)=?", [batchId, eligibleStatus, length]); },
-        guard204(commandId: string, value: "posted-payroll-source", source_id: string, companyId: string) { return assertion(database, commandId, value, PP_RD23_POSTED_PAYROLL_RUN_GUARD, [source_id, companyId]); },
+        guard201(commandId: string, value: string, source_id: string, id: string, id2: string, batchId: string, eligibleStatus: "failed" | "outstanding", reference: string, person_id: string, payee_name: string, amount_minor: number, currency: string, net_minor: number, currency2: string, input_snapshot_json: string) { return nativePpGuard("pp_guard_batch_export_item", commandId, value, [source_id, id, id2, batchId, eligibleStatus, reference, person_id, payee_name, amount_minor, currency, net_minor, currency2, input_snapshot_json]); },
+        guard202(commandId: string, value: "batch-export-version", batchId: string, companyId: string, version: number) { return nativePpGuard("pp_guard_batch_export_version", commandId, value, [batchId, companyId, version]); },
+        guard203(commandId: string, value: "batch-export-items", batchId: string, eligibleStatus: "failed" | "outstanding", length: number) { return nativePpGuard("pp_guard_batch_export_items", commandId, value, [batchId, eligibleStatus, length]); },
+        guard204(commandId: string, value: "posted-payroll-source", source_id: string, companyId: string) { return nativePpGuard("pp_guard_posted_payroll_source", commandId, value, [source_id, companyId]); },
         stageExportPaymentBatchV2Effect(value: string, companyId: string, batchId: string, version: number, fileKey: string, checksum: string, length: number, total: number, userId: string, now: number) { return nativePpStatement('people_payroll_stmt_41').bind(value, companyId, batchId, version, fileKey, checksum, length, total, userId, now); },
         stageExportPaymentBatchV2Effect2(fileKey: string, checksum: string, now: number, now2: number, batchId: string, companyId: string, version: number) { return nativePpStatement('people_payroll_stmt_42').bind(fileKey, checksum, now, now2, batchId, companyId, version); },
         readConfirmPaymentBatchBatch(batchId: string, companyId: string) {
@@ -511,7 +511,7 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         readConfirmPaymentBatchItems(batchId: string) {
             return nativePeoplePayrollReadAll<{ id: string; reference: string; status: string; amount_minor: number; engagement_id: string | null }>(PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS, [batchId], database);
         },
-        guard209(commandId: string, value: "payment-batch-version", batchId: string, companyId: string, version: number, status: string) { return assertion(database, commandId, value, ppRd26IdCompanyVersionStatusGuard('hr_payment_batches'), [batchId, companyId, version, status]); },
+        guard209(commandId: string, value: "payment-batch-version", batchId: string, companyId: string, version: number, status: string) { return nativePpGuard("pp_guard_batch_payment_version", commandId, value, [batchId, companyId, version, status]); },
         readConfirmPaymentBatchPosting(...args) { return payrollFinanceFacts(database).readConfirmPaymentBatchPosting(...args); },
         readConfirmPaymentBatchPayables(...args) { return payrollFinanceFacts(database).readConfirmPaymentBatchPayables(...args); },
         readConfirmPaymentBatchBankAccount(...args) { return payrollFinanceFacts(database).readConfirmPaymentBatchBankAccount(...args); },

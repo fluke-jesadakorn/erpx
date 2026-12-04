@@ -9,7 +9,7 @@
 //! receipt/audit/outbox ledger. No SQL for business rows and no authority
 //! minting lives here.
 use erpx_people_payroll_server::public::native_command::{
-    NativeCommand, PgNativeCommandRepository, execute_native_command,
+    NativeCommand, PgNativeCommandRepository, execute_native_command, guard_statement,
 };
 use erpx_people_payroll_server::public::native_command_http::{
     NativeCommandHttpBackend, NativeCommandHttpFuture, NativeCommandHttpRequest,
@@ -292,6 +292,41 @@ fn ledger_plan(caller: &Caller, key: &str, now: i64, receipt: &Receipt) -> Vec<s
 }
 
 impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrollNativeBackend<C> {
+    fn plan_guard<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async move {
+            let caller = caller(request.headers)?;
+            let command = request.command;
+            let guard = guard_statement(&command.kind).ok_or_else(|| {
+                BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_INVALID",
+                    "Use one registered guard plan.",
+                )
+            })?;
+            let step = command.operation.as_deref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_INVALID",
+                    "Use one registered guard plan.",
+                )
+            })?;
+            if command.values.len() != guard.bind_count {
+                return Err(BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_INVALID",
+                    "Use one registered guard plan.",
+                ));
+            }
+            let sql = format!(
+                "INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)",
+                guard.condition
+            );
+            let mut values = vec![json!(request.key), json!(step)];
+            values.extend(command.values.iter().cloned());
+            Ok(NativeCommandHttpResponse {
+                data: json!({"sql": sql, "values": values}),
+                context: json!({"companyId": caller.company_id}),
+            })
+        })
+    }
+
     fn plan_ledger<'a>(
         &'a self,
         request: NativeCommandHttpRequest<'a>,

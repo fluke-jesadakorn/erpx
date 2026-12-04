@@ -2,7 +2,7 @@
 //! route used by system workers. The owner crate owns the allow-list, SQL and
 //! adapter; this module only opens the caller Company's serializable unit.
 use erpx_people_payroll_server::public::native_command::{
-    NativeCommand, PgNativeCommandRepository, execute_native_command,
+    NativeCommand, PgNativeCommandRepository, execute_native_command, guard_statement,
 };
 use erpx_people_payroll_server::public::native_command_http::{
     NativeCommandHttpBackend, NativeCommandHttpFuture, NativeCommandHttpRequest,
@@ -37,6 +37,55 @@ impl PeopleCommandBackend {
 }
 
 impl NativeCommandHttpBackend for PeopleCommandBackend {
+    fn plan_guard<'a>(
+        &'a self,
+        request: NativeCommandHttpRequest<'a>,
+    ) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async move {
+            let company = request
+                .headers
+                .get("x-erpx-context-company")
+                .and_then(|value| value.to_str().ok())
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| {
+                    BusinessError::invalid(
+                        "NATIVE_PEOPLE_PAYROLL_CONTEXT_REQUIRED",
+                        "Use one bounded native people-payroll command.",
+                    )
+                })?
+                .to_owned();
+            let command = request.command;
+            let guard = guard_statement(&command.kind).ok_or_else(|| {
+                BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_INVALID",
+                    "Use one registered guard plan.",
+                )
+            })?;
+            let step = command.operation.as_deref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_INVALID",
+                    "Use one registered guard plan.",
+                )
+            })?;
+            if command.values.len() != guard.bind_count {
+                return Err(BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_GUARD_PLAN_INVALID",
+                    "Use one registered guard plan.",
+                ));
+            }
+            let sql = format!(
+                "INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)",
+                guard.condition
+            );
+            let mut values = vec![json!(request.key), json!(step)];
+            values.extend(command.values.iter().cloned());
+            Ok(NativeCommandHttpResponse {
+                data: json!({"sql": sql, "values": values}),
+                context: json!({"companyId": company}),
+            })
+        })
+    }
+
     fn plan_ledger<'a>(
         &'a self,
         request: NativeCommandHttpRequest<'a>,
