@@ -102,7 +102,6 @@ import { attachmentServiceManufacturingFacts } from "@erpx/manufacturing-server/
 import { attachmentServiceIdentityAccessFacts } from "@erpx/identity-access-server/public/attachments-service-facts";
 import { attachmentServiceManageErpxFacts } from "@erpx/manage-erpx-server/public/attachments-service-facts";
 function fieldNativeFailure(error:unknown) { return error && typeof error==='object' && 'constraint' in error && error.constraint==='field_file_native_writer' ? new ApiError(503,'FIELD_FILES_NATIVE_REQUIRED','The native Field file service is required.') : undefined; }
-const legacyWriterAssertSql = "SELECT erpx_files_assert_legacy_writer(?,?)";
 const nativeDatabases = new WeakMap<AttachmentServiceUnit<SqlStatement>, SqlDatabase>();
 const expenseScopesByUnit = new WeakMap<AttachmentServiceUnit<SqlStatement>, readonly PayrollAttachmentPurchase[]>();
 type AttachmentRequestBoundary = {
@@ -277,8 +276,8 @@ function unit(db: SqlDatabase, inheritedHospitality: readonly HospitalityAttachm
         bindingGuard2: facts => repository(db).bindingGuard2(facts),
         bindingGuard3: facts => repository(db).bindingGuard3(facts),
         atomic: action => isTransactionalSqlDatabase(db) ? db.transaction(tx => runOwnedAction(tx,action)) : action(context),
-        legacyWriterGuard: async (kind,id) => {try {await db.prepare(legacyWriterAssertSql).bind(kind,id).run();} catch(error) {throw fieldNativeFailure(error) ?? error;}},
-        legacyWriterEffect: (kind,id) => db.prepare(legacyWriterAssertSql).bind(kind,id),
+        legacyWriterGuard: async (kind,id) => {try {await nativeFilesRead('RD_FILES_ASSERT_LEGACY_WRITER',[kind,id],db);} catch(error) {throw fieldNativeFailure(error) ?? error;}},
+        legacyWriterEffect: (kind,id) => nativeWrite('RD_FILES_ASSERT_LEGACY_WRITER',[kind,id]).withContext({db}),
         legacyCleanupAtomic: async (companyId,keys,action) => {
             if(!('withObjectLocks' in db) || typeof db.withObjectLocks!=='function')throw new Error('OBJECT_LOCK_TRANSACTION_REQUIRED');
             return db.withObjectLocks(companyId,keys,(tx:SqlDatabase)=>runOwnedAction(tx,action));

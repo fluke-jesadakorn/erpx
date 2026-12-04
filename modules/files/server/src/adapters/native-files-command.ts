@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
-import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
 
 /**
  * Strict owner transport for the ONE native Files axum command router.
@@ -152,9 +152,9 @@ async function dispatchPlan(
   const statements = payload.data.statements.map(statement => {
     if (typeof statement.sql !== 'string' || !Array.isArray(statement.values))
       throw new ApiError(503, 'NATIVE_FILES_RESPONSE_INVALID', 'The native Files plan was invalid.');
-    return db.prepare(statement.sql).bind(...statement.values);
+    return { sql: statement.sql, values: statement.values };
   });
-  const results = await db.batch(statements);
+  const results = await executeNativeBatch(db, statements);
   return {
     rows: Number(results[0]?.meta?.changes ?? 0),
     row: results[0]?.results?.[0],

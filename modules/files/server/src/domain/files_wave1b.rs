@@ -653,6 +653,10 @@ pub const RD_FILES_LINK_BY_ATTACHMENT: &str = "RD_FILES_LINK_BY_ATTACHMENT";
 const SQL_RD_FILES_LINK_BY_ATTACHMENT: &str = "SELECT l.id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=$1 AND l.attachment_id=$2 AND s.company_id=$3 AND l.state IN ('draft','bound')"; // binds=3
 
 const SQL_RD_FILES_ADVISORY: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"; // binds=1
+pub const RD_FILES_ASSERT_LEGACY_WRITER: &str = "RD_FILES_ASSERT_LEGACY_WRITER";
+const SQL_RD_FILES_ASSERT_LEGACY_WRITER: &str = "SELECT erpx_files_assert_legacy_writer($1,$2)"; // binds=2
+pub const RD_FILES_ASSERT_LEGACY_SCAN: &str = "RD_FILES_ASSERT_LEGACY_SCAN";
+const SQL_RD_FILES_ASSERT_LEGACY_SCAN: &str = "SELECT erpx_files_assert_legacy_scan($1,$2,$3)"; // binds=3
 pub const RD_FILES_SET_LOCK: &str = "RD_FILES_SET_LOCK";
 const SQL_RD_FILES_SET_LOCK: &str = "SELECT state FROM attachment_sets WHERE id=$1 AND company_id=$2 FOR UPDATE"; // binds=2
 pub const RD_FILES_SET_BY_ID_FOR_UPDATE: &str = "RD_FILES_SET_BY_ID_FOR_UPDATE";
@@ -787,6 +791,8 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_SCAN_ATTEMPT, SQL_RD_FILES_SCAN_ATTEMPT),
     (RD_LEGAL_CORPUS_SOURCE_LINK, SQL_RD_LEGAL_CORPUS_SOURCE_LINK),
     (RD_FILES_ADVISORY, SQL_RD_FILES_ADVISORY),
+    (RD_FILES_ASSERT_LEGACY_WRITER, SQL_RD_FILES_ASSERT_LEGACY_WRITER),
+    (RD_FILES_ASSERT_LEGACY_SCAN, SQL_RD_FILES_ASSERT_LEGACY_SCAN),
     (RD_FILES_SET_LOCK, SQL_RD_FILES_SET_LOCK),
     (RD_FILES_SET_BY_ID_FOR_UPDATE, SQL_RD_FILES_SET_BY_ID_FOR_UPDATE),
     (RD_FILES_SANITIZATION_ATTESTED, SQL_RD_FILES_SANITIZATION_ATTESTED),

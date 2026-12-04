@@ -685,7 +685,7 @@ export function repository(db: SqlDatabase) {
             alt_text: string;
             revision: number;
         }>(); },
-        legacyScanGuard: (facts: {sourceId:string;jobId:string;lease:string}) => db.prepare('SELECT erpx_files_assert_legacy_scan(?,?,?)').bind(facts.sourceId,facts.jobId,facts.lease),
+        legacyScanGuard: (facts: {sourceId:string;jobId:string;lease:string}) => nativeWrite('RD_FILES_ASSERT_LEGACY_SCAN',[facts.sourceId,facts.jobId,facts.lease]).withContext({db}),
         legacyScanMark: (facts: {sourceId:string}) => nativeWrite('SR_033', [facts.sourceId]),
         readAttachmentScanAttempts106: (facts: {
             now: number;
