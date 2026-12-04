@@ -1019,6 +1019,67 @@ const READ_ADJ_PANEL_REVISIONS: NativeReadStatement = NativeReadStatement {
     bind_count: 1,
 };
 
+pub const RD_ROSTER_WEEK: &str = "people_payroll_rd_roster_week";
+const READ_ROSTER_WEEK: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_WEEK,
+    sql: "SELECT * FROM people_roster_weeks WHERE company_id=? AND id=?",
+    bind_count: 2,
+};
+pub const RD_ROSTER_SHIFT: &str = "people_payroll_rd_roster_shift";
+const READ_ROSTER_SHIFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_SHIFT,
+    sql: "SELECT s.*,w.company_id,w.branch_id,w.department_id,w.week_start,w.timezone,w.state week_state FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id WHERE s.id=? AND w.company_id=?",
+    bind_count: 2,
+};
+pub const RD_ROSTER_CAPACITY: &str = "people_payroll_rd_roster_capacity";
+const READ_ROSTER_CAPACITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_CAPACITY,
+    sql: "SELECT count(*)::int n FROM people_roster_assignments WHERE shift_id=? AND state='assigned' AND NOT(id=ANY(?::text[]))",
+    bind_count: 2,
+};
+pub const RD_ROSTER_NOTICE: &str = "people_payroll_rd_roster_notice";
+const READ_ROSTER_NOTICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_NOTICE,
+    sql: "SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND user_id IS NOT NULL",
+    bind_count: 2,
+};
+pub const RD_ROSTER_REQUEST: &str = "people_payroll_rd_roster_request";
+const READ_ROSTER_REQUEST: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_REQUEST,
+    sql: "SELECT * FROM people_roster_requests WHERE company_id=? AND id=?",
+    bind_count: 2,
+};
+pub const RD_ROSTER_PARTICIPANTS: &str = "people_payroll_rd_roster_participants";
+const READ_ROSTER_PARTICIPANTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_PARTICIPANTS,
+    sql: "SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND iam_same_person(user_id,?,company_id)",
+    bind_count: 3,
+};
+pub const RD_ROSTER_TEMPLATE: &str = "people_payroll_rd_roster_template";
+const READ_ROSTER_TEMPLATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TEMPLATE,
+    sql: "SELECT * FROM people_roster_templates WHERE id=? AND company_id=? AND department_id=?",
+    bind_count: 3,
+};
+pub const RD_ROSTER_TIMEZONE: &str = "people_payroll_rd_roster_timezone";
+const READ_ROSTER_TIMEZONE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TIMEZONE,
+    sql: "SELECT 1 FROM pg_timezone_names WHERE name=?",
+    bind_count: 1,
+};
+pub const RD_ROSTER_WEEK_EXISTS: &str = "people_payroll_rd_roster_week_exists";
+const READ_ROSTER_WEEK_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_WEEK_EXISTS,
+    sql: "SELECT 1 FROM people_roster_weeks WHERE company_id=? AND department_id=? AND week_start=?::date",
+    bind_count: 3,
+};
+pub const RD_ROSTER_TEMPLATE_ACTIVE: &str = "people_payroll_rd_roster_template_active";
+const READ_ROSTER_TEMPLATE_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TEMPLATE_ACTIVE,
+    sql: "SELECT 1 FROM people_roster_templates WHERE id=? AND company_id=? AND department_id=? AND active",
+    bind_count: 3,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1163,6 +1224,16 @@ const READS: &[NativeReadStatement] = &[
     READ_ADJ_EDIT_ROW,
     READ_ADJ_PANEL_RUN,
     READ_ADJ_PANEL_REVISIONS,
+    READ_ROSTER_WEEK,
+    READ_ROSTER_SHIFT,
+    READ_ROSTER_CAPACITY,
+    READ_ROSTER_NOTICE,
+    READ_ROSTER_REQUEST,
+    READ_ROSTER_PARTICIPANTS,
+    READ_ROSTER_TEMPLATE,
+    READ_ROSTER_TIMEZONE,
+    READ_ROSTER_WEEK_EXISTS,
+    READ_ROSTER_TEMPLATE_ACTIVE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1502,7 +1573,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 143);
+        assert_eq!(READS.len(), 153);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1527,7 +1598,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 143);
+        assert_eq!(READS.len(), 153);
     }
 
     #[test]

@@ -163,6 +163,16 @@ export const PEOPLE_PAYROLL_RD_ADJ_ORIGINAL_SLIPS = 'people_payroll_rd_adj_origi
 export const PEOPLE_PAYROLL_RD_ADJ_EDIT_ROW = 'people_payroll_rd_adj_edit_row';
 export const PEOPLE_PAYROLL_RD_ADJ_PANEL_RUN = 'people_payroll_rd_adj_panel_run';
 export const PEOPLE_PAYROLL_RD_ADJ_PANEL_REVISIONS = 'people_payroll_rd_adj_panel_revisions';
+export const PEOPLE_PAYROLL_RD_ROSTER_WEEK = 'people_payroll_rd_roster_week';
+export const PEOPLE_PAYROLL_RD_ROSTER_SHIFT = 'people_payroll_rd_roster_shift';
+export const PEOPLE_PAYROLL_RD_ROSTER_CAPACITY = 'people_payroll_rd_roster_capacity';
+export const PEOPLE_PAYROLL_RD_ROSTER_NOTICE = 'people_payroll_rd_roster_notice';
+export const PEOPLE_PAYROLL_RD_ROSTER_REQUEST = 'people_payroll_rd_roster_request';
+export const PEOPLE_PAYROLL_RD_ROSTER_PARTICIPANTS = 'people_payroll_rd_roster_participants';
+export const PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE = 'people_payroll_rd_roster_template';
+export const PEOPLE_PAYROLL_RD_ROSTER_TIMEZONE = 'people_payroll_rd_roster_timezone';
+export const PEOPLE_PAYROLL_RD_ROSTER_WEEK_EXISTS = 'people_payroll_rd_roster_week_exists';
+export const PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE_ACTIVE = 'people_payroll_rd_roster_template_active';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

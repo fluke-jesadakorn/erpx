@@ -17,6 +17,9 @@ pub const PP_LOCK_ASSESSMENT: &str = "pp_lock_assessment";
 pub const PP_LOCK_COMPENSATION_ENGAGEMENT: &str = "pp_lock_compensation_engagement";
 pub const PP_LOCK_COMPENSATION_DRAFT: &str = "pp_lock_compensation_draft";
 
+pub const PP_LOCK_ROSTER_ASSIGNMENTS: &str = "pp_lock_roster_assignments";
+pub const PP_LOCK_ROSTER_PERSON: &str = "pp_lock_roster_person";
+
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: PP_LOCK_ENGAGEMENT,
@@ -39,6 +42,16 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 1,
     },
     NativeLockStatement {
+        kind: PP_LOCK_ROSTER_ASSIGNMENTS,
+        sql: "SELECT * FROM people_roster_assignments WHERE shift_id=? AND state='assigned' FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_ROSTER_PERSON,
+        sql: "SELECT id FROM hr_people WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
         kind: PP_LOCK_COMPENSATION_DRAFT,
         sql: "SELECT id FROM hr_evaluation_compensation_drafts WHERE id=? FOR UPDATE",
         bind_count: 1,
@@ -55,7 +68,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_selects() {
-        assert_eq!(LOCKS.len(), 5);
+        assert_eq!(LOCKS.len(), 7);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT "));
