@@ -66,6 +66,20 @@ export const PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN = 'people_payroll_rd_payroll_e
 export const PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING = 'people_payroll_rd_payroll_export_existing';
 export const PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS = 'people_payroll_rd_payroll_review_items';
 export const PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE = 'people_payroll_rd_payroll_review_file';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS = 'people_payroll_rd_payroll_cost_evidence_engagements';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT = 'people_payroll_rd_payroll_source_current';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP = 'people_payroll_rd_payroll_source_group';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT = 'people_payroll_rd_payroll_source_engagement';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN = 'people_payroll_rd_payroll_source_fresh_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN = 'people_payroll_rd_payroll_source_guards_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN = 'people_payroll_rd_payroll_readiness_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY = 'people_payroll_rd_payroll_readiness_today';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN = 'people_payroll_rd_payroll_submit_review_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP = 'people_payroll_rd_payroll_schedule_group';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING = 'people_payroll_rd_payroll_schedule_existing';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES = 'people_payroll_rd_payroll_readiness_employees';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS = 'people_payroll_rd_payroll_readiness_contractors';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME = 'people_payroll_rd_payroll_readiness_pending_time';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

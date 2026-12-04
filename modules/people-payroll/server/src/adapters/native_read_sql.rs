@@ -419,6 +419,93 @@ const READ_PAYROLL_REVIEW_FILE: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 
+/// Payroll-readiness reads moved from the compatibility adapter. The exact
+/// SELECT, predicates and bind order are preserved.
+pub const RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS: &str = "people_payroll_rd_payroll_cost_evidence_engagements";
+const READ_PAYROLL_COST_EVIDENCE_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS,
+    sql: "SELECT e.id,e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_SOURCE_CURRENT: &str = "people_payroll_rd_payroll_source_current";
+const READ_PAYROLL_SOURCE_CURRENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_CURRENT,
+    sql: "SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_SOURCE_GROUP: &str = "people_payroll_rd_payroll_source_group";
+const READ_PAYROLL_SOURCE_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_GROUP,
+    sql: "SELECT overtime_multiplier_bps,proration_method FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SOURCE_ENGAGEMENT: &str = "people_payroll_rd_payroll_source_engagement";
+const READ_PAYROLL_SOURCE_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_ENGAGEMENT,
+    sql: "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id FROM hr_engagements e WHERE e.id=? AND e.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SOURCE_FRESH_RUN: &str = "people_payroll_rd_payroll_source_fresh_run";
+const READ_PAYROLL_SOURCE_FRESH_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_FRESH_RUN,
+    sql: "SELECT id,company_id,pay_group_id,country_pack_id,scope_engagement_id,period_start,period_end,pay_date,currency,mode,status,version,revision,input_digest,submitted_by,submitted_digest,adjustment_of_run_id FROM hr_payroll_runs WHERE id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_SOURCE_GUARDS_RUN: &str = "people_payroll_rd_payroll_source_guards_run";
+const READ_PAYROLL_SOURCE_GUARDS_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_GUARDS_RUN,
+    sql: "SELECT id,company_id,pay_group_id,country_pack_id,pay_date,mode,period_start,period_end,currency,scope_engagement_id,adjustment_of_run_id FROM hr_payroll_runs WHERE id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_READINESS_RUN: &str = "people_payroll_rd_payroll_readiness_run";
+const READ_PAYROLL_READINESS_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_RUN,
+    sql: "SELECT id,company_id,pay_group_id,country_pack_id,scope_engagement_id,period_start,period_end,pay_date,currency,mode,status,version,revision,input_digest,submitted_by,submitted_digest,adjustment_of_run_id FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_READINESS_TODAY: &str = "people_payroll_rd_payroll_readiness_today";
+const READ_PAYROLL_READINESS_TODAY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_TODAY,
+    sql: "SELECT timezone FROM hr_pay_groups WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SUBMIT_REVIEW_RUN: &str = "people_payroll_rd_payroll_submit_review_run";
+const READ_PAYROLL_SUBMIT_REVIEW_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUBMIT_REVIEW_RUN,
+    sql: "SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SCHEDULE_GROUP: &str = "people_payroll_rd_payroll_schedule_group";
+const READ_PAYROLL_SCHEDULE_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SCHEDULE_GROUP,
+    sql: "SELECT id,frequency,timezone,currency,schedule_enabled,pay_delay_days,schedule_anchor_date,schedule_version FROM hr_pay_groups WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SCHEDULE_EXISTING: &str = "people_payroll_rd_payroll_schedule_existing";
+const READ_PAYROLL_SCHEDULE_EXISTING: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SCHEDULE_EXISTING,
+    sql: "SELECT id FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND period_start=? AND period_end=? AND mode!='final_pay' AND adjustment_of_run_id IS NULL AND status!='cancelled' LIMIT 1",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_READINESS_EMPLOYEES: &str = "people_payroll_rd_payroll_readiness_employees";
+const READ_PAYROLL_READINESS_EMPLOYEES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_EMPLOYEES,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?)",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_READINESS_CONTRACTORS: &str = "people_payroll_rd_payroll_readiness_contractors";
+const READ_PAYROLL_READINESS_CONTRACTORS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_CONTRACTORS,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_READINESS_PENDING_TIME: &str = "people_payroll_rd_payroll_readiness_pending_time";
+const READ_PAYROLL_READINESS_PENDING_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_PENDING_TIME,
+    sql: "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')",
+    bind_count: 4,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -466,6 +553,20 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_EXPORT_EXISTING,
     READ_PAYROLL_REVIEW_ITEMS,
     READ_PAYROLL_REVIEW_FILE,
+    READ_PAYROLL_COST_EVIDENCE_ENGAGEMENTS,
+    READ_PAYROLL_SOURCE_CURRENT,
+    READ_PAYROLL_SOURCE_GROUP,
+    READ_PAYROLL_SOURCE_ENGAGEMENT,
+    READ_PAYROLL_SOURCE_FRESH_RUN,
+    READ_PAYROLL_SOURCE_GUARDS_RUN,
+    READ_PAYROLL_READINESS_RUN,
+    READ_PAYROLL_READINESS_TODAY,
+    READ_PAYROLL_SUBMIT_REVIEW_RUN,
+    READ_PAYROLL_SCHEDULE_GROUP,
+    READ_PAYROLL_SCHEDULE_EXISTING,
+    READ_PAYROLL_READINESS_EMPLOYEES,
+    READ_PAYROLL_READINESS_CONTRACTORS,
+    READ_PAYROLL_READINESS_PENDING_TIME,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -696,6 +797,39 @@ mod tests {
     }
 
     #[test]
+    fn payroll_readiness_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, 7usize, "hr_engagements"),
+            (RD_PAYROLL_SOURCE_CURRENT, 7usize, "hr_engagements"),
+            (RD_PAYROLL_SOURCE_GROUP, 2usize, "hr_pay_groups"),
+            (RD_PAYROLL_SOURCE_ENGAGEMENT, 2usize, "hr_engagements"),
+            (RD_PAYROLL_SOURCE_FRESH_RUN, 1usize, "hr_payroll_runs"),
+            (RD_PAYROLL_SOURCE_GUARDS_RUN, 1usize, "hr_payroll_runs"),
+            (RD_PAYROLL_READINESS_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_READINESS_TODAY, 2usize, "hr_pay_groups"),
+            (RD_PAYROLL_SUBMIT_REVIEW_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_SCHEDULE_GROUP, 2usize, "hr_pay_groups"),
+            (RD_PAYROLL_SCHEDULE_EXISTING, 4usize, "hr_payroll_runs"),
+            (RD_PAYROLL_READINESS_EMPLOYEES, 7usize, "hr_engagements"),
+            (RD_PAYROLL_READINESS_CONTRACTORS, 4usize, "hr_engagements"),
+            (RD_PAYROLL_READINESS_PENDING_TIME, 4usize, "hr_time_entries"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
     fn r53_read_registry_matches_retired_literals_and_binds() {
         let cases = [
             (RD_ROSTER_ASSIGNMENT_BY_ID, "SELECT * FROM people_roster_assignments WHERE id=?", 1usize),
@@ -718,7 +852,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 46);
+        assert_eq!(READS.len(), 60);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -743,7 +877,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 46);
+        assert_eq!(READS.len(), 60);
     }
 
     #[test]
