@@ -8,7 +8,8 @@ use crate::domain::native_documents::{DocumentRow, RelatedPosting};
 use erpx_platform_shared_server::public::BusinessError;
 use std::{future::Future, pin::Pin};
 
-pub type DocumentFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type DocumentFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 /// Exact document identity. The Company scope is carried separately by the
 /// caller's verified session, never by this query.
@@ -48,7 +49,9 @@ mod tests {
 
     #[test]
     fn queries_carry_identities_only() {
-        let document = DocumentQuery { id: "doc-1".to_owned() };
+        let document = DocumentQuery {
+            id: "doc-1".to_owned(),
+        };
         let postings = PostingQuery {
             property: "property-1".to_owned(),
             document: document.id.clone(),

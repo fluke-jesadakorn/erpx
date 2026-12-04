@@ -3,9 +3,7 @@
 //! The caller owns one serializable Holding unit. This adapter locks the
 //! command key, resolves an exact receipt, writes the workflow-compatible
 //! receipt/audit/outbox rows and never opens a transaction or mints authority.
-use crate::application::pms_command::{
-    PmsCommandFuture, PmsCommandRepository,
-};
+use crate::application::pms_command::{PmsCommandFuture, PmsCommandRepository};
 use crate::domain::pms_command::{PmsCommandLedger, conflict, invalid};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -40,19 +38,31 @@ impl<'c> PgPmsCommandLedger<'c> {
             serde_json::from_str(&command.authority_json).unwrap_or(serde_json::Value::Null);
         let mut payload = serde_json::Map::new();
         payload.insert("authority".to_owned(), authority);
-        payload.insert("id".to_owned(), serde_json::Value::String(command.record_id.clone()));
+        payload.insert(
+            "id".to_owned(),
+            serde_json::Value::String(command.record_id.clone()),
+        );
         if let Some(state) = command.state.as_deref() {
-            payload.insert("state".to_owned(), serde_json::Value::String(state.to_owned()));
+            payload.insert(
+                "state".to_owned(),
+                serde_json::Value::String(state.to_owned()),
+            );
         }
         payload.insert(
             "companyId".to_owned(),
             serde_json::Value::String(command.scope.company_id.clone()),
         );
         if let Some(branch) = command.scope.branch_id.as_deref() {
-            payload.insert("branchId".to_owned(), serde_json::Value::String(branch.to_owned()));
+            payload.insert(
+                "branchId".to_owned(),
+                serde_json::Value::String(branch.to_owned()),
+            );
         }
         if let Some(department) = command.scope.department_id.as_deref() {
-            payload.insert("departmentId".to_owned(), serde_json::Value::String(department.to_owned()));
+            payload.insert(
+                "departmentId".to_owned(),
+                serde_json::Value::String(department.to_owned()),
+            );
         }
         payload.insert(
             "version".to_owned(),

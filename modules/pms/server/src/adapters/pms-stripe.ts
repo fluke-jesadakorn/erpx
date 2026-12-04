@@ -1,6 +1,5 @@
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
-import { PMS_STRIPE_PAYMENT_ID_HEAD_SQL } from "./pms-read-tail-r37-sql";
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { type Snapshot } from "@erpx/pms-server/public/rules/pms";
@@ -119,9 +118,9 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             fact0: string;
             id: string;
         }) => write('pms_w059', [facts.fact0, facts.id]),
-        readPmsStripePayments8: () => db.prepare(`${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20`).bind().all<{
+        readPmsStripePayments8: () => nativePmsReadAll<{
             id: string;
-        }>(),
+        }>(PMS_RD_STRIPE_REFUND_QUEUE, [], db),
         updatePmsStripePayments11: (facts: {
             fact0: string;
             id: string;
@@ -270,4 +269,4 @@ export function pmsStripeRefundsForFinance(actor: WorkContext) { return applicat
 export function recoverPmsStripeRefund(db: TransactionalSqlDatabase, actor: WorkContext, id: string, reason: string, payerEmail?: string) { return application.recoverPmsStripeRefund(repository(db, actor.companyId), actor, id, reason, payerEmail); }
 import { pmsCounterPaymentFacts } from "@erpx/pos-server/public/pms-counter-payment-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_STRIPE_PAYMENT_BY_ID, PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, PMS_RD_STRIPE_PAYMENT_PROPERTY, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_STRIPE_PENDING, PMS_RD_STRIPE_REFUNDS } from './native-pms-read';
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_STRIPE_PAYMENT_BY_ID, PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, PMS_RD_STRIPE_PAYMENT_PROPERTY, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_STRIPE_PENDING, PMS_RD_STRIPE_REFUNDS, PMS_RD_STRIPE_REFUND_QUEUE } from './native-pms-read';

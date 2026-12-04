@@ -168,10 +168,7 @@ fn configured_targets(
         if target.host.is_empty()
             || target.holding_slug.is_empty()
             || configured
-                .insert(
-                    (target.host.clone(), target.holding_slug.clone()),
-                    target,
-                )
+                .insert((target.host.clone(), target.holding_slug.clone()), target)
                 .is_some()
         {
             return Err(BusinessError::invalid(
@@ -307,17 +304,17 @@ mod tests {
     fn rejects_invalid_target_configuration() {
         let backend: Arc<dyn PmsPaymentStatusHttpBackend> = Arc::new(Fake);
         assert_eq!(
-            pms_payment_status_router(vec![])
-                .unwrap_err()
-                .code,
+            pms_payment_status_router(vec![]).unwrap_err().code,
             "PMS_PAYMENT_STATUS_CONFIG_INVALID"
         );
-        assert!(pms_payment_status_router(vec![PmsPaymentStatusHttpTarget {
-            host: "acme.jesadakorn.com".into(),
-            holding_slug: "acme".into(),
-            backend,
-        }])
-        .is_ok());
+        assert!(
+            pms_payment_status_router(vec![PmsPaymentStatusHttpTarget {
+                host: "acme.jesadakorn.com".into(),
+                holding_slug: "acme".into(),
+                backend,
+            }])
+            .is_ok()
+        );
     }
 
     #[tokio::test]

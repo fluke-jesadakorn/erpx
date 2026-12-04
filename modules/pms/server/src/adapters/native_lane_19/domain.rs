@@ -61,9 +61,13 @@ pub fn not_found() -> BusinessError {
 pub fn valid_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 200
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b'.' || byte == b':')
+        && value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || byte == b'-'
+                || byte == b'_'
+                || byte == b'.'
+                || byte == b':'
+        })
         && RecordId::new(value).is_ok()
 }
 
@@ -79,7 +83,10 @@ pub fn valid_branch(value: &str) -> bool {
 /// record id identifies exactly one guest account.
 pub fn validate_request(request: &EvidenceRequest) -> Result<(), BusinessError> {
     if !valid_company(&request.company)
-        || !request.branch.as_deref().is_none_or(|branch| valid_branch(branch) && !branch.is_empty())
+        || !request
+            .branch
+            .as_deref()
+            .is_none_or(|branch| valid_branch(branch) && !branch.is_empty())
         || !valid_id(&request.id)
     {
         return Err(invalid());
@@ -146,14 +153,18 @@ fn canonicalize(value: &mut Value) -> Result<(), BusinessError> {
                         }
                     },
                     "kind" | "recordKind" => match &item {
-                        Value::String(kind) if kind == "folio" => Value::String("guest_account".to_owned()),
+                        Value::String(kind) if kind == "folio" => {
+                            Value::String("guest_account".to_owned())
+                        }
                         _ => {
                             canonicalize(&mut item)?;
                             item
                         }
                     },
                     "section" => match &item {
-                        Value::String(section) if section == "folios" => Value::String("guest-accounts".to_owned()),
+                        Value::String(section) if section == "folios" => {
+                            Value::String("guest-accounts".to_owned())
+                        }
                         _ => {
                             canonicalize(&mut item)?;
                             item
@@ -221,23 +232,29 @@ mod tests {
 
     #[test]
     fn validates_bounded_requests() {
-        assert!(validate_request(&EvidenceRequest {
-            company: "company-1".into(),
-            branch: None,
-            id: "acct-1".into(),
-        })
-        .is_ok());
-        assert!(validate_request(&EvidenceRequest {
-            company: "company-1".into(),
-            branch: Some(String::new()),
-            id: "acct-1".into(),
-        })
-        .is_err());
-        assert!(validate_request(&EvidenceRequest {
-            company: "company-1".into(),
-            branch: None,
-            id: "acct/../1".into(),
-        })
-        .is_err());
+        assert!(
+            validate_request(&EvidenceRequest {
+                company: "company-1".into(),
+                branch: None,
+                id: "acct-1".into(),
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_request(&EvidenceRequest {
+                company: "company-1".into(),
+                branch: Some(String::new()),
+                id: "acct-1".into(),
+            })
+            .is_err()
+        );
+        assert!(
+            validate_request(&EvidenceRequest {
+                company: "company-1".into(),
+                branch: None,
+                id: "acct/../1".into(),
+            })
+            .is_err()
+        );
     }
 }

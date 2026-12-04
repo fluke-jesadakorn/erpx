@@ -27,8 +27,14 @@ pub trait PmsCommandRepository: Send {
         &'a mut self,
         command: &'a PmsCommandLedger,
     ) -> PmsCommandFuture<'a, (), Self::Error>;
-    fn audit<'a>(&'a mut self, command: &'a PmsCommandLedger) -> PmsCommandFuture<'a, (), Self::Error>;
-    fn outbox<'a>(&'a mut self, command: &'a PmsCommandLedger) -> PmsCommandFuture<'a, (), Self::Error>;
+    fn audit<'a>(
+        &'a mut self,
+        command: &'a PmsCommandLedger,
+    ) -> PmsCommandFuture<'a, (), Self::Error>;
+    fn outbox<'a>(
+        &'a mut self,
+        command: &'a PmsCommandLedger,
+    ) -> PmsCommandFuture<'a, (), Self::Error>;
 }
 
 /// Commit the command receipt and its audit/outbox evidence. A stored receipt
@@ -70,19 +76,31 @@ mod tests {
             self.seen.lock().unwrap().push("lock");
             Box::pin(async { Ok(()) })
         }
-        fn request_hash<'a>(&'a mut self, _: &'a str) -> PmsCommandFuture<'a, Option<String>, Self::Error> {
+        fn request_hash<'a>(
+            &'a mut self,
+            _: &'a str,
+        ) -> PmsCommandFuture<'a, Option<String>, Self::Error> {
             let stored = self.stored.clone();
             Box::pin(async move { Ok(stored) })
         }
-        fn insert_receipt<'a>(&'a mut self, _: &'a PmsCommandLedger) -> PmsCommandFuture<'a, (), Self::Error> {
+        fn insert_receipt<'a>(
+            &'a mut self,
+            _: &'a PmsCommandLedger,
+        ) -> PmsCommandFuture<'a, (), Self::Error> {
             self.seen.lock().unwrap().push("receipt");
             Box::pin(async { Ok(()) })
         }
-        fn audit<'a>(&'a mut self, _: &'a PmsCommandLedger) -> PmsCommandFuture<'a, (), Self::Error> {
+        fn audit<'a>(
+            &'a mut self,
+            _: &'a PmsCommandLedger,
+        ) -> PmsCommandFuture<'a, (), Self::Error> {
             self.seen.lock().unwrap().push("audit");
             Box::pin(async { Ok(()) })
         }
-        fn outbox<'a>(&'a mut self, _: &'a PmsCommandLedger) -> PmsCommandFuture<'a, (), Self::Error> {
+        fn outbox<'a>(
+            &'a mut self,
+            _: &'a PmsCommandLedger,
+        ) -> PmsCommandFuture<'a, (), Self::Error> {
             self.seen.lock().unwrap().push("outbox");
             Box::pin(async { Ok(()) })
         }
@@ -111,13 +129,17 @@ mod tests {
         let mut repo = Recorder::default();
         let result = commit(&command(), &mut repo).await.unwrap();
         assert_eq!(result, json!({"id": "batch-1"}));
-        assert_eq!(*repo.seen.lock().unwrap(), ["lock", "receipt", "audit", "outbox"]);
+        assert_eq!(
+            *repo.seen.lock().unwrap(),
+            ["lock", "receipt", "audit", "outbox"]
+        );
     }
 
     #[tokio::test]
     async fn identical_receipt_replays_without_writes() {
         let mut repo = Recorder::default();
-        repo.stored = Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_owned());
+        repo.stored =
+            Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_owned());
         commit(&command(), &mut repo).await.unwrap();
         assert_eq!(*repo.seen.lock().unwrap(), ["lock"]);
     }
@@ -125,7 +147,8 @@ mod tests {
     #[tokio::test]
     async fn foreign_receipt_conflicts() {
         let mut repo = Recorder::default();
-        repo.stored = Some("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff".to_owned());
+        repo.stored =
+            Some("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff".to_owned());
         assert!(commit(&command(), &mut repo).await.is_err());
         assert_eq!(*repo.seen.lock().unwrap(), ["lock"]);
     }

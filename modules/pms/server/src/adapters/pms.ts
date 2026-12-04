@@ -1,11 +1,6 @@
 import {decodePmsRecord,type PmsStoredRecord} from "@erpx/pms-server/domain/stored-record";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
-import { PMS_STRIPE_REFUND_COLUMNS_SQL } from "./pms-read-tail-r22-sql";
-import { PMS_IDS_JSONB_MEMBER_SQL } from "./pms-read-tail-r26-sql";
-import { pmsRefundPaymentJoinHeadSql } from "./pms-read-tail-r34-sql";
 import { PMS_PROPERTY_POINT_HEAD_SQL } from "./pms-read-tail-r36-sql";
-import { pmsBookingEmailPendingSql } from "./pms-read-tail-r43-sql";
-import { PMS_GUEST_ACCOUNT_PROJECTION_HEAD_SQL } from "./pms-read-tail-r55-sql";
 import { roomChargeReversalWork } from "@erpx/pos-server/public/room-charge-reversal-queue";
 import { withPmsPurchasedCommand } from "@erpx/pms-server/adapters/purchase-boundary";
 import { readPurchasedAccesses, pmsPackageEnforcementMode, type PurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -39,14 +34,6 @@ import type { Kind } from "@erpx/pms-server/domain/pms-model";
 import { createPmsApplication, type PmsUnit, type PropertyRow, type TransferRequestRow, type ChargeCorrectionRow } from "@erpx/pms-server/application/pms";
 import type { LaneActor } from "./native-lane-20/client";
 import { pmsOperationalWork } from "@erpx/pms-server/public/pms/home";
-const query = async <T>(db: SqlDatabase, sql: string, ...values: unknown[]) => (await db
-    .prepare(sql)
-    .bind(...values)
-    .all<T>()).results;
-const run = async (db: SqlDatabase, sql: string, ...values: unknown[]) => db
-    .prepare(sql)
-    .bind(...values)
-    .run();
 import { pmsIdentityAccessFacts } from "@erpx/identity-access-server/public/pms-command-facts";
 import { pmsOrganizationFacts } from "@erpx/organization-server/public/pms-command-facts";
 import { pmsFinanceFacts } from "@erpx/finance-server/public/pms-command-facts";
@@ -55,7 +42,7 @@ import { pmsPosFacts } from "@erpx/pos-server/public/pms-command-facts";
 import { pmsWorkflowFacts } from "@erpx/workflow-server/public/pms-command-facts";
 import { pmsFilesFacts } from "@erpx/files-server/public/pms-command-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS } from "./native-pms-read";
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS, PMS_RD_PROPERTY_LIST, PMS_RD_PROPERTY_LIST_BRANCH, PMS_RD_DOCUMENTS, PMS_RD_RECEIPT_ALLOCATION_CREDITS, PMS_RD_BOOKING_EMAILS, PMS_RD_STRIPE_REFUNDS_PROPERTY, PMS_RD_STRIPE_PAYMENTS_PROPERTY, PMS_RD_REFUND_DETAIL_RECEIPTS } from "./native-pms-read";
 function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<SqlStatement> {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     const identity_access = pmsIdentityAccessFacts(db);
@@ -80,7 +67,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             companyId: string;
             fact1: readonly string[];
             actor: WorkContext;
-        }) => query<PropertyRow>(db, `${PMS_PROPERTY_POINT_HEAD_SQL} WHERE company_id=?${facts.actor.branchId ? " AND branch_id=?" : ""} ORDER BY name`, facts.companyId, ...facts.fact1),
+        }) => nativePmsReadAll<PropertyRow>(facts.actor.branchId ? PMS_RD_PROPERTY_LIST_BRANCH : PMS_RD_PROPERTY_LIST, [facts.companyId, ...facts.fact1], db).then(result => result.results),
         readAssignments: facts => identity_access.readAssignments(facts),
         readOrganizationNodes: facts => organization.readOrganizationNodes(facts),
         readFinanceAccounts: facts => finance.readFinanceAccounts(facts),
@@ -92,19 +79,15 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             id: string;
             fact1: string | null;
             fact2: string | null;
-        }) => query<{
+        }) => nativePmsReadAll<{
             id: string;
             guest_account_id: string;
             kind: string;
             created_at: number;
-        }>(db, `${PMS_GUEST_ACCOUNT_PROJECTION_HEAD_SQL}kind,created_at FROM pms_documents WHERE property_id=? AND (?::jsonb IS NULL OR guest_account_id IN ${PMS_IDS_JSONB_MEMBER_SQL}) ORDER BY created_at DESC,id LIMIT 200`, facts.id, facts.fact1, facts.fact2),
+        }>(PMS_RD_DOCUMENTS, [facts.id, facts.fact1, facts.fact2], db).then(result => result.results),
         readFinanceJournalLines: facts => finance.readFinanceJournalLines(facts),
         readReceiptAllocationCredits: async facts => {
-            const postings=await query<{entryId:string;date:string;journalId:string}>(db,`
-              WITH entries AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(?::jsonb) AS x(id text,date text))
-              SELECT e.id "entryId",e.date,p.journal_id "journalId" FROM entries e
-              JOIN pms_postings p ON p.property_id=? AND p.source_key=e.id||':credit-balance'
-                AND p.record_id=e.id AND p.business_date=e.date`,JSON.stringify(facts.entries),facts.propertyId);
+            const postings=await nativePmsReadAll<{entryId:string;date:string;journalId:string}>(PMS_RD_RECEIPT_ALLOCATION_CREDITS, [JSON.stringify(facts.entries), facts.propertyId], db).then(result => result.results);
             if(!postings.length)return [];
             return (await finance.readReceiptAllocationCredits({...facts,postings}))
                 .map(row=>({entryId:row.entryId,amount:Number(row.amount)}));
@@ -143,18 +126,18 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         }>(facts.frontMode ? PMS_RD_CHARGE_CORRECTIONS_FRONT : PMS_RD_CHARGE_CORRECTIONS, [facts.companyId, facts.id, ...facts.fact2], db).then(result => result.results),
         readPmsBookingEmails: (facts: {
             id: string;
-        }) => query<{
+        }) => nativePmsReadAll<{
             id: string;
             reservation_id: string;
             state: string;
             attempts: number;
             last_error: string | null;
-        }>(db, `${pmsBookingEmailPendingSql('full')}`, facts.id),
+        }>(PMS_RD_BOOKING_EMAILS, [facts.id], db).then(result => result.results),
         readPosConnections: facts => pos.readPosConnections(facts),
-        readPmsStripeRefunds: propertyId => query(db,`${PMS_STRIPE_REFUND_COLUMNS_SQL} WHERE property_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100`,propertyId),
+        readPmsStripeRefunds: propertyId => nativePmsReadAll<{id:string;property_id:string;guest_account_id:string;amount_minor:number;refund_amount_minor:number|null;refund_state:string;last_error:string|null;refund_reason:string|null;payer_email:string|null}>(PMS_RD_STRIPE_REFUNDS_PROPERTY, [propertyId], db).then(result => result.results),
         readPmsStripePayments: (facts: {
             id: string;
-        }) => query<{
+        }) => nativePmsReadAll<{
             id: string;
             guest_account_id: string;
             state: string;
@@ -162,11 +145,11 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             amount_minor: number;
             refund_state: string | null;
             payer_email: string | null;
-        }>(db, `${PMS_GUEST_ACCOUNT_PROJECTION_HEAD_SQL}state,kind,amount_minor,refund_state,payer_email FROM pms_stripe_payments WHERE property_id=? ORDER BY created_at DESC LIMIT 100`, facts.id),
+        }>(PMS_RD_STRIPE_PAYMENTS_PROPERTY, [facts.id], db).then(result => result.results),
         readPmsRecords2: (facts: {
             companyId: string;
             propertyId: string;
-        }) => query<{
+        }) => nativePmsReadAll<{
             id: string;
             property_id: string;
             amount_minor: number;
@@ -175,7 +158,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             created_at: number;
             last_error: string | null;
             needs_receipt_recovery: boolean;
-        }>(db, `${pmsRefundPaymentJoinHeadSql('detailReceipt')} WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100`, facts.companyId,facts.propertyId),
+        }>(PMS_RD_REFUND_DETAIL_RECEIPTS, [facts.companyId, facts.propertyId], db).then(result => result.results),
         readFinanceBankTransactions: facts => finance.readFinanceBankTransactions(facts),
         readPosConnections2: facts => pos.readPosConnections2(facts),
         readFinanceCharts2: facts => finance.readFinanceCharts2(facts),

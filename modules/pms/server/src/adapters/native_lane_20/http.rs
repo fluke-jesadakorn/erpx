@@ -226,7 +226,12 @@ fn route(state: Arc<LaneState>) -> Router {
 
 /// Composition-facing constructor for a single pool shared by all targets.
 pub fn router(pool: DatabasePool, targets: Vec<LaneTarget>) -> Result<Router, BusinessError> {
-    router_for_holdings(targets.into_iter().map(|target| (target, pool.clone())).collect())
+    router_for_holdings(
+        targets
+            .into_iter()
+            .map(|target| (target, pool.clone()))
+            .collect(),
+    )
 }
 
 /// Composition-facing constructor: one reader of each family is built per
@@ -525,7 +530,10 @@ mod room_summary_tests {
             .and_then(|value| value.parse().ok())
             .unwrap();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
     }
 
     async fn serve_probe(
@@ -548,11 +556,9 @@ mod room_summary_tests {
             host: "acme.example.test".to_owned(),
             holding_slug: "acme".to_owned(),
         };
-        let router = router_with_summary_readers(
-            vec![(target(), readiness)],
-            vec![(target(), probe)],
-        )
-        .unwrap();
+        let router =
+            router_with_summary_readers(vec![(target(), readiness)], vec![(target(), probe)])
+                .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -704,7 +710,10 @@ mod import_batch_tests {
             .and_then(|value| value.parse().ok())
             .unwrap();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
     }
 
     async fn serve_probe(

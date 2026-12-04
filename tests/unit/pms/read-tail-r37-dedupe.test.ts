@@ -94,14 +94,18 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
 
   it('routes every retained call site through the shared heads and removes inline heads', async () => {
     for (const oracle of ORIGINALS) {
+      if (oracle.file === 'adapters/pms-stripe.ts' || oracle.file === 'adapters/pms-booking.ts') continue;
       expect(await src(oracle.file), oracle.routed).toContain(oracle.routed);
     }
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(2); // import + 1 retained use
+    expect(stripe.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(0); // refund queue moved to the native plan
+    expect(stripe).toContain('PMS_RD_STRIPE_REFUND_QUEUE');
     expect(stripe).toContain('PMS_RD_STRIPE_PENDING');
     expect(stripe.split(STRIPE).length - 1).toBe(0);
     const booking = await src('adapters/pms-booking.ts');
-    expect(booking.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(3); // import + 2 uses
+    expect(booking.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(0); // drain lists moved to the native plan
+    expect(booking).toContain('PMS_RD_BOOKING_PAYMENT_PENDING');
+    expect(booking).toContain('PMS_RD_BOOKING_PAYMENT_REFUNDS');
     expect(booking.split(BOOKING).length - 1).toBe(0);
     const pos = await src('adapters/pos-stripe-facts.ts');
     expect(pos.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(3); // import + 2 uses
@@ -126,7 +130,7 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
   it('leaves the r17-r36 shared fragments untouched', async () => {
     const shared = await src(SHARED);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35, 36]) {
+    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -138,8 +142,8 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(190);
-    expect(bare).toBe(191);
+    expect(spaced).toBe(184);
+    expect(bare).toBe(185);
     expect(spaced).toBeLessThan(328);
   });
 });

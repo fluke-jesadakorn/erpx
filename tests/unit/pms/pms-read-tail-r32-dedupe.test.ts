@@ -1,13 +1,14 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { pmsBookingAllocationRefundSql } from '../../../modules/pms/server/src/adapters/pms-read-tail-r32-sql';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
-const SHARED = 'adapters/pms-read-tail-r32-sql.ts';
-const CALL_SITE = 'adapters/pms-booking-changes.ts';
+const adapter = 'adapters/pms-booking-changes.ts';
+const registry = 'adapters/native_read_sql.rs';
+const REMOVED = 'adapters/pms-read-tail-r32-sql.ts';
 
 const CORE = "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=?";
+const ORDERED = `${CORE} ORDER BY a.created_at,a.id`;
 
 async function tsFiles(directory: URL): Promise<string[]> {
   const found: string[] = [];
@@ -18,41 +19,47 @@ async function tsFiles(directory: URL): Promise<string[]> {
   return found;
 }
 
-describe('pms read-tail r32 parameterized family dedupe', () => {
-  it('declares the shared fragment exactly once', async () => {
-    expect((await src(SHARED)).split('pmsBookingAllocationRefundSql').length - 1).toBe(1);
+describe('pms allocation-refund r32 family retirement', () => {
+  it('plans both closed variants byte-identically in the Rust read registry', async () => {
+    const rust = await src(registry);
+    expect(rust).toContain(CORE);
+    expect(rust).toContain(ORDERED);
+    expect(rust).toContain('pub const PMS_RD_BOOKING_ALLOCATION_REFUND: &str = "pms_rd_booking_allocation_refund";');
+    expect(rust).toContain('pub const PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED: &str =');
   });
 
-  it('generates byte-identical SQL for both closed variants', () => {
-    expect(pmsBookingAllocationRefundSql(false)).toBe(CORE);
-    expect(pmsBookingAllocationRefundSql(true)).toBe(`${CORE} ORDER BY a.created_at,a.id`);
-  });
-
-  it('routes both call sites through the shared fragment and removes the inline literals', async () => {
-    const text = await src(CALL_SITE);
-    expect(text.split('pmsBookingAllocationRefundSql').length - 1).toBe(3); // import + 2 uses
+  it('routes both call sites through native kinds and removes the inline literals', async () => {
+    const text = await src(adapter);
+    expect(text).toContain('nativePmsReadAll');
+    expect(text).toContain('PMS_RD_BOOKING_ALLOCATION_REFUND,');
+    expect(text).toContain('PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED,');
+    expect(text).not.toContain('pmsBookingAllocationRefundSql');
     expect(text).not.toContain(CORE);
-    expect(text).not.toContain(' ORDER BY a.created_at,a.id');
+    expect(text).not.toContain('ORDER BY a.created_at,a.id');
+    await expect(access(new URL(REMOVED, dir))).rejects.toThrow();
   });
 
-  it('keeps the fragment read-only and leaves locks, r17-r31 fragments and the registry untouched', async () => {
-    const shared = await src(SHARED);
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    const booking = await src(CALL_SITE);
+  it('leaves locks, prior fragments and the registry untouched', async () => {
+    const booking = await src(adapter);
     expect(booking).toContain("'SELECT * FROM pms_booking_changes WHERE id=? FOR UPDATE'");
     expect(booking).toContain('from "./pms-read-tail-r17-sql"');
     expect(booking).not.toContain('pms-read-tail-r31-sql');
+    const rust = await src(registry);
+    for (const prior of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34]) {
+      expect((await src(`adapters/pms-read-tail-r${prior}-sql.ts`)).length, `r${prior}`).toBeGreaterThan(0);
+    }
+    expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
   });
 
-  it('lowers the pms owner SELECT KPI strictly below the r31 after=347 baseline', async () => {
+  it('lowers the pms owner SELECT KPI below the r32 after=345 baseline', async () => {
     let spaced = 0, bare = 0;
     for (const file of await tsFiles(dir)) {
       const text = await readFile(file, 'utf8');
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(190);
-    expect(bare).toBe(191);
-    expect(spaced).toBeLessThan(347);
+    expect(spaced).toBe(184);
+    expect(bare).toBe(185);
+    expect(spaced).toBeLessThan(345);
   });
 });

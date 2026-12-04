@@ -7,7 +7,9 @@ pub use crate::adapters::pms_command_http::{
     PmsCommandBackend, PmsCommandFuture as PmsCommandHttpFuture, PmsCommandRequest,
     PmsCommandTarget, pms_command_company_router, pms_command_router,
 };
-pub use crate::adapters::pms_command_postgres::{PgPmsCommandLedger, business as pms_command_business};
+pub use crate::adapters::pms_command_postgres::{
+    PgPmsCommandLedger, business as pms_command_business,
+};
 pub use crate::application::pms_command::{
     PmsCommandFuture as PmsCommandUseCaseFuture, PmsCommandRepository, commit as commit_pms_command,
 };

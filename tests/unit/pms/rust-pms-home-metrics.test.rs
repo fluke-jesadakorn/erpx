@@ -133,7 +133,10 @@ fn stay_counts_keep_the_retained_state_and_date_guards() {
         stay("s7", "p1", "in_house", "2026-11-05", "2026-11-10"),
     ];
     let rows = project_hotel_metrics(&properties, &records, &facts());
-    assert_eq!((rows[0].sold, rows[0].arrivals, rows[0].departures), (2, 1, 1));
+    assert_eq!(
+        (rows[0].sold, rows[0].arrivals, rows[0].departures),
+        (2, 1, 1)
+    );
 }
 
 #[test]
@@ -255,7 +258,9 @@ async fn application_delegates_facts_and_fails_closed_on_unordered_rows() {
         rows: vec![metric("p1", "alpha"), metric("p2", "bravo")],
         seen: None,
     };
-    let rows = pms_hotel_metrics(&selection, &mut repository).await.unwrap();
+    let rows = pms_hotel_metrics(&selection, &mut repository)
+        .await
+        .unwrap();
     assert_eq!(rows.len(), 2);
 }
 
@@ -324,6 +329,9 @@ async fn application_returns_the_complete_owner_payload_from_bounded_facts() {
         ),
         (2, 1, 1, 1, 1, 1)
     );
-    assert_eq!((rows[1].room_count, rows[1].sold, rows[1].capacity), (0, 0, 0));
+    assert_eq!(
+        (rows[1].room_count, rows[1].sold, rows[1].capacity),
+        (0, 0, 0)
+    );
     assert!(rows.iter().all(|row| row.branch_id == "north"));
 }

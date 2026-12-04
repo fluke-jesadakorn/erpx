@@ -727,10 +727,7 @@ mod tests {
             as_of: Some("2099-01-01T00:00:00Z".into()),
             ..range.clone()
         };
-        assert_eq!(
-            future.observation(now).unwrap_err().code,
-            "PMS_PACE_RANGE"
-        );
+        assert_eq!(future.observation(now).unwrap_err().code, "PMS_PACE_RANGE");
         let misordered = PmsReportRange {
             as_of: Some("2023-11-14T00:00:00Z".into()),
             compare_as_of: Some("2023-11-14T00:00:00Z".into()),
@@ -760,12 +757,12 @@ mod tests {
             room_nights: reservations * 2,
             quoted_total: reservations * 100,
         };
-        let pace = assemble_pace(vec![
-            point("now", true, 10),
-            point("before", true, 7),
-        ]);
+        let pace = assemble_pace(vec![point("now", true, 10), point("before", true, 7)]);
         assert_eq!(pace.net_pickup.unwrap().reservations, 3);
-        assert_eq!(assemble_pace(vec![point("now", false, 10)]).net_pickup, None);
+        assert_eq!(
+            assemble_pace(vec![point("now", false, 10)]).net_pickup,
+            None
+        );
 
         let config = serde_json::json!({
             "accounts": {"receivable": "rec", "advance": "adv", "deposit": "dep"},
@@ -773,11 +770,26 @@ mod tests {
         });
         let balances = finance_balances(
             &[
-                PmsFinanceBalanceRow { account_id: "rec".into(), balance: 1_000 },
-                PmsFinanceBalanceRow { account_id: "adv".into(), balance: 200 },
-                PmsFinanceBalanceRow { account_id: "dep".into(), balance: 300 },
-                PmsFinanceBalanceRow { account_id: "refund".into(), balance: 40 },
-                PmsFinanceBalanceRow { account_id: "unalloc".into(), balance: 50 },
+                PmsFinanceBalanceRow {
+                    account_id: "rec".into(),
+                    balance: 1_000,
+                },
+                PmsFinanceBalanceRow {
+                    account_id: "adv".into(),
+                    balance: 200,
+                },
+                PmsFinanceBalanceRow {
+                    account_id: "dep".into(),
+                    balance: 300,
+                },
+                PmsFinanceBalanceRow {
+                    account_id: "refund".into(),
+                    balance: 40,
+                },
+                PmsFinanceBalanceRow {
+                    account_id: "unalloc".into(),
+                    balance: 50,
+                },
             ],
             &config,
         );

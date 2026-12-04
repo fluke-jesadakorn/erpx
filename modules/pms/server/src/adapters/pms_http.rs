@@ -434,6 +434,8 @@ fn front_desk_selection(request: &Request) -> Result<PmsFrontDeskSelection, Busi
 
 /// Bounded transport parser for a caller-unit read plan request. The kind is
 /// resolved against the owner read registry; no SQL is accepted from the wire.
+/// Zero positional binds are allowed for fixed zero-argument reads; the
+/// registry's `bind_count` still gates arity.
 #[derive(serde::Deserialize)]
 struct NativeReadCommand {
     kind: String,
@@ -447,11 +449,7 @@ fn plan_read_command(bytes: &[u8]) -> Result<NativeReadCommand, BusinessError> {
         return Err(malformed());
     }
     let command: NativeReadCommand = serde_json::from_slice(bytes).map_err(|_| malformed())?;
-    if command.kind.is_empty()
-        || command.kind.len() > 120
-        || command.values.is_empty()
-        || command.values.len() > 64
-    {
+    if command.kind.is_empty() || command.kind.len() > 120 || command.values.len() > 64 {
         return Err(malformed());
     }
     Ok(command)
@@ -663,5 +661,26 @@ async fn refund_command(
     match result {
         Ok(reply) => bounded(reply.value()),
         Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plan_read_command;
+
+    #[test]
+    fn read_plan_accepts_zero_bind_kinds() {
+        let command =
+            plan_read_command(br#"{"kind":"pms_rd_booking_payment_refunds","values":[]}"#)
+                .expect("zero-bind read plan");
+        assert_eq!(command.kind, "pms_rd_booking_payment_refunds");
+        assert!(command.values.is_empty());
+    }
+
+    #[test]
+    fn read_plan_rejects_unbounded_values() {
+        let values = (0..65).map(|_| "1").collect::<Vec<_>>().join(",");
+        let body = format!(r#"{{"kind":"pms_rd_documents","values":[{values}]}}"#);
+        assert!(plan_read_command(body.as_bytes()).is_err());
     }
 }

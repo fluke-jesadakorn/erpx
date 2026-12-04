@@ -18,7 +18,8 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 1_048_576;
 
-pub type PmsOwnerWriteFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type PmsOwnerWriteFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 #[derive(Clone, Debug)]
 pub struct PmsOwnerWriteRequest<'a> {
@@ -36,10 +37,7 @@ pub struct PmsOwnerWriteRequest<'a> {
 }
 
 pub trait PmsOwnerWriteBackend: Send + Sync {
-    fn execute<'a>(
-        &'a self,
-        request: PmsOwnerWriteRequest<'a>,
-    ) -> PmsOwnerWriteFuture<'a, Value>;
+    fn execute<'a>(&'a self, request: PmsOwnerWriteRequest<'a>) -> PmsOwnerWriteFuture<'a, Value>;
 }
 
 pub struct PmsOwnerWriteTarget {
@@ -90,7 +88,9 @@ fn valid_origin(origin: &str) -> bool {
             None => (rest, None),
         };
         !host.is_empty()
-            && !host.bytes().any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
+            && !host
+                .bytes()
+                .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
             && port.is_none_or(|port| {
                 (1..=5).contains(&port.len())
                     && port.bytes().all(|byte| byte.is_ascii_digit())
@@ -160,10 +160,9 @@ fn decode(raw: Value) -> Result<WriteCommand, BusinessError> {
     if !supported(&command.kind)
         || command.values.is_empty()
         || command.values.len() > 64
-        || command.values.iter().any(|value| !value.is_string()
-            && !value.is_number()
-            && !value.is_boolean()
-            && !value.is_null())
+        || command.values.iter().any(|value| {
+            !value.is_string() && !value.is_number() && !value.is_boolean() && !value.is_null()
+        })
     {
         return Err(invalid());
     }
@@ -173,7 +172,9 @@ fn decode(raw: Value) -> Result<WriteCommand, BusinessError> {
 async fn body(request: Request) -> Result<Value, BusinessError> {
     let bytes = to_bytes(request.into_body(), BODY_LIMIT)
         .await
-        .map_err(|_| BusinessError::invalid("BODY_TOO_LARGE", "Use a smaller hotel write request."))?;
+        .map_err(|_| {
+            BusinessError::invalid("BODY_TOO_LARGE", "Use a smaller hotel write request.")
+        })?;
     if bytes.is_empty() {
         return Err(invalid());
     }
@@ -203,8 +204,10 @@ fn target<'a>(
 }
 
 fn command_key(headers: &HeaderMap) -> Result<CommandKey, BusinessError> {
-    let key = unique_header(headers, HeaderName::from_static("idempotency-key"))?
-        .ok_or_else(|| BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key."))?;
+    let key =
+        unique_header(headers, HeaderName::from_static("idempotency-key"))?.ok_or_else(|| {
+            BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
+        })?;
     CommandKey::new(key)
 }
 
@@ -213,10 +216,13 @@ fn context_value(headers: &HeaderMap, company: &str, user: &str, assignment: &st
         .ok()
         .flatten()
         .map(str::to_owned);
-    let department = unique_header(headers, HeaderName::from_static("x-erpx-workspace-department"))
-        .ok()
-        .flatten()
-        .map(str::to_owned);
+    let department = unique_header(
+        headers,
+        HeaderName::from_static("x-erpx-workspace-department"),
+    )
+    .ok()
+    .flatten()
+    .map(str::to_owned);
     serde_json::json!({
         "companyId": company,
         "userId": user,
@@ -311,9 +317,7 @@ async fn company_write(
 }
 
 /// Build the browser-facing owner-write router from exact registered targets.
-pub fn pms_owner_write_router(
-    targets: Vec<PmsOwnerWriteTarget>,
-) -> Result<Router, BusinessError> {
+pub fn pms_owner_write_router(targets: Vec<PmsOwnerWriteTarget>) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
         let host = target.host.split(':').next().unwrap_or_default().to_owned();

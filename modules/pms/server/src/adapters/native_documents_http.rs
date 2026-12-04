@@ -5,10 +5,10 @@
 //! returns the complete retired payload; a missing/malformed native reply fails
 //! closed in the TypeScript transport instead of falling back to TS SQL.
 
+use crate::adapters::native_documents_postgres::PgDocumentRead;
 use crate::application::native_documents::{
     DocumentFuture, DocumentQuery, DocumentRead, PostingQuery,
 };
-use crate::adapters::native_documents_postgres::PgDocumentRead;
 use crate::domain::native_documents::{
     DocumentRow, RelatedPosting, invalid_configuration, invalid_request, unavailable, valid_id,
     valid_slug,
@@ -40,7 +40,9 @@ pub struct ProbeDocumentRead<L, P> {
 impl<L, P> ProbeDocumentRead<L, P>
 where
     L: Fn(&str, &DocumentQuery) -> DocumentFuture<'static, Option<DocumentRow>> + Send + Sync,
-    P: Fn(&str, &PostingQuery) -> DocumentFuture<'static, Option<Vec<RelatedPosting>>> + Send + Sync,
+    P: Fn(&str, &PostingQuery) -> DocumentFuture<'static, Option<Vec<RelatedPosting>>>
+        + Send
+        + Sync,
 {
     pub fn new(load: L, postings: P) -> Self {
         Self { load, postings }
@@ -50,7 +52,9 @@ where
 impl<L, P> DocumentRead for ProbeDocumentRead<L, P>
 where
     L: Fn(&str, &DocumentQuery) -> DocumentFuture<'static, Option<DocumentRow>> + Send + Sync,
-    P: Fn(&str, &PostingQuery) -> DocumentFuture<'static, Option<Vec<RelatedPosting>>> + Send + Sync,
+    P: Fn(&str, &PostingQuery) -> DocumentFuture<'static, Option<Vec<RelatedPosting>>>
+        + Send
+        + Sync,
 {
     fn load<'a>(
         &'a self,
@@ -331,7 +335,10 @@ mod tests {
             .and_then(|value| value.parse().ok())
             .unwrap();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
     }
 
     async fn serve_probe(
@@ -427,8 +434,12 @@ mod tests {
     async fn postings_payload_parity() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let postings = Some(vec![
-            RelatedPosting { journal_id: "j-1".to_owned() },
-            RelatedPosting { journal_id: "j-2".to_owned() },
+            RelatedPosting {
+                journal_id: "j-1".to_owned(),
+            },
+            RelatedPosting {
+                journal_id: "j-2".to_owned(),
+            },
         ]);
         let (port, server) = serve_probe(seen.clone(), None, postings).await;
         let (status, body) = http(
@@ -482,7 +493,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID");
+        assert_eq!(
+            body["error"]["code"],
+            "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID"
+        );
         let (status, body) = http(
             std::net::SocketAddr::from(([127, 0, 0, 1], port)),
             document_request(HOST, "company", "bad%20id!"),
@@ -490,7 +504,10 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID");
+        assert_eq!(
+            body["error"]["code"],
+            "PMS_NATIVE_DOCUMENTS_REQUEST_INVALID"
+        );
     }
 
     #[test]

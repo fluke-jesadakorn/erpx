@@ -35,7 +35,7 @@ describe('pms read-tail r26 byte-identical id-source dedupe', () => {
     const repo = await src(REPO);
     const social = await src(SOCIAL);
     // imports + uses
-    expect(pms.split('PMS_IDS_JSONB_MEMBER_SQL').length - 1).toBe(2); // import + 1 use
+    expect(pms.split('PMS_IDS_JSONB_MEMBER_SQL').length - 1).toBe(0); // documents point read moved to the native plan
     expect(pms.split('PMS_GUEST_ID_FROM_ACCOUNTS_SQL').length - 1).toBe(0); // r28 native port removed all uses and the import
     expect(pms.split('PMS_GUEST_ID_FROM_STAYS_SQL').length - 1).toBe(0); // r28 native port removed all uses and the import
     expect(repo.split('PMS_CHOSEN_RECORDS_SQL').length - 1).toBe(0)

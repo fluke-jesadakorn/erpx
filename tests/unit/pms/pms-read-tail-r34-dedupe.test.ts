@@ -21,7 +21,6 @@ const SITES: { file: string; variant: keyof typeof HEADS; tail: string; full: st
   { file: 'adapters/pos-stripe-facts.ts', variant: 'requestId', tail: ' WHERE r.provider_id=? AND p.company_id=? AND p.account_id=? AND p.livemode=?', full: `${HEADS.requestId} WHERE r.provider_id=? AND p.company_id=? AND p.account_id=? AND p.livemode=?` },
   { file: 'adapters/hospitality-day-controls.ts', variant: 'count', tail: " WHERE p.property_id=? AND p.company_id=?\n    AND (r.state='failed' OR (r.state IN ('approved','processing','requires_action') AND r.last_error IS NOT NULL))\n    AND to_char(to_timestamp(r.created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?", full: `${HEADS.count} WHERE p.property_id=? AND p.company_id=?\n    AND (r.state='failed' OR (r.state IN ('approved','processing','requires_action') AND r.last_error IS NOT NULL))\n    AND to_char(to_timestamp(r.created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?` },
   { file: 'adapters/pms/record-details.ts', variant: 'detail', tail: ' WHERE r.id=? AND p.company_id=?', full: `${HEADS.detail} WHERE r.id=? AND p.company_id=?` },
-  { file: 'adapters/pms.ts', variant: 'detailReceipt', tail: ' WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100', full: `${HEADS.detailReceipt} WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100` },
 ];
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -46,10 +45,10 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     }
   });
 
-  it('keeps the recovery fragment byte-identical at the remaining receipt site', () => {
-    const receipt = SITES.find(site => site.variant === 'detailReceipt');
-    expect(receipt?.full.split(F).length).toBe(2);
-    expect(receipt?.full).toContain(`, ${F} FROM pms_booking_refund_requests r`);
+  it('keeps the recovery fragment byte-identical at the retired receipt site', () => {
+    const receipt = HEADS.detailReceipt;
+    expect(receipt.split(F).length).toBe(2);
+    expect(receipt).toContain(`, ${F} FROM pms_booking_refund_requests r`);
     expect(F.split('SELECT 1').length - 1).toBe(1);
   });
 
@@ -65,6 +64,10 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
       expect(text).toContain(`pmsRefundPaymentJoinHeadSql('${site.variant}')`);
       expect(text).not.toContain(HEADS[site.variant]);
     }
+    const pms = await src('adapters/pms.ts');
+    expect(pms).not.toContain("pmsRefundPaymentJoinHeadSql('detailReceipt')");
+    expect(pms).toContain('PMS_RD_REFUND_DETAIL_RECEIPTS');
+    expect(pms).not.toContain(HEADS.detailReceipt);
     const refunds = await src('adapters/pms-booking-refunds.ts');
     expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('property')");
     expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('fullReceipt')");
@@ -81,7 +84,7 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     expect(await src('adapters/pms-stripe.ts')).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? FOR UPDATE'");
     expect(await src('adapters/pms-booking-refunds.ts')).toContain("'SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE'");
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 32, 33]) {
+    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -93,8 +96,8 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(190);
-    expect(bare).toBe(191);
+    expect(spaced).toBe(184);
+    expect(bare).toBe(185);
     expect(spaced).toBeLessThan(344);
   });
 });

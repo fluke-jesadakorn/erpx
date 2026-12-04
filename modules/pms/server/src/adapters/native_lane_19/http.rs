@@ -5,8 +5,8 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
-    State, StatusCode, header, routing::get,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, header, routing::get,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -44,9 +44,9 @@ fn configuration_invalid() -> BusinessError {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+        })
 }
 
 fn unique_header(headers: &HeaderMap, name: HeaderName) -> Result<Option<&str>, BusinessError> {
@@ -316,7 +316,8 @@ mod tests {
             holding_slug: "northstar".into(),
         };
         let acme_reader: Arc<dyn GuestAccountEvidenceRead> = Arc::new(IdReader("acct-acme"));
-        let northstar_reader: Arc<dyn GuestAccountEvidenceRead> = Arc::new(IdReader("acct-northstar"));
+        let northstar_reader: Arc<dyn GuestAccountEvidenceRead> =
+            Arc::new(IdReader("acct-northstar"));
         let entries = vec![
             (acme.clone(), acme_reader.clone()),
             (northstar.clone(), northstar_reader.clone()),
@@ -380,12 +381,21 @@ mod tests {
 
     #[test]
     fn maps_failure_kinds_to_status() {
-        assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(status(FailureKind::Unauthenticated), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            status(FailureKind::Unauthenticated),
+            StatusCode::UNAUTHORIZED
+        );
         assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
         assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
         assert_eq!(status(FailureKind::Conflict), StatusCode::CONFLICT);
-        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
     }
 
     #[test]

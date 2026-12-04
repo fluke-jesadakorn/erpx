@@ -60,7 +60,14 @@ pub fn conflict() -> BusinessError {
 fn safe_id(value: Option<&Value>, field: &str) -> Result<Option<String>, BusinessError> {
     match value {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) if !text.is_empty() && text.len() <= MAX_FIELD && !text.contains('\0') && !text.chars().any(char::is_control) => Ok(Some(text.clone())),
+        Some(Value::String(text))
+            if !text.is_empty()
+                && text.len() <= MAX_FIELD
+                && !text.contains('\0')
+                && !text.chars().any(char::is_control) =>
+        {
+            Ok(Some(text.clone()))
+        }
         _ => Err(field_invalid(field)),
     }
 }
@@ -84,9 +91,9 @@ impl PmsCommandLedger {
         let key = str_field("key")?;
         if key.len() < 8
             || key.len() > MAX_KEY
-            || !key
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'.' | b'-'))
+            || !key.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'.' | b'-')
+            })
         {
             return Err(field_invalid("key"));
         }
@@ -123,22 +130,31 @@ impl PmsCommandLedger {
         let result_json = serde_json::to_string(result).map_err(|_| field_invalid("result"))?;
         let state = match raw.get("state") {
             None | Some(Value::Null) => None,
-            Some(Value::String(value)) if value.len() <= MAX_FIELD && !value.contains('\0') => Some(value.clone()),
+            Some(Value::String(value)) if value.len() <= MAX_FIELD && !value.contains('\0') => {
+                Some(value.clone())
+            }
             _ => return Err(field_invalid("state")),
         };
         let user_id = str_field("userId")?;
         let assignment_id = str_field("assignmentId")?;
         let company_id = str_field("companyId")?;
-        for (name, value) in [("userId", &user_id), ("assignmentId", &assignment_id), ("companyId", &company_id)] {
+        for (name, value) in [
+            ("userId", &user_id),
+            ("assignmentId", &assignment_id),
+            ("companyId", &company_id),
+        ] {
             if value.len() > MAX_FIELD || value.contains('\0') {
                 return Err(field_invalid(name));
             }
         }
-        let authority = raw.get("authority").ok_or_else(|| field_invalid("authority"))?;
+        let authority = raw
+            .get("authority")
+            .ok_or_else(|| field_invalid("authority"))?;
         if !authority.is_object() || authority.to_string().len() > MAX_AUTHORITY {
             return Err(field_invalid("authority"));
         }
-        let authority_json = serde_json::to_string(authority).map_err(|_| field_invalid("authority"))?;
+        let authority_json =
+            serde_json::to_string(authority).map_err(|_| field_invalid("authority"))?;
         let scope_value = raw.get("scope").ok_or_else(|| field_invalid("scope"))?;
         let scope_company = scope_value
             .get("companyId")
@@ -170,7 +186,11 @@ impl PmsCommandLedger {
     /// Aggregate type used by both audit and outbox rows, identical to the
     /// retired workflow command application's two-segment operation prefix.
     pub fn record_type(&self) -> String {
-        self.operation.split('.').take(2).collect::<Vec<_>>().join("_")
+        self.operation
+            .split('.')
+            .take(2)
+            .collect::<Vec<_>>()
+            .join("_")
     }
 
     pub fn audit_id(&self) -> String {

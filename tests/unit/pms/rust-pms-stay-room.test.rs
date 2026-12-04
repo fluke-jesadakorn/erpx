@@ -1,9 +1,9 @@
 // Native PMS stay-room command domain/application facts. No database, browser,
 // adapter, persisted receipt or HTTP acceptance is inferred.
-#[path = "domain/mod.rs"]
-mod domain;
 #[path = "application/mod.rs"]
 mod application;
+#[path = "domain/mod.rs"]
+mod domain;
 
 use application::stay_room::{assert_stay_record, stay_room_request_hash};
 use domain::room_board::{PmsBoardActor, PmsPropertyRow, PmsRecord};
@@ -91,7 +91,10 @@ fn stay_room_reason_and_ids_use_chars_after_ecma_trim() {
     };
     let mut command = base();
     command.reason = format!("{}😀", "a".repeat(1998));
-    assert!(command.validate().is_ok(), "reason is textField .trim().max(2000)");
+    assert!(
+        command.validate().is_ok(),
+        "reason is textField .trim().max(2000)"
+    );
     command.reason = format!("{}😀", "a".repeat(1999));
     assert!(command.validate().is_ok(), "1999 a + emoji is 2000 chars");
     command.reason = format!("{}😀", "a".repeat(2000));
@@ -194,11 +197,7 @@ fn plan_stay_room_assigns_reserved_stay_and_versions_property() {
             "reservationId": "reservation"
         }),
     );
-    let reservation = record(
-        "reservation",
-        "reservation",
-        json!({"history": []}),
-    );
+    let reservation = record("reservation", "reservation", json!({"history": []}));
     let room = record(
         "room",
         "room",

@@ -21,9 +21,7 @@ use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::json;
 
 use crate::adapters::home_metrics_postgres::PgPmsHotelMetricsRead;
-use crate::application::home_metrics::{
-    PmsHotelMetricsFuture, pms_hotel_metrics,
-};
+use crate::application::home_metrics::{PmsHotelMetricsFuture, pms_hotel_metrics};
 use crate::domain::home_metrics::{PmsHotelMetric, PmsHotelMetricsFacts, ensure_ordered};
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
@@ -76,9 +74,9 @@ fn configuration_invalid() -> BusinessError {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+        })
 }
 
 fn valid_value(value: &str) -> bool {
@@ -202,15 +200,15 @@ fn configured_targets(
     Ok(configured)
 }
 
-fn read_router_from(
-    configured: BTreeMap<(String, String), Arc<dyn HomeMetricsRead>>,
-) -> Router {
+fn read_router_from(configured: BTreeMap<(String, String), Arc<dyn HomeMetricsRead>>) -> Router {
     Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/pms/home-metrics",
             get(home_metrics),
         )
-        .with_state(Arc::new(MetricsState { targets: configured }))
+        .with_state(Arc::new(MetricsState {
+            targets: configured,
+        }))
 }
 
 /// Reader-injection path for tests: one distinct reader per Holding, so routing
@@ -235,7 +233,10 @@ pub fn router_with_reader(
 }
 
 /// Mount entry point with one shared Pg pool.
-pub fn router(pool: DatabasePool, targets: Vec<HomeMetricsTarget>) -> Result<Router, BusinessError> {
+pub fn router(
+    pool: DatabasePool,
+    targets: Vec<HomeMetricsTarget>,
+) -> Result<Router, BusinessError> {
     router_with_reader(Arc::new(PgHomeMetricsRead::new(pool)), targets)
 }
 
@@ -248,8 +249,7 @@ pub fn router_for_holdings(
         targets
             .into_iter()
             .map(|(target, pool)| {
-                let reader: Arc<dyn HomeMetricsRead> =
-                    Arc::new(PgHomeMetricsRead::new(pool));
+                let reader: Arc<dyn HomeMetricsRead> = Arc::new(PgHomeMetricsRead::new(pool));
                 (target, reader)
             })
             .collect(),
@@ -423,24 +423,35 @@ mod tests {
         assert_eq!(
             router_with_reader(
                 Arc::new(FakeReader(vec![])),
-                vec![target("acme.jesadakorn.com", "acme"), target("acme.jesadakorn.com", "acme")]
+                vec![
+                    target("acme.jesadakorn.com", "acme"),
+                    target("acme.jesadakorn.com", "acme")
+                ]
             )
             .unwrap_err()
             .code,
             "PMS_HOME_METRICS_CONFIG_INVALID"
         );
-        assert!(router_with_reader(
-            Arc::new(FakeReader(vec![])),
-            vec![target("acme.jesadakorn.com", "acme")]
-        )
-        .is_ok());
+        assert!(
+            router_with_reader(
+                Arc::new(FakeReader(vec![])),
+                vec![target("acme.jesadakorn.com", "acme")]
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn maps_failure_kinds_and_bounds_success() {
-        assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
         assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
-        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         let response = bounded(json!({"hotels":[]}));
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
@@ -450,7 +461,10 @@ mod tests {
                 .and_then(|value| value.to_str().ok()),
             Some("private, no-store")
         );
-        assert_eq!(error_response(invalid()).status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            error_response(invalid()).status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 
     #[tokio::test]
@@ -481,7 +495,8 @@ mod tests {
     #[tokio::test]
     async fn each_holding_routes_to_its_own_reader_and_fails_closed() {
         let acme: Arc<dyn HomeMetricsRead> = Arc::new(FakeReader(vec![metric("acme-1", "alpha")]));
-        let north: Arc<dyn HomeMetricsRead> = Arc::new(FakeReader(vec![metric("north-1", "bravo")]));
+        let north: Arc<dyn HomeMetricsRead> =
+            Arc::new(FakeReader(vec![metric("north-1", "bravo")]));
         let state = state(vec![
             (target("acme.example.com", "acme"), acme),
             (target("north.example.com", "northstar"), north),

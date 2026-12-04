@@ -5,9 +5,7 @@
 //! columns (no `SELECT *`, no caller-supplied SQL or table name). The Company
 //! predicate keeps the read inside the caller's scope; a foreign Company
 //! yields `None`. No reconcile, provider call or write happens here.
-use crate::application::payment_status::{
-    PmsPaymentStatusFuture, PmsPaymentStatusRepository,
-};
+use crate::application::payment_status::{PmsPaymentStatusFuture, PmsPaymentStatusRepository};
 use crate::domain::payment_status::{PaymentStatusRow, read_invalid};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;

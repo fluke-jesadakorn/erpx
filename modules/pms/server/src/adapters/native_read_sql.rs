@@ -952,6 +952,139 @@ const READ_ROLLOUT_LIST: NativeReadStatement = NativeReadStatement {
     bind_count: 1,
 };
 
+/// Native successors of the owner-local property-list reads, with the closed
+/// branch predicate selected by the caller. Fixed SQL with one/two positional
+/// binds, no ledger/receipt/outbox and no lock path; the caller runs them on its
+/// already-open unit.
+pub const PMS_RD_PROPERTY_LIST: &str = "pms_rd_property_list";
+pub const PMS_RD_PROPERTY_LIST_BRANCH: &str = "pms_rd_property_list_branch";
+const SQL_PROPERTY_LIST: &str = "SELECT * FROM pms_properties WHERE company_id=? ORDER BY name";
+const READ_PROPERTY_LIST: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PROPERTY_LIST,
+    sql: SQL_PROPERTY_LIST,
+    bind_count: 1,
+};
+const SQL_PROPERTY_LIST_BRANCH: &str =
+    "SELECT * FROM pms_properties WHERE company_id=? AND branch_id=? ORDER BY name";
+const READ_PROPERTY_LIST_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_PROPERTY_LIST_BRANCH,
+    sql: SQL_PROPERTY_LIST_BRANCH,
+    bind_count: 2,
+};
+/// Native successor of the owner-local guest-account document list read. Fixed
+/// SQL with three positional binds (the null membership test keeps the arity),
+/// no ledger/receipt/outbox and no lock path; caller runs it on its open unit.
+pub const PMS_RD_DOCUMENTS: &str = "pms_rd_documents";
+const SQL_DOCUMENTS: &str = "SELECT id,guest_account_id,kind,created_at FROM pms_documents WHERE property_id=? AND (?::jsonb IS NULL OR guest_account_id IN (SELECT jsonb_array_elements_text(?::jsonb))) ORDER BY created_at DESC,id LIMIT 200";
+const READ_DOCUMENTS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_DOCUMENTS,
+    sql: SQL_DOCUMENTS,
+    bind_count: 3,
+};
+/// Native successor of the owner-local receipt-allocation credit read. Fixed
+/// SQL with two positional binds (the entry set is one JSON value), no
+/// ledger/receipt/outbox and no lock path; caller runs it on its open unit.
+pub const PMS_RD_RECEIPT_ALLOCATION_CREDITS: &str = "pms_rd_receipt_allocation_credits";
+const SQL_RECEIPT_ALLOCATION_CREDITS: &str = r#"
+              WITH entries AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(?::jsonb) AS x(id text,date text))
+              SELECT e.id "entryId",e.date,p.journal_id "journalId" FROM entries e
+              JOIN pms_postings p ON p.property_id=? AND p.source_key=e.id||':credit-balance'
+                AND p.record_id=e.id AND p.business_date=e.date"#;
+const READ_RECEIPT_ALLOCATION_CREDITS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_RECEIPT_ALLOCATION_CREDITS,
+    sql: SQL_RECEIPT_ALLOCATION_CREDITS,
+    bind_count: 2,
+};
+/// Native successor of the owner-local pending booking-email list read. Fixed
+/// SQL with one positional bind, no ledger/receipt/outbox and no lock path.
+pub const PMS_RD_BOOKING_EMAILS: &str = "pms_rd_booking_emails";
+const SQL_BOOKING_EMAILS: &str = "SELECT id,reservation_id,state,attempts,last_error FROM pms_booking_emails WHERE property_id=? AND state!='sent' ORDER BY created_at DESC LIMIT 50";
+const READ_BOOKING_EMAILS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_BOOKING_EMAILS,
+    sql: SQL_BOOKING_EMAILS,
+    bind_count: 1,
+};
+/// Native successor of the owner-local property-scoped counter refund list.
+/// Fixed SQL with one positional bind, no ledger/receipt/outbox and no lock path.
+pub const PMS_RD_STRIPE_REFUNDS_PROPERTY: &str = "pms_rd_stripe_refunds_property";
+const SQL_STRIPE_REFUNDS_PROPERTY: &str = "SELECT id,property_id,guest_account_id,amount_minor,refund_amount_minor,refund_state,last_error,refund_reason,payer_email FROM pms_stripe_payments WHERE property_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100";
+const READ_STRIPE_REFUNDS_PROPERTY: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_STRIPE_REFUNDS_PROPERTY,
+    sql: SQL_STRIPE_REFUNDS_PROPERTY,
+    bind_count: 1,
+};
+/// Native successor of the owner-local property-scoped counter payment list.
+/// Fixed SQL with one positional bind, no ledger/receipt/outbox and no lock path.
+pub const PMS_RD_STRIPE_PAYMENTS_PROPERTY: &str = "pms_rd_stripe_payments_property";
+const SQL_STRIPE_PAYMENTS_PROPERTY: &str = "SELECT id,guest_account_id,state,kind,amount_minor,refund_state,payer_email FROM pms_stripe_payments WHERE property_id=? ORDER BY created_at DESC LIMIT 100";
+const READ_STRIPE_PAYMENTS_PROPERTY: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_STRIPE_PAYMENTS_PROPERTY,
+    sql: SQL_STRIPE_PAYMENTS_PROPERTY,
+    bind_count: 1,
+};
+/// Native successor of the owner-local property-scoped refund/receipt detail
+/// join. Fixed SQL with two positional binds, no ledger/receipt/outbox and no
+/// lock path; the recovery witness is inlined byte-identically.
+pub const PMS_RD_REFUND_DETAIL_RECEIPTS: &str = "pms_rd_refund_detail_receipts";
+const SQL_REFUND_DETAIL_RECEIPTS: &str = "SELECT r.id,p.property_id,r.amount_minor,p.status,r.state refund_state,r.created_at,r.last_error, (p.status='refund_review' AND r.state='requested' AND r.allocations_json::jsonb='[]'::jsonb AND NOT EXISTS(SELECT 1 FROM pms_records e WHERE e.property_id=p.property_id AND e.kind='entry' AND e.data_json::jsonb->>'sourceKey'='online-payment:'||p.id)) needs_receipt_recovery FROM pms_booking_refund_requests r JOIN pms_booking_payments p ON p.id=r.payment_id WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100";
+const READ_REFUND_DETAIL_RECEIPTS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_REFUND_DETAIL_RECEIPTS,
+    sql: SQL_REFUND_DETAIL_RECEIPTS,
+    bind_count: 2,
+};
+/// Native successors of the owner-local booking payment drain lists. Fixed SQL
+/// with two/zero positional binds, no ledger/receipt/outbox and no lock path.
+pub const PMS_RD_BOOKING_PAYMENT_PENDING: &str = "pms_rd_booking_payment_pending";
+const SQL_BOOKING_PAYMENT_PENDING: &str = "SELECT id FROM pms_booking_payments WHERE status='payment_pending' OR (status='expired' AND checkout_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20";
+const READ_BOOKING_PAYMENT_PENDING: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_BOOKING_PAYMENT_PENDING,
+    sql: SQL_BOOKING_PAYMENT_PENDING,
+    bind_count: 2,
+};
+pub const PMS_RD_BOOKING_PAYMENT_REFUNDS: &str = "pms_rd_booking_payment_refunds";
+const SQL_BOOKING_PAYMENT_REFUNDS: &str = "SELECT id FROM pms_booking_payments WHERE id IN (SELECT payment_id FROM pms_booking_refund_requests WHERE state IN ('approved','processing','requires_action')) ORDER BY updated_at LIMIT 20";
+const READ_BOOKING_PAYMENT_REFUNDS: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_BOOKING_PAYMENT_REFUNDS,
+    sql: SQL_BOOKING_PAYMENT_REFUNDS,
+    bind_count: 0,
+};
+/// Native successor of the owner-local booking recovery match. Fixed SQL with
+/// two positional binds, no ledger/receipt/outbox and no lock path.
+pub const PMS_RD_BOOKING_RECORD_MATCH: &str = "pms_rd_booking_record_match";
+const SQL_BOOKING_RECORD_MATCH: &str = "SELECT r.id,r.property_id FROM pms_records r JOIN pms_records g ON g.id=r.data_json::jsonb->>'guestId' AND g.property_id=r.property_id AND g.kind='guest' WHERE r.kind='reservation' AND r.data_json::jsonb->>'number'=? AND lower(g.data_json::jsonb->>'email')=lower(?) LIMIT 1";
+const READ_BOOKING_RECORD_MATCH: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_BOOKING_RECORD_MATCH,
+    sql: SQL_BOOKING_RECORD_MATCH,
+    bind_count: 2,
+};
+/// Native successors of the owner-local closed allocation-refund projection.
+/// Fixed SQL with one positional bind each, no ledger/receipt/outbox and no
+/// lock/refund decision; the trailing ORDER BY is the only closed variant.
+pub const PMS_RD_BOOKING_ALLOCATION_REFUND: &str = "pms_rd_booking_allocation_refund";
+const SQL_BOOKING_ALLOCATION_REFUND: &str = "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=?";
+const READ_BOOKING_ALLOCATION_REFUND: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_BOOKING_ALLOCATION_REFUND,
+    sql: SQL_BOOKING_ALLOCATION_REFUND,
+    bind_count: 1,
+};
+pub const PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED: &str =
+    "pms_rd_booking_allocation_refund_ordered";
+const SQL_BOOKING_ALLOCATION_REFUND_ORDERED: &str = "SELECT a.*,COALESCE((SELECT SUM((part->>'amount')::bigint) FROM pms_booking_refund_requests r CROSS JOIN LATERAL jsonb_array_elements(r.allocations_json::jsonb) part WHERE r.payment_id=a.payment_id AND part->>'entryId'=a.entry_id),0) refunded FROM pms_booking_allocations a WHERE a.stay_id=? ORDER BY a.created_at,a.id";
+const READ_BOOKING_ALLOCATION_REFUND_ORDERED: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED,
+    sql: SQL_BOOKING_ALLOCATION_REFUND_ORDERED,
+    bind_count: 1,
+};
+/// Native successor of the owner-local counter refund queue. Fixed SQL with no
+/// positional binds, no ledger/receipt/outbox and no lock path.
+pub const PMS_RD_STRIPE_REFUND_QUEUE: &str = "pms_rd_stripe_refund_queue";
+const SQL_STRIPE_REFUND_QUEUE: &str = "SELECT id FROM pms_stripe_payments WHERE refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20";
+const READ_STRIPE_REFUND_QUEUE: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_STRIPE_REFUND_QUEUE,
+    sql: SQL_STRIPE_REFUND_QUEUE,
+    bind_count: 0,
+};
+
 /// A planned caller-unit guard condition. `condition` is the boolean SQL
 /// expression the unchanged Workflow assertion writer wraps for the caller's
 /// open unit; guards carry no ledger of their own.
@@ -971,7 +1104,7 @@ const GUARD_ROLLOUT_VERSION: NativeGuardStatement = NativeGuardStatement {
 };
 const GUARDS: &[NativeGuardStatement] = &[GUARD_ROLLOUT_VERSION];
 
-const READS: &[NativeReadStatement] = &[READ_INVENTORY_COMMAND, READ_BOOKING_CHANGE, READ_BOOKING_CHANGE_PENDING, READ_BOOKING_PAYMENT, READ_POSTING_CHARGE, READ_POSTING_BY_RECORD, READ_CHARGE_CORRECTION_PENDING, READ_CHARGE_CORRECTION_PENDING_COUNT, READ_GUEST_COMMAND_RECORD, READ_DOCUMENT_BY_ID, READ_DOCUMENT_SNAPSHOT, READ_PROPERTY_CONFIG, READ_PENDING_HOTEL_TRANSFERS, READ_UNPOSTED_BOOKING_RECEIPTS, READ_UNPOSTED_COUNTER_RECEIPTS, READ_HOSPITALITY_SETUP_PROPERTIES, READ_ATTACHMENT_PROPERTY_IMAGE, READ_ATTACHMENT_RECORD_IMAGE, READ_DOCUMENT_RELATED_POSTINGS, READ_POS_GUEST_HOTELS, READ_POS_GUEST_CHOICES, READ_POS_STRIPE_PAYMENT, READ_POS_BOOKING_PAYMENT, READ_STRIPE_PAYMENT_BY_ID, READ_STRIPE_PAYMENT_BY_ID_COMPANY, READ_STRIPE_PAYMENT_PROPERTY, READ_STAY_COMMAND, READ_CASHIER_COMMAND, READ_POS_COMMAND, READ_NIGHT_COMMAND, READ_HOTEL_SOURCES, READ_HOUSEKEEPING_COMMAND, READ_SECTION_RELATED_RECORDS, READ_GUEST_BOOKING_DOCUMENT, READ_HOTEL_METRICS, READ_BOOKING_RECEIPT_BY_KEY, READ_BOOKING_RECEIPT_BY_ATTEMPT, READ_BOOKING_DOCUMENTS, READ_CHANGE_PAYMENT_PENDING, READ_BOOKING_ALLOCATIONS, READ_REFUND_REQUEST_ALLOCATIONS, READ_TRANSFER_REQUESTS, READ_GUEST_DOCUMENTS, READ_BOOKING_ALLOCATION_EXISTS, READ_PENDING_JOBS, READ_BOOKING_PROPERTY_SCOPE, READ_BOOKING_PROPERTY_SCOPE_BRANCH, READ_BOOKING_RECORDS, READ_BOOKING_RECORDS_SEARCH, READ_GUEST_ACCOUNT_SUMS, READ_CHARGE_CORRECTIONS, READ_CHARGE_CORRECTIONS_FRONT, READ_BOOKING_TOKEN, READ_STRIPE_PAYMENT_KEY, READ_PROPERTY_SCOPE, READ_FAILED_COUNTER_REFUNDS, READ_RESERVATION_PROPERTY, READ_ROLLOUT_SETUP_READY, READ_ATTACHMENT_OWNER_FACT, READ_ATTACHMENT_PROPERTY_OWNER, READ_DASHBOARD_RECORDS, READ_RECORD_DETAIL, READ_PMS_CHOICES, READ_PMS_CHOICES_BLOCK, READ_OPERATION_RELATED_RECORDS, READ_OPERATIONS_PAGE, READ_SECTION_PAGE, READ_IMPORT_BALANCES, READ_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, READ_RESERVATION_COMMAND_RECORDS, READ_REFUND_BY_ID, READ_REFUND_PROPERTY, READ_REFUND_RECEIPTS, READ_REFUND_PAYMENT, READ_REFUND_PENDING, READ_BOOKING_PAYMENT_BY_ID, READ_STRIPE_PENDING, READ_STRIPE_REFUNDS, READ_BOOKING_GUEST_EMAIL, READ_REFUND_BRIEF, READ_ROLLOUT_LIST];
+const READS: &[NativeReadStatement] = &[READ_INVENTORY_COMMAND, READ_BOOKING_CHANGE, READ_BOOKING_CHANGE_PENDING, READ_BOOKING_PAYMENT, READ_POSTING_CHARGE, READ_POSTING_BY_RECORD, READ_CHARGE_CORRECTION_PENDING, READ_CHARGE_CORRECTION_PENDING_COUNT, READ_GUEST_COMMAND_RECORD, READ_DOCUMENT_BY_ID, READ_DOCUMENT_SNAPSHOT, READ_PROPERTY_CONFIG, READ_PENDING_HOTEL_TRANSFERS, READ_UNPOSTED_BOOKING_RECEIPTS, READ_UNPOSTED_COUNTER_RECEIPTS, READ_HOSPITALITY_SETUP_PROPERTIES, READ_ATTACHMENT_PROPERTY_IMAGE, READ_ATTACHMENT_RECORD_IMAGE, READ_DOCUMENT_RELATED_POSTINGS, READ_POS_GUEST_HOTELS, READ_POS_GUEST_CHOICES, READ_POS_STRIPE_PAYMENT, READ_POS_BOOKING_PAYMENT, READ_STRIPE_PAYMENT_BY_ID, READ_STRIPE_PAYMENT_BY_ID_COMPANY, READ_STRIPE_PAYMENT_PROPERTY, READ_STAY_COMMAND, READ_CASHIER_COMMAND, READ_POS_COMMAND, READ_NIGHT_COMMAND, READ_HOTEL_SOURCES, READ_HOUSEKEEPING_COMMAND, READ_SECTION_RELATED_RECORDS, READ_GUEST_BOOKING_DOCUMENT, READ_HOTEL_METRICS, READ_BOOKING_RECEIPT_BY_KEY, READ_BOOKING_RECEIPT_BY_ATTEMPT, READ_BOOKING_DOCUMENTS, READ_CHANGE_PAYMENT_PENDING, READ_BOOKING_ALLOCATIONS, READ_REFUND_REQUEST_ALLOCATIONS, READ_TRANSFER_REQUESTS, READ_GUEST_DOCUMENTS, READ_BOOKING_ALLOCATION_EXISTS, READ_PENDING_JOBS, READ_BOOKING_PROPERTY_SCOPE, READ_BOOKING_PROPERTY_SCOPE_BRANCH, READ_BOOKING_RECORDS, READ_BOOKING_RECORDS_SEARCH, READ_GUEST_ACCOUNT_SUMS, READ_CHARGE_CORRECTIONS, READ_CHARGE_CORRECTIONS_FRONT, READ_BOOKING_TOKEN, READ_STRIPE_PAYMENT_KEY, READ_PROPERTY_SCOPE, READ_FAILED_COUNTER_REFUNDS, READ_RESERVATION_PROPERTY, READ_ROLLOUT_SETUP_READY, READ_ATTACHMENT_OWNER_FACT, READ_ATTACHMENT_PROPERTY_OWNER, READ_DASHBOARD_RECORDS, READ_RECORD_DETAIL, READ_PMS_CHOICES, READ_PMS_CHOICES_BLOCK, READ_OPERATION_RELATED_RECORDS, READ_OPERATIONS_PAGE, READ_SECTION_PAGE, READ_IMPORT_BALANCES, READ_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, READ_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, READ_RESERVATION_COMMAND_RECORDS, READ_REFUND_BY_ID, READ_REFUND_PROPERTY, READ_REFUND_RECEIPTS, READ_REFUND_PAYMENT, READ_REFUND_PENDING, READ_BOOKING_PAYMENT_BY_ID, READ_STRIPE_PENDING, READ_STRIPE_REFUNDS, READ_BOOKING_GUEST_EMAIL, READ_REFUND_BRIEF, READ_ROLLOUT_LIST, READ_PROPERTY_LIST, READ_PROPERTY_LIST_BRANCH, READ_DOCUMENTS, READ_RECEIPT_ALLOCATION_CREDITS, READ_BOOKING_EMAILS, READ_STRIPE_REFUNDS_PROPERTY, READ_STRIPE_PAYMENTS_PROPERTY, READ_REFUND_DETAIL_RECEIPTS, READ_BOOKING_PAYMENT_PENDING, READ_BOOKING_PAYMENT_REFUNDS, READ_BOOKING_RECORD_MATCH, READ_BOOKING_ALLOCATION_REFUND, READ_BOOKING_ALLOCATION_REFUND_ORDERED, READ_STRIPE_REFUND_QUEUE];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
 pub fn is_read(kind: &str) -> bool {
@@ -1409,7 +1542,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_section_related_records_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1433,7 +1566,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_guest_booking_document_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1456,7 +1589,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_hotel_metrics_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1482,7 +1615,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_receipt_by_key_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1509,7 +1642,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_documents_v2"));
         assert!(!is_read("pms_rd_change_payment_pending_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1536,7 +1669,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocations_v2"));
         assert!(!is_read("pms_rd_refund_request_allocations_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1563,7 +1696,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_transfer_requests_v2"));
         assert!(!is_read("pms_rd_guest_documents_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1590,7 +1723,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocation_exists_v2"));
         assert!(!is_read("pms_rd_pending_jobs_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1620,7 +1753,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_records_search_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1650,7 +1783,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_charge_corrections_front_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1680,7 +1813,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_token_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1700,7 +1833,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_failed_counter_refunds_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1726,7 +1859,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_rollout_setup_ready_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1752,7 +1885,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_attachment_owner_fact_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1774,7 +1907,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_dashboard_records_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1807,7 +1940,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_pms_choices_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1828,7 +1961,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_operation_related_records_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1858,7 +1991,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_operations_page_v2"));
-        assert_eq!(READS.len(), 83);
+        assert_eq!(READS.len(), 97);
     }
 
     #[test]
@@ -1919,5 +2052,75 @@ ORDER BY id"
         assert!(!upper.contains("DELETE FROM"));
         assert!(!upper.contains("FOR UPDATE"));
         assert!(!upper.contains("LOCK TABLE"));
+    }
+    #[test]
+    fn next_read_family_is_fixed_and_ledger_free() {
+        let cases: &[(&str, &str, usize)] = &[
+            (PMS_RD_PROPERTY_LIST, SQL_PROPERTY_LIST, 1),
+            (PMS_RD_PROPERTY_LIST_BRANCH, SQL_PROPERTY_LIST_BRANCH, 2),
+            (PMS_RD_DOCUMENTS, SQL_DOCUMENTS, 3),
+            (
+                PMS_RD_RECEIPT_ALLOCATION_CREDITS,
+                SQL_RECEIPT_ALLOCATION_CREDITS,
+                2,
+            ),
+            (PMS_RD_BOOKING_EMAILS, SQL_BOOKING_EMAILS, 1),
+            (
+                PMS_RD_STRIPE_REFUNDS_PROPERTY,
+                SQL_STRIPE_REFUNDS_PROPERTY,
+                1,
+            ),
+            (
+                PMS_RD_STRIPE_PAYMENTS_PROPERTY,
+                SQL_STRIPE_PAYMENTS_PROPERTY,
+                1,
+            ),
+            (PMS_RD_REFUND_DETAIL_RECEIPTS, SQL_REFUND_DETAIL_RECEIPTS, 2),
+            (
+                PMS_RD_BOOKING_PAYMENT_PENDING,
+                SQL_BOOKING_PAYMENT_PENDING,
+                2,
+            ),
+            (
+                PMS_RD_BOOKING_PAYMENT_REFUNDS,
+                SQL_BOOKING_PAYMENT_REFUNDS,
+                0,
+            ),
+            (PMS_RD_BOOKING_RECORD_MATCH, SQL_BOOKING_RECORD_MATCH, 2),
+            (
+                PMS_RD_BOOKING_ALLOCATION_REFUND,
+                SQL_BOOKING_ALLOCATION_REFUND,
+                1,
+            ),
+            (
+                PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED,
+                SQL_BOOKING_ALLOCATION_REFUND_ORDERED,
+                1,
+            ),
+            (PMS_RD_STRIPE_REFUND_QUEUE, SQL_STRIPE_REFUND_QUEUE, 0),
+        ];
+        for &(kind, sql, binds) in cases {
+            let read = read_statement(kind).expect("next-family read kind");
+            assert_eq!(read.sql, sql, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(
+                upper.starts_with("SELECT") || upper.starts_with('\n'),
+                "{kind}"
+            );
+            assert!(!upper.contains("INSERT INTO"), "{kind}");
+            assert!(!upper.contains("UPDATE "), "{kind}");
+            assert!(!upper.contains("DELETE FROM"), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
+            assert!(!upper.contains("LOCK TABLE"), "{kind}");
+            assert!(is_read(kind), "{kind}");
+        }
+        assert_eq!(
+            SQL_BOOKING_ALLOCATION_REFUND_ORDERED,
+            format!("{SQL_BOOKING_ALLOCATION_REFUND} ORDER BY a.created_at,a.id").as_str()
+        );
+        assert!(!is_read("pms_rd_documents_v2"));
     }
 }

@@ -7,13 +7,11 @@ pub use crate::adapters::payment_status_http::{
     PmsPaymentStatusHttpBackend, PmsPaymentStatusHttpFuture, PmsPaymentStatusHttpTarget,
     PmsPaymentStatusRequest, pms_payment_status_router,
 };
-pub use crate::adapters::payment_status_postgres::{
-    PAYMENT_STATUS_SQL, PgPmsPaymentStatusRead,
-};
+pub use crate::adapters::payment_status_postgres::{PAYMENT_STATUS_SQL, PgPmsPaymentStatusRead};
 pub use crate::application::payment_status::{
     PmsPaymentStatusFuture, PmsPaymentStatusRepository, pms_payment_status,
 };
 pub use crate::domain::payment_status::{
-    PmsPaymentStatusFacts, PmsPaymentStatusView, PaymentStatusRow, not_found, project,
+    PaymentStatusRow, PmsPaymentStatusFacts, PmsPaymentStatusView, not_found, project,
     read_invalid, request_invalid, validate,
 };

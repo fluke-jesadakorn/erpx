@@ -1,11 +1,11 @@
 //! Native PMS front-desk policy and application facts. No database, browser,
 //! command, purchase or Workflow acceptance is inferred.
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_pms_server::public::front_desk::*;
 use erpx_pms_server::public::room_board::{
     PmsBoardActor, PmsBoardEntitlement, PmsBoardEntitlementPort, PmsBoardFuture, PmsPropertyRow,
     PmsRecord,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
 
 fn actor() -> PmsBoardActor {
@@ -341,7 +341,13 @@ async fn front_desk_normalizes_edge_whitespace_before_repo_and_metadata() {
     let workspace = pms_front_desk(&actor(), &raw, &mut repo, &mut packages, 1_000)
         .await
         .unwrap();
-    let meta = workspace.snapshot.as_ref().unwrap().list_meta.as_ref().unwrap();
+    let meta = workspace
+        .snapshot
+        .as_ref()
+        .unwrap()
+        .list_meta
+        .as_ref()
+        .unwrap();
     assert_eq!(meta.q, "Synthetic");
     assert_eq!(raw.q, "  Synthetic  ");
 }

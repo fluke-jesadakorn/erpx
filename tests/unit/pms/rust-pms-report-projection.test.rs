@@ -164,9 +164,18 @@ impl Fixture {
                 unknown_creation: 0,
             }],
             finance_rows: vec![
-                PmsFinanceBalanceRow { account_id: "receivable".into(), balance: 4_000 },
-                PmsFinanceBalanceRow { account_id: "advance".into(), balance: 1_000 },
-                PmsFinanceBalanceRow { account_id: "deposit".into(), balance: 500 },
+                PmsFinanceBalanceRow {
+                    account_id: "receivable".into(),
+                    balance: 4_000,
+                },
+                PmsFinanceBalanceRow {
+                    account_id: "advance".into(),
+                    balance: 1_000,
+                },
+                PmsFinanceBalanceRow {
+                    account_id: "deposit".into(),
+                    balance: 500,
+                },
             ],
             stays: Vec::new(),
             shifts: Vec::new(),

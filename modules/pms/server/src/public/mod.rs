@@ -8,11 +8,14 @@ pub mod front_desk;
 pub mod guest_account;
 pub mod home_metrics;
 pub mod import_batches;
+pub mod native_documents;
+pub mod native_lane_19;
+pub mod native_lane_20;
 pub mod night_audit;
 pub mod payment_status;
+pub mod pms_command;
 pub mod pms_http;
 pub mod pms_import;
-pub mod pms_command;
 pub mod pms_owner_write;
 pub mod pms_social_event;
 pub mod record_source;
@@ -22,7 +25,6 @@ pub mod reservation;
 pub mod room_board;
 pub mod room_command;
 pub mod stay_room;
-pub mod native_documents;
-pub mod native_lane_19;
-pub mod native_lane_20;
-pub mod native_r3_hospitality_setup_properties { pub use crate::adapters::native_r3_hospitality_setup_properties::*; }
+pub mod native_r3_hospitality_setup_properties {
+    pub use crate::adapters::native_r3_hospitality_setup_properties::*;
+}

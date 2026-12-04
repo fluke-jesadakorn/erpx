@@ -105,6 +105,9 @@ describe('pms read-tail r36 point-read head dedupe', () => {
       // The attachment owner-fact call site moved to the native plan; its
       // byte oracle is retained but no longer routes in TS.
       if (oracle.routed.includes('ownerFact')) continue;
+      // The property-list branch read moved to the native plan; its byte oracle
+      // is retained but no longer routes in TS.
+      if (oracle.full.includes('facts.actor.branchId')) continue;
       const text = await src(oracle.file);
       expect(text).toContain(oracle.routed);
     }
@@ -127,7 +130,8 @@ describe('pms read-tail r36 point-read head dedupe', () => {
     expect(await src('adapters/pms-booking.ts')).toContain('${facts.lock ? " FOR UPDATE" : ""}');
     const pms = await src('adapters/pms.ts');
     expect(pms).toContain('FOR UPDATE OF p');
-    expect(pms).toContain('${facts.actor.branchId ? " AND branch_id=?" : ""}');
+    expect(pms).not.toContain('${facts.actor.branchId ? " AND branch_id=?" : ""}');
+    expect(pms).toContain('PMS_RD_PROPERTY_LIST_BRANCH');
     expect(await src('adapters/pms-stripe.ts')).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
   });
 
@@ -135,7 +139,7 @@ describe('pms read-tail r36 point-read head dedupe', () => {
     const shared = await src(SHARED);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35]) {
+    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -147,8 +151,8 @@ describe('pms read-tail r36 point-read head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(190);
-    expect(bare).toBe(191);
+    expect(spaced).toBe(184);
+    expect(bare).toBe(185);
     expect(spaced).toBeLessThan(332);
   });
 });

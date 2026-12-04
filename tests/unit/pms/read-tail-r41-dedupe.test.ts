@@ -93,11 +93,11 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
   it('routes all five call sites through the helpers and removes inline heads', async () => {
     const bk = await src('adapters/pms-booking.ts');
     expect(bk.split("pmsGuestIdJoinSql('email')").length - 1).toBe(0);
-    expect(bk.split("pmsGuestIdJoinSql('reservationEmail')").length - 1).toBe(1);
+    expect(bk.split("pmsGuestIdJoinSql('reservationEmail')").length - 1).toBe(0);
     expect(bk.split(HEAD.guestEmail).length - 1).toBe(0);
     expect(bk.split(HEAD.guestReservation).length - 1).toBe(0);
     expect(bk).toContain('PMS_RD_BOOKING_GUEST_EMAIL, [facts.reservation_id, facts.property_id], db');
-    expect(bk).toContain('facts.number, facts.email)');
+    expect(bk).toContain('PMS_RD_BOOKING_RECORD_MATCH, [facts.number, facts.email], db');
 
     const rr = await src('adapters/pms/read-repository.ts');
     expect(rr.split("pmsGuestIdJoinSql('operations')").length - 1).toBe(0)
@@ -135,7 +135,7 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
     expect(stripe).toContain("'SELECT * FROM pms_stripe_payments WHERE id=? AND company_id=? FOR UPDATE'");
     expect(await src('adapters/pms-booking.ts')).toContain("'SELECT * FROM pms_booking_payments WHERE id=? FOR UPDATE'");
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]) {
+    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -147,8 +147,8 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(190);
-    expect(bare).toBe(191);
+    expect(spaced).toBe(184);
+    expect(bare).toBe(185);
     expect(spaced).toBeLessThan(302);
   });
 });

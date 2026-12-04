@@ -16,7 +16,7 @@ pub use http::{
     LaneTarget, ProbePropertyReadinessRead, router, router_for_holdings, router_with_reader,
     router_with_readers, unavailable,
 };
-pub use postgres::{PgPropertyReadinessRead, PROPERTY_SCOPE_SQL, READINESS_SQL};
+pub use postgres::{PROPERTY_SCOPE_SQL, PgPropertyReadinessRead, READINESS_SQL};
 
 #[cfg(test)]
 mod tests {
@@ -61,7 +61,10 @@ mod tests {
             .and_then(|value| value.parse().ok())
             .unwrap();
         let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
-        (status, serde_json::from_str(body).unwrap_or(serde_json::Value::Null))
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
     }
 
     async fn serve_probe(
@@ -236,7 +239,12 @@ mod tests {
 
         let (status_b, body_b) = http(
             addr,
-            request_for("northstar", "northstar.example.test", "company", "property-1"),
+            request_for(
+                "northstar",
+                "northstar.example.test",
+                "company",
+                "property-1",
+            ),
         )
         .await;
         server.abort();

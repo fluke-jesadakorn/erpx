@@ -15,8 +15,7 @@ import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import { createPmsBookingChange, type PmsBookingChangeUnit, type PmsBookingChangeRepository, type StaffAuthority, type Proposal } from "@erpx/pms-server/application/pms-booking-changes";
 import { holdingResources as resolveResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePmsPropertyPurchase, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
-import { nativePmsReadFirst, PMS_RD_BOOKING_CHANGE, PMS_RD_BOOKING_CHANGE_PENDING, PMS_RD_BOOKING_PAYMENT, PMS_RD_RESERVATION_PROPERTY } from "./native-pms-read";
-import { pmsBookingAllocationRefundSql } from "./pms-read-tail-r32-sql";
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_CHANGE, PMS_RD_BOOKING_CHANGE_PENDING, PMS_RD_BOOKING_PAYMENT, PMS_RD_RESERVATION_PROPERTY, PMS_RD_BOOKING_ALLOCATION_REFUND, PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED } from "./native-pms-read";
 const signature = (env: BookingEnv, payload: string) => createHmac('sha256', env.secret).update(`pms-change:${payload}`).digest('base64url');
 function signed(p: Proposal, env: BookingEnv) { const payload = Buffer.from(JSON.stringify(p)).toString('base64url'); return `${payload}.${signature(env, payload)}`; }
 function read(token: string, env: BookingEnv): Proposal { const [body, sig, extra] = token.split("."), expected = signature(env, body ?? ''); if (extra || !body || !sig || sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
@@ -32,19 +31,19 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         }>(PMS_RD_RESERVATION_PROPERTY, [facts.reservationId], db),
         readPmsBookingRefundRequests: (facts: {
             id: string;
-        }) => db.prepare(pmsBookingAllocationRefundSql(false)).bind(facts.id).all<{
+        }) => nativePmsReadAll<{
             entry_id: string;
             amount_minor: number;
             refunded: number;
-        }>(),
+        }>(PMS_RD_BOOKING_ALLOCATION_REFUND, [facts.id], db),
         readPmsBookingRefundRequests2: (facts: {
             stayId: string;
-        }) => db.prepare(pmsBookingAllocationRefundSql(true)).bind(facts.stayId).all<{
+        }) => nativePmsReadAll<{
             entry_id: string;
             payment_id: string;
             amount_minor: number;
             refunded: number;
-        }>(),
+        }>(PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED, [facts.stayId], db),
         readWriteContext: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
         readPmsBookingChanges: (facts: {
             key: string;

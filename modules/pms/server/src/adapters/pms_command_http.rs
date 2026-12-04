@@ -15,7 +15,8 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 64 * 1024;
 
-pub type PmsCommandFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type PmsCommandFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
 
 #[derive(Clone, Debug)]
 pub struct PmsCommandRequest<'a> {
@@ -31,7 +32,10 @@ pub struct PmsCommandRequest<'a> {
 }
 
 pub trait PmsCommandBackend: Send + Sync {
-    fn commit<'a>(&'a self, request: PmsCommandRequest<'a>) -> PmsCommandFuture<'a, serde_json::Value>;
+    fn commit<'a>(
+        &'a self,
+        request: PmsCommandRequest<'a>,
+    ) -> PmsCommandFuture<'a, serde_json::Value>;
 }
 
 pub struct PmsCommandTarget {
@@ -87,7 +91,9 @@ fn valid_origin(origin: &str) -> bool {
             None => (rest, None),
         };
         !host.is_empty()
-            && !host.bytes().any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
+            && !host
+                .bytes()
+                .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
             && port.is_none_or(|port| {
                 (1..=5).contains(&port.len())
                     && port.bytes().all(|byte| byte.is_ascii_digit())
@@ -177,8 +183,8 @@ fn target<'a>(
 }
 
 fn command_key(headers: &HeaderMap) -> Result<CommandKey, BusinessError> {
-    let key = unique_header(headers, HeaderName::from_static("idempotency-key"))?
-        .ok_or_else(|| {
+    let key =
+        unique_header(headers, HeaderName::from_static("idempotency-key"))?.ok_or_else(|| {
             BusinessError::invalid(
                 "COMMAND_KEY_REQUIRED",
                 "Use a valid Idempotency-Key for this action.",
@@ -305,7 +311,9 @@ pub fn pms_command_company_router(
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for (company, backend) in companies {
-        if CompanyId::new(&company).is_err() || configured.insert(company.clone(), backend).is_some() {
+        if CompanyId::new(&company).is_err()
+            || configured.insert(company.clone(), backend).is_some()
+        {
             return Err(configuration_invalid());
         }
     }
@@ -333,8 +341,14 @@ mod tests {
     }
 
     impl PmsCommandBackend for Probe {
-        fn commit<'a>(&'a self, request: PmsCommandRequest<'a>) -> PmsCommandFuture<'a, serde_json::Value> {
-            self.seen.lock().unwrap().push(request.command.operation.clone());
+        fn commit<'a>(
+            &'a self,
+            request: PmsCommandRequest<'a>,
+        ) -> PmsCommandFuture<'a, serde_json::Value> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push(request.command.operation.clone());
             Box::pin(async { Ok(json!({"id": "entry-1"})) })
         }
     }
@@ -448,10 +462,12 @@ mod tests {
         };
         assert!(pms_command_router(vec![target()]).is_ok());
         assert!(pms_command_router(vec![target(), target()]).is_err());
-        assert!(pms_command_router(vec![PmsCommandTarget {
-            origin: "http://acme.example.test".into(),
-            ..target()
-        }])
-        .is_err());
+        assert!(
+            pms_command_router(vec![PmsCommandTarget {
+                origin: "http://acme.example.test".into(),
+                ..target()
+            }])
+            .is_err()
+        );
     }
 }

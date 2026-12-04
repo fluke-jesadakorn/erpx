@@ -831,6 +831,7 @@ async fn application_replays_receipt_before_any_owner_load() {
 /// Native booking-refund producer: money rules, guards and effects.
 mod booking_refunds {
 
+    use erpx_platform_shared_server::public::BusinessError;
     use erpx_pms_server::public::refund::{
         PmsBoardFuture, PmsProviderReceipt, PmsProviderRefund, PmsRefundFinanceRow, PmsRefundPart,
     };
@@ -841,7 +842,6 @@ mod booking_refunds {
     };
     use erpx_pms_server::public::room_board::PmsBoardActor;
     use erpx_pms_server::public::room_board::PmsRecord;
-    use erpx_platform_shared_server::public::BusinessError;
     use serde_json::json;
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -994,7 +994,10 @@ mod booking_refunds {
             payment_id: &'a str,
         ) -> PmsBoardFuture<'a, Option<String>, Self::Error> {
             Box::pin(async move {
-                Ok(state(&self.store).payments.get(payment_id).map(|p| p.status.clone()))
+                Ok(state(&self.store)
+                    .payments
+                    .get(payment_id)
+                    .map(|p| p.status.clone()))
             })
         }
 
@@ -1018,12 +1021,14 @@ mod booking_refunds {
                 if payment.company_id != company_id {
                     return Ok(None);
                 }
-                Ok(Some(erpx_pms_server::public::refund::PmsRefundRequestContext {
-                    property_id: payment.property_id.clone(),
-                    account_id: payment.account_id.clone(),
-                    livemode: payment.livemode,
-                    request,
-                }))
+                Ok(Some(
+                    erpx_pms_server::public::refund::PmsRefundRequestContext {
+                        property_id: payment.property_id.clone(),
+                        account_id: payment.account_id.clone(),
+                        livemode: payment.livemode,
+                        request,
+                    },
+                ))
             })
         }
 

@@ -31,7 +31,7 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
   });
 
   it('retires the counter refund list to the native read and keeps the other column readers shared', async () => {
-    for (const [name, uses] of [[STRIPE_CALL_SITES[0], 0], [STRIPE_CALL_SITES[1], 2], [STRIPE_CALL_SITES[2], 2]] as const) {
+    for (const [name, uses] of [[STRIPE_CALL_SITES[0], 0], [STRIPE_CALL_SITES[1], 0], [STRIPE_CALL_SITES[2], 2]] as const) {
       const text = await src(name);
       expect(text.split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(uses);
       expect(text).not.toContain(STRIPE_REFUND);
@@ -71,7 +71,7 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
   it('lowers the pms owner SELECT KPI strictly below the r21 after=474 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(190);
+    expect(count).toBe(184);
     expect(count).toBeLessThan(474);
   });
 });

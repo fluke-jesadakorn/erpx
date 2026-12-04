@@ -1,7 +1,7 @@
 //! Native PMS room-board policy and application facts. No database, browser,
 //! command, purchase or Workflow acceptance is inferred.
-use erpx_pms_server::public::room_board::*;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_pms_server::public::room_board::*;
 use std::{
     collections::BTreeSet,
     sync::{Arc, Mutex},
@@ -326,10 +326,7 @@ fn selection_text_bounds_use_chars_after_ecma_trim() {
     assert!(base.validate().is_err(), "200 a + emoji is 201 chars");
     let mut base = selection();
     base.q = "😀".repeat(201);
-    assert!(
-        base.validate().is_err(),
-        "201 emoji are 201 chars"
-    );
+    assert!(base.validate().is_err(), "201 emoji are 201 chars");
     let mut base = selection();
     base.q = format!("  \u{00A0}{}{} ", "a".repeat(200), "\u{3000}");
     assert!(
@@ -400,7 +397,13 @@ async fn room_board_normalizes_edge_whitespace_before_repo_and_metadata() {
     let workspace = pms_room_board(&actor(), &raw, &mut repo, &mut staff, &mut packages, 1_000)
         .await
         .unwrap();
-    let meta = workspace.snapshot.as_ref().unwrap().list_meta.as_ref().unwrap();
+    let meta = workspace
+        .snapshot
+        .as_ref()
+        .unwrap()
+        .list_meta
+        .as_ref()
+        .unwrap();
     assert_eq!(meta.q, "101");
     assert_eq!(meta.building, "Main");
     assert_eq!(meta.floor, "1");

@@ -8,7 +8,7 @@ pub use crate::adapters::import_batches_http::{
     router_with_reader, router_with_readers, unavailable,
 };
 pub use crate::adapters::import_batches_postgres::{
-    IMPORT_BATCHES_SQL, IMPORT_BATCH_SCOPE_SQL, PgPmsImportBatchRead,
+    IMPORT_BATCH_SCOPE_SQL, IMPORT_BATCHES_SQL, PgPmsImportBatchRead,
 };
 pub use crate::application::import_batches::{
     PmsImportBatchFuture, PmsImportBatchRepository, pms_import_batches,

@@ -18,7 +18,9 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
-use erpx_platform_shared_server::public::{AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind,
+};
 use serde::Deserialize;
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 

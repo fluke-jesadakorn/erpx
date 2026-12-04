@@ -18,12 +18,8 @@ use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::json;
 
 use crate::adapters::import_batches_postgres::PgPmsImportBatchRead;
-use crate::application::import_batches::{
-    PmsImportBatchFuture, pms_import_batches,
-};
-use crate::domain::import_batches::{
-    PmsImportBatchFacts, PmsImportBatchView, request_invalid,
-};
+use crate::application::import_batches::{PmsImportBatchFuture, pms_import_batches};
+use crate::domain::import_batches::{PmsImportBatchFacts, PmsImportBatchView, request_invalid};
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
 const QUERY_LIMIT: usize = 4 * 1024;
@@ -66,9 +62,9 @@ fn configuration_invalid() -> BusinessError {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+        })
 }
 
 fn valid_token(value: &str, max: usize) -> bool {
@@ -215,7 +211,9 @@ fn read_router_from(configured: BTreeMap<(String, String), Arc<dyn ImportBatchRe
             "/api/v1/holdings/{holding_slug}/pms/imports",
             get(import_batches),
         )
-        .with_state(Arc::new(BatchState { targets: configured }))
+        .with_state(Arc::new(BatchState {
+            targets: configured,
+        }))
 }
 
 /// Reader-injection path for tests: one distinct reader per Holding.
@@ -239,7 +237,10 @@ pub fn router_with_reader(
 }
 
 /// Mount entry point with one shared Pg pool.
-pub fn router(pool: DatabasePool, targets: Vec<ImportBatchTarget>) -> Result<Router, BusinessError> {
+pub fn router(
+    pool: DatabasePool,
+    targets: Vec<ImportBatchTarget>,
+) -> Result<Router, BusinessError> {
     router_with_reader(Arc::new(PgImportBatchRead::new(pool)), targets)
 }
 
@@ -379,9 +380,7 @@ mod tests {
     fn rejects_invalid_target_configuration() {
         let reader: Arc<dyn ImportBatchRead> = Arc::new(Fake(vec![]));
         assert_eq!(
-            router_with_reader(reader.clone(), vec![])
-                .unwrap_err()
-                .code,
+            router_with_reader(reader.clone(), vec![]).unwrap_err().code,
             "PMS_IMPORT_BATCHES_CONFIG_INVALID"
         );
         assert!(router_with_reader(reader, vec![target()]).is_ok());

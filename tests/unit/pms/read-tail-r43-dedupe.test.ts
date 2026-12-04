@@ -118,9 +118,9 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     expect(rr).toContain('.bind(facts.propertyId, facts.propertyId2).all<PmsStoredRecord>()');
 
     const pms = await src('adapters/pms.ts');
-    expect(pms.split("pmsBookingEmailPendingSql('full')").length - 1).toBe(1);
+    expect(pms.split("pmsBookingEmailPendingSql('full')").length - 1).toBe(0);
     expect(pms.split(HEAD.bookingFull).length - 1).toBe(0);
-    expect(pms).toContain("`${pmsBookingEmailPendingSql('full')}`, facts.id)");
+    expect(pms).toContain('PMS_RD_BOOKING_EMAILS, [facts.id], db');
   });
 
   it('leaves locks, feature availability, native reads and r17-r42 helpers untouched', async () => {
@@ -132,7 +132,7 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     const fa = await src('adapters/feature-availability.ts');
     expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
-    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]) {
+    for (const n of [17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
     }
   });
@@ -144,8 +144,8 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(190);
-    expect(bare).toBe(191);
+    expect(spaced).toBe(184);
+    expect(bare).toBe(185);
     expect(spaced).toBeLessThan(302);
   });
 });

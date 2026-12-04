@@ -47,8 +47,12 @@ struct EntryRow {
 
 /// Pure projection from owner rows to the pinned response shape. Kept separate
 /// from sqlx so the result oracle can be exercised without a database.
-fn project(account: AccountRow, entries: Vec<EntryRow>) -> Result<GuestAccountEvidence, BusinessError> {
-    let account_data: Value = serde_json::from_str(&account.data_json).map_err(|_| unavailable())?;
+fn project(
+    account: AccountRow,
+    entries: Vec<EntryRow>,
+) -> Result<GuestAccountEvidence, BusinessError> {
+    let account_data: Value =
+        serde_json::from_str(&account.data_json).map_err(|_| unavailable())?;
     let account_data = canonical_guest_account(account_data)?;
     let entries = entries
         .into_iter()
@@ -112,14 +116,22 @@ impl GuestAccountEvidenceRead for PgGuestAccountEvidenceRead {
                         .try_get::<String, _>("property_id")
                         .map_err(|_| unavailable())?;
                     let account_row = AccountRow {
-                        id: account.try_get::<String, _>("id").map_err(|_| unavailable())?,
+                        id: account
+                            .try_get::<String, _>("id")
+                            .map_err(|_| unavailable())?,
                         property_id: property_id.clone(),
-                        data_json: account.try_get::<String, _>("data_json").map_err(|_| unavailable())?,
-                        name: account.try_get::<String, _>("name").map_err(|_| unavailable())?,
+                        data_json: account
+                            .try_get::<String, _>("data_json")
+                            .map_err(|_| unavailable())?,
+                        name: account
+                            .try_get::<String, _>("name")
+                            .map_err(|_| unavailable())?,
                         business_date: account
                             .try_get::<String, _>("business_date")
                             .map_err(|_| unavailable())?,
-                        currency: account.try_get::<String, _>("currency").map_err(|_| unavailable())?,
+                        currency: account
+                            .try_get::<String, _>("currency")
+                            .map_err(|_| unavailable())?,
                     };
                     let rows = sqlx::query(ENTRIES_SQL)
                         .bind(property_id.as_str())
@@ -132,8 +144,12 @@ impl GuestAccountEvidenceRead for PgGuestAccountEvidenceRead {
                         .map(|row| {
                             Ok(EntryRow {
                                 id: row.try_get::<String, _>("id").map_err(|_| unavailable())?,
-                                data_json: row.try_get::<String, _>("data_json").map_err(|_| unavailable())?,
-                                journal_id: row.try_get::<Option<String>, _>("journal_id").map_err(|_| unavailable())?,
+                                data_json: row
+                                    .try_get::<String, _>("data_json")
+                                    .map_err(|_| unavailable())?,
+                                journal_id: row
+                                    .try_get::<Option<String>, _>("journal_id")
+                                    .map_err(|_| unavailable())?,
                             })
                         })
                         .collect::<Result<Vec<_>, BusinessError>>()?;
@@ -171,8 +187,14 @@ mod tests {
 
     #[test]
     fn sql_oracles_are_byte_exact() {
-        assert_eq!(sha256(ACCOUNT_SQL), "b225b7a8d0b1df87772c8adc7dee240fb75b950e69b8988b4831323bd7b31132");
-        assert_eq!(sha256(ENTRIES_SQL), "8be96a1f25320ba1d72d8bba865f4a115cad5c94c6cef953d3ef487d6a14b43f");
+        assert_eq!(
+            sha256(ACCOUNT_SQL),
+            "b225b7a8d0b1df87772c8adc7dee240fb75b950e69b8988b4831323bd7b31132"
+        );
+        assert_eq!(
+            sha256(ENTRIES_SQL),
+            "8be96a1f25320ba1d72d8bba865f4a115cad5c94c6cef953d3ef487d6a14b43f"
+        );
     }
 
     #[test]

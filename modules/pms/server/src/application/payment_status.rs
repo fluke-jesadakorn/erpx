@@ -6,13 +6,12 @@
 //! this use case applies validation and projects the complete `visible()`
 //! payload. No SQL, lock, provider call or cross-owner value is involved.
 use crate::domain::payment_status::{
-    PmsPaymentStatusFacts, PmsPaymentStatusView, PaymentStatusRow, not_found, project, validate,
+    PaymentStatusRow, PmsPaymentStatusFacts, PmsPaymentStatusView, not_found, project, validate,
 };
 use erpx_platform_shared_server::public::BusinessError;
 use std::{future::Future, pin::Pin};
 
-pub type PmsPaymentStatusFuture<'a, T, E> =
-    Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
+pub type PmsPaymentStatusFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
 /// Read-only PMS payment-status repository. One scoped method, no authority of
 /// its own. A foreign Company yields `None`, which the use case maps to the
@@ -99,7 +98,10 @@ mod tests {
     async fn missing_or_foreign_payment_fails_with_retained_code() {
         let mut repo = Fake(None);
         assert_eq!(
-            pms_payment_status(&facts(), &mut repo).await.unwrap_err().code,
+            pms_payment_status(&facts(), &mut repo)
+                .await
+                .unwrap_err()
+                .code,
             "PMS_PAYMENT_NOT_FOUND"
         );
     }

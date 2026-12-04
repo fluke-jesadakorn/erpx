@@ -2,8 +2,6 @@ import {hydratePmsReceiptAllocationCredits} from "./pms";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
 import { PMS_PURCHASE_CLOCK_CTE_SQL } from "./pms-read-tail-r27-sql";
 import { PMS_PROPERTY_POINT_HEAD_SQL } from "./pms-read-tail-r36-sql";
-import { PMS_BOOKING_PAYMENT_ID_HEAD_SQL } from "./pms-read-tail-r37-sql";
-import { pmsGuestIdJoinSql } from "./pms-read-tail-r41-sql";
 import {holdingRoutingEnabled,holdingHosts} from '@erpx/platform-contracts/holding-hosts';
 import {bookingEmailDeliveryPayload} from "@erpx/pms-server/adapters/booking-email-delivery";
 import "server-only";
@@ -32,7 +30,7 @@ import { pmsPropertyPurchaseAllowed, pmsPropertyPurchaseFlags, requirePmsPropert
 import { pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { purchasedCapabilityPredicate } from "@erpx/commercial-server/public/purchased-capability-sql";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF } from "./native-pms-read";
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF, PMS_RD_BOOKING_PAYMENT_PENDING, PMS_RD_BOOKING_PAYMENT_REFUNDS, PMS_RD_BOOKING_RECORD_MATCH } from "./native-pms-read";
 export async function bookingEnv(): Promise<BookingEnv> {
     const env = await runtimeEnv();
     return {
@@ -350,19 +348,19 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         readPmsBookingPayments6: (facts: {
             fact0: number;
             fact1: number;
-        }) => rows<{
+        }) => nativePmsReadAll<{
             id: string;
-        }>(db, `${PMS_BOOKING_PAYMENT_ID_HEAD_SQL} status='payment_pending' OR (status='expired' AND checkout_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20`, facts.fact0, facts.fact1),
-        readPmsBookingPayments7: () => rows<{
+        }>(PMS_RD_BOOKING_PAYMENT_PENDING, [facts.fact0, facts.fact1], db).then(result => result.results),
+        readPmsBookingPayments7: () => nativePmsReadAll<{
             id: string;
-        }>(db, `${PMS_BOOKING_PAYMENT_ID_HEAD_SQL} id IN (SELECT payment_id FROM pms_booking_refund_requests WHERE state IN ('approved','processing','requires_action')) ORDER BY updated_at LIMIT 20`),
+        }>(PMS_RD_BOOKING_PAYMENT_REFUNDS, [], db).then(result => result.results),
         readPmsRecords3: (facts: {
             number: string;
             email: string;
-        }) => rows<{
+        }) => nativePmsReadAll<{
             id: string;
             property_id: string;
-        }>(db, `${pmsGuestIdJoinSql('reservationEmail')} WHERE r.kind='reservation' AND r.data_json::jsonb->>'number'=? AND lower(g.data_json::jsonb->>'email')=lower(?) LIMIT 1`, facts.number, facts.email),
+        }>(PMS_RD_BOOKING_RECORD_MATCH, [facts.number, facts.email], db).then(result => result.results),
         persistPmsRecords: (arg0: Snapshot, arg1: Map<string, string>) => persistPmsRecords(db, arg0, arg1),
         snapshotMoney: (arg0: {
             companyId: string;

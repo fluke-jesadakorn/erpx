@@ -198,6 +198,48 @@ export const PMS_RD_REFUND_BRIEF = 'pms_rd_refund_brief';
  * with one positional bind, no ledger/receipt/outbox and no lock path; caller
  * runs it on its already-open unit. */
 export const PMS_RD_ROLLOUT_LIST = 'pms_rd_rollout_list';
+/** Native successors of the owner-local property-list reads, with the closed
+ * branch predicate selected by the caller. Fixed SQL with one/two positional
+ * binds, no ledger/receipt/outbox and no lock path; the caller runs them on its
+ * already-open unit. */
+export const PMS_RD_PROPERTY_LIST = 'pms_rd_property_list';
+export const PMS_RD_PROPERTY_LIST_BRANCH = 'pms_rd_property_list_branch';
+/** Native successor of the owner-local guest-account document list read. Fixed
+ * SQL with three positional binds, no ledger/receipt/outbox and no lock path;
+ * the caller runs it on its already-open unit. */
+export const PMS_RD_DOCUMENTS = 'pms_rd_documents';
+/** Native successor of the owner-local receipt-allocation credit read. Fixed
+ * SQL with two positional binds, no ledger/receipt/outbox and no lock path;
+ * the caller runs it on its already-open unit. */
+export const PMS_RD_RECEIPT_ALLOCATION_CREDITS = 'pms_rd_receipt_allocation_credits';
+/** Native successor of the owner-local pending booking-email list read. Fixed
+ * SQL with one positional bind, no ledger/receipt/outbox and no lock path. */
+export const PMS_RD_BOOKING_EMAILS = 'pms_rd_booking_emails';
+/** Native successors of the owner-local property-scoped counter refund/payment
+ * lists. Fixed SQL with one positional bind each, no ledger/receipt/outbox and
+ * no lock path; the caller runs them on its already-open unit. */
+export const PMS_RD_STRIPE_REFUNDS_PROPERTY = 'pms_rd_stripe_refunds_property';
+export const PMS_RD_STRIPE_PAYMENTS_PROPERTY = 'pms_rd_stripe_payments_property';
+/** Native successor of the owner-local property-scoped refund/receipt detail
+ * join. Fixed SQL with two positional binds, no ledger/receipt/outbox and no
+ * lock path; the caller runs it on its already-open unit. */
+export const PMS_RD_REFUND_DETAIL_RECEIPTS = 'pms_rd_refund_detail_receipts';
+/** Native successors of the owner-local booking payment drain lists. Fixed SQL
+ * with two/zero positional binds, no ledger/receipt/outbox and no lock path;
+ * the caller runs them on its already-open unit. */
+export const PMS_RD_BOOKING_PAYMENT_PENDING = 'pms_rd_booking_payment_pending';
+export const PMS_RD_BOOKING_PAYMENT_REFUNDS = 'pms_rd_booking_payment_refunds';
+/** Native successor of the owner-local booking recovery match. Fixed SQL with
+ * two positional binds, no ledger/receipt/outbox and no lock path. */
+export const PMS_RD_BOOKING_RECORD_MATCH = 'pms_rd_booking_record_match';
+/** Native successors of the owner-local closed allocation-refund projection.
+ * Fixed SQL with one positional bind each, no ledger/receipt/outbox and no
+ * lock/refund decision; the trailing ORDER BY is the only closed variant. */
+export const PMS_RD_BOOKING_ALLOCATION_REFUND = 'pms_rd_booking_allocation_refund';
+export const PMS_RD_BOOKING_ALLOCATION_REFUND_ORDERED = 'pms_rd_booking_allocation_refund_ordered';
+/** Native successor of the owner-local counter refund queue. Fixed SQL with no
+ * positional binds, no ledger/receipt/outbox and no lock path. */
+export const PMS_RD_STRIPE_REFUND_QUEUE = 'pms_rd_stripe_refund_queue';
 /** Native caller-unit guards for owner-local assertion conditions. The guard
  * condition is selected by the Rust allow-list and handed to the unchanged
  * Workflow assertion path on the caller's open unit. */
