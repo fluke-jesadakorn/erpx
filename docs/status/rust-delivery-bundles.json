@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27275,
+    "revision": 27279,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-g",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T07:38:35.199Z",
-      "heartbeatAt": "2026-12-04T08:55:03.777Z",
-      "expiresAt": "2026-12-04T09:25:03.777Z",
+      "heartbeatAt": "2026-12-04T08:59:48.037Z",
+      "expiresAt": "2026-12-04T09:29:48.037Z",
       "generation": 287,
       "tokenHash": "18bc964e064edda26b74b6d510984f9aeb4222c58fa5959fec460dca0beb34c6"
     },
@@ -112108,9 +112108,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "bc5511894662a7924d4732fef99339fb71ddebdb",
-        "implementedCommit": "0a4a57ce7912c538e7f7bebe258d9db943ba893a",
-        "lastPushedSha": "0a4a57ce7912c538e7f7bebe258d9db943ba893a",
+        "baseSha": "e1030af0c2c9dba7c9f1f634b8723917ded34941",
+        "implementedCommit": "95dd44c42b7911382c0370504cffe150886c9d2e",
+        "lastPushedSha": "95dd44c42b7911382c0370504cffe150886c9d2e",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -112362,6 +112362,51 @@
             "command": "bun scripts/testing/ts-sql-execution-audit.ts",
             "result": "failed",
             "detail": "3966 static sites (was 4030 at bc5511894); strict --check still exits 1."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e",
+            "detail": "133 passed; 0 failed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-read-postgres.integration",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e",
+            "detail": "26 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e",
+            "detail": "10 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-portal-support-evidence-postgres.integration",
+            "result": "passed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e",
+            "detail": "2 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "95dd44c42b7911382c0370504cffe150886c9d2e",
+            "detail": "3950 static sites (was 3966); strict --check still exits 1."
           }
         ],
         "retainedLegacy": [],
@@ -112369,12 +112414,12 @@
         "handoff": {
           "runId": "run-20261204-g5-lead-g",
           "agentId": "g5-lead",
-          "at": "2026-12-04T08:55:23.613Z",
+          "at": "2026-12-04T08:59:49.374Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At 0a4a57ce7 the strict audit is 3966 (from 4030). Next Files clusters: attachments/migration.ts (16), collaboration-home-sources.ts (11), legal-destruction-source-facts.ts (7)."
+          "nextAction": "At 95dd44c42b7911382c0370504cffe150886c9d2e the strict audit is 3950 (from 3966). Next Files clusters: collaboration-home-sources.ts (11), legal-destruction-source-facts.ts (7), leave-review-evidence-facts.ts (6)."
         },
-        "nextAction": "At 0a4a57ce7 the strict audit is 3966 (from 4030). Next Files clusters: attachments/migration.ts (16), collaboration-home-sources.ts (11), legal-destruction-source-facts.ts (7).",
+        "nextAction": "At 95dd44c42b7911382c0370504cffe150886c9d2e the strict audit is 3950 (from 3966). Next Files clusters: collaboration-home-sources.ts (11), legal-destruction-source-facts.ts (7), leave-review-evidence-facts.ts (6).",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -288097,7 +288142,7 @@
       }
     },
     "lastCoordinatorGeneration": 287,
-    "updatedAt": "2026-12-04T08:55:23.619Z",
+    "updatedAt": "2026-12-04T08:59:49.381Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
