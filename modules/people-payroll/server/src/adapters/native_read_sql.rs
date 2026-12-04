@@ -506,6 +506,74 @@ const READ_PAYROLL_READINESS_PENDING_TIME: NativeReadStatement = NativeReadState
     bind_count: 4,
 };
 
+/// People evaluation reads moved from the compatibility adapter.
+pub const RD_EVALUATION_DEFINITIONS: &str = "people_payroll_rd_evaluation_definitions";
+const READ_EVALUATION_DEFINITIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DEFINITIONS,
+    sql: "SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE company_id=? ORDER BY kind,id",
+    bind_count: 1,
+};
+pub const RD_EVALUATION_ASSESSMENTS: &str = "people_payroll_rd_evaluation_assessments";
+const READ_EVALUATION_ASSESSMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ASSESSMENTS,
+    sql: "SELECT * FROM hr_evaluation_assessments WHERE company_id=? AND cycle_id=? AND period_start<=? ORDER BY period_start,id",
+    bind_count: 3,
+};
+pub const RD_EVALUATION_EVIDENCE_PROJECTION: &str = "people_payroll_rd_evaluation_evidence_projection";
+const READ_EVALUATION_EVIDENCE_PROJECTION: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_EVIDENCE_PROJECTION,
+    sql: "SELECT id,observed_on FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_DETAIL_EVIDENCE: &str = "people_payroll_rd_evaluation_detail_evidence";
+const READ_EVALUATION_DETAIL_EVIDENCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DETAIL_EVIDENCE,
+    sql: "SELECT id,source_type,source_id,description,observed_on,created_by,created_at FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=? ORDER BY created_at,id",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_DETAIL_HISTORY: &str = "people_payroll_rd_evaluation_detail_history";
+const READ_EVALUATION_DETAIL_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DETAIL_HISTORY,
+    sql: "SELECT version,status,content_json,actor_id,reason,created_at,period_start,period_end,role_id,role_version FROM hr_evaluation_assessment_history WHERE id=? AND company_id=? ORDER BY version DESC",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_DETAIL_SALARY: &str = "people_payroll_rd_evaluation_detail_salary";
+const READ_EVALUATION_DETAIL_SALARY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DETAIL_SALARY,
+    sql: "SELECT d.id,d.compensation_id,d.version,d.status,d.reason,d.review_reason,d.created_by,d.approved_by,d.previous_json,d.proposed_json,c.effective_from,c.base_amount_minor,c.hourly_rate_minor,c.daily_rate_minor FROM hr_evaluation_compensation_drafts d JOIN hr_compensation_revisions c ON c.id=d.compensation_id WHERE d.assessment_id=? AND d.company_id=? ORDER BY d.created_at DESC",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_EVIDENCE_BY_ID: &str = "people_payroll_rd_evaluation_evidence_by_id";
+const READ_EVALUATION_EVIDENCE_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_EVIDENCE_BY_ID,
+    sql: "SELECT * FROM hr_evaluation_evidence WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_ENGAGEMENT: &str = "people_payroll_rd_evaluation_engagement";
+const READ_EVALUATION_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ENGAGEMENT,
+    sql: "SELECT pay_group_id,status FROM hr_engagements WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_LAST_RUN: &str = "people_payroll_rd_evaluation_last_run";
+const READ_EVALUATION_LAST_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_LAST_RUN,
+    sql: "SELECT period_end FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND status IN ('approved','posted') ORDER BY period_end DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_COMPENSATION_DRAFT: &str = "people_payroll_rd_evaluation_compensation_draft";
+const READ_EVALUATION_COMPENSATION_DRAFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_COMPENSATION_DRAFT,
+    sql: "SELECT d.*,c.engagement_id,c.effective_from,c.version compensation_version FROM hr_evaluation_compensation_drafts d JOIN hr_compensation_revisions c ON c.id=d.compensation_id WHERE d.id=? AND d.company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_COMPENSATION_DRAFT_BY_ID: &str = "people_payroll_rd_evaluation_compensation_draft_by_id";
+const READ_EVALUATION_COMPENSATION_DRAFT_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_COMPENSATION_DRAFT_BY_ID,
+    sql: "SELECT * FROM hr_evaluation_compensation_drafts WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -567,6 +635,17 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_READINESS_EMPLOYEES,
     READ_PAYROLL_READINESS_CONTRACTORS,
     READ_PAYROLL_READINESS_PENDING_TIME,
+    READ_EVALUATION_DEFINITIONS,
+    READ_EVALUATION_ASSESSMENTS,
+    READ_EVALUATION_EVIDENCE_PROJECTION,
+    READ_EVALUATION_DETAIL_EVIDENCE,
+    READ_EVALUATION_DETAIL_HISTORY,
+    READ_EVALUATION_DETAIL_SALARY,
+    READ_EVALUATION_EVIDENCE_BY_ID,
+    READ_EVALUATION_ENGAGEMENT,
+    READ_EVALUATION_LAST_RUN,
+    READ_EVALUATION_COMPENSATION_DRAFT,
+    READ_EVALUATION_COMPENSATION_DRAFT_BY_ID,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -830,6 +909,34 @@ mod tests {
     }
 
     #[test]
+    fn evaluation_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_EVALUATION_DEFINITIONS, 1usize, "hr_evaluation_definitions"),
+            (RD_EVALUATION_ASSESSMENTS, 3usize, "hr_evaluation_assessments"),
+            (RD_EVALUATION_EVIDENCE_PROJECTION, 2usize, "hr_evaluation_evidence"),
+            (RD_EVALUATION_DETAIL_EVIDENCE, 2usize, "hr_evaluation_evidence"),
+            (RD_EVALUATION_DETAIL_HISTORY, 2usize, "hr_evaluation_assessment_history"),
+            (RD_EVALUATION_DETAIL_SALARY, 2usize, "hr_evaluation_compensation_drafts"),
+            (RD_EVALUATION_EVIDENCE_BY_ID, 2usize, "hr_evaluation_evidence"),
+            (RD_EVALUATION_ENGAGEMENT, 2usize, "hr_engagements"),
+            (RD_EVALUATION_LAST_RUN, 2usize, "hr_payroll_runs"),
+            (RD_EVALUATION_COMPENSATION_DRAFT, 2usize, "hr_evaluation_compensation_drafts"),
+            (RD_EVALUATION_COMPENSATION_DRAFT_BY_ID, 2usize, "hr_evaluation_compensation_drafts"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT "));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE "));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
     fn r53_read_registry_matches_retired_literals_and_binds() {
         let cases = [
             (RD_ROSTER_ASSIGNMENT_BY_ID, "SELECT * FROM people_roster_assignments WHERE id=?", 1usize),
@@ -852,7 +959,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 60);
+        assert_eq!(READS.len(), 71);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -877,7 +984,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 60);
+        assert_eq!(READS.len(), 71);
     }
 
     #[test]

@@ -80,6 +80,17 @@ export const PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING = 'people_payroll_rd_pa
 export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES = 'people_payroll_rd_payroll_readiness_employees';
 export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS = 'people_payroll_rd_payroll_readiness_contractors';
 export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME = 'people_payroll_rd_payroll_readiness_pending_time';
+export const PEOPLE_PAYROLL_RD_EVALUATION_DEFINITIONS = 'people_payroll_rd_evaluation_definitions';
+export const PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENTS = 'people_payroll_rd_evaluation_assessments';
+export const PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_PROJECTION = 'people_payroll_rd_evaluation_evidence_projection';
+export const PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_EVIDENCE = 'people_payroll_rd_evaluation_detail_evidence';
+export const PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_HISTORY = 'people_payroll_rd_evaluation_detail_history';
+export const PEOPLE_PAYROLL_RD_EVALUATION_DETAIL_SALARY = 'people_payroll_rd_evaluation_detail_salary';
+export const PEOPLE_PAYROLL_RD_EVALUATION_EVIDENCE_BY_ID = 'people_payroll_rd_evaluation_evidence_by_id';
+export const PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT = 'people_payroll_rd_evaluation_engagement';
+export const PEOPLE_PAYROLL_RD_EVALUATION_LAST_RUN = 'people_payroll_rd_evaluation_last_run';
+export const PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT = 'people_payroll_rd_evaluation_compensation_draft';
+export const PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID = 'people_payroll_rd_evaluation_compensation_draft_by_id';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');
