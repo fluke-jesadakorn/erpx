@@ -1,7 +1,8 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
 /** Allow-listed settings read kinds resolved by the mounted owner command-plan route. */
 export const RD_SETTINGS_BY_COMPANY = 'commerce_rd_settings_by_company';
@@ -60,6 +61,23 @@ export const RD_LANDED_COST_POSTING_CONFIG = 'commerce_rd_landed_cost_posting_co
 /** Allow-listed transit guard predicates owned by the native Commerce plan registry. */
 export const RD_TRANSIT_ACTIVE_LOCATION = 'commerce_rd_transit_active_location';
 export const RD_TRANSIT_PRODUCT_VERSION = 'commerce_rd_transit_product_version';
+
+/** Allow-listed caller-unit Commerce guard predicates. */
+export const RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE = 'commerce_rd_guard_warehouse_product_active';
+export const RD_GUARD_RETURN_LINE_REMAINING = 'commerce_rd_guard_return_line_remaining';
+export const RD_GUARD_ORDER_LINE_FULFILLABLE = 'commerce_rd_guard_order_line_fulfillable';
+export const RD_GUARD_FULFILLMENT_INVOICE_ABSENT = 'commerce_rd_guard_fulfillment_invoice_absent';
+export const RD_GUARD_RETURN_REQUESTED_VERSION = 'commerce_rd_guard_return_requested_version';
+export const RD_GUARD_PRODUCT_ACTIVE_VERSION = 'commerce_rd_guard_product_active_version';
+export const RD_GUARD_PRODUCT_COMPANY_ACTIVE = 'commerce_rd_guard_product_company_active';
+export const RD_GUARD_WAREHOUSE_VERSION_ACTIVE = 'commerce_rd_guard_warehouse_version_active';
+export const RD_GUARD_WAREHOUSE_COMPANY_ACTIVE = 'commerce_rd_guard_warehouse_company_active';
+export const RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE = 'commerce_rd_guard_warehouse_branch_version_active';
+export const RD_GUARD_PRODUCT_COMPANY_VERSION = 'commerce_rd_guard_product_company_version';
+export const RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION = 'commerce_rd_guard_warehouse_company_branch_version';
+
+/** Allow-listed billing-correction open-return probe. */
+export const RD_BILLING_CORRECTION_EXTERNAL_CREDIT = 'commerce_rd_billing_correction_external_credit';
 
 /** Allow-listed POS full active-warehouses read. */
 export const RD_POS_WAREHOUSES_ALL = 'commerce_rd_pos_warehouses_all';
@@ -349,4 +367,52 @@ export async function nativeCommerceReadPlan(
   values: readonly unknown[],
 ): Promise<{ sql: string; values: unknown[] }> {
   return plan(kind, values);
+}
+
+type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+
+/** Plan one allow-listed Commerce guard and hand it to the Workflow assertion
+ * writer on the caller's open unit. Planning is deferred until the descriptor
+ * runs so retained synchronous commerce guard ports keep their shape; no guard
+ * SQL is composed in TypeScript. */
+export function nativeCommerceGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const statement = await plan(kind, values);
+    const guard = assertionPlan(db, key, step, { sql: statement.sql, values: statement.values });
+    return (context ? guard.withContext(context) : guard).run();
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values,
+    withContext(next: GuardContext) {
+      context = next;
+      return descriptor;
+    },
+    bind() {
+      return descriptor;
+    },
+    run() {
+      return execute();
+    },
+    async first<T>() {
+      await execute();
+      return null as T | null;
+    },
+    async all<T>() {
+      await execute();
+      return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>;
+    },
+    async raw<T>() {
+      return [] as T[];
+    },
+  };
+  return descriptor as unknown as SqlStatement;
 }

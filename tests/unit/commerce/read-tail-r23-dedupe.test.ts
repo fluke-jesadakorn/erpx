@@ -81,7 +81,7 @@ const SITES: Site[] = [
     id: 'f3-commerce-rule30', file: 'commerce.ts',
     before: `EXISTS(SELECT 1 FROM commerce_fulfillments WHERE ${R30})`,
     after: `EXISTS(${commerceFulfillmentGuardSql(R30)})`,
-    call: `assertion(db, facts.key, facts.guardId, \`EXISTS(\${commerceFulfillmentGuardSql('${R30}')})\`, facts.values)`,
+    call: `nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, facts.values)`,
   },
   {
     id: 'f2-tax-read', file: 'finance-tax-source-version.ts',
@@ -111,7 +111,7 @@ const SITES: Site[] = [
     id: 'f2-refund', file: 'finance-refund-source.ts',
     before: `SELECT 1 FROM commerce_returns WHERE ${REFUND}`,
     after: commerceReturnsPointSql('1', REFUND),
-    call: `db.prepare(commerceReturnsPointSql('1',"${REFUND}"))`,
+    call: `nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db)`,
   },
 ];
 
@@ -159,7 +159,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     // The distinct source witnesses keep their own binds; no bind was hoisted.
     expect(norm(read('finance-tax-source-version.ts'))).toContain(norm('.bind(id,companyId)'));
     expect(norm(read('finance-close-source.ts'))).toContain(norm('[companyId,endDate]'));
-    expect(norm(read('finance-refund-source.ts'))).toContain(norm('.bind(invoiceId)'));
+    expect(norm(read('finance-refund-source.ts'))).toContain(norm('nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db)'));
     expect(norm(read('workflow-purchases.ts'))).toContain(norm('.bind(command.key,id,actor.userId,actor.companyId)'));
     expect(norm(read('workflow-flow-routing-facts.ts'))).toContain(norm('.bind(id).first()'));
     expect(norm(read('commerce.ts'))).toContain(norm('facts.values)'));
@@ -184,7 +184,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     walk(src);
     expect(receipts).toBe(1);
     expect(fulfillments).toBe(1);
-    expect(returns).toBe(8);
+    expect(returns).toBe(7);
     const guards = read('guarded-source-dedupe-sql.ts');
     expect(guards.split('`SELECT 1 FROM command_receipts WHERE ${tail}`').length - 1).toBe(1);
     expect(guards.split('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`').length - 1).toBe(1);
@@ -196,14 +196,14 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
     expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 83);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 96);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(COMMERCE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
     expect(sha(COMMERCE_OWNER_WRITE_NOOP_SQL)).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 308 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -213,6 +213,6 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(319);
+    expect(total).toBe(308);
   });
 });

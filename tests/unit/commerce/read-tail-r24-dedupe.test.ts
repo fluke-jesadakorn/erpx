@@ -51,7 +51,7 @@ const FAMILY3: Site[] = [
     file: 'commerce.ts',
     before: `EXISTS(SELECT 1 FROM commerce_fulfillments WHERE ${R30})`,
     after: `EXISTS(${commerceFulfillmentGuardSql(R30)})`,
-    call: `commerceFulfillmentGuardSql('${R30}')`,
+    call: `nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, facts.values)`,
     digest: 'a2b3dd35db41afbc2df3e39b6536de2e8eadd8ae94921ff5fdfd0931b72e7b34',
   },
 ];
@@ -178,14 +178,14 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 83);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 96);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(COMMERCE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
     expect(sha(COMMERCE_OWNER_WRITE_NOOP_SQL)).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 308 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -195,8 +195,8 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(319);
-    expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(12);
+    expect(total).toBe(308);
+    expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(6);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(7);
     expect((read('attachment-read-sources.ts').match(/SELECT /g) ?? []).length).toBe(15);

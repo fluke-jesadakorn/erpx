@@ -589,6 +589,169 @@ const READ_TRANSIT_PRODUCT_VERSION: NativeCommerceReadStatement = NativeCommerce
     bind_count: 3,
 };
 
+/// Native authority for the reserve-path warehouse/product active guard. The
+/// caller binds `[warehouse_id, product_id, company_id]`.
+pub const RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE: &str =
+    "commerce_rd_guard_warehouse_product_active";
+const SQL_GUARD_WAREHOUSE_PRODUCT_ACTIVE: &str =
+    "EXISTS(SELECT 1 FROM commerce_warehouses w JOIN commerce_products p ON p.company_id=w.company_id WHERE w.id=? AND p.id=? AND w.company_id=? AND w.status='active' AND p.status='active')";
+const READ_GUARD_WAREHOUSE_PRODUCT_ACTIVE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE,
+        sql: SQL_GUARD_WAREHOUSE_PRODUCT_ACTIVE,
+        bind_count: 3,
+    };
+
+/// Native authority for the return-line remaining-quantity guard. The caller
+/// binds `[fulfillment_line_id, quantity, order_line_id, fulfillment_id]`.
+pub const RD_GUARD_RETURN_LINE_REMAINING: &str = "commerce_rd_guard_return_line_remaining";
+const SQL_GUARD_RETURN_LINE_REMAINING: &str =
+    "(SELECT quantity_milli-COALESCE((SELECT SUM(rl.quantity_milli) FROM commerce_return_lines rl JOIN commerce_returns r ON r.id=rl.return_id WHERE rl.fulfillment_line_id=? AND r.status!='rejected'),0)>=? FROM commerce_fulfillment_lines WHERE id=? AND fulfillment_id=?)";
+const READ_GUARD_RETURN_LINE_REMAINING: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_RETURN_LINE_REMAINING,
+        sql: SQL_GUARD_RETURN_LINE_REMAINING,
+        bind_count: 4,
+    };
+
+/// Native authority for the order-line fulfilled-quantity guard. The caller
+/// binds `[order_line_id, fulfilled_milli, remaining_quantity]`.
+pub const RD_GUARD_ORDER_LINE_FULFILLABLE: &str = "commerce_rd_guard_order_line_fulfillable";
+const SQL_GUARD_ORDER_LINE_FULFILLABLE: &str =
+    "EXISTS(SELECT 1 FROM commerce_order_lines WHERE id=? AND fulfilled_milli=? AND quantity_milli-fulfilled_milli>=?)";
+const READ_GUARD_ORDER_LINE_FULFILLABLE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_ORDER_LINE_FULFILLABLE,
+        sql: SQL_GUARD_ORDER_LINE_FULFILLABLE,
+        bind_count: 3,
+    };
+
+/// Native authority for the un-invoiced fulfillment version guard. The caller
+/// binds `[fulfillment_id, version]`.
+pub const RD_GUARD_FULFILLMENT_INVOICE_ABSENT: &str =
+    "commerce_rd_guard_fulfillment_invoice_absent";
+const SQL_GUARD_FULFILLMENT_INVOICE_ABSENT: &str =
+    "EXISTS(SELECT 1 FROM commerce_fulfillments WHERE id=? AND version=? AND invoice_id IS NULL)";
+const READ_GUARD_FULFILLMENT_INVOICE_ABSENT: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_FULFILLMENT_INVOICE_ABSENT,
+        sql: SQL_GUARD_FULFILLMENT_INVOICE_ABSENT,
+        bind_count: 2,
+    };
+
+/// Native authority for the requested-return version guard. The caller binds
+/// `[return_id, company_id, version]`.
+pub const RD_GUARD_RETURN_REQUESTED_VERSION: &str = "commerce_rd_guard_return_requested_version";
+const SQL_GUARD_RETURN_REQUESTED_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND status='requested' AND version=?)";
+const READ_GUARD_RETURN_REQUESTED_VERSION: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_RETURN_REQUESTED_VERSION,
+        sql: SQL_GUARD_RETURN_REQUESTED_VERSION,
+        bind_count: 3,
+    };
+
+/// Native authority for the active-product version guard. The caller binds
+/// `[product_id, version]`.
+pub const RD_GUARD_PRODUCT_ACTIVE_VERSION: &str = "commerce_rd_guard_product_active_version";
+const SQL_GUARD_PRODUCT_ACTIVE_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND version=? AND status='active')";
+const READ_GUARD_PRODUCT_ACTIVE_VERSION: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_PRODUCT_ACTIVE_VERSION,
+        sql: SQL_GUARD_PRODUCT_ACTIVE_VERSION,
+        bind_count: 2,
+    };
+
+/// Native authority for the active-product company guard. The caller binds
+/// `[product_id, company_id]`.
+pub const RD_GUARD_PRODUCT_COMPANY_ACTIVE: &str = "commerce_rd_guard_product_company_active";
+const SQL_GUARD_PRODUCT_COMPANY_ACTIVE: &str =
+    "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status='active')";
+const READ_GUARD_PRODUCT_COMPANY_ACTIVE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_PRODUCT_COMPANY_ACTIVE,
+        sql: SQL_GUARD_PRODUCT_COMPANY_ACTIVE,
+        bind_count: 2,
+    };
+
+/// Native authority for the active-warehouse version guard. The caller binds
+/// `[warehouse_id, version]`.
+pub const RD_GUARD_WAREHOUSE_VERSION_ACTIVE: &str =
+    "commerce_rd_guard_warehouse_version_active";
+const SQL_GUARD_WAREHOUSE_VERSION_ACTIVE: &str =
+    "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND version=? AND status='active')";
+const READ_GUARD_WAREHOUSE_VERSION_ACTIVE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_WAREHOUSE_VERSION_ACTIVE,
+        sql: SQL_GUARD_WAREHOUSE_VERSION_ACTIVE,
+        bind_count: 2,
+    };
+
+/// Native authority for the active-warehouse company guard. The caller binds
+/// `[warehouse_id, company_id]`.
+pub const RD_GUARD_WAREHOUSE_COMPANY_ACTIVE: &str =
+    "commerce_rd_guard_warehouse_company_active";
+const SQL_GUARD_WAREHOUSE_COMPANY_ACTIVE: &str =
+    "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND status='active')";
+const READ_GUARD_WAREHOUSE_COMPANY_ACTIVE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_WAREHOUSE_COMPANY_ACTIVE,
+        sql: SQL_GUARD_WAREHOUSE_COMPANY_ACTIVE,
+        bind_count: 2,
+    };
+
+/// Native authority for the branch-scoped active-warehouse version guard. The
+/// caller binds `[warehouse_id, company_id, branch_id, version]`.
+pub const RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE: &str =
+    "commerce_rd_guard_warehouse_branch_version_active";
+const SQL_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE: &str =
+    "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=? AND status='active')";
+const READ_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE,
+        sql: SQL_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE,
+        bind_count: 4,
+    };
+
+/// Native authority for the company-scoped product version guard. The caller
+/// binds `[product_id, company_id, version]`.
+pub const RD_GUARD_PRODUCT_COMPANY_VERSION: &str = "commerce_rd_guard_product_company_version";
+const SQL_GUARD_PRODUCT_COMPANY_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND version=?)";
+const READ_GUARD_PRODUCT_COMPANY_VERSION: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_PRODUCT_COMPANY_VERSION,
+        sql: SQL_GUARD_PRODUCT_COMPANY_VERSION,
+        bind_count: 3,
+    };
+
+/// Native authority for the branch-scoped warehouse version guard. The caller
+/// binds `[warehouse_id, company_id, branch_id, version]`.
+pub const RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION: &str =
+    "commerce_rd_guard_warehouse_company_branch_version";
+const SQL_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=?)";
+const READ_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
+        sql: SQL_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
+        bind_count: 4,
+    };
+
+/// Native successor of the Finance billing-correction open-return probe. The
+/// caller binds `[invoice_id]`.
+pub const RD_BILLING_CORRECTION_EXTERNAL_CREDIT: &str =
+    "commerce_rd_billing_correction_external_credit";
+const SQL_BILLING_CORRECTION_EXTERNAL_CREDIT: &str =
+    "SELECT 1 FROM commerce_returns WHERE invoice_id=? AND status IN ('requested','approved','posted')";
+const READ_BILLING_CORRECTION_EXTERNAL_CREDIT: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_BILLING_CORRECTION_EXTERNAL_CREDIT,
+        sql: SQL_BILLING_CORRECTION_EXTERNAL_CREDIT,
+        bind_count: 1,
+    };
+
 /// Native successor of the POS full active-warehouses read. The caller binds
 /// `[company_id, branch_id, branch_id]`; both branch positions stay distinct.
 pub const RD_POS_WAREHOUSES_ALL: &str = "commerce_rd_pos_warehouses_all";
@@ -1120,6 +1283,19 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_LANDED_COST_POSTING_CONFIG,
     READ_TRANSIT_ACTIVE_LOCATION,
     READ_TRANSIT_PRODUCT_VERSION,
+    READ_GUARD_WAREHOUSE_PRODUCT_ACTIVE,
+    READ_GUARD_RETURN_LINE_REMAINING,
+    READ_GUARD_ORDER_LINE_FULFILLABLE,
+    READ_GUARD_FULFILLMENT_INVOICE_ABSENT,
+    READ_GUARD_RETURN_REQUESTED_VERSION,
+    READ_GUARD_PRODUCT_ACTIVE_VERSION,
+    READ_GUARD_PRODUCT_COMPANY_ACTIVE,
+    READ_GUARD_WAREHOUSE_VERSION_ACTIVE,
+    READ_GUARD_WAREHOUSE_COMPANY_ACTIVE,
+    READ_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE,
+    READ_GUARD_PRODUCT_COMPANY_VERSION,
+    READ_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
+    READ_BILLING_CORRECTION_EXTERNAL_CREDIT,
     READ_POS_WAREHOUSES_ALL,
     READ_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,
     READ_SALES_NOTIFICATION_LINES,
@@ -1265,6 +1441,71 @@ mod tests {
                 3usize,
             ),
             (RD_TRANSIT_PRODUCT_VERSION, SQL_TRANSIT_PRODUCT_VERSION, 3usize),
+            (
+                RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE,
+                SQL_GUARD_WAREHOUSE_PRODUCT_ACTIVE,
+                3usize,
+            ),
+            (
+                RD_GUARD_RETURN_LINE_REMAINING,
+                SQL_GUARD_RETURN_LINE_REMAINING,
+                4usize,
+            ),
+            (
+                RD_GUARD_ORDER_LINE_FULFILLABLE,
+                SQL_GUARD_ORDER_LINE_FULFILLABLE,
+                3usize,
+            ),
+            (
+                RD_GUARD_FULFILLMENT_INVOICE_ABSENT,
+                SQL_GUARD_FULFILLMENT_INVOICE_ABSENT,
+                2usize,
+            ),
+            (
+                RD_GUARD_RETURN_REQUESTED_VERSION,
+                SQL_GUARD_RETURN_REQUESTED_VERSION,
+                3usize,
+            ),
+            (
+                RD_GUARD_PRODUCT_ACTIVE_VERSION,
+                SQL_GUARD_PRODUCT_ACTIVE_VERSION,
+                2usize,
+            ),
+            (
+                RD_GUARD_PRODUCT_COMPANY_ACTIVE,
+                SQL_GUARD_PRODUCT_COMPANY_ACTIVE,
+                2usize,
+            ),
+            (
+                RD_GUARD_WAREHOUSE_VERSION_ACTIVE,
+                SQL_GUARD_WAREHOUSE_VERSION_ACTIVE,
+                2usize,
+            ),
+            (
+                RD_GUARD_WAREHOUSE_COMPANY_ACTIVE,
+                SQL_GUARD_WAREHOUSE_COMPANY_ACTIVE,
+                2usize,
+            ),
+            (
+                RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE,
+                SQL_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE,
+                4usize,
+            ),
+            (
+                RD_GUARD_PRODUCT_COMPANY_VERSION,
+                SQL_GUARD_PRODUCT_COMPANY_VERSION,
+                3usize,
+            ),
+            (
+                RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
+                SQL_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION,
+                4usize,
+            ),
+            (
+                RD_BILLING_CORRECTION_EXTERNAL_CREDIT,
+                SQL_BILLING_CORRECTION_EXTERNAL_CREDIT,
+                1usize,
+            ),
             (RD_POS_WAREHOUSES_ALL, SQL_POS_WAREHOUSES_ALL, 3usize),
             (
                 RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE,
@@ -1408,7 +1649,9 @@ mod tests {
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, bind_count);
             assert!(
-                sql.starts_with("SELECT ") || sql.starts_with("EXISTS("),
+                sql.starts_with("SELECT ")
+                    || sql.starts_with("EXISTS(")
+                    || sql.starts_with("(SELECT "),
                 "owner read must be SELECT-only or a SELECT guard: {sql}"
             );
             for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
@@ -1432,7 +1675,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 83);
+        assert_eq!(STATEMENTS.len(), 96);
     }
 
     /// The order source-id lookup keeps its exact projection and single bind.

@@ -57,8 +57,8 @@ describe('Commerce r29 fulfillment/invoice kind family native cutover', () => {
     expect(client).not.toContain('SELECT ');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(319);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 308 (before 337)', () => {
+    expect(count(src, /SELECT /g)).toBe(308);
     expect((read('entrypoint-facts.ts').match(/SELECT /g) ?? []).length).toBe(3);
   });
 });

@@ -1,8 +1,7 @@
 import {commerceProductionCommandSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL, COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL } from "./stock-source-dedupe-sql";
-import { COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL } from "./guarded-source-dedupe-sql";
-import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_GUARD_PRODUCT_COMPANY_ACTIVE, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
 import { productionReadProjection as productioninventoryProjection } from '@erpx/inventory-server/public/production-read-projections';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type {Row} from '@erpx/commerce-server/public/commerce';
@@ -28,10 +27,10 @@ export function productionCommandSources(db: SqlDatabase) {
             return { results };
         },
         guardOutputProduct(key: string, value: "output", outputProductId: string, companyId: string) {
-            return assertion(db, key, value, COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL, [outputProductId, companyId]);
+            return nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_COMPANY_ACTIVE, [outputProductId, companyId]);
         },
         guardMaterialProduct(key: string, value: string, productId: string, companyId: string) {
-            return assertion(db, key, value, COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL, [productId, companyId]);
+            return nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_COMPANY_ACTIVE, [productId, companyId]);
         },
         async activeWarehouse(warehouseId: string, companyId: string, branchId: string | null, branchId2: string | null) {
             return nativeCommerceReadFirst<Row>(RD_WAREHOUSE_ACTIVE, [warehouseId, companyId, branchId, branchId2], db);

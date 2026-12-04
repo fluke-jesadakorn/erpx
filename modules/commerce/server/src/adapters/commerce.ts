@@ -1,6 +1,4 @@
 import{commercePages,commerceSalesDocuments}from '@erpx/commerce-server/adapters/commerce-pages';
-import {COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL, commerceFulfillmentGuardSql} from "./guarded-source-dedupe-sql";
-
 import { COMMERCE_OWNER_WRITE_NOOP_SQL, nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
 import { nativeWarehouseSave } from "@erpx/commerce-server/adapters/native-wave2";
 import { ApiError as NativeApiError } from "@erpx/platform-runtime-server/public/http";
@@ -20,8 +18,7 @@ import { commerceFinalOwnerProjectionSources as recordsProjectionSources } from 
 import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL, COMMERCE_STOCK_VERSION_GUARD_SQL } from "./stock-source-dedupe-sql";
-import { COMMERCE_PRODUCT_ACTIVE_VERSION_GUARD_SQL } from "./guarded-source-dedupe-sql";
-import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, RD_GUARD_ORDER_LINE_FULFILLABLE, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_PRODUCT_COMPANY_VERSION, RD_GUARD_RETURN_LINE_REMAINING, RD_GUARD_RETURN_REQUESTED_VERSION, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
@@ -503,24 +500,24 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, "EXISTS(SELECT 1 FROM commerce_warehouses w JOIN commerce_products p ON p.company_id=w.company_id WHERE w.id=? AND p.id=? AND w.company_id=? AND w.status='active' AND p.status='active')", facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE, facts.values),
         guardRule4: facts => commerceFinanceJoinedFacts(db).guardRule4(facts),
         guardRule5: (facts: {
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, "(SELECT quantity_milli-COALESCE((SELECT SUM(rl.quantity_milli) FROM commerce_return_lines rl JOIN commerce_returns r ON r.id=rl.return_id WHERE rl.fulfillment_line_id=? AND r.status!='rejected'),0)>=? FROM commerce_fulfillment_lines WHERE id=? AND fulfillment_id=?)", facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_LINE_REMAINING, facts.values),
         guardRule6: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => assertion(db, facts.key, facts.guardId, COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_REQUESTED_VERSION, facts.values),
         guardRule7: facts => CommerceFinanceFacts(db).guardRule7(facts),
         guardRule8: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => assertion(db, facts.key, facts.guardId, COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_REQUESTED_VERSION, facts.values),
         guardRule9: facts => CommerceInventoryFacts(db).guardRule9(facts),
         guardRule10: (facts: {
             key: string;
@@ -539,7 +536,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, COMMERCE_PRODUCT_ACTIVE_VERSION_GUARD_SQL, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_PRODUCT_ACTIVE_VERSION, facts.values),
         guardRule20: facts => CommerceFinanceFacts(db).guardRule20(facts),
         guardRule21: facts => CommerceFinanceFacts(db).guardRule21(facts),
         guardRule22: facts => CommerceFinanceFacts(db).guardRule22(facts),
@@ -548,7 +545,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.key, facts.guardId, "EXISTS(SELECT 1 FROM commerce_order_lines WHERE id=? AND fulfilled_milli=? AND quantity_milli-fulfilled_milli>=?)", facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_ORDER_LINE_FULFILLABLE, facts.values),
         guardRule26: (facts: {
             key: string;
             guardId: string;
@@ -558,7 +555,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => assertion(db, facts.key, facts.guardId, `EXISTS(${commerceFulfillmentGuardSql('id=? AND version=? AND invoice_id IS NULL')})`, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_FULFILLMENT_INVOICE_ABSENT, facts.values),
         guardRule31: facts => CommerceFinanceFacts(db).guardRule31(facts),
         guardRule32: facts => CommerceFilesFacts(db).guardRule32(facts),
         guardRule33: facts => CommerceFinanceFacts(db).guardRule33(facts),
@@ -580,14 +577,14 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => assertion(db, facts.key, facts.guardId, "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND version=?)", facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_PRODUCT_COMPANY_VERSION, facts.values),
         guardRule41: facts => CommerceFinanceFacts(db).guardRule41(facts),
         guardRule42: facts => CommerceOrganizationFacts(db).guardRule42(facts),
         guardRule43: (facts: {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => assertion(db, facts.key, facts.guardId, "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=?)", facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION, facts.values),
         guardRule44: (facts: {
             key: string;
             guardId: string;

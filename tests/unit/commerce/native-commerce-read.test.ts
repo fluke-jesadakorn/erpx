@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
+  nativeCommerceGuard,
   nativeCommerceReadAll,
   nativeCommerceReadFirst,
   NativeCommerceReadError,
@@ -18,10 +19,8 @@ import {
   COMMERCE_MFG_INITIALIZED_GUARD_SQL,
   COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL,
   COMMERCE_PRODUCT_ACTIVE_SQL,
-  COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL,
   COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL,
   COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL,
-  COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL,
   COMMERCE_WAREHOUSE_ACTIVE_SQL,
   COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL,
   COMMERCE_WAREHOUSE_IDENTITY_SQL,
@@ -48,6 +47,7 @@ afterEach(() => {
   server?.close();
   server = undefined;
   delete process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG;
+  delete process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG;
 });
 
 async function listen(
@@ -93,6 +93,9 @@ function database(calls: Call[], row: unknown = { one: 1 }): SqlDatabase {
         },
         async all<T>() {
           return { results: [row] as T[] };
+        },
+        async run<T>() {
+          return { results: [] as T[], success: true, meta: { changes: 1, duration: 0 } };
         },
       };
     },
@@ -165,6 +168,35 @@ describe('native Commerce command-plan read transport', () => {
       nativeCommerceReadFirst('commerce_rd_pms_settings_exists', [company], database([])),
     ).rejects.toMatchObject({ code: 'COMMERCE_READ_RESPONSE_INVALID', status: 503 });
   });
+
+  it('plans a caller-unit guard and runs it through the workflow assertion writer', async () => {
+    const guardSql = "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND version=? AND status='active')";
+    const base = await listen(req => {
+      if (req.url?.endsWith('/commerce/command-plan'))
+        return { status: 200, value: { data: { statements: [{ sql: guardSql, values: ['product', 3] }] } } };
+      if (req.url?.includes('/workflow/wave3-command'))
+        return { status: 200, value: { data: { sql: 'SELECT 1', values: [] } } };
+      return { status: 404, value: {} };
+    });
+    process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(base);
+    process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG = JSON.stringify({
+      privateBaseUrl: base,
+      timeoutMs: 1000,
+      systemHoldingId: 'acme',
+    });
+    const calls: Call[] = [];
+    const db = database(calls);
+    const guard = nativeCommerceGuard(
+      db,
+      'command',
+      'guard',
+      'commerce_rd_guard_product_active_version',
+      ['product', 3],
+    ) as unknown as { withContext(context: { companyId: string; db: SqlDatabase; now: number }): { run(): Promise<unknown> } };
+    await guard.withContext({ companyId: company, db, now: 1 }).run();
+    expect(calls).toEqual([{ sql: 'SELECT 1', values: [], first: false }]);
+    delete process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG;
+  });
 });
 
 const adapters = (file: string) =>
@@ -190,13 +222,6 @@ const readTailCases = [
     literal: "SELECT id,name,branch_id FROM commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name",
     files: [],
     native: ['ecommerce-sources.ts', 'inventory-counts-sources.ts', 'production-command-sources.ts'],
-  },
-  {
-    name: 'COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL',
-    value: COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL,
-    literal: "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status='active')",
-    files: ['production-command-sources.ts'],
-    native: [],
   },
   {
     name: 'COMMERCE_WAREHOUSE_IDENTITY_SQL',
@@ -235,7 +260,7 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
     // three r14 projection-guard literals added to this shared file; the
     // command-id receipt image and the owner-local receipt source image moved
     // to the native owner registry.
-    expect(shared.split('SELECT').length - 1).toBe(16);
+    expect(shared.split('SELECT').length - 1).toBe(14);
   });
 
   it('backs every call site with its shared constant or a native read kind', async () => {
@@ -381,14 +406,6 @@ describe('commerce read-tail r13 posting/flow guard dedupe', () => {
 describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => {
   const guards = [
     {
-      name: 'COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL',
-      value: COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL,
-      literal: "EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND status='requested' AND version=?)",
-      file: 'commerce.ts',
-      call: 'assertion(db, facts.key, facts.guardId, COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL',
-      uses: 2,
-    },
-    {
       name: 'COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL',
       value: COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL,
       literal: "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state=? AND kind='purchase' AND branch_id IS NOT DISTINCT FROM ? AND department_id IS NOT DISTINCT FROM ?)",
@@ -425,7 +442,7 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
       if (call) expect(text.split(call).length - 1, `${name} call sites`).toBe(uses);
     }
     const withholding = await readFile(adapters('finance-withholding-source.ts'), 'utf8');
-    expect(withholding.split(guards[2].literal).length - 1).toBe(0);
+    expect(withholding.split(guards[1].literal).length - 1).toBe(0);
     expect(withholding).toContain('COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL');
 
     for (const file of ['commerce.ts', 'workflow-flow-routing-facts.ts']) {
@@ -477,7 +494,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 96);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -514,7 +531,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 96);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -924,5 +941,113 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).not.toContain('SELECT id,number FROM commerce_orders WHERE source_id=?');
     expect(source).toContain('nativeCommerceReadAll<Row>(RD_ORDER_BY_SOURCE_ID,[facts.id],db)');
     expect(source).toContain('people_payrollProjectionSources');
+  });
+});
+
+/** r30: fixed owner-local Commerce guards move behind native command-plan
+ * kinds and the deferred assertion descriptor; no guard SQL stays in TS. */
+const nativeGuardCases = [
+  ['RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE', 'commerce_rd_guard_warehouse_product_active', "EXISTS(SELECT 1 FROM commerce_warehouses w JOIN commerce_products p ON p.company_id=w.company_id WHERE w.id=? AND p.id=? AND w.company_id=? AND w.status='active' AND p.status='active')"],
+  ['RD_GUARD_RETURN_LINE_REMAINING', 'commerce_rd_guard_return_line_remaining', "(SELECT quantity_milli-COALESCE((SELECT SUM(rl.quantity_milli) FROM commerce_return_lines rl JOIN commerce_returns r ON r.id=rl.return_id WHERE rl.fulfillment_line_id=? AND r.status!='rejected'),0)>=? FROM commerce_fulfillment_lines WHERE id=? AND fulfillment_id=?)"],
+  ['RD_GUARD_ORDER_LINE_FULFILLABLE', 'commerce_rd_guard_order_line_fulfillable', 'EXISTS(SELECT 1 FROM commerce_order_lines WHERE id=? AND fulfilled_milli=? AND quantity_milli-fulfilled_milli>=?)'],
+  ['RD_GUARD_FULFILLMENT_INVOICE_ABSENT', 'commerce_rd_guard_fulfillment_invoice_absent', 'EXISTS(SELECT 1 FROM commerce_fulfillments WHERE id=? AND version=? AND invoice_id IS NULL)'],
+  ['RD_GUARD_RETURN_REQUESTED_VERSION', 'commerce_rd_guard_return_requested_version', "EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND status='requested' AND version=?)"],
+  ['RD_GUARD_PRODUCT_ACTIVE_VERSION', 'commerce_rd_guard_product_active_version', "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND version=? AND status='active')"],
+  ['RD_GUARD_PRODUCT_COMPANY_ACTIVE', 'commerce_rd_guard_product_company_active', "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status='active')"],
+  ['RD_GUARD_WAREHOUSE_VERSION_ACTIVE', 'commerce_rd_guard_warehouse_version_active', "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND version=? AND status='active')"],
+  ['RD_GUARD_WAREHOUSE_COMPANY_ACTIVE', 'commerce_rd_guard_warehouse_company_active', "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND status='active')"],
+  ['RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE', 'commerce_rd_guard_warehouse_branch_version_active', "EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=? AND status='active')"],
+  ['RD_GUARD_PRODUCT_COMPANY_VERSION', 'commerce_rd_guard_product_company_version', 'EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND version=?)'],
+  ['RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION', 'commerce_rd_guard_warehouse_company_branch_version', 'EXISTS(SELECT 1 FROM commerce_warehouses WHERE id=? AND company_id=? AND branch_id=? AND version=?)'],
+] as const;
+
+describe('Commerce owner-local guards are native command-plan kinds', () => {
+  const source = (file: string) => readFileSync(adapters(file), 'utf8');
+
+  it('registers every exact guard literal in Rust and the TS bridge', () => {
+    const plans = source('native_commerce_read_sql.rs');
+    const bridge = source('native-commerce-read.ts');
+    for (const [kind, wire, sql] of nativeGuardCases) {
+      expect(plans).toContain(`pub const ${kind}: &str =`);
+      expect(plans).toContain(`"${wire}"`);
+      expect(plans).toContain(`"${sql}"`);
+      expect(plans).toContain(`kind: ${kind},`);
+      expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+    }
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 96);');
+    expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
+    expect(bridge).toContain('export function nativeCommerceGuard(');
+    expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
+  });
+
+  it('owns the billing-correction open-return probe as a native read kind', () => {
+    const plans = source('native_commerce_read_sql.rs');
+    const bridge = source('native-commerce-read.ts');
+    const sql = "SELECT 1 FROM commerce_returns WHERE invoice_id=? AND status IN ('requested','approved','posted')";
+    expect(plans).toContain('pub const RD_BILLING_CORRECTION_EXTERNAL_CREDIT: &str =');
+    expect(plans).toContain('"commerce_rd_billing_correction_external_credit"');
+    expect(plans).toContain(`"${sql}"`);
+    expect(plans).toContain('kind: RD_BILLING_CORRECTION_EXTERNAL_CREDIT,');
+    expect(bridge).toContain(
+      "export const RD_BILLING_CORRECTION_EXTERNAL_CREDIT = 'commerce_rd_billing_correction_external_credit';",
+    );
+    const refund = source('finance-refund-source.ts');
+    expect(refund).not.toContain(sql);
+    expect(refund).toContain(
+      'nativeCommerceReadFirst<Record<string, unknown>>(RD_BILLING_CORRECTION_EXTERNAL_CREDIT, [invoiceId], db)',
+    );
+  });
+
+  it('rewires every caller to the native guard and deletes the TS literals', () => {
+    const commerce = source('commerce.ts');
+    for (const kind of [
+      'RD_GUARD_WAREHOUSE_PRODUCT_ACTIVE',
+      'RD_GUARD_RETURN_LINE_REMAINING',
+      'RD_GUARD_ORDER_LINE_FULFILLABLE',
+      'RD_GUARD_FULFILLMENT_INVOICE_ABSENT',
+      'RD_GUARD_RETURN_REQUESTED_VERSION',
+      'RD_GUARD_PRODUCT_ACTIVE_VERSION',
+      'RD_GUARD_PRODUCT_COMPANY_VERSION',
+      'RD_GUARD_WAREHOUSE_COMPANY_BRANCH_VERSION',
+    ]) {
+      expect(commerce).toContain(`nativeCommerceGuard(db, facts.key, facts.guardId, ${kind}`);
+    }
+    const counts = source('inventory-counts-sources.ts');
+    for (const kind of [
+      'RD_GUARD_PRODUCT_ACTIVE_VERSION',
+      'RD_GUARD_WAREHOUSE_VERSION_ACTIVE',
+      'RD_GUARD_WAREHOUSE_COMPANY_ACTIVE',
+    ]) {
+      expect(counts).toContain(`nativeCommerceGuard(db, key, value, ${kind}`);
+    }
+    const transfers = source('inventory-transfers-sources.ts');
+    for (const kind of ['RD_GUARD_WAREHOUSE_BRANCH_VERSION_ACTIVE', 'RD_GUARD_PRODUCT_ACTIVE_VERSION']) {
+      expect(transfers).toContain(`nativeCommerceGuard(db, key, value, ${kind}`);
+    }
+    const production = source('production-command-sources.ts');
+    expect(production.split('nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_COMPANY_ACTIVE').length - 1).toBe(2);
+
+    for (const text of [commerce, counts, transfers, production]) {
+      expect(text).not.toContain('EXISTS(SELECT 1 FROM commerce_warehouses');
+      expect(text).not.toContain('EXISTS(SELECT 1 FROM commerce_products');
+      expect(text).not.toContain('EXISTS(SELECT 1 FROM commerce_order_lines');
+      expect(text).not.toContain('EXISTS(SELECT 1 FROM commerce_fulfillments');
+      expect(text).not.toContain('EXISTS(SELECT 1 FROM commerce_returns');
+    }
+    const shared = source('guarded-source-dedupe-sql.ts');
+    expect(shared).not.toContain('COMMERCE_PRODUCT_ACTIVE_VERSION_GUARD_SQL');
+    expect(shared).not.toContain('COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL');
+    // Retained byte-parity authority for public/native_read.rs only; the
+    // executable guard call sites no longer use this constant.
+    expect(shared.split('COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL').length - 1).toBe(1);
+  });
+
+  it('leaves cross-owner projections and caller-unit locks unchanged', () => {
+    expect(source('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
+    expect(source('commerce.ts')).toContain('COMMERCE_STOCK_VERSION_GUARD_SQL');
+    expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('production-command-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('production-command-sources.ts')).toContain('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL');
   });
 });

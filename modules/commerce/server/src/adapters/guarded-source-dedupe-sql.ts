@@ -23,9 +23,10 @@ export const COMMERCE_POSTING_ABSENT_SQL = 'NOT EXISTS(SELECT 1 FROM commerce_se
 export const COMMERCE_RECEIPT_GUARD_SQL = commandReceiptsGuardSql("command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?");
 export const COMMERCE_MFG_INITIALIZED_GUARD_SQL = commandReceiptsGuardSql("operation='commerce.manufacturing-posting-setup.initialize' AND record_id=? AND authority_json::jsonb->>'companyId'=?");
 export const COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL = commandReceiptsGuardSql("command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?");
-export const COMMERCE_PRODUCT_ACTIVE_VERSION_GUARD_SQL = "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND version=? AND status='active')";
 export const COMMERCE_WAREHOUSE_ACTIVE_SQL = "SELECT	* FROM commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)";
 export const COMMERCE_ACTIVE_WAREHOUSES_SQL = "SELECT	id,name,branch_id FROM commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name";
+/** r30: retained byte-parity authority for the residual-read registry; the
+ * executable guard call sites now resolve `commerce_rd_guard_product_company_active`. */
 export const COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL = "EXISTS(SELECT 1 FROM commerce_products WHERE id=? AND company_id=? AND status='active')";
 export const COMMERCE_WAREHOUSE_IDENTITY_SQL = 'SELECT id,company_id,branch_id,status FROM commerce_warehouses';
 export const COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL = "SELECT	id,name FROM commerce_warehouses WHERE company_id=? AND branch_id=? AND status='active'";
@@ -36,6 +37,5 @@ export const COMMERCE_MASTER_SOURCE_SQL = (table: string, warehouses: boolean) =
 /** Round-14 byte-identical projection/return guards shared by the read-tail
  * call sites. Text only: each caller still prepares/asserts its own statement
  * with its own binds in its own transaction and no result is cached here. */
-export const COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL = "EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND status='requested' AND version=?)";
 export const COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL = "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state=? AND kind='purchase' AND branch_id IS NOT DISTINCT FROM ? AND department_id IS NOT DISTINCT FROM ?)";
 export const COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL = "NOT EXISTS(SELECT 1 FROM commerce_returns WHERE invoice_id=? AND status!='rejected')";
