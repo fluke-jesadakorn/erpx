@@ -1,5 +1,5 @@
 import 'server-only';
-import {nativeFilesRead} from './native-files-command';
+import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 import {sha256} from '@erpx/platform-runtime-server/public/crypto';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -14,7 +14,7 @@ export async function withPublicationContentRead<Result extends {object:StoredFi
  return owner.transaction(async database=>{
   // Query-free and compatible with the original publication writer. No Company
   // purchase, membership, consent or publication state is created by this read.
-  await database.prepare('LOCK TABLE attachment_publications IN SHARE ROW EXCLUSIVE MODE').run();
+  await nativeFilesReadAll('RD_FILES_PUBLICATION_CONTENT_LOCK',[],database);
   const image=()=>nativeFilesRead<string>('RD_FILES_PUBLICATION_IMAGE',[id],database);
   const before=await image(),result=await read(database),bytes=await result.object.arrayBuffer();
   if(await sha256(bytes)!==result.row.derivative_checksum_sha256)throw new ApiError(503,'FILE_UNAVAILABLE','Published media is temporarily unavailable.');

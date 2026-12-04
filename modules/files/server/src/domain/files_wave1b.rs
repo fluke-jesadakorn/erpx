@@ -373,6 +373,10 @@ const SQL_RD_FILES_PMS_APPROVED_PUBLICATION: &str = "SELECT id FROM attachment_p
 pub const RD_FILES_AGENT_LEGACY_POST_IMAGES: &str = "RD_FILES_AGENT_LEGACY_POST_IMAGES";
 const SQL_RD_FILES_AGENT_LEGACY_POST_IMAGES: &str = "SELECT a.id FROM attachments a JOIN social_post_drafts d ON d.id=a.owner_id WHERE (d.published_post_id=$1 OR (d.edit_post_id=$2 AND d.edit_saved_version IS NOT NULL)) AND d.company_id=$3 AND a.owner_type='social_draft' AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp') ORDER BY a.created_at,a.id"; // binds=3
 pub const RD_FILES_AGENT_IMAGE_SOURCE: &str = "RD_FILES_AGENT_IMAGE_SOURCE";
+pub const RD_FILES_SET_TARGET_TYPE: &str = "RD_FILES_SET_TARGET_TYPE";
+const SQL_RD_FILES_SET_TARGET_TYPE: &str = "SELECT target_type FROM attachment_sets WHERE id=$1 AND company_id=$2"; // binds=2
+pub const RD_FILES_PUBLICATION_CONTENT_LOCK: &str = "RD_FILES_PUBLICATION_CONTENT_LOCK";
+const SQL_RD_FILES_PUBLICATION_CONTENT_LOCK: &str = "LOCK TABLE attachment_publications IN SHARE ROW EXCLUSIVE MODE"; // binds=0
 pub const RD_FILES_SET_PURPOSES: &str = "RD_FILES_SET_PURPOSES";
 const SQL_RD_FILES_SET_PURPOSES: &str = "SELECT id,purpose_key,component_kind,component_ref FROM attachment_sets WHERE company_id=$1 AND id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb)))"; // binds=2
 
@@ -904,6 +908,8 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_FIELD_WRITER_ATTACHMENT, SQL_RD_FILES_FIELD_WRITER_ATTACHMENT),
     (RD_FILES_FIELD_TARGET_MARKER, SQL_RD_FILES_FIELD_TARGET_MARKER),
     (RD_FILES_SET_PURPOSES, SQL_RD_FILES_SET_PURPOSES),
+    (RD_FILES_SET_TARGET_TYPE, SQL_RD_FILES_SET_TARGET_TYPE),
+    (RD_FILES_PUBLICATION_CONTENT_LOCK, SQL_RD_FILES_PUBLICATION_CONTENT_LOCK),
     (RD_FILES_PORTAL_OBLIGATION_LOCK, SQL_RD_FILES_PORTAL_OBLIGATION_LOCK),
     (RD_FILES_PORTAL_OBLIGATION_FACTS, SQL_RD_FILES_PORTAL_OBLIGATION_FACTS),
     (RD_FILES_PERFORMANCE_OBLIGATION_LOCK, SQL_RD_FILES_PERFORMANCE_OBLIGATION_LOCK),
