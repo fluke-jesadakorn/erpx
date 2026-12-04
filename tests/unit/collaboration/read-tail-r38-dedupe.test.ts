@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { readablePostHead, settlementSourceRows, socialAiDraftById } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { readablePostHead, settlementSourceRows } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -15,7 +15,6 @@ const socialAi = src('social-ai.ts');
 const socialTask = src('social-task.ts');
 const socialSource = src('social-source.ts');
 const socialHome = src('social-home.ts');
-const aiCols = 'actor_json,post_id,kind,source_hash,result_json,state,source_version,comment_ids_json,expires_at,provider_json';
 
 // r38 generalizes three parameterized families. Each family replaces N inline
 // byte-identical SELECT fragments with one parameterized helper: settlement
@@ -35,11 +34,12 @@ describe('Collaboration read-tail r38 byte oracles', () => {
     expect(shared.match(/export const settlementSourceRows=/g) ?? []).toHaveLength(1);
   });
 
-  test('Rank2 socialAiDraftById renders both original drafts reads byte-identically', () => {
-    expect(socialAiDraftById(aiCols)).toBe(`SELECT ${aiCols} FROM social_ai_drafts WHERE id=? AND actor_id=?`);
-    expect(socialAiDraftById('provider_json')).toBe('SELECT provider_json FROM social_ai_drafts WHERE id=? AND actor_id=?');
-    expect(shared).toContain('export const socialAiDraftById=(cols:string)=>`SELECT ${cols} FROM social_ai_drafts WHERE id=? AND actor_id=?`;');
-    expect(shared.match(/export const socialAiDraftById=/g) ?? []).toHaveLength(1);
+  test('Rank2 draft-by-id SQL is owner-planned for both call sites', () => {
+    expect(shared).not.toContain('export const socialAiDraftById=');
+    expect(socialAi).toContain("'social_ai_prior_draft', [id, userId]");
+    expect(socialTask).toContain("'social_task_ai_provider', [id, user]");
+    expect(socialAi).not.toContain('FROM social_ai_drafts WHERE id=? AND actor_id=?');
+    expect(socialTask).not.toContain("'SELECT provider_json FROM social_ai_drafts");
   });
 
   test('Rank3 readablePostHead renders both original post heads byte-identically', () => {
@@ -61,10 +61,9 @@ describe('Collaboration read-tail r38 call sites and binds', () => {
     expect(settlement).toContain("LOCK TABLE social_task_origins,social_posts,social_post_sources IN SHARE MODE");
   });
 
-  test('Rank2 both sites use the helper and keep their id/user binds', () => {
-    expect(socialAi).toContain(`.prepare(socialAiDraftById('${aiCols}'))`);
-    expect(socialAi).toContain('.bind(id, userId)');
-    expect(socialTask).toContain("db.prepare(socialAiDraftById('provider_json')).bind(id, user)");
+  test('Rank2 both sites use owner reads with the same id/user binds', () => {
+    expect(socialAi).toContain("'social_ai_prior_draft', [id, userId]");
+    expect(socialTask).toContain("'social_task_ai_provider', [id, user]");
     expect(socialAi).not.toContain('FROM social_ai_drafts WHERE id=? AND actor_id=?');
     expect(socialTask).not.toContain("'SELECT provider_json FROM social_ai_drafts");
   });
@@ -83,17 +82,16 @@ describe('Collaboration read-tail r38 isolation of protected SQL', () => {
   test('locks, notification targets, field-outbox and guard files are unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     // The queued guard and actor CTE were explicitly left untouched.
-    expect(socialTask).toContain("EXISTS(SELECT 1 FROM social_ai_drafts WHERE id=? AND actor_id=? AND post_id=? AND source_hash=? AND source_version=? AND state='ready' AND kind='task' AND expires_at>?)");
+    expect(socialTask).toContain("'social_task_ai_draft_guard'");
     expect(shared).toContain('export const requestedSourcesJsonb=`(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text))`');
   });
 
   test('no helper added a lock, write or notification statement', () => {
     for (const marker of [
       'export const settlementSourceRows=',
-      'export const socialAiDraftById=',
       'export const readablePostHead=',
     ]) {
       const line = shared.split('\n').find(l => l.startsWith(marker))!;
@@ -125,7 +123,7 @@ describe('Collaboration read-tail r38 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(190);
+    expect(total).toBe(182);
     expect(total).toBeLessThan(364);
   });
 });

@@ -9,7 +9,7 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
 import {sourceSnapshot,sourceGuard,readablePost} from '@erpx/collaboration-server/public/social-source';
-import {socialAiDraftById} from './read-tail-sql';
+import {nativeOwnerReadFirst} from './native-owner-read';
 import { staffPeople } from '@erpx/operations-server/public/staff-policy';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import { aiRequestQuotaLock } from '@erpx/agent-server/public/ai-quota';
@@ -45,10 +45,7 @@ function application(db?: SqlDatabase, companyId = '') {
     const write = (kind: string, values: unknown[], key: string, now: number) =>
         nativeOwnerWriteSystem(db!, companyId, kind, values, key, now);
     const repository: SocialAiRepository<SqlStatement> = { async priorDraft(id: string, userId: string) {
-            return db!
-                .prepare(socialAiDraftById('actor_json,post_id,kind,source_hash,result_json,state,source_version,comment_ids_json,expires_at,provider_json'))
-                .bind(id, userId)
-                .first<{
+            return nativeOwnerReadFirst<{
                 actor_json: string | null;
                 post_id: string;
                 kind: string;
@@ -59,7 +56,7 @@ function application(db?: SqlDatabase, companyId = '') {
                 comment_ids_json: string;
                 expires_at: number;
                 provider_json: string | null;
-            }>();
+            }>(db!, 'system', 'social_ai_prior_draft', [id, userId]);
         }, prepareDraft(id: string, postId: string, userId: string, kind: "summary" | "task", version: number, hash: string, value: string, value2: string, value3: string, now: number, value4: number) {
             return write('ai_draft_prepare', [id, postId, userId, kind, version, hash, value, value2, value3, now, value4], `ai-draft:${id}`, now);
         }, reserveUsage(id: string, companyId: string, userId: string, month: string, value: number, now: number) {

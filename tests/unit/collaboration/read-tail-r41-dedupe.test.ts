@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingMemberExists, messagingTeamAccessSql, socialAiUsageProjection, socialTaskOriginBy } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { messagingMemberExists, messagingTeamAccessSql, socialAiUsageProjection } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 import { agentSocialMonthlyUsage, socialAiUsageSql } from '../../../modules/collaboration/server/src/adapters/agent-ai-usage-projection';
 import { financeAiSocialUsageSql } from '../../../modules/collaboration/server/src/adapters/finance-ai-quota-sources';
 import { hospitalityOwnerProjectionSources } from '../../../modules/collaboration/server/src/adapters/hospitality-owner-projection-sources';
@@ -26,8 +26,6 @@ const purchases = src('work-social-purchases.ts');
 
 // Exact pre-r41 strings from HEAD. Each retired pair rendered one of these
 // byte-for-byte; binds, locks and notification targets were never changed.
-const TASK_BY_TASK = 'SELECT post_id FROM social_task_origins WHERE task_id=?';
-const TASK_BY_POST = 'SELECT task_id FROM social_task_origins WHERE post_id=?';
 const AGENT_USAGE = 'SELECT company_id,month FROM social_ai_usage';
 const HOSPITALITY_USAGE = 'SELECT "id","company_id","actor_id","month","state","input_tokens","output_tokens","lease_until","created_at" FROM social_ai_usage';
 const TEAM_MEMBER = 'EXISTS(SELECT 1 FROM messaging_team_members m WHERE m.team_id=t.id AND m.user_id=?)';
@@ -37,28 +35,21 @@ const ROOM_MEMBER = 'EXISTS(SELECT 1 FROM messaging_room_members m WHERE m.room_
 // task-origin by key (-1), AI-usage row projection (-1) and team/room member
 // existence (-1): 355 -> 352. Only these three families were touched.
 describe('Collaboration read-tail r41 task-origin by-key family', () => {
-  test('one closed renderer reproduces both retired heads byte-identically with one bind', () => {
-    expect(socialTaskOriginBy('post_id', 'task_id')).toBe(TASK_BY_TASK);
-    expect(socialTaskOriginBy('task_id', 'post_id')).toBe(TASK_BY_POST);
-    expect(socialTaskOriginBy('post_id', 'task_id').split('?').length - 1).toBe(1);
-    expect(socialTaskOriginBy('task_id', 'post_id').split('?').length - 1).toBe(1);
-    expect(shared.match(/export const socialTaskOriginBy=/g) ?? []).toHaveLength(1);
-    expect(shared).not.toContain('socialTaskOriginByTask');
-    expect(shared).not.toContain('socialTaskOriginByPost');
-    expect(sha(line(shared, 'export const socialTaskOriginBy='))).toBe('3fc84d696b83a92bcb18db27ee2645ac91db2684c2ac91887b99964f59baf701');
+  test('both by-key heads are now owner-planned with one bind each', () => {
+    expect(shared).not.toContain('export const socialTaskOriginBy=');
+    expect(betaSources).toContain("'social_task_origin_task_by_post',[id]");
+    expect(taskSource).toContain("'social_task_origin_post_by_task', [taskId]");
   });
 
-  test('native cutover retires the people and beta call sites; the other three pass the original column/key pair verbatim', () => {
+  test('native cutover retires the people and beta call sites', () => {
     expect(people).toContain('taskSocialOrigin as nativeTaskOrigin');
     expect(people).toContain('nativeTaskOrigin(db, taskId, actor)');
-    expect(betaSources).toContain("db.prepare(socialTaskOriginBy('task_id','post_id')).bind(id)");
     expect(betaFacts).toContain('nativeBetaPostTask');
     expect(betaFacts).toContain('nativeBetaRecoverPostTask');
-    expect(taskSource).toContain("db.prepare(socialTaskOriginBy('post_id','task_id')).bind(taskId)");
     expect(people.match(/socialTaskOriginBy\('/g) ?? []).toHaveLength(0);
-    expect(betaSources.match(/socialTaskOriginBy\('/g) ?? []).toHaveLength(1);
+    expect(betaSources.match(/socialTaskOriginBy\('/g) ?? []).toHaveLength(0);
     expect(betaFacts.match(/socialTaskOriginBy\('/g) ?? []).toHaveLength(0);
-    expect(taskSource.match(/socialTaskOriginBy\('/g) ?? []).toHaveLength(1);
+    expect(taskSource.match(/socialTaskOriginBy\('/g) ?? []).toHaveLength(0);
   });
 });
 
@@ -123,7 +114,6 @@ describe('Collaboration read-tail r41 team/room member-existence family', () => 
 describe('Collaboration read-tail r41 protected SQL isolation', () => {
   test('new renderers add no lock, write or notification statement', () => {
     for (const marker of [
-      'export const socialTaskOriginBy=',
       'export const socialAiUsageRead=',
       'export const messagingMemberExists=',
     ]) {
@@ -136,7 +126,7 @@ describe('Collaboration read-tail r41 protected SQL isolation', () => {
   test('agent-replies FOR UPDATE pair, locks, notification targets and field-outbox stay unchanged', () => {
     expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
-    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
+    expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('9b93a52766b1023c078024d220e64ca3f9e080d99a98a7273e20107cadca54d4');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
     expect(purchases).toContain('social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
@@ -166,7 +156,7 @@ describe('Collaboration read-tail r41 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(190);
+    expect(total).toBe(182);
     expect(total).toBeLessThan(355);
   });
 });

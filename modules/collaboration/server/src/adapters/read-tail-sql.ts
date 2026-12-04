@@ -1,9 +1,5 @@
 /** Collaboration read-tail fragments shared across owner adapters. Text only: binds and locks are unchanged. */
 export const socialTaskOriginPostExists=`EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)`;
-/** Byte-identical task-origin by-key read shared by the task, beta and people
- * entrypoint readers. Only the projected column and key column vary; the fixed
- * table head, single bind and lock semantics stay unchanged. */
-export const socialTaskOriginBy=(cols:string,keyCol:string)=>`SELECT ${cols} FROM social_task_origins WHERE ${keyCol}=?`;
 /** Byte-identical Task-origin existence guard shared by the queued read sources,
  * Task read policy and purchase source readers. Only the quantifier, origin alias
  * and joined tail vary; the fixed task-origin existence head, bind order and
@@ -172,11 +168,6 @@ export const staffNotificationCteBody=(nativeSql:string,clock:string,cols:string
  * package-obligation provenance keys. Only the source table varies; the
  * star-projection head, zero binds and lock semantics stay unchanged. */
 export const settlementSourceRows=(table:string)=>`SELECT * FROM ${table}`;
-/** Byte-identical AI-draft identity read shared by the social AI prior-draft
- * repository and the social-task AI provider reader. Only the projected column
- * list varies; the fixed `id=? AND actor_id=?` prefix, bind order and lock
- * semantics stay unchanged. */
-export const socialAiDraftById=(cols:string)=>`SELECT ${cols} FROM social_ai_drafts WHERE id=? AND actor_id=?`;
 /** Byte-identical readable-post head shared by the Social source published-post
  * reader and the Social home revision-author reader. Only the projected column
  * list and trailing access predicate vary; the `p.id=? AND p.company_id=?`

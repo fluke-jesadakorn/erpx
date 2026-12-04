@@ -604,6 +604,19 @@ pub fn plan_values_statement(
         "attachment_social_draft_version_guard" => "EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND company_id=? AND version=?)",
         "attachment_messaging_room_version_guard" => "EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND version=?)",
         "operations_handover_draft_read" => "SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts\n    WHERE id=? AND company_id=? AND author_id=?",
+        // Next Collaboration read family. Each kind is the exact retired
+        // TypeScript statement; callers bind in the same order and execute it
+        // on their own serializable unit.
+        "attachment_migration_messaging_backfill" => "SELECT f.id,r.company_id,NULL::text branch_id,NULL::text department_id,r.id target_id,r.version target_version,\n    COALESCE(f.message_id,f.id) component_ref,f.original_name,f.media_type,f.bytes,f.checksum,f.object_key,f.created_by,f.created_at,\n    CASE WHEN f.message_id IS NULL THEN false ELSE true END bound\n    FROM messaging_files f JOIN messaging_rooms r ON r.id=f.room_id WHERE f.attachment_source_id IS NULL ORDER BY f.created_at,f.id",
+        "legacy_attachment_scope_social_draft" => "SELECT company_id,branch_id branch_id,department_id department_id,version FROM social_post_drafts WHERE id=?",
+        "beta_upload_expired" => "SELECT id,revision FROM upload_intents WHERE status IN ('pending','uploaded') AND expires_at<? ORDER BY expires_at LIMIT ?",
+        "beta_upload_attachment_exists" => "SELECT 1 FROM attachments WHERE upload_id=?",
+        "social_task_origin_post_by_task" => "SELECT post_id FROM social_task_origins WHERE task_id=?",
+        "social_task_origin_task_by_post" => "SELECT task_id FROM social_task_origins WHERE post_id=?",
+        "social_task_ai_provider" => "SELECT provider_json FROM social_ai_drafts WHERE id=? AND actor_id=?",
+        "social_task_ai_draft_guard" => "EXISTS(SELECT 1 FROM social_ai_drafts WHERE id=? AND actor_id=? AND post_id=? AND source_hash=? AND source_version=? AND state='ready' AND kind='task' AND expires_at>?)",
+        "social_ai_prior_draft" => "SELECT actor_json,post_id,kind,source_hash,result_json,state,source_version,comment_ids_json,expires_at,provider_json FROM social_ai_drafts WHERE id=? AND actor_id=?",
+        "messaging_command_receipt_replay" => "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND record_id=? AND authority_json::jsonb->>'companyId'=?",
         "social_agent_reply_read" => "SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?",
         "social_agent_comment_identity" => "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state='published'",
         // Web-push fanout/delivery reads retained on the caller's unit. Their
@@ -1305,6 +1318,70 @@ mod tests {
                 "operations_handover_draft_read",
                 "SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts\n    WHERE id=? AND company_id=? AND author_id=?",
                 vec!["draft-1", "company-1", "user-1"],
+            ),
+        ];
+        for (kind, sql, values) in cases {
+            let planned = super::plan_values_statement(kind, &read_input(kind, &values))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn collaboration_next_read_family_five_renders_the_retired_sql_byte_for_byte() {
+        let cases = [
+            (
+                "attachment_migration_messaging_backfill",
+                "SELECT f.id,r.company_id,NULL::text branch_id,NULL::text department_id,r.id target_id,r.version target_version,\n    COALESCE(f.message_id,f.id) component_ref,f.original_name,f.media_type,f.bytes,f.checksum,f.object_key,f.created_by,f.created_at,\n    CASE WHEN f.message_id IS NULL THEN false ELSE true END bound\n    FROM messaging_files f JOIN messaging_rooms r ON r.id=f.room_id WHERE f.attachment_source_id IS NULL ORDER BY f.created_at,f.id",
+                vec![],
+            ),
+            (
+                "legacy_attachment_scope_social_draft",
+                "SELECT company_id,branch_id branch_id,department_id department_id,version FROM social_post_drafts WHERE id=?",
+                vec!["draft-1"],
+            ),
+            (
+                "beta_upload_expired",
+                "SELECT id,revision FROM upload_intents WHERE status IN ('pending','uploaded') AND expires_at<? ORDER BY expires_at LIMIT ?",
+                vec!["1", "2"],
+            ),
+            (
+                "beta_upload_attachment_exists",
+                "SELECT 1 FROM attachments WHERE upload_id=?",
+                vec!["upload-1"],
+            ),
+            (
+                "social_task_origin_post_by_task",
+                "SELECT post_id FROM social_task_origins WHERE task_id=?",
+                vec!["task-1"],
+            ),
+            (
+                "social_task_origin_task_by_post",
+                "SELECT task_id FROM social_task_origins WHERE post_id=?",
+                vec!["post-1"],
+            ),
+            (
+                "social_task_ai_provider",
+                "SELECT provider_json FROM social_ai_drafts WHERE id=? AND actor_id=?",
+                vec!["draft-1", "user-1"],
+            ),
+            (
+                "social_task_ai_draft_guard",
+                "EXISTS(SELECT 1 FROM social_ai_drafts WHERE id=? AND actor_id=? AND post_id=? AND source_hash=? AND source_version=? AND state='ready' AND kind='task' AND expires_at>?)",
+                vec!["draft-1", "user-1", "post-1", "hash-1", "1", "2"],
+            ),
+            (
+                "social_ai_prior_draft",
+                "SELECT actor_json,post_id,kind,source_hash,result_json,state,source_version,comment_ids_json,expires_at,provider_json FROM social_ai_drafts WHERE id=? AND actor_id=?",
+                vec!["draft-1", "user-1"],
+            ),
+            (
+                "messaging_command_receipt_replay",
+                "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND record_id=? AND authority_json::jsonb->>'companyId'=?",
+                vec!["key-1", "messaging.send", "user-1", "room-1", "company-1"],
             ),
         ];
         for (kind, sql, values) in cases {
