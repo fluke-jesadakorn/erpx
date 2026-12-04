@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27158,
+    "revision": 27172,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-c",
+      "runId": "run-20261204-g5-lead-d",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-04T01:40:25.573Z",
-      "heartbeatAt": "2026-12-04T01:49:18.628Z",
-      "expiresAt": "2026-12-04T02:19:18.628Z",
-      "generation": 283,
-      "tokenHash": "184d4737d152e379ef696d13d181172774352a8654f8bfb4da1d728eab32d222"
+      "startedAt": "2026-12-04T02:34:58.415Z",
+      "heartbeatAt": "2026-12-04T02:42:27.230Z",
+      "expiresAt": "2026-12-04T03:12:27.230Z",
+      "generation": 284,
+      "tokenHash": "f241651474ce59e47fb413836c2005ca3602f94cfee39fedde4015f7ae5d0045"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -30121,7 +30121,7 @@
         "workstream": "S05",
         "kind": "migration",
         "title": "Retire TS writer in adapters/people-payroll.ts (51 write statements)",
-        "scope": "G4 per-capability retirement for people_payroll: adapters/people-payroll.ts holds 51 retained write statements of the owner total 333. Classify against packages/server-people_payroll/src/**/*.rs first; retire only if a complete native counterpart exists and no live TS caller remains. Then delete the writer plus barrels, migrate oracles to native seeding, and record the owner KPI pair. Removal condition: owner KPI command returns 0 and no retired export remains in packages/fixtures/tests/scripts.",
+        "scope": "Move the retained people-payroll native command path to caller-unit execution: the owner plans the exact SQL in Rust, the caller executes it on its already-open transaction, and one receipt-only ledger command writes the correlated receipt/audit/outbox. Mount the native Workflow holding router needed by approval statements. Retire the remaining TS writer only after the enforced self-service oracle is green.",
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
@@ -30129,18 +30129,30 @@
           "modules/people-payroll/server/Cargo.toml",
           "modules/people-payroll/server/package.json",
           "modules/people-payroll/ui/**",
+          "modules/workflow/server/src/**",
+          "modules/commercial/server/src/**",
+          "modules/collaboration/server/src/**",
+          "modules/identity-access/server/src/**",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/native_lane_mounts.rs",
+          "platform/composition/src/collaboration.rs",
           "fixtures/people_payroll/**",
           "tests/unit/people_payroll/**",
-          "tests/integration/people_payroll/**"
+          "tests/integration/people_payroll/**",
+          "tests/support/native-people-payroll.ts"
         ],
         "resources": [
-          "owner:people_payroll"
+          "owner:people_payroll",
+          "owner:workflow",
+          "owner:commercial",
+          "owner:collaboration",
+          "owner:identity_access"
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "6480795a750536efe4f33d2548990e689471998d",
-        "lastPushedSha": null,
+        "baseSha": "3fb208fa6d24098d0f28954ca2da170b2143ef86",
+        "implementedCommit": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
+        "lastPushedSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30256,6 +30268,45 @@
             "command": "cargo check -p erpx-server-people-payroll --offline",
             "result": "passed",
             "sourceSha": "3d7fa5a4ba5bb940bfe3cd3a8a828458f849784c"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"enforces actual Workforce Time Leave and Overtime\"",
+            "result": "passed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
+            "detail": "1/1 enforced journey through native plan execution, receipt ledger, approval and draining"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "failed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
+            "detail": "21/39 passed. Residual 18: accrual system ledger/allowCompany finance config, overtime independent-review and reconciliation, cancellation reversal, inbox event execution, Files plan/command CROSS_DATABASE_TRANSACTION, Commercial owner-write config."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
+            "detail": "4326 static sites; strict --check exits 1. Plan execution is centralized so this milestone did not add a TS SQL site."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
+            "detail": "executeCommand call sites remain 0"
           }
         ],
         "retainedLegacy": [
@@ -30273,14 +30324,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Spec recorded, claim released for harness owner",
+        "nextAction": "Caller-unit native write transport landed at b1073fd7f; enforced journey passes, suite 21/39. Next: accrual system ledger and allowCompany finance target, overtime independent-review state, inbox event execution, Files plan batching, Commercial owner-write binding. Do not close this retirement until the registered suite is green and the TS writer is deleted.",
         "handoff": {
-          "runId": "run-20261123-e",
-          "agentId": "worker-ppP2",
-          "at": "2026-11-23T14:39:33.991Z",
+          "runId": "run-20261204-g5-lead-d",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T02:42:28.139Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Spec recorded, claim released for harness owner"
+          "nextAction": "Caller-unit native write transport landed at b1073fd7f; enforced journey passes, suite 21/39. Next: accrual system ledger and allowCompany finance target, overtime independent-review state, inbox event execution, Files plan batching, Commercial owner-write binding. Do not close this retirement until the registered suite is green and the TS writer is deleted."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -286882,8 +286933,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 283,
-    "updatedAt": "2026-12-04T01:49:44.717Z",
+    "lastCoordinatorGeneration": 284,
+    "updatedAt": "2026-12-04T02:42:28.145Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -286891,10 +286942,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-b",
-      "runId": "run-20261204-g5-lead-c",
-      "at": "2026-12-04T01:40:25.574Z",
-      "reason": "Stale coordinator expired; reviewed WIP; previous run stopped.",
+      "previousRunId": "run-20261204-g5-lead-c",
+      "runId": "run-20261204-g5-lead-d",
+      "at": "2026-12-04T02:34:58.416Z",
+      "reason": "New coordinator after expired lease; reviewed WIP; previous run stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
