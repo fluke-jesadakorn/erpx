@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native Finance `command-plan` read route.
@@ -232,14 +232,16 @@ export function setNativeFinanceReadTransportForTest(
 
 /** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
  * the kind selects the SQL; only routing-scoped values cross the wire. */
-export async function nativeFinanceReadAll<T>(
+async function financePlan<T>(
   kind: string,
   values: readonly unknown[],
   db: SqlDatabase,
+  suppliedKey?: string,
+  operation?: string,
 ): Promise<SqlResult<T>> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const key = suppliedKey ?? 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/finance/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
@@ -254,7 +256,7 @@ export async function nativeFinanceReadAll<T>(
         'idempotency-key': key,
         'x-erpx-context-company': holding.companyId,
       },
-      body: JSON.stringify({ kind, values, now: Date.now() }),
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(operation ? { operation } : {}) }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -286,6 +288,34 @@ export async function nativeFinanceReadAll<T>(
   });
   const results = await db.batch<T>(planned);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+}
+
+export async function nativeFinanceReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  return financePlan<T>(kind, values, db);
+}
+
+type FinanceGuardContext = { db?: SqlDatabase; companyId?: string };
+type FinanceGuard = SqlStatement & { __nativeWrite: true; withContext(next: FinanceGuardContext): FinanceGuard };
+export function nativeFinanceGuard(kind: string, key: string, step: string, values: readonly unknown[]): FinanceGuard {
+  const context: FinanceGuardContext = {};
+  const execute = async (): Promise<SqlResult> => {
+    if (!context.db) return unavailable();
+    return financePlan(kind, values, context.db, key, step);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: FinanceGuardContext) { Object.assign(context, next); return descriptor; },
+    bind() { return descriptor; },
+    async run<T = Record<string, unknown>>() { return await execute() as SqlResult<T>; },
+    async first<T = Record<string, unknown>>() { await execute(); return null as T | null; },
+    async all<T = Record<string, unknown>>() { const result = await execute(); return { ...result, results: [] as T[] }; },
+    async raw<T = unknown[]>() { await execute(); return [] as T[]; },
+  };
+  return descriptor;
 }
 
 /** Planned owner read returning a single row. The retired TypeScript

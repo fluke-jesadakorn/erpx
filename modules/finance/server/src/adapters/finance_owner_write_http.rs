@@ -332,6 +332,18 @@ async fn plan_read(
             .await
             .map_err(|_| invalid())?;
         let command: OwnerWriteCommand = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if let Some(guard) = crate::adapters::native_finance_read_sql::guard_statement(&command.kind) {
+            let operation = command.operation.as_deref().ok_or_else(invalid)?;
+            if command.values.len() != guard.bind_count {
+                return Err(invalid());
+            }
+            let key = unique_header(&headers, HeaderName::from_static("idempotency-key"))?;
+            let mut values = vec![json!(key), json!(operation)];
+            values.extend(command.values.iter().cloned());
+            return Ok(json!({
+                "statements": [{ "sql": format!("INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)", guard.condition), "values": values }]
+            }));
+        }
         let statement = crate::adapters::native_finance_read_sql::read_statement(&command.kind)
             .ok_or_else(invalid)?;
         if command.values.len() != statement.bind_count {

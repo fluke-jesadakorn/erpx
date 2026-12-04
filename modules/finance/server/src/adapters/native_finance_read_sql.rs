@@ -1949,6 +1949,41 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
     READS.iter().find(|s| s.kind == kind)
 }
 
+pub struct NativeFinanceGuard { pub kind: &'static str, pub condition: &'static str, pub bind_count: usize }
+
+pub const FINANCE_GUARD_ACCOUNT_VERSION_5: &str = "finance_guard_account_version_5";
+const GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNT_VERSION_5, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND chart_id=? AND company_id=? AND status=? AND version=?)", bind_count: 5 };
+pub const FINANCE_GUARD_ACCOUNT_VERSION_3: &str = "finance_guard_account_version_3";
+const GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNT_VERSION_3, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_ACCOUNT_NEW: &str = "finance_guard_account_new";
+const GUARD_FINANCE_GUARD_ACCOUNT_NEW: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNT_NEW, condition: "NOT EXISTS(SELECT 1 FROM finance_accounts WHERE chart_id=? AND code=?)", bind_count: 2 };
+pub const FINANCE_GUARD_JOURNAL_EDITABLE: &str = "finance_guard_journal_editable";
+const GUARD_FINANCE_GUARD_JOURNAL_EDITABLE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_EDITABLE, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND version=? AND status IN ('draft','in_review'))", bind_count: 3 };
+pub const FINANCE_GUARD_JOURNAL_BALANCED: &str = "finance_guard_journal_balanced";
+const GUARD_FINANCE_GUARD_JOURNAL_BALANCED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_BALANCED, condition: "(SELECT COUNT(*)>=2 AND SUM(base_debit_minor)=SUM(base_credit_minor) AND SUM(debit_minor)=SUM(credit_minor) FROM finance_journal_lines WHERE journal_id=?)", bind_count: 1 };
+pub const FINANCE_GUARD_PAYMENT_SETTLED: &str = "finance_guard_payment_settled";
+const GUARD_FINANCE_GUARD_PAYMENT_SETTLED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_SETTLED, condition: "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id WHERE p.id=? AND p.company_id=? AND p.version=? AND p.status='settled' AND j.status='posted')", bind_count: 3 };
+pub const FINANCE_GUARD_PAYMENT_BANK_MATCH: &str = "finance_guard_payment_bank_match";
+const GUARD_FINANCE_GUARD_PAYMENT_BANK_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_BANK_MATCH, condition: "(SELECT COUNT(*) FROM finance_bank_transactions WHERE company_id=? AND matched_type='payment' AND matched_id=? AND match_status='matched')<=1", bind_count: 2 };
+pub const FINANCE_GUARD_PAYMENT_NOT_REVERSED: &str = "finance_guard_payment_not_reversed";
+const GUARD_FINANCE_GUARD_PAYMENT_NOT_REVERSED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_NOT_REVERSED, condition: "NOT EXISTS(SELECT 1 FROM finance_payment_reversals WHERE payment_id=?)", bind_count: 1 };
+pub const FINANCE_GUARD_PAYMENT_CREDITED_SOURCE: &str = "finance_guard_payment_credited_source";
+const GUARD_FINANCE_GUARD_PAYMENT_CREDITED_SOURCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_CREDITED_SOURCE, condition: "NOT EXISTS(SELECT 1 FROM finance_billing_corrections c JOIN finance_allocations a ON a.invoice_id=c.invoice_id WHERE a.payment_id=? AND c.company_id=? AND c.status='posted')", bind_count: 2 };
+
+pub const GUARDS: &[NativeFinanceGuard] = &[
+    GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
+    GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
+    GUARD_FINANCE_GUARD_ACCOUNT_NEW,
+    GUARD_FINANCE_GUARD_JOURNAL_EDITABLE,
+    GUARD_FINANCE_GUARD_JOURNAL_BALANCED,
+    GUARD_FINANCE_GUARD_PAYMENT_SETTLED,
+    GUARD_FINANCE_GUARD_PAYMENT_BANK_MATCH,
+    GUARD_FINANCE_GUARD_PAYMENT_NOT_REVERSED,
+    GUARD_FINANCE_GUARD_PAYMENT_CREDITED_SOURCE,
+];
+
+pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
