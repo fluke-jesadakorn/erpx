@@ -43,6 +43,23 @@ pub const PP_GUARD_READINESS_HANDOFF_COUNT: &str = "pp_guard_readiness_handoff_c
 pub const PP_GUARD_READINESS_HANDOFF_ROW: &str = "pp_guard_readiness_handoff_row";
 pub const PP_GUARD_READINESS_ADVANCE_COUNT: &str = "pp_guard_readiness_advance_count";
 
+pub const PP_GUARD_COST_ASSIGNMENT_VERSION: &str = "pp_guard_cost_assignment_version";
+pub const PP_GUARD_ENGAGEMENT_VERSION_CURRENCY: &str = "pp_guard_engagement_version_currency";
+pub const PP_GUARD_PAY_GROUP_CURRENCY: &str = "pp_guard_pay_group_currency";
+pub const PP_GUARD_PAYROLL_RUN_DUPLICATE_PERIOD: &str = "pp_guard_payroll_run_duplicate_period";
+pub const PP_GUARD_PREP_TASK_VERSION: &str = "pp_guard_prep_task_version";
+pub const PP_GUARD_ENGAGEMENT_PAY_GROUP: &str = "pp_guard_engagement_pay_group";
+pub const PP_GUARD_FINAL_PAY_UNIQUE: &str = "pp_guard_final_pay_unique";
+pub const PP_GUARD_COUNTRY_PACK_ACTIVE: &str = "pp_guard_country_pack_active";
+pub const PP_GUARD_COUNTRY_PACK_STATUS: &str = "pp_guard_country_pack_status";
+pub const PP_GUARD_ADVANCE_ENGAGEMENT: &str = "pp_guard_advance_engagement";
+pub const PP_GUARD_ADVANCE_NO_PENDING: &str = "pp_guard_advance_no_pending";
+pub const PP_GUARD_ADVANCE_VERSION: &str = "pp_guard_advance_version";
+pub const PP_GUARD_PAY_GROUP_NULL_OR_ACTIVE: &str = "pp_guard_pay_group_null_or_active";
+pub const PP_GUARD_ENGAGEMENT_VERSION: &str = "pp_guard_engagement_version";
+pub const PP_GUARD_COMPENSATION_REVISION_VERSION: &str = "pp_guard_compensation_revision_version";
+pub const PP_GUARD_COMPENSATION_OVERLAP: &str = "pp_guard_compensation_overlap";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -178,6 +195,85 @@ const GUARDS: &[NativeGuardStatement] = &[
         kind: PP_GUARD_READINESS_ADVANCE_COUNT,
         condition: "(SELECT COUNT(*) FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved') AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?))=?",
         bind_count: 6,
+    },    NativeGuardStatement {
+        kind: PP_GUARD_COST_ASSIGNMENT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_cost_assignments a JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='active' AND a.evidence_status='legacy_unverified' AND a.source='migration' AND a.version=? AND a.branch_id IS NOT DISTINCT FROM e.branch_id AND a.department_id IS NOT DISTINCT FROM e.department_id AND NOT EXISTS(SELECT 1 FROM staff_organization_history h WHERE h.engagement_id=a.engagement_id AND h.company_id=a.company_id))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ENGAGEMENT_VERSION_CURRENCY,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=? AND currency=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAY_GROUP_CURRENCY,
+        condition: "EXISTS(SELECT 1 FROM hr_pay_groups WHERE id=? AND company_id=? AND currency=? AND status='active')",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAYROLL_RUN_DUPLICATE_PERIOD,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND mode!='final_pay' AND adjustment_of_run_id IS NULL AND status!='cancelled' AND period_start<=? AND period_end>=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PREP_TASK_VERSION,
+        condition: "EXISTS(SELECT 1 FROM people_preparation_tasks WHERE id=? AND company_id=? AND version=? AND status='pending' AND clearance_type='payroll' AND assignee_id=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ENGAGEMENT_PAY_GROUP,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND pay_group_id=? AND currency=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_FINAL_PAY_UNIQUE,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_final_pay_preparations WHERE task_id=? AND status!='cancelled')",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_COUNTRY_PACK_STATUS,
+        condition: "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status=? AND record_version=? AND source_digest=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_COUNTRY_PACK_ACTIVE,
+        condition: "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status='active' AND record_version=? AND source_digest=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADVANCE_ENGAGEMENT,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.currency=? AND e.status IN ('active','suspended') AND p.status='active')",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADVANCE_NO_PENDING,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_advances WHERE engagement_id=? AND status='pending')",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ADVANCE_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_advances WHERE id=? AND company_id=? AND status='pending' AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_PAY_GROUP_NULL_OR_ACTIVE,
+        condition: "?::text IS NULL OR EXISTS(SELECT 1 FROM hr_pay_groups p JOIN hr_engagements e ON e.id=? WHERE p.id=? AND p.company_id=e.company_id AND p.currency=e.currency AND p.status='active')",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ENGAGEMENT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND status=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_COMPENSATION_REVISION_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_COMPENSATION_OVERLAP,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? AND id!=? AND status IN ('active','approved') AND effective_from<=COALESCE(?,'9999-12-31') AND COALESCE(effective_to,'9999-12-31')>=?)",
+        bind_count: 4,
     },
 ];
 
@@ -191,7 +287,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 27);
+        assert_eq!(GUARDS.len(), 43);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));

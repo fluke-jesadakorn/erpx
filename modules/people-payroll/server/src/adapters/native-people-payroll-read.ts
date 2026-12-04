@@ -109,6 +109,27 @@ export const PEOPLE_PAYROLL_RD_PAYROLL_PERSON_COMPENSATION = 'people_payroll_rd_
 export const PEOPLE_PAYROLL_RD_PAYROLL_PERSON_REVISIONS = 'people_payroll_rd_payroll_person_revisions';
 export const PEOPLE_PAYROLL_RD_PAYROLL_COUNTRY_PACK = 'people_payroll_rd_payroll_country_pack';
 export const PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN = 'people_payroll_rd_payroll_post_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_FINAL_PAY_TASK = 'people_payroll_rd_payroll_final_pay_task';
+export const PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY = 'people_payroll_rd_payroll_recommended_pay';
+export const PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_LEAVE = 'people_payroll_rd_payroll_recommended_leave';
+export const PEOPLE_PAYROLL_RD_PAYROLL_LEAVE_ASSIGNMENT = 'people_payroll_rd_payroll_leave_assignment';
+export const PEOPLE_PAYROLL_RD_PAYROLL_PERSON_ENGAGEMENT = 'people_payroll_rd_payroll_person_engagement';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_SCOPED = 'people_payroll_rd_payroll_engagement_scoped';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_DRAFT = 'people_payroll_rd_payroll_compensation_draft';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_SCOPED = 'people_payroll_rd_payroll_compensation_scoped';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_USER_SCOPED = 'people_payroll_rd_payroll_engagement_user_scoped';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED = 'people_payroll_rd_payroll_active_engagement_user_scoped';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT = 'people_payroll_rd_payroll_advance_request_engagement';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_ROW = 'people_payroll_rd_payroll_advance_row';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV = 'people_payroll_rd_payroll_advance_page_rows_priv';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN = 'people_payroll_rd_payroll_advance_page_rows_own';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_PRIV = 'people_payroll_rd_payroll_advance_options_priv';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_OWN = 'people_payroll_rd_payroll_advance_options_own';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_COMPENSATION = 'people_payroll_rd_payroll_calc_compensation';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_TIME = 'people_payroll_rd_payroll_calc_time';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_HANDOFFS = 'people_payroll_rd_payroll_calc_handoffs';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_COST_ASSIGNMENTS = 'people_payroll_rd_payroll_calc_cost_assignments';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS = 'people_payroll_rd_payroll_calc_advance_repayments';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

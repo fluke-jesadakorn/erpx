@@ -686,6 +686,135 @@ const READ_PAYROLL_POST_RUN: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+pub const RD_PAYROLL_FINAL_PAY_TASK: &str = "people_payroll_rd_payroll_final_pay_task";
+const READ_PAYROLL_FINAL_PAY_TASK: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_FINAL_PAY_TASK,
+    sql: "SELECT t.id,t.version,t.status,t.assignee_id,t.clearance_type,t.case_id,c.person_id,c.definition,e.id engagement_id,e.pay_group_id,e.currency,e.end_date FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE t.id=? AND t.company_id=?",
+    bind_count: 2,
+};
+
+pub const RD_PAYROLL_RECOMMENDED_PAY: &str = "people_payroll_rd_payroll_recommended_pay";
+const READ_PAYROLL_RECOMMENDED_PAY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_RECOMMENDED_PAY,
+    sql: "SELECT currency,monthly_amount_minor,version FROM (SELECT \"id\",\"company_id\",\"position_id\",\"version\",\"pay_group_id\",\"currency\",\"monthly_amount_minor\",\"created_by\",\"created_at\" FROM position_pay_defaults) position_pay_defaults WHERE company_id=? AND position_id=? ORDER BY version DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_RECOMMENDED_LEAVE: &str = "people_payroll_rd_payroll_recommended_leave";
+const READ_PAYROLL_RECOMMENDED_LEAVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_RECOMMENDED_LEAVE,
+    sql: "SELECT p.name,d.version, max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days, max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days FROM (SELECT \"id\",\"company_id\",\"level_id\",\"version\",\"policy_version_id\",\"created_by\",\"created_at\" FROM level_leave_defaults) d JOIN leave_policy_versions p ON p.id=d.policy_version_id JOIN leave_policy_rules r ON r.policy_version_id=p.id JOIN leave_types t ON t.id=r.leave_type_id WHERE d.company_id=? AND d.level_id=? AND d.version=(SELECT max(x.version) FROM (SELECT \"id\",\"company_id\",\"level_id\",\"version\",\"policy_version_id\",\"created_by\",\"created_at\" FROM level_leave_defaults) x WHERE x.company_id=d.company_id AND x.level_id=d.level_id) GROUP BY p.name,d.version",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_LEAVE_ASSIGNMENT: &str = "people_payroll_rd_payroll_leave_assignment";
+const READ_PAYROLL_LEAVE_ASSIGNMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_LEAVE_ASSIGNMENT,
+    sql: "SELECT p.name,p.version,a.effective_from,a.effective_to FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND a.effective_from<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (a.effective_to IS NULL OR a.effective_to>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY a.effective_from DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_PERSON_ENGAGEMENT: &str = "people_payroll_rd_payroll_person_engagement";
+const READ_PAYROLL_PERSON_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PERSON_ENGAGEMENT,
+    sql: "SELECT id FROM hr_people WHERE id=? AND company_id=? AND status!='archived'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ENGAGEMENT_SCOPED: &str = "people_payroll_rd_payroll_engagement_scoped";
+const READ_PAYROLL_ENGAGEMENT_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ENGAGEMENT_SCOPED,
+    sql: "SELECT e.* FROM hr_engagements e WHERE e.id=? AND e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_COMPENSATION_DRAFT: &str = "people_payroll_rd_payroll_compensation_draft";
+const READ_PAYROLL_COMPENSATION_DRAFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COMPENSATION_DRAFT,
+    sql: "SELECT 1 FROM hr_evaluation_compensation_drafts WHERE compensation_id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COMPENSATION_SCOPED: &str = "people_payroll_rd_payroll_compensation_scoped";
+const READ_PAYROLL_COMPENSATION_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COMPENSATION_SCOPED,
+    sql: "SELECT c.*,e.person_id,e.branch_id,e.department_id FROM hr_compensation_revisions c JOIN hr_engagements e ON e.id=c.engagement_id WHERE c.id=? AND e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_ENGAGEMENT_USER_SCOPED: &str = "people_payroll_rd_payroll_engagement_user_scoped";
+const READ_PAYROLL_ENGAGEMENT_USER_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ENGAGEMENT_USER_SCOPED,
+    sql: "SELECT e.*,p.user_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED: &str = "people_payroll_rd_payroll_active_engagement_user_scoped";
+const READ_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED,
+    sql: "SELECT e.*,p.user_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT: &str = "people_payroll_rd_payroll_advance_request_engagement";
+const READ_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT,
+    sql: "SELECT e.id,e.company_id,e.currency,e.status,e.pay_group_id,p.id person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ADVANCE_ROW: &str = "people_payroll_rd_payroll_advance_row";
+const READ_PAYROLL_ADVANCE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_ROW,
+    sql: "SELECT a.*,p.user_id FROM hr_payroll_advances a JOIN hr_people p ON p.id=a.person_id WHERE a.id=? AND a.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV: &str = "people_payroll_rd_payroll_advance_page_rows_priv";
+const READ_PAYROLL_ADVANCE_PAGE_ROWS_PRIV: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV,
+    sql: "SELECT a.*,p.legal_name,e.job_title,e.currency,e.pay_group_id FROM hr_payroll_advances a JOIN hr_people p ON p.id=a.person_id JOIN hr_engagements e ON e.id=a.engagement_id WHERE a.company_id=? AND (TRUE) ORDER BY a.created_at DESC,a.id DESC",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN: &str = "people_payroll_rd_payroll_advance_page_rows_own";
+const READ_PAYROLL_ADVANCE_PAGE_ROWS_OWN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN,
+    sql: "SELECT a.*,p.legal_name,e.job_title,e.currency,e.pay_group_id FROM hr_payroll_advances a JOIN hr_people p ON p.id=a.person_id JOIN hr_engagements e ON e.id=a.engagement_id WHERE a.company_id=? AND (p.user_id=?) ORDER BY a.created_at DESC,a.id DESC",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ADVANCE_OPTIONS_PRIV: &str = "people_payroll_rd_payroll_advance_options_priv";
+const READ_PAYROLL_ADVANCE_OPTIONS_PRIV: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_OPTIONS_PRIV,
+    sql: "SELECT e.id engagement_id,p.legal_name,e.currency,e.pay_group_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.status IN ('active','suspended') AND e.pay_group_id IS NOT NULL AND p.status='active' AND TRUE ORDER BY p.legal_name,e.id",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_ADVANCE_OPTIONS_OWN: &str = "people_payroll_rd_payroll_advance_options_own";
+const READ_PAYROLL_ADVANCE_OPTIONS_OWN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_OPTIONS_OWN,
+    sql: "SELECT e.id engagement_id,p.legal_name,e.currency,e.pay_group_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.status IN ('active','suspended') AND e.pay_group_id IS NOT NULL AND p.status='active' AND p.user_id=? ORDER BY p.legal_name,e.id",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_CALC_COMPENSATION: &str = "people_payroll_rd_payroll_calc_compensation";
+const READ_PAYROLL_CALC_COMPENSATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_COMPENSATION,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('active','approved') AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_CALC_TIME: &str = "people_payroll_rd_payroll_calc_time";
+const READ_PAYROLL_CALC_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_TIME,
+    sql: "SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_CALC_HANDOFFS: &str = "people_payroll_rd_payroll_calc_handoffs";
+const READ_PAYROLL_CALC_HANDOFFS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_HANDOFFS,
+    sql: "SELECT id,request_id,request_version,minutes,work_date FROM overtime_payroll_handoffs WHERE engagement_id=? AND work_date BETWEEN ? AND ? ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_CALC_COST_ASSIGNMENTS: &str = "people_payroll_rd_payroll_calc_cost_assignments";
+const READ_PAYROLL_CALC_COST_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_COST_ASSIGNMENTS,
+    sql: "SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status,version FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id",
+    bind_count: 4,
+};
+
+pub const RD_PAYROLL_CALC_ADVANCE_REPAYMENTS: &str = "people_payroll_rd_payroll_calc_advance_repayments";
+const READ_PAYROLL_CALC_ADVANCE_REPAYMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_ADVANCE_REPAYMENTS,
+    sql: "SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved') AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?) ORDER BY r.sequence",
+    bind_count: 5,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -776,6 +905,27 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_PERSON_REVISIONS,
     READ_PAYROLL_COUNTRY_PACK,
     READ_PAYROLL_POST_RUN,
+    READ_PAYROLL_FINAL_PAY_TASK,
+    READ_PAYROLL_RECOMMENDED_PAY,
+    READ_PAYROLL_RECOMMENDED_LEAVE,
+    READ_PAYROLL_LEAVE_ASSIGNMENT,
+    READ_PAYROLL_PERSON_ENGAGEMENT,
+    READ_PAYROLL_ENGAGEMENT_SCOPED,
+    READ_PAYROLL_COMPENSATION_DRAFT,
+    READ_PAYROLL_COMPENSATION_SCOPED,
+    READ_PAYROLL_ENGAGEMENT_USER_SCOPED,
+    READ_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED,
+    READ_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT,
+    READ_PAYROLL_ADVANCE_ROW,
+    READ_PAYROLL_ADVANCE_PAGE_ROWS_PRIV,
+    READ_PAYROLL_ADVANCE_PAGE_ROWS_OWN,
+    READ_PAYROLL_ADVANCE_OPTIONS_PRIV,
+    READ_PAYROLL_ADVANCE_OPTIONS_OWN,
+    READ_PAYROLL_CALC_COMPENSATION,
+    READ_PAYROLL_CALC_TIME,
+    READ_PAYROLL_CALC_HANDOFFS,
+    READ_PAYROLL_CALC_COST_ASSIGNMENTS,
+    READ_PAYROLL_CALC_ADVANCE_REPAYMENTS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1115,7 +1265,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 89);
+        assert_eq!(READS.len(), 110);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1140,7 +1290,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 89);
+        assert_eq!(READS.len(), 110);
     }
 
     #[test]
