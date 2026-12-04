@@ -18,7 +18,7 @@ const ownership = [
 describe('Inventory read-tail r23 child-line ownership guards', () => {
   test('the attachment image SQL moved to the native registry byte-identically', () => {
     const text = src('attachment-read-sources.ts');
-    expect(text).not.toContain();
+    expect(text).not.toContain('childLineOwnerExistsSql(');
     for (const guard of ownership) expect(text).not.toContain(guard);
     const rust = src('native_command_sql.rs');
     for (const guard of ownership) expect(rust).toContain(guard);
@@ -26,7 +26,7 @@ describe('Inventory read-tail r23 child-line ownership guards', () => {
 
   test('the retired TS helper is gone and the attachment bridge selects fixed kinds', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared).not.toContain();
+    expect(shared).not.toContain('childLineOwnerExistsSql');
     const text = src('attachment-read-sources.ts');
     for (const kind of [
       'INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT',

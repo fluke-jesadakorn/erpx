@@ -29,11 +29,11 @@ describe('Inventory read-tail r38 child-lot projection', () => {
 
   test('the TS helper and inline attachment projections are retired', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared).not.toContain();
+    expect(shared).not.toContain('attachmentLotIdsSql');
     const text = src('attachment-read-sources.ts');
     for (const [lots, lines, lineFk, parentFk] of sites) expect(text).not.toContain(headLotIds(lots, lines, lineFk, parentFk));
     expect(text).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
-    expect(text).not.toContain();
+    expect(text).not.toContain('attachmentLotIdsSql(');
     expect(text).not.toContain('SELECT jsonb_build_object');
   });
 
