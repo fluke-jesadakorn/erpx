@@ -281,6 +281,87 @@ const READ_PAYROLL_POSTING_ACCOUNT_MAPPINGS: NativeReadStatement = NativeReadSta
     bind_count: 1,
 };
 
+/// Payment-batch reads. Each kind carries the exact retired inline SELECT and
+/// the same positional binds; the caller executes it on its open unit.
+pub const RD_PAYMENT_BATCH_DUPLICATE: &str = "people_payroll_rd_payment_batch_duplicate";
+const READ_PAYMENT_BATCH_DUPLICATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_DUPLICATE,
+    sql: "SELECT id FROM hr_payment_batches WHERE company_id=? AND source_type=? AND source_id=? AND status NOT IN ('cancelled') LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYMENT_BATCH_SOURCE: &str = "people_payroll_rd_payment_batch_source";
+const READ_PAYMENT_BATCH_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_SOURCE,
+    sql: "SELECT id,status,currency FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_POSTED: &str = "people_payroll_rd_payment_batch_posted";
+const READ_PAYMENT_BATCH_POSTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_POSTED,
+    sql: "SELECT id,engagement_id,net_minor,currency,input_snapshot_json FROM hr_payroll_items WHERE run_id=? AND net_minor>0 AND status='posted' ORDER BY engagement_id",
+    bind_count: 1,
+};
+pub const RD_PAYMENT_BATCH_RETRY: &str = "people_payroll_rd_payment_batch_retry";
+const READ_PAYMENT_BATCH_RETRY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_RETRY,
+    sql: "SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_FAILED_COUNT: &str = "people_payroll_rd_payment_batch_failed_count";
+const READ_PAYMENT_BATCH_FAILED_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_FAILED_COUNT,
+    sql: "SELECT COUNT(*) count FROM hr_payment_batch_items WHERE batch_id=? AND status='failed'",
+    bind_count: 1,
+};
+pub const RD_PAYMENT_BATCH_APPROVE: &str = "people_payroll_rd_payment_batch_approve";
+const READ_PAYMENT_BATCH_APPROVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_APPROVE,
+    sql: "SELECT status,version,source_type,created_by,retry_requested_by FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_EXPORT: &str = "people_payroll_rd_payment_batch_export";
+const READ_PAYMENT_BATCH_EXPORT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_EXPORT,
+    sql: "SELECT id,status,version,source_type,source_id,format_code,retry_requested_by FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_EXPORT_ITEMS: &str = "people_payroll_rd_payment_batch_export_items";
+const READ_PAYMENT_BATCH_EXPORT_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_EXPORT_ITEMS,
+    sql: "SELECT id,reference,person_id,payee_name,amount_minor,currency,status FROM hr_payment_batch_items WHERE batch_id=? AND status=? ORDER BY reference",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_EXPORT_POSTED: &str = "people_payroll_rd_payment_batch_export_posted";
+const READ_PAYMENT_BATCH_EXPORT_POSTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_EXPORT_POSTED,
+    sql: "SELECT id,engagement_id,net_minor,currency,input_snapshot_json FROM hr_payroll_items WHERE run_id=? AND status='posted' AND ?=('PAY-'||?||'-'||id)",
+    bind_count: 3,
+};
+pub const RD_PAYMENT_BATCH_CONFIRM: &str = "people_payroll_rd_payment_batch_confirm";
+const READ_PAYMENT_BATCH_CONFIRM: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_CONFIRM,
+    sql: "SELECT id,status,version,source_type,source_id,currency,bank_account_id FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_CONFIRM_ITEMS: &str = "people_payroll_rd_payment_batch_confirm_items";
+const READ_PAYMENT_BATCH_CONFIRM_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_CONFIRM_ITEMS,
+    sql: "SELECT id,reference,status,amount_minor,engagement_id FROM hr_payment_batch_items WHERE batch_id=?",
+    bind_count: 1,
+};
+pub const RD_PAYMENT_BATCH_CONFIRM_ITEM: &str = "people_payroll_rd_payment_batch_confirm_item";
+const READ_PAYMENT_BATCH_CONFIRM_ITEM: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_CONFIRM_ITEM,
+    sql: "SELECT id,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? AND engagement_id=? AND net_minor=?",
+    bind_count: 3,
+};
+pub const RD_PAYMENT_BATCH_FILE: &str = "people_payroll_rd_payment_batch_file";
+const READ_PAYMENT_BATCH_FILE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_FILE,
+    sql: "SELECT file_key,file_checksum FROM hr_payment_batches WHERE id=? AND company_id=? AND status IN ('exported','partially_settled','settled')",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -306,6 +387,19 @@ const READS: &[NativeReadStatement] = &[
     READ_COUNTRY_PACKS,
     READ_THAI_STATUTORY_EMPLOYEES,
     READ_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
+    READ_PAYMENT_BATCH_DUPLICATE,
+    READ_PAYMENT_BATCH_SOURCE,
+    READ_PAYMENT_BATCH_POSTED,
+    READ_PAYMENT_BATCH_RETRY,
+    READ_PAYMENT_BATCH_FAILED_COUNT,
+    READ_PAYMENT_BATCH_APPROVE,
+    READ_PAYMENT_BATCH_EXPORT,
+    READ_PAYMENT_BATCH_EXPORT_ITEMS,
+    READ_PAYMENT_BATCH_EXPORT_POSTED,
+    READ_PAYMENT_BATCH_CONFIRM,
+    READ_PAYMENT_BATCH_CONFIRM_ITEMS,
+    READ_PAYMENT_BATCH_CONFIRM_ITEM,
+    READ_PAYMENT_BATCH_FILE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -530,7 +624,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 24);
+        assert_eq!(READS.len(), 37);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -555,7 +649,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 24);
+        assert_eq!(READS.len(), 37);
     }
 
     #[test]

@@ -44,6 +44,19 @@ export const PEOPLE_PAYROLL_RD_ACTIVE_PAYEE = 'people_payroll_rd_active_payee';
 export const PEOPLE_PAYROLL_RD_COUNTRY_PACKS = 'people_payroll_rd_country_packs';
 export const PEOPLE_PAYROLL_RD_THAI_STATUTORY_EMPLOYEES = 'people_payroll_rd_thai_statutory_employees';
 export const PEOPLE_PAYROLL_RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS = 'people_payroll_rd_payroll_posting_account_mappings';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_DUPLICATE = 'people_payroll_rd_payment_batch_duplicate';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE = 'people_payroll_rd_payment_batch_source';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_POSTED = 'people_payroll_rd_payment_batch_posted';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY = 'people_payroll_rd_payment_batch_retry';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FAILED_COUNT = 'people_payroll_rd_payment_batch_failed_count';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE = 'people_payroll_rd_payment_batch_approve';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT = 'people_payroll_rd_payment_batch_export';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_ITEMS = 'people_payroll_rd_payment_batch_export_items';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_POSTED = 'people_payroll_rd_payment_batch_export_posted';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM = 'people_payroll_rd_payment_batch_confirm';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS = 'people_payroll_rd_payment_batch_confirm_items';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEM = 'people_payroll_rd_payment_batch_confirm_item';
+export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FILE = 'people_payroll_rd_payment_batch_file';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');
