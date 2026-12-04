@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27406,
+    "revision": 27412,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-h",
+      "runId": "run-20261204-g5-lead-i",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T14:42:00.478Z",
-      "expiresAt": "2026-12-04T15:12:00.478Z",
-      "generation": 288,
-      "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
+      "startedAt": "2026-12-04T16:39:17.398Z",
+      "heartbeatAt": "2026-12-04T16:39:17.398Z",
+      "expiresAt": "2026-12-04T17:09:17.399Z",
+      "generation": 289,
+      "tokenHash": "5931b88c38272694f1c70a84ec9523db46a0b0236e5c55eafb2307e9b269c5e6"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -112108,12 +112108,12 @@
         ],
         "status": "in_progress",
         "claim": {
-          "runId": "run-20261204-g5-lead-h",
+          "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T14:42:00.478Z",
-          "expiresAt": "2026-12-04T15:12:00.478Z",
-          "generation": 288
+          "claimedAt": "2026-12-04T16:39:17.837Z",
+          "heartbeatAt": "2026-12-04T16:39:17.837Z",
+          "expiresAt": "2026-12-04T17:09:17.837Z",
+          "generation": 289
         },
         "baseSha": "a7bfa197d26b2320fc7f3332cb68e3727f2c0f25",
         "implementedCommit": "94890eaddf845e6fee321ba634145126bef49852",
@@ -113331,10 +113331,10 @@
         "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "at": "2026-12-04T10:13:57.015Z",
+          "at": "2026-12-04T16:39:17.397Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
+          "reason": "Recovery: Coordinator lease expired after a long local-worker round; commits are pushed and WIP is in the worktree.",
+          "nextAction": "Removed the uncalled customer portal source lock at 94890eaddf845e6fee321ba634145126bef49852; audit 3663 -> 3662, Files 17."
         },
         "nextAction": "Removed the uncalled customer portal source lock at 94890eaddf845e6fee321ba634145126bef49852; audit 3663 -> 3662, Files 17.",
         "procedureRef": "executionPlan.sliceProcedure",
@@ -158971,12 +158971,12 @@
           "owner:people_payroll"
         ],
         "claim": {
-          "runId": "run-20261204-g5-lead-h",
+          "runId": "run-20261204-g5-lead-i",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T14:39:35.215Z",
-          "heartbeatAt": "2026-12-04T14:42:00.478Z",
-          "expiresAt": "2026-12-04T15:12:00.478Z",
-          "generation": 288
+          "claimedAt": "2026-12-04T16:39:18.453Z",
+          "heartbeatAt": "2026-12-04T16:39:18.453Z",
+          "expiresAt": "2026-12-04T17:09:18.453Z",
+          "generation": 289
         },
         "baseSha": null,
         "implementedCommit": null,
@@ -159001,12 +159001,12 @@
         "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r23-sources.ts (13 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC5peo",
-          "at": "2026-11-24T03:47:32.395Z",
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T16:39:17.397Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "reason": "Recovery: Coordinator lease expired after a long local-worker round; commits are pushed and WIP is in the worktree.",
+          "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r23-sources.ts (13 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off."
         },
         "scopeRefinementRequired": false
       },
@@ -236141,31 +236141,73 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261204-g5-lead-h",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T14:39:35.649Z",
-          "heartbeatAt": "2026-12-04T14:42:00.478Z",
-          "expiresAt": "2026-12-04T15:12:00.478Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "1390092810f06a6ed7c552427f22dd70e848f532",
+        "implementedCommit": "fc01d8613ce86046873c773f7216681f864e7ee3",
+        "lastPushedSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "218 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "144 passed; kinds 258."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.book-services.unit",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "23 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r49-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "9 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r51-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r57-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r61-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "fc01d8613ce86046873c773f7216681f864e7ee3",
+            "detail": "3643 static sites (was 3662); Finance 875 (was 894)."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T20:10:11.211Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261204-g5-lead-i",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T16:39:25.292Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Second invoice family 1615->1607; next queued"
+          "nextAction": "Finance books native at fc01d8613; next family queued."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-8",
@@ -236178,7 +236220,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Second invoice family 1615->1607; next queued"
+        "nextAction": "Finance books native at fc01d8613; next family queued."
       },
       {
         "goalId": "G4",
@@ -289782,8 +289824,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 3,
-        "ready_for_integration": 34,
+        "in_progress": 2,
+        "ready_for_integration": 35,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 616,
@@ -289791,8 +289833,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T14:42:00.990Z",
+    "lastCoordinatorGeneration": 289,
+    "updatedAt": "2026-12-04T16:39:25.300Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -289800,10 +289842,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-g",
-      "runId": "run-20261204-g5-lead-h",
-      "at": "2026-12-04T10:13:55.661Z",
-      "reason": "Lease expired while the lead was verifying the refreshed native planner and cleanup caller-unit writes; reviewed WIP and prior run is stopped.",
+      "previousRunId": "run-20261204-g5-lead-h",
+      "runId": "run-20261204-g5-lead-i",
+      "at": "2026-12-04T16:39:17.399Z",
+      "reason": "Coordinator lease expired after a long local-worker round; commits are pushed and WIP is in the worktree.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
