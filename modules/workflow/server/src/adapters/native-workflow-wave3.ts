@@ -2,6 +2,7 @@ import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 
 /**
  * Fail-closed transport for the native Legal wf3a13 write slice.
@@ -126,5 +127,5 @@ export async function workflowWave3Statement(
       body?.error?.code ?? 'NATIVE_WORKFLOW_WAVE3_FAILED',
       body?.error?.message ?? 'The native Workflow request failed.',
     );
-  return db.prepare(body.data.sql).bind(...body.data.values);
+  return nativeStatement(db, { sql: body.data.sql, values: body.data.values });
 }

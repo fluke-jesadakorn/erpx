@@ -1,5 +1,6 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -74,8 +75,7 @@ async function executeNative(
       | null;
     if (!response.ok || !payload?.data || typeof payload.data.sql !== 'string' || !Array.isArray(payload.data.values))
       throw new ApiError(response.status, payload?.error?.code ?? 'NATIVE_WORKFLOW_WAVE3_FAILED', payload?.error?.message ?? 'The native Workflow write failed.');
-    const values = payload.data.values.map(value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value);
-    const result = await ctx.db.prepare(payload.data.sql).bind(...values).run();
+    const result = await executeNativeRun(ctx.db, { sql: payload.data.sql, values: payload.data.values });
     return { changes: Number(result.meta?.changes ?? 1) };
   }
   const holdingId = ctx.holdingId || config.systemHoldingId;

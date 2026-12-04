@@ -1,6 +1,7 @@
 import "server-only";
 import {Agent, request as httpRequest} from "node:http";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
 import type {SqlDatabase,SqlResult,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 
@@ -147,7 +148,7 @@ export async function nativeQualityReadSql(kind:string,values:readonly unknown[]
  * caller's uncommitted writes and stays inside the caller's locks. */
 export async function nativeQualityPlanFirst<T>(kind:string,values:readonly unknown[],db:SqlDatabase):Promise<T|null>{
   const statement=await nativeQualityReadSql(kind,values);
-  return db.prepare(statement.sql).bind(...(statement.values as unknown[])).first<T>();
+  return executeNativeFirst<T>(db, {sql:statement.sql,values:statement.values});
 }
 
 type GuardContext = Readonly<{companyId?:string;db?:SqlDatabase;now?:number;key?:string}>;

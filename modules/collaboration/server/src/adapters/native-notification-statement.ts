@@ -2,6 +2,7 @@ import 'server-only';
 import { headers as requestHeaders } from 'next/headers';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -174,5 +175,5 @@ export async function nativeNotificationStatement(
     | null;
   if (!response.ok || !body?.data)
     throw new ApiError(response.status, body?.error?.code ?? 'NATIVE_COLLABORATION_FAILED', body?.error?.message ?? 'The Collaboration request failed.');
-  return db.prepare(body.data.sql).bind(...body.data.values);
+  return nativeStatement(db, { sql: body.data.sql, values: body.data.values });
 }

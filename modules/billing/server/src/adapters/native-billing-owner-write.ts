@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { nativeRequest } from "@erpx/platform-runtime-server/public/native-http";
+import { nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
 
 /**
  * Native Billing owner-write transport. Every remaining owner SQL literal is
@@ -159,15 +160,11 @@ export async function nativeBillingOwnerQuery(
 
 /** SqlDatabase-style caller: fetch the owner SQL and bind it to a statement. */
 export async function nativeBillingOwnerBind(
-  db: {
-    prepare: (
-      sql: string,
-    ) => { bind: (...values: unknown[]) => unknown };
-  },
+  db: import("@erpx/platform-runtime-server/public/runtime/types").SqlDatabase,
   kind: string,
   values: readonly unknown[],
   now: number = Date.now(),
 ): Promise<any> {
   const statement = await nativeBillingOwnerStatement(kind, values, now);
-  return db.prepare(statement.sql).bind(...statement.values);
+  return nativeStatement(db, statement);
 }

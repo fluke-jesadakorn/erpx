@@ -2,6 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { SqlValueRow } from '@erpx/platform-runtime-server/public/runtime/sql';
 
@@ -80,7 +81,7 @@ async function statement(db: SqlDatabase, company: string, kind: string, values:
   }
   if (typeof payload.data.sql !== 'string' || !Array.isArray(payload.data.values))
     throw new ApiError(503, 'NATIVE_POS_OWNER_RESPONSE_INVALID', 'The native POS owner write was invalid.');
-  return db.prepare(payload.data.sql).bind(...payload.data.values);
+  return nativeStatement(db, { sql: payload.data.sql, values: payload.data.values });
 }
 
 /** Execute an owner write on the caller's unit (retired `run` parity). */

@@ -1,5 +1,6 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -24,7 +25,7 @@ function statement(db: SqlDatabase, response: Response, body: unknown): SqlState
     throw new ApiError(response.status, payload?.error?.code ?? 'NATIVE_COLLABORATION_FAILED', payload?.error?.message ?? 'The Collaboration request failed.');
   if (typeof payload.data.sql !== 'string' || !Array.isArray(payload.data.values))
     throw new ApiError(503, 'NATIVE_COLLABORATION_RESPONSE_INVALID', 'The native owner write was invalid.');
-  return db.prepare(payload.data.sql).bind(...payload.data.values);
+  return nativeStatement(db, { sql: payload.data.sql, values: payload.data.values });
 }
 
 /** Ask the native Collaboration owner for an authoritative write statement in

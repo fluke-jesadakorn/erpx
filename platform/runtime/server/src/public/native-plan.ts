@@ -7,6 +7,7 @@ import type { SqlDatabase, SqlResult, SqlStatement } from './runtime/types';
  * driver so jsonb casts receive their expected text form.
  */
 type NativeStatement = Readonly<{ sql: string; values: readonly unknown[] }>;
+type Prepare = Pick<SqlDatabase, 'prepare'>;
 
 function boundValues(values: readonly unknown[]): unknown[] {
   return values.map(value =>
@@ -15,18 +16,18 @@ function boundValues(values: readonly unknown[]): unknown[] {
 }
 
 /** Prepare one owner-planned caller-unit statement for a later batch. */
-export function nativeStatement(database: SqlDatabase, plan: NativeStatement): SqlStatement {
+export function nativeStatement(database: Prepare, plan: NativeStatement): SqlStatement {
   return database.prepare(plan.sql).bind(...boundValues(plan.values));
 }
 
-function statement(database: SqlDatabase, plan: NativeStatement) {
+function statement(database: Prepare, plan: NativeStatement) {
   return nativeStatement(database, plan);
 }
 
 /** Execute one owner-planned caller-unit statement with the driver's `first`
  * semantics (`LIMIT 1` parity without depending on a result-set shape). */
 export async function executeNativeFirst<T = Record<string, unknown>>(
-  database: SqlDatabase,
+  database: Prepare,
   plan: NativeStatement,
   column?: string,
 ): Promise<T | null> {
@@ -35,7 +36,7 @@ export async function executeNativeFirst<T = Record<string, unknown>>(
 
 /** Execute one owner-planned caller-unit statement with `all` semantics. */
 export async function executeNativeAll<T = Record<string, unknown>>(
-  database: SqlDatabase,
+  database: Prepare,
   plan: NativeStatement,
 ): Promise<SqlResult<T>> {
   return statement(database, plan).all<T>();
@@ -43,7 +44,7 @@ export async function executeNativeAll<T = Record<string, unknown>>(
 
 /** Execute one owner-planned caller-unit statement with `run` semantics. */
 export async function executeNativeRun<T = Record<string, unknown>>(
-  database: SqlDatabase,
+  database: Prepare,
   plan: NativeStatement,
 ): Promise<SqlResult<T>> {
   return statement(database, plan).run<T>();

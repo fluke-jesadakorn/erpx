@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { hash } from "@erpx/legal-server/public/legal/service";
 import { projectCustomerPortalAccess, lockCustomerPortalBinding, customerPortalIdentityExists, prepareCustomerPortalEvidenceChange } from "@erpx/customer-authority-server/public/portal-access";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
@@ -23,7 +24,7 @@ import { customerPortalActions } from '@erpx/collaboration-server/public/native/
 import { RD_COMPANY_SCOPE_PORTAL_RELEASE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY, nativeC360ReadStatement } from './native-customer-360-read';
 
 function portalRepository(db: SqlDatabase,owned=false,assertRequestAuthority?:()=>Promise<void>): PortalRepository {
-  const action = (kind: string, values: string[]) => nativeC360ReadStatement(kind, values).then(statement => db.prepare(statement.sql).bind(...statement.values).first<PortalActionRow>());
+  const action = (kind: string, values: string[]) => nativeC360ReadStatement(kind, values).then(statement => executeNativeFirst<PortalActionRow>(db, statement));
   return {
     transaction: async callback => {
       if(owned)return callback(portalRepository(db,true));

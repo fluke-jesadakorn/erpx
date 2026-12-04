@@ -1,5 +1,6 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number }>;
@@ -72,7 +73,7 @@ export async function nativeSystemNotificationStatement(
   const body = (await response.json().catch(() => null)) as { data?: Statement; error?: { code?: string; message?: string } } | null;
   if (!response.ok || !body?.data)
     throw new ApiError(response.status, body?.error?.code ?? 'NATIVE_COLLABORATION_FAILED', body?.error?.message ?? 'The native Collaboration request failed.');
-  return db.prepare(body.data.sql).bind(...body.data.values);
+  return nativeStatement(db, { sql: body.data.sql, values: body.data.values });
 }
 
 
@@ -106,5 +107,5 @@ export async function nativeHoldingNotificationStatement(
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
   const body = (await response.json().catch(() => null)) as { data?: Statement; error?: { code?: string; message?: string } } | null;
   if (!response.ok || !body?.data) throw new ApiError(response.status, body?.error?.code ?? 'NATIVE_COLLABORATION_FAILED', body?.error?.message ?? 'The native Collaboration request failed.');
-  return db.prepare(body.data.sql).bind(...body.data.values);
+  return nativeStatement(db, { sql: body.data.sql, values: body.data.values });
 }
