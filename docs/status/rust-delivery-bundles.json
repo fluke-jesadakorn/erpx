@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27401,
+    "revision": 27406,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T14:35:51.372Z",
-      "expiresAt": "2026-12-04T15:05:51.372Z",
+      "heartbeatAt": "2026-12-04T14:42:00.478Z",
+      "expiresAt": "2026-12-04T15:12:00.478Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,13 +112111,13 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T14:35:51.372Z",
-          "expiresAt": "2026-12-04T15:05:51.372Z",
+          "heartbeatAt": "2026-12-04T14:42:00.478Z",
+          "expiresAt": "2026-12-04T15:12:00.478Z",
           "generation": 288
         },
-        "baseSha": "e3762e5108bc5826a472079be8b27756eb2f3f4d",
-        "implementedCommit": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
-        "lastPushedSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
+        "baseSha": "a7bfa197d26b2320fc7f3332cb68e3727f2c0f25",
+        "implementedCommit": "94890eaddf845e6fee321ba634145126bef49852",
+        "lastPushedSha": "94890eaddf845e6fee321ba634145126bef49852",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -113307,6 +113307,23 @@
             "result": "failed",
             "sourceSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
             "detail": "3696 static sites; Files 18."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "94890eaddf845e6fee321ba634145126bef49852"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "94890eaddf845e6fee321ba634145126bef49852",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "94890eaddf845e6fee321ba634145126bef49852",
+            "detail": "3662 static sites (was 3663); Files 17."
           }
         ],
         "retainedLegacy": [],
@@ -113319,7 +113336,7 @@
           "reason": "handoff",
           "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "Portal file rows use fixed reads plus purchase-allowed checks at b5ce0217ad5fdae495d0591c179672a835e2cb98; audit 3698 -> 3696, Files 18.",
+        "nextAction": "Removed the uncalled customer portal source lock at 94890eaddf845e6fee321ba634145126bef49852; audit 3663 -> 3662, Files 17.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -158941,7 +158958,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158953,7 +158970,14 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T14:39:35.215Z",
+          "heartbeatAt": "2026-12-04T14:42:00.478Z",
+          "expiresAt": "2026-12-04T15:12:00.478Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -158974,7 +158998,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r23-sources.ts (13 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261123-i",
@@ -236117,17 +236141,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T14:39:35.649Z",
+          "heartbeatAt": "2026-12-04T14:42:00.478Z",
+          "expiresAt": "2026-12-04T15:12:00.478Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-finance",
@@ -289751,17 +289782,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 1,
+        "in_progress": 3,
         "ready_for_integration": 34,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 618,
+        "blocked": 616,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T14:35:52.261Z",
+    "updatedAt": "2026-12-04T14:42:00.990Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
