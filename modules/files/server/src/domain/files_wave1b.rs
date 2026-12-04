@@ -319,6 +319,119 @@ const SQL_RD_FILES_SET_BY_ID: &str = "SELECT * FROM attachment_sets WHERE id=$1 
 pub const RD_FILES_PUBLICATION_ORDER_VERSION: &str = "RD_FILES_PUBLICATION_ORDER_VERSION";
 pub const RD_FILES_SCAN_ATTEMPT: &str = "RD_FILES_SCAN_ATTEMPT";
 const SQL_RD_FILES_SCAN_ATTEMPT: &str = "SELECT attempt,state,result_code,error_code,scanner_signature,scanner_definition_at,completed_at FROM attachment_scan_attempts WHERE attachment_id=$1 ORDER BY attempt DESC LIMIT 1"; // binds=1
+pub const RD_FILES_ADVISORY: &str = "RD_FILES_ADVISORY";
+pub const RD_FILES_SET_ALIAS: &str = "RD_FILES_SET_ALIAS";
+pub const RD_FILES_DRAFT_SET_COUNT: &str = "RD_FILES_DRAFT_SET_COUNT";
+pub const RD_FILES_SOURCE_STATE: &str = "RD_FILES_SOURCE_STATE";
+pub const RD_FILES_SETS_BOUND: &str = "RD_FILES_SETS_BOUND";
+const SQL_RD_FILES_SETS_BOUND: &str = "SELECT * FROM attachment_sets WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND state='bound' AND ($4::text IS NULL OR purpose_key=$4) AND ($5::text IS NULL OR component_kind=$5) AND ($6::int IS NULL OR expected_target_version=$6) ORDER BY created_at DESC,id DESC"; // binds=6
+pub const RD_FILES_SETS_OPEN: &str = "RD_FILES_SETS_OPEN";
+const SQL_RD_FILES_SETS_OPEN: &str = "SELECT * FROM attachment_sets WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND state IN ('draft','bound') AND ($4::text IS NULL OR purpose_key=$4) AND ($5::text IS NULL OR component_kind=$5) AND ($6::int IS NULL OR expected_target_version=$6) ORDER BY created_at DESC,id DESC"; // binds=6
+pub const RD_FILES_SETS_OWN: &str = "RD_FILES_SETS_OWN";
+const SQL_RD_FILES_SETS_OWN: &str = "SELECT * FROM attachment_sets WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND (state='bound' OR (state='draft' AND created_by=$4)) AND ($5::text IS NULL OR purpose_key=$5) AND ($6::text IS NULL OR component_kind=$6) AND ($7::int IS NULL OR expected_target_version=$7) ORDER BY created_at DESC,id DESC"; // binds=7
+
+const SQL_RD_FILES_SOURCE_STATE: &str = "SELECT source_state FROM attachments WHERE id=$1"; // binds=1
+pub const RD_FILES_SOURCE_STATE_HOLD: &str = "RD_FILES_SOURCE_STATE_HOLD";
+const SQL_RD_FILES_SOURCE_STATE_HOLD: &str = "SELECT source_state,legal_hold FROM attachments WHERE id=$1"; // binds=1
+pub const RD_FILES_LINK_RETENTION: &str = "RD_FILES_LINK_RETENTION";
+const SQL_RD_FILES_LINK_RETENTION: &str = "SELECT count(*) FILTER(WHERE l.state IN ('draft','bound')) active_links, count(*) FILTER(WHERE l.state IN ('expired','withdrawn') AND l.expires_at<=$1) closed_due_links, count(*) FILTER(WHERE s.retention_policy_key IS NOT NULL AND (s.destruction_mode IS DISTINCT FROM 'automatic' OR s.retain_until IS NULL)) review_obligations, max(s.retain_until) FILTER(WHERE s.retention_policy_key IS NOT NULL) retain_until FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.attachment_id=$2"; // binds=2
+pub const RD_FILES_DRAFT_SET_TARGETS: &str = "RD_FILES_DRAFT_SET_TARGETS";
+const SQL_RD_FILES_DRAFT_SET_TARGETS: &str = "SELECT DISTINCT set_row.company_id,set_row.target_id FROM attachment_sets set_row WHERE set_row.target_type='leave_request' AND set_row.state='draft' AND (EXISTS(SELECT 1 FROM attachment_links link WHERE link.set_id=set_row.id AND link.state='draft' AND link.expires_at<=$1) OR (NOT EXISTS(SELECT 1 FROM attachment_links link WHERE link.set_id=set_row.id) AND set_row.created_at<=$2)) ORDER BY set_row.company_id,set_row.target_id"; // binds=2
+pub const RD_FILES_LEGAL_ADVISORY: &str = "RD_FILES_LEGAL_ADVISORY";
+const SQL_RD_FILES_LEGAL_ADVISORY: &str = "SELECT pg_advisory_xact_lock(hashtextextended('legal-files',0))"; // binds=0
+pub const RD_FILES_ATTACHMENT_AVAILABLE_LOCK: &str = "RD_FILES_ATTACHMENT_AVAILABLE_LOCK";
+const SQL_RD_FILES_ATTACHMENT_AVAILABLE_LOCK: &str = "SELECT id FROM attachments WHERE id=$1 AND source_state='available' FOR UPDATE"; // binds=1
+pub const RD_FILES_ATTACHMENT_OBJECT_KEYS: &str = "RD_FILES_ATTACHMENT_OBJECT_KEYS";
+const SQL_RD_FILES_ATTACHMENT_OBJECT_KEYS: &str = "SELECT a.id,a.company_id,a.object_key,a.preview_object_key FROM attachments a WHERE a.source_state='destroyed' AND a.legal_hold=0 AND NOT erpx_files_field_attachment_owned(a.id) AND NOT EXISTS(SELECT 1 FROM attachment_events e WHERE e.attachment_id=a.id AND e.action='source.bytes_deleted') ORDER BY a.destroyed_at,a.id LIMIT 100"; // binds=0
+pub const RD_FILES_ATTACHMENT_LOCK: &str = "RD_FILES_ATTACHMENT_LOCK";
+const SQL_RD_FILES_ATTACHMENT_LOCK: &str = "SELECT company_id,object_key,preview_object_key,source_state,legal_hold FROM attachments WHERE id=$1 FOR UPDATE"; // binds=1
+pub const RD_FILES_SOURCE_BYTES_DELETED: &str = "RD_FILES_SOURCE_BYTES_DELETED";
+const SQL_RD_FILES_SOURCE_BYTES_DELETED: &str = "SELECT 1 FROM attachment_events WHERE attachment_id=$1 AND action='source.bytes_deleted'"; // binds=1
+pub const RD_FILES_LEDGER_OBJECT_KEYS: &str = "RD_FILES_LEDGER_OBJECT_KEYS";
+const SQL_RD_FILES_LEDGER_OBJECT_KEYS: &str = "SELECT object_key FROM attachment_storage_ledger WHERE attachment_id=$1"; // binds=1
+
+const SQL_RD_FILES_DRAFT_SET_COUNT: &str = "SELECT count(DISTINCT candidate.id) AS count FROM attachment_sets candidate WHERE candidate.company_id=$1 AND candidate.id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb))) AND EXISTS(SELECT 1 FROM attachment_events event WHERE set_id=candidate.id AND event.company_id=candidate.company_id AND event.action='set.created' AND COALESCE((event.details_json::jsonb->>'compatibilityAdapter')::boolean,false)=true)"; // binds=2
+pub const RD_FILES_DRAFT_LINK_ROWS: &str = "RD_FILES_DRAFT_LINK_ROWS";
+const SQL_RD_FILES_DRAFT_LINK_ROWS: &str = "SELECT l.id link_id,l.attachment_id,a.checksum_sha256,a.media_type,a.bytes,a.source_state FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.set_id=$1 AND s.company_id=$2 AND l.state='draft' ORDER BY l.created_at,l.id"; // binds=2
+pub const RD_FILES_BOUND_LINK_SOURCE: &str = "RD_FILES_BOUND_LINK_SOURCE";
+const SQL_RD_FILES_BOUND_LINK_SOURCE: &str = "SELECT l.id link_id,l.attachment_id,s.target_type source_target_type,s.target_id source_target_id,s.component_kind,s.purpose_key,s.company_id, a.preview_object_key,a.preview_media_type,a.preview_checksum_sha256,a.preview_bytes,a.source_state FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=$1 AND s.company_id=$2 AND l.state='bound'"; // binds=2
+pub const RD_FILES_PUBLICATION_NEXT_REVISION: &str = "RD_FILES_PUBLICATION_NEXT_REVISION";
+const SQL_RD_FILES_PUBLICATION_NEXT_REVISION: &str = "SELECT COALESCE(max(revision),0)+1 AS next_revision FROM attachment_publications WHERE company_id=$1 AND target_type=$2 AND target_id=$3"; // binds=3
+pub const RD_FILES_PUBLICATION_DERIVATIVE_BY_ID: &str = "RD_FILES_PUBLICATION_DERIVATIVE_BY_ID";
+const SQL_RD_FILES_PUBLICATION_DERIVATIVE_BY_ID: &str = "SELECT * FROM attachment_publications WHERE id=$1"; // binds=1
+pub const RD_FILES_PUBLICATION_LIST_APPROVED: &str = "RD_FILES_PUBLICATION_LIST_APPROVED";
+const SQL_RD_FILES_PUBLICATION_LIST_APPROVED: &str = "SELECT id,source_link_id,target_type,target_id,derivative_media_type,derivative_checksum_sha256,derivative_bytes,alt_text,ordinal,revision,state,created_by,created_at,approved_by,approved_at,revoked_by,revoked_at,revocation_reason FROM attachment_publications publication WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND EXISTS(SELECT 1 FROM attachment_links link JOIN attachment_sets set_row ON set_row.id=link.set_id WHERE link.id=publication.source_link_id AND set_row.company_id=publication.company_id) AND state='approved' ORDER BY ordinal,revision,id"; // binds=3
+pub const RD_FILES_PUBLICATION_LIST_MANAGE: &str = "RD_FILES_PUBLICATION_LIST_MANAGE";
+const SQL_RD_FILES_PUBLICATION_LIST_MANAGE: &str = "SELECT id,source_link_id,target_type,target_id,derivative_media_type,derivative_checksum_sha256,derivative_bytes,alt_text,ordinal,revision,state,created_by,created_at,approved_by,approved_at,revoked_by,revoked_at,revocation_reason FROM attachment_publications publication WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND EXISTS(SELECT 1 FROM attachment_links link JOIN attachment_sets set_row ON set_row.id=link.set_id WHERE link.id=publication.source_link_id AND set_row.company_id=publication.company_id) ORDER BY ordinal,revision,id"; // binds=3
+pub const RD_FILES_PUBLICATION_REVOCATION_EVENT: &str = "RD_FILES_PUBLICATION_REVOCATION_EVENT";
+const SQL_RD_FILES_PUBLICATION_REVOCATION_EVENT: &str = "SELECT event.id FROM attachment_events event JOIN attachment_publications publication ON publication.id=$1 AND publication.company_id=event.company_id AND publication.source_link_id=event.link_id AND publication.state='revoked' AND publication.revoked_by=event.actor_id AND publication.revocation_reason=$2 WHERE event.id=$3 AND event.company_id=$4 AND event.actor_id=$5 AND event.action='publication.revoked' AND event.details_json::jsonb->>'publicationId'=publication.id AND event.details_json::jsonb->>'reason'=publication.revocation_reason"; // binds=5
+pub const RD_FILES_PUBLICATION_SETTINGS: &str = "RD_FILES_PUBLICATION_SETTINGS";
+const SQL_RD_FILES_PUBLICATION_SETTINGS: &str = "SELECT p.*,s.component_kind,s.purpose_key,s.target_type source_target_type,s.target_id source_target_id FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id JOIN attachment_sets s ON s.id=l.set_id AND s.company_id=p.company_id WHERE p.id=$1 AND p.company_id=$2"; // binds=2
+pub const RD_FILES_PUBLICATION_REORDER_EVENT: &str = "RD_FILES_PUBLICATION_REORDER_EVENT";
+const SQL_RD_FILES_PUBLICATION_REORDER_EVENT: &str = "SELECT details_json FROM attachment_events WHERE id=$1 AND company_id=$2 AND actor_id=$3 AND action='publication.reordered'"; // binds=3
+pub const RD_FILES_PUBLICATION_ORDER_VERSION_FOR_UPDATE: &str = "RD_FILES_PUBLICATION_ORDER_VERSION_FOR_UPDATE";
+const SQL_RD_FILES_PUBLICATION_ORDER_VERSION_FOR_UPDATE: &str = "SELECT version FROM attachment_publication_orders WHERE company_id=$1 AND target_type=$2 AND target_id=$3 FOR UPDATE"; // binds=3
+pub const RD_FILES_PUBLICATION_IDS: &str = "RD_FILES_PUBLICATION_IDS";
+const SQL_RD_FILES_PUBLICATION_IDS: &str = "SELECT id FROM attachment_publications WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND state<>'revoked' ORDER BY id"; // binds=3
+pub const RD_FILES_PUBLICATION_DETAIL: &str = "RD_FILES_PUBLICATION_DETAIL";
+const SQL_RD_FILES_PUBLICATION_DETAIL: &str = "SELECT p.*,s.target_type source_target_type,s.target_id source_target_id,s.component_kind,s.purpose_key FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id JOIN attachment_sets s ON s.id=l.set_id AND s.company_id=p.company_id WHERE p.id=$1 AND p.company_id=$2"; // binds=2
+pub const RD_FILES_PUBLICATION_STATE_LOCK: &str = "RD_FILES_PUBLICATION_STATE_LOCK";
+const SQL_RD_FILES_PUBLICATION_STATE_LOCK: &str = "SELECT state FROM attachment_publications WHERE id=$1 AND company_id=$2 FOR UPDATE"; // binds=2
+pub const RD_FILES_PUBLICATION_APPROVED_DERIVATIVE: &str = "RD_FILES_PUBLICATION_APPROVED_DERIVATIVE";
+const SQL_RD_FILES_PUBLICATION_APPROVED_DERIVATIVE: &str = "SELECT derivative_object_key,derivative_media_type,derivative_checksum_sha256,alt_text,revision FROM attachment_publications WHERE id=$1 AND state='approved'"; // binds=1
+pub const RD_FILES_ATTACHMENT_STAR: &str = "RD_FILES_ATTACHMENT_STAR";
+const SQL_RD_FILES_ATTACHMENT_STAR: &str = "SELECT * FROM attachments WHERE id=$1"; // binds=1
+
+const SQL_RD_FILES_SET_ALIAS: &str = "SELECT source.* FROM attachment_events receipt JOIN attachment_sets source ON source.id=receipt.set_id AND source.company_id=receipt.company_id AND source.created_by=receipt.actor_id WHERE receipt.id=$1 AND receipt.company_id=$2 AND receipt.actor_id=$3 AND receipt.action='set.reused' AND receipt.details_json::jsonb->>'requestedSetId'=$4"; // binds=4
+pub const RD_FILES_SET_LINK_ROWS: &str = "RD_FILES_SET_LINK_ROWS";
+const SQL_RD_FILES_SET_LINK_ROWS: &str = "SELECT l.*,a.original_name,a.media_type,a.bytes,a.source_state,a.preview_object_key, u.original_name AS intent_original_name,u.media_type AS intent_media_type,u.declared_bytes FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id LEFT JOIN upload_intents u ON u.id=l.upload_intent_id AND u.company_id=s.company_id WHERE l.set_id=$1 AND s.company_id=$2 AND (l.attachment_id IS NULL OR a.id IS NOT NULL) AND (l.upload_intent_id IS NULL OR u.id IS NOT NULL) ORDER BY l.created_at,l.id"; // binds=2
+pub const RD_FILES_COMPAT_SET_CREATED: &str = "RD_FILES_COMPAT_SET_CREATED";
+const SQL_RD_FILES_COMPAT_SET_CREATED: &str = "SELECT 1 FROM attachment_events WHERE set_id=$1 AND company_id=$2 AND action='set.created' AND COALESCE((details_json::jsonb->>'compatibilityAdapter')::boolean,false)=true LIMIT 1"; // binds=2
+pub const RD_FILES_DRAFT_SET: &str = "RD_FILES_DRAFT_SET";
+const SQL_RD_FILES_DRAFT_SET: &str = "SELECT candidate.* FROM attachment_sets candidate WHERE candidate.company_id=$1 AND candidate.target_type=$2 AND candidate.target_id=$3 AND candidate.component_kind=$4 AND COALESCE(candidate.component_ref,'')=COALESCE($5,'') AND candidate.purpose_key=$6 AND candidate.expected_target_version=$7 AND candidate.created_by=$8 AND candidate.state='draft' AND EXISTS(SELECT 1 FROM attachment_events event WHERE set_id=candidate.id AND event.company_id=candidate.company_id AND event.action='set.created' AND COALESCE((event.details_json::jsonb->>'compatibilityAdapter')::boolean,false)=$9)"; // binds=9
+pub const RD_FILES_SUPERSEDES_LINK: &str = "RD_FILES_SUPERSEDES_LINK";
+const SQL_RD_FILES_SUPERSEDES_LINK: &str = "SELECT l.id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND l.state='bound' AND s.company_id=$2 AND s.target_type=$3 AND s.target_id=$4 AND s.purpose_key=$5"; // binds=5
+pub const RD_FILES_UPLOAD_INTENT_LINK: &str = "RD_FILES_UPLOAD_INTENT_LINK";
+const SQL_RD_FILES_UPLOAD_INTENT_LINK: &str = "SELECT u.attachment_set_id,u.attachment_link_id,u.original_name,u.media_type,u.declared_bytes,u.expires_at, l.caption,l.supersedes_link_id FROM upload_intents u JOIN attachment_links l ON l.id=u.attachment_link_id WHERE u.id=$1 AND u.company_id=$2 AND u.created_by=$3"; // binds=3
+pub const RD_FILES_UPLOAD_INTENT_READY: &str = "RD_FILES_UPLOAD_INTENT_READY";
+const SQL_RD_FILES_UPLOAD_INTENT_READY: &str = "SELECT * FROM upload_intents WHERE id=$1 AND attachment_set_id IS NOT NULL AND created_by=$2 AND company_id=$3 AND (status IN ('uploaded','ready') OR (status='pending' AND expires_at>$4))"; // binds=4
+pub const RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK: &str = "RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK";
+const SQL_RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK: &str = "SELECT * FROM upload_intents WHERE id=$1 AND attachment_set_id IS NOT NULL AND created_by=$2 AND company_id=$3 FOR UPDATE"; // binds=3
+pub const RD_FILES_LINK_ATTACHMENT_ID: &str = "RD_FILES_LINK_ATTACHMENT_ID";
+const SQL_RD_FILES_LINK_ATTACHMENT_ID: &str = "SELECT l.attachment_id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND l.set_id=$2 AND s.company_id=$3"; // binds=3
+pub const RD_FILES_LINK_STATE_LOCK: &str = "RD_FILES_LINK_STATE_LOCK";
+const SQL_RD_FILES_LINK_STATE_LOCK: &str = "SELECT l.state,l.set_id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND l.set_id=$2 AND s.company_id=$3 FOR UPDATE"; // binds=3
+pub const RD_FILES_LINK_PROJECTION: &str = "RD_FILES_LINK_PROJECTION";
+const SQL_RD_FILES_LINK_PROJECTION: &str = "SELECT l.*,s.target_type,s.target_id,s.component_kind,s.purpose_key,s.expected_target_version, a.source_state,a.id attachment_id,a.preview_object_key FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=$1 AND s.company_id=$2 AND (l.attachment_id IS NULL OR a.id IS NOT NULL)"; // binds=2
+pub const RD_FILES_LINK_SOURCE: &str = "RD_FILES_LINK_SOURCE";
+const SQL_RD_FILES_LINK_SOURCE: &str = "SELECT l.state link_state,l.created_by link_creator,s.target_type,s.target_id,s.component_kind,s.purpose_key, a.id attachment_id,a.object_key,a.preview_object_key,a.preview_media_type,a.original_name,a.media_type,a.source_state FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
+pub const RD_FILES_SANITIZATION_EVENT: &str = "RD_FILES_SANITIZATION_EVENT";
+const SQL_RD_FILES_SANITIZATION_EVENT: &str = "SELECT set_id,details_json FROM attachment_events WHERE id=$1 AND company_id=$2 AND actor_id=$3 AND action='sanitization.attested'"; // binds=3
+pub const RD_FILES_DRAFT_LINKS: &str = "RD_FILES_DRAFT_LINKS";
+const SQL_RD_FILES_DRAFT_LINKS: &str = "SELECT l.id,a.id source_id,a.original_name,a.checksum_sha256,a.media_type,a.bytes,a.source_state,l.caption FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.set_id=$1 AND s.company_id=$2 AND l.state='draft' ORDER BY l.created_at,l.id"; // binds=2
+pub const RD_FILES_LINK_SOURCE_STATE: &str = "RD_FILES_LINK_SOURCE_STATE";
+const SQL_RD_FILES_LINK_SOURCE_STATE: &str = "SELECT l.*,s.company_id,s.target_type,s.target_id,s.component_kind,s.purpose_key,s.classification,s.audience_json,a.source_state,a.media_type,a.bytes FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id WHERE l.id=$1 AND s.company_id=$2 AND a.company_id=s.company_id"; // binds=2
+pub const RD_FILES_LINK_CAPTION: &str = "RD_FILES_LINK_CAPTION";
+const SQL_RD_FILES_LINK_CAPTION: &str = "SELECT l.set_id,l.attachment_id,l.caption FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
+pub const RD_FILES_LINK_BY_ATTACHMENT: &str = "RD_FILES_LINK_BY_ATTACHMENT";
+const SQL_RD_FILES_LINK_BY_ATTACHMENT: &str = "SELECT l.id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=$1 AND l.attachment_id=$2 AND s.company_id=$3 AND l.state IN ('draft','bound')"; // binds=3
+
+const SQL_RD_FILES_ADVISORY: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"; // binds=1
+pub const RD_FILES_SET_LOCK: &str = "RD_FILES_SET_LOCK";
+const SQL_RD_FILES_SET_LOCK: &str = "SELECT state FROM attachment_sets WHERE id=$1 AND company_id=$2 FOR UPDATE"; // binds=2
+pub const RD_FILES_SET_BY_ID_FOR_UPDATE: &str = "RD_FILES_SET_BY_ID_FOR_UPDATE";
+const SQL_RD_FILES_SET_BY_ID_FOR_UPDATE: &str = "SELECT * FROM attachment_sets WHERE id=$1 AND company_id=$2 FOR UPDATE"; // binds=2
+pub const RD_FILES_SANITIZATION_ATTESTED: &str = "RD_FILES_SANITIZATION_ATTESTED";
+const SQL_RD_FILES_SANITIZATION_ATTESTED: &str = "SELECT 1 FROM attachment_events attested WHERE attested.set_id=$1 AND attested.company_id=$2 AND attested.action='sanitization.attested' AND attested.created_at>=COALESCE((SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN ('file.reserved','link.reused','link.withdrawn')),0) ORDER BY attested.created_at DESC LIMIT 1"; // binds=2
+pub const RD_FILES_PUBLICATION_BY_ID: &str = "RD_FILES_PUBLICATION_BY_ID";
+const SQL_RD_FILES_PUBLICATION_BY_ID: &str = "SELECT * FROM attachment_publications WHERE id=$1 AND company_id=$2"; // binds=2
+pub const RD_FILES_PUBLICATION_BY_ID_FOR_UPDATE: &str = "RD_FILES_PUBLICATION_BY_ID_FOR_UPDATE";
+const SQL_RD_FILES_PUBLICATION_BY_ID_FOR_UPDATE: &str = "SELECT * FROM attachment_publications WHERE id=$1 AND company_id=$2 FOR UPDATE"; // binds=2
+pub const RD_FILES_ATTACHMENT_CHECKSUM: &str = "RD_FILES_ATTACHMENT_CHECKSUM";
+const SQL_RD_FILES_ATTACHMENT_CHECKSUM: &str = "SELECT checksum_sha256,source_state FROM attachments WHERE id=$1 AND company_id=$2"; // binds=2
+pub const RD_FILES_DRAFT_LINK_COUNT: &str = "RD_FILES_DRAFT_LINK_COUNT";
+const SQL_RD_FILES_DRAFT_LINK_COUNT: &str = "SELECT count(*) AS count FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.set_id=$1 AND s.company_id=$2 AND l.state IN ('draft','bound')"; // binds=2
+
 
 const SQL_RD_FILES_PUBLICATION_ORDER_VERSION: &str = "SELECT version FROM attachment_publication_orders WHERE company_id=$1 AND target_type=$2 AND target_id=$3"; // binds=3
 
@@ -336,25 +449,83 @@ pub const RD_LEGAL_CORPUS_SOURCE_LINK: &str = "RD_LEGAL_CORPUS_SOURCE_LINK";
 const SQL_RD_LEGAL_CORPUS_SOURCE_LINK: &str = "SELECT 1 FROM attachment_links l JOIN attachments f ON f.id=l.attachment_id WHERE l.id=$1 AND l.state='bound' AND f.company_id=$2 AND f.source_state='available' AND f.revoked_at IS NULL AND f.checksum_sha256=$3"; // binds=3
 
 /// Read kinds plan the owner SQL only; no receipt/audit/outbox write ledger.
+pub const READS: &[(&str, &str)] = &[
+    (RD_PROJECT_ATTACHMENT_TARGET, SQL_RD_PROJECT_ATTACHMENT_TARGET),
+    (RD_SUPPORT_ATTACHMENT_TARGET, SQL_RD_SUPPORT_ATTACHMENT_TARGET),
+    (RD_PMS_ATTACHMENT_LINK_SET, SQL_RD_PMS_ATTACHMENT_LINK_SET),
+    (RD_PMS_UPLOAD_FACT, SQL_RD_PMS_UPLOAD_FACT),
+    (RD_OVERTIME_EVIDENCE_SETS, SQL_RD_OVERTIME_EVIDENCE_SETS),
+    (RD_FINANCE_REFUND_PROOF_SETS, SQL_RD_FINANCE_REFUND_PROOF_SETS),
+    (RD_LEGAL_DOCUMENT_CLEAN_SOURCE, SQL_RD_LEGAL_DOCUMENT_CLEAN_SOURCE),
+    (RD_POS_IMAGE_SOURCE, SQL_RD_POS_IMAGE_SOURCE),
+    (RD_WORKFLOW_APPROVAL_EVIDENCE, SQL_RD_WORKFLOW_APPROVAL_EVIDENCE),
+    (RD_FRONT_LOGO_PUBLICATION, SQL_RD_FRONT_LOGO_PUBLICATION),
+    (RD_PMS_BOOKING_PUBLICATIONS, SQL_RD_PMS_BOOKING_PUBLICATIONS),
+    (RD_RECORDS_EVIDENCE_SETS, SQL_RD_RECORDS_EVIDENCE_SETS),
+    (RD_FILES_USED_STORAGE, SQL_RD_FILES_USED_STORAGE),
+    (RD_FILES_PENDING_STORAGE, SQL_RD_FILES_PENDING_STORAGE),
+    (RD_FILES_SET_BY_ID, SQL_RD_FILES_SET_BY_ID),
+    (RD_FILES_PUBLICATION_ORDER_VERSION, SQL_RD_FILES_PUBLICATION_ORDER_VERSION),
+    (RD_FILES_SCAN_ATTEMPT, SQL_RD_FILES_SCAN_ATTEMPT),
+    (RD_LEGAL_CORPUS_SOURCE_LINK, SQL_RD_LEGAL_CORPUS_SOURCE_LINK),
+    (RD_FILES_ADVISORY, SQL_RD_FILES_ADVISORY),
+    (RD_FILES_SET_LOCK, SQL_RD_FILES_SET_LOCK),
+    (RD_FILES_SET_BY_ID_FOR_UPDATE, SQL_RD_FILES_SET_BY_ID_FOR_UPDATE),
+    (RD_FILES_SANITIZATION_ATTESTED, SQL_RD_FILES_SANITIZATION_ATTESTED),
+    (RD_FILES_PUBLICATION_BY_ID, SQL_RD_FILES_PUBLICATION_BY_ID),
+    (RD_FILES_PUBLICATION_BY_ID_FOR_UPDATE, SQL_RD_FILES_PUBLICATION_BY_ID_FOR_UPDATE),
+    (RD_FILES_ATTACHMENT_CHECKSUM, SQL_RD_FILES_ATTACHMENT_CHECKSUM),
+    (RD_FILES_DRAFT_LINK_COUNT, SQL_RD_FILES_DRAFT_LINK_COUNT),
+    (RD_FILES_SET_ALIAS, SQL_RD_FILES_SET_ALIAS),
+    (RD_FILES_SET_LINK_ROWS, SQL_RD_FILES_SET_LINK_ROWS),
+    (RD_FILES_COMPAT_SET_CREATED, SQL_RD_FILES_COMPAT_SET_CREATED),
+    (RD_FILES_DRAFT_SET, SQL_RD_FILES_DRAFT_SET),
+    (RD_FILES_SUPERSEDES_LINK, SQL_RD_FILES_SUPERSEDES_LINK),
+    (RD_FILES_UPLOAD_INTENT_LINK, SQL_RD_FILES_UPLOAD_INTENT_LINK),
+    (RD_FILES_UPLOAD_INTENT_READY, SQL_RD_FILES_UPLOAD_INTENT_READY),
+    (RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK, SQL_RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK),
+    (RD_FILES_LINK_ATTACHMENT_ID, SQL_RD_FILES_LINK_ATTACHMENT_ID),
+    (RD_FILES_LINK_STATE_LOCK, SQL_RD_FILES_LINK_STATE_LOCK),
+    (RD_FILES_LINK_PROJECTION, SQL_RD_FILES_LINK_PROJECTION),
+    (RD_FILES_LINK_SOURCE, SQL_RD_FILES_LINK_SOURCE),
+    (RD_FILES_SANITIZATION_EVENT, SQL_RD_FILES_SANITIZATION_EVENT),
+    (RD_FILES_DRAFT_LINKS, SQL_RD_FILES_DRAFT_LINKS),
+    (RD_FILES_LINK_SOURCE_STATE, SQL_RD_FILES_LINK_SOURCE_STATE),
+    (RD_FILES_LINK_CAPTION, SQL_RD_FILES_LINK_CAPTION),
+    (RD_FILES_LINK_BY_ATTACHMENT, SQL_RD_FILES_LINK_BY_ATTACHMENT),
+    (RD_FILES_DRAFT_SET_COUNT, SQL_RD_FILES_DRAFT_SET_COUNT),
+    (RD_FILES_DRAFT_LINK_ROWS, SQL_RD_FILES_DRAFT_LINK_ROWS),
+    (RD_FILES_BOUND_LINK_SOURCE, SQL_RD_FILES_BOUND_LINK_SOURCE),
+    (RD_FILES_PUBLICATION_NEXT_REVISION, SQL_RD_FILES_PUBLICATION_NEXT_REVISION),
+    (RD_FILES_PUBLICATION_DERIVATIVE_BY_ID, SQL_RD_FILES_PUBLICATION_DERIVATIVE_BY_ID),
+    (RD_FILES_PUBLICATION_LIST_APPROVED, SQL_RD_FILES_PUBLICATION_LIST_APPROVED),
+    (RD_FILES_PUBLICATION_LIST_MANAGE, SQL_RD_FILES_PUBLICATION_LIST_MANAGE),
+    (RD_FILES_PUBLICATION_REVOCATION_EVENT, SQL_RD_FILES_PUBLICATION_REVOCATION_EVENT),
+    (RD_FILES_PUBLICATION_SETTINGS, SQL_RD_FILES_PUBLICATION_SETTINGS),
+    (RD_FILES_PUBLICATION_REORDER_EVENT, SQL_RD_FILES_PUBLICATION_REORDER_EVENT),
+    (RD_FILES_PUBLICATION_ORDER_VERSION_FOR_UPDATE, SQL_RD_FILES_PUBLICATION_ORDER_VERSION_FOR_UPDATE),
+    (RD_FILES_PUBLICATION_IDS, SQL_RD_FILES_PUBLICATION_IDS),
+    (RD_FILES_PUBLICATION_DETAIL, SQL_RD_FILES_PUBLICATION_DETAIL),
+    (RD_FILES_PUBLICATION_STATE_LOCK, SQL_RD_FILES_PUBLICATION_STATE_LOCK),
+    (RD_FILES_PUBLICATION_APPROVED_DERIVATIVE, SQL_RD_FILES_PUBLICATION_APPROVED_DERIVATIVE),
+    (RD_FILES_ATTACHMENT_STAR, SQL_RD_FILES_ATTACHMENT_STAR),
+    (RD_FILES_SOURCE_STATE, SQL_RD_FILES_SOURCE_STATE),
+    (RD_FILES_SOURCE_STATE_HOLD, SQL_RD_FILES_SOURCE_STATE_HOLD),
+    (RD_FILES_LINK_RETENTION, SQL_RD_FILES_LINK_RETENTION),
+    (RD_FILES_DRAFT_SET_TARGETS, SQL_RD_FILES_DRAFT_SET_TARGETS),
+    (RD_FILES_LEGAL_ADVISORY, SQL_RD_FILES_LEGAL_ADVISORY),
+    (RD_FILES_ATTACHMENT_AVAILABLE_LOCK, SQL_RD_FILES_ATTACHMENT_AVAILABLE_LOCK),
+    (RD_FILES_ATTACHMENT_OBJECT_KEYS, SQL_RD_FILES_ATTACHMENT_OBJECT_KEYS),
+    (RD_FILES_ATTACHMENT_LOCK, SQL_RD_FILES_ATTACHMENT_LOCK),
+    (RD_FILES_SOURCE_BYTES_DELETED, SQL_RD_FILES_SOURCE_BYTES_DELETED),
+    (RD_FILES_LEDGER_OBJECT_KEYS, SQL_RD_FILES_LEDGER_OBJECT_KEYS),
+    (RD_FILES_SETS_BOUND, SQL_RD_FILES_SETS_BOUND),
+    (RD_FILES_SETS_OPEN, SQL_RD_FILES_SETS_OPEN),
+    (RD_FILES_SETS_OWN, SQL_RD_FILES_SETS_OWN),
+];
+
 pub fn is_read(kind: &str) -> bool {
-    kind == RD_PROJECT_ATTACHMENT_TARGET
-        || kind == RD_SUPPORT_ATTACHMENT_TARGET
-        || kind == RD_PMS_ATTACHMENT_LINK_SET
-        || kind == RD_PMS_UPLOAD_FACT
-        || kind == RD_OVERTIME_EVIDENCE_SETS
-        || kind == RD_FINANCE_REFUND_PROOF_SETS
-        || kind == RD_LEGAL_DOCUMENT_CLEAN_SOURCE
-        || kind == RD_POS_IMAGE_SOURCE
-        || kind == RD_WORKFLOW_APPROVAL_EVIDENCE
-        || kind == RD_FRONT_LOGO_PUBLICATION
-        || kind == RD_PMS_BOOKING_PUBLICATIONS
-        || kind == RD_RECORDS_EVIDENCE_SETS
-        || kind == RD_FILES_USED_STORAGE
-        || kind == RD_FILES_PENDING_STORAGE
-        || kind == RD_FILES_SET_BY_ID
-        || kind == RD_FILES_PUBLICATION_ORDER_VERSION
-        || kind == RD_FILES_SCAN_ATTEMPT
-        || kind == RD_LEGAL_CORPUS_SOURCE_LINK
+    READS.iter().any(|(read, _)| *read == kind)
 }
 
 /// Every kind this owner module accepts. Anything else is fail-closed.
@@ -484,8 +655,10 @@ const KINDS: &[&str] = &[
     RD_LEGAL_CORPUS_SOURCE_LINK,
     COMMAND_RECEIPT_KIND,
 ];
-pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
-pub fn sql(kind: &str) -> Option<&'static str> { Some(match kind {
+pub fn supported(kind: &str) -> bool { is_read(kind) || KINDS.contains(&kind) }
+pub fn sql(kind: &str) -> Option<&'static str> {
+    if let Some((_, sql)) = READS.iter().find(|(read, _)| *read == kind) { return Some(sql); }
+    Some(match kind {
     SR_001 => SQL_SR_001,
     SR_002 => SQL_SR_002,
     SR_003 => SQL_SR_003,

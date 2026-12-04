@@ -1,4 +1,5 @@
-import { nativeFilesRead, nativeWrite } from '../native-files-command';
+import {LINK_SET_ATTACHMENT_EXISTS_SQL, LINK_SET_WHERE_EXISTS_SQL} from "../read-tail-dedupe-sql";
+import { nativeFilesRead, nativeFilesReadAll, nativeWrite } from '../native-files-command';
 import { hospitalityOwnerProjectionSources as legalProjectionSources } from "@erpx/legal-server/public/hospitality-owner-projection-sources";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -6,46 +7,23 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { AttachmentSourceState, AttachmentComponentKind } from "@erpx/files-server/domain/attachments/types";
 import type { SetRow, LinkRow } from "@erpx/files-server/domain/attachments/service-models";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {LINK_ATTACHMENT_SELECT_SQL, LINK_SET_ATTACHMENT_EXISTS_SQL, LINK_SET_ID_SELECT_SQL, LINK_SET_WHERE_EXISTS_SQL} from "../read-tail-dedupe-sql";
-import {attachmentsByIdCompanySql} from "../read-tail-r26-source-sql";
 import {SELECT_ATTACHMENT_ID_SQL} from "../read-tail-r27-source-sql";
-import {LINK_SET_JOIN_SQL} from "../read-tail-r29-source-sql";
 import {attachmentPublicationByIdSql} from "../read-tail-r31-source-sql";
-import {ATTACHMENT_LINK_PROJECTION_HEAD_SQL} from "../read-tail-r37-source-sql";
-import {ATTACHMENT_EVENT_EVENT_HEAD_SQL} from "../read-tail-r38-source-sql";
 import {SANITIZATION_ATTESTED_HEAD_SQL} from "../read-tail-r40-source-sql";
-import {LEDGER_OBJECT_KEY_PROJECTION_HEAD_SQL} from "../read-tail-r42-source-sql";
-import {ATTACHMENT_STAR_ID_HEAD_SQL} from "../read-tail-r44-source-sql";
-import {ATTACHMENT_EVENTS_WHERE_HEAD_SQL,ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL} from "../read-tail-r45-source-sql";
-import {SET_DRAFT_BOUND_COUNT_SQL} from "../read-tail-r46-source-sql";
-import {SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL} from "../read-tail-r47-source-sql";
-import {UPLOAD_INTENT_STAR_WHERE_HEAD_SQL} from "../read-tail-r49-source-sql";
-import {DISTINCT_SET_ROW_HEAD_SQL} from "../read-tail-r50-source-sql";
 import {LINK_STATE_EXISTS_HEAD_SQL} from "../read-tail-r51-source-sql";
-import {SOURCE_STATE_HEAD_SQL} from "../read-tail-r53-source-sql";
-const setByIdSql = ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL + "id=? AND company_id=?";
-const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
-const attachmentChecksumSql = attachmentsByIdCompanySql('checksum_sha256,source_state');
-const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE";
-const publicationByIdSql = attachmentPublicationByIdSql(true);
-const publicationOrderVersionSql = "SELECT version FROM attachment_publication_orders WHERE company_id=? AND target_type=? AND target_id=?";
-const uploadIntentForSetSql = UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "id=? AND attachment_set_id IS NOT NULL AND created_by=? AND company_id=?";
-/** Byte-identical latest-change witness shared by the attested sanitization
- * read and its command assertion. The rendered SQL and binds are unchanged;
- * each site still prepares its own statement. */
 const changedCreatedAtSql = "(SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN ('file.reserved','link.reused','link.withdrawn'))";
-/** Parameterized set.created compatibility witness shared by the candidate
- * read and its count assertion; only the trailing predicate differs. Each site
- * still prepares its own statement with its own binds. */
-const setCreatedCompatibilitySql = (value: string) =>
-  `EXISTS(${ATTACHMENT_EVENT_EVENT_HEAD_SQL}set_id=candidate.id AND event.company_id=candidate.company_id AND event.action='set.created' AND COALESCE((event.details_json::jsonb->>'compatibilityAdapter')::boolean,false)=${value})`;
-const sanitizationAttestedSql = `${SANITIZATION_ATTESTED_HEAD_SQL}
-        AND attested.created_at>=COALESCE(${changedCreatedAtSql},0)
-        ORDER BY attested.created_at DESC LIMIT 1`;
 export function repository(db: SqlDatabase) {
+    const advisory = (key: string) => nativeFilesRead('RD_FILES_ADVISORY', [key], db).then(() => ({ results: [] as Record<string, unknown>[] }));
+    const native = (kind: string, values: unknown[], companyId?: string) => ({
+        first: <T = Record<string, unknown>>(column?: string): Promise<T | null> =>
+            nativeFilesRead<T & Record<string, unknown>>(kind, values, db, companyId).then(row => {
+                if (!row) return null;
+                return (column ? (row as Record<string, unknown>)[column] : row) as T;
+            }),
+        all: <T = Record<string, unknown>>() => nativeFilesReadAll<T>(kind, values, db, companyId),
+    });
     return {
-        readAttachmentSetAlias: (facts:{id:string;companyId:string;userId:string}) => db.prepare(`SELECT source.* FROM attachment_events receipt JOIN attachment_sets source ON source.id=receipt.set_id AND source.company_id=receipt.company_id AND source.created_by=receipt.actor_id
-          WHERE receipt.id=? AND receipt.company_id=? AND receipt.actor_id=? AND receipt.action='set.reused' AND receipt.details_json::jsonb->>'requestedSetId'=?`).bind(`set-alias-${facts.id}`,facts.companyId,facts.userId,facts.id).first<SetRow>(),
+        readAttachmentSetAlias: (facts:{id:string;companyId:string;userId:string}) => native('RD_FILES_SET_ALIAS', [`set-alias-${facts.id}`,facts.companyId,facts.userId,facts.id], facts.companyId).first<SetRow>(),
         stepAttachmentSetAlias: (facts:{id:string;companyId:string;userId:string;setId:string;now:number}) => nativeWrite('SR_001', [`set-alias-${facts.id}`,facts.userId,facts.id,facts.now,facts.setId,facts.companyId,facts.userId]),
         readAttachmentSets1: (facts: {
             id: string;
@@ -55,16 +33,7 @@ export function repository(db: SqlDatabase) {
             id: string;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT l.*,a.original_name,a.media_type,a.bytes,a.source_state,a.preview_object_key,
-      u.original_name AS intent_original_name,u.media_type AS intent_media_type,u.declared_bytes
-    FROM attachment_links l
-    JOIN attachment_sets s ON s.id=l.set_id
-    LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-    LEFT JOIN upload_intents u ON u.id=l.upload_intent_id AND u.company_id=s.company_id
-    WHERE l.set_id=? AND s.company_id=?
-      AND (l.attachment_id IS NULL OR a.id IS NOT NULL)
-      AND (l.upload_intent_id IS NULL OR u.id IS NOT NULL)
-    ORDER BY l.created_at,l.id`).bind(facts.id, facts.companyId).all<LinkRow & {
+            return native('RD_FILES_SET_LINK_ROWS', [facts.id, facts.companyId], facts.companyId).all<LinkRow & {
                 intent_original_name: string | null;
                 intent_media_type: string | null;
             }>();
@@ -73,7 +42,7 @@ export function repository(db: SqlDatabase) {
             id: string;
             company_id: string;
         }) => {
-            return db.prepare(sanitizationAttestedSql).bind(facts.id, facts.company_id).first();
+            return nativeFilesRead<Record<string, unknown>>('RD_FILES_SANITIZATION_ATTESTED', [facts.id, facts.company_id], db, facts.company_id);
         },
         readAttachmentSets7: (facts: {
             actor: WorkContext;
@@ -88,34 +57,24 @@ export function repository(db: SqlDatabase) {
             leaveReview: boolean;
         }) => {
             const { actor, input, readOnly, leaveReview } = facts;
-            const filters = ["company_id=?", "target_type=?", "target_id=?", readOnly ? "state='bound'" : leaveReview ? "state IN ('draft','bound')" : "(state='bound' OR (state='draft' AND created_by=?))"], values: unknown[] = [actor.companyId, input.targetType, input.targetId];
-            if (!readOnly && !leaveReview)
-                values.push(actor.userId);
-            if (input.purposeKey) {
-                filters.push("purpose_key=?");
-                values.push(input.purposeKey);
-            }
-            if (input.componentKind) {
-                filters.push("component_kind=?");
-                values.push(input.componentKind);
-            }
-            if (input.expectedTargetVersion) {
-                filters.push("expected_target_version=?");
-                values.push(input.expectedTargetVersion);
-            }
-            return db.prepare(`${ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL}${filters.join(" AND ")} ORDER BY created_at DESC,id DESC`).bind(...values).all<SetRow>();
+            const optional = [input.purposeKey || null, input.componentKind || null, input.expectedTargetVersion || null];
+            const kind = readOnly ? 'RD_FILES_SETS_BOUND' : leaveReview ? 'RD_FILES_SETS_OPEN' : 'RD_FILES_SETS_OWN';
+            const values = readOnly || leaveReview
+                ? [actor.companyId, input.targetType, input.targetId, ...optional]
+                : [actor.companyId, input.targetType, input.targetId, actor.userId, ...optional];
+            return native(kind, values, actor.companyId).all<SetRow>();
         },
         lock8: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readAttachmentSets9: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare(setByIdSql).bind(facts.id, facts.companyId).first<SetRow>(); },
+        }) => { return nativeFilesRead<SetRow>('RD_FILES_SET_BY_ID', [facts.id, facts.companyId], db, facts.companyId); },
         readAttachmentEvents10: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare(ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "set_id=? AND company_id=? AND action='set.created' AND COALESCE((details_json::jsonb->>'compatibilityAdapter')::boolean,false)=true LIMIT 1").bind(facts.id, facts.companyId).first(); },
+        }) => { return native('RD_FILES_COMPAT_SET_CREATED', [facts.id, facts.companyId], facts.companyId).first(); },
         readAttachmentSets11: (facts: {
             companyId: string;
             targetType: string;
@@ -127,9 +86,7 @@ export function repository(db: SqlDatabase) {
             userId: string;
             arg9: boolean;
         }) => {
-            return db.prepare(`SELECT candidate.* FROM attachment_sets candidate WHERE candidate.company_id=? AND candidate.target_type=? AND candidate.target_id=? AND candidate.component_kind=?
-      AND COALESCE(candidate.component_ref,'')=COALESCE(?,'') AND candidate.purpose_key=? AND candidate.expected_target_version=? AND candidate.created_by=? AND candidate.state='draft'
-      AND ${setCreatedCompatibilitySql('?')}`).bind(facts.companyId, facts.targetType, facts.targetId, facts.componentKind, facts.componentRef, facts.purposeKey, facts.expectedTargetVersion, facts.userId, facts.arg9).first<SetRow>();
+            return native('RD_FILES_DRAFT_SET', [facts.companyId, facts.targetType, facts.targetId, facts.componentKind, facts.componentRef, facts.purposeKey, facts.expectedTargetVersion, facts.userId, facts.arg9], facts.companyId).first<SetRow>();
         },
         stepAttachmentSets12: (facts: {
             id: string;
@@ -171,18 +128,16 @@ export function repository(db: SqlDatabase) {
             target_type: string;
             target_id: string;
             purpose_key: string;
-        }) => { return db.prepare(`${LINK_SET_ID_SELECT_SQL} WHERE l.id=? AND l.state='bound' AND s.company_id=? AND s.target_type=? AND s.target_id=? AND s.purpose_key=?`).bind(facts.supersedesLinkId, facts.companyId, facts.target_type, facts.target_id, facts.purpose_key).first(); },
+        }) => { return native('RD_FILES_SUPERSEDES_LINK', [facts.supersedesLinkId, facts.companyId, facts.target_type, facts.target_id, facts.purpose_key], facts.companyId).first(); },
         lock15: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readUploadIntents16: (facts: {
             token: string;
             companyId: string;
             userId: string;
         }) => {
-            return db.prepare(`SELECT u.attachment_set_id,u.attachment_link_id,u.original_name,u.media_type,u.declared_bytes,u.expires_at,
-      l.caption,l.supersedes_link_id FROM upload_intents u JOIN attachment_links l ON l.id=u.attachment_link_id
-      WHERE u.id=? AND u.company_id=? AND u.created_by=?`).bind(facts.token, facts.companyId, facts.userId).first<{
+            return native('RD_FILES_UPLOAD_INTENT_LINK', [facts.token, facts.companyId, facts.userId], facts.companyId).first<{
                 attachment_set_id: string;
                 attachment_link_id: string;
                 original_name: string;
@@ -196,7 +151,7 @@ export function repository(db: SqlDatabase) {
         readAttachmentLinks17: (facts: {
             setId: string;
             companyId: string;
-        }) => { return db.prepare(SET_DRAFT_BOUND_COUNT_SQL(true)).bind(facts.setId, facts.companyId).first("count"); },
+        }) => { return nativeFilesRead<{ count: number | string }>('RD_FILES_DRAFT_LINK_COUNT', [facts.setId, facts.companyId], db, facts.companyId); },
         readAttachmentStorageLedger18: (facts: {
             companyId: string;
         }) => { return nativeFilesRead<Record<string,unknown>>('RD_FILES_USED_STORAGE',[facts.companyId],db,facts.companyId); },
@@ -253,38 +208,30 @@ export function repository(db: SqlDatabase) {
             companyId: string;
             arg4: number;
         }) => {
-            return db.prepare(`${uploadIntentForSetSql}
-      AND (status IN ('uploaded','ready') OR (status='pending' AND expires_at>?))`).bind(facts.uploadIntentId, facts.userId, facts.companyId, facts.arg4).first<Record<string, unknown>>();
+            return native('RD_FILES_UPLOAD_INTENT_READY', [facts.uploadIntentId, facts.userId, facts.companyId, facts.arg4], facts.companyId).first<Record<string, unknown>>();
         },
         readAttachments26: (facts: {
             attachmentId: string;
             companyId: string;
-        }) => { return db.prepare(attachmentChecksumSql).bind(facts.attachmentId, facts.companyId).first<{
-            checksum_sha256: string;
-            source_state: AttachmentSourceState;
-        }>(); },
+        }) => { return nativeFilesRead<{ checksum_sha256: string; source_state: AttachmentSourceState }>('RD_FILES_ATTACHMENT_CHECKSUM', [facts.attachmentId, facts.companyId], db, facts.companyId); },
         lock27: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readUploadIntents28: (facts: {
             uploadIntentId: string;
             userId: string;
             companyId: string;
-        }) => { return db.prepare(`${uploadIntentForSetSql} FOR UPDATE`).bind(facts.uploadIntentId, facts.userId, facts.companyId).first<Record<string, unknown>>(); },
+        }) => { return native('RD_FILES_UPLOAD_INTENT_FOR_SET_LOCK', [facts.uploadIntentId, facts.userId, facts.companyId], facts.companyId).first<Record<string, unknown>>(); },
         readAttachments29: (facts: {
             attachmentId: string;
             companyId: string;
-        }) => { return db.prepare(attachmentChecksumSql).bind(facts.attachmentId, facts.companyId).first<{
-            checksum_sha256: string;
-            source_state: AttachmentSourceState;
-        }>(); },
+        }) => { return nativeFilesRead<{ checksum_sha256: string; source_state: AttachmentSourceState }>('RD_FILES_ATTACHMENT_CHECKSUM', [facts.attachmentId, facts.companyId], db, facts.companyId); },
         readAttachmentLinks30: (facts: {
             attachment_link_id: unknown;
             attachment_set_id: unknown;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT l.attachment_id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id
-            WHERE l.id=? AND l.set_id=? AND s.company_id=?`).bind(facts.attachment_link_id, facts.attachment_set_id, facts.companyId).first<{
+            return native('RD_FILES_LINK_ATTACHMENT_ID', [facts.attachment_link_id, facts.attachment_set_id, facts.companyId], facts.companyId).first<{
                 attachment_id: string | null;
             }>();
         },
@@ -293,8 +240,7 @@ export function repository(db: SqlDatabase) {
             attachment_set_id: unknown;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT l.state,l.set_id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id
-          WHERE l.id=? AND l.set_id=? AND s.company_id=? FOR UPDATE`).bind(facts.attachment_link_id, facts.attachment_set_id, facts.companyId).first<{
+            return native('RD_FILES_LINK_STATE_LOCK', [facts.attachment_link_id, facts.attachment_set_id, facts.companyId], facts.companyId).first<{
                 state: string;
                 set_id: string;
             }>();
@@ -302,9 +248,7 @@ export function repository(db: SqlDatabase) {
         readAttachmentSets32: (facts: {
             attachment_set_id: unknown;
             companyId: string;
-        }) => { return db.prepare(setLockSql).bind(facts.attachment_set_id, facts.companyId).first<{
-            state: string;
-        }>(); },
+        }) => { return nativeFilesRead<{ state: string }>('RD_FILES_SET_LOCK', [facts.attachment_set_id, facts.companyId], db, facts.companyId); },
         stepAttachments33: (facts: {
             attachmentId: string;
             uploadIntentId: string;
@@ -370,10 +314,7 @@ export function repository(db: SqlDatabase) {
             linkId: string;
             companyId: string;
         }) => {
-            return db.prepare(`${ATTACHMENT_LINK_PROJECTION_HEAD_SQL}
-    a.source_state,a.id attachment_id,a.preview_object_key FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id
-      AND a.company_id=s.company_id
-    WHERE l.id=? AND s.company_id=? AND (l.attachment_id IS NULL OR a.id IS NOT NULL)`).bind(facts.linkId, facts.companyId).first<Record<string, unknown>>();
+            return native('RD_FILES_LINK_PROJECTION', [facts.linkId, facts.companyId], facts.companyId).first<Record<string, unknown>>();
         },
         readAttachmentScanAttempts40: (facts: {
             attachment_id: unknown;
@@ -390,10 +331,7 @@ export function repository(db: SqlDatabase) {
             linkId: string;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT l.state link_state,l.created_by link_creator,s.target_type,s.target_id,s.component_kind,s.purpose_key,
-    a.id attachment_id,a.object_key,a.preview_object_key,a.preview_media_type,a.original_name,a.media_type,a.source_state
-    FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-    WHERE l.id=? AND s.company_id=?`).bind(facts.linkId, facts.companyId).first<Record<string, unknown>>();
+            return native('RD_FILES_LINK_SOURCE', [facts.linkId, facts.companyId], facts.companyId).first<Record<string, unknown>>();
         },
         writeAttachmentAccessEvents43: (facts: {
             arg1: string;
@@ -416,28 +354,24 @@ export function repository(db: SqlDatabase) {
         }) => { return nativeWrite('SR_015', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.variant, facts.arg7, facts.arg8]).run(); },
         lock49: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readAttachmentEvents50: (facts: {
             eventId: string;
             companyId: string;
             userId: string;
-        }) => { return db.prepare("SELECT set_id,details_json FROM attachment_events WHERE id=? AND company_id=? AND actor_id=? AND action='sanitization.attested'").bind(facts.eventId, facts.companyId, facts.userId).first<{
+        }) => { return native('RD_FILES_SANITIZATION_EVENT', [facts.eventId, facts.companyId, facts.userId], facts.companyId).first<{
             set_id: string | null;
             details_json: string;
         }>(); },
         readAttachmentSets51: (facts: {
             setId: string;
             companyId: string;
-        }) => { return db.prepare(setLockSql).bind(facts.setId, facts.companyId).first<{
-            state: string;
-        }>(); },
+        }) => { return nativeFilesRead<{ state: string }>('RD_FILES_SET_LOCK', [facts.setId, facts.companyId], db, facts.companyId); },
         readAttachmentLinks52: (facts: {
             setId: string;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT l.id,a.id source_id,a.original_name,a.checksum_sha256,a.media_type,a.bytes,a.source_state,l.caption
-      FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-      WHERE l.set_id=? AND s.company_id=? AND l.state='draft' ORDER BY l.created_at,l.id`).bind(facts.setId, facts.companyId).all<{
+            return native('RD_FILES_DRAFT_LINKS', [facts.setId, facts.companyId], facts.companyId).all<{
                 id: string;
                 source_id: string | null;
                 original_name: string | null;
@@ -466,20 +400,19 @@ export function repository(db: SqlDatabase) {
             sourceLinkId: string;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT l.*,s.company_id,s.target_type,s.target_id,s.component_kind,s.purpose_key,s.classification,s.audience_json,a.source_state,a.media_type,a.bytes
-    FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id WHERE l.id=? AND s.company_id=? AND a.company_id=s.company_id`).bind(facts.sourceLinkId, facts.companyId).first<Record<string, unknown>>();
+            return native('RD_FILES_LINK_SOURCE_STATE', [facts.sourceLinkId, facts.companyId], facts.companyId).first<Record<string, unknown>>();
         },
         lock56: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readAttachmentSets57: (facts: {
             setId: string;
             companyId: string;
-        }) => { return db.prepare(`${setByIdSql} FOR UPDATE`).bind(facts.setId, facts.companyId).first<SetRow>(); },
+        }) => { return nativeFilesRead<SetRow>('RD_FILES_SET_BY_ID_FOR_UPDATE', [facts.setId, facts.companyId], db, facts.companyId); },
         readAttachmentLinks58: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare("SELECT l.set_id,l.attachment_id,l.caption FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=? AND s.company_id=?").bind(facts.id, facts.companyId).first<{
+        }) => { return native('RD_FILES_LINK_CAPTION', [facts.id, facts.companyId], facts.companyId).first<{
             set_id: string;
             attachment_id: string;
             caption: string | null;
@@ -488,13 +421,13 @@ export function repository(db: SqlDatabase) {
             setId: string;
             attachment_id: unknown;
             companyId: string;
-        }) => { return db.prepare(`${LINK_SET_ID_SELECT_SQL} WHERE l.set_id=? AND l.attachment_id=? AND s.company_id=? AND l.state IN ('draft','bound')`).bind(facts.setId, facts.attachment_id, facts.companyId).first<{
+        }) => { return native('RD_FILES_LINK_BY_ATTACHMENT', [facts.setId, facts.attachment_id, facts.companyId], facts.companyId).first<{
             id: string;
         }>(); },
         readAttachmentLinks60: (facts: {
             setId: string;
             companyId: string;
-        }) => { return db.prepare(SET_DRAFT_BOUND_COUNT_SQL(false)).bind(facts.setId, facts.companyId).first("count"); },
+        }) => { return nativeFilesRead<{ count: number | string }>('RD_FILES_DRAFT_LINK_COUNT', [facts.setId, facts.companyId], db, facts.companyId); },
         stepAttachmentLinks61: (facts: {
             id: string;
             setId: string;
@@ -519,17 +452,13 @@ export function repository(db: SqlDatabase) {
             companyId: string;
             setIds: (string)[];
         }) => {
-            return db.prepare(`SELECT count(DISTINCT candidate.id) FROM attachment_sets candidate
-    WHERE candidate.company_id=? AND candidate.id IN (${facts.setIds.map(() => "?").join(",")})
-      AND ${setCreatedCompatibilitySql('true')}`).bind(facts.companyId, ...facts.setIds).first("count");
+            return native('RD_FILES_DRAFT_SET_COUNT', [facts.companyId, JSON.stringify(facts.setIds)], facts.companyId).first("count");
         },
         readAttachmentLinks64: (facts: {
             id: string;
             companyId: string;
         }) => {
-            return db.prepare(`${LINK_ATTACHMENT_SELECT_SQL},a.checksum_sha256,a.media_type,a.bytes,a.source_state
-      FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-      WHERE l.set_id=? AND s.company_id=? AND l.state='draft' ORDER BY l.created_at,l.id`).bind(facts.id, facts.companyId).all<{
+            return native('RD_FILES_DRAFT_LINK_ROWS', [facts.id, facts.companyId], facts.companyId).all<{
                 link_id: string;
                 attachment_id: string | null;
                 checksum_sha256: string | null;
@@ -542,7 +471,7 @@ export function repository(db: SqlDatabase) {
             id: string;
             companyId: string;
         }) => {
-            return db.prepare(sanitizationAttestedSql).bind(facts.id, facts.companyId).first();
+            return nativeFilesRead<Record<string, unknown>>('RD_FILES_SANITIZATION_ATTESTED', [facts.id, facts.companyId], db, facts.companyId);
         },
         stepAttachmentLinks66: (facts: {
             now: number;
@@ -570,27 +499,24 @@ export function repository(db: SqlDatabase) {
             sourceLinkId: string;
             companyId: string;
         }) => {
-            return db.prepare(`${LINK_ATTACHMENT_SELECT_SQL},s.target_type source_target_type,s.target_id source_target_id,s.component_kind,s.purpose_key,s.company_id,
-    a.preview_object_key,a.preview_media_type,a.preview_checksum_sha256,a.preview_bytes,a.source_state
-    FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-    WHERE l.id=? AND s.company_id=? AND l.state='bound'`).bind(facts.sourceLinkId, facts.companyId).first<Record<string, unknown>>();
+            return native('RD_FILES_BOUND_LINK_SOURCE', [facts.sourceLinkId, facts.companyId], facts.companyId).first<Record<string, unknown>>();
         },
         readAttachmentPublications76: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare(publicationByIdSql).bind(facts.id, facts.companyId).first<Record<string, unknown>>(); },
+        }) => { return nativeFilesRead<Record<string, unknown>>('RD_FILES_PUBLICATION_BY_ID', [facts.id, facts.companyId], db, facts.companyId); },
         lock77: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readAttachmentPublications78: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare(publicationByIdSql).bind(facts.id, facts.companyId).first<Record<string, unknown>>(); },
+        }) => { return nativeFilesRead<Record<string, unknown>>('RD_FILES_PUBLICATION_BY_ID', [facts.id, facts.companyId], db, facts.companyId); },
         readAttachmentPublications79: (facts: {
             companyId: string;
             targetType: string;
             targetId: string;
-        }) => { return db.prepare("SELECT COALESCE(max(revision),0)+1 AS next_revision FROM attachment_publications WHERE company_id=? AND target_type=? AND target_id=?").bind(facts.companyId, facts.targetType, facts.targetId).first("next_revision"); },
+        }) => { return native('RD_FILES_PUBLICATION_NEXT_REVISION', [facts.companyId, facts.targetType, facts.targetId], facts.companyId).first("next_revision"); },
         stepAttachmentPublications80: (facts: {
             id: string;
             companyId: string;
@@ -636,41 +562,33 @@ export function repository(db: SqlDatabase) {
         }) => { return nativeWrite('SR_025', [facts.arg1, facts.companyId, facts.attachment_id, facts.sourceLinkId, facts.userId, facts.arg6, facts.arg7, facts.now]); },
         readAttachmentPublications84: (facts: {
             id: string;
-        }) => { return db.prepare(attachmentPublicationByIdSql(false)).bind(facts.id).first<Record<string, unknown>>(); },
+        }) => { return native('RD_FILES_PUBLICATION_DERIVATIVE_BY_ID', [facts.id], undefined).first<Record<string, unknown>>(); },
         readAttachmentPublications85: (facts: {
             companyId: string;
             targetType: string;
             targetId: string;
             canManage: boolean;
         }) => {
-            return db.prepare(`SELECT id,source_link_id,target_type,target_id,derivative_media_type,derivative_checksum_sha256,derivative_bytes,alt_text,ordinal,revision,state,created_by,created_at,approved_by,approved_at,revoked_by,revoked_at,revocation_reason FROM attachment_publications publication WHERE company_id=? AND target_type=? AND target_id=?
-    AND EXISTS(${LINK_SET_JOIN_SQL} set_row ON set_row.id=link.set_id WHERE link.id=publication.source_link_id AND set_row.company_id=publication.company_id)
-    ${facts.canManage ? "" : "AND state='approved'"} ORDER BY ordinal,revision,id`).bind(facts.companyId, facts.targetType, facts.targetId).all<Record<string, unknown>>();
+            return (facts.canManage
+                ? native('RD_FILES_PUBLICATION_LIST_MANAGE', [facts.companyId, facts.targetType, facts.targetId], facts.companyId)
+                : native('RD_FILES_PUBLICATION_LIST_APPROVED', [facts.companyId, facts.targetType, facts.targetId], facts.companyId)).all<Record<string, unknown>>();
         },
         readAttachmentPublicationOrders86: (facts: {
             companyId: string;
             targetType: string;
             targetId: string;
         }) => { return nativeFilesRead<{ version: number }>('RD_FILES_PUBLICATION_ORDER_VERSION', [facts.companyId, facts.targetType, facts.targetId], db, facts.companyId); },
-        readPublicationRevocation: (facts:{eventId:string;companyId:string;userId:string;publicationId:string;reason:string;}) => db.prepare(`SELECT event.id FROM attachment_events event JOIN attachment_publications publication
-          ON publication.id=? AND publication.company_id=event.company_id AND publication.source_link_id=event.link_id
-          AND publication.state='revoked' AND publication.revoked_by=event.actor_id AND publication.revocation_reason=?
-          WHERE event.id=? AND event.company_id=? AND event.actor_id=? AND event.action='publication.revoked'
-          AND event.details_json::jsonb->>'publicationId'=publication.id AND event.details_json::jsonb->>'reason'=publication.revocation_reason`)
-          .bind(facts.publicationId,facts.reason,facts.eventId,facts.companyId,facts.userId).first<{id:string}>(),
+        readPublicationRevocation: (facts:{eventId:string;companyId:string;userId:string;publicationId:string;reason:string;}) => native('RD_FILES_PUBLICATION_REVOCATION_EVENT', [facts.publicationId,facts.reason,facts.eventId,facts.companyId,facts.userId], facts.companyId).first<{id:string}>(),
         readAttachmentPublications87: (facts: {
             id: string;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT p.*,s.component_kind,s.purpose_key,s.target_type source_target_type,s.target_id source_target_id
-    FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id JOIN attachment_sets s ON s.id=l.set_id
-      AND s.company_id=p.company_id
-    WHERE p.id=? AND p.company_id=?`).bind(facts.id, facts.companyId).first<Record<string, unknown>>();
+            return native('RD_FILES_PUBLICATION_SETTINGS', [facts.id, facts.companyId], facts.companyId).first<Record<string, unknown>>();
         },
         readAttachmentPublications88: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare(`${publicationByIdSql} FOR UPDATE`).bind(facts.id, facts.companyId).first<Record<string, unknown>>(); },
+        }) => { return nativeFilesRead<Record<string, unknown>>('RD_FILES_PUBLICATION_BY_ID_FOR_UPDATE', [facts.id, facts.companyId], db, facts.companyId); },
         stepAttachmentPublications89: (facts: {
             userId: string;
             now: number;
@@ -689,26 +607,26 @@ export function repository(db: SqlDatabase) {
         }) => { return nativeWrite('SR_027', [facts.arg1, facts.companyId, facts.source_link_id, facts.userId, facts.arg5, facts.arg6, facts.now]); },
         lock92: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
+        }) => { return advisory(facts.arg1); },
         readAttachmentEvents93: (facts: {
             eventId: string;
             companyId: string;
             userId: string;
-        }) => { return db.prepare("SELECT details_json FROM attachment_events WHERE id=? AND company_id=? AND actor_id=? AND action='publication.reordered'").bind(facts.eventId, facts.companyId, facts.userId).first<{
+        }) => { return native('RD_FILES_PUBLICATION_REORDER_EVENT', [facts.eventId, facts.companyId, facts.userId], facts.companyId).first<{
             details_json: string;
         }>(); },
         readAttachmentPublicationOrders94: (facts: {
             companyId: string;
             targetType: string;
             targetId: string;
-        }) => { return db.prepare(`${publicationOrderVersionSql} FOR UPDATE`).bind(facts.companyId, facts.targetType, facts.targetId).first<{
+        }) => { return native('RD_FILES_PUBLICATION_ORDER_VERSION_FOR_UPDATE', [facts.companyId, facts.targetType, facts.targetId], facts.companyId).first<{
             version: number;
         }>(); },
         readAttachmentPublications95: (facts: {
             companyId: string;
             targetType: string;
             targetId: string;
-        }) => { return db.prepare("SELECT id FROM attachment_publications WHERE company_id=? AND target_type=? AND target_id=? AND state<>'revoked' ORDER BY id").bind(facts.companyId, facts.targetType, facts.targetId).all<{
+        }) => { return native('RD_FILES_PUBLICATION_IDS', [facts.companyId, facts.targetType, facts.targetId], facts.companyId).all<{
             id: string;
         }>(); },
         stepAttachmentPublications96: (facts: {
@@ -736,14 +654,12 @@ export function repository(db: SqlDatabase) {
             id: string;
             companyId: string;
         }) => {
-            return db.prepare(`SELECT p.*,s.target_type source_target_type,s.target_id source_target_id,s.component_kind,s.purpose_key
-    FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id JOIN attachment_sets s ON s.id=l.set_id AND s.company_id=p.company_id
-    WHERE p.id=? AND p.company_id=?`).bind(facts.id, facts.companyId).first<Record<string, unknown>>();
+            return native('RD_FILES_PUBLICATION_DETAIL', [facts.id, facts.companyId], facts.companyId).first<Record<string, unknown>>();
         },
         readAttachmentPublications100: (facts: {
             id: string;
             companyId: string;
-        }) => { return db.prepare("SELECT state FROM attachment_publications WHERE id=? AND company_id=? FOR UPDATE").bind(facts.id, facts.companyId).first<{
+        }) => { return native('RD_FILES_PUBLICATION_STATE_LOCK', [facts.id, facts.companyId], facts.companyId).first<{
             state: string;
         }>(); },
         stepAttachmentPublications102: (facts: {
@@ -763,7 +679,7 @@ export function repository(db: SqlDatabase) {
         }) => { return nativeWrite('SR_032', [facts.arg1, facts.companyId, facts.source_link_id, facts.userId, facts.arg5, facts.arg6, facts.now]); },
         readAttachmentPublications105: (facts: {
             id: string;
-        }) => { return db.prepare("SELECT derivative_object_key,derivative_media_type,derivative_checksum_sha256,alt_text,revision FROM attachment_publications WHERE id=? AND state='approved'").bind(facts.id).first<{
+        }) => { return native('RD_FILES_PUBLICATION_APPROVED_DERIVATIVE', [facts.id], undefined).first<{
             derivative_object_key: string;
             derivative_media_type: string;
             derivative_checksum_sha256: string;
@@ -783,7 +699,7 @@ export function repository(db: SqlDatabase) {
         },
         readAttachments107: (facts: {
             attachment_id: unknown;
-        }) => { return db.prepare(ATTACHMENT_STAR_ID_HEAD_SQL).bind(facts.attachment_id).first<Record<string, unknown>>(); },
+        }) => { return native('RD_FILES_ATTACHMENT_STAR', [facts.attachment_id], undefined).first<Record<string, unknown>>(); },
         stepAttachmentScanAttempts109: (facts: {
             engine: string;
             signature: string | null;
@@ -875,12 +791,12 @@ export function repository(db: SqlDatabase) {
         }) => { return nativeWrite('SR_046', [facts.arg1, facts.id, facts.arg3, facts.arg4]); },
         readAttachments122: (facts: {
             attachmentId: string;
-        }) => { return db.prepare(SOURCE_STATE_HEAD_SQL + " FROM attachments WHERE id=?").bind(facts.attachmentId).first<{
+        }) => { return native('RD_FILES_SOURCE_STATE', [facts.attachmentId], undefined).first<{
             source_state: AttachmentSourceState;
         }>(); },
         readAttachments123: (facts: {
             attachmentId: string;
-        }) => { return db.prepare(SOURCE_STATE_HEAD_SQL + ",legal_hold FROM attachments WHERE id=?").bind(facts.attachmentId).first<{
+        }) => { return native('RD_FILES_SOURCE_STATE_HOLD', [facts.attachmentId], undefined).first<{
             source_state: string;
             legal_hold: number;
         }>(); },
@@ -888,12 +804,7 @@ export function repository(db: SqlDatabase) {
             now: number;
             attachmentId: string;
         }) => {
-            return db.prepare(`SELECT
-      count(*) FILTER(WHERE l.state IN ('draft','bound')) active_links,
-      count(*) FILTER(WHERE l.state IN ('expired','withdrawn') AND l.expires_at<=?) closed_due_links,
-      count(*) FILTER(WHERE s.retention_policy_key IS NOT NULL AND (s.destruction_mode IS DISTINCT FROM 'automatic' OR s.retain_until IS NULL)) review_obligations,
-      max(s.retain_until) FILTER(WHERE s.retention_policy_key IS NOT NULL) retain_until
-    FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.attachment_id=?`).bind(facts.now, facts.attachmentId).first<{
+            return native('RD_FILES_LINK_RETENTION', [facts.now, facts.attachmentId], undefined).first<{
                 active_links: number;
                 closed_due_links: number;
                 review_obligations: number;
@@ -904,12 +815,7 @@ export function repository(db: SqlDatabase) {
             now: number;
             arg2: number;
         }) => {
-            return db.prepare(`${DISTINCT_SET_ROW_HEAD_SQL}company_id,set_row.target_id
-    FROM attachment_sets set_row
-    WHERE set_row.target_type='leave_request' AND set_row.state='draft' AND (
-      EXISTS(${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL} AND link.state='draft' AND link.expires_at<=?)
-      OR (NOT EXISTS(${SET_ROW_DRAFT_LINK_EXISTS_HEAD_SQL}) AND set_row.created_at<=?)
-    ) ORDER BY set_row.company_id,set_row.target_id`).bind(facts.now, facts.arg2).all<{
+            return native('RD_FILES_DRAFT_SET_TARGETS', [facts.now, facts.arg2], undefined).all<{
                 company_id: string;
                 target_id: string;
             }>();
@@ -932,11 +838,11 @@ export function repository(db: SqlDatabase) {
         },
         lock139: (facts: {
             arg1: string;
-        }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },
-        lock140: () => { return db.prepare("SELECT pg_advisory_xact_lock(hashtextextended('legal-files',0))").bind().run(); },
+        }) => { return advisory(facts.arg1); },
+        lock140: () => { return nativeFilesRead('RD_FILES_LEGAL_ADVISORY', [], db).then(() => ({ results: [] as Record<string, unknown>[] })); },
         readAttachments141: (facts: {
             id: string;
-        }) => { return db.prepare("SELECT id FROM attachments WHERE id=? AND source_state='available' FOR UPDATE").bind(facts.id).first<{
+        }) => { return native('RD_FILES_ATTACHMENT_AVAILABLE_LOCK', [facts.id], undefined).first<{
             id: string;
         }>(); },
         readAttachments142: (facts: {
@@ -956,10 +862,7 @@ export function repository(db: SqlDatabase) {
             now: number;
         }) => { return nativeWrite('SR_053', [facts.arg1, facts.company_id, facts.id, facts.now]).run(); },
         readAttachments145: () => {
-            return db.prepare(`SELECT a.id,a.company_id,a.object_key,a.preview_object_key FROM attachments a
-    WHERE a.source_state='destroyed' AND a.legal_hold=0 AND NOT erpx_files_field_attachment_owned(a.id)
-      AND NOT EXISTS(SELECT 1 FROM attachment_events e WHERE e.attachment_id=a.id AND e.action='source.bytes_deleted')
-    ORDER BY a.destroyed_at,a.id LIMIT 100`).bind().all<{
+            return native('RD_FILES_ATTACHMENT_OBJECT_KEYS', [], undefined).all<{
                 id: string;
                 company_id: string;
                 object_key: string;
@@ -968,7 +871,7 @@ export function repository(db: SqlDatabase) {
         },
         readAttachments148: (facts: {
             id: string;
-        }) => { return db.prepare("SELECT company_id,object_key,preview_object_key,source_state,legal_hold FROM attachments WHERE id=? FOR UPDATE").bind(facts.id).first<{
+        }) => { return native('RD_FILES_ATTACHMENT_LOCK', [facts.id], undefined).first<{
             company_id: string;
             object_key: string;
             preview_object_key: string | null;
@@ -977,10 +880,10 @@ export function repository(db: SqlDatabase) {
         }>(); },
         readAttachmentEvents149: (facts: {
             id: string;
-        }) => { return db.prepare(ATTACHMENT_EVENTS_WHERE_HEAD_SQL + "attachment_id=? AND action='source.bytes_deleted'").bind(facts.id).first(); },
+        }) => { return native('RD_FILES_SOURCE_BYTES_DELETED', [facts.id], undefined).first(); },
         readAttachmentStorageLedger150: (facts: {
             id: string;
-        }) => { return db.prepare(`${LEDGER_OBJECT_KEY_PROJECTION_HEAD_SQL}attachment_id=?`).bind(facts.id).all<{
+        }) => { return native('RD_FILES_LEDGER_OBJECT_KEYS', [facts.id], undefined).all<{
             object_key: string;
         }>(); },
         writeAttachmentEvents151: (facts: {

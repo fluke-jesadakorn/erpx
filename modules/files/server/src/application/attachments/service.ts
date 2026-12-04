@@ -294,7 +294,7 @@ async function reserveAttachmentFile(db: AttachmentServiceUnit<Effect>, actor: W
         throw ports.error(409,"IDEMPOTENCY_CONFLICT","This command key was already used for another file reservation.");
       return {uploadIntentId:token,attachmentLinkId:replay.attachment_link_id,uploadUrl:ports.uploadUrl(actor,token),expiresAt:Number(replay.expires_at)};
     }
-    const count=Number(await tx.readAttachmentLinks17({setId:setId,companyId:actor.companyId}));
+    const count=Number((await tx.readAttachmentLinks17({setId:setId,companyId:actor.companyId}))?.count ?? 0);
     if(count>=Number(currentSet.max_files))throw ports.error(422,"ATTACHMENT_LIMIT",`This file set accepts at most ${currentSet.max_files} files.`);
     const used=Number(await tx.readAttachmentStorageLedger18({companyId:actor.companyId}));
     const pending=Number(await tx.readUploadIntents19({companyId:actor.companyId,now:now}));
@@ -570,7 +570,7 @@ async function linkExistingAttachment(db: AttachmentServiceUnit<Effect>, actor: 
     }
     const existing=await tx.readAttachmentLinks59({setId:setId,attachment_id:source.attachment_id,companyId:actor.companyId});
     if(existing)return {attachmentLinkId:existing.id,sourceId:String(source.attachment_id)};
-    const count=Number(await tx.readAttachmentLinks60({setId:setId,companyId:actor.companyId}));
+    const count=Number((await tx.readAttachmentLinks60({setId:setId,companyId:actor.companyId}))?.count ?? 0);
     if(count>=Number(lockedTarget.max_files))throw ports.error(422,"ATTACHMENT_LIMIT","The target file set is full.");
     const crossRecord=source.target_type!==target.target_type||source.target_id!==target.target_id;
     const audit={
