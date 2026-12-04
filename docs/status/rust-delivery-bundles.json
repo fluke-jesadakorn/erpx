@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27191,
+    "revision": 27195,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-f",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T04:56:07.240Z",
-      "heartbeatAt": "2026-12-04T05:07:22.846Z",
-      "expiresAt": "2026-12-04T05:37:22.846Z",
+      "heartbeatAt": "2026-12-04T05:23:42.548Z",
+      "expiresAt": "2026-12-04T05:53:42.548Z",
       "generation": 286,
       "tokenHash": "f12e68abf8ada7cc675c41eda7619864b25432a55455ead606c5d7c34a524e82"
     },
@@ -30150,9 +30150,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "8ce55c045c8ef9e14c93bdd2dd1b56e966e3918d",
-        "implementedCommit": "1148f21d3f85de902af3ad9ba80b312f240eb023",
-        "lastPushedSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
+        "baseSha": "9f69c324698dd10381bd5f5a80b7339a86451588",
+        "implementedCommit": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+        "lastPushedSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30521,6 +30521,57 @@
             "result": "reviewed",
             "sourceSha": "1148f21d3f85de902af3ad9ba80b312f240eb023",
             "detail": "884 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+            "detail": "269 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+            "detail": "39/39 passed after the payment-batch reads moved to native read plans."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.core.integration",
+            "result": "blocked",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+            "detail": "Not a usable oracle in this runner: all 22 tests fail before the payment reads because ERPX_NATIVE_COMMERCIAL_WAVE2_CONFIG and the native Workflow reader are not configured for this suite."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+            "detail": "4312 static sites (was 4325); strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "f71b82a00484cbe99358d550d8a8270c18565d5a",
+            "detail": "736 Next API route files remain after the compat alias retirement."
           }
         ],
         "retainedLegacy": [
@@ -30538,14 +30589,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "At 1148f21d3 the registered self-service suite is 39/39, typecheck/cargo check/structure pass, executeCommand is 0, and the strict audit is 4325 over 884 Next API route files. Next: retire the remaining SQL and re-exports in modules/people-payroll/server/src/adapters/people-payroll.ts with its reachable callers, then move to the largest audit clusters.",
+        "nextAction": "At f71b82a00 the payment-batch reads are native, the strict audit is 4312 (from 4325), executeCommand is 0, 736 Next routes remain, and the self-service oracle is 39/39. Next: native-plan the remaining payment-batch assertion guards and the rest of people-payroll.ts, then payroll-readiness and people-evaluation.",
         "handoff": {
           "runId": "run-20261204-g5-lead-f",
           "agentId": "g5-lead",
-          "at": "2026-12-04T05:07:31.338Z",
+          "at": "2026-12-04T05:23:43.887Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At 1148f21d3 the registered self-service suite is 39/39, typecheck/cargo check/structure pass, executeCommand is 0, and the strict audit is 4325 over 884 Next API route files. Next: retire the remaining SQL and re-exports in modules/people-payroll/server/src/adapters/people-payroll.ts with its reachable callers, then move to the largest audit clusters."
+          "nextAction": "At f71b82a00 the payment-batch reads are native, the strict audit is 4312 (from 4325), executeCommand is 0, 736 Next routes remain, and the self-service oracle is 39/39. Next: native-plan the remaining payment-batch assertion guards and the rest of people-payroll.ts, then payroll-readiness and people-evaluation."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -287148,7 +287199,7 @@
       }
     },
     "lastCoordinatorGeneration": 286,
-    "updatedAt": "2026-12-04T05:07:31.345Z",
+    "updatedAt": "2026-12-04T05:23:43.893Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
