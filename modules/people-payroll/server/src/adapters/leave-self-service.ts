@@ -184,7 +184,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         },
         stageRunLeaveAccrualsResult(value: string, company_id: string, engagement_id: string, leave_type_id: string, kind: string, units: number, date: string, value2: string, value3: string, now: number, value4: string[]) {
             return nativePpStatement('leave_ss_stmt_15')
-                .bind(value, company_id, engagement_id, leave_type_id, kind, units, date, value2, value3, now, ...value4).run();
+                .bind(value, company_id, engagement_id, leave_type_id, kind, units, date, value2, value3, now, value4[0] ?? null).run();
         },
         readLeaveAdministrationTypespoliciescalendarsengagementsassignmentseligibilities(companyId: string) {
             return rows<{

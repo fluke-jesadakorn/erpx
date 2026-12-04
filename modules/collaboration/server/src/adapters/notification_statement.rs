@@ -2164,12 +2164,10 @@ pub async fn workflow_invoicing_notification_statement(
 /// Workflow next-action notice. The fixed document table and recipient
 /// expression are supplied by the native Workflow composition's planning port;
 /// the owner validates company authority and owns the INSERT assembly.
-pub async fn workflow_notification_statement(
-    connection: &mut PgConnection,
+pub fn plan_workflow_notification_statement(
     company: &CompanyId,
     input: &NotificationStatementInput,
-) -> Result<NotificationStatement, Error> {
-    ready(connection, company).await?;
+) -> Result<NotificationStatement, BusinessError> {
     if input.company_id != company.as_str()
         || input.record_type.is_empty()
         || input.record_id.is_empty()
@@ -2178,7 +2176,7 @@ pub async fn workflow_notification_statement(
         || input.recipient_sql.as_deref().unwrap_or("").is_empty()
         || input.now <= 0
     {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let recipient = input.recipient_sql.as_deref().unwrap_or("");
     let sql = format!(
@@ -2207,6 +2205,15 @@ pub async fn workflow_notification_statement(
             value(&input.user_id),
         ],
     })
+}
+
+pub async fn workflow_notification_statement(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    input: &NotificationStatementInput,
+) -> Result<NotificationStatement, Error> {
+    ready(connection, company).await?;
+    plan_workflow_notification_statement(company, input).map_err(Into::into)
 }
 
 /// Roster-coverage escalation notice. Eligible roster managers are resolved

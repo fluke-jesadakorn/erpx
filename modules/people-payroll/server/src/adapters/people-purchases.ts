@@ -19,6 +19,7 @@ import {peoplePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBou
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {runPpEffects} from "./native-people-payroll-commit";
+import {withPpCallerUnit} from "./native-people-payroll-command";
 
 type Capability="people.directory"|"people.lifecycle"|"foundation.identity";
 type Target={kind:"person"|"engagement"|"compensation"|"lifecycle"|"preparation-plan"|"preparation-complete";id:string};
@@ -59,7 +60,7 @@ export async function withPeoplePurchasedCommand<Result>(actor:WorkContext,comma
   const before=command.target?await source(database,command.target):null;
   if(command.target&&(!before||before.company_id!==actor.companyId))throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The People source was not found in this Company.");
   await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);await current(database,actor,key,command.permission);
-  const result=await run(database),created=command.resultKind&&result&&typeof result==="object"&&"id" in result?{kind:command.resultKind,id:String(result.id)}:null,target=command.target??created,expected=before??(target?await source(database,target):null),createdSource=created?await source(database,created):null;
+  const result=await withPpCallerUnit(database,true,()=>run(database)),created=command.resultKind&&result&&typeof result==="object"&&"id" in result?{kind:command.resultKind,id:String(result.id)}:null,target=command.target??created,expected=before??(target?await source(database,target):null),createdSource=created?await source(database,created):null;
   if(target&&(!expected||expected.company_id!==actor.companyId)||created&&(!createdSource||createdSource.company_id!==actor.companyId||before?.person_id&&createdSource.person_id!==before.person_id||before?.engagement_id&&createdSource.engagement_id!==before.engagement_id))throw new ApiError(409,"PEOPLE_SOURCE_CHANGED","The People source or Company changed.");
   const check=async()=>{
    await current(database,actor,key,command.permission);

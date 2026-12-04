@@ -1,10 +1,12 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativePlan } from './native-people-payroll-read';
 
 /**
  * Strict server-side client for the native people-payroll axum command route.
@@ -46,6 +48,15 @@ export type NativePpReceiptEnvelope = Readonly<{
 
 /** One fixed follow-up statement in a bounded owner command family. */
 export type NativePpFollowup = Readonly<{ kind: string; values: readonly unknown[] }>;
+
+/** The caller's already-open unit. Native writes are planned by the owner and
+ * executed here so the caller transaction keeps the write, guards and source
+ * witnesses atomic without a second connection. */
+const callerUnit = new AsyncLocalStorage<Readonly<{ database: SqlDatabase; ledger: boolean }>>();
+
+export function withPpCallerUnit<Result>(database: SqlDatabase, ledger: boolean, run: () => Promise<Result>): Promise<Result> {
+  return callerUnit.run({ database, ledger }, run);
+}
 
 const nativeWrite = Symbol("nativePpWrite");
 export type NativePpWrite = Readonly<{ kind: string; values: unknown[] }>;
@@ -185,6 +196,90 @@ function receiptFields(receipt: NativePpReceiptEnvelope): Record<string, unknown
   };
 }
 
+type Planned = Readonly<{ kind: string; sql: string; values: unknown[] }>;
+
+function planned(value: unknown): Planned[] {
+  const data = record(value) && record(value.data) ? value.data : null;
+  const rows = data?.statements;
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 64) return unavailable();
+  return rows.map((row) => {
+    if (!record(row) || !identifier(row.kind) || typeof row.sql !== 'string' || !Array.isArray(row.values) || row.values.length > 64)
+      return unavailable();
+    const sql = row.sql.replace(/\$(\d+)/g, '?').trim();
+    if (!/^(insert|update|delete|with)\b/i.test(sql) || sql.includes(';')) return unavailable();
+    return { kind: row.kind, sql, values: row.values };
+  });
+}
+
+/** Plan one owner write family in Rust; execute it on the caller's open unit. */
+export async function nativePpPlan(
+  actor: WorkContext,
+  kind: string,
+  values: readonly unknown[],
+  followups: readonly NativePpFollowup[] = [],
+): Promise<Planned[]> {
+  const config = configuration();
+  const holding =
+    config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId && item.companyId === actor.companyId) ??
+    config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId);
+  if (!holding || !identifier(kind) || followups.length > 64) return unavailable();
+  const headers = target(config, holding);
+  headers['x-erpx-context-user'] = actor.userId;
+  headers['x-erpx-context-assignment'] = actor.assignmentId;
+  headers['x-erpx-context-revision'] = String(actor.authority?.revision ?? 0);
+  headers['x-erpx-context-assignment-version'] = String(actor.authority?.assignmentVersion ?? 0);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/write-plan`, config.privateBaseUrl);
+  const body = { kind, values, now: Date.now(), ...(followups.length ? { statements: followups.map(item => ({ kind: item.kind, values: item.values })) } : {}) };
+  return planned(await planRequest(url, headers, JSON.stringify(body), config.timeoutMs));
+}
+
+/** System variant for workers holding only a Company id. */
+export async function nativePpPlanSystem(
+  companyId: string,
+  kind: string,
+  values: readonly unknown[],
+  followups: readonly NativePpFollowup[] = [],
+): Promise<Planned[]> {
+  const config = configuration();
+  if (!identifier(kind) || followups.length > 64) return unavailable();
+  const scoped = currentHoldingId();
+  const resolved =
+    identifier(companyId)
+      ? companyId
+      : config.holdings.find((item) => item.holdingId === scoped)?.companyId ??
+        config.holdings.find((item) => values.some((value) => value === item.companyId))?.companyId ??
+        (config.holdings.length === 1 ? config.holdings[0]!.companyId : undefined);
+  if (!resolved) return unavailable();
+  const holding = config.holdings.find(item => item.companyId === resolved);
+  if (!holding) return unavailable();
+  const headers = target(config, holding);
+  headers['x-erpx-context-company'] = resolved;
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/people-payroll/write-plan`, config.privateBaseUrl);
+  const body = { kind, values, now: Date.now(), ...(followups.length ? { statements: followups.map(item => ({ kind: item.kind, values: item.values })) } : {}) };
+  return planned(await planRequest(url, headers, JSON.stringify(body), config.timeoutMs));
+}
+
+async function planRequest(url: URL, headers: Record<string, string>, body: string, timeoutMs: number): Promise<unknown> {
+  if (new TextEncoder().encode(body).length > 64 * 1024) return unavailable();
+  let response: Response;
+  try {
+    response = await nativeRequest(url, { method: 'POST', headers, body }, timeoutMs);
+  } catch (error) {
+    console.error('PP_PLAN_FETCH',(error as Error).message);
+    return unavailable();
+  }
+  if (response.status !== 200) {
+    console.error('PP_PLAN_STATUS',response.status,url.pathname);
+    if (response.status >= 400 && response.status < 500) {
+      const payload = await response.json().catch((): unknown => null);
+      const error = record(payload) ? (payload as Reply).error : undefined;
+      throw new ApiError(response.status, error?.code ?? 'NATIVE_PEOPLE_PAYROLL_PLAN_FAILED', error?.message ?? 'The native people-payroll plan was rejected.');
+    }
+    return unavailable();
+  }
+  return response.json().catch((): unknown => null);
+}
+
 /** Execute one command through the private axum route in a browser WorkContext.
  * An optional workflow receipt envelope preserves replay identity and result. */
 export async function nativePpCommand(
@@ -206,12 +301,10 @@ export async function nativePpCommand(
   }
   const headers = target(config, holding);
   headers['idempotency-key'] = key;
+  headers['x-erpx-context-user'] = actor.userId;
   headers['x-erpx-context-assignment'] = actor.assignmentId;
-  if (actor.authority) {
-    headers['x-erpx-context-user'] = actor.userId;
-    headers['x-erpx-context-revision'] = String(actor.authority.revision);
-    headers['x-erpx-context-assignment-version'] = String(actor.authority.assignmentVersion);
-  }
+  headers['x-erpx-context-revision'] = String(actor.authority?.revision ?? 0);
+  headers['x-erpx-context-assignment-version'] = String(actor.authority?.assignmentVersion ?? 0);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/native-command`, config.privateBaseUrl);
   const body = {
     kind,
@@ -230,6 +323,7 @@ export async function nativePpCommandSystem(
   values: unknown[],
   key = keyFor(kind, values),
   now = Date.now(),
+  receipt?: NativePpReceiptEnvelope,
 ): Promise<NativePeoplePayrollResult> {
   const config = configuration();
   if (!identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key)) return unavailable();
@@ -250,7 +344,57 @@ export async function nativePpCommandSystem(
   headers['idempotency-key'] = key;
   headers['x-erpx-context-company'] = resolved;
   const url = new URL(`/api/v1/companies/${encodeURIComponent(resolved)}/people-payroll/native-command`, config.privateBaseUrl);
-  return post(url, headers, JSON.stringify({ kind, values, now }), config.timeoutMs);
+  return post(url, headers, JSON.stringify({ kind, values, now, ...(receipt ? receiptFields(receipt) : {}) }), config.timeoutMs);
+}
+
+/** Ledger-only acknowledgement. The owner has already executed the business
+ * SQL on the caller's unit; this writes the correlated receipt/audit/outbox
+ * and returns the business result rather than a command row shape. */
+export async function nativePpLedger(
+  actor: WorkContext | undefined,
+  companyId: string,
+  values: readonly unknown[],
+  key: string,
+  now: number,
+  receipt: NativePpReceiptEnvelope,
+): Promise<void> {
+  const config = configuration();
+  const scoped = currentHoldingId();
+  const resolved = identifier(companyId)
+    ? companyId
+    : config.holdings.find(item => item.holdingId === scoped)?.companyId ??
+      config.holdings.find(item => values.some(value => value === item.companyId))?.companyId ??
+      (config.holdings.length === 1 ? config.holdings[0]!.companyId : undefined);
+  const holding = actor
+    ? config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId && item.companyId === actor.companyId) ??
+      config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId)
+    : config.holdings.find(item => item.companyId === resolved);
+  if (!holding || !identifier(key)) return unavailable();
+  const headers = target(config, holding);
+  headers['idempotency-key'] = key;
+  if (actor) {
+    headers['x-erpx-context-user'] = actor.userId;
+    headers['x-erpx-context-assignment'] = actor.assignmentId;
+    headers['x-erpx-context-revision'] = String(actor.authority?.revision ?? 0);
+    headers['x-erpx-context-assignment-version'] = String(actor.authority?.assignmentVersion ?? 0);
+  } else {
+    headers['x-erpx-context-company'] = holding.companyId;
+  }
+  const url = actor
+    ? new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/native-command`, config.privateBaseUrl)
+    : new URL(`/api/v1/companies/${encodeURIComponent(holding.companyId)}/people-payroll/native-command`, config.privateBaseUrl);
+  const body = JSON.stringify({ kind: 'pp_command_receipt', values, now, ...receiptFields(receipt) });
+  let response: Response;
+  try {
+    response = await nativeRequest(url, { method: 'POST', headers, body }, config.timeoutMs);
+  } catch {
+    return unavailable();
+  }
+  if (response.status !== 200) {
+    const payload = await response.json().catch((): unknown => null);
+    const error = record(payload) ? (payload as Reply).error : undefined;
+    throw new ApiError(response.status, error?.code ?? 'NATIVE_PEOPLE_PAYROLL_LEDGER_FAILED', error?.message ?? 'The native people-payroll ledger was rejected.');
+  }
 }
 
 /** QueryResult-compatible view for Postgres-style call sites. The command
@@ -267,6 +411,31 @@ export async function nativePpQuery<T = Record<string, unknown>>(
   return { rows: result.rows as T[], rowCount: result.rowCount, command: '' };
 }
 
+async function nativePpReceipt(
+  context: ShmContext,
+  kind: string,
+  values: readonly unknown[],
+  key: string,
+  rows: number,
+): Promise<void> {
+  const actor = context.actor;
+  const operation = kind;
+  const recordId = kind;
+  const requestHash = key;
+  const result = { kind, rows };
+  const authority = actor
+    ? {
+        companyId: actor.companyId,
+        assignmentId: actor.assignmentId,
+        revision: actor.authority?.revision ?? 0,
+        assignmentVersion: actor.authority?.assignmentVersion ?? 0,
+      }
+    : { companyId: context.companyId ?? '', assignmentId: '', revision: 0, assignmentVersion: 0 };
+  const receipt = { operation, recordId, requestHash, result, authority };
+  const receiptValues = [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), '1', actor?.userId ?? 'system', key];
+  await nativePpLedger(actor, context.companyId ?? '', receiptValues, key, context.now ?? Date.now(), receipt);
+}
+
 type ShmContext = Readonly<{ companyId?: string; actor?: WorkContext; key?: string; now?: number }>;
 
 /** D1-compatible statement shim whose terminal methods route to the axum
@@ -276,6 +445,16 @@ export function nativePpStatement(kind: string, context: ShmContext = {}): SqlSt
   const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const values = bound.slice();
     const key = context.key ?? keyFor(kind, values);
+    const unit = callerUnit.getStore();
+    if (unit) {
+      const plan = context.actor
+        ? await nativePpPlan(context.actor, kind, values)
+        : await nativePpPlanSystem(context.companyId ?? '', kind, values);
+      const results = await executeNativePlan(unit.database, plan);
+      const rows = results.reduce((sum, result) => sum + result.meta.changes, 0);
+      if (unit.ledger) await nativePpReceipt(context, kind, values, key, rows);
+      return { results: [], success: true, meta: { changes: rows, duration: 0 } };
+    }
     const result = context.actor
       ? await nativePpCommand(context.actor, kind, values, key, context.now ?? Date.now())
       : await nativePpCommandSystem(context.companyId ?? '', kind, values, key, context.now ?? Date.now());

@@ -1,5 +1,6 @@
 import "server-only";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { nativeRequest } from "@erpx/platform-runtime-server/public/native-http";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 
 /**
@@ -197,13 +198,11 @@ function selectTarget(config: Config, actor: Lane7Actor | undefined, companyId: 
 }
 
 export async function direct(url: URL, headers: Headers, signal: AbortSignal): Promise<Response> {
-  return fetch(url, {
+  return nativeRequest(url, {
     method: "GET",
     headers: Object.fromEntries(headers),
-    cache: "no-store",
-    redirect: "error",
     signal,
-  });
+  }, 30_000);
 }
 
 /**
@@ -360,7 +359,7 @@ function authorityParams(query: AuthorityQuery): URLSearchParams {
   }
   if (
     !validId(query.personId) ||
-    !text(query.positionId, 200) ||
+    typeof query.positionId !== "string" || query.positionId.length > 200 ||
     !["ceo", "hr", "head"].includes(query.appointmentKind) ||
     !validId(query.scopeId) ||
     typeof query.selfCeo !== "boolean"

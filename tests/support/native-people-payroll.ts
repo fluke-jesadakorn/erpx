@@ -79,6 +79,18 @@ function applyNativeEnv(baseUrl: string) {
     privateBaseUrl: baseUrl, timeoutMs: 10_000,
     holdings: [{ origin: ORIGIN, holdingSlug: 'test' }],
   });
+  process.env.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG = JSON.stringify({
+    privateBaseUrl: baseUrl, timeoutMs: 10_000,
+    holdings: [{ origin: ORIGIN, host: HOST, holdingId: 'h001', holdingSlug: 'test', companyId: ids[0] }],
+  });
+  process.env.ERPX_NATIVE_FILES_CONFIG = JSON.stringify({
+    privateBaseUrl: baseUrl, timeoutMs: 10_000,
+    holdings: [{ origin: ORIGIN, host: HOST, holdingId: 'h001', holdingSlug: 'test', companyId: ids[0] }],
+  });
+  process.env.ERPX_NATIVE_LANE_12_CONFIG = JSON.stringify({
+    privateBaseUrl: baseUrl, timeoutMs: 10_000,
+    holdings: [{ origin: ORIGIN, host: HOST, holdingId: 'h001', holdingSlug: 'test', companyId: 'platform' }],
+  });
   process.env.ERPX_NATIVE_PEOPLE_PAYROLL_LANE7_CONFIG = JSON.stringify({
     privateBaseUrl: baseUrl, timeoutMs: 10_000,
     holdings: [{ origin: ORIGIN, host: HOST, holdingId: 'h001', holdingSlug: 'test', companyId: ids[0] }],
@@ -117,7 +129,7 @@ async function start(mode: Mode): Promise<StartedPeoplePayroll> {
     control: { url: control }, holdings,
     productOrigins: [],
     financeJournalReads: all.flatMap(s => companiesFor(s.id).map(companyId => ({ holdingId: s.id, companyId }))),
-    operationsCompanies: all.flatMap(s => companiesFor(s.id).map(companyId => ({ holdingId: s.id, companyId }))),
+    operationsCompanies: all.flatMap(s => [{ holdingId: s.id, companyId: [...companies][0]! }]),
     accountSecurityKeys: { current: 'native-people-payroll-current', keys: [{ id: 'native-people-payroll-current', keyHex: '33'.repeat(32) }, { id: 'native-people-payroll-previous', keyHex: '44'.repeat(32) }] },
     accountBootstrap: true,
   };

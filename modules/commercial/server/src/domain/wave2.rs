@@ -51,7 +51,7 @@ impl GrantSaveInput {
         let state = text(raw, "state", 40)?;
         if !matches!(
             state.as_str(),
-            "active" | "suspended" | "revoked" | "expired" | "pending"
+            "active" | "draining" | "inactive"
         ) {
             return Err(invalid());
         }

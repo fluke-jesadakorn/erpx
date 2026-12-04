@@ -40,6 +40,8 @@ export async function nativeSystemNotificationStatement(
     source_hash?: string;
     event?: string;
     values_json?: string;
+    documentTable?: string;
+    recipientSql?: string;
   },
   key: string,
   now: number,

@@ -278,10 +278,10 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrol
             let receipt = Receipt::from_command(&caller, &command, &key, rows);
             let response = serde_json::from_str(&receipt.result_json)
                 .unwrap_or_else(|_| json!({"kind": kind, "rows": rows}));
-            let control = self.control.clone();
+            let ledger_pool = self.holding.clone();
             let ledger_caller = caller.clone();
             let ledger_key = key.clone();
-            PgUnitOfWork::new(control)
+            PgUnitOfWork::new(ledger_pool)
                 .run_once::<(), BusinessError, _>(
                     TransactionOptions::default(),
                     move |connection| {

@@ -1,6 +1,7 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 
 /**
  * Fail-closed transport for the native Legal wf3a13 write slice.
@@ -46,11 +47,18 @@ function endpoint(scope: WorkflowWave3Scope, config: Settings): { url: string; h
   if (scope.kind === 'system') {
     if (!config.systemHoldingId)
       throw new ApiError(503, 'NATIVE_WORKFLOW_WAVE3_AUTHORITY_INVALID', 'No native Legal system Holding is configured.');
-    return keyed(
-      `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(config.systemHoldingId)}/workflow/wave3-command-by-holding`,
-      'x-erpx-context-holding',
-      config.systemHoldingId,
-    );
+    const holding = config.holdings.find(item => item.holdingId === config.systemHoldingId);
+    if (!holding)
+      throw new ApiError(503, 'NATIVE_WORKFLOW_WAVE3_AUTHORITY_INVALID', 'The native Legal system Holding is unavailable.');
+    return {
+      url: `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(config.systemHoldingId)}/workflow/wave3-command-by-holding`,
+      headers: new Headers({
+        host: new URL(holding.origin).host,
+        origin: holding.origin,
+        'content-type': 'application/json',
+        'x-erpx-context-holding': config.systemHoldingId,
+      }),
+    };
   }
   if (scope.kind === 'company')
     return keyed(
@@ -58,12 +66,20 @@ function endpoint(scope: WorkflowWave3Scope, config: Settings): { url: string; h
       'x-erpx-context-company',
       scope.id,
     );
-  if (scope.kind === 'holding')
-    return keyed(
-      `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(scope.id)}/workflow/wave3-command-by-holding`,
-      'x-erpx-context-holding',
-      scope.id,
-    );
+  if (scope.kind === 'holding') {
+    const holding = config.holdings.find(item => item.holdingId === scope.id);
+    if (!holding)
+      throw new ApiError(503, 'NATIVE_WORKFLOW_WAVE3_AUTHORITY_INVALID', 'The native Legal Holding is unavailable.');
+    return {
+      url: `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(scope.id)}/workflow/wave3-command-by-holding`,
+      headers: new Headers({
+        host: new URL(holding.origin).host,
+        origin: holding.origin,
+        'content-type': 'application/json',
+        'x-erpx-context-holding': scope.id,
+      }),
+    };
+  }
   const holding = config.holdings.find(
     h => h.holdingId === scope.holdingId && h.holdingSlug === scope.holdingSlug,
   );
@@ -95,13 +111,9 @@ export async function workflowWave3Statement(
   headers.set('idempotency-key', key);
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ kind, values, now }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
+    const requestHeaders: Record<string, string> = {};
+    headers.forEach((value, name) => { requestHeaders[name] = value; });
+    response = await nativeRequest(new URL(url), { method: 'POST', headers: requestHeaders, body: JSON.stringify({ kind, values, now }) }, config.timeoutMs);
   } catch {
     throw new ApiError(503, 'NATIVE_WORKFLOW_WAVE3_UNAVAILABLE', 'The native Workflow service is unavailable.');
   }

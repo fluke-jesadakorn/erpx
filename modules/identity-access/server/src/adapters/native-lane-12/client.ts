@@ -1,6 +1,7 @@
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { nativeRequest } from "@erpx/platform-runtime-server/public/native-http";
 
 /**
  * Strict private transport for lane 12's owner-local People-template attribute
@@ -204,7 +205,7 @@ async function readPage<T extends Record<string, unknown>>(
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await nativeRequest(url, {
       method: "GET",
       headers: {
         host: target.host,
@@ -214,10 +215,7 @@ async function readPage<T extends Record<string, unknown>>(
         "cache-control": "no-cache",
         "x-erpx-context-company": companyId,
       },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
+    }, config.timeoutMs);
   } catch {
     return unavailable();
   }

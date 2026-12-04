@@ -82,6 +82,7 @@ async function executeNative(
     throw new ApiError(503, 'NATIVE_WORKFLOW_WAVE3_AUTHORITY_INVALID', 'No native Workflow authority is configured.');
   const key = ctx.key || `wf-owner-${descriptor.kind}-${Date.now()}`;
   const now = ctx.now || Date.now();
+  if (descriptor.kind === 'wf_native_payroll_owner_facts_13') console.error('WF13_KEY', key, JSON.stringify(descriptor.values).slice(0,200));
   const headers = new Headers({
     'content-type': 'application/json',
     'idempotency-key': key,

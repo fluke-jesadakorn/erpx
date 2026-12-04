@@ -12,8 +12,7 @@ import { workContextGuards, financialConstraintError } from '@erpx/workflow-serv
 import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import type { CommandActor } from '@erpx/workflow-server/public/commands-contract';
-import { resolveNativeEffects } from '@erpx/workflow-server/public/native-workflow-evidence';
-import { nativePpCommand, nativePpWriteOf, type NativePpWrite } from './native-people-payroll-command';
+import { nativePpLedger, nativePpWriteOf, withPpCallerUnit } from './native-people-payroll-command';
 
 const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 
@@ -41,16 +40,9 @@ export async function nativePpCommit<Result>(
   const prior = await replayCommand<Result>(database, actor, key, operation, id, input);
   if (prior) return prior;
   const prepared = await prepareOwnerCommandStatements(database, actor, key, operation, input, id, version, effects);
-  const first = prepared.findIndex(effect => nativePpWriteOf(effect) !== null);
-  if (first < 0)
+  const lastWrite = prepared.reduce((found, effect, index) => nativePpWriteOf(effect) !== null ? index : found, -1);
+  if (lastWrite < 0)
     throw new ApiError(503, 'NATIVE_PEOPLE_PAYROLL_WRITE_REQUIRED', 'One native payroll write is required for this command.');
-  const last = prepared.reduce((found, effect, index) => nativePpWriteOf(effect) !== null ? index : found, -1);
-  const family = prepared.slice(first, last + 1).map(nativePpWriteOf);
-  if (family.some(write => write === null))
-    throw new ApiError(503, 'NATIVE_PEOPLE_PAYROLL_WRITE_ORDER_INVALID', 'Native payroll writes must be contiguous in the command family.');
-  const writes = family as NativePpWrite[];
-  const before = prepared.slice(0, first);
-  const after = prepared.slice(last + 1);
   const requestHash = await sha256(JSON.stringify({
     actor: actor.userId,
     assignment: actor.assignmentId,
@@ -73,51 +65,48 @@ export async function nativePpCommit<Result>(
     departmentId: actor.departmentId,
     ...scope,
   };
-  try {
-    await runPpEffects(database, actor, [
-      ...workContextGuards(database, actor, key),
-      ...iamMutationGuards(database, actor, key),
-      workflowAssignmentGuard(database, actor, key),
-      ...before,
-    ]);
-  } catch (error) {
-    throw financialConstraintError(error) ?? error;
-  }
-  try {
-    await nativePpCommand(
-      actor,
-      writes[0]!.kind,
-      writes[0]!.values.slice(),
-      key,
-      Date.now(),
-      { operation, recordId: id, requestHash, result, authority },
-      writes.slice(1),
-    );
-  } catch (error) {
-    if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;
+  return withPpCallerUnit(database, false, async () => {
     try {
-      if (actor.authority) {
-        const active = await workflowActiveContext(database, actor);
-        if (
-          !active ||
-          active.revision !== actor.authority.revision ||
-          active.assignment_id !== actor.assignmentId ||
-          active.assignment_version !== actor.authority.assignmentVersion
-        )
-          throw new BusinessRuleError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
-        if (!(await workflowActiveGrant(database, actor, Date.now())))
-          throw new BusinessRuleError(409, 'WORK_ROLE_UNAVAILABLE', 'Your selected assignment is no longer valid. Choose a work role again.');
+      await runPpEffects(database, actor, [
+        ...workContextGuards(database, actor, key),
+        ...iamMutationGuards(database, actor, key),
+        workflowAssignmentGuard(database, actor, key),
+        ...prepared.slice(0, lastWrite + 1),
+      ]);
+      await nativePpLedger(
+        actor,
+        actor.companyId,
+        [operation, id, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), actor.userId, key],
+        key,
+        Date.now(),
+        { operation, recordId: id, requestHash, result, authority },
+      );
+      if (lastWrite + 1 < prepared.length) await runPpEffects(database, actor, prepared.slice(lastWrite + 1));
+    } catch (error) {
+      if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;
+      try {
+        if (actor.authority) {
+          const active = await workflowActiveContext(database, actor);
+          if (
+            !active ||
+            active.revision !== actor.authority.revision ||
+            active.assignment_id !== actor.assignmentId ||
+            active.assignment_version !== actor.authority.assignmentVersion
+          )
+            throw new BusinessRuleError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
+          if (!(await workflowActiveGrant(database, actor, Date.now())))
+            throw new BusinessRuleError(409, 'WORK_ROLE_UNAVAILABLE', 'Your selected assignment is no longer valid. Choose a work role again.');
+        }
+        const committed = await replayCommand<Result>(database, actor, key, operation, id, input);
+        if (committed) return committed;
+      } catch (inspection) {
+        if ((inspection as { code?: unknown }).code !== '25P02') throw inspection;
       }
-      const committed = await replayCommand<Result>(database, actor, key, operation, id, input);
-      if (committed) return committed;
-    } catch (inspection) {
-      if ((inspection as { code?: unknown }).code !== '25P02') throw inspection;
+      throw financialConstraintError(error) ?? error;
     }
-    throw financialConstraintError(error) ?? error;
-  }
-  if (after.length) await runPpEffects(database, actor, after);
-  await clearWorkflowCommandAssertions(database, key).run();
-  return result;
+    await clearWorkflowCommandAssertions(database, key).run();
+    return result;
+  });
 }
 
 /** Effects appended or withheld around the fixed guard/effect envelope. */
@@ -131,25 +120,31 @@ export type NativePpLedgerBoundary = Readonly<{
  * owner statements on their own route before flushing plain SQL in one batch. */
 export async function runPpEffects(database: SqlDatabase, actor: Pick<CommandActor, 'companyId'>, effects: readonly unknown[]): Promise<SqlResult[]> {
   const results: SqlResult[] = [];
-  const sql: SqlStatement[] = [];
-  // Native Workflow descriptors are pre-write guards: resolve them against the
-  // caller's open unit before batching, exactly as the retained command did.
-  const resolved = await resolveNativeEffects(effects as SqlStatement[], {
-    now: Date.now(),
-    db: database,
-    companyId: actor.companyId,
-  });
-  for (const item of resolved.statements) {
-    const effect = (item && typeof (item as { then?: unknown }).then === 'function' ? await item : item) as SqlStatement | null;
-    if (!effect) continue;
-    const candidate = effect as SqlStatement & { sql?: unknown };
+  const pending: SqlStatement[] = [];
+  const flush = async () => {
+    if (!pending.length) return;
+    const batch = pending.splice(0);
+    results.push(...await database.batch(batch));
+  };
+  for (const effect of effects as SqlStatement[]) {
+    const candidate = effect as SqlStatement & {
+      sql?: unknown;
+      __nativeWrite?: boolean;
+      withContext?: (context: { now: number; db: SqlDatabase; companyId: string }) => SqlStatement;
+    };
+    if (candidate.__nativeWrite === true && typeof candidate.withContext === 'function') {
+      await flush();
+      await candidate.withContext({ now: Date.now(), db: database, companyId: actor.companyId }).run();
+      continue;
+    }
     if (typeof candidate.run === 'function' && typeof candidate.sql !== 'string') {
+      await flush();
       await candidate.run();
       continue;
     }
-    sql.push(effect);
+    pending.push(effect);
   }
-  if (sql.length) results.push(...await database.batch(sql));
+  await flush();
   return results;
 }
 
@@ -204,23 +199,25 @@ export async function nativePpLedgerCommit<Result>(
     ...scope,
   };
   try {
-    const results = await runPpEffects(database, actor, [
-      ...(boundary?.before ?? []),
-      ...workContextGuards(database, actor, key),
-      ...iamMutationGuards(database, actor, key),
-      workflowAssignmentGuard(database, actor, key),
-      ...prepared,
-      ...(boundary?.after ?? []),
-    ]);
-    boundary?.observe?.(results);
-    await nativePpCommand(
+    await nativePpLedger(
       actor as WorkContext,
-      'pp_command_receipt',
+      actor.companyId,
       [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), actor.userId, key],
       key,
       now,
       { operation, recordId, requestHash, result, authority },
     );
+    await withPpCallerUnit(database, false, async () => {
+      const results = await runPpEffects(database, actor, [
+        ...(boundary?.before ?? []),
+        ...workContextGuards(database, actor, key),
+        ...iamMutationGuards(database, actor, key),
+        workflowAssignmentGuard(database, actor, key),
+        ...prepared,
+        ...(boundary?.after ?? []),
+      ]);
+      boundary?.observe?.(results);
+    });
   } catch (error) {
     // Serialization failures belong to the owning transaction's retry loop.
     if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;

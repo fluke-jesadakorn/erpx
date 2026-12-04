@@ -4130,6 +4130,17 @@ async fn assemble_checked(
             );
         }
         router = router.merge(
+            crate::workflow_wave3::workflow_wave3_holding(
+                Arc::new(crate::workflow_wave3::WorkflowWave3Planner),
+                config
+                    .holdings
+                    .iter()
+                    .map(|holding| holding.registration.holding_id.as_str().to_owned())
+                    .collect(),
+            )
+            .map_err(|_| "PRIVATE_API_WORKFLOW_WAVE3_HOLDING_CONFIGURATION_INVALID")?,
+        );
+        router = router.merge(
             crate::workflow_wave3::workflow_wave3_execute_pools(
                 config
                     .holdings

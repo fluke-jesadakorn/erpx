@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
+import { nativeSystemNotificationStatement } from '@erpx/collaboration-server/public/native/native-system-notification';
 
 /** Native-owned Overtime approval notification statement. */
 export async function nativeOvertimeNotification(
@@ -14,11 +14,10 @@ export async function nativeOvertimeNotification(
   version: number,
   message: string,
 ): Promise<SqlStatement> {
-  return nativeNotificationStatement(
+  return nativeSystemNotificationStatement(
     db,
-    actor,
+    scope.company_id,
     {
-      companyId: scope.company_id,
       userId,
       recordType: type,
       recordId: id,

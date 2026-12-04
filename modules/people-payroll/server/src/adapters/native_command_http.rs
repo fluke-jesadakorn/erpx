@@ -271,6 +271,91 @@ async fn plan_read(
     }
 }
 
+/// Caller-unit write plan. The owner resolves the exact allow-listed SQL for a
+/// bounded command family; the caller executes it on its already-open unit.
+/// Nothing is executed here and no ledger is written.
+async fn plan_write(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let _target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        let command = NativeCommand::parse(&value)?;
+        let primary = statement(&command.kind).ok_or_else(invalid)?;
+        if command.values.len() != primary.bind_count {
+            return Err(invalid());
+        }
+        let (primary_sql, primary_values) = planned(primary.sql, &command.values)?;
+        let mut statements = vec![serde_json::json!({
+            "kind": command.kind,
+            "sql": primary_sql,
+            "values": primary_values,
+        })];
+        for followup in &command.followups {
+            let next = statement(&followup.kind).ok_or_else(invalid)?;
+            if followup.values.len() != next.bind_count {
+                return Err(invalid());
+            }
+            let (next_sql, next_values) = planned(next.sql, &followup.values)?;
+            statements.push(serde_json::json!({
+                "kind": followup.kind,
+                "sql": next_sql,
+                "values": next_values,
+            }));
+        }
+        Ok(serde_json::json!({ "statements": statements }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({ "data": data })),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Convert the owner's positional `$n` placeholders to the caller driver's
+/// `?` form. The SQL text itself is still owner-authored and never accepted
+/// from the wire.
+fn planned(
+    sql: &str,
+    values: &[serde_json::Value],
+) -> Result<(String, Vec<serde_json::Value>), BusinessError> {
+    let bytes = sql.as_bytes();
+    let mut out = String::with_capacity(sql.len());
+    let mut expanded = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'$' {
+            let mut end = index + 1;
+            while end < bytes.len() && bytes[end].is_ascii_digit() {
+                end += 1;
+            }
+            if end > index + 1 {
+                let number = std::str::from_utf8(&bytes[index + 1..end])
+                    .map_err(|_| invalid())?
+                    .parse::<usize>()
+                    .map_err(|_| invalid())?;
+                let value = values.get(number.wrapping_sub(1)).ok_or_else(invalid)?;
+                out.push('?');
+                expanded.push(value.clone());
+                index = end;
+                continue;
+            }
+        }
+        out.push(bytes[index] as char);
+        index += 1;
+    }
+    Ok((out, expanded))
+}
+
 /// Company-keyed system route for workers holding a Company id but no browser
 /// WorkContext. Reachable only on the private native API.
 async fn company_command(
@@ -333,6 +418,10 @@ pub fn native_command_router(
         .route(
             "/api/v1/holdings/{holding_slug}/people-payroll/command-plan",
             post(plan_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/people-payroll/write-plan",
+            post(plan_write),
         )
         .with_state(Arc::new(AppState {
             targets: configured,

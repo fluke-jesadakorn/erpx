@@ -267,7 +267,7 @@ pub mod notification_statement {
         wh_thai_document_cancel_statement, wh_withholding_consumed_statement,
         workflow_command_assertion_clear_many_statement,
         workflow_command_assertion_clear_statement, workflow_invoicing_notification_statement,
-        workflow_notification_statement,
+        plan_workflow_notification_statement, workflow_notification_statement,
     };
 }
 

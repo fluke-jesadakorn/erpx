@@ -280,7 +280,7 @@ async fn holding_write(
         backend
             .statement(WorkflowWave3Request {
                 host: "",
-                holding_slug: "",
+                holding_slug: &holding_id,
                 headers: &headers,
                 kind: &command.kind,
                 values: &command.values,

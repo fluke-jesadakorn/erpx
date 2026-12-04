@@ -207,6 +207,7 @@ use erpx_collaboration_server::public::notification_statement::{
     wh_thai_document_cancel_statement, wh_withholding_consumed_statement,
     workflow_command_assertion_clear_many_statement, workflow_command_assertion_clear_statement,
     workflow_invoicing_notification_statement, workflow_notification_statement,
+    plan_workflow_notification_statement,
 };
 use erpx_collaboration_server::public::notification_statement_http::{
     StatementBackend, StatementFuture, StatementRequest,
@@ -5530,6 +5531,9 @@ impl StatementBackend for SystemNotificationBackend {
                     &company,
                     &request.input,
                 );
+            }
+            if request.input.kind.as_deref() == Some("workflow_notification") {
+                return plan_workflow_notification_statement(&company, &request.input);
             }
             if let Some(planned) =
                 erpx_collaboration_server::public::notification_statement::plan_values_statement(
