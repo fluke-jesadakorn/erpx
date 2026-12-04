@@ -810,9 +810,8 @@ fn target_assignment_and_price_read_matches_actual_typescript_mapping() {
         assert_eq!(price.seat_monthly_satang, Some(49_900));
         assert_eq!(price.storage_allowance_mode, "per_paid_seat_time");
         // Actual TypeScript target application mapping with the same rows.
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
-        let application = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../modules/billing/server/src/application/target.ts");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let application = root.join("modules/billing/server/src/application/target.ts");
         let script = r#"const {calculateTargetBillingPeriod}=await import(process.argv[1]);
 const assignment={holding_id:'h001',effective_month:'2026-10',price_id:'target-assign-price',mode:'sandbox_invoice',service_started_at:'1790812800000'};
 const price={id:'target-assign-price',effective_month:'2026-10',base_monthly_satang:'0',included_original_bytes:'20000000000',storage_satang_per_gb_month:'500',ai_markup_percent:10,seat_terms_status:'defined',included_seats:0,seat_monthly_satang:'49900',storage_allowance_mode:'per_paid_seat_time',rating_enabled:true};
