@@ -4,11 +4,10 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
 import { packageSettlementSource, withPackageSettlementSources, type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
-import { nativeSupportReadAll, SUPPORT_RD_PORTAL_BINDINGS_INSTALLED, SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS, SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS } from "@erpx/support-server/adapters/native-support-read";
+import { nativeSupportReadAll, SUPPORT_RD_PORTAL_BINDINGS_INSTALLED, SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_BINDINGS, SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_FACTS, SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS, SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS, SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS } from "@erpx/support-server/adapters/native-support-read";
 
 type Input = { companyId: string; packageId: string; packageVersion: number; moduleId: string; now: number };
 type Fact = { kind: string; id: string; version: number; state: string };
-const tables = ["support_tickets", "support_incidents", "support_sessions", "support_capabilities", "support_sla_alerts"] as const;
 const sources = new WeakMap<SqlDatabase, string>();
 const portalSources = new WeakSet<SqlDatabase>();
 
@@ -21,13 +20,13 @@ export function withSupportPackageObligations<Result>(owner: PostgresDatabase, c
 }
 export async function lockSupportPackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  await database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run();
-  await database.prepare(`LOCK TABLE ${tables.join(",")} IN SHARE MODE`).run();
+  await nativeSupportReadAll(SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS, [], database);
+  await nativeSupportReadAll(SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS, [], database);
   // The enclosing settlement already holds the strong package fence. All new
   // Portal writers require that same fence, so this pre-install catalogue read
   // cannot race a normal Portal birth; ordinary pre-1065 paths remain valid.
   if((await nativeSupportReadAll<{installed:boolean}>(SUPPORT_RD_PORTAL_BINDINGS_INSTALLED, [], database)).results[0]?.installed){
-    await database.prepare('LOCK TABLE support_ticket_portal_bindings,support_ticket_portal_events,support_ticket_portal_identities,support_ticket_portal_reads,support_ticket_portal_responses,support_ticket_portal_acknowledgements IN SHARE MODE').run();
+    await nativeSupportReadAll(SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS, [], database);
     portalSources.add(database);
   }
   sources.set(database, companyId);

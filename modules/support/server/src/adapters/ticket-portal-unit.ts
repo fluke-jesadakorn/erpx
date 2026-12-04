@@ -13,7 +13,8 @@ import {attachmentPrivateReadSourceLocks} from '@erpx/files-server/public/privat
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import {supportTicketPortalInstalled,supportTicketPortalSourceLocks} from '@erpx/support-server/adapters/ticket-portal-sources';
+import {supportTicketPortalInstalled} from '@erpx/support-server/adapters/ticket-portal-sources';
+import {nativeSupportReadAll,SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS,SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS,SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK} from '@erpx/support-server/adapters/native-support-read';
 import {actorScopeCteSql} from './actor-scope-read-sql';
 export const ticketPortalDigest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const ticketPortalChanged=()=>new ApiError(409,'SUPPORT_PORTAL_SOURCE_CHANGED','The original ticket, verified customer access or public response changed before completion.');
@@ -28,10 +29,12 @@ export async function withSupportTicketPortalUnit<Result>(owner:SqlDatabase,run:
  if(!await supportTicketPortalInstalled(owner))throw new ApiError(503,'SUPPORT_PORTAL_NOT_INSTALLED','Support Portal storage is not installed.');
  try{return await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.prepare('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE').run();
-  await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...supportTicketPortalSourceLocks(database),attachmentPrivateReadSourceLocks(database)]);
+  await nativeSupportReadAll(SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS, [], database);
+  await database.batch(commerceCompleteOwnerSourceReadLocks(database));
+  await nativeSupportReadAll(SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS, [], database);
+  await database.batch([attachmentPrivateReadSourceLocks(database)]);
   if(staff)await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
-  if(staff)await database.prepare('SELECT pg_advisory_xact_lock(hashtextextended(?,0))').bind(`commercial.package:company:${staff.companyId}`).run();
+  if(staff)await nativeSupportReadAll(SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK, [`commercial.package:company:${staff.companyId}`], database);
   await assertCurrent?.();const guards:(()=>Promise<void>)[]=[],result=await run(database,guard=>guards.push(guard));
   // No owner writes follow this flush. All final source, purchase, native IAM
   // and Control session checks are read-only while the original leases remain.

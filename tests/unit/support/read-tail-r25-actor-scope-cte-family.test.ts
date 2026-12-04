@@ -80,20 +80,19 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
     });
 
     test('keeps locks, purchases, native readers and prior dedupe families intact', () => {
-        expect(portal).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-        expect(portal).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(portal).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
+        expect(portal).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(src('adapters/support-ticket-read.ts')).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
         expect(workforce).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET/);
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/ticket-portal-image-sql.ts')).not.toContain('portalImageAggregateSql');
         expect(src('adapters/support-incidents.ts')).toContain('const scopedWorkspaceListSql = (columns: string, table: string, extra: string) =>');
         expect(src('adapters/ticket-guard-sources.ts')).toContain('export const ticketGuardExistsSql = (predicate: string) =>');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
-        expect(src('adapters/support-evidence.ts')).toContain('const evidenceEligibilitySelect = () =>');
-        expect(src('adapters/executive-main-evidence-sources.ts')).toContain('const evidenceSelect = (columns: string, body: string) =>');
+        expect(src('adapters/support-evidence.ts')).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+        expect(src('adapters/executive-main-evidence-sources.ts')).toContain('SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH');
     });
 
     test('retirement:ts-statements stays strictly below the r25 BEFORE=54 baseline', () => {
@@ -108,7 +107,7 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(20);
+        expect(total).toBe(19);
         expect(total).toBeLessThan(50);
     });
 });

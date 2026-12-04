@@ -171,6 +171,14 @@ async fn plan_read(
         if values.len() > 64 {
             return Err(validation_failed());
         }
+        if let Some(guard) = crate::adapters::native_support_read_sql::guard_statement(kind) {
+            if values.len() != guard.bind_count {
+                return Err(validation_failed());
+            }
+            return Ok(json!({
+                "statements": [{ "sql": guard.condition, "values": values, "guard": true }]
+            }));
+        }
         if let Some(statement) = crate::adapters::native_support_read_sql::read_statement(kind) {
             if values.len() != statement.bind_count {
                 return Err(validation_failed());
@@ -627,13 +635,23 @@ mod tests {
             ),
             ("support_rd_ticket_portal_valid_bindings", json!([]), 200),
             (
-                "support_rd_ticket_portal_image_aggregate_full",
-                json!([]),
+                "support_rd_ticket_portal_image_full",
+                json!(["[]"]),
                 200,
             ),
             (
-                "support_rd_ticket_portal_image_aggregate_core",
-                json!([]),
+                "support_rd_ticket_portal_image_core",
+                json!(["[]"]),
+                200,
+            ),
+            (
+                "support_gd_evidence_manager",
+                json!([null, null, null, null, null, null, null, null]),
+                200,
+            ),
+            (
+                "support_gd_evidence_owner",
+                json!([null, null, null, null, null, null, null, null]),
                 200,
             ),
             ("support_rd_ticket_portal_installed", json!([]), 200),
@@ -758,8 +776,13 @@ mod tests {
             ),
             ("support_rd_ticket_portal_valid_bindings", json!(["x"]), 422),
             (
-                "support_rd_ticket_portal_image_aggregate_full",
-                json!(["x"]),
+                "support_rd_ticket_portal_image_full",
+                json!(["[]", "[]"]),
+                422,
+            ),
+            (
+                "support_gd_evidence_manager",
+                json!([null, null, null, null, null, null, null]),
                 422,
             ),
             ("support_rd_ticket_portal_installed", json!([1]), 422),
@@ -877,6 +900,23 @@ mod tests {
         assert_eq!(body["data"]["statements"][0]["fragment"], Value::Bool(true));
         assert_eq!(body["data"]["statements"][0]["tailBindCounts"], json!([1, 4, 9]));
         assert_eq!(body["data"]["statements"][0]["values"], json!([]));
+
+        let response = block_on(plan_read(
+            State(state),
+            Path("acme".into()),
+            plan_post(
+                "/support/command-plan",
+                json!({"kind": "support_gd_evidence_owner", "values": [1, 2, 3, 4, 5, 6, 7, 8]}),
+            ),
+        ));
+        assert_eq!(response.status(), 200);
+        let bytes = block_on(to_bytes(response.into_body(), SERVICE_TEAM_BODY_LIMIT)).unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["data"]["statements"][0]["guard"], Value::Bool(true));
+        assert_eq!(body["data"]["statements"][0]["values"], json!([1, 2, 3, 4, 5, 6, 7, 8]));
+        let condition = body["data"]["statements"][0]["sql"].as_str().unwrap();
+        assert!(condition.starts_with("EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=?"));
+        assert!(condition.ends_with("AND t.owner_id=?)"));
     }
 
     #[test]

@@ -49,7 +49,7 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
         expect(registry).toContain(`"${rustLiteral}"`);
         expect(registry).toContain('kind: RD_CUSTOMER_CONTACT_NOTES,');
         expect(registry).toContain('    READ_CUSTOMER_CONTACT_NOTES,\n');
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 55);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 65);');
         expect(registry).toContain('RD_CUSTOMER_CONTACT_NOTES, SQL_CUSTOMER_CONTACT_NOTES, 2usize');
         expect(registry).toContain('customer_contact_notes_read_renders_the_retired_owner_literal_byte_for_byte');
         expect(registry).toContain('let notes = read_statement(RD_CUSTOMER_CONTACT_NOTES).expect("customer contact notes read");');
@@ -57,9 +57,10 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
     });
 
     test('locks, advisory and other registered kinds stay untouched', () => {
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('LOCK TABLE support_tickets,support_ticket_events');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('pg_advisory_xact_lock');
-        expect(registry).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock|workflow_command_assertion/);
+        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
+        expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(registry).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
         for (const kept of [
             'SUPPORT_RD_TICKET_RECIPIENTS',
             'SUPPORT_RD_SLA_ALERTS',
@@ -77,7 +78,7 @@ describe('Support read-tail r35 customer-contact-notes native kind', () => {
     test('retirement:ts-statements is strictly below the r34 AFTER=44 baseline', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(20);
+        expect(selectCount()).toBe(19);
         expect(selectCount()).toBeLessThan(44);
     });
 });

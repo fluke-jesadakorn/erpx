@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@erpx/support-server/adapters/support-incident-read', () => ({
@@ -15,6 +15,8 @@ import {
   projectSupportIncidentRead,
   type SupportIncidentRead,
 } from '@erpx/support-server/public/support-incident-read';
+import { ticketGuardExistsSql } from '../../../modules/support/server/src/adapters/ticket-guard-sources';
+import { supportRecipientEligibility } from '../../../modules/support/server/src/adapters/support-recipient';
 
 const actor = { companyId: 'company' } as WorkContext;
 const row: SupportIncidentRead = {
@@ -177,16 +179,33 @@ describe('Support evidence read-tail r18 canonical eligibility witness', () => {
 
   it('keeps one canonical evidence eligibility witness projection', async () => {
     const source = await src('adapters/support-evidence.ts');
-    expect(source).toContain('const evidenceEligibilitySelect = () =>');
-    expect(source.match(/ticketByIdSql\('1 AS ok', eligible\.replaceAll/g)).toHaveLength(1);
+    expect(source).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+    expect(source).toContain('nativeSupportReadFirst(SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+    expect(source).not.toContain('ticketByIdSql');
+    expect(source).not.toContain('ticketGuardExistsSql');
     const shared = await src('adapters/ticket-guard-sources.ts');
-    expect(shared.match(/SELECT \$\{projection\} FROM support_tickets t WHERE t\.id=\? AND/g)).toHaveLength(1);
-    expect(source.match(/eligible\.replaceAll\('t\.owner_id', '\?::text'\)/g)).toHaveLength(2);
+    expect(shared).toContain('export const ticketGuardExistsSql = (predicate: string) =>');
+  });
+
+  it('the native evidence guard conditions equal the retired literals byte-for-byte', async () => {
+    const registry = await src('adapters/native_support_read_sql.rs');
+    const condition = (name: string): string => {
+      const match = registry.match(new RegExp(`const GUARD_${name}: NativeSupportGuard = NativeSupportGuard \\{\\s*kind: [^,]+,\\s*condition: (\"(?:[^\"\\\\]|\\\\.)*\"),`));
+      if (!match) throw new Error(`missing GUARD_${name}`);
+      return JSON.parse(match[1]!) as string;
+    };
+    const eligible = supportRecipientEligibility();
+    const predicate = `t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer') AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)`;
+    expect(condition('EVIDENCE_MANAGER')).toBe(ticketGuardExistsSql(`${predicate} AND ${eligible.replaceAll('t.owner_id', '?::text')}`));
+    expect(condition('EVIDENCE_OWNER')).toBe(ticketGuardExistsSql(`${predicate} AND ${eligible} AND t.owner_id=?`));
   });
 
   it('composes the witness in both evidence readers with no local copy', async () => {
     const source = await src('adapters/support-evidence.ts');
-    expect(source.match(/write\.prepare\(evidenceEligibilitySelect\(\)\)/g)).toHaveLength(2);
+    expect(source.match(/nativeSupportReadFirst\(SUPPORT_RD_EVIDENCE_ELIGIBILITY/g)).toHaveLength(1);
+    expect(source.match(/eligible\(runtime, a, id\)/g)).toHaveLength(2);
+    expect(source.match(/eligible\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(source).toContain('nativeSupportGuard');
     expect(source).not.toContain("prepare(`SELECT 1 AS ok FROM support_tickets");
   });
 });
@@ -195,23 +214,19 @@ describe('Support ticket-portal image read-tail r17 parameterized-family dedupe'
   const src = (name: string) =>
     readFile(new URL(`../../../modules/support/server/src/${name}`, import.meta.url), 'utf8');
 
-  it('retires the bound-row image renderer and keeps only the selected-bindings CTE', async () => {
-    const shared = await src('adapters/ticket-portal-image-sql.ts');
-    expect(shared).not.toContain('readTailR44ImageAggregateSql');
-    expect(shared).not.toContain('portalBoundImageSql');
-    expect(shared).not.toContain('portalBindingImageSql');
-    expect(shared).toContain('portalImageSelectedCte');
+  it('retires the bound-row image renderer into complete native kinds', async () => {
     const registry = await src('adapters/native_support_read_sql.rs');
-    expect(registry).toContain('support_rd_ticket_portal_image_aggregate_full');
-    expect(registry).toContain('support_rd_ticket_portal_image_aggregate_core');
-    expect(registry).toContain('tail_bind_counts: &[0]');
+    expect(registry).toContain('support_rd_ticket_portal_image_full');
+    expect(registry).toContain('support_rd_ticket_portal_image_core');
+    expect(registry).toContain('(SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(existsSync(new URL('../../../modules/support/server/src/adapters/ticket-portal-image-sql.ts', import.meta.url))).toBe(false);
   });
 
-  it('composes the native image aggregates in both portal image readers', async () => {
+  it('composes the native image kinds in both portal image readers', async () => {
     const source = await src('adapters/ticket-portal-sources.ts');
-    expect(source.match(/portalImageSelectedCte\(bindingIds\)/g)).toHaveLength(2);
-    expect(source.match(/nativeSupportReadFragment\(SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,0\)/g)).toHaveLength(1);
-    expect(source.match(/nativeSupportReadFragment\(SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE,0\)/g)).toHaveLength(1);
+    expect(source.match(/SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL/g)).toHaveLength(2);
+    expect(source.match(/SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE/g)).toHaveLength(2);
+    expect(source).toContain('JSON.stringify(bindingIds)');
     expect(source).not.toContain('jsonb_agg(to_jsonb(binding) ORDER BY binding.id)');
     expect(source).not.toContain('EXISTS(SELECT 1 FROM selected binding WHERE binding.id=');
   });

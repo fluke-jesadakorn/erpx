@@ -44,21 +44,22 @@ describe('Support read-tail r32 ticket-identity parameterized family', () => {
     });
 
     test('callers compose the family with no private SELECT copy', () => {
-        expect(evidence).toContain("import { ticketByIdSql, ticketGuardExistsSql } from './ticket-guard-sources';");
-        expect(evidence).toContain("ticketByIdSql('1 AS ok', eligible.replaceAll('t.owner_id', '?::text'))");
+        expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+        expect(evidence).not.toContain("import { ticketByIdSql, ticketGuardExistsSql } from './ticket-guard-sources';");
+        expect(evidence).not.toContain('ticketByIdSql');
         expect(evidence).not.toContain('SELECT 1 AS ok FROM support_tickets');
-        expect(evidence.match(/ticketByIdSql\(/g) ?? []).toHaveLength(1);
+        expect(evidence.match(/nativeSupportReadFirst\(SUPPORT_RD_EVIDENCE_ELIGIBILITY/g) ?? []).toHaveLength(1);
         expect(src('adapters/support-ticket-read.ts')).toContain('ticketGuardExistsSql(');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('SELECT 1 FROM support_tickets t WHERE t.id=?');
     });
 
-    test('locks and native read kinds stay untouched', () => {
+    test('locks and native read kinds stay native', () => {
         expect(helper).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
         expect(evidence).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
         expect(evidence).toContain('nativeSupportReadRuntime');
         expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ITEMS');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('pg_advisory_xact_lock');
-        expect(src('adapters/ticket-portal-sources.ts')).toContain('LOCK TABLE');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
+        expect(src('adapters/native_support_read_sql.rs')).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
         expect(src('adapters/native-support-read.ts')).toContain("SUPPORT_RD_SLA_ALERTS = 'support_rd_sla_alerts'");
         expect(src('adapters/native-support-read.ts')).toContain("SUPPORT_RD_TICKET_RECIPIENTS = 'support_rd_ticket_recipients'");
     });
@@ -66,7 +67,7 @@ describe('Support read-tail r32 ticket-identity parameterized family', () => {
     test('retirement:ts-statements is strictly below the r32 BEFORE=46 baseline', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(20);
+        expect(selectCount()).toBe(19);
         expect(selectCount()).toBeLessThan(44);
     });
 });

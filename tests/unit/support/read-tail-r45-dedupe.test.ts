@@ -82,15 +82,16 @@ describe('support read-tail r45 byte-identical active-assignment EXISTS head', (
   test('native registry kinds, locks, advisory and earlier r18-r44 helpers stay untouched', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 55);');
-    expect(registry).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 65);');
+    expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(registry).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
     expect(bridge).toContain('SUPPORT_RD_INCIDENT_WORK');
     const ticket = src('support-ticket-read.ts');
     expect(ticket).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
     const unit = src('ticket-portal-unit.ts');
-    expect(unit).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(unit).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(unit).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
+    expect(unit).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
     expect(src('read-tail-r43-sql.ts')).toContain('readTailR43ColumnsFromSql =');
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r44-sql.ts'))).toBe(false);
   });
@@ -98,7 +99,7 @@ describe('support read-tail r45 byte-identical active-assignment EXISTS head', (
   test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
     // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
     // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-    expect(totalSelects()).toBe(19);
+    expect(totalSelects()).toBe(18);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

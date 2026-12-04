@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 
-const { fragments } = vi.hoisted(() => ({ fragments: { valid: '', full: '', core: '' } }));
+const { fragments, reads } = vi.hoisted(() => ({ fragments: { valid: '' }, reads: [] as { kind: string; values: readonly unknown[] }[] }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('@erpx/support-server/adapters/native-support-read', async (importOriginal) => {
@@ -10,7 +10,11 @@ vi.mock('@erpx/support-server/adapters/native-support-read', async (importOrigin
     return {
         ...original,
         nativeSupportReadFragment: async (kind: string) =>
-            kind.endsWith('_valid_bindings') ? fragments.valid : kind.endsWith('_full') ? fragments.full : fragments.core,
+            kind.endsWith('_valid_bindings') ? fragments.valid : (() => { throw new Error(`unexpected fragment ${kind}`); })(),
+        nativeSupportReadAll: async (kind: string, values: readonly unknown[]) => {
+            reads.push({ kind, values });
+            return { results: [{ image: 'native-image' }], success: true, meta: { changes: 0, duration: 0 } };
+        },
     };
 });
 
@@ -32,14 +36,11 @@ const validBefore = `SELECT binding.* FROM support_ticket_portal_bindings bindin
 /** Exact pre-r19/r20 unambiguous outer read + image oracles from HEAD. */
 const staffBefore = `SELECT * FROM (${validBefore}) binding WHERE binding.id=?`;
 const prefixBefore = `SELECT binding.* FROM (${validBefore}) binding`;
-const beforeFull = `WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (?,?)) SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.id) FROM selected binding),(SELECT jsonb_agg(to_jsonb(ticket) ORDER BY ticket.id) FROM support_tickets ticket WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.ticket_id=ticket.id)),(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_ticket_portal_events event WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=event.binding_id)),(SELECT jsonb_agg(to_jsonb(identity) ORDER BY identity.binding_id) FROM support_ticket_portal_identities identity WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=identity.binding_id)),(SELECT jsonb_agg(to_jsonb(read) ORDER BY read.id) FROM support_ticket_portal_reads read WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=read.binding_id)),(SELECT jsonb_agg(to_jsonb(response) ORDER BY response.id) FROM support_ticket_portal_responses response WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=response.binding_id)),(SELECT jsonb_agg(to_jsonb(ack) ORDER BY ack.id) FROM support_ticket_portal_acknowledgements ack WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=ack.binding_id)))::text image`;
-const beforeCore = `WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (?,?)) SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.id) FROM selected binding),(SELECT jsonb_agg(to_jsonb(ticket) ORDER BY ticket.id) FROM support_tickets ticket WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.ticket_id=ticket.id)),(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_ticket_portal_events event WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=event.binding_id)),(SELECT jsonb_agg(to_jsonb(response) ORDER BY response.id) FROM support_ticket_portal_responses response WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=response.binding_id)))::text image`;
 const purchased = ['support.tickets', 'support.portal']
     .map(capability => purchasedCapabilityPredicate('binding.company_id', capability, 'history', 'support_portal_clock.now_ms'))
     .join(' AND ');
 const purchaseBefore = `EXISTS(WITH support_portal_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) SELECT 1 FROM support_portal_clock WHERE ${purchased})`;
 
-const aggregate = (sql: string) => sql.slice(sql.indexOf(') SELECT jsonb_build_array') + 2);
 
 function rustFragment(name: string): string {
     const match = registry.match(new RegExp(`const SQL_${name}: &str =\\s*("(?:[^"\\\\]|\\\\.)*");`));
@@ -49,8 +50,6 @@ function rustFragment(name: string): string {
 
 beforeAll(() => {
     fragments.valid = rustFragment('TICKET_PORTAL_VALID_BINDINGS');
-    fragments.full = aggregate(beforeFull);
-    fragments.core = aggregate(beforeCore);
 });
 
 function capture() {
@@ -95,20 +94,26 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(src('adapters/ticket-portal-sources.ts')).not.toContain('supportTicketPortalValidBindings');
     });
 
-    test('image family still renders byte-identically from the native aggregates', async () => {
-        expect(await supportTicketPortalImage(capture(), ['b1', 'b2'])).toBe(beforeFull);
-        expect(await supportTicketPortalCoreImage(capture(), ['b1', 'b2'])).toBe(beforeCore);
+    test('image family selects the complete native read kinds with one JSON bind', async () => {
+        reads.length = 0;
+        expect(await supportTicketPortalImage(capture(), ['b1', 'b2'])).toBe('native-image');
+        expect(await supportTicketPortalCoreImage(capture(), ['b1', 'b2'])).toBe('native-image');
+        expect(reads).toEqual([
+            { kind: 'support_rd_ticket_portal_image_full', values: [JSON.stringify(['b1', 'b2'])] },
+            { kind: 'support_rd_ticket_portal_image_core', values: [JSON.stringify(['b1', 'b2'])] },
+        ]);
+        expect(registry).toContain('WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb)))');
     });
 
-    test('locks, purchase gates and prior helpers stay inline', () => {
+    test('locks, purchase gates and prior helpers stay native', () => {
         const unit = src('adapters/ticket-portal-unit.ts');
-        expect(unit).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
-        expect(unit).toContain('pg_advisory_xact_lock');
+        expect(unit).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
+        expect(unit).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
         expect(unit).toContain('SELECT ${scheduledFeaturePredicate(');
         const sources = src('adapters/ticket-portal-sources.ts');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
-        expect(sources).toContain('export function supportTicketPortalSourceLocks');
-        expect(sources).toContain('nativeSupportReadFragment(SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,0)');
+        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
+        expect(sources).toContain('SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL');
     });
 
     test('retirement:ts-statements drops from the r11 AFTER=24 to 18', () => {
@@ -123,7 +128,7 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(19);
+        expect(total).toBe(18);
         expect(total).toBeLessThan(24);
     });
 });

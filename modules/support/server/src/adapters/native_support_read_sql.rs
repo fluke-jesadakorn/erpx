@@ -36,6 +36,13 @@
 //! predicates stay fixed native SQL over the closed Identity/People projections.
 //! It finally plans the Support-detail customer-contact-notes read over the
 //! closed Sales column projection, scoped by order id and company id.
+//! It also plans the executive Support evidence searches and by-id reads on
+//! `support_tickets`/`support_incidents` (optional query/cursor values are
+//! NULL-safe positional binds), the evidence eligibility witness, the complete
+//! ticket-portal image reads (the binding-id list is one JSON scalar bind), and
+//! the fixed caller-unit lock statements. Caller-unit evidence assertions are
+//! planned from the closed `NativeSupportGuard` registry and handed to the
+//! unchanged Workflow assertion writer; no guard SQL is composed in TypeScript.
 //! Reads carry no receipt/audit/outbox ledger: the caller executes them on the
 //! same unit as the surrounding command. No SQL is ever accepted from the wire
 //! and no TypeScript SQL remains for these kinds.
@@ -896,6 +903,144 @@ const READ_INCIDENT_BY_ID: NativeSupportReadStatement = NativeSupportReadStateme
     bind_count: 10,
 };
 
+/// Exact live-shape ticket and incident read policies used by the executive
+/// evidence sources. The '?'-only parameterized head is byte-identical to the
+/// retired TypeScript predicates, including their newline padding; the
+/// flattened test constants above stay pinned to their original words only.
+const SQL_INCIDENT_READ_POLICY_EVIDENCE_T: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n  AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n  AND iam_role_allows(g.role,g.company_id,'support.read') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id))";
+const SQL_TICKET_READ_POLICY_EVIDENCE_T: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)\n   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read')))";
+
+/// Native successor of the TypeScript executive Support incident evidence
+/// search. The optional query and cursor clauses are NULL-safe fixed bind
+/// positions, so every live variant is one owner-authored statement. The
+/// caller binds `[company, branch, branch, department, department,
+/// assignment, user, role, query, query, cursor_updated, cursor_updated,
+/// cursor_updated, cursor_id, limit]`.
+pub const RD_EXEC_INCIDENT_EVIDENCE_SEARCH: &str = "support_rd_exec_incident_evidence_search";
+const SQL_EXEC_INCIDENT_EVIDENCE_SEARCH: &str = "SELECT t.id,t.title,t.severity,t.status,t.due_date,t.created_at,t.updated_at,t.version\n    FROM support_incidents t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n  AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n  AND iam_role_allows(g.role,g.company_id,'support.read') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)) AND t.status IN ('open','investigating','mitigated') AND (?::text IS NULL OR position(lower(?) in lower(t.title||' '||t.severity||' '||t.status||' '||t.id))>0) AND (?::bigint IS NULL OR (t.updated_at<? OR (t.updated_at=? AND t.id>?))) ORDER BY t.updated_at DESC,t.id ASC LIMIT ?";
+const READ_EXEC_INCIDENT_EVIDENCE_SEARCH: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_EXEC_INCIDENT_EVIDENCE_SEARCH,
+    sql: SQL_EXEC_INCIDENT_EVIDENCE_SEARCH,
+    bind_count: 15,
+};
+
+/// Native successors of the TypeScript executive Support ticket evidence
+/// search, one kind per closed projection/state variant. Optional query and
+/// cursor values are NULL-safe positional binds; the caller binds 18 values.
+pub const RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN: &str = "support_rd_exec_ticket_evidence_search_open";
+const SQL_EXEC_TICKET_EVIDENCE_SEARCH_OPEN: &str = "SELECT t.id,t.title,t.status,t.due_date,t.updated_at,t.version\n    FROM support_tickets t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)\n   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))) AND (t.source_record_json IS NULL OR (t.source_record_json::jsonb->>'kind'='pos_sale' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='asset' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='pms_record' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb)))) AND t.status NOT IN ('closed','cancelled') AND (?::text IS NULL OR position(lower(?) in lower(concat_ws(' ',t.id,t.title,t.status,t.due_date)))>0) AND (?::bigint IS NULL OR (t.updated_at<? OR (t.updated_at=? AND t.id>?))) ORDER BY t.updated_at DESC,t.id ASC LIMIT ?";
+const READ_EXEC_TICKET_EVIDENCE_SEARCH_OPEN: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN,
+    sql: SQL_EXEC_TICKET_EVIDENCE_SEARCH_OPEN,
+    bind_count: 18,
+};
+pub const RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE: &str = "support_rd_exec_ticket_evidence_search_overdue";
+const SQL_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE: &str = "SELECT t.id,t.title,t.status,t.due_date,t.updated_at,t.version,t.sla_clock_json->>'state' sla_state,t.sla_clock_json->>'dueAt' sla_due_at\n    FROM support_tickets t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)\n   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))) AND (t.source_record_json IS NULL OR (t.source_record_json::jsonb->>'kind'='pos_sale' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='asset' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='pms_record' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb)))) AND t.status NOT IN ('closed','cancelled') AND t.sla_clock_json->>'state'='running' AND CASE\n    WHEN t.sla_clock_json->>'dueAt' ~ '^[0-9]+$'\n      THEN (t.sla_clock_json->>'dueAt')::numeric < floor(extract(epoch FROM clock_timestamp())*1000)::numeric\n    ELSE FALSE END AND (?::text IS NULL OR position(lower(?) in lower(concat_ws(' ',t.id,t.title,t.status,t.due_date),t.sla_clock_json->>'state',t.sla_clock_json->>'dueAt'))>0) AND (?::bigint IS NULL OR (t.updated_at<? OR (t.updated_at=? AND t.id>?))) ORDER BY t.updated_at DESC,t.id ASC LIMIT ?";
+const READ_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE,
+    sql: SQL_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE,
+    bind_count: 18,
+};
+
+/// Native successors of the TypeScript executive Support ticket by-id
+/// evidence reads. The caller binds
+/// `[id, company, branch, branch, department, department, assignment, user,
+/// role, pos_ids_json, asset_ids_json, pms_ids_json]`.
+pub const RD_EXEC_TICKET_EVIDENCE_READ_OPEN: &str = "support_rd_exec_ticket_evidence_read_open";
+const SQL_EXEC_TICKET_EVIDENCE_READ_OPEN: &str = "SELECT t.id,t.title,t.status,t.due_date,t.updated_at,t.version\n    FROM support_tickets t WHERE t.id=? AND t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)\n   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))) AND (t.source_record_json IS NULL OR (t.source_record_json::jsonb->>'kind'='pos_sale' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='asset' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='pms_record' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb)))) AND t.status NOT IN ('closed','cancelled') LIMIT 1";
+const READ_EXEC_TICKET_EVIDENCE_READ_OPEN: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_EXEC_TICKET_EVIDENCE_READ_OPEN,
+    sql: SQL_EXEC_TICKET_EVIDENCE_READ_OPEN,
+    bind_count: 12,
+};
+pub const RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE: &str = "support_rd_exec_ticket_evidence_read_overdue";
+const SQL_EXEC_TICKET_EVIDENCE_READ_OVERDUE: &str = "SELECT t.id,t.title,t.status,t.due_date,t.updated_at,t.version,t.sla_clock_json->>'state' sla_state,t.sla_clock_json->>'dueAt' sla_due_at\n    FROM support_tickets t WHERE t.id=? AND t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)\n   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))) AND (t.source_record_json IS NULL OR (t.source_record_json::jsonb->>'kind'='pos_sale' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='asset' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='pms_record' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb)))) AND t.status NOT IN ('closed','cancelled') AND t.sla_clock_json->>'state'='running' AND CASE\n    WHEN t.sla_clock_json->>'dueAt' ~ '^[0-9]+$'\n      THEN (t.sla_clock_json->>'dueAt')::numeric < floor(extract(epoch FROM clock_timestamp())*1000)::numeric\n    ELSE FALSE END LIMIT 1";
+const READ_EXEC_TICKET_EVIDENCE_READ_OVERDUE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE,
+    sql: SQL_EXEC_TICKET_EVIDENCE_READ_OVERDUE,
+    bind_count: 12,
+};
+
+/// Native successor of the TypeScript Support evidence eligibility witness.
+/// The caller binds `[ticket_id, owner_user_id]` and receives one `ok` row
+/// only when the current owner employment/assignment still permits evidence.
+pub const RD_EVIDENCE_ELIGIBILITY: &str = "support_rd_evidence_eligibility";
+const SQL_EVIDENCE_ELIGIBILITY: &str = "SELECT 1 AS ok FROM support_tickets t WHERE t.id=? AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=?::text AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))";
+const READ_EVIDENCE_ELIGIBILITY: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_EVIDENCE_ELIGIBILITY,
+    sql: SQL_EVIDENCE_ELIGIBILITY,
+    bind_count: 2,
+};
+
+/// Native successors of the TypeScript Support ticket-portal and package
+/// caller-unit locks. These are executable statements, never writes: the
+/// planned lock runs on the already-open owner transaction exactly as the
+/// retired literals did. Caller binds are listed per kind.
+pub const RD_TICKET_PORTAL_UNIT_LOCKS: &str = "support_rd_ticket_portal_unit_locks";
+const SQL_TICKET_PORTAL_UNIT_LOCKS: &str = "LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE";
+const READ_TICKET_PORTAL_UNIT_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_UNIT_LOCKS,
+    sql: SQL_TICKET_PORTAL_UNIT_LOCKS,
+    bind_count: 0,
+};
+pub const RD_TICKET_PORTAL_COMPANY_LOCK: &str = "support_rd_ticket_portal_company_lock";
+const SQL_TICKET_PORTAL_COMPANY_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
+const READ_TICKET_PORTAL_COMPANY_LOCK: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_COMPANY_LOCK,
+    sql: SQL_TICKET_PORTAL_COMPANY_LOCK,
+    bind_count: 1,
+};
+pub const RD_TICKET_PORTAL_SOURCE_LOCKS: &str = "support_rd_ticket_portal_source_locks";
+const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events,support_ticket_portal_bindings,support_ticket_portal_events,support_ticket_portal_identities,support_ticket_portal_reads,support_ticket_portal_responses,support_ticket_portal_acknowledgements IN SHARE ROW EXCLUSIVE MODE";
+const READ_TICKET_PORTAL_SOURCE_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_SOURCE_LOCKS,
+    sql: SQL_TICKET_PORTAL_SOURCE_LOCKS,
+    bind_count: 0,
+};
+pub const RD_SUPPORT_PACKAGE_COMMAND_LOCKS: &str = "support_rd_support_package_command_locks";
+const SQL_SUPPORT_PACKAGE_COMMAND_LOCKS: &str = "LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE";
+const READ_SUPPORT_PACKAGE_COMMAND_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SUPPORT_PACKAGE_COMMAND_LOCKS,
+    sql: SQL_SUPPORT_PACKAGE_COMMAND_LOCKS,
+    bind_count: 0,
+};
+pub const RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS: &str = "support_rd_support_package_obligation_locks";
+const SQL_SUPPORT_PACKAGE_OBLIGATION_LOCKS: &str = "LOCK TABLE support_tickets,support_incidents,support_sessions,support_capabilities,support_sla_alerts IN SHARE MODE";
+const READ_SUPPORT_PACKAGE_OBLIGATION_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS,
+    sql: SQL_SUPPORT_PACKAGE_OBLIGATION_LOCKS,
+    bind_count: 0,
+};
+pub const RD_SUPPORT_PACKAGE_PORTAL_LOCKS: &str = "support_rd_support_package_portal_locks";
+const SQL_SUPPORT_PACKAGE_PORTAL_LOCKS: &str = "LOCK TABLE support_ticket_portal_bindings,support_ticket_portal_events,support_ticket_portal_identities,support_ticket_portal_reads,support_ticket_portal_responses,support_ticket_portal_acknowledgements IN SHARE MODE";
+const READ_SUPPORT_PACKAGE_PORTAL_LOCKS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SUPPORT_PACKAGE_PORTAL_LOCKS,
+    sql: SQL_SUPPORT_PACKAGE_PORTAL_LOCKS,
+    bind_count: 0,
+};
+
+/// Native caller-unit assertions for Support evidence. The axum guard route
+/// returns the fixed boolean condition; the caller hands it to the unchanged
+/// Workflow assertion writer on its own open unit. No SQL is accepted.
+pub struct NativeSupportGuard {
+    pub kind: &'static str,
+    pub condition: &'static str,
+    pub bind_count: usize,
+}
+pub const GD_EVIDENCE_MANAGER: &str = "support_gd_evidence_manager";
+const GUARD_EVIDENCE_MANAGER: NativeSupportGuard = NativeSupportGuard {
+    kind: GD_EVIDENCE_MANAGER,
+    condition: "EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer') AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=?::text AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))))",
+    bind_count: 8,
+};
+pub const GD_EVIDENCE_OWNER: &str = "support_gd_evidence_owner";
+const GUARD_EVIDENCE_OWNER: NativeSupportGuard = NativeSupportGuard {
+    kind: GD_EVIDENCE_OWNER,
+    condition: "EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer') AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=t.owner_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) AND t.owner_id=?)",
+    bind_count: 8,
+};
+
+
 const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_SERVICE_COVERAGE_HISTORY,
     READ_SERVICE_TEAM_COVERAGE,
@@ -948,6 +1093,20 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_TICKET_BY_ID,
     READ_INCIDENT_BY_ID,
     READ_INCIDENT_WORK,
+    READ_EXEC_INCIDENT_EVIDENCE_SEARCH,
+    READ_EXEC_TICKET_EVIDENCE_SEARCH_OPEN,
+    READ_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE,
+    READ_EXEC_TICKET_EVIDENCE_READ_OPEN,
+    READ_EXEC_TICKET_EVIDENCE_READ_OVERDUE,
+    READ_EVIDENCE_ELIGIBILITY,
+    READ_TICKET_PORTAL_UNIT_LOCKS,
+    READ_TICKET_PORTAL_COMPANY_LOCK,
+    READ_TICKET_PORTAL_SOURCE_LOCKS,
+    READ_SUPPORT_PACKAGE_COMMAND_LOCKS,
+    READ_SUPPORT_PACKAGE_OBLIGATION_LOCKS,
+    READ_SUPPORT_PACKAGE_PORTAL_LOCKS,
+    READ_TICKET_PORTAL_IMAGE_FULL,
+    READ_TICKET_PORTAL_IMAGE_CORE,
 ];
 
 /// A planned owner read fragment. Unlike [`NativeSupportReadStatement`], a
@@ -986,33 +1145,50 @@ const READ_TICKET_PORTAL_CUSTOMER_PURCHASE: NativeSupportReadFragment = NativeSu
     tail_bind_counts: &[0],
 };
 
-/// Native successor of the TypeScript full ticket-portal image aggregate.
-/// The caller prefixes the selected-bindings CTE (which owns the variable id
-/// binds) and appends this fixed 0-bind aggregate.
-pub const RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL: &str = "support_rd_ticket_portal_image_aggregate_full";
-const SQL_TICKET_PORTAL_IMAGE_AGGREGATE_FULL: &str = "SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.id) FROM selected binding),(SELECT jsonb_agg(to_jsonb(ticket) ORDER BY ticket.id) FROM support_tickets ticket WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.ticket_id=ticket.id)),(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_ticket_portal_events event WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=event.binding_id)),(SELECT jsonb_agg(to_jsonb(identity) ORDER BY identity.binding_id) FROM support_ticket_portal_identities identity WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=identity.binding_id)),(SELECT jsonb_agg(to_jsonb(read) ORDER BY read.id) FROM support_ticket_portal_reads read WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=read.binding_id)),(SELECT jsonb_agg(to_jsonb(response) ORDER BY response.id) FROM support_ticket_portal_responses response WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=response.binding_id)),(SELECT jsonb_agg(to_jsonb(ack) ORDER BY ack.id) FROM support_ticket_portal_acknowledgements ack WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=ack.binding_id)))::text image";
-const READ_TICKET_PORTAL_IMAGE_AGGREGATE_FULL: NativeSupportReadFragment = NativeSupportReadFragment {
-    kind: RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,
-    sql: SQL_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,
-    tail_bind_counts: &[0],
+/// The full ticket-portal image aggregate body. One macro keeps the retired
+/// fragment literal and the full executable read on the exact same bytes; the
+/// only parameterization change is the variable binding-id list.
+macro_rules! sql_ticket_portal_image_aggregate_full {
+    () => {
+        "SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.id) FROM selected binding),(SELECT jsonb_agg(to_jsonb(ticket) ORDER BY ticket.id) FROM support_tickets ticket WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.ticket_id=ticket.id)),(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_ticket_portal_events event WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=event.binding_id)),(SELECT jsonb_agg(to_jsonb(identity) ORDER BY identity.binding_id) FROM support_ticket_portal_identities identity WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=identity.binding_id)),(SELECT jsonb_agg(to_jsonb(read) ORDER BY read.id) FROM support_ticket_portal_reads read WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=read.binding_id)),(SELECT jsonb_agg(to_jsonb(response) ORDER BY response.id) FROM support_ticket_portal_responses response WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=response.binding_id)),(SELECT jsonb_agg(to_jsonb(ack) ORDER BY ack.id) FROM support_ticket_portal_acknowledgements ack WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=ack.binding_id)))::text image"
+    };
+}
+macro_rules! sql_ticket_portal_image_aggregate_core {
+    () => {
+        "SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.id) FROM selected binding),(SELECT jsonb_agg(to_jsonb(ticket) ORDER BY ticket.id) FROM support_tickets ticket WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.ticket_id=ticket.id)),(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_ticket_portal_events event WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=event.binding_id)),(SELECT jsonb_agg(to_jsonb(response) ORDER BY response.id) FROM support_ticket_portal_responses response WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=response.binding_id)))::text image"
+    };
+}
+
+/// Native successor of the TypeScript full ticket-portal image read. The
+/// caller binds `[binding_ids_json]`; the selected-bindings CTE and the image
+/// aggregate are fixed native SQL, so no TypeScript CTE or bind list remains.
+pub const RD_TICKET_PORTAL_IMAGE_FULL: &str = "support_rd_ticket_portal_image_full";
+const SQL_TICKET_PORTAL_IMAGE_FULL: &str = concat!(
+    "WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))) ",
+    sql_ticket_portal_image_aggregate_full!()
+);
+const READ_TICKET_PORTAL_IMAGE_FULL: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_IMAGE_FULL,
+    sql: SQL_TICKET_PORTAL_IMAGE_FULL,
+    bind_count: 1,
 };
 
-/// Native successor of the TypeScript core ticket-portal image aggregate.
-/// The caller prefixes the selected-bindings CTE and appends this fixed 0-bind
-/// aggregate.
-pub const RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE: &str = "support_rd_ticket_portal_image_aggregate_core";
-const SQL_TICKET_PORTAL_IMAGE_AGGREGATE_CORE: &str = "SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.id) FROM selected binding),(SELECT jsonb_agg(to_jsonb(ticket) ORDER BY ticket.id) FROM support_tickets ticket WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.ticket_id=ticket.id)),(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_ticket_portal_events event WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=event.binding_id)),(SELECT jsonb_agg(to_jsonb(response) ORDER BY response.id) FROM support_ticket_portal_responses response WHERE EXISTS(SELECT 1 FROM selected binding WHERE binding.id=response.binding_id)))::text image";
-const READ_TICKET_PORTAL_IMAGE_AGGREGATE_CORE: NativeSupportReadFragment = NativeSupportReadFragment {
-    kind: RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE,
-    sql: SQL_TICKET_PORTAL_IMAGE_AGGREGATE_CORE,
-    tail_bind_counts: &[0],
+/// Native successor of the TypeScript core ticket-portal image read. The
+/// caller binds `[binding_ids_json]` and receives the same text image shape.
+pub const RD_TICKET_PORTAL_IMAGE_CORE: &str = "support_rd_ticket_portal_image_core";
+const SQL_TICKET_PORTAL_IMAGE_CORE: &str = concat!(
+    "WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))) ",
+    sql_ticket_portal_image_aggregate_core!()
+);
+const READ_TICKET_PORTAL_IMAGE_CORE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_IMAGE_CORE,
+    sql: SQL_TICKET_PORTAL_IMAGE_CORE,
+    bind_count: 1,
 };
 
 const FRAGMENTS: &[NativeSupportReadFragment] = &[
     READ_TICKET_PORTAL_VALID_BINDINGS,
     READ_TICKET_PORTAL_CUSTOMER_PURCHASE,
-    READ_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,
-    READ_TICKET_PORTAL_IMAGE_AGGREGATE_CORE,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -1023,6 +1199,16 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeSupportReadStatement>
 /// Resolve an allow-listed owner read fragment. Any unregistered kind fails closed.
 pub fn read_fragment(kind: &str) -> Option<&'static NativeSupportReadFragment> {
     FRAGMENTS.iter().find(|fragment| fragment.kind == kind)
+}
+
+/// The closed Support caller-unit guard registry. The route returns the fixed
+/// boolean condition only; callers pass it to the unchanged Workflow assertion
+/// writer on their own open unit.
+const GUARDS: &[NativeSupportGuard] = &[GUARD_EVIDENCE_MANAGER, GUARD_EVIDENCE_OWNER];
+
+/// Resolve an allow-listed caller-unit guard. Any unregistered kind fails closed.
+pub fn guard_statement(kind: &str) -> Option<&'static NativeSupportGuard> {
+    GUARDS.iter().find(|guard| guard.kind == kind)
 }
 
 #[cfg(test)]
@@ -1195,13 +1381,44 @@ mod tests {
             (RD_TICKET_BY_ID, SQL_TICKET_BY_ID, 9usize),
             (RD_INCIDENT_BY_ID, SQL_INCIDENT_BY_ID, 10usize),
             (RD_INCIDENT_WORK, SQL_INCIDENT_WORK, 9usize),
+            (
+                RD_EXEC_INCIDENT_EVIDENCE_SEARCH,
+                SQL_EXEC_INCIDENT_EVIDENCE_SEARCH,
+                15usize,
+            ),
+            (
+                RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN,
+                SQL_EXEC_TICKET_EVIDENCE_SEARCH_OPEN,
+                18usize,
+            ),
+            (
+                RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE,
+                SQL_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE,
+                18usize,
+            ),
+            (
+                RD_EXEC_TICKET_EVIDENCE_READ_OPEN,
+                SQL_EXEC_TICKET_EVIDENCE_READ_OPEN,
+                12usize,
+            ),
+            (
+                RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE,
+                SQL_EXEC_TICKET_EVIDENCE_READ_OVERDUE,
+                12usize,
+            ),
+            (RD_EVIDENCE_ELIGIBILITY, SQL_EVIDENCE_ELIGIBILITY, 2usize),
+            (RD_TICKET_PORTAL_IMAGE_FULL, SQL_TICKET_PORTAL_IMAGE_FULL, 1usize),
+            (RD_TICKET_PORTAL_IMAGE_CORE, SQL_TICKET_PORTAL_IMAGE_CORE, 1usize),
         ];
         for (kind, sql, binds) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
             assert_eq!(statement.kind, kind);
             assert_eq!(statement.sql, sql);
             assert_eq!(statement.bind_count, binds);
-            assert!(sql.starts_with("SELECT "), "owner read must be SELECT-only: {sql}");
+            assert!(
+                sql.starts_with("SELECT ") || sql.starts_with("WITH selected AS("),
+                "owner read must be SELECT-only: {sql}"
+            );
             for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
                 assert!(!sql.contains(forbidden), "owner read must not mutate: {forbidden}");
             }
@@ -1217,7 +1434,59 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 51);
+        assert_eq!(STATEMENTS.len(), 65);
+    }
+
+    #[test]
+    fn caller_unit_locks_and_guards_are_fixed_owner_plans() {
+        let locks = [
+            (RD_TICKET_PORTAL_UNIT_LOCKS, 0usize),
+            (RD_TICKET_PORTAL_COMPANY_LOCK, 1usize),
+            (RD_TICKET_PORTAL_SOURCE_LOCKS, 0usize),
+            (RD_SUPPORT_PACKAGE_COMMAND_LOCKS, 0usize),
+            (RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS, 0usize),
+            (RD_SUPPORT_PACKAGE_PORTAL_LOCKS, 0usize),
+        ];
+        for (kind, binds) in locks {
+            let statement = read_statement(kind).expect("registered caller-unit lock");
+            assert_eq!(statement.bind_count, binds);
+            assert_eq!(statement.sql.matches('?').count(), binds);
+            assert!(
+                statement.sql.starts_with("LOCK TABLE ") || statement.sql.starts_with("SELECT pg_advisory_xact_lock("),
+                "lock must stay a fixed lock statement: {}",
+                statement.sql
+            );
+            assert!(!statement.sql.contains(';'));
+        }
+        assert_eq!(
+            read_statement(RD_TICKET_PORTAL_UNIT_LOCKS).unwrap().sql,
+            "LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE"
+        );
+        assert_eq!(
+            read_statement(RD_TICKET_PORTAL_COMPANY_LOCK).unwrap().sql,
+            "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"
+        );
+        assert_eq!(
+            read_statement(RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS).unwrap().sql,
+            "LOCK TABLE support_tickets,support_incidents,support_sessions,support_capabilities,support_sla_alerts IN SHARE MODE"
+        );
+
+        let guards = [
+            (GD_EVIDENCE_MANAGER, GUARD_EVIDENCE_MANAGER.condition, 8usize),
+            (GD_EVIDENCE_OWNER, GUARD_EVIDENCE_OWNER.condition, 8usize),
+        ];
+        for (kind, condition, binds) in guards {
+            let guard = guard_statement(kind).expect("registered caller-unit guard");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.condition, condition);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(condition.matches('?').count(), binds);
+            assert!(condition.starts_with("EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=?"));
+            assert!(!condition.contains(';'));
+        }
+        assert!(guard_statement(GD_EVIDENCE_MANAGER).unwrap().condition.contains("a.user_id=?::text"));
+        assert!(guard_statement(GD_EVIDENCE_OWNER).unwrap().condition.contains("a.user_id=t.owner_id"));
+        assert!(guard_statement(GD_EVIDENCE_OWNER).unwrap().condition.ends_with("AND t.owner_id=?)"));
     }
 
     #[test]
@@ -1550,14 +1819,9 @@ mod tests {
 
     #[test]
     fn ticket_portal_fragments_pin_closed_tail_shapes() {
-        assert_eq!(FRAGMENTS.len(), 4);
+        assert_eq!(FRAGMENTS.len(), 2);
         assert!(read_fragment("support_rd_unknown_fragment").is_none());
-        for kind in [
-            RD_TICKET_PORTAL_VALID_BINDINGS,
-            RD_TICKET_PORTAL_CUSTOMER_PURCHASE,
-            RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,
-            RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE,
-        ] {
+        for kind in [RD_TICKET_PORTAL_VALID_BINDINGS, RD_TICKET_PORTAL_CUSTOMER_PURCHASE] {
             assert!(read_statement(kind).is_none(), "fragments are not executable reads");
         }
 
@@ -1574,18 +1838,19 @@ mod tests {
         assert!(purchase.sql.contains("support_portal_clock.now_ms"));
         assert_eq!(purchase.sql.matches('?').count(), 0);
 
-        let full = read_fragment(RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL).expect("full image aggregate");
-        assert_eq!(full.tail_bind_counts, &[0]);
-        assert!(full.sql.starts_with("SELECT jsonb_build_array("));
+        let full = read_statement(RD_TICKET_PORTAL_IMAGE_FULL).expect("full image read");
+        assert_eq!(full.bind_count, 1);
+        assert!(full.sql.starts_with("WITH selected AS(SELECT * FROM support_ticket_portal_bindings WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))) SELECT jsonb_build_array("));
         assert!(full.sql.contains("support_ticket_portal_reads"));
         assert!(full.sql.contains("support_ticket_portal_acknowledgements"));
-        assert_eq!(full.sql.matches('?').count(), 0);
+        assert_eq!(full.sql.matches('?').count(), 1);
 
-        let core = read_fragment(RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE).expect("core image aggregate");
-        assert_eq!(core.tail_bind_counts, &[0]);
+        let core = read_statement(RD_TICKET_PORTAL_IMAGE_CORE).expect("core image read");
+        assert_eq!(core.bind_count, 1);
+        assert!(core.sql.starts_with("WITH selected AS("));
         assert!(!core.sql.contains("support_ticket_portal_reads"));
         assert!(!core.sql.contains("support_ticket_portal_acknowledgements"));
-        assert_eq!(core.sql.matches('?').count(), 0);
+        assert_eq!(core.sql.matches('?').count(), 1);
 
         for fragment in FRAGMENTS {
             assert!(

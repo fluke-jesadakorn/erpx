@@ -54,17 +54,16 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(support).toContain('requirePurchase("support.tickets")');
         expect(src('adapters/support-ticket-read.ts')).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
         expect(src('adapters/service-access.ts')).not.toContain('activeAssignmentSql');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/ticket-portal-image-sql.ts')).not.toContain('portalImageAggregateSql');
         expect(src('adapters/support-incidents.ts')).toContain('const scopedWorkspaceListSql = (columns: string, table: string, extra: string) =>');
         expect(src('adapters/ticket-guard-sources.ts')).toContain('export const ticketGuardExistsSql = (predicate: string) =>');
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
-        expect(src('adapters/support-evidence.ts')).toContain('const evidenceEligibilitySelect = () =>');
-        expect(src('adapters/executive-main-evidence-sources.ts')).toContain('const evidenceSelect = (columns: string, body: string) =>');
+        expect(src('adapters/support-evidence.ts')).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
+        expect(src('adapters/executive-main-evidence-sources.ts')).toContain('SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH');
         expect(src('adapters/actor-scope-read-sql.ts')).toContain('export const actorScopeCteSql = (extraColumns: string) =>');
     });
 
@@ -100,7 +99,7 @@ describe('Support SLA policy native read port (r28)', () => {
         walk(srcRoot);
         // The two shared SQL renderers are residual under
         // retire.support.read-tail-r43-r45-renderers.
-        expect(total).toBe(20);
+        expect(total).toBe(19);
         expect(total).toBeLessThanOrEqual(20);
         expect(total).toBeLessThan(50);
     });

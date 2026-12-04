@@ -31,9 +31,9 @@ describe('Support read-tail r22 ticket guard family', () => {
         expect(ticketGuardExistsSql(`t.version=? AND t.company_id=? AND ${access}`)).toBe(beforeTicket);
         expect(ticketGuardExistsSql(`t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer') AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND ${eligible}`)).toBe(beforeEvidence);
         expect(ticketRead).toContain('ticketGuardExistsSql(`t.version=? AND t.company_id=? AND ${access.sql}`)');
-        expect(evidence).toContain(`ticketGuardExistsSql(\`t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer')`);
+        expect(evidence).toContain('nativeSupportGuard(manager ? SUPPORT_GD_EVIDENCE_MANAGER : SUPPORT_GD_EVIDENCE_OWNER');
         expect(ticketRead.match(/ticketGuardExistsSql\(/g) ?? []).toHaveLength(1);
-        expect(evidence.match(/ticketGuardExistsSql\(/g) ?? []).toHaveLength(1);
+        expect(evidence.match(/ticketGuardExistsSql\(/g) ?? []).toHaveLength(0);
         expect(ticketRead).toContain('[id, version, a.companyId, ...access.bindings]');
         expect(evidence).toContain('[id, a.companyId, expectedVersion, a.branchId, a.branchId, a.departmentId, a.departmentId, a.userId]');
         expect(ticketRead).not.toContain('EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND t.version');
@@ -46,10 +46,9 @@ describe('Support read-tail r22 ticket guard family', () => {
         expect(src('adapters/eligibility-projection-sources.ts')).toContain('export const supportAssignmentAccessSql = (alias: string, pad: string, tail: string) =>');
         expect(src('adapters/ticket-portal.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_DECISION_REPLAY');
         expect(src('adapters/ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
-        expect(src('adapters/ticket-portal-image-sql.ts')).not.toContain('portalImageAggregateSql');
         expect(src('adapters/support-incidents.ts')).toContain('const scopedWorkspaceListSql = (columns: string, table: string, extra: string) =>');
         expect(ticketRead).not.toContain('ticketEligibilitySelect');
-        expect(evidence).toContain('const evidenceEligibilitySelect = () =>');
+        expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
         expect(ticketRead).toContain('SELECT id FROM support_tickets WHERE id=? AND company_id=? FOR SHARE');
         expect(ticketRead).toContain('await runtime.requirePurchase("support.tickets")');
         expect(evidence).toContain('await runtime.requirePurchase("support.evidence")');

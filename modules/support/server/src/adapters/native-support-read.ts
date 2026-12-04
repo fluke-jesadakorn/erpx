@@ -1,7 +1,8 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
 /**
@@ -59,8 +60,26 @@ export const SUPPORT_RD_SERVICE_TEAM_MEMBERS_NAMED = 'support_rd_service_team_me
 export const SUPPORT_RD_WORK_TEAM_COVERAGE = 'support_rd_work_team_coverage';
 export const SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS = 'support_rd_ticket_portal_valid_bindings';
 export const SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE = 'support_rd_ticket_portal_customer_purchase';
-export const SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL = 'support_rd_ticket_portal_image_aggregate_full';
-export const SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE = 'support_rd_ticket_portal_image_aggregate_core';
+export const SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL = 'support_rd_ticket_portal_image_full';
+export const SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE = 'support_rd_ticket_portal_image_core';
+export const SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH = 'support_rd_exec_incident_evidence_search';
+export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN = 'support_rd_exec_ticket_evidence_search_open';
+export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE = 'support_rd_exec_ticket_evidence_search_overdue';
+export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN = 'support_rd_exec_ticket_evidence_read_open';
+export const SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE = 'support_rd_exec_ticket_evidence_read_overdue';
+export const SUPPORT_RD_EVIDENCE_ELIGIBILITY = 'support_rd_evidence_eligibility';
+export const SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS = 'support_rd_ticket_portal_unit_locks';
+export const SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK = 'support_rd_ticket_portal_company_lock';
+export const SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS = 'support_rd_ticket_portal_source_locks';
+export const SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS = 'support_rd_support_package_command_locks';
+export const SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS = 'support_rd_support_package_obligation_locks';
+export const SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS = 'support_rd_support_package_portal_locks';
+
+/** Registered caller-unit guard conditions. The owner plans the fixed boolean
+ * expression; callers hand it to the unchanged Workflow assertion writer on
+ * their own open unit. No guard SQL is composed in TypeScript. */
+export const SUPPORT_GD_EVIDENCE_MANAGER = 'support_gd_evidence_manager';
+export const SUPPORT_GD_EVIDENCE_OWNER = 'support_gd_evidence_owner';
 
 /** Fragment kinds are planned but never executed by this bridge: the caller
  * appends one closed tail shape and executes the composed statement on its own
@@ -68,8 +87,6 @@ export const SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE = 'support_rd_ticket_
 const FRAGMENT_KINDS: ReadonlySet<string> = new Set([
   SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS,
   SUPPORT_RD_TICKET_PORTAL_CUSTOMER_PURCHASE,
-  SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_FULL,
-  SUPPORT_RD_TICKET_PORTAL_IMAGE_AGGREGATE_CORE,
 ]);
 
 export const SUPPORT_RD_SERVICE_SCOPE_COMPANY = 'support_rd_service_scope_company';
@@ -136,6 +153,27 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_INCIDENT_BY_ID]: 10,
   [SUPPORT_RD_TICKET_WORK]: 8,
   [SUPPORT_RD_INCIDENT_WORK]: 9,
+  [SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH]: 15,
+  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN]: 18,
+  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE]: 18,
+  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OPEN]: 12,
+  [SUPPORT_RD_EXEC_TICKET_EVIDENCE_READ_OVERDUE]: 12,
+  [SUPPORT_RD_EVIDENCE_ELIGIBILITY]: 2,
+  [SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS]: 0,
+  [SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK]: 1,
+  [SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS]: 0,
+  [SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS]: 0,
+  [SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS]: 0,
+  [SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS]: 0,
+  [SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL]: 1,
+  [SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE]: 1,
+};
+
+/** Fixed arity of every registered caller-unit guard condition, mirrored from
+ * the Rust guard registry. */
+const GUARD_BIND_COUNTS: Readonly<Record<string, number>> = {
+  [SUPPORT_GD_EVIDENCE_MANAGER]: 8,
+  [SUPPORT_GD_EVIDENCE_OWNER]: 8,
 };
 
 const unavailable = (): never => {
@@ -179,10 +217,16 @@ async function plan(
   kind: string,
   values: readonly unknown[],
   fragment: boolean,
+  guard = false,
 ): Promise<{ plan: PlannedSupportRead; tailBindCounts?: readonly number[] }> {
   if (fragment) {
     if (!FRAGMENT_KINDS.has(kind) || values.length !== 0) {
       throw new ApiError(422, 'SUPPORT_NATIVE_READ_BINDS_INVALID', 'The native Support fragment bind set does not match its registered kind.');
+    }
+  } else if (guard) {
+    const binds = GUARD_BIND_COUNTS[kind];
+    if (binds === undefined || values.length !== binds) {
+      throw new ApiError(422, 'SUPPORT_NATIVE_READ_BINDS_INVALID', 'The native Support guard bind set does not match its registered kind.');
     }
   } else {
     const binds = BIND_COUNTS[kind];
@@ -227,6 +271,10 @@ async function plan(
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
   const statement = statements[0];
   if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
+  if (guard) {
+    if (statement.guard !== true) return unavailable();
+    return { plan: { sql: statement.sql, values: statement.values } };
+  }
   if (fragment) {
     const tails = statement.tailBindCounts;
     if (
@@ -284,6 +332,21 @@ export async function nativeSupportReadFirst<T>(
   db: SqlDatabase,
 ): Promise<T | null> {
   return (await planAndRun<T>(kind, values, db)).result.results[0] ?? null;
+}
+
+/** Plan one owner guard condition and hand it to the unchanged Workflow
+ * assertion path on the caller's open unit. The condition is selected by the
+ * Rust allow-list; this bridge accepts no SQL from a caller and keeps no
+ * TypeScript guard mirror. */
+export async function nativeSupportGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  const { plan: planned } = await plan(kind, values, false, true);
+  return assertion(db, key, step, planned.sql, planned.values as (string | number | null)[]);
 }
 
 /** Same strict native plan, but also returns the owner-planned SQL for the

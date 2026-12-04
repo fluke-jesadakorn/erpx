@@ -98,8 +98,8 @@ describe('Support read-tail r40 by-id native family', () => {
         expect(ticketSource).not.toContain('ticketEligibilitySelect');
         expect(incidentSource).not.toContain('incidentEligibilitySelect');
         expect(src('adapters/ticket-guard-sources.ts')).toContain('export const ticketGuardExistsSql = (predicate: string) =>');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-        expect(src('adapters/ticket-portal-unit.ts')).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
+        expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
         expect(src('adapters/native_support_read_sql.rs')).toContain('LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT');
         expect(registry).not.toContain('FOR SHARE');
     });
@@ -107,8 +107,8 @@ describe('Support read-tail r40 by-id native family', () => {
     test('retains the Support SQL budget and counts the remaining wire plans', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(20);
+        expect(selectCount()).toBe(19);
         expect(selectCount()).toBeLessThan(37);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 51);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 65);');
     });
 });
