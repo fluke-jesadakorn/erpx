@@ -26,7 +26,38 @@ import {
   PEOPLE_PAYROLL_RD_LIFECYCLE_COMPENSATION_EXISTS,
   PEOPLE_PAYROLL_RD_LIFECYCLE_PRIOR_POLICY,
   PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ACTIVE,
+  PEOPLE_PAYROLL_RD_THAI_PAYROLL_PROFILE,
+  PEOPLE_PAYROLL_RD_THAI_PAYROLL_PRIOR_ITEMS,
+  PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY,
+  PEOPLE_PAYROLL_RD_OVERTIME_PREVIEW_TIME,
+  PEOPLE_PAYROLL_RD_OVERTIME_OVERLAP,
+  PEOPLE_PAYROLL_RD_OVERTIME_ROSTER_SHIFT_EFFECT,
+  PEOPLE_PAYROLL_RD_OVERTIME_REVIEWER,
+  PEOPLE_PAYROLL_RD_OVERTIME_RECORD,
+  PEOPLE_PAYROLL_RD_OVERTIME_TIME_CONFLICT,
+  PEOPLE_PAYROLL_RD_PAYROLL_PENDING_TIME_COUNT,
+  PEOPLE_PAYROLL_RD_PAYROLL_CONTRACTOR_COUNT,
 } from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-read';
+import {
+  PP_GUARD_THAI_ENGAGEMENT_VERSION,
+  PP_GUARD_THAI_PROFILE_VERSION,
+  PP_GUARD_THAI_PROFILE_OVERLAP,
+  PP_GUARD_THAI_PACK_EFFECTIVE,
+  PP_GUARD_THAI_PROFILE_APPROVED,
+  PP_GUARD_THAI_RETAINED_YTD_COUNT,
+  PP_GUARD_THAI_RETAINED_YTD_ITEM,
+  thaiPayrollProfile,
+  thaiPayrollPriorItems,
+  overtimeEligibility,
+  overtimePreviewTime,
+  overtimeOverlap,
+  overtimeRosterShiftEffect,
+  overtimeReviewer,
+  overtimeRecord,
+  overtimeTimeConflict,
+  payrollPendingTimeCount,
+  payrollContractorCount,
+} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r26-native';
 import {
   expenseDecisions,
   expensePeopleOptions,
@@ -83,6 +114,19 @@ const JOB_SAVED = "SELECT review_snapshot FROM people_lifecycle_cases WHERE id=?
 const JOB_COMPENSATION = "SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? LIMIT 1";
 const JOB_POLICY = "SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1";
 const JOB_ACTIVE = "SELECT people_case_active(?,?) ok";
+// r26 tail literals retired from payroll-statutory.ts, overtime.ts and
+// payroll-readiness.ts. Byte-identity oracles only.
+const THAI_PROFILE = 'SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?';
+const THAI_PRIOR = "SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id";
+const OT_ELIGIBLE = 'SELECT eligible FROM overtime_eligibility WHERE company_id=? AND engagement_id=?';
+const OT_PREVIEW = 'SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,(extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,\n to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,\'YYYY-MM-DD"T"HH24:MI\') local_start,to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,\'YYYY-MM-DD"T"HH24:MI\') local_end';
+const OT_OVERLAP = "SELECT id FROM overtime_requests WHERE company_id=? AND engagement_id=? AND id IS DISTINCT FROM ? AND state NOT IN ('draft','withdrawn','rejected') AND starts_at<? AND ends_at>? LIMIT 1";
+const OT_ROSTER = "SELECT 1 FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id JOIN people_roster_assignments a ON a.shift_id=s.id WHERE s.id=? AND w.company_id=? AND w.state='published' AND s.state='active' AND a.state='assigned' AND a.engagement_id=?";
+const OT_REVIEWER = 'SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=?';
+const OT_RECORD = 'SELECT * FROM overtime_requests WHERE id=? AND company_id=?';
+const OT_CONFLICT = "SELECT id FROM hr_time_entries WHERE company_id=? AND engagement_id=? AND work_date BETWEEN ? AND ? AND overtime_hours>0 AND status IN ('draft','submitted','approved') LIMIT 1";
+const PENDING_TIME = "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')";
+const CONTRACTORS = "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)";
 
 const cases = [
   { name: 'expense-decisions', kind: PEOPLE_PAYROLL_RD_EXPENSE_DECISIONS, sql: DECISIONS, values: ['company', 'expense-1'], rs: 'EXPENSE_DECISIONS', run: (db: never) => expenseDecisions(db, 'company', 'expense-1') },
@@ -107,12 +151,30 @@ const cases = [
   { name: 'job-compensation', kind: PEOPLE_PAYROLL_RD_LIFECYCLE_COMPENSATION_EXISTS, sql: JOB_COMPENSATION, values: ['eng-1'], rs: 'LIFECYCLE_COMPENSATION_EXISTS', run: (db: never) => lifecycleCompensationExists(db, 'eng-1') },
   { name: 'job-policy', kind: PEOPLE_PAYROLL_RD_LIFECYCLE_PRIOR_POLICY, sql: JOB_POLICY, values: ['company', 'eng-1', '2026-01-01'], rs: 'LIFECYCLE_PRIOR_POLICY', run: (db: never) => lifecyclePriorPolicy(db, 'company', 'eng-1', '2026-01-01') },
   { name: 'job-active', kind: PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ACTIVE, sql: JOB_ACTIVE, values: ['case-1', 1000], rs: 'LIFECYCLE_CASE_ACTIVE', run: (db: never) => lifecycleCaseActive(db, 'case-1', 1000) },
+  { name: 'thai-profile', kind: PEOPLE_PAYROLL_RD_THAI_PAYROLL_PROFILE, sql: THAI_PROFILE, values: ['profile-1', 'company'], rs: 'THAI_PAYROLL_PROFILE', run: (db: never) => thaiPayrollProfile(db, 'profile-1', 'company') },
+  { name: 'thai-prior', kind: PEOPLE_PAYROLL_RD_THAI_PAYROLL_PRIOR_ITEMS, sql: THAI_PRIOR, values: ['company', 'eng-1', '2026-01-01', '2026-12-31', 'item-1', '2026-03-01'], rs: 'THAI_PAYROLL_PRIOR_ITEMS', run: (db: never) => thaiPayrollPriorItems(db, 'company', 'eng-1', '2026-01-01', '2026-12-31', 'item-1', '2026-03-01') },
+  { name: 'ot-eligibility', kind: PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY, sql: OT_ELIGIBLE, values: ['company', 'eng-1'], rs: 'OVERTIME_ELIGIBILITY', run: (db: never) => overtimeEligibility(db, 'company', 'eng-1') },
+  { name: 'ot-preview', kind: PEOPLE_PAYROLL_RD_OVERTIME_PREVIEW_TIME, sql: OT_PREVIEW, values: ['2026-01-01T09:00', 'Asia/Bangkok', '2026-01-01T18:00', 'Asia/Bangkok', '2026-01-01T09:00', 'Asia/Bangkok', 'Asia/Bangkok', '2026-01-01T18:00', 'Asia/Bangkok', 'Asia/Bangkok'], rs: 'OVERTIME_PREVIEW_TIME', run: (db: never) => overtimePreviewTime(db, '2026-01-01T09:00', 'Asia/Bangkok', '2026-01-01T18:00', 'Asia/Bangkok', '2026-01-01T09:00', 'Asia/Bangkok', 'Asia/Bangkok', '2026-01-01T18:00', 'Asia/Bangkok', 'Asia/Bangkok') },
+  { name: 'ot-overlap', kind: PEOPLE_PAYROLL_RD_OVERTIME_OVERLAP, sql: OT_OVERLAP, values: ['company', 'eng-1', 'ot-1', 200, 100], rs: 'OVERTIME_OVERLAP', run: (db: never) => overtimeOverlap(db, 'company', 'eng-1', 'ot-1', 200, 100) },
+  { name: 'ot-roster', kind: PEOPLE_PAYROLL_RD_OVERTIME_ROSTER_SHIFT_EFFECT, sql: OT_ROSTER, values: ['shift-1', 'company', 'eng-1'], rs: 'OVERTIME_ROSTER_SHIFT_EFFECT', run: (db: never) => overtimeRosterShiftEffect(db, 'shift-1', 'company', 'eng-1') },
+  { name: 'ot-reviewer', kind: PEOPLE_PAYROLL_RD_OVERTIME_REVIEWER, sql: OT_REVIEWER, values: ['company', 'user-1'], rs: 'OVERTIME_REVIEWER', run: (db: never) => overtimeReviewer(db, 'company', 'user-1') },
+  { name: 'ot-record', kind: PEOPLE_PAYROLL_RD_OVERTIME_RECORD, sql: OT_RECORD, values: ['ot-1', 'company'], rs: 'OVERTIME_RECORD', run: (db: never) => overtimeRecord(db, 'ot-1', 'company') },
+  { name: 'ot-conflict', kind: PEOPLE_PAYROLL_RD_OVERTIME_TIME_CONFLICT, sql: OT_CONFLICT, values: ['company', 'eng-1', '2026-01-01', '2026-01-31'], rs: 'OVERTIME_TIME_CONFLICT', run: (db: never) => overtimeTimeConflict(db, 'company', 'eng-1', '2026-01-01', '2026-01-31') },
+  { name: 'pending-time', kind: PEOPLE_PAYROLL_RD_PAYROLL_PENDING_TIME_COUNT, sql: PENDING_TIME, values: ['company', 'group-1', '2026-01-01', '2026-01-31'], rs: 'PAYROLL_PENDING_TIME_COUNT', run: (db: never) => payrollPendingTimeCount(db, 'company', 'group-1', '2026-01-01', '2026-01-31') },
+  { name: 'contractors', kind: PEOPLE_PAYROLL_RD_PAYROLL_CONTRACTOR_COUNT, sql: CONTRACTORS, values: ['company', 'group-1', '2026-01-31', '2026-01-01'], rs: 'PAYROLL_CONTRACTOR_COUNT', run: (db: never) => payrollContractorCount(db, 'company', 'group-1', '2026-01-31', '2026-01-01') },
 ];
 
 const guards = [
   { kind: 'pp_guard_expense_independent_claimant', rs: 'EXPENSE_INDEPENDENT_CLAIMANT', condition: "EXISTS(SELECT 1 FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND p.user_id IS DISTINCT FROM ?)", binds: 2 },
   { kind: 'pp_guard_expense_required_inputs', rs: 'EXPENSE_REQUIRED_INPUTS', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND length(business_purpose)>=5 AND length(receipt_reference)>=2)", binds: 1 },
   { kind: 'pp_guard_expense_unclaimed', rs: 'EXPENSE_UNCLAIMED', condition: "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')", binds: 1 },
+  { kind: PP_GUARD_THAI_ENGAGEMENT_VERSION, rs: 'THAI_ENGAGEMENT_VERSION', condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND currency='THB' AND worker_type='employee')", binds: 3 },
+  { kind: PP_GUARD_THAI_PROFILE_VERSION, rs: 'THAI_PROFILE_VERSION', condition: "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND status=? AND version=?)", binds: 4 },
+  { kind: PP_GUARD_THAI_PROFILE_OVERLAP, rs: 'THAI_PROFILE_OVERLAP', condition: "NOT EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE engagement_id=? AND company_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?)", binds: 5 },
+  { kind: PP_GUARD_THAI_PACK_EFFECTIVE, rs: 'THAI_PACK_EFFECTIVE', condition: "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status='active' AND record_version=? AND source_digest=? AND rules_json=?)", binds: 4 },
+  { kind: PP_GUARD_THAI_PROFILE_APPROVED, rs: 'THAI_PROFILE_APPROVED', condition: "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)", binds: 4 },
+  { kind: PP_GUARD_THAI_RETAINED_YTD_COUNT, rs: 'THAI_RETAINED_YTD_COUNT', condition: "(SELECT COUNT(*) FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=?)=?", binds: 7 },
+  { kind: PP_GUARD_THAI_RETAINED_YTD_ITEM, rs: 'THAI_RETAINED_YTD_ITEM', condition: "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status='posted' AND r.input_digest=? AND i.result_json=?)", binds: 5 },
 ];
 
 const envKey = 'ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG';
@@ -163,7 +225,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 207);');
+    expect(registry).toContain('assert_eq!(READS.len(), 218);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
@@ -175,7 +237,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(start, g.rs).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 87);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 94);');
     expect(registry).toContain('NativeGuardStatement');
   });
 
@@ -248,5 +310,42 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(jobs).toContain('pg_try_advisory_xact_lock(821039320)');
     expect(jobs).toContain('FOR UPDATE SKIP LOCKED');
     expect(jobs).toContain("BEGIN ISOLATION LEVEL SERIALIZABLE");
+  });
+
+  test('the r26 statutory, overtime and readiness callers keep no retired SQL', () => {
+    const statutory = src('payroll-statutory.ts');
+    for (const literal of [THAI_PROFILE, THAI_PRIOR]) expect(statutory, literal.slice(0, 40)).not.toContain(literal);
+    expect(statutory).toContain('thaiPayrollProfile<Profile>(database, id, companyId)');
+    expect(statutory).toContain('thaiPayrollPriorItems<PriorItem>(');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_ENGAGEMENT_VERSION');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_PROFILE_VERSION');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_PROFILE_OVERLAP');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_PACK_EFFECTIVE');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_PROFILE_APPROVED');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_COUNT');
+    expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM');
+    expect(statutory).not.toContain("assertion(database");
+    expect(statutory).toContain('pg_advisory_xact_lock');
+    expect(statutory).toContain('ppRd59ThaiProfilesByCompanySql');
+
+    const overtime = src('overtime.ts');
+    for (const literal of [OT_ELIGIBLE, OT_PREVIEW, OT_OVERLAP, OT_ROSTER, OT_REVIEWER, OT_RECORD, OT_CONFLICT]) expect(overtime).not.toContain(literal);
+    expect(overtime).toContain("import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';");
+    expect(overtime).toContain('overtimeEligibility<{');
+    expect(overtime).toContain('overtimePreviewTime<{');
+    expect(overtime).toContain('overtimeOverlap<Record<string, unknown>>(database');
+    expect(overtime).toContain('overtimeRosterShiftEffect<Record<string, unknown>>(database');
+    expect(overtime).toContain('overtimeReviewer<{');
+    expect(overtime).toContain('overtimeRecord<OvertimeRow>(database, id, companyId)');
+    expect(overtime).toContain('overtimeTimeConflict<Record<string, unknown>>(database');
+    expect(overtime).toContain('participantSql');
+    expect(overtime).toContain('FOR UPDATE');
+
+    const readiness = src('payroll-readiness.ts');
+    for (const literal of [PENDING_TIME, CONTRACTORS]) expect(readiness).not.toContain(literal);
+    expect(readiness).toContain('payrollPendingTimeCount<{');
+    expect(readiness).toContain('payrollContractorCount<{');
+    expect(readiness).not.toContain('PP_RD28_PENDING_TIME_COUNT_SQL');
+    expect(readiness).not.toContain('PP_RD28_CONTRACTOR_COUNT_SQL');
   });
 });

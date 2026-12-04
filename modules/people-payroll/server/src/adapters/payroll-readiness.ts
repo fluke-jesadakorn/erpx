@@ -1,7 +1,7 @@
 import {ppRd44PurchaseClockProbe} from './pp-read-tail-r44-sources';
 import {ppRd37StatusGuard5} from './pp-read-tail-r37-sources';
 import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
-import { PP_RD28_CONTRACTOR_COUNT_SQL, PP_RD28_PENDING_TIME_COUNT_SQL } from './pp-read-tail-r28-sources';
+import { payrollContractorCount, payrollPendingTimeCount } from './pp-read-tail-r26-native';
 import { ppRd56EngagementGuard } from './pp-read-tail-r56-sources';
 import {ppRd64TimeEntryIdGuard} from './pp-read-tail-r64-sources';
 import { nativePpGuard, nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
@@ -239,14 +239,14 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
             return run;
         },
         readDrainPayrollScheduledPreviewsPending(company_id: string, pay_group_id: string, period_start: string, period_end: string) {
-            return database.prepare(PP_RD28_PENDING_TIME_COUNT_SQL).bind(company_id, pay_group_id, period_start, period_end).first<{
+            return payrollPendingTimeCount<{
                 count: number;
-            }>();
+            }>(database, company_id, pay_group_id, period_start, period_end).then(result => result.results[0] ?? null);
         },
         readDrainPayrollScheduledPreviewsContractors(company_id: string, pay_group_id: string, period_end: string, period_start: string) {
-            return database.prepare(PP_RD28_CONTRACTOR_COUNT_SQL).bind(company_id, pay_group_id, period_end, period_start).first<{
+            return payrollContractorCount<{
                 count: number;
-            }>();
+            }>(database, company_id, pay_group_id, period_end, period_start).then(result => result.results[0] ?? null);
         },
         readDrainPayrollScheduledPreviewsEngagements(company_id: string, pay_group_id: string, currency: string, period_end: string, period_start: string) {
             return database.prepare(`SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id

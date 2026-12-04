@@ -91,6 +91,16 @@ pub const PP_GUARD_EXPENSE_INDEPENDENT_CLAIMANT: &str = "pp_guard_expense_indepe
 pub const PP_GUARD_EXPENSE_REQUIRED_INPUTS: &str = "pp_guard_expense_required_inputs";
 pub const PP_GUARD_EXPENSE_UNCLAIMED: &str = "pp_guard_expense_unclaimed";
 
+/// Native successors of the r26 payroll-statutory guards. Each keeps the exact
+/// retired condition and positional binds.
+pub const PP_GUARD_THAI_ENGAGEMENT_VERSION: &str = "pp_guard_thai_engagement_version";
+pub const PP_GUARD_THAI_PROFILE_VERSION: &str = "pp_guard_thai_profile_version";
+pub const PP_GUARD_THAI_PROFILE_OVERLAP: &str = "pp_guard_thai_profile_overlap";
+pub const PP_GUARD_THAI_PACK_EFFECTIVE: &str = "pp_guard_thai_pack_effective";
+pub const PP_GUARD_THAI_PROFILE_APPROVED: &str = "pp_guard_thai_profile_approved";
+pub const PP_GUARD_THAI_RETAINED_YTD_COUNT: &str = "pp_guard_thai_retained_ytd_count";
+pub const PP_GUARD_THAI_RETAINED_YTD_ITEM: &str = "pp_guard_thai_retained_ytd_item";
+
 pub const PP_GUARD_ADJUSTMENT_ORIGINAL_RUN: &str = "pp_guard_adjustment_original_run";
 pub const PP_GUARD_ADJUSTMENT_ENGAGEMENT: &str = "pp_guard_adjustment_engagement";
 pub const PP_GUARD_ADJUSTMENT_PRIOR_COUNT: &str = "pp_guard_adjustment_prior_count";
@@ -550,6 +560,41 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')",
         bind_count: 1,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_ENGAGEMENT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND currency='THB' AND worker_type='employee')",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_PROFILE_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND status=? AND version=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_PROFILE_OVERLAP,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE engagement_id=? AND company_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?)",
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_PACK_EFFECTIVE,
+        condition: "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status='active' AND record_version=? AND source_digest=? AND rules_json=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_PROFILE_APPROVED,
+        condition: "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_RETAINED_YTD_COUNT,
+        condition: "(SELECT COUNT(*) FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=?)=?",
+        bind_count: 7,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_THAI_RETAINED_YTD_ITEM,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status='posted' AND r.input_digest=? AND i.result_json=?)",
+        bind_count: 5,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -562,7 +607,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 87);
+        assert_eq!(GUARDS.len(), 94);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
@@ -585,6 +630,26 @@ mod tests {
             (PP_GUARD_EXPENSE_INDEPENDENT_CLAIMANT, "EXISTS(SELECT 1 FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND p.user_id IS DISTINCT FROM ?)", 2usize),
             (PP_GUARD_EXPENSE_REQUIRED_INPUTS, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND length(business_purpose)>=5 AND length(receipt_reference)>=2)", 1usize),
             (PP_GUARD_EXPENSE_UNCLAIMED, "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')", 1usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.condition, literal);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(guard.condition.matches('?').count(), binds);
+        }
+    }
+
+    #[test]
+    fn r26_retired_statutory_guard_conditions_match_retired_literals_and_binds() {
+        let cases = [
+            (PP_GUARD_THAI_ENGAGEMENT_VERSION, "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND currency='THB' AND worker_type='employee')", 3usize),
+            (PP_GUARD_THAI_PROFILE_VERSION, "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND status=? AND version=?)", 4usize),
+            (PP_GUARD_THAI_PROFILE_OVERLAP, "NOT EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE engagement_id=? AND company_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?)", 5usize),
+            (PP_GUARD_THAI_PACK_EFFECTIVE, "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status='active' AND record_version=? AND source_digest=? AND rules_json=?)", 4usize),
+            (PP_GUARD_THAI_PROFILE_APPROVED, "EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)", 4usize),
+            (PP_GUARD_THAI_RETAINED_YTD_COUNT, "(SELECT COUNT(*) FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=?)=?", 7usize),
+            (PP_GUARD_THAI_RETAINED_YTD_ITEM, "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status='posted' AND r.input_digest=? AND i.result_json=?)", 5usize),
         ];
         for (kind, literal, binds) in cases {
             let guard = guard_statement(kind).expect("guard kind");

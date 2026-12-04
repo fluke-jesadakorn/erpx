@@ -63,13 +63,6 @@ const oracles: Row[] = [
     call: `ppRd48IdCompanyVersionPairGuard('finance_expenses', "status='posted'", "workflow_stage='payment'")`,
   },
   {
-    file: 'payroll-statutory.ts',
-    sym: 'ppRd48IdCompanyVersionPairGuard',
-    args: ['hr_engagements', "currency='THB'", "worker_type='employee'"],
-    literal: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND currency='THB' AND worker_type='employee')",
-    call: `ppRd48IdCompanyVersionPairGuard('hr_engagements', "currency='THB'", "worker_type='employee'")`,
-  },
-  {
     file: 'expense-payments.ts',
     sym: 'ppRd48ExpenseClaimInvoice',
     args: [],
@@ -97,7 +90,7 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(8);
+    expect(oracles.length).toBe(7);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and labels', () => {
@@ -105,7 +98,6 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     const expectedCounts: Record<string, [Sym, number][]> = {
       'expense-workflow.ts': [['ppRd48FinanceExpenseVersionGuard', 4]],
       'expense-payments.ts': [['ppRd48IdCompanyVersionPairGuard', 1], ['ppRd48ExpenseClaimInvoice', 1]],
-      'payroll-statutory.ts': [['ppRd48IdCompanyVersionPairGuard', 1]],
       'expenses.ts': [['ppRd48ExpenseClaimInvoice', 1]],
     };
     for (const o of oracles) {
@@ -124,7 +116,7 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     const pay = src('expense-payments.ts');
     expect(pay).toContain(`"payment-claim-version",\n        ppRd48IdCompanyVersionPairGuard('finance_expenses', "status='posted'", "workflow_stage='payment'"),\n        [id, actor.companyId, expectedVersion],`);
     expect(pay).toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(expense.invoice_id, actor.companyId, expense.id)');
-    expect(src('payroll-statutory.ts')).toContain(`ppRd48IdCompanyVersionPairGuard('hr_engagements', "currency='THB'", "worker_type='employee'"), [engagementId, companyId, expectedEngagementVersion]`);
+    expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_ENGAGEMENT_VERSION');
     expect(src('expenses.ts')).toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(claim.invoice_id, actor.companyId, id)');
   });
 
@@ -133,7 +125,7 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     expect(src('payroll-adjustments.ts')).toContain('SELECT id FROM hr_time_entries WHERE id=? FOR SHARE');
     expect(src('payroll-statutory.ts')).toContain('lockProfile(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))")');
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))")');
-    expect(src('payroll-statutory.ts')).toContain('guardRetainedYtdItem(key: string, value: string, id: string, run_id: string, run_version: number, input_digest: string, result_json: string) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status=\'posted\' AND r.input_digest=? AND i.result_json=?)"');
+    expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM, key, value, [id, run_id, run_version, input_digest, result_json])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");

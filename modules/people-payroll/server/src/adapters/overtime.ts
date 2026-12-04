@@ -1,5 +1,13 @@
 import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
-import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
+import {
+    overtimeEligibility,
+    overtimeOverlap,
+    overtimePreviewTime,
+    overtimeRecord,
+    overtimeReviewer,
+    overtimeRosterShiftEffect,
+    overtimeTimeConflict,
+} from './pp-read-tail-r26-native';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import{nativeOvertimeReadRepository}from '@erpx/people-payroll-server/adapters/overtime-read';
 import type{getOvertime}from '@erpx/people-payroll-server/public/overtime-read';
@@ -30,26 +38,24 @@ export type OvertimeDetail=Awaited<ReturnType<typeof getOvertime>>;
 function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned=false): OvertimePorts<SqlStatement> {
     let database = provided!;
     const repository: OvertimeRepository<SqlStatement> = { readOvertimeSetupEligibility(companyId: string, engagement_id: string) {
-            return database.prepare(ppRd32TwoColProjection("eligible","overtime_eligibility","company_id","engagement_id")).bind(companyId, engagement_id).first<{
+            return overtimeEligibility<{
                 eligible: boolean;
-            }>();
+            }>(database, companyId, engagement_id).then(result => result.results[0] ?? null);
         },
         readPreviewOvertimeTime(startLocal: string, timezone: string, endLocal: string, timezone2: string, startLocal2: string, timezone3: string, timezone4: string, endLocal2: string, timezone5: string, timezone6: string) {
-            return database.prepare(`SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,(extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,
- to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD"T"HH24:MI') local_start,to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD"T"HH24:MI') local_end`)
-                .bind(startLocal, timezone, endLocal, timezone2, startLocal2, timezone3, timezone4, endLocal2, timezone5, timezone6).first<{
+            return overtimePreviewTime<{
                 starts_at: number;
                 ends_at: number;
                 local_start: string;
                 local_end: string;
-            }>();
+            }>(database, startLocal, timezone, endLocal, timezone2, startLocal2, timezone3, timezone4, endLocal2, timezone5, timezone6).then(result => result.results[0] ?? null);
         },
-        readPreviewOvertimeOverlap(companyId: string, engagement_id: string, excludeId: string | null, ends_at: number, starts_at: number) { return database.prepare(`SELECT id FROM overtime_requests WHERE company_id=? AND engagement_id=? AND id IS DISTINCT FROM ? AND state NOT IN ('draft','withdrawn','rejected') AND starts_at<? AND ends_at>? LIMIT 1`).bind(companyId, engagement_id, excludeId, ends_at, starts_at).first(); },
-        readPreviewOvertimeEffect(rosterShiftId: string, companyId: string, engagement_id: string) { return database.prepare(`SELECT 1 FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id JOIN people_roster_assignments a ON a.shift_id=s.id WHERE s.id=? AND w.company_id=? AND w.state='published' AND s.state='active' AND a.state='assigned' AND a.engagement_id=?`).bind(rosterShiftId, companyId, engagement_id).first(); },
+        readPreviewOvertimeOverlap(companyId: string, engagement_id: string, excludeId: string | null, ends_at: number, starts_at: number) { return overtimeOverlap<Record<string, unknown>>(database, companyId, engagement_id, excludeId, ends_at, starts_at).then(result => result.results[0] ?? null); },
+        readPreviewOvertimeEffect(rosterShiftId: string, companyId: string, engagement_id: string) { return overtimeRosterShiftEffect<Record<string, unknown>>(database, rosterShiftId, companyId, engagement_id).then(result => result.results[0] ?? null); },
         readPreviewOvertimeReviewers(companyId: string, userId: string) {
-            return database.prepare(ppRd32TwoColProjection("legal_name","hr_people","company_id","user_id")).bind(companyId, userId).first<{
+            return overtimeReviewer<{
                 legal_name: string;
-            }>();
+            }>(database, companyId, userId).then(result => result.results[0] ?? null);
         },
         readGetOvertimeRow(...args){return nativeOvertimeReadRepository(database).readGetOvertimeRow(...args);},
         readGetOvertimeHandoff(...args){return nativeOvertimeReadRepository(database).readGetOvertimeHandoff(...args);},
@@ -60,11 +66,11 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
         },
         stageCreateOvertimeEffect(id: string, companyId: string, engagement_id: string, person_id: string, branch_id: string | null, department_id: string | null, userId: string, mode: "advance" | "retrospective", timezone: string, startLocal: string, endLocal: string, startsAt: number, endsAt: number, breakMinutes: number, minutes: number, reason: string, lateExplanation: string, rosterShiftId: string | null, now: number, now2: number) { return nativePpStatement('pp_overtime_stmt_1').bind(id, companyId, engagement_id, person_id, branch_id, department_id, userId, mode, timezone, startLocal, endLocal, startsAt, endsAt, breakMinutes, minutes, reason, lateExplanation, rosterShiftId, now, now2); },
         readCommandOvertimeEffect(id: string, companyId: string) { return database.prepare('SELECT id FROM overtime_requests WHERE id=? AND company_id=? FOR UPDATE').bind(id, companyId).first(); },
-        readCommandOvertimeRecord(id: string, companyId: string) { return database.prepare(ppRd25ByIdCompany('overtime_requests')).bind(id, companyId).first<OvertimeRow>(); },
+        readCommandOvertimeRecord(id: string, companyId: string) { return overtimeRecord<OvertimeRow>(database, id, companyId).then(result => result.results[0] ?? null); },
         readCommandOvertimeSets(...args) { return overtimeEvidenceFacts(database).readCommandOvertimeSets(...args); },
         stageCommandOvertimeEffect(startLocal: string, endLocal: string, timezone: string, startsAt: number, endsAt: number, breakMinutes: number, minutes: number, reason: string, lateExplanation: string, rosterShiftId: string | null, id: string) { return nativePpStatement('pp_overtime_stmt_2').bind(startLocal, endLocal, timezone, startsAt, endsAt, breakMinutes, minutes, reason, lateExplanation, rosterShiftId, id); },
         stageCommandOvertimeEffect2(value: string, id: string, authorization: boolean) { return nativePpStatement('pp_overtime_stmt_3').bind(value, id, authorization); },
-        readCommandOvertimeConflict(companyId: string, engagement_id: string, value: string, value2: string) { return database.prepare("SELECT id FROM hr_time_entries WHERE company_id=? AND engagement_id=? AND work_date BETWEEN ? AND ? AND overtime_hours>0 AND status IN ('draft','submitted','approved') LIMIT 1").bind(companyId, engagement_id, value, value2).first(); },
+        readCommandOvertimeConflict(companyId: string, engagement_id: string, value: string, value2: string) { return overtimeTimeConflict<Record<string, unknown>>(database, companyId, engagement_id, value, value2).then(result => result.results[0] ?? null); },
         stageCommandOvertimeEffect3(value: string, id: string, companyId: string, engagement_id: string, version: number, value2: string, minutes: number, timezone: string, userId: string, now: number) { return nativePpStatement('pp_overtime_stmt_4').bind(value, id, companyId, engagement_id, version, value2, minutes, timezone, userId, now); },
         stageCommandOvertimeEffect4(note: string, id: string) { return nativePpStatement('pp_overtime_stmt_5').bind(note, id); },
         stageCommandOvertimeEffect5(state: string, version: number, now: number, id: string) { return nativePpStatement('pp_overtime_stmt_6').bind(state, version, now, id); },

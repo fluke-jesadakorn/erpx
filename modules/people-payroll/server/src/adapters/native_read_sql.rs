@@ -1445,6 +1445,87 @@ const READ_LIFECYCLE_CASE_ACTIVE: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+/// Native successors of the r26 payroll-statutory, overtime and payroll-readiness
+/// fixed point reads. Each keeps the exact retired literal and positional bind
+/// order; callers execute them on their own already-open unit.
+pub const RD_THAI_PAYROLL_PROFILE: &str = "people_payroll_rd_thai_payroll_profile";
+const SQL_THAI_PAYROLL_PROFILE: &str = "SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?";
+const READ_THAI_PAYROLL_PROFILE: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_PAYROLL_PROFILE,
+    sql: SQL_THAI_PAYROLL_PROFILE,
+    bind_count: 2,
+};
+pub const RD_THAI_PAYROLL_PRIOR_ITEMS: &str = "people_payroll_rd_thai_payroll_prior_items";
+const SQL_THAI_PAYROLL_PRIOR_ITEMS: &str = "SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id";
+const READ_THAI_PAYROLL_PRIOR_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_PAYROLL_PRIOR_ITEMS,
+    sql: SQL_THAI_PAYROLL_PRIOR_ITEMS,
+    bind_count: 6,
+};
+pub const RD_OVERTIME_ELIGIBILITY: &str = "people_payroll_rd_overtime_eligibility";
+const SQL_OVERTIME_ELIGIBILITY: &str = "SELECT eligible FROM overtime_eligibility WHERE company_id=? AND engagement_id=?";
+const READ_OVERTIME_ELIGIBILITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_ELIGIBILITY,
+    sql: SQL_OVERTIME_ELIGIBILITY,
+    bind_count: 2,
+};
+pub const RD_OVERTIME_PREVIEW_TIME: &str = "people_payroll_rd_overtime_preview_time";
+const SQL_OVERTIME_PREVIEW_TIME: &str = "SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,(extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,\n to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_start,to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_end";
+const READ_OVERTIME_PREVIEW_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_PREVIEW_TIME,
+    sql: SQL_OVERTIME_PREVIEW_TIME,
+    bind_count: 10,
+};
+pub const RD_OVERTIME_OVERLAP: &str = "people_payroll_rd_overtime_overlap";
+const SQL_OVERTIME_OVERLAP: &str = "SELECT id FROM overtime_requests WHERE company_id=? AND engagement_id=? AND id IS DISTINCT FROM ? AND state NOT IN ('draft','withdrawn','rejected') AND starts_at<? AND ends_at>? LIMIT 1";
+const READ_OVERTIME_OVERLAP: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_OVERLAP,
+    sql: SQL_OVERTIME_OVERLAP,
+    bind_count: 5,
+};
+pub const RD_OVERTIME_ROSTER_SHIFT_EFFECT: &str = "people_payroll_rd_overtime_roster_shift_effect";
+const SQL_OVERTIME_ROSTER_SHIFT_EFFECT: &str = "SELECT 1 FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id JOIN people_roster_assignments a ON a.shift_id=s.id WHERE s.id=? AND w.company_id=? AND w.state='published' AND s.state='active' AND a.state='assigned' AND a.engagement_id=?";
+const READ_OVERTIME_ROSTER_SHIFT_EFFECT: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_ROSTER_SHIFT_EFFECT,
+    sql: SQL_OVERTIME_ROSTER_SHIFT_EFFECT,
+    bind_count: 3,
+};
+pub const RD_OVERTIME_REVIEWER: &str = "people_payroll_rd_overtime_reviewer";
+const SQL_OVERTIME_REVIEWER: &str = "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=?";
+const READ_OVERTIME_REVIEWER: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_REVIEWER,
+    sql: SQL_OVERTIME_REVIEWER,
+    bind_count: 2,
+};
+pub const RD_OVERTIME_RECORD: &str = "people_payroll_rd_overtime_record";
+const SQL_OVERTIME_RECORD: &str = "SELECT * FROM overtime_requests WHERE id=? AND company_id=?";
+const READ_OVERTIME_RECORD: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_RECORD,
+    sql: SQL_OVERTIME_RECORD,
+    bind_count: 2,
+};
+pub const RD_OVERTIME_TIME_CONFLICT: &str = "people_payroll_rd_overtime_time_conflict";
+const SQL_OVERTIME_TIME_CONFLICT: &str = "SELECT id FROM hr_time_entries WHERE company_id=? AND engagement_id=? AND work_date BETWEEN ? AND ? AND overtime_hours>0 AND status IN ('draft','submitted','approved') LIMIT 1";
+const READ_OVERTIME_TIME_CONFLICT: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_TIME_CONFLICT,
+    sql: SQL_OVERTIME_TIME_CONFLICT,
+    bind_count: 4,
+};
+pub const RD_PAYROLL_PENDING_TIME_COUNT: &str = "people_payroll_rd_payroll_pending_time_count";
+const SQL_PAYROLL_PENDING_TIME_COUNT: &str = "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')";
+const READ_PAYROLL_PENDING_TIME_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PENDING_TIME_COUNT,
+    sql: SQL_PAYROLL_PENDING_TIME_COUNT,
+    bind_count: 4,
+};
+pub const RD_PAYROLL_CONTRACTOR_COUNT: &str = "people_payroll_rd_payroll_contractor_count";
+const SQL_PAYROLL_CONTRACTOR_COUNT: &str = "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)";
+const READ_PAYROLL_CONTRACTOR_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CONTRACTOR_COUNT,
+    sql: SQL_PAYROLL_CONTRACTOR_COUNT,
+    bind_count: 4,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1653,6 +1734,17 @@ const READS: &[NativeReadStatement] = &[
     READ_LIFECYCLE_COMPENSATION_EXISTS,
     READ_LIFECYCLE_PRIOR_POLICY,
     READ_LIFECYCLE_CASE_ACTIVE,
+    READ_THAI_PAYROLL_PROFILE,
+    READ_THAI_PAYROLL_PRIOR_ITEMS,
+    READ_OVERTIME_ELIGIBILITY,
+    READ_OVERTIME_PREVIEW_TIME,
+    READ_OVERTIME_OVERLAP,
+    READ_OVERTIME_ROSTER_SHIFT_EFFECT,
+    READ_OVERTIME_REVIEWER,
+    READ_OVERTIME_RECORD,
+    READ_OVERTIME_TIME_CONFLICT,
+    READ_PAYROLL_PENDING_TIME_COUNT,
+    READ_PAYROLL_CONTRACTOR_COUNT,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1992,7 +2084,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 207);
+        assert_eq!(READS.len(), 218);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2017,7 +2109,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 207);
+        assert_eq!(READS.len(), 218);
     }
 
     #[test]
@@ -2103,6 +2195,38 @@ mod tests {
             (RD_LIFECYCLE_COMPENSATION_EXISTS, "SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? LIMIT 1", 1usize),
             (RD_LIFECYCLE_PRIOR_POLICY, "SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1", 3usize),
             (RD_LIFECYCLE_CASE_ACTIVE, "SELECT people_case_active(?,?) ok", 2usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r26_tail_retired_read_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_THAI_PAYROLL_PROFILE, "SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?", 2usize),
+            (RD_THAI_PAYROLL_PRIOR_ITEMS, "SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id", 6usize),
+            (RD_OVERTIME_ELIGIBILITY, "SELECT eligible FROM overtime_eligibility WHERE company_id=? AND engagement_id=?", 2usize),
+            (RD_OVERTIME_PREVIEW_TIME, "SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,(extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,\n to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_start,to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_end", 10usize),
+            (RD_OVERTIME_OVERLAP, "SELECT id FROM overtime_requests WHERE company_id=? AND engagement_id=? AND id IS DISTINCT FROM ? AND state NOT IN ('draft','withdrawn','rejected') AND starts_at<? AND ends_at>? LIMIT 1", 5usize),
+            (RD_OVERTIME_ROSTER_SHIFT_EFFECT, "SELECT 1 FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id JOIN people_roster_assignments a ON a.shift_id=s.id WHERE s.id=? AND w.company_id=? AND w.state='published' AND s.state='active' AND a.state='assigned' AND a.engagement_id=?", 3usize),
+            (RD_OVERTIME_REVIEWER, "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=?", 2usize),
+            (RD_OVERTIME_RECORD, "SELECT * FROM overtime_requests WHERE id=? AND company_id=?", 2usize),
+            (RD_OVERTIME_TIME_CONFLICT, "SELECT id FROM hr_time_entries WHERE company_id=? AND engagement_id=? AND work_date BETWEEN ? AND ? AND overtime_hours>0 AND status IN ('draft','submitted','approved') LIMIT 1", 4usize),
+            (RD_PAYROLL_PENDING_TIME_COUNT, "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')", 4usize),
+            (RD_PAYROLL_CONTRACTOR_COUNT, "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)", 4usize),
         ];
         for (kind, literal, binds) in cases {
             let read = read_statement(kind).expect("read kind");

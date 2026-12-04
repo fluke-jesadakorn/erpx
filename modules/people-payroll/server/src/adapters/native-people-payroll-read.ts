@@ -227,6 +227,17 @@ export const PEOPLE_PAYROLL_RD_LIFECYCLE_JOB_SAVED = 'people_payroll_rd_lifecycl
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_COMPENSATION_EXISTS = 'people_payroll_rd_lifecycle_compensation_exists';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_PRIOR_POLICY = 'people_payroll_rd_lifecycle_prior_policy';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ACTIVE = 'people_payroll_rd_lifecycle_case_active';
+export const PEOPLE_PAYROLL_RD_THAI_PAYROLL_PROFILE = 'people_payroll_rd_thai_payroll_profile';
+export const PEOPLE_PAYROLL_RD_THAI_PAYROLL_PRIOR_ITEMS = 'people_payroll_rd_thai_payroll_prior_items';
+export const PEOPLE_PAYROLL_RD_OVERTIME_ELIGIBILITY = 'people_payroll_rd_overtime_eligibility';
+export const PEOPLE_PAYROLL_RD_OVERTIME_PREVIEW_TIME = 'people_payroll_rd_overtime_preview_time';
+export const PEOPLE_PAYROLL_RD_OVERTIME_OVERLAP = 'people_payroll_rd_overtime_overlap';
+export const PEOPLE_PAYROLL_RD_OVERTIME_ROSTER_SHIFT_EFFECT = 'people_payroll_rd_overtime_roster_shift_effect';
+export const PEOPLE_PAYROLL_RD_OVERTIME_REVIEWER = 'people_payroll_rd_overtime_reviewer';
+export const PEOPLE_PAYROLL_RD_OVERTIME_RECORD = 'people_payroll_rd_overtime_record';
+export const PEOPLE_PAYROLL_RD_OVERTIME_TIME_CONFLICT = 'people_payroll_rd_overtime_time_conflict';
+export const PEOPLE_PAYROLL_RD_PAYROLL_PENDING_TIME_COUNT = 'people_payroll_rd_payroll_pending_time_count';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CONTRACTOR_COUNT = 'people_payroll_rd_payroll_contractor_count';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

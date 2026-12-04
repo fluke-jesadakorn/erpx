@@ -1,10 +1,18 @@
 import { ppRd59ThaiProfilesByCompanySql } from './pp-read-tail-r59-sources';
 import { thaiStatutoryEmployees } from './pp-read-tail-r65-native';
-import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
+import {
+    PP_GUARD_THAI_ENGAGEMENT_VERSION,
+    PP_GUARD_THAI_PROFILE_APPROVED,
+    PP_GUARD_THAI_PROFILE_OVERLAP,
+    PP_GUARD_THAI_PROFILE_VERSION,
+    PP_GUARD_THAI_PACK_EFFECTIVE,
+    PP_GUARD_THAI_RETAINED_YTD_COUNT,
+    PP_GUARD_THAI_RETAINED_YTD_ITEM,
+    thaiPayrollPriorItems,
+    thaiPayrollProfile,
+} from './pp-read-tail-r26-native';
 import { readRetainedPack, readStatutoryCountryPack, readStatutoryItems, readStatutoryPayGroup, readStatutoryRun } from './native-lane-8/client';
-import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
-import { ppRd27IdCompanyEngagementApprovedVersionGuard } from './pp-read-tail-r27-sources';
-import { ppRd48IdCompanyVersionPairGuard } from './pp-read-tail-r48-sources';
+import { nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { payrollStatutory } from '@erpx/collaboration-server/public/native/native-payroll-statutory';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import {payrollStatutoryDecisionEffects} from '@erpx/workflow-server/public/payroll-statutory-decision-effects';
@@ -15,7 +23,6 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -32,28 +39,27 @@ function application(provided?: SqlDatabase) {
     let database = provided!;
     const repository: PayrollStatutoryRepository<SqlStatement> = { countryPack(country_pack_id: string) { return readStatutoryCountryPack(database, country_pack_id).then(asPackRow); },
         payGroup(pay_group_id: string, company_id: string) { return readStatutoryPayGroup(database, company_id, pay_group_id); },
-        guardEmployeeEngagement(key: string, value: "engagement", engagementId: string, companyId: string, expectedEngagementVersion: number) { return assertion(database, key, value, ppRd48IdCompanyVersionPairGuard('hr_engagements', "currency='THB'", "worker_type='employee'"), [engagementId, companyId, expectedEngagementVersion]); },
+        guardEmployeeEngagement(key: string, value: "engagement", engagementId: string, companyId: string, expectedEngagementVersion: number) { return nativePpGuard(PP_GUARD_THAI_ENGAGEMENT_VERSION, key, value, [engagementId, companyId, expectedEngagementVersion]); },
         insertProfile(id: string, companyId: string, engagementId: string, taxYear: number, effectiveFrom: string, effectiveTo: string, verifiedAnnualDeductionsMinor: number, scheduledPaysInYear: number, socialSecurityEligible: boolean, value: string | null, openingThroughDate: string, openingTaxableMinor: number, openingIrregularMinor: number, openingWithheldMinor: number, priorIncomeComplete: boolean, evidenceRef: string, userId: string, now: number, now2: number) {
             return payrollStatutory(database).insertProfile({ id, companyId, engagementId, taxYear, effectiveFrom, effectiveTo, annualDeductionsMinor: verifiedAnnualDeductionsMinor, scheduledPaysInYear, socialSecurityEligible, exemptionEvidence: value, openingThroughDate, openingTaxableMinor, openingIrregularMinor, openingWithheldMinor, priorIncomeComplete, evidenceRef, userId, now, now2 });
         },
-        profile(id: string, companyId: string) { return database.prepare(ppRd25ByIdCompany('hr_thai_payroll_profiles')).bind(id, companyId).first<Profile>(); },
+        profile(id: string, companyId: string) { return thaiPayrollProfile<Profile>(database, id, companyId).then(result => result.results[0] ?? null); },
         lockProfile(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
-        guardProfileVersion(key: string, value: "profile", id: string, companyId: string, status: "draft" | "approved", version: number) { return assertion(database, key, value, ppRd30Exists4Guard('hr_thai_payroll_profiles','id','company_id','status','version'), [id, companyId, status, version]); },
-        guardNonOverlappingApproval(key: string, value: "overlap", engagement_id: string, companyId: string, tax_year: number, effective_to: string, effective_from: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE engagement_id=? AND company_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?)", [engagement_id, companyId, tax_year, effective_to, effective_from]); },
+        guardProfileVersion(key: string, value: "profile", id: string, companyId: string, status: "draft" | "approved", version: number) { return nativePpGuard(PP_GUARD_THAI_PROFILE_VERSION, key, value, [id, companyId, status, version]); },
+        guardNonOverlappingApproval(key: string, value: "overlap", engagement_id: string, companyId: string, tax_year: number, effective_to: string, effective_from: string) { return nativePpGuard(PP_GUARD_THAI_PROFILE_OVERLAP, key, value, [engagement_id, companyId, tax_year, effective_to, effective_from]); },
         decideProfile(status: "approved" | "superseded", status2: "approved" | "superseded", userId: string, now: number, id: string, companyId: string) { return payrollStatutory(database).decideProfile({ status, status2, userId, now, id, companyId }); },
         ...payrollStatutoryDecisionEffects(()=>database),
         profiles(companyId: string, value: string | null, value2: string | null) { return database.prepare(ppRd59ThaiProfilesByCompanySql(" AND (?::text IS NULL OR engagement_id=?) ORDER BY created_at DESC,id")).bind(companyId, value, value2).all(); },
         employees(companyId: string) { return thaiStatutoryEmployees(database, companyId); },
         employeeProfiles(company_id: string, engagementId: string, year: number, pay_date: string | undefined, pay_date2: string | undefined) { return database.prepare(ppRd59ThaiProfilesByCompanySql(" AND engagement_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?")).bind(company_id, engagementId, year, pay_date, pay_date2).all<Profile>(); },
         priorItems(company_id: string, engagementId: string, opening_through_date: string, pay_date: string | undefined, id: string, value: string) {
-            return database.prepare(`SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id`)
-                .bind(company_id, engagementId, opening_through_date, pay_date, id, value).all<PriorItem>();
+            return thaiPayrollPriorItems<PriorItem>(database, company_id, engagementId, opening_through_date, pay_date, id, value);
         },
         lockYtd(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
-        guardEffectivePack(key: string, value: string, id: string, recordVersion: number, sourceDigest: string, rulesJson: string) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status='active' AND record_version=? AND source_digest=? AND rules_json=?)", [id, recordVersion, sourceDigest, rulesJson]); },
-        guardApprovedProfile(key: string, value: string, id: string, company_id: string, engagementId: string, version: number) { return assertion(database, key, value, ppRd27IdCompanyEngagementApprovedVersionGuard('hr_thai_payroll_profiles'), [id, company_id, engagementId, version]); },
-        guardRetainedYtdCount(key: string, value: string, company_id: string, engagementId: string, opening_through_date: string, value2: string, id: string, value3: string, length: number) { return assertion(database, key, value, "(SELECT COUNT(*) FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=?)=?", [company_id, engagementId, opening_through_date, value2, id, value3, length]); },
-        guardRetainedYtdItem(key: string, value: string, id: string, run_id: string, run_version: number, input_digest: string, result_json: string) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status='posted' AND r.input_digest=? AND i.result_json=?)", [id, run_id, run_version, input_digest, result_json]); },
+        guardEffectivePack(key: string, value: string, id: string, recordVersion: number, sourceDigest: string, rulesJson: string) { return nativePpGuard(PP_GUARD_THAI_PACK_EFFECTIVE, key, value, [id, recordVersion, sourceDigest, rulesJson]); },
+        guardApprovedProfile(key: string, value: string, id: string, company_id: string, engagementId: string, version: number) { return nativePpGuard(PP_GUARD_THAI_PROFILE_APPROVED, key, value, [id, company_id, engagementId, version]); },
+        guardRetainedYtdCount(key: string, value: string, company_id: string, engagementId: string, opening_through_date: string, value2: string, id: string, value3: string, length: number) { return nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_COUNT, key, value, [company_id, engagementId, opening_through_date, value2, id, value3, length]); },
+        guardRetainedYtdItem(key: string, value: string, id: string, run_id: string, run_version: number, input_digest: string, result_json: string) { return nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM, key, value, [id, run_id, run_version, input_digest, result_json]); },
         run(runId: string) { return readStatutoryRun(database, runId); },
         items(runId: string) { return readStatutoryItems(database, runId); },
         retainedPack(country_pack_id: string) { return readRetainedPack(database, country_pack_id).then(asPackRow); } };
