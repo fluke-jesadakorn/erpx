@@ -127,10 +127,11 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     expect(i).not.toContain('`SELECT g.id,g.contact_id');
 
     const l = src('leads.ts');
-    expect(l.match(/crmScopedDescListSql\(/g)).toHaveLength(2);
-    expect(l.match(/crmDistinctOwnerSql\(/g)).toHaveLength(1);
-    expect(l).toContain("import { crmScopedDescListSql, crmDistinctOwnerSql } from './read-tail-r40-sql';");
-    expect(l).toContain("crmSingleKeySourceSql('DISTINCT user_id owner_id',identity_accessProjectionSources.assignments,'assignments')");
+    expect(l.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
+    expect(l.match(/crmDistinctOwnerSql\(/g) ?? []).toHaveLength(0);
+    expect(l).toContain('CRM_RD_LEAD_RECIPIENT_OWNERS');
+    expect(l).toContain('CRM_RD_LEAD_GUEST_CANDIDATES');
+    expect(l).toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
     expect(l).not.toContain('`SELECT DISTINCT c.owner_id');
     expect(l).not.toContain('`SELECT g.id,g.data_json');
 
@@ -156,8 +157,9 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
     const i = src('identities.ts'), l = src('leads.ts'), a = src('analytics.ts');
     expect(i).toContain("'a.updated_at DESC LIMIT 200')).bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId)");
     expect(i).toContain("'g.created_at DESC LIMIT 200'))\n  .bind(a.companyId,a.branchId,a.branchId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId)");
-    expect(l).toContain("ORDER BY p.legal_name`)).bind(a.companyId,a.companyId,id)");
-    expect(l).toContain("'g.updated_at DESC LIMIT 200')).bind(a.companyId,a.branchId,a.branchId)");
+    expect(l).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
+    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_GUEST_CANDIDATES,[a.companyId,a.branchId,a.branchId],write)');
+    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
     expect(a).toContain("ORDER BY name`)).bind(a.companyId,a.branchId,a.branchId,...crm.args)");
   });
 

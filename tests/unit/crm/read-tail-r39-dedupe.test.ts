@@ -110,8 +110,8 @@ describe('crm read-tail r39 byte-identical head composition', () => {
   test('keeps every caller bind order unchanged', () => {
     const l = src('leads.ts'), a = src('analytics.ts');
     expect(l).toContain("crmBranchOptionsSql('',true)).bind(a.companyId,a.branchId,a.branchId)");
-    expect(l).toContain("crmCampaignOptionsSql(marketingProjectionSources.marketing_campaigns,'marketing_campaigns')).bind(a.companyId)");
-    expect(l).toContain('write.prepare(activeCustomerPartiesSql).bind(a.companyId)');
+    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_CAMPAIGN_OPTIONS,[a.companyId],write)');
+    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(src('identities.ts')).toContain('write.prepare(activeCustomerPartiesSql).bind(a.companyId)');
     expect(a).toContain("crmBranchOptionsSql(' name',false)).bind(a.companyId,a.branchId,a.branchId)");
     expect(a).toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)).bind(...marketing.args,a.companyId)");

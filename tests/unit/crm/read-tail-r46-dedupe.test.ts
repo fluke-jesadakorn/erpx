@@ -111,8 +111,10 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     const native = src('crm_case_event_history_postgres.rs');
     expect(native).toContain('e.id,e.lead_id,e.opportunity_id,e.version,e.action,e.actor_id,e.reason,e.snapshot_json,e.created_at');
     expect(native).toContain('FROM crm_case_events e WHERE e.lead_id=$1 ORDER BY e.created_at DESC,e.id DESC');
-    expect(purchases).toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
-    expect(leads).toContain("crmOpportunityProbeSql('lead_id','id=?')");
+    expect(purchases).toContain('CRM_RD_CASE_EVENT_CREATE_SNAPSHOT');
+    expect(purchases).not.toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
+    expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
+    expect(leads).not.toContain("crmOpportunityProbeSql('lead_id','id=?')");
     expect(purchases).toContain("crmOpportunityProbeSql('1','lead_id=?')");
     expect(leads).not.toContain('SELECT * FROM crm_case_events WHERE lead_id=?');
     expect(purchases).not.toContain('SELECT snapshot_json::text snapshot_json FROM crm_case_events');

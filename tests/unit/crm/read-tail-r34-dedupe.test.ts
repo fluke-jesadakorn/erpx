@@ -44,13 +44,15 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const p = src('purchases.ts'), rp = src('record-purchases.ts');
-    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(5);
+    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(3);
     expect(rp.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(1);
-    expect(p).toContain("crmOwnedSourceRowSql('witness::text witness',crmPurchaseOpportunityRows,'opportunity')");
+    expect(p).not.toContain("crmOwnedSourceRowSql('witness::text witness',crmPurchaseOpportunityRows,'opportunity')");
+    expect(p).toContain('CRM_RD_PURCHASE_OPPORTUNITY_WITNESS');
     expect(p).toContain("crmOwnedSourceRowSql('id,company_id,branch_id,department_id,witness::text witness',sourceRows[target.kind],'actual',` AND ${scoped}`)");
     expect(p).toContain("crmOwnedSourceRowSql('id',rows,'actual',` AND (?::text IS NULL OR branch_id=?) ${kind===\"reservation\"?\"\":\"AND kind=? AND (?::text IS NULL OR department_id=?)\"}`)");
     expect(p).toContain("crmOwnedSourceRowSql('1',source,alias,tail)");
-    expect(p).toContain("crmOwnedSourceRowSql('*',crmMarketingCandidateSources,'candidate')");
+    expect(p).not.toContain("crmOwnedSourceRowSql('*',crmMarketingCandidateSources,'candidate')");
+    expect(p).toContain('CRM_RD_MARKETING_CANDIDATE');
     expect(rp).toContain("crmOwnedSourceRowSql('kind,target_id',recordRows,'actual')");
 
     expect(p).not.toContain('`SELECT witness::text witness FROM (${crmPurchaseOpportunityRows})');
@@ -66,8 +68,7 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
     expect(p).toContain('.bind(target.id,actor.companyId,...args).first<Source>()');
     expect(p).toContain('.bind(id,actor.companyId,actor.branchId,actor.branchId,...(kind==="reservation"?[]:[kind,actor.departmentId,actor.departmentId])).first()');
     expect(rp).toContain(".bind(id,actor.companyId).first<{kind:CRMPurchaseTarget['kind'];target_id:string}>()");
-    expect(p.match(/\.prepare\(opportunityWitnessSql\)/g)).toHaveLength(2);
-    expect(p.match(/\.bind\(command\.target\.id,actor\.companyId\)\.first<\{witness:string\}>\(\)/g)).toHaveLength(2);
+    expect(p.match(/nativeCrmReadFirst<\{witness:string\}>\(CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,\[command\.target\.id,actor\.companyId\],database\)/g)).toHaveLength(2);
   });
 
   test('leaves locks, command receipts, native kinds and r8-r33 helpers untouched', () => {

@@ -19,6 +19,7 @@ pub mod leads_native;
 pub mod native_command_http;
 pub mod native_command_postgres;
 pub mod native_command_sql;
+pub mod native_read_lead_sql;
 pub mod native_read_sql;
 pub mod pipeline;
 pub mod pipeline_http;

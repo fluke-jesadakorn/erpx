@@ -44,9 +44,10 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const leads = src('leads.ts');
-    expect(leads).toContain("crmCommerceOrderReadSql('o.id,o.number,o.version,o.state','o',");
-    expect(leads).toContain("crmCommerceOrderReadSql('id,number,version,state','commerce_orders',");
-    expect(leads).toContain("crmCommerceOrderReadSql('id,number,kind,state,order_date','commerce_orders',");
+    expect(leads).toContain('CRM_RD_LEAD_QUOTES');
+    expect(leads).toContain('CRM_RD_LEAD_SALES');
+    expect(leads).toContain('CRM_RD_LEAD_SOURCE_ORDERS');
+    expect(leads).not.toContain('crmCommerceOrderReadSql(');
 
     expect(leads).not.toContain('SELECT o.id,o.number,o.version,o.state FROM (${commerceProjectionSources.commerce_orders})');
     expect(leads).not.toContain('SELECT id,number,version,state FROM (${commerceProjectionSources.commerce_orders})');
@@ -58,7 +59,7 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
     expect(purchases).toContain('const crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
     expect(purchases).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(purchases).toContain("crmSelectExprSql(\"jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?\")");
+    expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).toContain('export const crmAssignmentModuleExists=');
     expect(analytics).toContain('crmAssignmentScopeExistsSql');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(ledger).toContain(kind);

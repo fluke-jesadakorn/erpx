@@ -16,8 +16,27 @@ import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/publi
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-/** Read-kind ids shared with the Rust read registry in `native_read_sql.rs`. */
+/** Read-kind ids shared with the Rust read registries in `native_read_sql.rs`
+ * and `native_read_lead_sql.rs`. */
 export const CRM_RD_COLLAB_NOTIFICATION_LEAD = 'crm_rd_collab_notification_lead';
+export const CRM_RD_LEAD_CAMPAIGN_OPTIONS = 'crm_rd_lead_campaign_options';
+export const CRM_RD_LEAD_CURRENCY = 'crm_rd_lead_currency';
+export const CRM_RD_LEAD_RECIPIENT_OWNERS = 'crm_rd_lead_recipient_owners';
+export const CRM_RD_ACTIVE_CUSTOMER_PARTIES = 'crm_rd_active_customer_parties';
+export const CRM_RD_LEAD_QUOTES = 'crm_rd_lead_quotes';
+export const CRM_RD_LEAD_SALES = 'crm_rd_lead_sales';
+export const CRM_RD_LEAD_GUEST_CANDIDATES = 'crm_rd_lead_guest_candidates';
+export const CRM_RD_LEAD_GUEST_RESERVATIONS = 'crm_rd_lead_guest_reservations';
+export const CRM_RD_LEAD_SOURCE_ORDERS = 'crm_rd_lead_source_orders';
+export const CRM_RD_LEAD_SOURCE_FOLLOWUPS = 'crm_rd_lead_source_followups';
+export const CRM_RD_OPPORTUNITY_LEAD = 'crm_rd_opportunity_lead';
+export const CRM_RD_PURCHASE_OPPORTUNITY_EXISTS = 'crm_rd_purchase_opportunity_exists';
+export const CRM_RD_PURCHASE_OPPORTUNITY_WITNESS = 'crm_rd_purchase_opportunity_witness';
+export const CRM_RD_MARKETING_ASSIGNMENT_ALLOWED = 'crm_rd_marketing_assignment_allowed';
+export const CRM_RD_MARKETING_CANDIDATE_SCOPED = 'crm_rd_marketing_candidate_scoped';
+export const CRM_RD_CASE_EVENT_CREATE_SNAPSHOT = 'crm_rd_case_event_create_snapshot';
+export const CRM_RD_MARKETING_CANDIDATE = 'crm_rd_marketing_candidate';
+export const CRM_RD_MARKETING_CAMPAIGN_EXISTS = 'crm_rd_marketing_campaign_exists';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'CRM_NATIVE_READ_UNAVAILABLE', 'The native CRM read service is unavailable.');

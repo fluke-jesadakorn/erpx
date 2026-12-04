@@ -61,9 +61,9 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const leads = src('leads.ts');
-    expect(leads.match(/crmSingleKeySourceSql\(/g)).toHaveLength(2);
-    expect(leads).toContain("crmSingleKeySourceSql('currency',commerceProjectionSources.commerce_settings,'commerce_settings')");
-    expect(leads).toContain("crmSingleKeySourceSql('DISTINCT user_id owner_id',identity_accessProjectionSources.assignments,'assignments')");
+    expect(leads.match(/crmSingleKeySourceSql\(/g) ?? []).toHaveLength(0);
+    expect(leads).toContain('CRM_RD_LEAD_CURRENCY');
+    expect(leads).toContain('CRM_RD_LEAD_RECIPIENT_OWNERS');
     expect(leads).not.toContain('`SELECT currency FROM (${commerceProjectionSources.commerce_settings})');
     expect(leads).not.toContain('SELECT DISTINCT user_id owner_id FROM (');
 
@@ -83,8 +83,8 @@ describe('crm read-tail r37 byte-identical read heads', () => {
 
   test('keeps bind order unchanged at every retired site', () => {
     const leads = src('leads.ts'), metrics = src('executive-metric-projections.ts'), sales = src('sales-projection.ts');
-    expect(leads).toContain('.bind(a.companyId).first<Row>()');
-    expect(leads).toContain('.bind(a.companyId,a.companyId,id).all<{id:string;name:string}>()');
+    expect(leads).toContain('nativeCrmReadFirst<Row>(CRM_RD_LEAD_CURRENCY,[a.companyId],write)');
+    expect(leads).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
     expect(metrics).toContain('sourceDb.prepare(sql).bind(...values)');
     expect(sales).toContain('.bind(...lead.args,...purchase.args, ...ids)');
     expect(sales).toContain('.bind(...lead.args,...purchase.args, id)');

@@ -74,9 +74,8 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
     expect((sales.match(/SELECT /g) ?? []).length).toBe(0);
 
     const l = src('leads.ts');
-    expect(l.match(/crmScopedDescListSql\(/g)).toHaveLength(2);
-    expect(l).toContain("crmScopedDescListSql(`f.id,f.status,f.due_date,f.order_id");
-    expect(l).toContain("'f.updated_at DESC LIMIT 50')");
+    expect(l.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
+    expect(l).toContain('CRM_RD_LEAD_SOURCE_FOLLOWUPS');
     expect(l).not.toContain('`SELECT f.id,f.status,f.due_date,f.order_id');
 
     const a = src('analytics.ts');
@@ -97,7 +96,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const l = src('leads.ts'), a = src('analytics.ts'), r = src('record-purchases.ts');
-    expect(l).toContain("'f.updated_at DESC LIMIT 50')).bind(a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId)");
+    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
     expect(a).toContain("'candidate.created_at,candidate.id')).bind(...marketing.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,start,end)");
     expect(a).toContain("'touch.occurred_at,touch.id')).bind(...marketing.args,a.companyId,...crm.args)");
     expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');

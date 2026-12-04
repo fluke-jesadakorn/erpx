@@ -55,16 +55,16 @@ describe('crm read-tail r50 byte-identical parenthesized-select head', () => {
     );
   });
 
-  test('both consumer sites route their former inline head through the renderer', () => {
+  test('the attachment witness keeps the renderer while the purchase guard moved native', () => {
     const a = src('attachment-purchases.ts');
     expect(a).toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");
     expect(a).toContain('database.prepare(crmSelectExprSql(`${sourceQuery(target.kind)}) witness`))');
     expect(a).toContain('.bind(...sourceArgs(actor,target)).first<{witness:string|null}>()');
     expect(a).not.toContain('`SELECT (${sourceQuery(target.kind)}) witness`');
     const p = src('purchases.ts');
-    expect(p).toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");
-    expect(p).toContain("database.prepare(crmSelectExprSql(\"jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?\"))");
-    expect(p).toContain('.bind(actor.assignmentId).first<{allowed:boolean}>()');
+    expect(p).not.toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");
+    expect(p).not.toContain('crmSelectExprSql(');
+    expect(p).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(p).not.toContain('"SELECT (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @>');
   });
 

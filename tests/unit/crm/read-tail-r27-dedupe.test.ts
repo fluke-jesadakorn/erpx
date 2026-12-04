@@ -56,7 +56,8 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(helper).toContain('crmSingleKeySourceSql(');
     expect(src('attachments-policy-facts.ts')).toContain('crmOpportunityOwnerReadSql(ownerEligible)');
     expect(src('attachments-service-facts.ts')).toContain('crmOpportunityOwnerGuardSql(ownerEligible)');
-    expect(src('leads.ts')).toContain("crmCampaignOptionsSql(marketingProjectionSources.marketing_campaigns,'marketing_campaigns')");
+    expect(src('leads.ts')).toContain('CRM_RD_LEAD_CAMPAIGN_OPTIONS');
+    expect(src('leads.ts')).not.toContain("crmCampaignOptionsSql(marketingProjectionSources.marketing_campaigns,'marketing_campaigns')");
     expect(src('analytics.ts')).toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)");
     expect(src('attachments-policy-facts.ts')).not.toContain('SELECT l.company_id,l.branch_id,l.department_id,l.owner_id,o.version,');
     expect(src('attachments-service-facts.ts')).not.toContain('EXISTS(SELECT 1 FROM crm_opportunities');
@@ -67,9 +68,9 @@ describe('crm read-tail r27 byte-identical read families', () => {
   test('leaves r8-r26 helpers, locks, native kinds and the write path untouched', () => {
     const leads = src('leads.ts'), analytics = src('analytics.ts'), policy = src('attachments-policy-facts.ts');
     const service = src('attachments-service-facts.ts'), purchases = src('purchases.ts');
-    expect(leads).toContain('crmGuestLinkReservationSourceSql(');
+    expect(leads).toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
-    for (const token of ['activeCustomerPartiesSql', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
+    for (const token of ['CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
       expect(leads).toContain(token);
     }
     expect(purchases).toContain('crmCreatorLeadScopeSql');
