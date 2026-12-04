@@ -1993,6 +1993,47 @@ const GUARD_FINANCE_GUARD_FX_RUN_POSTED: NativeFinanceGuard = NativeFinanceGuard
 pub const FINANCE_GUARD_FX_RUN_PREPARED: &str = "finance_guard_fx_run_prepared";
 const GUARD_FINANCE_GUARD_FX_RUN_PREPARED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_FX_RUN_PREPARED, condition: "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs r JOIN finance_periods p ON p.id=r.period_id WHERE r.id=? AND r.company_id=? AND r.status='prepared' AND r.version=1 AND r.created_by!=? AND p.state='open')", bind_count: 3 };
 
+pub const FINANCE_GUARD_ACCOUNT_UNUSED: &str = "finance_guard_account_unused";
+const GUARD_FINANCE_GUARD_ACCOUNT_UNUSED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ACCOUNT_UNUSED, condition: "NOT EXISTS(SELECT 1 FROM finance_journal_lines WHERE account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoices WHERE debit_account_id=? OR credit_account_id=? OR tax_account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoice_line_versions WHERE account_id=? OR tax_account_id=?)", bind_count: 6 };
+pub const FINANCE_GUARD_PERIOD_OPEN_DATES: &str = "finance_guard_period_open_dates";
+const GUARD_FINANCE_GUARD_PERIOD_OPEN_DATES: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PERIOD_OPEN_DATES, condition: "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)", bind_count: 4 };
+pub const FINANCE_GUARD_JOURNAL_BATCH_FINGERPRINT: &str = "finance_guard_journal_batch_fingerprint";
+const GUARD_FINANCE_GUARD_JOURNAL_BATCH_FINGERPRINT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_BATCH_FINGERPRINT, condition: "(SELECT jsonb_agg(jsonb_build_array(id,account_id,debit_minor,credit_minor,base_debit_minor,base_credit_minor,dimension_json,ordinal) ORDER BY ordinal) FROM finance_journal_lines WHERE journal_id=?)=?::jsonb", bind_count: 2 };
+pub const FINANCE_GUARD_PARTY_ACTIVE: &str = "finance_guard_party_active";
+const GUARD_FINANCE_GUARD_PARTY_ACTIVE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PARTY_ACTIVE, condition: "EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND kind=? AND currency=? AND status='active' AND person_id IS NULL)", bind_count: 4 };
+pub const FINANCE_GUARD_INVOICE_SETTLEMENT_SOURCE: &str = "finance_guard_invoice_settlement_source";
+const GUARD_FINANCE_GUARD_INVOICE_SETTLEMENT_SOURCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_SETTLEMENT_SOURCE, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND party_id=? AND currency=? AND kind=? AND status IN ('posted','partially_paid') AND outstanding_minor>=? AND source_type<>'expense_claim')", bind_count: 6 };
+pub const FINANCE_GUARD_BANK_ACCOUNT_CURRENCY: &str = "finance_guard_bank_account_currency";
+const GUARD_FINANCE_GUARD_BANK_ACCOUNT_CURRENCY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_ACCOUNT_CURRENCY, condition: "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND category='asset' AND control_kind='bank' AND currency=? AND status='active')", bind_count: 3 };
+pub const FINANCE_GUARD_PAYMENT_DRAFT_VERSION: &str = "finance_guard_payment_draft_version";
+const GUARD_FINANCE_GUARD_PAYMENT_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_DRAFT_VERSION, condition: "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND version=? AND status IN ('draft','in_review') AND created_by!=?)", bind_count: 4 };
+pub const FINANCE_GUARD_PAYMENT_APPROVED_VERSION: &str = "finance_guard_payment_approved_version";
+const GUARD_FINANCE_GUARD_PAYMENT_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_APPROVED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND version=? AND status='approved' AND created_by!=? AND approved_by!=?)", bind_count: 5 };
+pub const FINANCE_GUARD_BANK_TRANSACTION_MATCH: &str = "finance_guard_bank_transaction_match";
+const GUARD_FINANCE_GUARD_BANK_TRANSACTION_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_TRANSACTION_MATCH, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?)", bind_count: 7 };
+pub const FINANCE_GUARD_INVOICE_ALLOCATABLE: &str = "finance_guard_invoice_allocatable";
+const GUARD_FINANCE_GUARD_INVOICE_ALLOCATABLE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_ALLOCATABLE, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND status IN ('posted','partially_paid') AND outstanding_minor>=?)", bind_count: 4 };
+pub const FINANCE_GUARD_INVOICE_OUTSTANDING_FLOOR: &str = "finance_guard_invoice_outstanding_floor";
+const GUARD_FINANCE_GUARD_INVOICE_OUTSTANDING_FLOOR: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_OUTSTANDING_FLOOR, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND outstanding_minor=? AND total_minor>=outstanding_minor+?)", bind_count: 3 };
+pub const FINANCE_GUARD_SUPPLIER_RESERVATION: &str = "finance_guard_supplier_reservation";
+const GUARD_FINANCE_GUARD_SUPPLIER_RESERVATION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_SUPPLIER_RESERVATION, condition: "NOT EXISTS(SELECT 1 FROM finance_supplier_instructions WHERE invoice_id=? AND status IN ('reserved','exported','unknown'))", bind_count: 1 };
+pub const FINANCE_GUARD_PAYMENT_ALLOCATION_TARGETS: &str = "finance_guard_payment_allocation_targets";
+const GUARD_FINANCE_GUARD_PAYMENT_ALLOCATION_TARGETS: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_ALLOCATION_TARGETS, condition: "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_invoices i ON i.id=? JOIN finance_journals j ON j.id=p.journal_id WHERE p.id=? AND p.company_id=? AND i.company_id=p.company_id AND i.source_type!='expense_claim' AND p.party_id=i.party_id AND p.currency=i.currency AND p.version=? AND p.status IN ('released','settled') AND j.status='posted' AND i.status IN ('posted','partially_paid') AND ((p.kind='receipt' AND i.kind='receivable') OR (p.kind='payment' AND i.kind='payable')) AND p.outstanding_minor>=? AND i.outstanding_minor>=?)", bind_count: 6 };
+pub const FINANCE_GUARD_PAYMENT_ALLOCATION_HISTORY: &str = "finance_guard_payment_allocation_history";
+const GUARD_FINANCE_GUARD_PAYMENT_ALLOCATION_HISTORY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_ALLOCATION_HISTORY, condition: "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_journals pj ON pj.id=p.journal_id JOIN finance_periods period ON period.id=pj.period_id JOIN finance_charts c ON c.id=pj.chart_id JOIN finance_invoices i ON i.id=? JOIN finance_journals ij ON ij.id=i.journal_id WHERE p.id=? AND p.company_id=? AND period.company_id=p.company_id AND period.state='open' AND pj.entry_date>=ij.entry_date AND pj.chart_id=ij.chart_id AND p.currency=c.base_currency AND i.fx_rate_micros=1000000 AND COALESCE(p.fx_rate_micros,1000000)=1000000 AND EXISTS(SELECT 1 FROM finance_journal_lines l WHERE l.journal_id=pj.id AND l.account_id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END))", bind_count: 3 };
+pub const FINANCE_GUARD_BANK_EXTERNAL_ID_NEW: &str = "finance_guard_bank_external_id_new";
+const GUARD_FINANCE_GUARD_BANK_EXTERNAL_ID_NEW: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_EXTERNAL_ID_NEW, condition: "NOT EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND s.bank_account=? AND t.external_id=?)", bind_count: 3 };
+pub const FINANCE_GUARD_BANK_ACCOUNT_SECONDARY_CHART: &str = "finance_guard_bank_account_secondary_chart";
+const GUARD_FINANCE_GUARD_BANK_ACCOUNT_SECONDARY_CHART: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_ACCOUNT_SECONDARY_CHART, condition: "EXISTS(SELECT 1 FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id=? AND a.company_id=? AND a.category='asset' AND a.status='active' AND a.control_kind IN ('none','bank') AND c.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.company_id=a.company_id AND r.secondary_chart_id=a.chart_id AND r.status='approved'))", bind_count: 2 };
+pub const FINANCE_GUARD_BANK_PAYMENT_MATCH: &str = "finance_guard_bank_payment_match";
+const GUARD_FINANCE_GUARD_BANK_PAYMENT_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_PAYMENT_MATCH, condition: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_payments p ON p.id=? JOIN finance_journals j ON j.id=p.journal_id WHERE t.id=? AND t.company_id=? AND p.company_id=t.company_id AND t.version=? AND t.match_status IN ('unmatched','proposed') AND p.currency=t.currency AND p.bank_account=s.bank_account AND p.status IN ('released','settled') AND j.status='posted' AND t.amount_minor=CASE WHEN p.kind='receipt' THEN p.amount_minor ELSE -(p.amount_minor-p.withheld_minor) END)", bind_count: 4 };
+pub const FINANCE_GUARD_BANK_GROUP_UNMATCHED: &str = "finance_guard_bank_group_unmatched";
+const GUARD_FINANCE_GUARD_BANK_GROUP_UNMATCHED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_GROUP_UNMATCHED, condition: "NOT EXISTS(SELECT 1 FROM finance_bank_match_targets t JOIN finance_journal_lines l ON l.id=t.journal_line_id JOIN finance_payments p ON p.journal_id=l.journal_id WHERE p.id=? AND p.company_id=?)", bind_count: 2 };
+pub const FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE: &str = "finance_guard_fx_run_prepared_simple";
+const GUARD_FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE, condition: "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1 AND created_by!=?)", bind_count: 3 };
+pub const FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL: &str = "finance_guard_invoice_outstanding_equal";
+const GUARD_FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND outstanding_minor=?)", bind_count: 4 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -2014,6 +2055,26 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_PERIOD_OPEN_END_DATE,
     GUARD_FINANCE_GUARD_FX_RUN_POSTED,
     GUARD_FINANCE_GUARD_FX_RUN_PREPARED,
+    GUARD_FINANCE_GUARD_ACCOUNT_UNUSED,
+    GUARD_FINANCE_GUARD_PERIOD_OPEN_DATES,
+    GUARD_FINANCE_GUARD_JOURNAL_BATCH_FINGERPRINT,
+    GUARD_FINANCE_GUARD_PARTY_ACTIVE,
+    GUARD_FINANCE_GUARD_INVOICE_SETTLEMENT_SOURCE,
+    GUARD_FINANCE_GUARD_BANK_ACCOUNT_CURRENCY,
+    GUARD_FINANCE_GUARD_PAYMENT_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_PAYMENT_APPROVED_VERSION,
+    GUARD_FINANCE_GUARD_BANK_TRANSACTION_MATCH,
+    GUARD_FINANCE_GUARD_INVOICE_ALLOCATABLE,
+    GUARD_FINANCE_GUARD_INVOICE_OUTSTANDING_FLOOR,
+    GUARD_FINANCE_GUARD_SUPPLIER_RESERVATION,
+    GUARD_FINANCE_GUARD_PAYMENT_ALLOCATION_TARGETS,
+    GUARD_FINANCE_GUARD_PAYMENT_ALLOCATION_HISTORY,
+    GUARD_FINANCE_GUARD_BANK_EXTERNAL_ID_NEW,
+    GUARD_FINANCE_GUARD_BANK_ACCOUNT_SECONDARY_CHART,
+    GUARD_FINANCE_GUARD_BANK_PAYMENT_MATCH,
+    GUARD_FINANCE_GUARD_BANK_GROUP_UNMATCHED,
+    GUARD_FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE,
+    GUARD_FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -2021,6 +2082,14 @@ pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUAR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guards_declare_matching_placeholder_counts() {
+        for guard in GUARDS {
+            assert_eq!(guard.condition.matches('?').count(), guard.bind_count, "{}", guard.kind);
+            assert!(!guard.condition.contains('$'), "{}", guard.kind);
+        }
+    }
 
     #[test]
     fn read_plan_is_holding_scoped_and_ledger_free() {

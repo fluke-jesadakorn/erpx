@@ -4,18 +4,13 @@ import { FINANCE_RD_FIN4_CUSTOMER_PARTY, FINANCE_RD_FIN4_REVENUE_CONTRACT_ROW, F
 import { FINANCE_RD_FIN2_ACCOUNT_INVOICE, FINANCE_RD_FIN2_BUSINESS_BILLED, FINANCE_RD_FIN2_EDITABLE_INVOICE, FINANCE_RD_FIN2_POSTABLE_INVOICE, FINANCE_RD_FIN2_INVOICE_CHART, FINANCE_RD_FIN2_SETTLED_MONEY, FINANCE_RD_FIN2_APPROVED_PAYMENT, FINANCE_RD_FIN2_FX_RUNS } from './native-finance-read';
 import { FINANCE_RD_FIN3_BANK_ACCOUNT, FINANCE_RD_FIN3_PAID_PAYMENT, FINANCE_RD_FIN3_PAYMENT_ALLOCATIONS, FINANCE_RD_FIN3_CORRECTION_EXISTS, FINANCE_RD_FIN3_FX_RUN_PERIOD, FINANCE_RD_FIN3_PERIOD_BY_ID, FINANCE_RD_FIN3_BOOK_MAPPING, FINANCE_RD_FIN3_OTHER_ACCOUNTS } from './native-finance-read';
 import { FINANCE_RD_FIN5_PAYMENT_BANK_RECEIPTS, FINANCE_RD_FIN5_DRAFT_ACCOUNT_USAGE, FINANCE_RD_FIN5_CHART_CURRENCY, FINANCE_RD_FIN5_ACCOUNT_UNUSED, FINANCE_RD_FIN5_CONFIRMATION_PAYMENT, FINANCE_RD_FIN5_REALIZED_FX_ACCOUNTS, FINANCE_RD_FIN5_BANK_ACCOUNT, FINANCE_RD_FIN5_FX_EXPOSURE_ROWS, FINANCE_RD_FIN5_FX_CURRENCIES, FINANCE_RD_FIN5_CLOSE_SUBLEDGER } from './native-finance-read';
-import { bankMatchGuardSql, companyIdRowsSql } from './finance-read-tail-r56-sql';
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
+import { companyIdRowsSql } from './finance-read-tail-r56-sql';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import { PAYMENT_FULL_ROW_SQL } from './finance-read-tail-r40-sql';
-import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { moneySnapshotExistsSql } from './finance-read-tail-r39-sql';
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
-import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
+import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
-import { partyKindGuardSql, FX_RUN_POSTED_GUARD_SQL } from './finance-read-tail-r46-sql';
-import { SUPPLIER_RESERVATION_GUARD_SQL, BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
+import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import {requireLegacyFinanceJournal} from './document-purchases';
 import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sql';
 import { PERIOD_BY_ID_SQL } from './finance-read-tail-r33-sql';
@@ -76,7 +71,6 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { z } from "zod";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -355,14 +349,13 @@ function configurationService(provided?: SqlDatabase,boundRequest?:unknown) {
 function accountImportService(provided?: SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined;
     const db = (actor: WorkContext) => pending ??= financeOwnedDatabase(actor, provided);
-    const unused = "NOT EXISTS(SELECT 1 FROM finance_journal_lines WHERE account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoices WHERE debit_account_id=? OR credit_account_id=? OR tax_account_id=?) AND NOT EXISTS(SELECT 1 FROM finance_invoice_line_versions WHERE account_id=? OR tax_account_id=?)";
     return createAccountImport({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, id: () => crypto.randomUUID(), prior: async (actor, key, input) => priorCommand(await db(actor), actor, key, 'finance.account.import', input), chart: async (actor, chartId) => nativeFinanceReadFirst<{
             base_currency: string;
         }>(FINANCE_RD_FIN5_CHART_CURRENCY, [chartId, actor.companyId], await db(actor)), existing: async (actor, chartId, code) => nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN_ACCOUNT_BY_CODE, [chartId, actor.companyId, code], await db(actor)), unused: async (id) => !!await nativeFinanceReadScalarFirst<number>(FINANCE_RD_FIN5_ACCOUNT_UNUSED, [id, id, id, id, id, id], await pending!, 'unused'), commit: async ({ actor, key, input, plans, now }) => {
             const write = await db(actor), chartId = input.chartId, pendingStatements: SqlStatement[] = [];
             for (const { id, index, row, existing, currency, controlKind, structuralChange } of plans) {
                 if (structuralChange && existing) {
-                    pendingStatements.push(assertion(write, key, `account-history-${index}`, unused, [existing.id, existing.id, existing.id, existing.id, existing.id, existing.id]));
+                    pendingStatements.push(nativeFinanceGuard('finance_guard_account_unused', key, `account-history-${index}`, [existing.id, existing.id, existing.id, existing.id, existing.id, existing.id]));
                 }
                 if (existing)
                     pendingStatements.push(nativeFinanceGuard('finance_guard_account_version_3', key, `account-version-${index}`, [existing.id, actor.companyId, existing.version]));
@@ -381,7 +374,7 @@ async function journalPostStatements(write: SqlDatabase, actor: WorkContext, jou
     const { now, opening } = plan;
     return [
         nativeFinanceGuard('finance_guard_journal_editable', id, 'journal', [journalId, actor.companyId, input.expectedVersion]),
-        assertion(write, id, "period", OPEN_PERIOD_GUARD_SQL, [journal.period_id, actor.companyId, journal.entry_date, journal.entry_date]),
+        nativeFinanceGuard('finance_guard_period_open_dates', id, "period", [journal.period_id, actor.companyId, journal.entry_date, journal.entry_date]),
         nativeFinanceGuard('finance_guard_journal_active_accounts', id, 'active-accounts', [actor.companyId, journal.chart_id, journalId, journal.currency]),
         nativeFinanceGuard('finance_guard_journal_balanced', id, 'balanced', [journalId]),
         ...(opening ? [nativeFinanceGuard('finance_guard_journal_opening_subledgers', id, 'opening-subledgers', [actor.companyId, journalId, journalId])] : []),
@@ -407,7 +400,7 @@ function journalBatchService(provided?: SqlDatabase) {
             }>;
             for (const { item, childKey, journal, fingerprint, posting, evidenceDigest, now } of plans) {
                 const flow = await prepareFlowCommand(write, actor, childKey, "journal", item.id, "post", { ...item, reason: input.reason }, item.expectedVersion + 1);
-                steps.push(...flow.before, assertion(write, childKey, "batch-lines", "(SELECT jsonb_agg(jsonb_build_array(id,account_id,debit_minor,credit_minor,base_debit_minor,base_credit_minor,dimension_json,ordinal) ORDER BY ordinal) FROM finance_journal_lines WHERE journal_id=?)=?::jsonb", [item.id, fingerprint]), ...await journalPostStatements(write, actor, journal, childKey, item, posting), ...flow.after, await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_15', [id, item.id, actor.companyId, item.expectedVersion, actor.userId, actor.assignmentId, evidenceDigest, input.reason, now]), clearWorkflowCommandAssertions(write, childKey));
+                steps.push(...flow.before, nativeFinanceGuard('finance_guard_journal_batch_fingerprint', childKey, "batch-lines", [item.id, fingerprint]), ...await journalPostStatements(write, actor, journal, childKey, item, posting), ...flow.after, await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_15', [id, item.id, actor.companyId, item.expectedVersion, actor.userId, actor.assignmentId, evidenceDigest, input.reason, now]), clearWorkflowCommandAssertions(write, childKey));
                 posted.push({ id: item.id, version: item.expectedVersion + 1 });
             }
             // The native journal-batch owner write carries command effects in this unit.
@@ -445,7 +438,7 @@ function invoiceService(provided?: SqlDatabase) {
                 ...aiSteps,
                 ...revisionNative.guards,
                 ...(existingId ? [nativeFinanceGuard('finance_guard_invoice_draft_standalone', id, 'invoice-version', [existingId, actor.companyId, input.expectedVersion ?? 0])] : []),
-                assertion(write, id, "party", partyKindGuardSql(" AND currency=? AND status='active' AND person_id IS NULL"), [input.partyId!, actor.companyId, input.kind === "payable" ? "supplier" : "customer", input.currency]),
+                nativeFinanceGuard('finance_guard_party_active', id, "party", [input.partyId!, actor.companyId, input.kind === "payable" ? "supplier" : "customer", input.currency]),
                 existingId ? await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_16', [input.partyId, input.kind, input.invoiceNumber, input.invoiceDate, input.dueDate, input.currency, subtotal, tax, total, total, input.taxCode ?? null, input.debitAccountId, input.creditAccountId, input.taxAccountId ?? null, actor.userId, now, existingId]): await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_17', [invoiceId, actor.companyId, input.partyId, input.kind, input.invoiceNumber, input.invoiceDate, input.dueDate, input.currency, subtotal, tax, total, total, input.taxCode ?? null, input.debitAccountId, input.creditAccountId, input.taxAccountId ?? null, "standalone", null, actor.userId, now, now]),
                 await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_18', [revisionNative.mode, revision, invoiceId, actor.companyId]),
                 ...revisionNative.steps,
@@ -479,15 +472,15 @@ function paymentService(provided?: SqlDatabase) {
             taxConsumption = withholding ? await prepareWithholdingConsumption(write, actor, withholding, { commandId: key, paymentId, bankTransactionId: String(bank.id), bankDate: String(bank.transaction_date), journalId: journal.result.id }) : null;
         }, commitCreate: async ({ actor, input, id, paymentId, amount, currency, now, output }) => {
             const write = await db(actor), pendingStatements: SqlStatement[] = [];
-            pendingStatements.push(...(input.settlementInvoiceId ? [assertion(write,id,"settlement-source",INVOICE_EXISTS_PREFIX + " AND party_id=? AND currency=? AND kind=? AND status IN ('posted','partially_paid') AND outstanding_minor>=? AND source_type<>'expense_claim')",[input.settlementInvoiceId,actor.companyId,input.partyId!,currency,input.kind==="receipt"?"receivable":"payable",amount])] : []), requestedSnapshot!, assertion(write, id, "party", partyKindGuardSql(" AND currency=? AND status='active' AND person_id IS NULL"), [input.partyId!, actor.companyId, input.kind === "payment" ? "supplier" : "customer", currency]), assertion(write, id, "bank-account", "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND category='asset' AND control_kind='bank' AND currency=? AND status='active')", [input.bankAccount!, actor.companyId, currency]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_21', [paymentId, actor.companyId, input.partyId, input.kind, input.paymentNumber, input.paymentDate, currency, amount, amount, input.bankAccount, actor.userId, now, now]));
+            pendingStatements.push(...(input.settlementInvoiceId ? [nativeFinanceGuard('finance_guard_invoice_settlement_source', id, "settlement-source", [input.settlementInvoiceId, actor.companyId, input.partyId!, currency, input.kind==="receipt"?"receivable":"payable", amount])] : []), requestedSnapshot!, nativeFinanceGuard('finance_guard_party_active', id, "party", [input.partyId!, actor.companyId, input.kind === "payment" ? "supplier" : "customer", currency]), nativeFinanceGuard('finance_guard_bank_account_currency', id, "bank-account", [input.bankAccount!, actor.companyId, currency]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_21', [paymentId, actor.companyId, input.partyId, input.kind, input.paymentNumber, input.paymentDate, currency, amount, amount, input.bankAccount, actor.userId, now, now]));
             return saveCommand(write, actor, id, "finance.payment.create", input, output, pendingStatements);
-        }, commitApprove: async ({ actor, paymentId, input, id, now, output }) => { const write = await db(actor), pendingStatements: SqlStatement[] = []; pendingStatements.push(...(withholding?.guards ?? [])); pendingStatements.push(assertion(write, id, "payment-version", "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND version=? AND status IN ('draft','in_review') AND created_by!=?)", [paymentId, actor.companyId, input.expectedVersion, actor.userId])); pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_22', [actor.userId, now, paymentId, input.expectedVersion, actor.companyId]), financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:id,recordId:paymentId,action:"finance.payment.approve",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now})); return saveCommand(write, actor, id, "finance.payment.approve", input, output, pendingStatements); }, commitRelease: async ({ actor, paymentId, input, id, now, output }) => { const write = await db(actor), pendingStatements: SqlStatement[] = []; pendingStatements.push(...(withholding?.guards ?? [])); pendingStatements.push(assertion(write, id, "payment-version", versionStatusGuardSql('finance_payments', "'approved'", ' AND created_by!=? AND approved_by!=?'), [paymentId, actor.companyId, input.expectedVersion, actor.userId, actor.userId])); pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_23', [actor.userId, now, paymentId, input.expectedVersion, actor.companyId]), financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:id,recordId:paymentId,action:"finance.payment.release",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now})); return saveCommand(write, actor, id, "finance.payment.release", input, output, pendingStatements); }, commitConfirm: async ({ actor, paymentId, input, key, payment, bank, signed, byId, amounts, baseAllocations, settlementRate, basePayment, journal: plan, fxJournal: fxPlan, gain, loss, netBankMinor, now }) => {
+        }, commitApprove: async ({ actor, paymentId, input, id, now, output }) => { const write = await db(actor), pendingStatements: SqlStatement[] = []; pendingStatements.push(...(withholding?.guards ?? [])); pendingStatements.push(nativeFinanceGuard('finance_guard_payment_draft_version', id, "payment-version", [paymentId, actor.companyId, input.expectedVersion, actor.userId])); pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_22', [actor.userId, now, paymentId, input.expectedVersion, actor.companyId]), financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:id,recordId:paymentId,action:"finance.payment.approve",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now})); return saveCommand(write, actor, id, "finance.payment.approve", input, output, pendingStatements); }, commitRelease: async ({ actor, paymentId, input, id, now, output }) => { const write = await db(actor), pendingStatements: SqlStatement[] = []; pendingStatements.push(...(withholding?.guards ?? [])); pendingStatements.push(nativeFinanceGuard('finance_guard_payment_approved_version', id, "payment-version", [paymentId, actor.companyId, input.expectedVersion, actor.userId, actor.userId])); pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_23', [actor.userId, now, paymentId, input.expectedVersion, actor.companyId]), financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:id,recordId:paymentId,action:"finance.payment.release",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now})); return saveCommand(write, actor, id, "finance.payment.release", input, output, pendingStatements); }, commitConfirm: async ({ actor, paymentId, input, key, payment, bank, signed, byId, amounts, baseAllocations, settlementRate, basePayment, journal: plan, fxJournal: fxPlan, gain, loss, netBankMinor, now }) => {
             const write = await db(actor), journal = journals.get(plan.result.id)!, fxJournal = fxPlan ? journals.get(fxPlan.result.id)! : null;
             return nativeFinanceCommandCommit(write, actor, key, "finance.payment.confirm", input, paymentId, input.expectedVersion + 1, { id: paymentId, status: "settled", version: input.expectedVersion + 1, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, realizedFx: minorToDecimal(gain - loss), bankTransactionId: bank.id, withheldMinor: Number(payment.withheld_minor ?? 0), netBankMinor, withholdingDocumentId: taxConsumption?.documentId ?? null }, [
                 ...(attachmentBinding?.guards ?? []), ...(withholding?.guards ?? []),
                 nativeFinanceGuard('finance_guard_payment_released_version', key, 'payment', [paymentId, actor.companyId, input.expectedVersion, actor.userId, actor.userId, actor.userId]),
-                assertion(write, key, "bank", bankMatchGuardSql(" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?"), [bank.id, actor.companyId, input.bankVersion, payment.bank_account, payment.currency, signed, payment.payment_date]),
-                ...input.allocations.map((item, index) => assertion(write, key, `invoice-${index}`, INVOICE_EXISTS_PREFIX + " AND version=? AND status IN ('posted','partially_paid') AND outstanding_minor>=?)", [item.invoiceId, actor.companyId, byId.get(item.invoiceId)!.version, amounts[index]])),
+                nativeFinanceGuard('finance_guard_bank_transaction_match', key, "bank", [bank.id, actor.companyId, input.bankVersion, payment.bank_account, payment.currency, signed, payment.payment_date]),
+                ...input.allocations.map((item, index) => nativeFinanceGuard('finance_guard_invoice_allocatable', key, `invoice-${index}`, [item.invoiceId, actor.companyId, byId.get(item.invoiceId)!.version, amounts[index]])),
                 ...journal.steps,
                 ...(fxJournal?.steps ?? []),
                 ...await Promise.all(baseAllocations.map(async (item, index) => nativeFinanceOwnerWrite(write, actor, 'finance_stmt_24', [`allocation-${key}-${index}`, actor.companyId, paymentId, item.invoiceId, item.amount, item.baseInvoice, item.baseSettlement, item.difference, actor.userId, now]))),
@@ -503,7 +496,7 @@ function paymentService(provided?: SqlDatabase) {
             const steps: SqlStatement[] = [
                 nativeFinanceGuard('finance_guard_payment_settled', id, 'payment', [paymentId, actor.companyId, input.expectedVersion]),
                 nativeFinanceGuard('finance_guard_payment_bank_match', id, 'bank-match', [actor.companyId, paymentId]),
-                assertion(write, id, "period", OPEN_PERIOD_GUARD_SQL, [input.periodId, actor.companyId, input.entryDate, input.entryDate]),
+                nativeFinanceGuard('finance_guard_period_open_dates', id, "period", [input.periodId, actor.companyId, input.entryDate, input.entryDate]),
                 nativeFinanceGuard('finance_guard_payment_not_reversed', id, 'not-reversed', [paymentId]),
                 nativeFinanceGuard('finance_guard_payment_credited_source', id, 'credited-payment-source', [paymentId, actor.companyId]),
                 await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_28', [reversal, input.periodId, `PAY-REV-${id}`, input.entryDate, paymentId, input.reason, actor.userId, actor.userId, now, now, now, payment.journal_id]),
@@ -517,7 +510,7 @@ function paymentService(provided?: SqlDatabase) {
                 ] : []),
             ];
             for (const allocation of allocations) {
-                steps.push(financeCloseCommerceSource(write).reversalGuard(id,`return-${allocation.id}`,allocation.invoice_id), assertion(write, id, `invoice-${allocation.id}`, "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND outstanding_minor=? AND total_minor>=outstanding_minor+?)", [allocation.invoice_id, allocation.outstanding_minor, allocation.amount_minor]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_34', [allocation.amount_minor, allocation.base_invoice_minor, allocation.amount_minor, now, allocation.invoice_id]));
+                steps.push(financeCloseCommerceSource(write).reversalGuard(id,`return-${allocation.id}`,allocation.invoice_id), nativeFinanceGuard('finance_guard_invoice_outstanding_floor', id, `invoice-${allocation.id}`, [allocation.invoice_id, allocation.outstanding_minor, allocation.amount_minor]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_34', [allocation.amount_minor, allocation.base_invoice_minor, allocation.amount_minor, now, allocation.invoice_id]));
             }
             const taxReversal = await prepareWithholdingReversal(write, actor, payment, id, reversal, input.reason);
             const originalMoney = await nativeFinanceReadFirst<{
@@ -538,9 +531,9 @@ function paymentService(provided?: SqlDatabase) {
         }, commitAllocation: async ({ actor, paymentId, input, key, amount, now }) => {
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "finance.payment.allocate", input, paymentId, input.expectedVersion + 1, { paymentId, invoiceId: input.invoiceId, allocated: minorToDecimal(amount) }, 'collab_payment_allocate', [`allocation-${key}`, actor.companyId, paymentId, input.invoiceId, amount, amount, amount, actor.userId, now, amount, amount, now, paymentId, amount, amount, amount, now, input.invoiceId], [
-                assertion(write, key, "supplier-reservation", SUPPLIER_RESERVATION_GUARD_SQL, [input.invoiceId]),
-                assertion(write, key, "targets", "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_invoices i ON i.id=? JOIN finance_journals j ON j.id=p.journal_id WHERE p.id=? AND p.company_id=? AND i.company_id=p.company_id AND i.source_type!='expense_claim' AND p.party_id=i.party_id AND p.currency=i.currency AND p.version=? AND p.status IN ('released','settled') AND j.status='posted' AND i.status IN ('posted','partially_paid') AND ((p.kind='receipt' AND i.kind='receivable') OR (p.kind='payment' AND i.kind='payable')) AND p.outstanding_minor>=? AND i.outstanding_minor>=?)", [input.invoiceId, paymentId, actor.companyId, input.expectedVersion, amount, amount]),
-                assertion(write, key, "allocation-history", "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_journals pj ON pj.id=p.journal_id JOIN finance_periods period ON period.id=pj.period_id JOIN finance_charts c ON c.id=pj.chart_id JOIN finance_invoices i ON i.id=? JOIN finance_journals ij ON ij.id=i.journal_id WHERE p.id=? AND p.company_id=? AND period.company_id=p.company_id AND period.state='open' AND pj.entry_date>=ij.entry_date AND pj.chart_id=ij.chart_id AND p.currency=c.base_currency AND i.fx_rate_micros=1000000 AND COALESCE(p.fx_rate_micros,1000000)=1000000 AND EXISTS(SELECT 1 FROM finance_journal_lines l WHERE l.journal_id=pj.id AND l.account_id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END))", [input.invoiceId, paymentId, actor.companyId]),
+                nativeFinanceGuard('finance_guard_supplier_reservation', key, "supplier-reservation", [input.invoiceId]),
+                nativeFinanceGuard('finance_guard_payment_allocation_targets', key, "targets", [input.invoiceId, paymentId, actor.companyId, input.expectedVersion, amount, amount]),
+                nativeFinanceGuard('finance_guard_payment_allocation_history', key, "allocation-history", [input.invoiceId, paymentId, actor.companyId]),
             ]);
         }, commitExport: async ({ actor, id, input, output }) => saveCommand(await db(actor), actor, id, 'finance.payment.export', input, output, []), reviewPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN4_PAYMENT_ROW, [paymentId, actor.companyId], write); },
         releasedApprovedPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN2_APPROVED_PAYMENT, [paymentId, actor.companyId], await db(actor)); },
@@ -578,8 +571,8 @@ function bankService(provided?: SqlDatabase,refundEvidence?:RefundBankEvidenceWi
             const receipt=refundEvidence?refundBankEvidenceStoredResult(result,refundBankEvidenceMarker({actor,input,key,id,opening,closing,amounts,closingFxRate,baseClosing,digest,now},refundEvidence)):payrollEvidence?payrollOtherBankStoredResult(result,{actor,input,key,id,opening,closing,amounts,closingFxRate,baseClosing,digest,now},payrollEvidence):result;
             return publicPayrollOtherBankResult(publicBankImportResult(await nativeFinanceCommit(write, actor, key, "finance.bank.import", refundEvidence?refundBankEvidenceCommandInput(input,refundEvidence):payrollEvidence?payrollOtherBankCommandInput(input,payrollEvidence):input, id, 1, receipt, 'collab_bank_import', [now, input.bankAccount, actor.companyId, id, actor.companyId, input.bankAccount, input.statementNumber, input.statementDate, opening, closing, closingFxRate, baseClosing, digest, actor.userId, now, input.rows.length, ...input.rows.flatMap((r, i) => [`bankrow-${key}-${i}`, id, actor.companyId, r.transactionDate, r.externalId, r.description ?? "", amounts[i], r.currency.toUpperCase()])], [
                 nativeFinanceGuard('finance_guard_bank_duplicate_statement', key, 'duplicate-statement', [actor.companyId, input.bankAccount, input.statementNumber, digest]),
-                ...input.rows.map((r, i) => assertion(write, key, `external-${i}`, "NOT EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND s.bank_account=? AND t.external_id=?)", [actor.companyId, input.bankAccount, r.externalId])),
-                assertion(write, key, "bank-account", `EXISTS(SELECT 1 FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id=? AND a.company_id=? AND a.category='asset' AND a.status='active' AND a.control_kind IN ('none','bank') AND c.status='active' AND ${APPROVED_SECONDARY_CHART_CORRELATED_GUARD})`, [input.bankAccount, actor.companyId]),
+                ...input.rows.map((r, i) => nativeFinanceGuard('finance_guard_bank_external_id_new', key, `external-${i}`, [actor.companyId, input.bankAccount, r.externalId])),
+                nativeFinanceGuard('finance_guard_bank_account_secondary_chart', key, "bank-account", [input.bankAccount, actor.companyId]),
             ])));
         }, commitReconciliation: async ({ actor, transactionId, input, key, now }) => {
             const write = await db(actor);
@@ -587,9 +580,9 @@ function bankService(provided?: SqlDatabase,refundEvidence?:RefundBankEvidenceWi
             // The native bank owner write carries command effects in this unit.
             await write.batch([
                 ...(attachmentBinding?.guards ?? []),
-                assertion(write, key, "payment-match", "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_payments p ON p.id=? JOIN finance_journals j ON j.id=p.journal_id WHERE t.id=? AND t.company_id=? AND p.company_id=t.company_id AND t.version=? AND t.match_status IN ('unmatched','proposed') AND p.currency=t.currency AND p.bank_account=s.bank_account AND p.status IN ('released','settled') AND j.status='posted' AND t.amount_minor=CASE WHEN p.kind='receipt' THEN p.amount_minor ELSE -(p.amount_minor-p.withheld_minor) END)", [input.matchedId, transactionId, actor.companyId, input.expectedVersion]),
+                nativeFinanceGuard('finance_guard_bank_payment_match', key, "payment-match", [input.matchedId, transactionId, actor.companyId, input.expectedVersion]),
                 nativeFinanceGuard('finance_guard_bank_already_matched', key, 'already-matched', [actor.companyId, input.matchedId]),
-                assertion(write, key, "group-already-matched", "NOT EXISTS(SELECT 1 FROM finance_bank_match_targets t JOIN finance_journal_lines l ON l.id=t.journal_line_id JOIN finance_payments p ON p.journal_id=l.journal_id WHERE p.id=? AND p.company_id=?)", [input.matchedId, actor.companyId]),
+                nativeFinanceGuard('finance_guard_bank_group_unmatched', key, "group-already-matched", [input.matchedId, actor.companyId]),
                 await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_44', [input.matchedId, transactionId]),
                 ...(attachmentBinding?.steps ?? []),
                 financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:key,recordId:transactionId,action:"finance.bank.reconcile",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now}),
@@ -624,7 +617,7 @@ function fxService(provided?: SqlDatabase) {
             ]);
         },
         decidedRun: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN3_FX_RUN_PERIOD, [runId, actor.companyId], write); },
-        commitReject: async (facts) => { const { actor, key, input, runId, now } = facts; const write = await db(actor); return nativeFinanceCommit(write, actor, key, "finance.fx-revaluation.reject", input, runId, 2, { id: runId, status: "rejected", version: 2 }, 'finance_stmt_47', [input.proof, actor.userId, now, runId], [assertion(write, key, "run", "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1 AND created_by!=?)", [runId, actor.companyId, actor.userId]), financeOwnerDecisionEffects(write).appendRetainedLayoutDecision({id:crypto.randomUUID(),commandId:key,recordId:runId,action:"finance.fx-revaluation.reject",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:1,inputDigest:await hash(input),createdAt:now})]); },
+        commitReject: async (facts) => { const { actor, key, input, runId, now } = facts; const write = await db(actor); return nativeFinanceCommit(write, actor, key, "finance.fx-revaluation.reject", input, runId, 2, { id: runId, status: "rejected", version: 2 }, 'finance_stmt_47', [input.proof, actor.userId, now, runId], [nativeFinanceGuard('finance_guard_fx_run_prepared_simple', key, "run", [runId, actor.companyId, actor.userId]), financeOwnerDecisionEffects(write).appendRetainedLayoutDecision({id:crypto.randomUUID(),commandId:key,recordId:runId,action:"finance.fx-revaluation.reject",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:1,inputDigest:await hash(input),createdAt:now})]); },
         runPeriod: async (facts) => { const { run, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN3_PERIOD_BY_ID, [run.period_id], write); },
         commitApproval: async (facts) => {
             const { actor, key, input, runId, journal: plan, gain, loss, run, calculated, now } = facts;
@@ -632,8 +625,8 @@ function fxService(provided?: SqlDatabase) {
             const journal = plan ? journals.get(plan.result.id)! : null;
             return nativeFinanceCommandCommit(write, actor, key, "finance.fx-revaluation.approve", input, runId, 2, { id: runId, status: "posted", version: 2, journalId: journal?.result.id ?? null, gain: minorToDecimal(gain), loss: minorToDecimal(loss) }, [
                 nativeFinanceGuard('finance_guard_fx_run_prepared', key, 'run', [runId, actor.companyId, actor.userId]),
-                assertion(write, key, "posted-run", FX_RUN_POSTED_GUARD_SQL, [run.period_id, run.chart_id]),
-                ...calculated.exposures.map((row, index) => assertion(write, key, `invoice-${index}`, INVOICE_EXISTS_PREFIX + " AND version=? AND outstanding_minor=?)", [row.invoiceId, actor.companyId, row.version, row.transactionOutstanding])),
+                nativeFinanceGuard('finance_guard_fx_run_posted', key, "posted-run", [run.period_id, run.chart_id]),
+                ...calculated.exposures.map((row, index) => nativeFinanceGuard('finance_guard_invoice_outstanding_equal', key, `invoice-${index}`, [row.invoiceId, actor.companyId, row.version, row.transactionOutstanding])),
                 ...(journal?.steps ?? []),
                 ...await Promise.all(calculated.exposures.map(async row => nativeFinanceOwnerWrite(write, actor, 'finance_stmt_48', [row.adjustment, now, row.invoiceId]))),
                 await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_49', [journal?.result.id ?? null, input.proof, actor.userId, now, runId]),

@@ -541,7 +541,7 @@ describe('finance read-tail r15 byte-identical SQL dedupe', () => {
 const R16_GUARD_LITERAL = "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)";
 const R16_IDS_LITERAL = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
 const R16_GROUPS: [string, string, string, string[]][] = [
-  ['OPEN_PERIOD_GUARD_SQL', OPEN_PERIOD_GUARD_SQL, R16_GUARD_LITERAL, ['journal-planning.ts', 'commerce-facts.ts', 'finance-owned-reversal.ts', 'finance-books.ts', 'finance.ts']],
+  ['OPEN_PERIOD_GUARD_SQL', OPEN_PERIOD_GUARD_SQL, R16_GUARD_LITERAL, ['journal-planning.ts', 'commerce-facts.ts', 'finance-owned-reversal.ts', 'finance-books.ts']],
   ['OPEN_PERIOD_IDS_SQL', OPEN_PERIOD_IDS_SQL, R16_IDS_LITERAL, ['finance-withholding-remittance.ts', 'pms-hospitality-setup-facts.ts', 'inventory-consumption-sources.ts', 'payroll-owner-facts.ts', 'finance-accruals.ts', 'inventory-counts-sources.ts']],
 ];
 
@@ -580,7 +580,7 @@ const R17_SUPPLIER_LITERAL = "NOT EXISTS(SELECT 1 FROM finance_supplier_instruct
 const R17_BANK_LITERAL = "SELECT t.*,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?";
 const R17_DIMENSION_LITERAL = "SELECT id,code,name,required FROM finance_dimension_definitions WHERE company_id=? AND status='active' ORDER BY code";
 const R17_GROUPS: [string, string, string, string[]][] = [
-  ['SUPPLIER_RESERVATION_GUARD_SQL', SUPPLIER_RESERVATION_GUARD_SQL, R17_SUPPLIER_LITERAL, ['commerce-facts.ts', 'finance-withholding.ts', 'finance.ts']],
+  ['SUPPLIER_RESERVATION_GUARD_SQL', SUPPLIER_RESERVATION_GUARD_SQL, R17_SUPPLIER_LITERAL, ['commerce-facts.ts', 'finance-withholding.ts']],
   ['BANK_TRANSACTION_BY_ID_SQL', BANK_TRANSACTION_BY_ID_SQL, R17_BANK_LITERAL, ['finance-bank-automation.ts', 'finance.ts', 'refunds.ts']],
   ['DIMENSION_DEFINITIONS_SQL', DIMENSION_DEFINITIONS_SQL, R17_DIMENSION_LITERAL, ['finance-assets.ts', 'ledger.ts', 'record-presentation.ts']],
 ];
@@ -751,7 +751,6 @@ const R20_AGG_TEMPLATE = (a: string, table: string, order: string) =>
 const R20_GUARDS: [string, string, string][] = [
   ['refunds.ts', 'finance_refund_obligations', 'pending'],
   ['refunds.ts', 'finance_refund_instructions', 'prepared'],
-  ['finance.ts', 'finance_invoices', 'draft'],
   ['finance-withholding.ts', 'finance_withholding_assessments', 'consumed'],
   ['finance-withholding.ts', 'finance_withholding_assessments', 'draft'],
   ['finance-withholding.ts', 'finance_payments', 'draft'],
@@ -795,7 +794,7 @@ const R20_AGGS: [string, string, string, string][] = [
 
 describe('finance read-tail r20 byte-identical SQL dedupe', () => {
   it('renders all 28 status/version guards byte-identically with no lock text', () => {
-    expect(R20_GUARDS).toHaveLength(28);
+    expect(R20_GUARDS).toHaveLength(27);
     for (const [, table, status] of R20_GUARDS) {
       const rendered = idCompanyStatusVersionGuard(table, status);
       expect(rendered).toBe(R20_GUARD_TEMPLATE(table, status));
@@ -1124,7 +1123,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1288,7 +1287,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     const files = [
       'pms-command-facts.ts', 'payroll-owner-facts.ts',
       'payroll-remittance-sources.ts', 'commerce-facts.ts', 'pos-core-facts.ts',
-      'refunds.ts', 'journal-planning.ts', 'finance.ts', 'finance-billing-corrections.ts',
+      'refunds.ts', 'journal-planning.ts', 'finance-billing-corrections.ts',
       'finance-business-contracts.ts', 'finance-invoice-lines.ts', 'finance-thai-documents.ts',
       'hospitality-tax-documents.ts', 'invoice-payment-evidence.ts', 'service-payment-purchases.ts',
       'document-purchases.ts', 'finance-books.ts', 'manufacturing-initial-stock-journal-sources.ts',
@@ -1325,7 +1324,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1369,7 +1368,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1414,7 +1413,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1460,7 +1459,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1535,7 +1534,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1584,7 +1583,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1661,7 +1660,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1715,7 +1714,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1828,7 +1827,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -1946,7 +1945,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
@@ -2070,7 +2069,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1489);
+    expect(total).toBe(1474);
   });
 });
 
