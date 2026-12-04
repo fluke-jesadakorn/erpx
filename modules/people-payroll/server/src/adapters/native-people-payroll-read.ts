@@ -57,6 +57,15 @@ export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM = 'people_payroll_rd_paymen
 export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS = 'people_payroll_rd_payment_batch_confirm_items';
 export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEM = 'people_payroll_rd_payment_batch_confirm_item';
 export const PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FILE = 'people_payroll_rd_payment_batch_file';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_RUN = 'people_payroll_rd_payroll_accrual_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS = 'people_payroll_rd_payroll_accrual_items';
+export const PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN = 'people_payroll_rd_payroll_approve_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN = 'people_payroll_rd_payroll_correction_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_DETAIL = 'people_payroll_rd_payroll_correction_detail';
+export const PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN = 'people_payroll_rd_payroll_export_run';
+export const PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING = 'people_payroll_rd_payroll_export_existing';
+export const PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS = 'people_payroll_rd_payroll_review_items';
+export const PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE = 'people_payroll_rd_payroll_review_file';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

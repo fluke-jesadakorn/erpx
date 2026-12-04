@@ -362,6 +362,63 @@ const READ_PAYMENT_BATCH_FILE: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+/// Payroll-run, correction and review reads moved from the compatibility
+/// adapter. Each kind keeps the exact retired SELECT and bind order.
+pub const RD_PAYROLL_ACCRUAL_RUN: &str = "people_payroll_rd_payroll_accrual_run";
+const READ_PAYROLL_ACCRUAL_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCRUAL_RUN,
+    sql: "SELECT r.*, COUNT(i.id) item_count, COUNT(i.id) FILTER (WHERE i.status NOT IN ('calculated','approved','posted')) invalid_items FROM hr_payroll_runs r LEFT JOIN hr_payroll_items i ON i.run_id=r.id WHERE r.id=? AND r.company_id=? GROUP BY r.id",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ACCRUAL_ITEMS: &str = "people_payroll_rd_payroll_accrual_items";
+const READ_PAYROLL_ACCRUAL_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCRUAL_ITEMS,
+    sql: "SELECT id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_APPROVE_RUN: &str = "people_payroll_rd_payroll_approve_run";
+const READ_PAYROLL_APPROVE_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_APPROVE_RUN,
+    sql: "SELECT submitted_by FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_CORRECTION_RUN: &str = "people_payroll_rd_payroll_correction_run";
+const READ_PAYROLL_CORRECTION_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CORRECTION_RUN,
+    sql: "SELECT id,status,version,revision,input_digest,totals_json FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_CORRECTION_DETAIL: &str = "people_payroll_rd_payroll_correction_detail";
+const READ_PAYROLL_CORRECTION_DETAIL: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CORRECTION_DETAIL,
+    sql: "SELECT c.*,r.status run_status,r.version current_run_version,r.revision current_run_revision,r.input_digest current_input_digest FROM hr_payroll_corrections c JOIN hr_payroll_runs r ON r.id=c.run_id WHERE c.id=? AND c.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_EXPORT_RUN: &str = "people_payroll_rd_payroll_export_run";
+const READ_PAYROLL_EXPORT_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_EXPORT_RUN,
+    sql: "SELECT id,status,revision,input_digest,currency,period_start,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_EXPORT_EXISTING: &str = "people_payroll_rd_payroll_export_existing";
+const READ_PAYROLL_EXPORT_EXISTING: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_EXPORT_EXISTING,
+    sql: "SELECT checksum_sha256 FROM hr_payroll_review_exports WHERE run_id=? AND run_revision=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_REVIEW_ITEMS: &str = "people_payroll_rd_payroll_review_items";
+const READ_PAYROLL_REVIEW_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_REVIEW_ITEMS,
+    sql: "SELECT p.legal_name,i.worker_type,i.gross_minor,i.deductions_minor,i.employer_cost_minor,i.net_minor,i.currency,i.input_snapshot_json FROM hr_payroll_items i JOIN hr_engagements e ON e.id=i.engagement_id JOIN hr_people p ON p.id=e.person_id WHERE i.run_id=? ORDER BY p.legal_name",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_REVIEW_FILE: &str = "people_payroll_rd_payroll_review_file";
+const READ_PAYROLL_REVIEW_FILE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_REVIEW_FILE,
+    sql: "SELECT e.file_key,e.checksum_sha256 FROM hr_payroll_review_exports e JOIN hr_payroll_runs r ON r.id=e.run_id WHERE e.run_id=? AND e.run_revision=? AND r.company_id=?",
+    bind_count: 3,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -400,6 +457,15 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYMENT_BATCH_CONFIRM_ITEMS,
     READ_PAYMENT_BATCH_CONFIRM_ITEM,
     READ_PAYMENT_BATCH_FILE,
+    READ_PAYROLL_ACCRUAL_RUN,
+    READ_PAYROLL_ACCRUAL_ITEMS,
+    READ_PAYROLL_APPROVE_RUN,
+    READ_PAYROLL_CORRECTION_RUN,
+    READ_PAYROLL_CORRECTION_DETAIL,
+    READ_PAYROLL_EXPORT_RUN,
+    READ_PAYROLL_EXPORT_EXISTING,
+    READ_PAYROLL_REVIEW_ITEMS,
+    READ_PAYROLL_REVIEW_FILE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -602,6 +668,34 @@ mod tests {
     }
 
     #[test]
+    fn payroll_run_review_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_PAYROLL_ACCRUAL_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_ACCRUAL_ITEMS, 1usize, "hr_payroll_items"),
+            (RD_PAYROLL_APPROVE_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_CORRECTION_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_CORRECTION_DETAIL, 2usize, "hr_payroll_corrections"),
+            (RD_PAYROLL_EXPORT_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_EXPORT_EXISTING, 2usize, "hr_payroll_review_exports"),
+            (RD_PAYROLL_REVIEW_ITEMS, 1usize, "hr_payroll_items"),
+            (RD_PAYROLL_REVIEW_FILE, 3usize, "hr_payroll_review_exports"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
     fn r53_read_registry_matches_retired_literals_and_binds() {
         let cases = [
             (RD_ROSTER_ASSIGNMENT_BY_ID, "SELECT * FROM people_roster_assignments WHERE id=?", 1usize),
@@ -624,7 +718,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 37);
+        assert_eq!(READS.len(), 46);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -649,7 +743,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 37);
+        assert_eq!(READS.len(), 46);
     }
 
     #[test]
