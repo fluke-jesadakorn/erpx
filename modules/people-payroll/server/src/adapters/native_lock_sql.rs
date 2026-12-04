@@ -1,0 +1,70 @@
+//! Owner-owned caller-unit lock statements for People Payroll.
+//!
+//! A lock kind is a fixed `SELECT ... FOR UPDATE/SHARE` statement. The axum
+//! route returns it for the caller to execute on its already-open unit; no SQL
+//! is accepted from the wire and no lock is opened on a server transaction.
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeLockStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+pub const PP_LOCK_ENGAGEMENT: &str = "pp_lock_engagement";
+pub const PP_LOCK_DEFINITION: &str = "pp_lock_definition";
+pub const PP_LOCK_ASSESSMENT: &str = "pp_lock_assessment";
+pub const PP_LOCK_COMPENSATION_ENGAGEMENT: &str = "pp_lock_compensation_engagement";
+pub const PP_LOCK_COMPENSATION_DRAFT: &str = "pp_lock_compensation_draft";
+
+const LOCKS: &[NativeLockStatement] = &[
+    NativeLockStatement {
+        kind: PP_LOCK_ENGAGEMENT,
+        sql: "SELECT id FROM hr_engagements WHERE id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_DEFINITION,
+        sql: "SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_ASSESSMENT,
+        sql: "SELECT id FROM hr_evaluation_assessments WHERE id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_COMPENSATION_ENGAGEMENT,
+        sql: "SELECT id FROM hr_compensation_revisions WHERE engagement_id=? FOR UPDATE",
+        bind_count: 1,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_COMPENSATION_DRAFT,
+        sql: "SELECT id FROM hr_evaluation_compensation_drafts WHERE id=? FOR UPDATE",
+        bind_count: 1,
+    },
+];
+
+pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
+    LOCKS.iter().find(|lock| lock.kind == kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locks_are_bounded_caller_unit_selects() {
+        assert_eq!(LOCKS.len(), 5);
+        for lock in LOCKS {
+            let upper = lock.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT "));
+            assert!(upper.ends_with("FOR UPDATE") || upper.ends_with("FOR SHARE"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("DELETE"));
+            assert_eq!(lock.sql.matches('?').count(), lock.bind_count);
+            assert_eq!(lock_statement(lock.kind).map(|item| item.kind), Some(lock.kind));
+        }
+        assert!(lock_statement("not_a_lock").is_none());
+    }
+}

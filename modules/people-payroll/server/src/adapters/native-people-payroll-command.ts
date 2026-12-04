@@ -460,6 +460,74 @@ export function nativePpGuard(kind: string, key: string, step: string, values: r
   return statement;
 }
 
+/** Owner-planned caller-unit lock. The Rust lock route returns the fixed
+ * SELECT ... FOR UPDATE/SHARE statement; this descriptor executes it on the
+ * caller's already-open unit. */
+export function nativePpLock(kind: string, values: readonly unknown[]): SqlStatement {
+  const bound = [...values];
+  const context: { companyId?: string; now?: number; db?: SqlDatabase } = {};
+  const load = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const config = configuration();
+    const companyId = context.companyId ?? '';
+    if (!identifier(kind)) return unavailable();
+    const holding = config.holdings.find(item => item.companyId === companyId);
+    if (!holding) return unavailable();
+    const headers = target(config, holding);
+    const key = `pp-lock-${createHash('sha256').update(kind).update('\0').update(JSON.stringify(bound)).digest('hex').slice(0, 32)}`;
+    headers['idempotency-key'] = key;
+    headers['x-erpx-context-company'] = companyId;
+    const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/people-payroll/lock-plan`, config.privateBaseUrl);
+    const body = JSON.stringify({ kind, values: bound, now: context.now ?? Date.now() });
+    let response: Response;
+    try {
+      response = await nativeRequest(url, { method: 'POST', headers, body }, config.timeoutMs);
+    } catch {
+      return unavailable();
+    }
+    const payload = await response.json().catch((): unknown => null);
+    const data = record(payload) && record(payload.data) ? payload.data : null;
+    if (response.status !== 200 || !data || typeof data.sql !== 'string' || !Array.isArray(data.values)) {
+      if (response.status >= 400 && response.status < 500) {
+        const error = record(payload) && record(payload.error) ? payload.error : undefined;
+        throw new ApiError(response.status, typeof error?.code === 'string' ? error.code : 'NATIVE_PEOPLE_PAYROLL_LOCK_FAILED', typeof error?.message === 'string' ? error.message : 'The native people-payroll lock was rejected.');
+      }
+      return unavailable();
+    }
+    const database = callerUnit.getStore()?.database ?? context.db;
+    if (!database) return unavailable();
+    const statements = [{ sql: data.sql, values: data.values.map(value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value) }];
+    const results = await executeNativePlan(database, statements);
+    return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+  };
+  const statement: SqlStatement & {
+    __nativeWrite: true;
+    withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }): SqlStatement;
+  } = {
+    __nativeWrite: true,
+    withContext(next) { Object.assign(context, next); return statement; },
+    bind(...extra: unknown[]): SqlStatement { bound.push(...extra); return statement; },
+    async first<T = Record<string, unknown>>(column?: string): Promise<T | null> {
+      const result = await load();
+      const row = result.results[0] as Record<string, unknown> | undefined;
+      if (!row) return null;
+      return (column ? row[column] : row) as T;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      const result = await load();
+      return { results: result.results as T[], success: true, meta: result.meta };
+    },
+    async run<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      const result = await load();
+      return { results: result.results as T[], success: true, meta: result.meta };
+    },
+    async raw<T = unknown[]>(): Promise<T[]> {
+      const result = await load();
+      return result.results as T[];
+    },
+  };
+  return statement;
+}
+
 /** QueryResult-compatible view for Postgres-style call sites. The command
  * carries no SQL; only the kind and positional values cross the wire. */
 export async function nativePpQuery<T = Record<string, unknown>>(

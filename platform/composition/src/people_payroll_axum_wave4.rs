@@ -9,7 +9,7 @@
 //! receipt/audit/outbox ledger. No SQL for business rows and no authority
 //! minting lives here.
 use erpx_people_payroll_server::public::native_command::{
-    NativeCommand, PgNativeCommandRepository, execute_native_command, guard_statement,
+    NativeCommand, PgNativeCommandRepository, execute_native_command, guard_statement, lock_statement,
 };
 use erpx_people_payroll_server::public::native_command_http::{
     NativeCommandHttpBackend, NativeCommandHttpFuture, NativeCommandHttpRequest,
@@ -292,6 +292,28 @@ fn ledger_plan(caller: &Caller, key: &str, now: i64, receipt: &Receipt) -> Vec<s
 }
 
 impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrollNativeBackend<C> {
+    fn plan_lock<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async move {
+            let command = request.command;
+            let lock = lock_statement(&command.kind).ok_or_else(|| {
+                BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_LOCK_PLAN_INVALID",
+                    "Use one registered lock plan.",
+                )
+            })?;
+            if command.values.len() != lock.bind_count {
+                return Err(BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_LOCK_PLAN_INVALID",
+                    "Use one registered lock plan.",
+                ));
+            }
+            Ok(NativeCommandHttpResponse {
+                data: json!({"sql": lock.sql, "values": command.values}),
+                context: json!({}),
+            })
+        })
+    }
+
     fn plan_guard<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
         Box::pin(async move {
             let caller = caller(request.headers)?;
