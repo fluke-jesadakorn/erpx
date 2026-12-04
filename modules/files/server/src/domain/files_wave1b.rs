@@ -699,6 +699,8 @@ pub const FILES_GUARD_COMMERCE_INVOICE_PAYMENT: &str = "files_guard_commerce_inv
 const GUARD_FILES_GUARD_COMMERCE_INVOICE_PAYMENT: NativeGuard = NativeGuard { kind: FILES_GUARD_COMMERCE_INVOICE_PAYMENT, condition: "EXISTS(SELECT 1 FROM attachments WHERE id=? AND owner_type='invoice_payment' AND owner_id=? AND revoked_at IS NULL AND media_type IN ('image/jpeg','image/png','image/webp','application/pdf'))", bind_count: 2 };
 pub const FILES_GUARD_FINANCE_REVIEW_COUNT: &str = "files_guard_finance_review_count";
 const GUARD_FILES_GUARD_FINANCE_REVIEW_COUNT: NativeGuard = NativeGuard { kind: FILES_GUARD_FINANCE_REVIEW_COUNT, condition: "(SELECT count(*) FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id WHERE s.company_id=? AND s.target_type=? AND s.target_id=? AND l.state IN ('draft','bound'))=?", bind_count: 4 };
+pub const FILES_GUARD_FINANCE_REVIEW_LINK: &str = "files_guard_finance_review_link";
+const GUARD_FILES_GUARD_FINANCE_REVIEW_LINK: NativeGuard = NativeGuard { kind: FILES_GUARD_FINANCE_REVIEW_LINK, condition: "EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=? AND s.company_id=? AND s.target_type=? AND s.target_id=? AND s.state='bound' AND l.state='bound' AND a.source_state='available' AND a.checksum_sha256=?)", bind_count: 5 };
 pub const FILES_GUARD_TAX_SIGNATURE: &str = "files_guard_tax_signature";
 const GUARD_FILES_GUARD_TAX_SIGNATURE: NativeGuard = NativeGuard { kind: FILES_GUARD_TAX_SIGNATURE, condition: "EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=? AND s.company_id=? AND s.target_id=? AND s.target_type='finance_tax_identity' AND l.state='bound' AND s.state='bound' AND a.source_state='available' AND a.checksum_sha256=?)", bind_count: 4 };
 
@@ -728,6 +730,7 @@ pub const GUARDS: &[NativeGuard] = &[
     GUARD_FILES_GUARD_COMMERCE_DELIVERY,
     GUARD_FILES_GUARD_COMMERCE_INVOICE_PAYMENT,
     GUARD_FILES_GUARD_FINANCE_REVIEW_COUNT,
+    GUARD_FILES_GUARD_FINANCE_REVIEW_LINK,
     GUARD_FILES_GUARD_TAX_SIGNATURE,
     GUARD_FILES_GUARD_LEAVE_REQUIRED_COUNT,
     GUARD_FILES_GUARD_LEAVE_REQUIRED_COUNT_LEGACY,

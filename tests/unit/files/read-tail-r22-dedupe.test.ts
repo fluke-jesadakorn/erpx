@@ -39,18 +39,15 @@ describe('Files read-tail r22 parameterized-family dedupe', () => {
     expect(shared.split('PACKAGE_OBLIGATION_SCOPE_SQL =')).toHaveLength(2);
   });
 
-  test('link/set WHERE-exists guard is composed, never inlined, in both consumers', () => {
+  test('retired field and service consumers no longer inline the WHERE-exists guard', () => {
     const sr = src('attachments/service-repository.ts');
     const ff = src('field-file-writer-owner.ts');
     expect(sr).not.toContain(WHERE_EXISTS);
     expect(ff).not.toContain(WHERE_EXISTS);
-    expect(sr.match(/\$\{LINK_SET_WHERE_EXISTS_SQL\}/g) ?? []).toHaveLength(1);
-    expect(ff.match(/\$\{LINK_SET_WHERE_EXISTS_SQL\}/g) ?? []).toHaveLength(4);
-    expect(sr).toContain(`AND NOT ${WHERE_NEEDLE}attachment_id=a.id AND s.retention_policy_key IS NOT NULL`);
-    expect(ff).toContain(`${WHERE_NEEDLE}id=? AND s.company_id=?`);
+    expect(ff).toContain('RD_FILES_FIELD_');
   });
 
-  test('package-obligation scope prefix is composed, never inlined, in all four sources', () => {
+  test('package-obligation sources use native kinds and no scope prefix', () => {
     const names = [
       'ecommerce-package-obligation-sources.ts',
       'marketing-package-obligation-sources.ts',
@@ -60,19 +57,16 @@ describe('Files read-tail r22 parameterized-family dedupe', () => {
     for (const name of names) {
       const text = src(name);
       expect(text).not.toContain(SCOPE_PREFIX);
-      expect(text.match(/\$\{PACKAGE_OBLIGATION_SCOPE_SQL\}/g) ?? []).toHaveLength(1);
+      expect(text).toContain('nativeFilesReadAll');
+      expect(text).toContain('_OBLIGATION_');
     }
-    expect(src('ecommerce-package-obligation-sources.ts')).toContain(`${SCOPE_NEEDLE}s.* FROM attachment_sets s,scope`);
-    expect(src('portal-package-obligation-sources.ts')).toContain(`${SCOPE_NEEDLE}native.* FROM attachment_sets native,scope`);
   });
 
-  test('advisory locks and count(*) pairs remain untouched', () => {
+  test('advisory locks and count(*) pairs now run through native reads and guards', () => {
     const sr = src('attachments/service-repository.ts');
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('SELECT count(DISTINCT candidate.id)');
-    expect(sr).toContain('SELECT COALESCE(max(revision),0)+1 AS next_revision');
-    expect(src('finance-review-file-sources.ts')).toContain("'(SELECT count(*) FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id");
+    const fr = src('finance-review-file-sources.ts');
+    expect(sr).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
+    expect(fr).toContain("nativeFilesGuard('files_guard_finance_review_count'");
   });
 
   test('r10-r21 shared helpers remain defined and unmodified', () => {
@@ -82,8 +76,6 @@ describe('Files read-tail r22 parameterized-family dedupe', () => {
       'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
       'LINK_ATTACHMENT_SELECT_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);
-    expect(src('finance-review-file-sources.ts')).toContain('${LINK_SET_ATTACHMENT_EXISTS_SQL}');
-    expect(src('attachments/service-repository.ts')).toContain('LINK_SET_ID_SELECT_SQL');
   });
 
   test('retirement:ts-statements stays strictly below the r22 BEFORE=314 baseline', () => {

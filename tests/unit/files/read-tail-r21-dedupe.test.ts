@@ -29,32 +29,21 @@ describe('Files read-tail r21 byte-identical prefix dedupe', () => {
     expect(src('read-tail-dedupe-sql.ts').split('LINK_ATTACHMENT_SELECT_SQL =')).toHaveLength(2);
   });
 
-  test('finance-review and service-repository compose the prefix instead of inlining it', () => {
+  test('retired finance-review and service-repository reads no longer inline the prefix', () => {
     const fr = src('finance-review-file-sources.ts');
     const sr = src('attachments/service-repository.ts');
     expect(fr).not.toContain(PREFIX);
     expect(sr).not.toContain(PREFIX);
-    expect(fr.match(/\$\{LINK_ATTACHMENT_SELECT_SQL\}/g) ?? []).toHaveLength(1);
-    expect(sr.match(/\$\{LINK_ATTACHMENT_SELECT_SQL\}/g) ?? []).toHaveLength(2);
-    // Rendered statements stay byte-identical to the pre-dedupe literals.
-    expect(rendered(fr)).toBe(
-      `${PREFIX} source_id,l.state link_state,s.state set_state,s.purpose_key,a.checksum_sha256,a.media_type,a.bytes,a.source_state\n FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id\n WHERE s.company_id=? AND s.target_type=? AND s.target_id=? AND l.state IN ('draft','bound') ORDER BY s.purpose_key,l.id`,
-    );
-    expect(rendered(sr, 0)).toBe(
-      `${PREFIX},a.checksum_sha256,a.media_type,a.bytes,a.source_state\n      FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id\n      WHERE l.set_id=? AND s.company_id=? AND l.state='draft' ORDER BY l.created_at,l.id`,
-    );
-    expect(rendered(sr, 1)).toBe(
-      `${PREFIX},s.target_type source_target_type,s.target_id source_target_id,s.component_kind,s.purpose_key,s.company_id,\n    a.preview_object_key,a.preview_media_type,a.preview_checksum_sha256,a.preview_bytes,a.source_state\n    FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id\n    WHERE l.id=? AND s.company_id=? AND l.state='bound'`,
-    );
+    expect(fr).toContain("nativeFilesGuard('files_guard_finance_review_count'");
+    expect(fr).toContain("nativeFilesGuard('files_guard_finance_review_link'");
+    expect(sr).toContain('nativeFilesRead');
   });
 
-  test('advisory locks and count(*) pairs remain untouched', () => {
+  test('advisory locks and count(*) pairs now run through native reads and guards', () => {
     const sr = src('attachments/service-repository.ts');
-    expect(sr).toContain('const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(sr).toContain('const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE"');
-    expect(sr).toContain('SELECT count(DISTINCT candidate.id)');
-    expect(sr).toContain('SELECT COALESCE(max(revision),0)+1 AS next_revision');
-    expect(src('finance-review-file-sources.ts')).toContain("'(SELECT count(*) FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id");
+    const fr = src('finance-review-file-sources.ts');
+    expect(sr).toContain("nativeFilesRead('RD_FILES_ADVISORY'");
+    expect(fr).toContain("nativeFilesGuard('files_guard_finance_review_count'");
   });
 
   test('r10-r20 shared helpers remain defined and unmodified', () => {
@@ -63,8 +52,6 @@ describe('Files read-tail r21 byte-identical prefix dedupe', () => {
       'attachmentSetPurposeSql', 'workforceActorScopeSql', 'SCANS_WITNESS_SQL',
       'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);
-    expect(src('finance-review-file-sources.ts')).toContain('${LINK_SET_ATTACHMENT_EXISTS_SQL}');
-    expect(src('attachments/service-repository.ts')).toContain('LINK_SET_ID_SELECT_SQL');
   });
 
   test('retirement:ts-statements stays strictly below the r21 BEFORE=316 baseline', () => {
