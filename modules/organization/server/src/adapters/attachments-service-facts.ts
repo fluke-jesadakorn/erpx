@@ -4,7 +4,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {ownerVersionGuardSource} from './organization-read-tail-sources';
-import {activeNodeByKind,versionedNodeActiveGuard} from './organization-column-alias-families-r27';
+import {nativeOrgGuard} from './native-organization-owner-write';
 const allowedTargets = new Set<string>(["branch_brand", "company_storefront_brand", "holding_brand"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -15,11 +15,11 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
         return null;
     const companyId = actor.companyId;
     if (targetType === "holding_brand")
-        return assertion(db, commandId, `attachment-owner-${index}`, `?=1 AND EXISTS(${activeNodeByKind('1','company')})`, [version, companyId]);
+        return nativeOrgGuard('attachment_holding_brand_guard', commandId, `attachment-owner-${index}`, [version, companyId], db, companyId);
     if (targetType === "branch_brand")
-        return assertion(db, commandId, `attachment-owner-${index}`, versionedNodeActiveGuard('company_id','branch'), [version, targetId, companyId]);
+        return nativeOrgGuard('attachment_branch_brand_guard', commandId, `attachment-owner-${index}`, [version, targetId, companyId], db, companyId);
     if (targetType === "company_storefront_brand")
-        return assertion(db, commandId, `attachment-owner-${index}`, versionedNodeActiveGuard('id','company'), [version, targetId, companyId]);
+        return nativeOrgGuard('attachment_company_storefront_brand_guard', commandId, `attachment-owner-${index}`, [version, targetId, companyId], db, companyId);
     const aliases: Record<string, {
         table: string;
         extra?: string;

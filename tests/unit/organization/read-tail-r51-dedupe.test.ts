@@ -110,7 +110,11 @@ describe('Organization read-tail r51 dedupe', () => {
       expect(org.split(`'${kind}'`).length - 1).toBe(2);
     }
     expect(org).toContain("'org_read_department_active',[companyId,id,branchId]");
-    expect(profile.split('memberProfileVersionGuard(').length - 1).toBe(2);
+    expect(profile.split('memberProfileVersionGuard(').length - 1).toBe(0);
+    expect(profile).toContain("'profile_media_version_absent'");
+    expect(profile).toContain("'profile_media_version_avatar'");
+    expect(profile).toContain("'profile_media_version_cover'");
+    expect(profile).toContain("'profile_media_image_avatar'");
 
     // Bind arrays stay byte-identical at every retained replaced call site.
     expect(org).not.toContain('.bind(companyId,departmentId).first()');
@@ -125,7 +129,7 @@ describe('Organization read-tail r51 dedupe', () => {
     );
     expect(org).toContain("'org_guard_relocation_head'");
     expect(org).toContain("'org_guard_relocation_head_absent'");
-    expect(profile).toContain('NOT EXISTS(SELECT 1 FROM member_profiles WHERE user_id=?)');
+    expect(profile).toContain("nativeOrgGuard(input.expectedVersion === 0 ? 'profile_media_version_absent' : 'profile_media_version'");
     expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     expect(profile.split('nativeOrgStatement(').length - 1).toBe(3);
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');

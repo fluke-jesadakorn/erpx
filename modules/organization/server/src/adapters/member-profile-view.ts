@@ -8,13 +8,11 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import {organizationOverview} from '@erpx/organization-server/public/organization';
 import { memberProfile } from "@erpx/organization-server/public/member-directory";
 import { createMemberProfileViewApplication } from "@erpx/organization-server/application/member-profile-view";
-import { levelHistorySql } from "./organization-read-tail-sources-r60";
+import { nativeOrgAll } from "./native-organization-owner-write";
 import type { MemberLevelHistory, MemberProfileReference } from "@erpx/organization-server/domain/member-profile-view";
 
-export async function memberProfileLevelHistory(write: SqlDatabase, engagementId: string | number): Promise<MemberLevelHistory[]> {
-  return (await write.prepare(
-    levelHistorySql(" FROM staff_level_history h JOIN staff_levels l ON l.id=h.level_id WHERE h.engagement_id=? ORDER BY h.created_at DESC"),
-  ).bind(engagementId).all<MemberLevelHistory>()).results;
+export async function memberProfileLevelHistory(write: SqlDatabase, companyId: string, engagementId: string | number): Promise<MemberLevelHistory[]> {
+  return nativeOrgAll<MemberLevelHistory>(write, companyId, 'member_profile_level_history', [engagementId]);
 }
 
 export async function memberProfileDetails(actor: WorkContext, member: MemberProfileReference) {
@@ -27,7 +25,7 @@ export async function memberProfileDetails(actor: WorkContext, member: MemberPro
     },
     canManagePeople,
     access: personAccess,
-    levelHistory: engagementId => memberProfileLevelHistory(write, engagementId),
+    levelHistory: engagementId => memberProfileLevelHistory(write, actor.companyId, engagementId),
     nodes: directoryOptions,
     organization: scope => organizationOverview(write, scope),
     hasPermission,

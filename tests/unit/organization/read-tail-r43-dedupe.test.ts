@@ -60,7 +60,7 @@ describe('Organization read-tail r43 byte-identical family', () => {
     expect(rp).not.toContain(head);
     expect(pd).not.toContain(head);
     expect(pw).toContain("'project_worker_nodes',[companyId]");
-    expect(rp).toContain("activeNodeKindList(\"'company','branch','department'\",");
+    expect(rp).toContain("'records_request_page_nodes', [companyId, branchId, branchId2, branchId3, departmentId, departmentId2]");
     expect(pd).toContain("'people_directory_nodes',[companyId,branchId,branchId2,departmentId,departmentId2]");
 
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
@@ -84,7 +84,7 @@ describe('Organization read-tail r43 byte-identical family', () => {
     };
     walk(srcRoot);
     // r43 collapses three active-node-kind option reads into one shared source (-2).
-    expect(space).toBe(159);
+    expect(space).toBe(156);
     expect(space).toBeLessThan(244);
   });
 });

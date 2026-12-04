@@ -155,8 +155,8 @@ describe('Organization read-tail r58 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(159);
-    expect(total).toBe(159);
+    expect(total).toBe(156);
+    expect(total).toBe(156);
     expect(total).toBeLessThan(211);
   });
 });

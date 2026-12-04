@@ -448,6 +448,49 @@ pub const PLANNING_RESOURCE_BRANCH_GUARD: &str = "planning_resource_branch_guard
 pub const SPENDING_TEMPLATE_READ: &str = "spending_template_read";
 pub const SPENDING_TEMPLATE_GUARD: &str = "spending_template_guard";
 
+// -- next-read-family-6: profile, directory and attachment reads --------------
+/// Native-owned front-company branch/department slug pair. SELECT-only over two
+/// org-owned `organization_nodes` rows; the public storefront keeps its scope.
+pub const FRONT_COMPANY_BRANCH_DEPARTMENT_SLUG: &str = "front_company_branch_department_slug";
+/// Native-owned active Company display name retired from `product-company.ts`.
+/// SELECT-only and id keyed; the caller keeps its account access check.
+pub const PRODUCT_COMPANY_READ: &str = "product_company_read";
+/// Native-owned member level-history read. SELECT-only over org-owned
+/// `staff_level_history`/`staff_levels`; the profile caller keeps its authority.
+pub const MEMBER_PROFILE_LEVEL_HISTORY: &str = "member_profile_level_history";
+/// Native-owned member profile row. SELECT-only and user keyed; the caller keeps
+/// its active-holding member authority.
+pub const MEMBER_PROFILE: &str = "member_profile";
+pub const MEMBER_PROFILE_MEDIA_AVATAR: &str = "member_profile_media_avatar";
+pub const MEMBER_PROFILE_MEDIA_COVER: &str = "member_profile_media_cover";
+/// Native-owned profile-media image-at-version read. SELECT-only.
+pub const PROFILE_MEDIA_IMAGE_AVATAR: &str = "profile_media_image_avatar";
+pub const PROFILE_MEDIA_IMAGE_COVER: &str = "profile_media_image_cover";
+/// Caller-unit profile-media version assertions. SELECT-only owner-local
+/// predicates; the assertion writer records the audit row on the caller unit.
+pub const PROFILE_MEDIA_VERSION_ABSENT: &str = "profile_media_version_absent";
+pub const PROFILE_MEDIA_VERSION: &str = "profile_media_version";
+pub const PROFILE_MEDIA_VERSION_AVATAR: &str = "profile_media_version_avatar";
+pub const PROFILE_MEDIA_VERSION_COVER: &str = "profile_media_version_cover";
+/// Native-owned people-placement active position id list. SELECT-only.
+pub const PEOPLE_PLACEMENT_ACTIVE_POSITIONS: &str = "people_placement_active_positions";
+/// Native-owned records request-page node option list. SELECT-only and Company
+/// keyed with the caller's branch/department visibility windows.
+pub const RECORDS_REQUEST_PAGE_NODES: &str = "records_request_page_nodes";
+/// Native-owned AI gateway Company scope probe. SELECT-only.
+pub const AI_GATEWAY_COMPANY_SCOPE: &str = "ai_gateway_company_scope";
+/// Native-owned finance attachment change image. SELECT-only.
+pub const ATTACHMENT_FINANCE_CHANGE_IMAGE: &str = "attachment_finance_change_image";
+/// Caller-unit attachment owner guards retired from the Finance and Service
+/// attachment facts. SELECT-only predicates over org-owned `organization_nodes`.
+pub const ATTACHMENT_NODE_VERSION_GUARD: &str = "attachment_node_version_guard";
+pub const ATTACHMENT_HOLDING_BRAND_GUARD: &str = "attachment_holding_brand_guard";
+pub const ATTACHMENT_BRANCH_BRAND_GUARD: &str = "attachment_branch_brand_guard";
+pub const ATTACHMENT_COMPANY_STOREFRONT_BRAND_GUARD: &str = "attachment_company_storefront_brand_guard";
+/// Native-owned legacy company-brand scope read. SELECT-only; the migration
+/// caller keeps its source authority.
+pub const LEGACY_COMPANY_BRAND_SCOPE: &str = "legacy_company_brand_scope";
+
 /// Ledger-only kind. Business effects are already owner-native statements on
 /// the caller's unit; this kind writes the caller's workflow-compatible
 /// receipt/audit/outbox under the caller Idempotency-Key. No business SQL runs.
@@ -629,6 +672,27 @@ pub const KINDS: &[&str] = &[
     PLANNING_RESOURCE_BRANCH_GUARD,
     SPENDING_TEMPLATE_READ,
     SPENDING_TEMPLATE_GUARD,
+    FRONT_COMPANY_BRANCH_DEPARTMENT_SLUG,
+    PRODUCT_COMPANY_READ,
+    MEMBER_PROFILE_LEVEL_HISTORY,
+    MEMBER_PROFILE,
+    MEMBER_PROFILE_MEDIA_AVATAR,
+    MEMBER_PROFILE_MEDIA_COVER,
+    PROFILE_MEDIA_IMAGE_AVATAR,
+    PROFILE_MEDIA_IMAGE_COVER,
+    PROFILE_MEDIA_VERSION_ABSENT,
+    PROFILE_MEDIA_VERSION,
+    PROFILE_MEDIA_VERSION_AVATAR,
+    PROFILE_MEDIA_VERSION_COVER,
+    PEOPLE_PLACEMENT_ACTIVE_POSITIONS,
+    RECORDS_REQUEST_PAGE_NODES,
+    AI_GATEWAY_COMPANY_SCOPE,
+    ATTACHMENT_FINANCE_CHANGE_IMAGE,
+    ATTACHMENT_NODE_VERSION_GUARD,
+    ATTACHMENT_HOLDING_BRAND_GUARD,
+    ATTACHMENT_BRANCH_BRAND_GUARD,
+    ATTACHMENT_COMPANY_STOREFRONT_BRAND_GUARD,
+    LEGACY_COMPANY_BRAND_SCOPE,
 ];
 
 /// Tables admitted for the generic attachment owner version step. Column is
@@ -1178,6 +1242,69 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         SPENDING_TEMPLATE_GUARD => {
             "COALESCE((SELECT version FROM spending_approval_templates WHERE company_id=?),1)=?"
+        }
+        FRONT_COMPANY_BRANCH_DEPARTMENT_SLUG => {
+            "SELECT d.slug,b.slug AS branch_slug FROM organization_nodes d JOIN organization_nodes b ON b.id=d.branch_id AND b.company_id=d.company_id AND b.kind='branch' AND b.status='active' WHERE d.company_id=? AND d.kind='department' AND d.slug=? AND b.slug=? AND d.status='active'"
+        }
+        PRODUCT_COMPANY_READ => {
+            "SELECT id,display_name AS name FROM organization_nodes WHERE id=? AND kind='company' AND status='active'"
+        }
+        MEMBER_PROFILE_LEVEL_HISTORY => {
+            "SELECT h.*,l.name level_name FROM staff_level_history h JOIN staff_levels l ON l.id=h.level_id WHERE h.engagement_id=? ORDER BY h.created_at DESC"
+        }
+        MEMBER_PROFILE => {
+            "SELECT user_id,bio,links_json,avatar_key,cover_key,avatar_media_type,cover_media_type,version FROM member_profiles WHERE user_id=?"
+        }
+        MEMBER_PROFILE_MEDIA_AVATAR => {
+            "SELECT avatar_key AS key,avatar_media_type AS media_type FROM member_profiles WHERE user_id=?"
+        }
+        MEMBER_PROFILE_MEDIA_COVER => {
+            "SELECT cover_key AS key,cover_media_type AS media_type FROM member_profiles WHERE user_id=?"
+        }
+        PROFILE_MEDIA_IMAGE_AVATAR => {
+            "SELECT avatar_key AS key FROM member_profiles WHERE user_id=? AND version=?"
+        }
+        PROFILE_MEDIA_IMAGE_COVER => {
+            "SELECT cover_key AS key FROM member_profiles WHERE user_id=? AND version=?"
+        }
+        PROFILE_MEDIA_VERSION_ABSENT => {
+            "NOT EXISTS(SELECT 1 FROM member_profiles WHERE user_id=?)"
+        }
+        PROFILE_MEDIA_VERSION => {
+            "EXISTS(SELECT 1 FROM member_profiles WHERE user_id=? AND version=?)"
+        }
+        PROFILE_MEDIA_VERSION_AVATAR => {
+            "EXISTS(SELECT 1 FROM member_profiles WHERE user_id=? AND version=? AND avatar_key=?)"
+        }
+        PROFILE_MEDIA_VERSION_COVER => {
+            "EXISTS(SELECT 1 FROM member_profiles WHERE user_id=? AND version=? AND cover_key=?)"
+        }
+        PEOPLE_PLACEMENT_ACTIVE_POSITIONS => {
+            "SELECT id FROM organization_positions WHERE company_id=? AND active=1"
+        }
+        RECORDS_REQUEST_PAGE_NODES => {
+            "SELECT id,kind,display_name,branch_id FROM organization_nodes WHERE company_id=? AND status='active' AND kind IN ('company','branch','department') AND (?::text IS NULL OR id=? OR branch_id=?) AND (?::text IS NULL OR kind='branch' OR id=?) ORDER BY display_name"
+        }
+        AI_GATEWAY_COMPANY_SCOPE => {
+            "SELECT 1 FROM organization_nodes n WHERE n.id=? AND n.kind='company' AND n.company_id=? AND n.status='active'"
+        }
+        ATTACHMENT_FINANCE_CHANGE_IMAGE => {
+            "SELECT company_id,NULL::text branch_id,NULL::text department_id,version,requested_by,state FROM organization_node_changes WHERE id=? AND company_id=?"
+        }
+        ATTACHMENT_NODE_VERSION_GUARD => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND hierarchy_revision=?)"
+        }
+        ATTACHMENT_HOLDING_BRAND_GUARD => {
+            "?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND kind='company' AND status='active')"
+        }
+        ATTACHMENT_BRANCH_BRAND_GUARD => {
+            "?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')"
+        }
+        ATTACHMENT_COMPANY_STOREFRONT_BRAND_GUARD => {
+            "?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND id=? AND kind='company' AND status='active')"
+        }
+        LEGACY_COMPANY_BRAND_SCOPE => {
+            "SELECT company_id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'"
         }
         _ => return None,
     })
@@ -3051,6 +3178,155 @@ mod tests {
                 statement.contains("company_id=?") || statement.contains("WHERE id=?"),
                 "kind must be Company or id scoped: {kind}"
             );
+            assert_eq!(
+                statement.matches('?').count(),
+                *binds,
+                "kind parameter count: {kind}"
+            );
+            let values = vec![Value::from("value"); *binds];
+            let (resolved, bound) = owner_statement(kind, &values)
+                .unwrap_or_else(|_| panic!("owner statement must bind every placeholder: {kind}"));
+            assert_eq!(resolved, *expected);
+            assert_eq!(bound.len(), *binds);
+            assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
+            assert!(owner_statement(kind, &[]).is_err(), "{kind}");
+        }
+    }
+
+    /// Fixed profile, placement, records, AI-gateway and attachment reads and
+    /// guards retired from the remaining TypeScript fact adapters. Every
+    /// statement is read-only and parameterized; permission and scope checks
+    /// stay in the TypeScript caller.
+    #[test]
+    fn next_read_family_kinds_are_byte_identical_and_read_only() {
+        const KINDS: &[(&str, &str, usize)] = &[
+            (
+                FRONT_COMPANY_BRANCH_DEPARTMENT_SLUG,
+                "SELECT d.slug,b.slug AS branch_slug FROM organization_nodes d JOIN organization_nodes b ON b.id=d.branch_id AND b.company_id=d.company_id AND b.kind='branch' AND b.status='active' WHERE d.company_id=? AND d.kind='department' AND d.slug=? AND b.slug=? AND d.status='active'",
+                3,
+            ),
+            (
+                PRODUCT_COMPANY_READ,
+                "SELECT id,display_name AS name FROM organization_nodes WHERE id=? AND kind='company' AND status='active'",
+                1,
+            ),
+            (
+                MEMBER_PROFILE_LEVEL_HISTORY,
+                "SELECT h.*,l.name level_name FROM staff_level_history h JOIN staff_levels l ON l.id=h.level_id WHERE h.engagement_id=? ORDER BY h.created_at DESC",
+                1,
+            ),
+            (
+                MEMBER_PROFILE,
+                "SELECT user_id,bio,links_json,avatar_key,cover_key,avatar_media_type,cover_media_type,version FROM member_profiles WHERE user_id=?",
+                1,
+            ),
+            (
+                MEMBER_PROFILE_MEDIA_AVATAR,
+                "SELECT avatar_key AS key,avatar_media_type AS media_type FROM member_profiles WHERE user_id=?",
+                1,
+            ),
+            (
+                MEMBER_PROFILE_MEDIA_COVER,
+                "SELECT cover_key AS key,cover_media_type AS media_type FROM member_profiles WHERE user_id=?",
+                1,
+            ),
+            (
+                PROFILE_MEDIA_IMAGE_AVATAR,
+                "SELECT avatar_key AS key FROM member_profiles WHERE user_id=? AND version=?",
+                2,
+            ),
+            (
+                PROFILE_MEDIA_IMAGE_COVER,
+                "SELECT cover_key AS key FROM member_profiles WHERE user_id=? AND version=?",
+                2,
+            ),
+            (
+                PROFILE_MEDIA_VERSION_ABSENT,
+                "NOT EXISTS(SELECT 1 FROM member_profiles WHERE user_id=?)",
+                1,
+            ),
+            (
+                PROFILE_MEDIA_VERSION,
+                "EXISTS(SELECT 1 FROM member_profiles WHERE user_id=? AND version=?)",
+                2,
+            ),
+            (
+                PROFILE_MEDIA_VERSION_AVATAR,
+                "EXISTS(SELECT 1 FROM member_profiles WHERE user_id=? AND version=? AND avatar_key=?)",
+                3,
+            ),
+            (
+                PROFILE_MEDIA_VERSION_COVER,
+                "EXISTS(SELECT 1 FROM member_profiles WHERE user_id=? AND version=? AND cover_key=?)",
+                3,
+            ),
+            (
+                PEOPLE_PLACEMENT_ACTIVE_POSITIONS,
+                "SELECT id FROM organization_positions WHERE company_id=? AND active=1",
+                1,
+            ),
+            (
+                RECORDS_REQUEST_PAGE_NODES,
+                "SELECT id,kind,display_name,branch_id FROM organization_nodes WHERE company_id=? AND status='active' AND kind IN ('company','branch','department') AND (?::text IS NULL OR id=? OR branch_id=?) AND (?::text IS NULL OR kind='branch' OR id=?) ORDER BY display_name",
+                6,
+            ),
+            (
+                AI_GATEWAY_COMPANY_SCOPE,
+                "SELECT 1 FROM organization_nodes n WHERE n.id=? AND n.kind='company' AND n.company_id=? AND n.status='active'",
+                2,
+            ),
+            (
+                ATTACHMENT_FINANCE_CHANGE_IMAGE,
+                "SELECT company_id,NULL::text branch_id,NULL::text department_id,version,requested_by,state FROM organization_node_changes WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                ATTACHMENT_NODE_VERSION_GUARD,
+                "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND hierarchy_revision=?)",
+                3,
+            ),
+            (
+                ATTACHMENT_HOLDING_BRAND_GUARD,
+                "?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND kind='company' AND status='active')",
+                2,
+            ),
+            (
+                ATTACHMENT_BRANCH_BRAND_GUARD,
+                "?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')",
+                3,
+            ),
+            (
+                ATTACHMENT_COMPANY_STOREFRONT_BRAND_GUARD,
+                "?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND id=? AND kind='company' AND status='active')",
+                3,
+            ),
+            (
+                LEGACY_COMPANY_BRAND_SCOPE,
+                "SELECT company_id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'",
+                1,
+            ),
+        ];
+        assert_eq!(KINDS.len(), 21);
+        for (kind, expected, binds) in KINDS {
+            assert!(supported(kind), "kind must be allow listed: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(statement, *expected, "SQL must match the retired literal: {kind}");
+            assert!(
+                statement.starts_with("SELECT ")
+                    || statement.starts_with("EXISTS(SELECT ")
+                    || statement.starts_with("NOT EXISTS(SELECT ")
+                    || statement.starts_with("?=1 AND EXISTS(SELECT "),
+                "kind must be a read-only predicate: {kind}"
+            );
+            for forbidden in [
+                "INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE",
+                "LOCK TABLE", "pg_advisory",
+            ] {
+                assert!(
+                    !statement.contains(forbidden),
+                    "kind must not mutate or lock: {kind} contains {forbidden}"
+                );
+            }
             assert_eq!(
                 statement.matches('?').count(),
                 *binds,

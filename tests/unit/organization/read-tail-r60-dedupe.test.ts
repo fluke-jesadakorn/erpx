@@ -58,22 +58,20 @@ describe('Organization read-tail r60 dedupe', () => {
     expect(CASES[0].binds).toBe(CASES[1].binds);
   });
 
-  test('both call sites delegate with unchanged tails and binds', () => {
+  test('the app delegates with unchanged tail and binds; the view moved to the native owner', () => {
     const app = read('people-app-entrypoint-facts.ts');
     const view = read('member-profile-view.ts');
     expect(app).toContain("import { levelHistorySql } from './organization-read-tail-sources-r60';");
-    expect(view).toContain('import { levelHistorySql } from "./organization-read-tail-sources-r60";');
     expect(count(app, 'levelHistorySql(')).toBe(1);
-    expect(count(view, 'levelHistorySql(')).toBe(1);
+    expect(count(view, 'levelHistorySql(')).toBe(0);
     for (const c of CASES) {
       expect(app).not.toContain(c.rendered);
       expect(view).not.toContain(c.rendered);
     }
     expect(app).toContain(`levelHistorySql("${APP_TAIL}")`);
-    expect(view).toContain(`levelHistorySql("${VIEW_TAIL}")`);
-    // Bind arguments stay at the call sites, in original order and arity.
     expect(app).toContain('.bind(engagementId)');
-    expect(view).toContain('.bind(engagementId)');
+    expect(view).toContain("import { nativeOrgAll } from \"./native-organization-owner-write\";");
+    expect(view).toContain("'member_profile_level_history', [engagementId]");
   });
 
   test('helper owns one read-only head; locks, spaced joins and r57/r59 helpers stay untouched', () => {
@@ -109,7 +107,7 @@ describe('Organization read-tail r60 dedupe', () => {
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // (-2 literals, +1 declaration): 208 - 2 + 1 = 207.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(159);
+    expect(total).toBe(156);
     expect(total).toBeLessThan(208);
   });
 });

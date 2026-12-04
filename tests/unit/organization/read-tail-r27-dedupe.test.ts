@@ -88,16 +88,17 @@ describe('Organization read-tail r27 column/kind-parameterized families', () => 
     expect(financeIntercompany).toContain("nativeOrgOne<{id:string}>(db,id,'org_read_active_company_by_id',[id])");
     expect(attachmentMigration).not.toContain("SELECT company_id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'");
     expect(attachmentMigration).not.toContain("SELECT company_id,id branch_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'");
-    expect(attachmentMigration.split('activeNodeByKind(').length - 1).toBe(2);
+    expect(attachmentMigration.split('activeNodeByKind(').length - 1).toBe(1);
     expect(attachmentMigration).toContain("activeNodeByKind('company_id,id branch_id','branch')");
     expect(attachmentMigration).toContain('.bind(id).first<{company_id:string;branch_id:string}>()');
+    expect(attachmentMigration).toContain("nativeOrgOne<{company_id:string}>(db,id,'legacy_company_brand_scope',[id])");
     expect(orgSources).not.toContain("SELECT company_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'");
     expect(orgSources.split('activeNodeByKind(').length - 1).toBe(1);
     expect(orgSources).toContain("activeNodeByKind('company_id','branch');");
     expect(orgSources).toContain("ORG_BRANCH_COMPANY_SOURCE =\n  activeNodeByKind('company_id','branch');");
     expect(productCompany).not.toContain("SELECT id,display_name AS name FROM organization_nodes WHERE id=? AND kind='company' AND status='active'");
-    expect(productCompany.split('activeNodeByKind(').length - 1).toBe(1);
-    expect(productCompany).toContain(".bind(companyId).first<{ id: string; name: string }>()");
+    expect(productCompany.split('activeNodeByKind(').length - 1).toBe(0);
+    expect(productCompany).toContain("nativeOrgOne<{ id: string; name: string }>(db, companyId, 'product_company_read', [companyId])");
     expect(posDaily).not.toContain("SELECT id FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch'");
     expect(posDaily.split('nodeKindByIdCompany(').length - 1).toBe(1);
     expect(staffSettings).not.toContain('SELECT level_number FROM staff_levels WHERE id=? AND company_id=?');
@@ -111,10 +112,12 @@ describe('Organization read-tail r27 column/kind-parameterized families', () => 
     expect(peopleDirectory).toContain("'people_directory_roster_required',[companyId,position_id]");
     expect(attachmentService).not.toContain("?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')");
     expect(attachmentService).not.toContain("?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND id=? AND kind='company' AND status='active')");
-    expect(attachmentService.split('versionedNodeActiveGuard(').length - 1).toBe(2);
+    expect(attachmentService.split('versionedNodeActiveGuard(').length - 1).toBe(0);
     expect(attachmentService).not.toContain("?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND kind='company' AND status='active')");
-    expect(attachmentService.split('activeNodeByKind(').length - 1).toBe(1);
-    expect(attachmentService).toContain("`?=1 AND EXISTS(${activeNodeByKind('1','company')})`, [version, companyId]");
+    expect(attachmentService.split('activeNodeByKind(').length - 1).toBe(0);
+    expect(attachmentService).toContain("'attachment_holding_brand_guard'");
+    expect(attachmentService).toContain("'attachment_branch_brand_guard'");
+    expect(attachmentService).toContain("'attachment_company_storefront_brand_guard'");
   });
 });
 

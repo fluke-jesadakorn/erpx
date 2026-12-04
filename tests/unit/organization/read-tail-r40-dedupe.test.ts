@@ -106,8 +106,11 @@ describe('Organization read-tail r40 byte-identical families', () => {
     expect(lifecycle).toContain("'lifecycle_read_recommended_pay'");
     expect(org.split('nodeChangeByIdCompany(').length - 1).toBe(0);
     expect(org).toContain("nativeOrgOne<OrganizationNodeChange>(db,companyId,'org_read_change_by_id',[id,companyId])");
-    expect(finance.split('nodeChangeByIdCompany(').length - 1).toBe(1);
-    expect(member.split('memberProfileByUser(').length - 1).toBe(2);
+    expect(finance.split('nodeChangeByIdCompany(').length - 1).toBe(0);
+    expect(finance).toContain("'attachment_finance_change_image'");
+    expect(member.split('memberProfileByUser(').length - 1).toBe(0);
+    expect(member).toContain("'member_profile'");
+    expect(member).toContain("'member_profile_media_avatar'");
 
     // FOR SHARE/FOR UPDATE locks and spaced JOIN constants stay byte-identical.
     expect(read('pms-command-facts.ts')).toContain("FOR SHARE");

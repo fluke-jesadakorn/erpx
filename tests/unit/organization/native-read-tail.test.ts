@@ -364,23 +364,23 @@ describe('Organization owner-local read tail', () => {
     expect(shared.NODE_BRANCH_ACTIVE).toBe("SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active'");
   });
 
-  it('delegates the evaluation active-id read to the native lane-24 client, placement stays owner-local', async () => {
+  it('delegates the evaluation active-id read to the native lane-24 client and placement to the owner', async () => {
     const {activeIdByCompanySource} = await import('../../../modules/organization/server/src/adapters/org-sources');
     const {peopleEvaluationOrganizationFacts} = await import('@erpx/organization-server/adapters/people-evaluation-facts');
     const {peoplePlacementBatchFacts} = await import('@erpx/organization-server/adapters/people-placement-batch-facts');
     const actor = {holdingId: 'h001', holdingSlug: 'acme', companyId: 'company'};
     laneMarketLevels.mockClear();
     const seen: string[] = [];
-    const rowsAll = vi.fn(async () => ({results: [] as unknown[]}));
-    const bind = vi.fn(() => ({all: rowsAll}));
-    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
+    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind: vi.fn()};})} as unknown as SqlDatabase;
     await expect(peopleEvaluationOrganizationFacts(handle, actor).readImportEvaluationMarketLevels('company')).resolves.toEqual({
       results: [], success: true, meta: {changes: 0, duration: 0},
     });
     expect(laneMarketLevels).toHaveBeenCalledWith(actor, 'company');
     expect(seen).toEqual([]);
+    all.mockClear();
     await expect(peoplePlacementBatchFacts(handle).activePositions('company')).resolves.toEqual({results: []});
-    expect(seen).toEqual([activeIdByCompanySource('organization_positions')]);
+    expect(all).toHaveBeenCalledWith(handle, 'company', 'people_placement_active_positions', ['company']);
+    expect(seen).toEqual([]);
     expect(activeIdByCompanySource('staff_levels')).toBe('SELECT id FROM staff_levels WHERE company_id=? AND active=1');
     expect(activeIdByCompanySource('organization_positions')).toBe('SELECT id FROM organization_positions WHERE company_id=? AND active=1');
   });
@@ -496,7 +496,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(159);
+    expect(total).toBe(156);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.

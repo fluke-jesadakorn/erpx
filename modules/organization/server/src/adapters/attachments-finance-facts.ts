@@ -4,9 +4,8 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {nativeNodeReferences} from './native-lane-23/client';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {Row} from "@erpx/files-server/public/contracts/attachments-finance";
-import { nativeOrgStatement } from "./native-organization-owner-write";
+import { nativeOrgGuard, nativeOrgOne, nativeOrgStatement } from "./native-organization-owner-write";
 import {ownerVersionGuardSource} from './organization-read-tail-sources';
-import {nodeChangeByIdCompany} from './organization-read-tail-sources-r40';
 const versionDescriptors:Record<string,{table:string;column?:string;extra?:string}>={"organization_change": {"table": "organization_node_changes"}};
 const allowedTargets=new Set(["organization_change", "organization_node"]);
 function financeOperationsAttachmentTargetVersionGuard(
@@ -20,7 +19,7 @@ function financeOperationsAttachmentTargetVersionGuard(
 ): SqlStatement | null {
 if(!allowedTargets.has(targetType))return null;
   if (targetType === "organization_node")
-    return assertion(db, commandId, `attachment-owner-${index}`, ownerVersionGuardSource('organization_nodes', 'hierarchy_revision'), [targetId, companyId, version]);
+    return nativeOrgGuard('attachment_node_version_guard', commandId, `attachment-owner-${index}`, [targetId, companyId, version], db, companyId);
   const item = versionDescriptors[targetType];
   if (!item) return null;
   const column = item.column ?? "version";
@@ -47,5 +46,5 @@ export function FinanceAttachmentOrganizationFacts(db:SqlDatabase,companyId=''){
 /** Native owner read: SQL and projection are owned by the Rust crate; this
  * adapter transports validated facts only and fails closed. */
 readOwner7:async (facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;}):Promise<Row|null>=> (await nativeNodeReferences(await headers(),{companyId:facts.companyId,nodeId:facts.targetId})).attachment as Row | null,
-readOwner8:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>{return db.prepare(nodeChangeByIdCompany('company_id,NULL::text branch_id,NULL::text department_id,version,requested_by,state')).bind(facts.targetId,facts.companyId).first<Row>();},versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now,companyId)
+readOwner8:(facts:{companyId:string;targetId:string;targetType:string;purposeKey:string;})=>{return nativeOrgOne<Row>(db,facts.companyId,'attachment_finance_change_image',[facts.targetId,facts.companyId]);},versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now,companyId)
 };}

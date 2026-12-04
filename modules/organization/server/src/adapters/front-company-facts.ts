@@ -17,10 +17,6 @@ async companyBrand(companySlug:string){return db.prepare(
   }>();},
 async branch(companyId:string,value:string){return nativeOrgOne<{slug:string}>(db,companyId,'front_company_branch_slug',[companyId,value]);},
 async department(companyId:string,value:string){return nativeOrgOne<{slug:string}>(db,companyId,'front_company_department_slug',[companyId,value]);},
-async branchDepartment(companyId:string,value:string,value2:string){return db.prepare(
-      "SELECT d.slug,b.slug AS branch_slug FROM organization_nodes d " +
-      "JOIN organization_nodes b ON b.id=d.branch_id AND b.company_id=d.company_id AND b.kind='branch' AND b.status='active' " +
-      "WHERE d.company_id=? AND d.kind='department' AND d.slug=? AND b.slug=? AND d.status='active'",
-    ).bind(companyId, value, value2).first<{ slug: string; branch_slug: string }>();},
+async branchDepartment(companyId:string,value:string,value2:string){return nativeOrgOne<{ slug: string; branch_slug: string }>(db,companyId,'front_company_branch_department_slug',[companyId,value,value2]);},
 async actorCompany(companyId:string,companyId2:string){return nativeOrgOne<{slug:string}>(db,companyId,'front_company_actor_slug',[companyId,companyId2]);}
 };}

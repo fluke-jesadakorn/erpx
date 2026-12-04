@@ -91,7 +91,9 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     expect(home).not.toContain(BRANCH_EXISTS_BARE);
     expect(collabRead).not.toContain(BRANCH_EXISTS_ALIAS);
 
-    expect(gateway.split('companyNodeScopeSource').length - 1).toBeGreaterThanOrEqual(2);
+    expect(gateway.split('companyNodeScopeSource').length - 1).toBe(2);
+    expect(gateway).not.toContain('.prepare(');
+    expect(gateway).toContain("'ai_gateway_company_scope',[companyId,companyId]");
     expect(opsStaff.split('activeStaffLevelSource').length - 1).toBe(0);
     expect(opsStaff).toContain("'staff_settings_guard_level_active'");
     // Lane 24 moved the evaluation level probe to the native client: no helper
@@ -131,7 +133,7 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     walk(srcRoot);
     // r39 collapses four families (-1, -1, -2, -1 = -5) into shared sources.
     // Pin: BEFORE=262; expected after = 257; no other owner path is touched.
-    expect(space).toBe(159);
+    expect(space).toBe(156);
     expect(space).toBeLessThanOrEqual(257);
     expect(space).toBeLessThan(262);
   });

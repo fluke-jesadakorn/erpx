@@ -9,11 +9,19 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   }),
 }));
 
+const nativeGuard = vi.hoisted(() => vi.fn((kind: string, key: string, step: string, values: unknown[], _db: unknown, companyId: string) => ({
+  kind, key, step, values, companyId,
+})));
+vi.mock('../../../modules/organization/server/src/adapters/native-organization-owner-write', () => ({
+  nativeOrgGuard: nativeGuard,
+  nativeOrgOne: vi.fn(),
+}));
+
 import { attachmentServiceOrganizationFacts } from '../../../modules/organization/server/src/adapters/attachments-service-facts';
 import { ORG_BRANCH_COMPANY_SOURCE } from '../../../modules/organization/server/src/adapters/org-sources';
 
 const db = {} as never;
-type Captured = { commandId: string; step: string; query: string; args: (string | number | null)[] };
+type Captured = { kind: string; key: string; step: string; values: unknown[]; companyId: string };
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
@@ -37,15 +45,23 @@ describe('Organization read-tail r54 dedupe', () => {
     expect(ORG_BRANCH_COMPANY_SOURCE).toBe(ORACLES[1][2]);
   });
 
-  test('the holding-brand guard keeps its exact query and binds at runtime', () => {
-    const guard = attachmentServiceOrganizationFacts(db).versionGuard(
+  test('the brand guards keep their exact typed kinds and binds at runtime', () => {
+    nativeGuard.mockClear();
+    const holding = attachmentServiceOrganizationFacts(db).versionGuard(
       'k', 'holding_brand', 'b', { companyId: 'c' } as never, 7, 3,
     ) as unknown as Captured;
-    expect(guard.query).toBe(HOLDING_GUARD);
-    expect(guard.query).toBe(`?=1 AND EXISTS(${activeNodeByKind('1', 'company')})`);
-    expect(guard.commandId).toBe('k');
-    expect(guard.step).toBe('attachment-owner-3');
-    expect(guard.args).toEqual([7, 'c']);
+    expect(nativeGuard).toHaveBeenCalledWith('attachment_holding_brand_guard', 'k', 'attachment-owner-3', [7, 'c'], db, 'c');
+    expect(holding.key).toBe('k');
+    const branch = attachmentServiceOrganizationFacts(db).versionGuard(
+      'k', 'branch_brand', 'b', { companyId: 'c' } as never, 7, 3,
+    ) as unknown as Captured;
+    expect(nativeGuard).toHaveBeenCalledWith('attachment_branch_brand_guard', 'k', 'attachment-owner-3', [7, 'b', 'c'], db, 'c');
+    expect(branch.step).toBe('attachment-owner-3');
+    const storefront = attachmentServiceOrganizationFacts(db).versionGuard(
+      'k', 'company_storefront_brand', 'b', { companyId: 'c' } as never, 7, 3,
+    ) as unknown as Captured;
+    expect(nativeGuard).toHaveBeenCalledWith('attachment_company_storefront_brand_guard', 'k', 'attachment-owner-3', [7, 'b', 'c'], db, 'c');
+    expect(storefront.companyId).toBe('c');
   });
 
   test('r27 family is defined once and every one of the four sites delegates with unchanged binds', () => {
@@ -60,21 +76,23 @@ describe('Organization read-tail r54 dedupe', () => {
       expect(product).not.toContain(sql);
       expect(attachments).not.toContain(sql);
     }
-    expect(migration.split('activeNodeByKind(').length - 1).toBe(2);
+    expect(migration.split('activeNodeByKind(').length - 1).toBe(1);
     expect(org.split('activeNodeByKind(').length - 1).toBe(1);
-    expect(product.split('activeNodeByKind(').length - 1).toBe(1);
-    expect(attachments.split('activeNodeByKind(').length - 1).toBe(1);
-    expect(attachments.split('versionedNodeActiveGuard(').length - 1).toBe(2);
+    expect(product.split('activeNodeByKind(').length - 1).toBe(0);
+    expect(attachments.split('activeNodeByKind(').length - 1).toBe(0);
+    expect(attachments.split('versionedNodeActiveGuard(').length - 1).toBe(0);
 
     expect(migration).toContain("activeNodeByKind('company_id,id branch_id','branch')");
+    expect(migration).toContain("'legacy_company_brand_scope'");
     expect(org).toContain("ORG_BRANCH_COMPANY_SOURCE =\n  activeNodeByKind('company_id','branch');");
-    expect(product).toContain("activeNodeByKind('id,display_name AS name','company')");
-    expect(attachments).toContain("`?=1 AND EXISTS(${activeNodeByKind('1','company')})`, [version, companyId]");
+    expect(product).toContain("'product_company_read'");
+    expect(attachments).toContain("'attachment_holding_brand_guard'");
+    expect(attachments).toContain("'attachment_branch_brand_guard'");
+    expect(attachments).toContain("'attachment_company_storefront_brand_guard'");
 
     // Binds stay byte-identical at every replaced call site.
     expect(migration).toContain('.bind(id).first<{company_id:string;branch_id:string}>()');
-    expect(product).toContain('.bind(companyId).first<{ id: string; name: string }>()');
-    expect(attachments).toContain('[version, companyId]);');
+    expect(product).toContain("[companyId]);");
 
     // FOR UPDATE / FOR SHARE lock literals and spaced JOIN projections stay untouched.
     expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
@@ -96,7 +114,7 @@ describe('Organization read-tail r54 dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(159);
+    expect(space).toBe(156);
     expect(space).toBeLessThan(222);
   });
 });
