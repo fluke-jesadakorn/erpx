@@ -9,6 +9,7 @@ import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
 import { ppRd33StarByTwoPredicates } from './pp-read-tail-r33-sources';
 import { nativePpGuard, nativePpStatement, nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE } from './native-people-payroll-read';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {filterPeopleLifecycleWork} from "@erpx/people-payroll-server/adapters/record-purchases";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -199,9 +200,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
             }>();
         },
         readPreviewLifecycleEffect(companyId: string, positionId: string | null) {
-            return database.prepare("SELECT 1 FROM people_preparation_tasks WHERE company_id=? AND position_id=? AND kind='position' AND status='completed'")
-                .bind(companyId, positionId)
-                .first();
+            return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK, [companyId, positionId], database).then(result => result.results[0] ?? null);
         },
         readPreviewLifecycleOld(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPreviewLifecycleOld(...args); },
         readSaveLifecycleCurrent(id: string, companyId: string) {
@@ -210,9 +209,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
                 .first<LifecycleCase>();
         },
         readSaveLifecycleEffect(companyId: string, engagementId: string, value: string) {
-            return database.prepare("SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND kind IN ('onboarding','transfer') AND status IN ('scheduled','completed') AND id<>?")
-                .bind(companyId, engagementId, value)
-                .first();
+            return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE, [companyId, engagementId, value], database).then(result => result.results[0] ?? null);
         },
         readSaveLifecycleEffect2(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readSaveLifecycleEffect2(...args); },
         readSaveLifecycleBinding(companyId: string, positionId: string) {

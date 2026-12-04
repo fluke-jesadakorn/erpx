@@ -877,6 +877,19 @@ const READ_PAYROLL_SUMMARY_PENDING_LEAVE: NativeReadStatement = NativeReadStatem
     bind_count: 5,
 };
 
+pub const RD_LIFECYCLE_POSITION_TASK: &str = "people_payroll_rd_lifecycle_position_task";
+const READ_LIFECYCLE_POSITION_TASK: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_POSITION_TASK,
+    sql: "SELECT 1 FROM people_preparation_tasks WHERE company_id=? AND position_id=? AND kind='position' AND status='completed'",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_ACTIVE_CASE: &str = "people_payroll_rd_lifecycle_active_case";
+const READ_LIFECYCLE_ACTIVE_CASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ACTIVE_CASE,
+    sql: "SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND kind IN ('onboarding','transfer') AND status IN ('scheduled','completed') AND id<>?",
+    bind_count: 3,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -998,6 +1011,8 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_SUMMARY_ACTIVE,
     READ_PAYROLL_SUMMARY_CONTRACTOR,
     READ_PAYROLL_SUMMARY_PENDING_LEAVE,
+    READ_LIFECYCLE_POSITION_TASK,
+    READ_LIFECYCLE_ACTIVE_CASE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1337,7 +1352,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 120);
+        assert_eq!(READS.len(), 122);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1362,7 +1377,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 120);
+        assert_eq!(READS.len(), 122);
     }
 
     #[test]
