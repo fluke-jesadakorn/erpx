@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -89,7 +90,7 @@ export async function nativePeoplePayrollReadAll<T>(
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/people-payroll/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await nativeRequest(url, {
       method: 'POST',
       headers: {
         host: new URL(holding.origin).host,
@@ -101,10 +102,7 @@ export async function nativePeoplePayrollReadAll<T>(
         'x-erpx-context-company': holding.companyId,
       },
       body: JSON.stringify({ kind, values, now: Date.now() }),
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
+    }, config.timeoutMs);
   } catch { return unavailable(); }
   if (response.status !== 200) {
     void response.body?.cancel().catch(() => undefined);

@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -144,7 +145,7 @@ async function post(url: URL, headers: Record<string, string>, body: string, tim
   if (new TextEncoder().encode(body).length > 64 * 1024) return unavailable();
   let response: Response;
   try {
-    response = await fetch(url, { method: 'POST', headers, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+    response = await nativeRequest(url, { method: 'POST', headers, body }, timeoutMs);
   } catch {
     return unavailable();
   }
@@ -196,7 +197,9 @@ export async function nativePpCommand(
   followups: readonly NativePpFollowup[] = [],
 ): Promise<NativePeoplePayrollResult> {
   const config = configuration();
-  const holding = config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId);
+  const holding =
+    config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId && item.companyId === actor.companyId) ??
+    config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId);
   if (!holding || !identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) || followups.length > 64) return unavailable();
   for (const item of followups) {
     if (!identifier(item.kind) || item.values.length === 0 || item.values.length > 64) return unavailable();

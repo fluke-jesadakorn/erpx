@@ -74,7 +74,7 @@ export async function nativePpCommit<Result>(
     ...scope,
   };
   try {
-    await database.batch([
+    await runPpEffects(database, actor, [
       ...workContextGuards(database, actor, key),
       ...iamMutationGuards(database, actor, key),
       workflowAssignmentGuard(database, actor, key),
@@ -115,7 +115,7 @@ export async function nativePpCommit<Result>(
     }
     throw financialConstraintError(error) ?? error;
   }
-  if (after.length) await database.batch(after);
+  if (after.length) await runPpEffects(database, actor, after);
   await clearWorkflowCommandAssertions(database, key).run();
   return result;
 }
@@ -129,7 +129,7 @@ export type NativePpLedgerBoundary = Readonly<{
 
 /** Run prepared effects in order, awaiting thenables and executing SQL-less
  * owner statements on their own route before flushing plain SQL in one batch. */
-async function runPpEffects(database: SqlDatabase, actor: CommandActor, effects: readonly unknown[]): Promise<SqlResult[]> {
+export async function runPpEffects(database: SqlDatabase, actor: Pick<CommandActor, 'companyId'>, effects: readonly unknown[]): Promise<SqlResult[]> {
   const results: SqlResult[] = [];
   const sql: SqlStatement[] = [];
   // Native Workflow descriptors are pre-write guards: resolve them against the
