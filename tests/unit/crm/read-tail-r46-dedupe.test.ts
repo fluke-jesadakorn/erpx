@@ -115,7 +115,7 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     expect(purchases).not.toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
     expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
     expect(leads).not.toContain("crmOpportunityProbeSql('lead_id','id=?')");
-    expect(purchases).toContain("crmOpportunityProbeSql('1','lead_id=?')");
+    expect(purchases).toContain('CRM_RD_OPPORTUNITY_LEAD_EXISTS');
     expect(leads).not.toContain('SELECT * FROM crm_case_events WHERE lead_id=?');
     expect(purchases).not.toContain('SELECT snapshot_json::text snapshot_json FROM crm_case_events');
     expect(leads).not.toContain('SELECT lead_id FROM crm_opportunities WHERE id=?');
@@ -135,7 +135,7 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     expect(src('purchases.ts')).toContain(
       'LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE',
     );
-    expect(src('purchases.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(src('purchases.ts')).toContain('@erpx/pms-server/public/crm-purchase-sources');
   });
 
@@ -158,7 +158,7 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
   });
 
   test('retirement:ts-statements folds the projection/FROM head (40 -> 39)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(40);
   });
 });

@@ -18,8 +18,8 @@ import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtim
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
-/** Read-kind ids shared with the Rust read registries in `native_read_sql.rs`
- * and `native_read_lead_sql.rs`. */
+/** Read-kind ids shared with the Rust read registries in `native_read_sql.rs`,
+ * `native_read_lead_sql.rs` and `native_read_workspace_sql.rs`. */
 export const CRM_RD_COLLAB_NOTIFICATION_LEAD = 'crm_rd_collab_notification_lead';
 export const CRM_RD_LEAD_CAMPAIGN_OPTIONS = 'crm_rd_lead_campaign_options';
 export const CRM_RD_LEAD_CURRENCY = 'crm_rd_lead_currency';
@@ -46,6 +46,24 @@ export const CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE = 'crm_rd_attachment_opportuni
 export const CRM_RD_ANALYTICS_PROPERTY_OPTIONS = 'crm_rd_analytics_property_options';
 export const CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED = 'crm_rd_analytics_property_options_scoped';
 export const CRM_RD_NATIVE_IDENTITY_EXISTS = 'crm_rd_native_identity_exists';
+export const CRM_RD_ATTACHMENT_ACCOUNT_POLICY = 'crm_rd_attachment_account_policy';
+export const CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY = 'crm_rd_attachment_opportunity_policy';
+export const CRM_RD_COMMAND_RECEIPT_EXISTS = 'crm_rd_command_receipt_exists';
+export const CRM_RD_OPPORTUNITY_LEAD_EXISTS = 'crm_rd_opportunity_lead_exists';
+export const CRM_RD_PURCHASE_SOURCE_LEAD = 'crm_rd_purchase_source_lead';
+export const CRM_RD_PURCHASE_SOURCE_ACTIVITY = 'crm_rd_purchase_source_activity';
+export const CRM_RD_PURCHASE_SOURCE_ACCOUNT = 'crm_rd_purchase_source_account';
+export const CRM_RD_PURCHASE_SOURCE_CONTACT = 'crm_rd_purchase_source_contact';
+export const CRM_RD_PURCHASE_SOURCE_GUEST_LINK = 'crm_rd_purchase_source_guest_link';
+export const CRM_RD_LEAD_ELIGIBLE_OWNER = 'crm_rd_lead_eligible_owner';
+export const CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER = 'crm_rd_lead_activity_eligible_owner';
+export const CRM_RD_HOTEL_RESERVATION_EXISTS = 'crm_rd_hotel_reservation_exists';
+export const CRM_RD_OPPORTUNITY_SALES_SOURCE = 'crm_rd_opportunity_sales_source';
+export const CRM_RD_OPPORTUNITY_RESERVATION_SOURCE = 'crm_rd_opportunity_reservation_source';
+export const CRM_RD_WORKSPACE_RECORD_SOURCE = 'crm_rd_workspace_record_source';
+export const CRM_RD_LEAD_BRANCH_OPTIONS = 'crm_rd_lead_branch_options';
+export const CRM_RD_ANALYTICS_BRANCH_OPTIONS = 'crm_rd_analytics_branch_options';
+export const CRM_RD_LEAD_OPPORTUNITY_EVIDENCE = 'crm_rd_lead_opportunity_evidence';
 
 /** Guard-kind ids shared with the Rust guard registry in `native_guard_sql.rs`. */
 export const CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION = 'crm_guard_attachment_account_version';

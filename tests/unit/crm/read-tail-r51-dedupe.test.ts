@@ -124,7 +124,7 @@ describe('crm read-tail r51 byte-identical lead-select head', () => {
     expect(a).toContain('await database.batch([crmAttachmentCustomerSourceLocks(database)');
     expect(a).toContain('await lockQueuedCommandAuthority(database);');
     const p = src('purchases.ts');
-    expect(p).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(p).toContain('@erpx/pms-server/public/crm-purchase-sources');
     expect(src('marketing-package-obligations.ts')).toContain('@erpx/marketing-server/public/package-obligations');
     expect(src('native-crm-read.ts')).toContain('export async function nativeCrmReadAll<T>');
@@ -132,7 +132,7 @@ describe('crm read-tail r51 byte-identical lead-select head', () => {
   });
 
   test('retirement:ts-statements folds the r51 head into r42 (41 -> 40)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(41);
   });
 });

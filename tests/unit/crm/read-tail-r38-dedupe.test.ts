@@ -64,7 +64,7 @@ describe('crm read-tail r38 byte-identical head composition', () => {
 
     const p = src('purchases.ts');
     expect(p.match(/crmSalesOpportunitySql\(/g)).toHaveLength(3);
-    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(3);
+    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(1);
     expect(p.match(/crmCurrentScopeAllowedSql\(/g)).toHaveLength(1);
     expect(p).toContain("crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);");
     expect(p).toContain("crmSourceExistsSql=(source:string,alias:string,tail='')=>crmOwnedSourceRowSql('1',source,alias,tail);");
@@ -89,7 +89,8 @@ describe('crm read-tail r38 byte-identical head composition', () => {
     expect(p).toContain('nativeCrmReadFirst(CRM_RD_MARKETING_CAMPAIGN_EXISTS,[input.campaignId,actor.companyId],database)');
     expect(p).toContain("crmSourceExistsSql(crmMarketingCandidateSources,'candidate',' AND branch_id=? AND (?::text IS NULL OR department_id=?)')).bind(input.sourceId??\"\",actor.companyId,input.branchId,actor.departmentId,actor.departmentId)");
     expect(p).toContain('nativeCrmReadFirst<Row>(CRM_RD_MARKETING_CANDIDATE_SCOPED,[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database)');
-    expect(p).toContain('${crmLeadActivityExists}? AND c.company_id=? AND ${salesRecipientEligibility(\'l\',\'c.owner_id\')}');
+    expect(p).toContain('CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER');
+    expect(p).toContain('CRM_RD_LEAD_ELIGIBLE_OWNER');
     expect(p).toContain('nativeCrmReadFirst(CRM_RD_PURCHASE_OPPORTUNITY_EXISTS,[target.id,actor.companyId],database)');
     expect(p).toContain("crmOpportunityLeadSql=crmSalesOpportunitySql('1','crm_opportunities opportunity','opportunity.lead_id=')");
   });
@@ -97,7 +98,7 @@ describe('crm read-tail r38 byte-identical head composition', () => {
   test('leaves locks, command receipts, native kinds and r8-r37 helpers untouched', () => {
     const p = src('purchases.ts');
     expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(p).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
@@ -117,7 +118,7 @@ describe('crm read-tail r38 byte-identical head composition', () => {
   });
 
   test('retirement:ts-statements stays strictly below the r37 AFTER=110 baseline', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(110);
   });
 });

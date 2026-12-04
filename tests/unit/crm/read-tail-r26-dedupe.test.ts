@@ -69,7 +69,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
   test('leaves r8-r25 helpers, locks and native kinds untouched', () => {
     const leads = src('leads.ts'), identities = src('identities.ts'), analytics = src('analytics.ts');
     expect(identities).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
-    for (const token of ['crmCreatorLeadScopeSql', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
+    for (const token of ['crmCreatorLeadScopeSql', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
       expect(leads + identities).toContain(token);
     }
     for (const token of ['crmLeadProjectionScope', 'crmClockCteSql', 'crmAssignmentScopeExistsSql']) {
@@ -94,7 +94,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements folds both r26 heads (25 -> 23)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThanOrEqual(132);
     expect(totalSelects()).toBeLessThan(136);
   });

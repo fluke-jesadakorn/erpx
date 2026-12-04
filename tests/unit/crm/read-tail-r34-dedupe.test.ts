@@ -44,16 +44,18 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const p = src('purchases.ts'), rp = src('record-purchases.ts');
-    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(3);
-    expect(rp.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(1);
+    expect(p.match(/crmOwnedSourceRowSql\(/g)).toHaveLength(1);
+    expect(rp.match(/crmOwnedSourceRowSql\(/g) ?? []).toHaveLength(0);
     expect(p).not.toContain("crmOwnedSourceRowSql('witness::text witness',crmPurchaseOpportunityRows,'opportunity')");
     expect(p).toContain('CRM_RD_PURCHASE_OPPORTUNITY_WITNESS');
-    expect(p).toContain("crmOwnedSourceRowSql('id,company_id,branch_id,department_id,witness::text witness',sourceRows[target.kind],'actual',` AND ${scoped}`)");
-    expect(p).toContain("crmOwnedSourceRowSql('id',rows,'actual',` AND (?::text IS NULL OR branch_id=?) ${kind===\"reservation\"?\"\":\"AND kind=? AND (?::text IS NULL OR department_id=?)\"}`)");
+    expect(p).toContain('CRM_RD_PURCHASE_SOURCE_LEAD');
+    expect(p).toContain('CRM_RD_PURCHASE_SOURCE_GUEST_LINK');
+    expect(p).toContain('CRM_RD_OPPORTUNITY_SALES_SOURCE');
+    expect(p).toContain('CRM_RD_OPPORTUNITY_RESERVATION_SOURCE');
     expect(p).toContain("crmOwnedSourceRowSql('1',source,alias,tail)");
     expect(p).not.toContain("crmOwnedSourceRowSql('*',crmMarketingCandidateSources,'candidate')");
     expect(p).toContain('CRM_RD_MARKETING_CANDIDATE');
-    expect(rp).toContain("crmOwnedSourceRowSql('kind,target_id',recordRows,'actual')");
+    expect(rp).toContain('CRM_RD_WORKSPACE_RECORD_SOURCE');
 
     expect(p).not.toContain('`SELECT witness::text witness FROM (${crmPurchaseOpportunityRows})');
     expect(p).not.toContain('`SELECT id,company_id,branch_id,department_id,witness::text witness FROM (');
@@ -65,16 +67,16 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
 
   test('keeps bind order unchanged at every retired site', () => {
     const p = src('purchases.ts'), rp = src('record-purchases.ts');
-    expect(p).toContain('.bind(target.id,actor.companyId,...args).first<Source>()');
-    expect(p).toContain('.bind(id,actor.companyId,actor.branchId,actor.branchId,...(kind==="reservation"?[]:[kind,actor.departmentId,actor.departmentId])).first()');
-    expect(rp).toContain(".bind(id,actor.companyId).first<{kind:CRMPurchaseTarget['kind'];target_id:string}>()");
+    expect(p).toContain('nativeCrmReadFirst<Source>(sourceReads[target.kind],[target.id,actor.companyId,...args],database)');
+    expect(p).toContain('reservation?[id,actor.companyId,actor.branchId,actor.branchId]:[id,actor.companyId,actor.branchId,actor.branchId,kind,actor.departmentId,actor.departmentId]');
+    expect(rp).toContain("nativeCrmReadFirst<{kind:CRMPurchaseTarget['kind'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)");
     expect(p.match(/nativeCrmReadFirst<\{witness:string\}>\(CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,\[command\.target\.id,actor\.companyId\],database\)/g)).toHaveLength(2);
   });
 
   test('leaves locks, command receipts, native kinds and r8-r33 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics.ts'), rp = src('record-purchases.ts');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(purchases).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
     expect(rp).toContain('crmWorkLeadOwnerProbeSql');
     expect(rp).toContain('crmAssignmentScopeExistsSql');
@@ -95,7 +97,7 @@ describe('crm read-tail r34 byte-identical owned-source row-head family', () => 
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=119', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(114);
   });
 });

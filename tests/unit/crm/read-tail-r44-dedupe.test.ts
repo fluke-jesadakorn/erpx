@@ -111,7 +111,7 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
     expect(s).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
     expect(m).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
     expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
-    expect(r).toContain('.bind(id,actor.companyId).first<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>()');
+    expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)');
     expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
     expect(r).not.toContain('`)}`).bind(id).first())');
   });
@@ -173,7 +173,7 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
   });
 
   test('retirement:ts-statements folds the UNION ALL head (38 -> 37)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(38);
   });
 });

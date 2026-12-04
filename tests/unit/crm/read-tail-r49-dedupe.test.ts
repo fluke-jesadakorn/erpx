@@ -76,7 +76,7 @@ describe('crm read-tail r49 byte-identical JSONB-aggregate read head', () => {
     expect(a).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
     expect(a).toContain('await database.batch([crmAttachmentCustomerSourceLocks(database)');
     expect(a).toContain('await lockQueuedCommandAuthority(database);');
-    expect(src('purchases.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(src('purchases.ts')).toContain('@erpx/pms-server/public/crm-purchase-sources');
     expect(src('marketing-package-obligations.ts')).toContain('@erpx/marketing-server/public/package-obligations');
   });
@@ -91,7 +91,7 @@ describe('crm read-tail r49 byte-identical JSONB-aggregate read head', () => {
   });
 
   test('retirement:ts-statements folds the JSONB-aggregate head (35 -> 34)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(35);
   });
 });

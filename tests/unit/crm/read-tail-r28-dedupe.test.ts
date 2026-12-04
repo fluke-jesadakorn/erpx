@@ -57,7 +57,7 @@ describe('crm read-tail r28 byte-identical read families', () => {
     expect(purchases).not.toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
     expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
     expect(leads).not.toContain("crmOpportunityProbeSql('lead_id','id=?')");
-    expect(purchases).toContain("crmOpportunityProbeSql('1','lead_id=?')");
+    expect(purchases).toContain('CRM_RD_OPPORTUNITY_LEAD_EXISTS');
     expect(leads).not.toContain('SELECT * FROM crm_case_events WHERE lead_id=?');
     expect(purchases).not.toContain('SELECT snapshot_json::text snapshot_json FROM crm_case_events');
     expect(leads).not.toContain('SELECT lead_id FROM crm_opportunities WHERE id=?');
@@ -66,7 +66,7 @@ describe('crm read-tail r28 byte-identical read families', () => {
 
   test('leaves locks, command receipts, r8-r27 helpers and native kinds untouched', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts'), analytics = src('analytics.ts');
-    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
+    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
       expect(leads).toContain(token);
     }
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
@@ -74,7 +74,7 @@ describe('crm read-tail r28 byte-identical read families', () => {
     expect(purchases).toContain('read-tail-r25-sql');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
     expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
-    expect(purchases).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).not.toContain("crmSelectExprSql(\"jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?\")");
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(leads).toContain(kind);
@@ -85,7 +85,7 @@ describe('crm read-tail r28 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements stays strictly below the r28 BEFORE=132 baseline', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(132);
   });
 });

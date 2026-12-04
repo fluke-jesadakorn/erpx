@@ -103,11 +103,11 @@ describe('crm read-tail r39 byte-identical head composition', () => {
 
   test('keeps every caller bind order unchanged', () => {
     const l = src('leads.ts'), a = src('analytics.ts');
-    expect(l).toContain("crmBranchOptionsSql('',true)).bind(a.companyId,a.branchId,a.branchId)");
+    expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)');
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_CAMPAIGN_OPTIONS,[a.companyId],write)');
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(src('identities.ts')).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
-    expect(a).toContain("crmBranchOptionsSql(' name',false)).bind(a.companyId,a.branchId,a.branchId)");
+    expect(a).toContain('nativeCrmReadAll<Row>(CRM_RD_ANALYTICS_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)');
     expect(a).toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)).bind(...marketing.args,a.companyId)");
     expect(a).toContain('[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])');
     expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,');
@@ -116,7 +116,7 @@ describe('crm read-tail r39 byte-identical head composition', () => {
 
   test('leaves locks, command receipts, native kinds and r8-r38 helpers untouched', () => {
     expect(src('purchases.ts')).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('purchases.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(src('leads.ts')).toContain(kind);
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
@@ -146,7 +146,7 @@ describe('crm read-tail r39 byte-identical head composition', () => {
   });
 
   test('retirement:ts-statements folds the clocked CTE head (32 -> 31)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

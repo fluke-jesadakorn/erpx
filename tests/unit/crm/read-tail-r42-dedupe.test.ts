@@ -158,7 +158,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     const s = src('attachments-service-facts.ts'), m = src('marketing-package-obligations.ts'), sales = src('sales-package-obligations.ts');
     expect(p).toContain('(kind===\'lead\'?` AND (NOT EXISTS(${crmSelectOneSql(');
     expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
-    expect(r).toContain('.bind(id,actor.companyId).first<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>()');
+    expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)');
     expect(r).not.toContain('`)}`).bind(id).first())');
     expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
     expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,f.ownerId??null,f.ownerId??null,f.propertyId??null,f.propertyId??null,f.campaignId??null,...touch.args,f.campaignId??null,...crm.args)');
@@ -171,7 +171,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
   test('leaves locks, receipt reads, native kinds, no-space probe and r8-r41 helpers untouched (r45 routes the four probes)', () => {
     const p = src('purchases.ts'), r = src('attachment-read.ts');
     expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(p).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(p).toContain('EXISTS(${crmSelectOneSql(`crm_guest_links guest_link WHERE guest_link.contact_id=');
     expect(p).toContain('export const crmHotelReservationProbeSql=crmSelectOneSql(`(${crmHotelReservationSources}) reservation`);');
     expect(p).toContain('export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`crm_case_events event JOIN command_receipts receipt ON');
@@ -198,7 +198,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r42 AFTER=61 to 57 (r45)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(61);
   });
 });

@@ -58,7 +58,7 @@ describe('crm read-tail r33 byte-identical clocked-source SELECT-head family', (
   test('leaves locks, command receipts, native kinds and r8-r32 helpers untouched', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics.ts'), rp = src('record-purchases.ts');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(purchases).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
     expect(rp).toContain('crmWorkLeadOwnerProbeSql');
     expect(rp).toContain('crmAssignmentScopeExistsSql');
@@ -91,7 +91,7 @@ describe('crm read-tail r33 byte-identical clocked-source SELECT-head family', (
   });
 
   test('retirement:ts-statements folds the clocked-source EXISTS head (27 -> 26)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(120);
   });
 });

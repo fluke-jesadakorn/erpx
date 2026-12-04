@@ -11,11 +11,10 @@ import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purch
 import {crmPurchaseLeadRows,crmPurchaseActivityRows,crmPurchaseAccountRows,crmPurchaseContactRows,crmPurchaseGuestLinkRows,crmLeadActivityExists,crmOpportunityExistsSql,crmOpportunityLeadSql,crmClockCteSql,crmAssignmentScopeExistsSql,requireCRMPurchasedRead,crmReferenceHistory,type CRMPurchaseTarget} from '@erpx/crm-server/adapters/purchases';
 import {crmWorkLeadOwnerProbeSql} from './read-tail-r29-sql';
 import {crmClockedSourceScopeSql} from './read-tail-r33-sql';
-import {crmOwnedSourceRowSql} from './read-tail-r34-sql';
 import {crmLeadRowSourceSql} from './read-tail-r40-sql';
 import {crmSalesOpportunitySql} from './read-tail-r37-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
-import {nativeCrmReadFirst,CRM_RD_NATIVE_IDENTITY_EXISTS} from './native-crm-read';
+import {nativeCrmReadFirst,CRM_RD_NATIVE_IDENTITY_EXISTS,CRM_RD_WORKSPACE_RECORD_SOURCE} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 import {crmUnionAllSql} from './read-tail-r44-sql';
 const crmNativeIdSql=(table:string)=>`SELECT id FROM ${table}`;
@@ -43,7 +42,7 @@ export async function crmSourceReadScope(database:SqlDatabase,actor:WorkContext,
 }
 export async function requireCRMWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
  if(await commercePackageEnforcementMode()==='disabled')return;
- const row=await database.prepare(crmOwnedSourceRowSql('kind,target_id',recordRows,'actual')).bind(id,actor.companyId).first<{kind:CRMPurchaseTarget['kind'];target_id:string}>();
+ const row=await nativeCrmReadFirst<{kind:CRMPurchaseTarget['kind'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database);
  if(row){await requireCRMPurchasedRead(database,actor,{kind:row.kind,id:row.target_id});if(row.kind==='guest-link'&&!await crmReferenceHistory(database,actor,'pms.reservations'))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original Hotel identity source is unavailable.');}
  else if(await nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original CRM source is unavailable in this workspace.');
 }

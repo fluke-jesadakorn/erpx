@@ -76,12 +76,13 @@ describe('crm read-tail r29 byte-identical read families', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     expect(src('attachment-purchases.ts')).toContain('CRM_RD_ATTACHMENT_ACCOUNT_SOURCE');
-    expect(src('attachments-policy-facts.ts')).toContain('crmAccountPolicyReadSql(`${crmAccountCreatedByScopeSql}`)');
+    expect(src('attachments-policy-facts.ts')).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
+    expect(src('attachments-policy-facts.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(src('attachments-service-facts.ts')).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
     expect(src('attachment-read.ts')).toContain('CRM_RD_ATTACHMENT_ACCOUNT_IMAGE');
     expect(src('sales-package-obligations.ts')).toContain('crmAccountContactProbeSql()');
     expect(src('leads.ts')).not.toContain('crmLeadOwnerGuardSql(scope,eligible)');
-    expect(src('purchases.ts')).toContain("crmLeadEligibleOwnerSql(salesRecipientEligibility('l','l.owner_id'))");
+    expect(src('purchases.ts')).toContain('CRM_RD_LEAD_ELIGIBLE_OWNER');
     expect(src('record-purchases.ts')).toContain("crmWorkLeadOwnerProbeSql(salesRecipientEligibility('l','l.owner_id'))");
 
     expect(src('attachment-purchases.ts')).not.toContain("SELECT jsonb_build_object('account',to_jsonb(account)-'version'");
@@ -98,7 +99,7 @@ describe('crm read-tail r29 byte-identical read families', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts'), analytics = src('analytics.ts');
     const policy = src('attachments-policy-facts.ts'), service = src('attachments-service-facts.ts');
     const read = src('attachment-read.ts'), obligations = src('sales-package-obligations.ts');
-    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
+    for (const token of ['CRM_RD_LEAD_GUEST_RESERVATIONS', 'CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
       expect(leads).toContain(token);
     }
     expect(leads).toContain('nativeCrmCaseEventHistory(a,id)');
@@ -106,9 +107,9 @@ describe('crm read-tail r29 byte-identical read families', () => {
     expect(leads).toContain('CRM_RD_OPPORTUNITY_LEAD');
     expect(leads).not.toContain('crmOpportunityProbeSql(');
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
-    expect(policy).toContain('crmOpportunityOwnerReadSql(');
+    expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(service).toContain('CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION');
-    expect(policy).toContain('${crmAccountCreatedByScopeSql}');
+    expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
     expect(service).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
     expect(service).toContain('UPDATE ${descriptor.table} SET version=version+1');
     expect(read).not.toContain('crmRelatedAggSql(');
@@ -117,11 +118,11 @@ describe('crm read-tail r29 byte-identical read families', () => {
     for (const token of ['crmOpportunityLeadSql', 'crmCaseEventReceiptWitnessSql', 'financeCustomerMissingSql(']) {
       expect(obligations).toContain(token);
     }
-    for (const token of ['crmCreatorLeadScopeSql', 'crmPurchaseRowProjection', 'CRM_RD_CASE_EVENT_CREATE_SNAPSHOT', 'crmOpportunityProbeSql(']) {
+    for (const token of ['crmCreatorLeadScopeSql', 'crmPurchaseRowProjection', 'CRM_RD_CASE_EVENT_CREATE_SNAPSHOT', 'CRM_RD_OPPORTUNITY_LEAD_EXISTS']) {
       expect(purchases).toContain(token);
     }
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(purchases).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(obligations).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE MODE');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(leads).toContain(kind);
@@ -146,7 +147,7 @@ describe('crm read-tail r29 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements folds the account-read anchor (26 -> 25)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(130);
   });
 });

@@ -62,7 +62,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('every retired site uses the renderer and keeps its wrapper', () => {
     for (const file of [
-      'lead-owner-name.ts', 'executive-metric-projections.ts', 'purchases.ts',
+      'lead-owner-name.ts', 'executive-metric-projections.ts',
       'record-purchases.ts', 'analytics.ts',
     ]) {
       const text = src(file);
@@ -71,7 +71,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     }
     expect(src('lead-owner-name.ts')).toContain('export const leadOwnerNameSql = crmScalarSubquerySql(');
     expect(src('executive-metric-projections.ts')).toContain('`COALESCE(${crmScalarSubquerySql(');
-    expect(src('purchases.ts')).toContain('?crmScalarSubquerySql(');
+    expect(src('purchases.ts')).toContain('CRM_RD_PURCHASE_SOURCE_ACCOUNT');
     expect(src('record-purchases.ts')).toContain('lead.id=${crmScalarSubquerySql(');
     expect(src('analytics.ts')).toContain('journal.id=${crmScalarSubquerySql(');
     expect(src('attachment-purchases.ts')).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
@@ -92,7 +92,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('keeps every caller bind order unchanged', () => {
     expect(src('executive-metric-projections.ts')).toContain('values = [...purchased.args,...scopeArgs, f.from, f.to];');
-    expect(src('purchases.ts')).toContain('.bind(target.id,actor.companyId,...args).first<Source>()');
+    expect(src('purchases.ts')).toContain('nativeCrmReadFirst<Source>(sourceReads[target.kind],[target.id,actor.companyId,...args],database)');
     expect(src('record-purchases.ts')).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
     expect(src('analytics.ts')).toContain('.bind(...marketing.args,a.companyId,f.from,f.to,...(access?[a.branchId,a.departmentId,a.assignmentId,a.userId,a.role]:[]))');
     const a = src('attachment-purchases.ts');
@@ -113,7 +113,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   test('leaves locks, receipt reads, native kinds, the stay aggregate and r8-r42 helpers untouched (r45 routes the three purchase probes)', () => {
     const p = src('purchases.ts');
     expect(p).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(p).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(p).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(p).toContain('EXISTS(${crmSelectOneSql(`crm_guest_links guest_link WHERE guest_link.contact_id=');
     expect(p).toContain('export const crmHotelReservationProbeSql=crmSelectOneSql(`(${crmHotelReservationSources}) reservation`);');
     expect(p).toContain('export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`crm_case_events event JOIN command_receipts receipt ON');
@@ -153,7 +153,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('retirement:ts-statements folds the scalar-subquery head (33 -> 32)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(33);
   });
 });

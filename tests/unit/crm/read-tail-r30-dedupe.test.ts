@@ -52,7 +52,7 @@ describe('crm read-tail r30 byte-identical read family', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics-purchases.ts'), ledger = src('leads.ts');
     expect(purchases).toContain('const crmAssignmentAllowedSql=(alias:string,permission:string)=>crmCurrentScopeAllowedSql(assignmentReadSql(alias,permission),actorScopeSql,alias);');
     expect(purchases).toContain('LOCK TABLE crm_accounts,crm_contacts,crm_guest_links,crm_guest_sharing_events,crm_leads,crm_opportunities,crm_case_events,crm_lead_activities,crm_lead_activity_events IN SHARE ROW EXCLUSIVE MODE');
-    expect(purchases).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).toContain('export const crmAssignmentModuleExists=');
     expect(analytics).toContain('crmAssignmentModuleExists');
@@ -81,7 +81,7 @@ describe('crm read-tail r30 byte-identical read family', () => {
   });
 
   test('retirement:ts-statements folds the current-scope head (30 -> 29)', () => {
-    expect(totalSelects()).toBe(23);
+    expect(totalSelects()).toBe(22);
     expect(totalSelects()).toBeLessThan(30);
   });
 });

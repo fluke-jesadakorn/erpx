@@ -42,16 +42,41 @@ import {
   CRM_RD_OPPORTUNITY_LEAD,
   CRM_RD_PURCHASE_OPPORTUNITY_EXISTS,
   CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,
+  CRM_RD_ATTACHMENT_ACCOUNT_POLICY,
+  CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY,
+  CRM_RD_COMMAND_RECEIPT_EXISTS,
+  CRM_RD_OPPORTUNITY_LEAD_EXISTS,
+  CRM_RD_PURCHASE_SOURCE_LEAD,
+  CRM_RD_PURCHASE_SOURCE_ACTIVITY,
+  CRM_RD_PURCHASE_SOURCE_ACCOUNT,
+  CRM_RD_PURCHASE_SOURCE_CONTACT,
+  CRM_RD_PURCHASE_SOURCE_GUEST_LINK,
+  CRM_RD_LEAD_ELIGIBLE_OWNER,
+  CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER,
+  CRM_RD_HOTEL_RESERVATION_EXISTS,
+  CRM_RD_OPPORTUNITY_SALES_SOURCE,
+  CRM_RD_OPPORTUNITY_RESERVATION_SOURCE,
+  CRM_RD_WORKSPACE_RECORD_SOURCE,
+  CRM_RD_LEAD_BRANCH_OPTIONS,
+  CRM_RD_ANALYTICS_BRANCH_OPTIONS,
+  CRM_RD_LEAD_OPPORTUNITY_EVIDENCE,
 } from '../../../modules/crm/server/src/adapters/native-crm-read';
 import { collaborationNotificationLead } from '../../../modules/crm/server/src/adapters/collaboration-notification-lead';
-import { actorScopeSql, crmAccountCreatedByScopeSql, crmAssignmentScopeExistsSql, crmClockCteSql, crmPurchaseAccountRows, crmPurchaseOpportunityRows } from '../../../modules/crm/server/src/adapters/purchases';
+import { actorScopeSql, crmAccountCreatedByScopeSql, crmAssignmentScopeExistsSql, crmClockCteSql, crmPurchaseAccountRows, crmPurchaseActivityRows, crmPurchaseContactRows, crmPurchaseGuestLinkRows, crmPurchaseLeadRows, crmPurchaseOpportunityRows, crmHotelReservationProbeSql, crmOpportunityExistsSql, crmOpportunityLeadSql, crmLeadVersionProjection, crmBranchOptionsSql } from '../../../modules/crm/server/src/adapters/purchases';
 import { crmClockedReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r39-sql';
 import { crmJsonbAggregateSql } from '../../../modules/crm/server/src/adapters/read-tail-r49-sql';
-import { crmOpportunityOwnerGuardSql } from '../../../modules/crm/server/src/adapters/read-tail-r27-sql';
-import { crmAccountAttachmentSourceSql, crmAccountImageReadSql, crmAccountVersionGuardSql } from '../../../modules/crm/server/src/adapters/read-tail-r29-sql';
+import { crmOpportunityOwnerGuardSql, crmOpportunityOwnerReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r27-sql';
+import { crmOpportunityProbeSql } from '../../../modules/crm/server/src/adapters/read-tail-r28-sql';
+import { crmAccountAttachmentSourceSql, crmAccountImageReadSql, crmAccountPolicyReadSql, crmAccountVersionGuardSql } from '../../../modules/crm/server/src/adapters/read-tail-r29-sql';
+import { crmOwnedSourceRowSql } from '../../../modules/crm/server/src/adapters/read-tail-r34-sql';
+import { crmCreatorLeadScopeSql } from '../../../modules/crm/server/src/adapters/read-tail-r24-sql';
+import { crmLeadRowSourceSql } from '../../../modules/crm/server/src/adapters/read-tail-r40-sql';
+import { crmUnionAllSql } from '../../../modules/crm/server/src/adapters/read-tail-r44-sql';
 import { crmOpportunitySourceAnchorSql } from '../../../modules/crm/server/src/adapters/read-tail-r36-sql';
 import { crmScalarSubquerySql } from '../../../modules/crm/server/src/adapters/read-tail-r43-sql';
 import { crmSelectExprSql } from '../../../modules/crm/server/src/adapters/read-tail-r50-sql';
+import { crmHotelReservationSources } from '@erpx/pms-server/public/crm-purchase-sources';
+import { crmCommerceOrderSources } from '@erpx/commerce-server/public/crm-purchase-sources';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
 const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'utf8');
@@ -344,5 +369,113 @@ describe('native CRM workspace read registry', () => {
     expect(service).not.toContain('crmSelectOneSql');
     expect(identities).not.toContain('activeCustomerPartiesSql');
     expect(analytics).not.toContain('crmClockedReadSql(clock,`property.id');
+  });
+});
+
+/* ------------------------------------------------------------------------- *
+ * Purchase source, reference and policy read family
+ * ------------------------------------------------------------------------- */
+
+const purchaseReads = [
+  ['ATTACHMENT_ACCOUNT_POLICY', CRM_RD_ATTACHMENT_ACCOUNT_POLICY, 7],
+  ['ATTACHMENT_OPPORTUNITY_POLICY', CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY, 6],
+  ['COMMAND_RECEIPT_EXISTS', CRM_RD_COMMAND_RECEIPT_EXISTS, 5],
+  ['OPPORTUNITY_LEAD_EXISTS', CRM_RD_OPPORTUNITY_LEAD_EXISTS, 1],
+  ['PURCHASE_SOURCE_LEAD', CRM_RD_PURCHASE_SOURCE_LEAD, 6],
+  ['PURCHASE_SOURCE_ACTIVITY', CRM_RD_PURCHASE_SOURCE_ACTIVITY, 6],
+  ['PURCHASE_SOURCE_ACCOUNT', CRM_RD_PURCHASE_SOURCE_ACCOUNT, 7],
+  ['PURCHASE_SOURCE_CONTACT', CRM_RD_PURCHASE_SOURCE_CONTACT, 7],
+  ['PURCHASE_SOURCE_GUEST_LINK', CRM_RD_PURCHASE_SOURCE_GUEST_LINK, 7],
+  ['LEAD_ELIGIBLE_OWNER', CRM_RD_LEAD_ELIGIBLE_OWNER, 2],
+  ['LEAD_ACTIVITY_ELIGIBLE_OWNER', CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER, 2],
+  ['HOTEL_RESERVATION_EXISTS', CRM_RD_HOTEL_RESERVATION_EXISTS, 3],
+  ['OPPORTUNITY_SALES_SOURCE', CRM_RD_OPPORTUNITY_SALES_SOURCE, 7],
+  ['OPPORTUNITY_RESERVATION_SOURCE', CRM_RD_OPPORTUNITY_RESERVATION_SOURCE, 4],
+  ['WORKSPACE_RECORD_SOURCE', CRM_RD_WORKSPACE_RECORD_SOURCE, 2],
+  ['LEAD_BRANCH_OPTIONS', CRM_RD_LEAD_BRANCH_OPTIONS, 3],
+  ['ANALYTICS_BRANCH_OPTIONS', CRM_RD_ANALYTICS_BRANCH_OPTIONS, 3],
+  ['LEAD_OPPORTUNITY_EVIDENCE', CRM_RD_LEAD_OPPORTUNITY_EVIDENCE, 6],
+] as const;
+
+const purchaseScope = '(?::text IS NULL OR actual.branch_id=?) AND (?::text IS NULL OR actual.department_id=?)';
+const purchaseSourceRows: Record<string, string> = {
+  lead: crmPurchaseLeadRows, activity: crmPurchaseActivityRows, account: crmPurchaseAccountRows,
+  contact: crmPurchaseContactRows, 'guest-link': crmPurchaseGuestLinkRows,
+};
+const purchaseSourceLiteral = (kind: string) => {
+  const identity = kind === 'account' ? 'l.account_id' : 'l.contact_id';
+  const scope = kind === 'lead' || kind === 'activity' ? purchaseScope
+    : crmCreatorLeadScopeSql('actual', 'l', `${identity}=${kind === 'guest-link' ? crmScalarSubquerySql('contact_id', 'crm_guest_links WHERE id=actual.id') : 'actual.id'}`, 'l.company_id=actual.company_id');
+  return crmOwnedSourceRowSql('id,company_id,branch_id,department_id,witness::text witness', purchaseSourceRows[kind]!, 'actual', ` AND ${scope}`);
+};
+const purchaseLiterals: Record<string, string> = {
+  ATTACHMENT_ACCOUNT_POLICY: crmAccountPolicyReadSql(crmAccountCreatedByScopeSql),
+  ATTACHMENT_OPPORTUNITY_POLICY: crmOpportunityOwnerReadSql(salesRecipientEligibility('l', 'l.owner_id')),
+  COMMAND_RECEIPT_EXISTS: "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
+  OPPORTUNITY_LEAD_EXISTS: crmOpportunityProbeSql('1', 'lead_id=?'),
+  PURCHASE_SOURCE_LEAD: purchaseSourceLiteral('lead'),
+  PURCHASE_SOURCE_ACTIVITY: purchaseSourceLiteral('activity'),
+  PURCHASE_SOURCE_ACCOUNT: purchaseSourceLiteral('account'),
+  PURCHASE_SOURCE_CONTACT: purchaseSourceLiteral('contact'),
+  PURCHASE_SOURCE_GUEST_LINK: purchaseSourceLiteral('guest-link'),
+  LEAD_ELIGIBLE_OWNER: `SELECT 1 FROM crm_leads l WHERE l.id=? AND l.company_id=? AND ${salesRecipientEligibility('l', 'l.owner_id')}`,
+  LEAD_ACTIVITY_ELIGIBLE_OWNER: `SELECT 1 FROM crm_lead_activities c JOIN crm_leads l ON l.id=c.lead_id AND l.company_id=c.company_id WHERE c.id=? AND c.company_id=? AND ${salesRecipientEligibility('l', 'c.owner_id')}`,
+  HOTEL_RESERVATION_EXISTS: `${crmHotelReservationProbeSql} WHERE id=? AND company_id=? AND branch_id=?`,
+  OPPORTUNITY_SALES_SOURCE: crmOwnedSourceRowSql('id', crmCommerceOrderSources, 'actual', ' AND (?::text IS NULL OR branch_id=?) AND kind=? AND (?::text IS NULL OR department_id=?)'),
+  OPPORTUNITY_RESERVATION_SOURCE: crmOwnedSourceRowSql('id', crmHotelReservationSources, 'actual', ' AND (?::text IS NULL OR branch_id=?) '),
+  LEAD_BRANCH_OPTIONS: crmBranchOptionsSql('', true),
+  ANALYTICS_BRANCH_OPTIONS: crmBranchOptionsSql(' name', false),
+  LEAD_OPPORTUNITY_EVIDENCE: `${crmLeadVersionProjection}v.stage,v.expected_minor,v.currency,v.close_date,v.version opportunity_version
+ FROM crm_opportunities v JOIN crm_leads l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.id=? LIMIT 1`,
+  WORKSPACE_RECORD_SOURCE: (() => {
+    const validLeads = crmLeadRowSourceSql(`FROM (${crmPurchaseLeadRows}) lead WHERE NOT EXISTS(${crmOpportunityLeadSql}lead.id) OR EXISTS(${crmOpportunityExistsSql}opportunity.id=lead.id AND opportunity.company_id=lead.company_id)`);
+    const recordRows = `SELECT lead.id,'lead' kind,lead.id target_id,lead.company_id,lead.branch_id,lead.department_id,NULL::text created_by,NULL::text account_id,NULL::text contact_id FROM (${validLeads}) lead
+ ${crmUnionAllSql(`activity.id,'activity',activity.id,activity.company_id,activity.branch_id,activity.department_id,NULL,NULL,NULL FROM (${crmPurchaseActivityRows}) activity JOIN (${validLeads}) lead ON lead.id=${crmScalarSubquerySql('lead_id', 'crm_lead_activities WHERE id=activity.id')} AND lead.company_id=activity.company_id`)}
+ ${crmUnionAllSql(`opportunity.id,'lead',lead.id,lead.company_id,lead.branch_id,lead.department_id,NULL,NULL,NULL FROM crm_opportunities opportunity JOIN (${validLeads}) lead ON lead.id=opportunity.lead_id`)}
+ ${crmUnionAllSql(`account.id,'account',account.id,account.company_id,NULL,NULL,account.created_by,account.id,NULL FROM (${crmPurchaseAccountRows}) account`)}
+ ${crmUnionAllSql(`contact.id,'contact',contact.id,contact.company_id,NULL,NULL,contact.created_by,NULL,contact.id FROM (${crmPurchaseContactRows}) contact`)}
+ ${crmUnionAllSql(`link.id,'guest-link',link.id,link.company_id,link.branch_id,NULL,link.created_by,NULL,native.contact_id FROM (${crmPurchaseGuestLinkRows}) link JOIN crm_guest_links native ON native.id=link.id`)}`;
+    return crmOwnedSourceRowSql('kind,target_id', recordRows, 'actual');
+  })(),
+};
+
+describe('native CRM purchase and policy read registry', () => {
+  it('registers every retired purchase and policy kind with its exact bind count', () => {
+    const registry = src('native_read_workspace_sql.rs');
+    for (const [suffix, kind, binds] of purchaseReads) {
+      expect(kind).toBe(`crm_rd_${suffix.toLowerCase()}`);
+      expect(registry).toContain(`pub const CRM_RD_${suffix}: &str = "${kind}";`);
+      expect(registry).toMatch(new RegExp(`kind: CRM_RD_${suffix}, sql: SQL_${suffix}, bind_count: ${binds} \\};`));
+    }
+  });
+
+  it('keeps every retired purchase and policy literal byte-identical', () => {
+    for (const [suffix] of purchaseReads) {
+      expect(readLiteral(suffix), suffix).toBe(purchaseLiterals[suffix]);
+    }
+  });
+
+  it('leaves no retired purchase, record or policy SQL in the adapters', () => {
+    const purchases = src('purchases.ts');
+    const record = src('record-purchases.ts');
+    const policy = src('attachments-policy-facts.ts');
+    expect(purchases).not.toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
+    expect(purchases).not.toContain('crmOpportunityProbeSql(');
+    expect(purchases).not.toContain("crmOwnedSourceRowSql('id,company_id,branch_id,department_id,witness::text witness'");
+    expect(purchases).not.toContain("crmOwnedSourceRowSql('id',rows,'actual'");
+    expect(purchases).not.toContain('${crmHotelReservationProbeSql} WHERE id=?');
+    expect(purchases).not.toMatch(/\$\{crmLeadActivityExists\}\? AND c\.company_id=\?/);
+    for (const [suffix, kind] of purchaseReads) {
+      if (['ATTACHMENT_ACCOUNT_POLICY', 'ATTACHMENT_OPPORTUNITY_POLICY', 'LEAD_BRANCH_OPTIONS', 'ANALYTICS_BRANCH_OPTIONS', 'LEAD_OPPORTUNITY_EVIDENCE'].includes(suffix)) continue;
+      expect(purchases + record).toContain(`CRM_RD_${suffix}`);
+    }
+    expect(record).not.toContain("crmOwnedSourceRowSql('kind,target_id'");
+    expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
+    expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
+    expect(policy).not.toContain('crmAccountPolicyReadSql(');
+    expect(policy).not.toContain('crmOpportunityOwnerReadSql(');
+    expect(src('leads.ts')).toContain('CRM_RD_LEAD_BRANCH_OPTIONS');
+    expect(src('leads.ts')).toContain('CRM_RD_LEAD_OPPORTUNITY_EVIDENCE');
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_BRANCH_OPTIONS');
   });
 });

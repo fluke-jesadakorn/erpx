@@ -54,7 +54,7 @@ describe('crm read-tail r27 byte-identical read families', () => {
     }
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     expect(helper).toContain('crmSingleKeySourceSql(');
-    expect(src('attachments-policy-facts.ts')).toContain('crmOpportunityOwnerReadSql(ownerEligible)');
+    expect(src('attachments-policy-facts.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(src('attachments-service-facts.ts')).toContain('CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION');
     expect(src('leads.ts')).toContain('CRM_RD_LEAD_CAMPAIGN_OPTIONS');
     expect(src('leads.ts')).not.toContain("crmCampaignOptionsSql(marketingProjectionSources.marketing_campaigns,'marketing_campaigns')");
@@ -70,11 +70,11 @@ describe('crm read-tail r27 byte-identical read families', () => {
     const service = src('attachments-service-facts.ts'), purchases = src('purchases.ts');
     expect(leads).toContain('CRM_RD_LEAD_GUEST_RESERVATIONS');
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
-    for (const token of ['CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
+    for (const token of ['CRM_RD_ACTIVE_CUSTOMER_PARTIES', 'leadOwnerNameSql', 'CRM_RD_LEAD_BRANCH_OPTIONS']) {
       expect(leads).toContain(token);
     }
     expect(purchases).toContain('crmCreatorLeadScopeSql');
-    expect(policy).toContain('salesRecipientEligibility(');
+    expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(service).toContain('nativeCrmGuard(');
     for (const token of ['crmLeadProjectionScope', 'crmClockCteSql', 'crmAssignmentScopeExistsSql']) {
       expect(analytics).toContain(token);
@@ -83,7 +83,7 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(src('read-tail-r25-sql.ts')).toContain('export const crmPurchaseRowProjection');
     expect(src('read-tail-r26-sql.ts')).toContain('export const crmGuestLinkReservationSourceSql');
     expect(src('read-tail-r26-sql.ts')).toContain('export const crmCaseEventLeadReadSql');
-    expect(policy).toContain('${crmAccountCreatedByScopeSql}');
+    expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
     expect(service).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
     expect(service).toContain('UPDATE ${descriptor.table} SET version=version+1');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(leads).toContain(kind);

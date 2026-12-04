@@ -18,14 +18,14 @@ import {createCRMAnalyticsApplication,type CRMAnalyticsRepository,type CRMAnalyt
 import {n,s,analyticsRange,analyticsSchema} from '@erpx/crm-server/domain/analytics';
 import {crmLeadProjectionScope} from '@erpx/crm-server/adapters/record-purchases';
 import {crmAnalyticsAccess,requireCRMReportAccess} from '@erpx/crm-server/adapters/analytics-purchases';
-import {crmClockCteSql,crmBranchOptionsSql,crmAssignmentScopeExistsSql} from '@erpx/crm-server/adapters/purchases';
+import {crmClockCteSql,crmAssignmentScopeExistsSql} from '@erpx/crm-server/adapters/purchases';
 import {crmCaseEventLeadReadSql} from './read-tail-r26-sql';
 import {crmCampaignOptionsSql} from './read-tail-r27-sql';
 import {crmRevenueJournalHeadSql} from './read-tail-r31-sql';
 import {crmClockedReadSql} from './read-tail-r39-sql';
 import {crmDistinctOwnerSql,crmScopedDescListSql} from './read-tail-r40-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
-import {nativeCrmReadAll,CRM_RD_ANALYTICS_PROPERTY_OPTIONS,CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED} from './native-crm-read';
+import {nativeCrmReadAll,CRM_RD_ANALYTICS_PROPERTY_OPTIONS,CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED,CRM_RD_ANALYTICS_BRANCH_OPTIONS} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 export type {AnalyticsFilters} from '@erpx/crm-server/domain/analytics';
 const clock=`report_clock${crmClockCteSql}`;
@@ -43,7 +43,7 @@ function application(a:WorkContext,access?:CRMAnalyticsAccess){
  const repository:CRMAnalyticsRepository={
   async options(){const write=await database(),crm=await crmLeadProjectionScope(write,a,'l'),marketing=await marketingAnalyticsSource(write,a,'campaign');
    const [branches,properties,campaigns,owners]=await Promise.all([
-    write.prepare(crmBranchOptionsSql(' name',false)).bind(a.companyId,a.branchId,a.branchId).all<Row>(),
+    nativeCrmReadAll<Row>(CRM_RD_ANALYTICS_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write),
     access&&!access.hotel?Promise.resolve({results:[] as Row[]}):nativeCrmReadAll<Row>(access?CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED:CRM_RD_ANALYTICS_PROPERTY_OPTIONS,[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])],write),
     access&&!access.marketing?Promise.resolve({results:[] as Row[]}):write.prepare(crmCampaignOptionsSql(marketing.sql,'campaign',true)).bind(...marketing.args,a.companyId).all<Row>(),
     access&&!access.crm?Promise.resolve({results:[] as Row[]}):write.prepare(crmDistinctOwnerSql(`l.owner_id id,COALESCE(person.legal_name,l.owner_id) name FROM crm_leads l LEFT JOIN (${peopleProjectionSources.hr_people}) person ON person.user_id=l.owner_id AND person.company_id=l.company_id AND person.merged_into_id IS NULL WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND ${crm.where} ORDER BY name`)).bind(a.companyId,a.branchId,a.branchId,...crm.args).all<Row>()

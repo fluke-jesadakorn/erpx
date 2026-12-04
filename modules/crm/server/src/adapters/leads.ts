@@ -3,7 +3,7 @@ import { leadOwnerNameSql } from './lead-owner-name';
 import { nativeCrmCaseEventHistory } from './native-crm-history';
 import { crmSelectBodySql } from './read-tail-r46-sql';
 import { nativeCrmActivityWork } from './native-activity-workspace';
-import { nativeCrmReadAll, nativeCrmReadFirst, CRM_RD_ACTIVE_CUSTOMER_PARTIES, CRM_RD_LEAD_CAMPAIGN_OPTIONS, CRM_RD_LEAD_CURRENCY, CRM_RD_LEAD_GUEST_CANDIDATES, CRM_RD_LEAD_GUEST_RESERVATIONS, CRM_RD_LEAD_QUOTES, CRM_RD_LEAD_RECIPIENT_OWNERS, CRM_RD_LEAD_SALES, CRM_RD_LEAD_SOURCE_FOLLOWUPS, CRM_RD_LEAD_SOURCE_ORDERS, CRM_RD_OPPORTUNITY_LEAD } from './native-crm-read';
+import { nativeCrmReadAll, nativeCrmReadFirst, CRM_RD_ACTIVE_CUSTOMER_PARTIES, CRM_RD_LEAD_CAMPAIGN_OPTIONS, CRM_RD_LEAD_CURRENCY, CRM_RD_LEAD_GUEST_CANDIDATES, CRM_RD_LEAD_GUEST_RESERVATIONS, CRM_RD_LEAD_QUOTES, CRM_RD_LEAD_RECIPIENT_OWNERS, CRM_RD_LEAD_SALES, CRM_RD_LEAD_SOURCE_FOLLOWUPS, CRM_RD_LEAD_SOURCE_ORDERS, CRM_RD_OPPORTUNITY_LEAD, CRM_RD_LEAD_BRANCH_OPTIONS, CRM_RD_LEAD_OPPORTUNITY_EVIDENCE } from './native-crm-read';
 import {filterCRMPurchasedWork} from "@erpx/crm-server/adapters/record-purchases";
 import { commercialOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/commercial-owner-projection-sources";
 import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
@@ -22,20 +22,19 @@ import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {salesRecipientEligibility} from "@erpx/sales-server/public/sales-recipient";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
-import {nativeCrmLeadNotification as notify} from "./native-crm-notification";
+
 import {createCRMApplication,type CRMRepository,type CRMMutation} from "@erpx/crm-server/application/leads";
 import {crmLeadSchema,crmLeadChangeSchema,crmOpportunitySchema} from "@erpx/crm-server/domain/leads";
-import {requireCRMPurchasedRead,crmSourceAccess,crmReferenceHistory,crmReferencePurchaseControls,withCRMPurchasedCommand,crmLeadCreateReferences,crmOpportunityReference,crmNativeReadFilter,crmLeadVersionProjection,crmBranchOptionsSql} from "@erpx/crm-server/adapters/purchases";
+import {requireCRMPurchasedRead,crmSourceAccess,crmReferenceHistory,crmReferencePurchaseControls,withCRMPurchasedCommand,crmLeadCreateReferences,crmOpportunityReference,crmNativeReadFilter} from "@erpx/crm-server/adapters/purchases";
 export {crmLeadSchema,crmLeadChangeSchema,crmOpportunitySchema} from "@erpx/crm-server/domain/leads";
 const scope="l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?)",args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId],eligible=salesRecipientEligibility('l','l.owner_id');
 async function records(db:SqlDatabase,a:WorkContext,id?:string){return (await db.prepare(crmSelectBodySql(`l.*,v.id opportunity_id,v.stage,v.expected_minor,v.currency,v.close_date,v.quote_id,v.quote_version,v.sales_id,v.reservation_id,v.win_source,v.won_at,v.version opportunity_version,v.customer_id,p.name customer_name,ca.finance_party_id account_customer_id,ca.version account_version,q.state quote_state,q.version current_quote_version,${leadOwnerNameSql} owner_name,CASE WHEN ${eligible} THEN 1 ELSE 0 END owner_eligible FROM crm_leads l LEFT JOIN crm_accounts ca ON ca.id=l.account_id AND ca.company_id=l.company_id LEFT JOIN crm_opportunities v ON v.lead_id=l.id LEFT JOIN (${financeProjectionSources.finance_parties}) p ON p.id=v.customer_id AND p.company_id=l.company_id LEFT JOIN (${commerceProjectionSources.commerce_orders}) q ON q.id=v.quote_id WHERE ${scope} AND ${await crmNativeReadFilter('lead','l')} AND (?::text IS NULL OR l.id=?) ORDER BY l.updated_at DESC,l.id`)).bind(...args(a),id??null,id??null).all<Row>()).results;}
 function application(a:WorkContext,provided?:SqlDatabase,includeSupport=true){let resource:Promise<SqlDatabase>|null=provided?Promise.resolve(provided):null;const database=()=>resource??=holdingResources(a.holdingId).then(x=>x.write);
 return createCRMApplication({actorId:a.userId,canRead:hasPermission(a,'commerce.read'),canSales:hasPermission(a,'commerce.sales'),canApprove:hasPermission(a,'commerce.approve'),canPms:hasPermission(a,'pms.read'),canSupport:includeSupport&&hasPermission(a,'support.read'),clock:{now:()=>Date.now()},authorize:permission=>{requirePermission(a,permission);},activityWork:async()=>nativeCrmActivityWork(a),async repository(){const write=await database();const repository:CRMRepository={
 records:(id)=>records(write,a,id),
-async branches(){return (await write.prepare(crmBranchOptionsSql('',true)).bind(a.companyId,a.branchId,a.branchId).all<Row>()).results;},
+async branches(){return (await nativeCrmReadAll<Row>(CRM_RD_LEAD_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)).results;},
 async campaigns(){if(!await crmReferenceHistory(write,a,'sales.marketing'))return [];return (await nativeCrmReadAll<Row>(CRM_RD_LEAD_CAMPAIGN_OPTIONS,[a.companyId],write)).results;},
-async evidence(id){return await write.prepare(`${crmLeadVersionProjection}v.stage,v.expected_minor,v.currency,v.close_date,v.version opportunity_version
- FROM crm_opportunities v JOIN crm_leads l ON l.id=v.lead_id WHERE ${scope} AND v.id=? LIMIT 1`).bind(...args(a),id).first<Row>();},
+async evidence(id){return nativeCrmReadFirst<Row>(CRM_RD_LEAD_OPPORTUNITY_EVIDENCE,[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,id],write);},
 async currency(){return nativeCrmReadFirst<Row>(CRM_RD_LEAD_CURRENCY,[a.companyId],write);},
 async recipients(id){return (await nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)).results;},
 async customers(){return (await nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)).results;},
