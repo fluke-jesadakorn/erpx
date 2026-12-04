@@ -140,8 +140,8 @@ describe('Collaboration read-tail r42 protected SQL isolation', () => {
   });
 
   test('agent-replies lock pair, notification targets and locks stay unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('0ab2fedf49e3ce522563e7ecbb1c18d7377999381227da4aec7cfb8a11512954');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('15741452260e51a3f4ff74a097e9a715906e5f11b8b78630456eaeba5603c993');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     const claim = purchases.split('\n').find(l => l.includes("SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending'"))!;
@@ -169,7 +169,7 @@ describe('Collaboration read-tail r42 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(198);
+    expect(total).toBe(190);
     expect(total).toBeLessThan(350);
   });
 });

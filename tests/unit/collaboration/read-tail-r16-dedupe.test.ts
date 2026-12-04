@@ -4,12 +4,12 @@ import { describe, expect, test } from 'vitest';
 import {
   socialPurchaseActorFeature,
   socialPostByIdPredicate,
-  messagingMemberIds,
 } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const shared = readFileSync(resolve(adapters, 'read-tail-sql.ts'), 'utf8');
+const messaging = readFileSync(resolve(adapters, 'messaging.ts'), 'utf8');
 
 describe('Collaboration read-tail r16 parameterized families', () => {
   test('socialPurchaseActorFeature stays byte-identical to the four pre-dedupe literals', () => {
@@ -39,19 +39,14 @@ describe('Collaboration read-tail r16 parameterized families', () => {
     );
   });
 
-  test('messagingMemberIds stays byte-identical to both pre-dedupe literals', () => {
-    expect(messagingMemberIds('messaging_team_members', 'team_id')).toBe(
-      'SELECT user_id FROM messaging_team_members WHERE team_id=?',
-    );
-    expect(messagingMemberIds('messaging_room_members', 'room_id')).toBe(
-      'SELECT user_id FROM messaging_room_members WHERE room_id=?',
-    );
+  test('the messaging member-id reads moved to two native owner kinds', () => {
+    expect(shared).not.toContain('export const messagingMemberIds=');
+    expect(messaging).toContain("isTeam?'messaging_team_member_ids':'messaging_room_member_ids'");
   });
 
   test('each family is defined once in the shared file', () => {
     expect(shared.match(/export const socialPurchaseActorFeature=/g) ?? []).toHaveLength(1);
     expect(shared.match(/export const socialPostByIdPredicate=/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const messagingMemberIds=/g) ?? []).toHaveLength(1);
   });
 
   test('inline family literals are gone and callers use the helpers', () => {
@@ -61,7 +56,6 @@ describe('Collaboration read-tail r16 parameterized families', () => {
       ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 1],
       ['work-social-purchases.ts', 'socialPostByIdPredicate', 1],
-      ['messaging.ts', 'messagingMemberIds', 2],
     ] as const) {
       const text = readFileSync(resolve(adapters, file), 'utf8');
       expect(text.split(`${helper}(`).length - 1).toBe(calls);
@@ -69,7 +63,6 @@ describe('Collaboration read-tail r16 parameterized families', () => {
     const draft = readFileSync(resolve(adapters, 'work-social-draft-policy.ts'), 'utf8');
     const purchases = readFileSync(resolve(adapters, 'work-social-purchases.ts'), 'utf8');
     const readPolicy = readFileSync(resolve(adapters, 'work-social-read-policy.ts'), 'utf8');
-    const messaging = readFileSync(resolve(adapters, 'messaging.ts'), 'utf8');
     expect(draft).not.toContain('${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE');
     expect(purchases).not.toContain('${scope.prefix}SELECT 1 FROM social_purchase_actor WHERE');
     expect(readPolicy).not.toContain("EXISTS(SELECT 1 FROM social_purchase_actor WHERE ${scheduledFeaturePredicate('social_purchase_actor.company_id','collaboration')})");

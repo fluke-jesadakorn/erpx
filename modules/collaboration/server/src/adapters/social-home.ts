@@ -12,7 +12,6 @@ import { postDraftSchema, type PostDraft, type PostSource, type CommentRow, type
 import type { Mention } from '@erpx/collaboration-server/domain/social-text';
 import { readListPage } from '@erpx/work-projection-server/public/list-page';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { pmsSourcesSql } from '@erpx/pms-server/public/pms/source-policy';
@@ -38,7 +37,7 @@ import { collaborationHomeSources as operations } from '@erpx/operations-server/
 import {handoverAcknowledgements} from '@erpx/operations-server/public/handover-acknowledgement-read';
 import {workSocialReadScope,workSocialPresentation} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {withWorkSocialCommand} from '@erpx/collaboration-server/adapters/work-social-purchases';
-import {socialFollowPostExists,publishedCommentRead,socialPostTopicExists,socialCommentTopicExists,socialCommentAncestorStep,socialCommentHead,socialCommentProjection,socialCommentExistsGuard,socialPostDraftExists,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
+import {socialFollowPostExists,socialPostTopicExists,socialCommentTopicExists,socialCommentAncestorStep,socialCommentHead,socialCommentProjection,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
 import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 // One column list drives both the qualified comment head and the UNION-arm
 // projections; the head renderer adds the `c.` alias, the projection does not.
@@ -209,15 +208,15 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
                 mentions_json: string;
             }>(db, 'system', 'social_home_comment', [commentId, id]);
         }, async ownAgentReply(id: string, userId: string, commentId: string) {
-            return db.prepare("SELECT 1 FROM social_agent_replies WHERE post_id=? AND actor_id=? AND ('reply-' || id)=? AND state='completed'").bind(id, userId, commentId).first();
+            return nativeOwnerReadFirst<Record<string, unknown>>(db, 'system', 'social_home_own_agent_reply', [id, userId, commentId]);
         }, guardCommentAuthor(key: string, value: "comment-author", commentId: string, id: string, userId: string, version: number) {
-            return assertion(db, key, value, socialCommentExistsGuard("WHERE id=? AND post_id=? AND author_id=? AND author_kind='person' AND state='published' AND version=?)"), [commentId, id, userId, version]);
+            return nativeCollaborationGuard(db, 'system', 'social_home_comment_author_guard', key, value, [commentId, id, userId, version]);
         }, clearCommentMentions(commentId: string) { return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_MENTIONS_CLEAR', [commentId]); }, clearCommentTopics(commentId: string) { return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_TOPICS_CLEAR', [commentId]); }, updateComment(body: string, value: string, value2: string, now: number, key: string, commentId: string, id: string, userId: string, version: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_UPDATE', [body, value, value2, now, key, commentId, id, userId, version]);
         }, prepareAgentMention(commentId: string, kind: "record" | "person" | "agent", targetId: string, label: string, userId: string, now: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_MENTION_PREPARE', [commentId, kind, targetId, label, userId, now]);
         }, guardCommentRemoval(key: string, value: "comment-author", commentId: string, id: string, version: number, userId: string, userId2: string) {
-            return assertion(db, key, value, socialCommentExistsGuard("c WHERE c.id=? AND c.post_id=? AND c.state='published' AND c.version=? AND (c.author_id=? OR EXISTS(SELECT 1 FROM social_agent_replies r WHERE r.post_id=c.post_id AND r.actor_id=? AND ('reply-' || r.id)=c.id AND r.state='completed')))"), [commentId, id, version, userId, userId2]);
+            return nativeCollaborationGuard(db, 'system', 'social_home_comment_removal_guard', key, value, [commentId, id, version, userId, userId2]);
         }, removeComment(now: number, key: string, commentId: string, id: string, version: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_REMOVE', [now, key, commentId, id, version]);
         }, prepareRevision(value: string, id: string, version: number, action: "edit" | "retract", body: string, content_json: string | null, rich_content_json: string | null, mentions_json: string, userId: string, now: number) {
@@ -225,7 +224,7 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, retract(now: number, now2: number, id: string, userId: string, version: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_POST_RETRACT', [now, now2, id, userId, version]);
         }, guardEditUpload(key: string, value: "edit-upload-draft", editDraftId: string, userId: string, companyId: string, id: string, version: number) {
-            return assertion(db, key, value, socialPostDraftExists('company_id=? AND edit_post_id=? AND edit_post_version=? AND edit_saved_version IS NULL AND cancelled_at IS NULL'), [editDraftId, userId, companyId, id, version]);
+            return nativeCollaborationGuard(db, 'system', 'social_home_edit_upload_guard', key, value, [editDraftId, userId, companyId, id, version]);
         }, clearPostMentions(id: string) { return nativeOwnerWriteDescriptor(db, 'SH_POST_MENTIONS_CLEAR', [id]); }, clearPostTopics(id: string) { return nativeOwnerWriteDescriptor(db, 'SH_POST_TOPICS_CLEAR', [id]); }, updatePost(body: string, value: string, value2: string | null, value3: string, now: number, now2: number, id: string, userId: string, version: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_POST_UPDATE', [body, value, value2, value3, now, now2, id, userId, version]);
         }, bindEditUpload(value: number, now: number, editDraftId: string) {
@@ -238,16 +237,14 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
             return nativeOwnerWriteDescriptor(db, 'SH_POST_TOPIC_PREPARE', [id, tag]);
         }, prepareEditNotification(value: string, user: string, now: number, id: string, user2: string, now2: number, now3: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_EDIT_NOTIFICATION', [value, user, now, id, user2, now2, now3], { predicate: sourceAccessSql() });
-        }, guardCommentUpload(key: string, value: "comment-upload", commentDraftId: string, userId: string, id: string) { return assertion(db, key, value, socialPostDraftExists('comment_parent_post_id=? AND published_comment_id IS NULL AND cancelled_at IS NULL'), [commentDraftId, userId, id]); }, async parentComment(parentCommentId: string, id: string) {
-            return db.prepare(publishedCommentRead('id,author_id,parent_comment_id'))
-                .bind(parentCommentId, id)
-                .first<{
+        }, guardCommentUpload(key: string, value: "comment-upload", commentDraftId: string, userId: string, id: string) { return nativeCollaborationGuard(db, 'system', 'social_home_comment_upload_guard', key, value, [commentDraftId, userId, id]); }, async parentComment(parentCommentId: string, id: string) {
+            return nativeOwnerReadFirst<{
                 id: string;
                 author_id: string;
                 parent_comment_id: string | null;
-            }>();
+            }>(db, 'system', 'social_home_parent_comment', [parentCommentId, id]);
         }, guardParentComment(key: string, value: "reply-parent", id: string, id2: string) {
-            return assertion(db, key, value, `EXISTS(${publishedCommentRead('1')})`, [id, id2]);
+            return nativeCollaborationGuard(db, 'system', 'social_home_parent_comment_guard', key, value, [id, id2]);
         }, prepareComment(value: string, id: string, userId: string, name: string, body: string, key: string, now: number, now2: number, value2: string, value3: string | null, value4: string | null, value5: string | null) {
             return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_PREPARE', [value, id, userId, name, body, key, now, now2, value2, value3, value4, value5]);
         }, bindCommentDraft(value: string, now: number, commentDraftId: string) {

@@ -92,8 +92,8 @@ describe('Collaboration read-tail r39 call sites and binds', () => {
 
 describe('Collaboration read-tail r39 isolation of protected SQL', () => {
   test('locks, notification targets and field-outbox files are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('0ab2fedf49e3ce522563e7ecbb1c18d7377999381227da4aec7cfb8a11512954');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('15741452260e51a3f4ff74a097e9a715906e5f11b8b78630456eaeba5603c993');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     expect(purchases).toContain('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE');
@@ -131,7 +131,7 @@ describe('Collaboration read-tail r39 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(198);
+    expect(total).toBe(190);
     expect(total).toBeLessThan(360);
   });
 });

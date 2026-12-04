@@ -1,12 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { publishedCommentRead, socialPostDraftById, socialAiMonthlyUsageCount } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { socialPostDraftById, socialAiMonthlyUsageCount } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const shared = src('read-tail-sql.ts');
+const planner = src('notification_statement.rs');
 const agent = src('social-agent.ts');
 const socialHome = src('social-home.ts');
 const homeRead = src('social-home-read.ts');
@@ -17,26 +18,26 @@ const recordsCount = src('records-ai-usage-projection.ts');
 const budget = src('social-ai-budget-projections.ts');
 const agentUsage = src('agent-ai-usage-projection.ts');
 
-// r32 generalizes three byte-identical heads already present in read-tail-sql.ts.
-// Only the projected column list varies; the WHERE prefix, `?` bind order, lock
-// statements and notification helpers are unchanged. Each rendered string below
-// equals the pre-dedupe inline literal byte for byte.
-const COMMENT_HEAD = " FROM social_comments WHERE id=? AND post_id=? AND state='published'";
+// r32 generalizes byte-identical heads already present in read-tail-sql.ts.
+// The published-comment family has since moved to closed native owner kinds;
+// the draft and AI-usage renderers remain. Each rendered string below equals
+// the pre-dedupe inline literal byte for byte.
 const DRAFT_HEAD = ' FROM social_post_drafts WHERE id=? AND company_id=?';
 const AI_HEAD = ' FROM social_ai_usage WHERE company_id=? AND month=?';
 
 describe('Collaboration read-tail r32 parameterized families', () => {
-  test('publishedCommentRead renders the four published-comment reads byte-identically', () => {
-    expect(publishedCommentRead('1')).toBe('SELECT 1' + COMMENT_HEAD);
-    expect(publishedCommentRead('id')).toBe('SELECT id' + COMMENT_HEAD);
-    expect(publishedCommentRead('rich_content_json')).toBe('SELECT rich_content_json' + COMMENT_HEAD);
-    expect(publishedCommentRead('id,author_id,parent_comment_id')).toBe('SELECT id,author_id,parent_comment_id' + COMMENT_HEAD);
-    expect(shared.match(/export const publishedCommentRead=/g) ?? []).toHaveLength(1);
-    expect(agent).toContain("publishedCommentRead('id')");
-    expect(agent).toContain("publishedCommentRead('rich_content_json')");
-    expect(socialHome).toContain("publishedCommentRead('id,author_id,parent_comment_id')");
-    expect(socialHome).toContain("EXISTS(${publishedCommentRead('1')})");
-    expect(homeRead).toContain("publishedCommentRead('1')");
+  test('the published-comment reads moved to closed native owner kinds', () => {
+    expect(shared).not.toContain('export const publishedCommentRead=');
+    expect(planner).toContain('"social_agent_comment_content" => "SELECT rich_content_json FROM social_comments WHERE id=? AND post_id=? AND state=\'published\'"');
+    expect(planner).toContain('"social_agent_comment_identity" => "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state=\'published\'"');
+    expect(planner).toContain('"social_home_parent_comment" => "SELECT id,author_id,parent_comment_id FROM social_comments WHERE id=? AND post_id=? AND state=\'published\'"');
+    expect(planner).toContain('"social_home_parent_comment_guard" => "EXISTS(SELECT 1 FROM social_comments WHERE id=? AND post_id=? AND state=\'published\')"');
+    expect(planner).toContain('"social_upload_published_comment" => "SELECT 1 FROM social_comments WHERE id=? AND post_id=? AND state=\'published\'"');
+    expect(agent).toContain("'social_agent_comment_content'");
+    expect(agent).toContain("'social_agent_comment_identity'");
+    expect(socialHome).toContain("'social_home_parent_comment'");
+    expect(socialHome).toContain("'social_home_parent_comment_guard'");
+    expect(homeRead).toContain("'social_upload_published_comment'");
     expect(agent).not.toContain('SELECT id FROM social_comments WHERE id=? AND post_id=?');
     expect(agent).not.toContain('SELECT rich_content_json FROM social_comments WHERE id=? AND post_id=?');
     expect(socialHome).not.toContain("SELECT id,author_id,parent_comment_id FROM social_comments WHERE id=? AND post_id=?");
@@ -49,10 +50,13 @@ describe('Collaboration read-tail r32 parameterized families', () => {
     expect(socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id')).toBe('SELECT comment_parent_post_id,edit_post_id,published_post_id' + DRAFT_HEAD);
     expect(shared.match(/export const socialPostDraftById=/g) ?? []).toHaveLength(1);
     expect(socialHome).toContain("'social_home_draft_publish_read'");
-    expect(homeRead).toContain("socialPostDraftById('*')");
+    expect(homeRead).toContain("'social_upload_draft'");
     expect(purchases).toContain("'work_social_draft_post'");
-    expect(policy).toContain("socialPostDraftById('sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id')");
-    expect(policy).toContain("socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id')");
+    expect(policy).toContain("'work_social_draft_sources'");
+    expect(policy).toContain("'work_social_draft_target'");
+    expect(planner).toContain('"work_social_draft_sources" => "SELECT sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id FROM social_post_drafts WHERE id=? AND company_id=?"');
+    expect(planner).toContain('"work_social_draft_target" => "SELECT comment_parent_post_id,edit_post_id,published_post_id FROM social_post_drafts WHERE id=? AND company_id=?"');
+    expect(planner).toContain('"social_upload_draft" => "SELECT * FROM social_post_drafts WHERE id=? AND company_id=?"');
     expect(purchases).not.toContain('SELECT COALESCE(published_post_id,comment_parent_post_id,edit_post_id) id FROM social_post_drafts WHERE id=?');
     expect(policy).not.toContain('SELECT comment_parent_post_id,edit_post_id,published_post_id FROM social_post_drafts WHERE id=?');
   });
@@ -75,8 +79,6 @@ describe('Collaboration read-tail r32 lock/notification isolation', () => {
   test('lock statements and notification helpers stay untouched', () => {
     const lockRe = /FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory|INSERT\s+INTO|UPDATE\s+\w+\s+SET/;
     for (const sql of [
-      publishedCommentRead('id'),
-      publishedCommentRead('1'),
       socialPostDraftById('*'),
       socialPostDraftById('comment_parent_post_id,edit_post_id,published_post_id'),
       socialAiMonthlyUsageCount('count(*)'),
@@ -118,7 +120,7 @@ describe('Collaboration read-tail r32 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(198);
+    expect(total).toBe(190);
     expect(total).toBeLessThan(375);
   });
 });

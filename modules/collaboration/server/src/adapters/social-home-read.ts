@@ -16,15 +16,12 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 
 
 import {requireWorkSocialDraftRead} from '@erpx/collaboration-server/adapters/work-social-draft-policy';
-import {publishedCommentRead,socialPostDraftById} from './read-tail-sql';
+import {nativeOwnerReadFirst} from './native-owner-read';
 import{createSocialUploadRead,type createSocialUploadReadPorts}from '@erpx/collaboration-server/application/social-home';
 
 export function nativeSocialUploadReadRepository(db:SqlDatabase):createSocialUploadReadPorts<SqlStatement>['repository']{return{async draft(id: string, companyId: string) {
-            return db
-                .prepare(socialPostDraftById('*'))
-                .bind(id, companyId)
-                .first<PostDraft>();
-        },async publishedComment(published_comment_id: string, comment_parent_post_id: string) { return db.prepare(publishedCommentRead('1')).bind(published_comment_id, comment_parent_post_id).first(); }};}
+            return nativeOwnerReadFirst<PostDraft>(db, companyId, 'social_upload_draft', [id, companyId]);
+        },async publishedComment(published_comment_id: string, comment_parent_post_id: string) { return nativeOwnerReadFirst(db, 'system', 'social_upload_published_comment', [published_comment_id, comment_parent_post_id]); }};}
 function application(db:SqlDatabase){return createSocialUploadRead({repository:{draft:(...args)=>nativeSocialUploadReadRepository(db).draft(...args),publishedComment:(...args)=>nativeSocialUploadReadRepository(db).publishedComment(...args)},readablePost: (...args) => inward(() => readablePost(db, ...args))});}
 async function inward<T>(action: () => Promise<T>) {
     try {

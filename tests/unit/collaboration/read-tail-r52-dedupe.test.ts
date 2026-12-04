@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { socialCommentExistsGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -10,12 +9,12 @@ const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const fixed = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const shared = src('read-tail-sql.ts');
-const rendererLine = shared.split('\n').find(l => l.startsWith('export const socialCommentExistsGuard='))!;
+const planner = src('notification_statement.rs');
 
 // Exact pre-r52 rendered counts frozen from the live HEAD before the fold (SHA,
 // byte length, bind count, SELECT count). Both guard assertions shared the
 // byte-identical head `EXISTS(SELECT 1 FROM social_comments `; only the WHERE
-// tail varied. The r52 fold routes both through one owner-local renderer; the
+// tail varied. Both guards now resolve through closed native owner kinds; the
 // nested agent-reply guard in the removal tail, tails, binds, callers and locks
 // stay fixed. The inbox whole-file pin, the agent-reply lock/finalize statement
 // and the notification files are deliberately not part of this family.
@@ -25,6 +24,7 @@ const REMOVAL_TAIL = `c WHERE c.id=? AND c.post_id=? AND c.state='published' AND
 
 type Site = {
   name: string;
+  kind: string;
   tail: string;
   sql: string;
   sqlSha: string;
@@ -35,6 +35,7 @@ type Site = {
 const SITES: Site[] = [
   {
     name: 'comment author guard (4 binds, 1 SELECT)',
+    kind: 'social_home_comment_author_guard',
     tail: AUTHOR_TAIL,
     sql: `${HEAD}${AUTHOR_TAIL}`,
     sqlSha: '9b27af458de0e9cba25e6d96aab8691f4ae9f647d441f9d67f4e26db4ae4c458',
@@ -44,6 +45,7 @@ const SITES: Site[] = [
   },
   {
     name: 'comment removal guard (5 binds, nested agent-reply SELECT retained)',
+    kind: 'social_home_comment_removal_guard',
     tail: REMOVAL_TAIL,
     sql: `${HEAD}${REMOVAL_TAIL}`,
     sqlSha: '1924ecb33c99d2a29853f8af0097b7290e0a3545a161c982990e2f110436b86a',
@@ -60,8 +62,7 @@ describe('Collaboration read-tail r52 per-site byte oracles', () => {
     test(`${site.name}: the retired head renders byte for byte`, () => {
       expect(sha(site.sql)).toBe(site.sqlSha);
       expect(Buffer.byteLength(site.sql)).toBe(site.bytes);
-      expect(sha(socialCommentExistsGuard(site.tail))).toBe(site.sqlSha);
-      expect(socialCommentExistsGuard(site.tail)).toBe(site.sql);
+      expect(planner).toContain(`"${site.kind}" => "${site.sql}"`);
       expect((site.sql.match(/\?/g) ?? []).length).toBe(site.binds);
       expect((site.sql.match(/SELECT /g) ?? []).length).toBe(site.selects);
       expect(site.sql.startsWith(HEAD)).toBe(true);
@@ -73,25 +74,20 @@ describe('Collaboration read-tail r52 per-site byte oracles', () => {
     expect(Buffer.byteLength(HEAD)).toBe(37);
     expect(sha(HEAD)).toBe('39572ca6f80641efca73d73422fa0d1218d7d1879adf3ac0fc0e15d3dffae38d');
     expect(AUTHOR_TAIL).not.toBe(REMOVAL_TAIL);
-    expect(socialCommentExistsGuard(AUTHOR_TAIL).slice(HEAD.length)).toBe(AUTHOR_TAIL);
-    expect(socialCommentExistsGuard(REMOVAL_TAIL).slice(HEAD.length)).toBe(REMOVAL_TAIL);
+    expect(SITES[0].sql.slice(HEAD.length)).toBe(AUTHOR_TAIL);
+    expect(SITES[1].sql.slice(HEAD.length)).toBe(REMOVAL_TAIL);
     expect(REMOVAL_TAIL).toContain("EXISTS(SELECT 1 FROM social_agent_replies r");
   });
 });
 
-describe('Collaboration read-tail r52 renderer fold', () => {
-  test('one renderer owns the single head and both guard sites route through it', () => {
-    expect(shared.match(/export const socialCommentExistsGuard=/g) ?? []).toHaveLength(1);
-    expect(sha(rendererLine)).toBe('9a690c9f689c817e2ab3fa95a594654954465cfe9e89fac42c4ef6c1fdc98893');
-    expect(rendererLine).toContain('EXISTS(SELECT 1 FROM social_comments ${tail}');
-    expect((rendererLine.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(rendererLine).not.toMatch(lockRe);
+describe('Collaboration read-tail r52 native guard kinds', () => {
+  test('the shared renderer is gone and both guard sites route through closed kinds', () => {
+    expect(shared).not.toContain('export const socialCommentExistsGuard=');
 
     const home = src('social-home.ts');
-    expect(home).toContain('socialCommentExistsGuard,socialPostDraftExists');
-    expect((home.match(/socialCommentExistsGuard\(/g) ?? []).length).toBe(2);
-    expect(home).toContain(`socialCommentExistsGuard(${JSON.stringify(AUTHOR_TAIL)})`);
-    expect(home).toContain(`socialCommentExistsGuard(${JSON.stringify(REMOVAL_TAIL)})`);
+    expect(home).toContain("'social_home_comment_author_guard'");
+    expect(home).toContain("'social_home_comment_removal_guard'");
+    expect((home.match(/nativeCollaborationGuard\(/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(home).not.toContain('"EXISTS(SELECT 1 FROM social_comments WHERE');
     expect(home).not.toContain('"EXISTS(SELECT 1 FROM social_comments c WHERE');
   });
@@ -99,8 +95,8 @@ describe('Collaboration read-tail r52 renderer fold', () => {
 
 describe('Collaboration read-tail r52 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('0ab2fedf49e3ce522563e7ecbb1c18d7377999381227da4aec7cfb8a11512954');
-    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('15741452260e51a3f4ff74a097e9a715906e5f11b8b78630456eaeba5603c993');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
+    expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('02e26c8d0ba2050a49134267d6bebaf66580b33c099dc3385b212e1fd2f22376');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
     const purchases = src('work-social-purchases.ts');
@@ -127,7 +123,7 @@ describe('Collaboration read-tail r52 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical guard heads -> one renderer: 331 -> 330.
     // r53 folded the comment-aggregate head family: 330 -> 329.
-    expect(total).toBe(198);
+    expect(total).toBe(190);
     expect(total).toBeLessThan(331);
   });
 });

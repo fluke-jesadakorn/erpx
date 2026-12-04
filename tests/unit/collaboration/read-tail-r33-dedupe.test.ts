@@ -1,12 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { messagingRoomByIdSql, socialAgentReplyById, attachmentVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { messagingRoomByIdSql, attachmentVersionGuard } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const src = (f: string) => readFileSync(resolve(adapters, f), 'utf8');
 const shared = src('read-tail-sql.ts');
+const planner = src('notification_statement.rs');
 const messaging = src('messaging.ts');
 const messagingRead = src('messaging-read.ts');
 const agent = src('social-agent.ts');
@@ -32,12 +33,12 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(messagingRead).not.toContain('SELECT r.* FROM messaging_rooms r WHERE r.id=? AND r.company_id=?');
   });
 
-  test('socialAgentReplyById renders both agent-reply identity reads byte-identically', () => {
-    expect(socialAgentReplyById('*')).toBe('SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
-    expect(socialAgentReplyById('post_id')).toBe('SELECT post_id FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
-    expect(shared.match(/export const socialAgentReplyById=/g) ?? []).toHaveLength(1);
+  test('the agent-reply identity reads moved to two native owner kinds', () => {
+    expect(shared).not.toContain('export const socialAgentReplyById=');
     expect(agent).toContain("nativeOwnerReadFirst<Reply>(db, companyId, 'social_agent_reply_read', [id, companyId, userId])");
-    expect(agent).toContain("db.prepare(socialAgentReplyById('post_id'))");
+    expect(agent).toContain("'social_agent_reply_post'");
+    expect(planner).toContain('"social_agent_reply_read" => "SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?"');
+    expect(planner).toContain('"social_agent_reply_post" => "SELECT post_id FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?"');
     expect(agent).not.toContain('SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
     expect(agent).not.toContain('SELECT post_id FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?');
   });
@@ -69,8 +70,6 @@ describe('Collaboration read-tail r33 lock/notification isolation', () => {
     for (const sql of [
       messagingRoomByIdSql('1', ACCESS),
       messagingRoomByIdSql('r.*', ACCESS),
-      socialAgentReplyById('*'),
-      socialAgentReplyById('post_id'),
       attachmentVersionGuard('social_posts', " AND state='published'"),
       attachmentVersionGuard('messaging_rooms', ''),
     ]) expect(sql).not.toMatch(lockRe);
@@ -109,7 +108,7 @@ describe('Collaboration read-tail r33 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(198);
+    expect(total).toBe(190);
     expect(total).toBeLessThan(375);
   });
 });

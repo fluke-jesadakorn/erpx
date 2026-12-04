@@ -66,11 +66,6 @@ export const socialAiUsageProjection=(cols:string)=>socialAiUsageRead(cols);
 /** Retained monthly-count wrapper: renders through socialAiUsageRead so the
  * company/month bind order and lock semantics stay unchanged. */
 export const socialAiMonthlyUsageCount=(cols:string)=>socialAiUsageRead(cols,' WHERE company_id=? AND month=?');
-/** Byte-identical published-comment read shared by the agent, Social home and
- * Social home-read call sites. Only the projected column list varies; the fixed
- * `id=? AND post_id=? AND state='published'` prefix, bind order and lock
- * semantics stay unchanged. */
-export const publishedCommentRead=(cols:string)=>`SELECT ${cols} FROM social_comments WHERE id=? AND post_id=? AND state='published'`;
 /** Byte-identical by-table Social target image / draft identity head shared by
  * the purchase target, attachment root, draft-policy, home and handover readers.
  * Only the table, projection, alias, WHERE qualifier, whitespace gap and trailing
@@ -98,7 +93,6 @@ export const socialPostRecipientExists=(tail:string)=>`EXISTS(SELECT 1 FROM soci
  * Only the projected expression and trailing predicate vary; the fixed join,
  * post/version references, bind order and lock semantics stay unchanged. */
 export const socialHandoverAckJoin=(projection:string,tail:string)=>`SELECT ${projection} FROM social_handover_acknowledgements ack JOIN social_post_participants recipient ON recipient.post_id=ack.post_id AND recipient.user_id=ack.user_id WHERE ack.post_id=p.id AND ack.post_version=p.version${tail}`;
-export const messagingMemberIds=(table:string,column:string)=>`SELECT user_id FROM ${table} WHERE ${column}=?`;
 export const socialPostTopicExists=(tag:string)=>`EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=${tag})`;
 export const socialCommentTopicExists=(tag:string)=>`EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=${tag})`;
 export const socialCommentAncestorStep=`SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'`;
@@ -110,11 +104,6 @@ export const socialCommentHead=(cols:string)=>`SELECT ${cols},`;
  * `ancestors` UNION arms of the home comments CTE. Only the closed source
  * table varies; the column list, bind order and other arms stay local. */
 export const socialCommentProjection=(cols:string,table:'selected'|'ancestors')=>`SELECT ${cols} FROM ${table}`;
-/** Byte-identical comment author/removal existence guard shared by the two
- * guard assertions in social-home.ts. Only the WHERE tail varies; the fixed
- * existence head, bind order and lock semantics stay unchanged. The nested
- * agent-reply guard in the removal tail stays local to its caller. */
-export const socialCommentExistsGuard=(tail:string)=>`EXISTS(SELECT 1 FROM social_comments ${tail}`;
 export const socialAgentReplyLeaseIdentity=(tail:string)=>`SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=? AND post_id=? AND lease_token=? AND actor_json=? AND owner_type=? AND owner_id=?${tail}`;
 /** Byte-identical project-purchase source-absence guard shared across the two
  * read-policy call sites in work-social-read-policy.ts. Only the trailing
@@ -124,10 +113,6 @@ export const projectPurchaseSourceAbsent=(sourceRows:string,purchaseSources:stri
  * facts query and the social draft-replay guard. Only the post-id and actor-id column
  * expressions vary; the operation literal, binds and lock semantics are unchanged. */
 export const socialPostPublishReceipt=(postId:string,actorId:string)=>`SELECT 1 FROM command_receipts receipt WHERE receipt.operation='social.post.publish' AND receipt.record_id=${postId} AND receipt.actor_id=${actorId} AND receipt.result_json::jsonb->>'id'=${postId}`;
-/** Byte-identical Social draft-existence guard shared across the three Social
- * home call sites. Only the trailing field predicate varies; the fixed
- * `id=? AND author_id=?` prefix, bind order and lock semantics stay unchanged. */
-export const socialPostDraftExists=(tail:string)=>`EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND author_id=? AND ${tail})`;
 /** Byte-identical owner-scoped post existence guard shared by the retained Social
  * publish and draft-policy readers. Only the trailing predicate varies; the fixed
  * `id=? AND company_id=?` prefix, bind order and lock semantics stay unchanged. */
@@ -174,11 +159,6 @@ export const socialPmsSourceFactExists=(rows:string,alias:string,sourceRef:strin
  * column list varies; the fixed `id=? AND company_id=? AND <access>` predicate,
  * bind order and lock semantics stay unchanged. */
 export const messagingRoomByIdSql=(cols:string,access:string)=>`SELECT ${cols} FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${access}`;
-/** Byte-identical Social agent-reply identity read shared by the request and
- * retry readers in social-agent.ts. Only the projected column list varies; the
- * fixed `id=? AND company_id=? AND actor_id=?` prefix, bind order and lock
- * semantics stay unchanged. */
-export const socialAgentReplyById=(cols:string)=>`SELECT ${cols} FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?`;
 /** Retained r33 attachment wrapper: renders the `version` column through
  * ownerVersionGuard so existing consumers and bind order stay unchanged. */
 export const attachmentVersionGuard=(table:string,tail:string)=>ownerVersionGuard(table,'version',tail);
