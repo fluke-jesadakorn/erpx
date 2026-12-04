@@ -211,9 +211,19 @@ fn bounded(body: Value) -> Response {
     }
     response
 }
-/// Plan an allow-listed caller-unit read. No SQL is accepted from the wire:
-/// the kind resolves to the exact owner statement, which the TypeScript caller
-/// prepares and executes on its own already-open unit.
+/// Resolve an allow-listed owner statement. Reads and guard conditions share
+/// the plan route; unknown kinds and writes are never resolvable.
+fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
+    if let Some(read) = crate::adapters::native_records_read_sql::read_statement(kind) {
+        return Some((read.sql, read.bind_count));
+    }
+    crate::adapters::native_records_guard_sql::guard_statement(kind)
+        .map(|guard| (guard.condition, guard.bind_count))
+}
+
+/// Plan an allow-listed caller-unit read or guard. No SQL is accepted from the
+/// wire: the kind resolves to the exact owner statement, which the TypeScript
+/// caller prepares and executes on its own already-open unit.
 async fn plan_read(
     State(state): State<Arc<RecordsRegistryHttpState>>,
     Path(slug): Path<String>,
@@ -247,13 +257,12 @@ async fn plan_read(
             .and_then(|value| value.as_array())
             .cloned()
             .ok_or_else(malformed)?;
-        let statement = crate::adapters::native_records_read_sql::read_statement(kind)
-            .ok_or_else(malformed)?;
-        if values.len() != statement.bind_count {
+        let (sql, bind_count) = planned_statement(kind).ok_or_else(malformed)?;
+        if values.len() != bind_count {
             return Err(malformed());
         }
         Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": values }]
+            "statements": [{ "sql": sql, "values": values }]
         }))
     }
     .await;
@@ -1100,6 +1109,30 @@ mod wire_parity_tests {
         assert_eq!(
             keys(&page),
             vec!["hasMore", "items", "nextCursor", "previousCursor"]
+        );
+    }
+
+    #[test]
+    fn plan_route_resolves_only_registered_reads_and_guards() {
+        let (sql, binds) = planned_statement(
+            crate::adapters::native_records_read_sql::RD_EMPLOYEE_REQUEST_ROW,
+        )
+        .expect("read kind");
+        assert!(sql.starts_with("SELECT "));
+        assert_eq!(binds, 2);
+        let (condition, binds) = planned_statement(
+            crate::adapters::native_records_guard_sql::GUARD_EMPLOYEE_REQUEST_VERSION,
+        )
+        .expect("guard kind");
+        assert!(condition.starts_with("EXISTS(SELECT 1"));
+        assert_eq!(binds, 5);
+        assert!(planned_statement("records_rd_unknown").is_none());
+        assert!(planned_statement("records_guard_unknown").is_none());
+        assert_ne!(
+            planned_statement(crate::adapters::native_records_read_sql::RD_EMPLOYEE_REQUEST_ROW),
+            planned_statement(
+                crate::adapters::native_records_guard_sql::GUARD_EMPLOYEE_REQUEST_OWNER_VERSION
+            )
         );
     }
 

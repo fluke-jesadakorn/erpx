@@ -1,8 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { ownerVersionExistsSql } from './read-tail-sql';
+import { nativeRecordsGuard, RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION } from './native-records-read';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 const allowedTargets = new Set<string>(["employee_request"]);
 const recordVersionTables: Record<string, {
@@ -20,7 +19,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, ownerVersionExistsSql(item.table, item.extra ? ` AND ${item.extra}` : ''), [targetId, companyId, version]);
+    return nativeRecordsGuard(db, companyId, RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

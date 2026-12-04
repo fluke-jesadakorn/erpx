@@ -39,7 +39,167 @@ const READ_LEGAL_REQUEST_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement
     scope: "holding",
 };
 
-const READS: &[NativeReadStatement] = &[READ_LEGAL_REQUEST_SOURCE_IMAGE];
+/// Native successors of the fixed Records employee-request point reads and
+/// their bounded detail aggregates. Each keeps the retired TypeScript literal
+/// and positional binds; the caller executes it on its already-open unit.
+pub const RD_EMPLOYEE_REQUEST_ROW: &str = "records_rd_employee_request_row";
+pub const RD_EMPLOYEE_REQUEST_EVENTS: &str = "records_rd_employee_request_events";
+pub const RD_EMPLOYEE_REQUEST_CHILDREN: &str = "records_rd_employee_request_children";
+const SQL_EMPLOYEE_REQUEST_ROW: &str =
+    "SELECT * FROM employee_requests WHERE id=? AND company_id=?";
+const SQL_EMPLOYEE_REQUEST_EVENTS: &str = r#"SELECT e.id,e.action,e.actor_id,COALESCE((SELECT legal_name FROM hr_people p WHERE p.company_id=e.company_id AND p.user_id=e.actor_id AND p.merged_into_id IS NULL LIMIT 1),'Company member') actor_name,e.note,e.evidence_json,e.request_version,e.created_at FROM employee_request_events e WHERE request_id=? AND company_id=? ORDER BY created_at,id LIMIT 250"#;
+const SQL_EMPLOYEE_REQUEST_CHILDREN: &str = "SELECT id,title,kind,state FROM employee_requests WHERE parent_request_id=? AND company_id=? ORDER BY created_at LIMIT 50";
+
+/// Native successors of the Records workflow-document detail/page reads. The
+/// table is selected by the kind; the detail and page predicates stay exact.
+pub const RD_WORKFLOW_DOCUMENT_REQUEST: &str = "records_rd_workflow_document_request";
+pub const RD_WORKFLOW_DOCUMENT_RECORD: &str = "records_rd_workflow_document_record";
+pub const RD_WORKFLOW_DOCUMENT_PAGE_REQUEST: &str = "records_rd_workflow_document_page_request";
+pub const RD_WORKFLOW_DOCUMENT_PAGE_RECORD: &str = "records_rd_workflow_document_page_record";
+const SQL_WORKFLOW_DOCUMENT_REQUEST: &str =
+    "SELECT * FROM employee_requests WHERE company_id=? AND id=?";
+const SQL_WORKFLOW_DOCUMENT_RECORD: &str =
+    "SELECT * FROM workspace_records WHERE company_id=? AND id=?";
+const SQL_WORKFLOW_DOCUMENT_PAGE_REQUEST: &str =
+    "SELECT * FROM employee_requests WHERE company_id=? AND id>? ORDER BY id LIMIT 100";
+const SQL_WORKFLOW_DOCUMENT_PAGE_RECORD: &str =
+    "SELECT * FROM workspace_records WHERE company_id=? AND id>? ORDER BY id LIMIT 100";
+
+/// Native successors of the Records workflow flow-routing source reads. The
+/// owner fixed join keeps the retired Commerce projection bytes and the
+/// caller's `[company_id]` / `[source_id, company_id]` binds.
+pub const RD_FLOW_ROUTING_WORKFLOW_REQUESTS: &str = "records_rd_flow_routing_workflow_requests";
+pub const RD_FLOW_ROUTING_DEFINITIONS_REQUEST: &str = "records_rd_flow_routing_definitions_request";
+const SQL_FLOW_ROUTING_WORKFLOW_REQUESTS: &str = r#"SELECT f.id source_id,r.requester_user_id,r.created_by,r.approval_json FROM employee_requests r JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.order_id=r.purchase_order_id JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id AND o.company_id=r.company_id WHERE r.company_id=?"#;
+const SQL_FLOW_ROUTING_DEFINITIONS_REQUEST: &str = r#"SELECT r.requester_user_id,r.created_by,r.approval_json FROM employee_requests r JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.order_id=r.purchase_order_id JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id AND o.company_id=r.company_id WHERE f.id=? AND r.company_id=?"#;
+
+/// Native successor of the Records source-policy task grant probe. The owner
+/// fixed SELECT keeps the exact Identity Access assignment projection and the
+/// caller's `[assignment, company, user, role, now, now]` binds.
+pub const RD_SOURCE_POLICY_ASSIGNMENT_GRANT: &str = "records_rd_source_policy_assignment_grant";
+const SQL_SOURCE_POLICY_ASSIGNMENT_GRANT: &str = r#"SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignments WHERE id=? AND company_id=? AND user_id=? AND role=? AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?) AND iam_role_allows(role,company_id,'records.read')"#;
+
+/// Native successors of the three scope variants of the workspace-record point
+/// read. The selected scope binds `[module, record, company]` or
+/// `[module, record, company, branch|department]`.
+pub const RD_WORKSPACE_RECORD_COMPANY: &str = "records_rd_workspace_record_company";
+pub const RD_WORKSPACE_RECORD_BRANCH: &str = "records_rd_workspace_record_branch";
+pub const RD_WORKSPACE_RECORD_DEPARTMENT: &str = "records_rd_workspace_record_department";
+const SQL_WORKSPACE_RECORD_COMPANY: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
+    FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND id=? AND company_id=?"#;
+const SQL_WORKSPACE_RECORD_BRANCH: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
+    FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND id=? AND company_id=? AND branch_id=?"#;
+const SQL_WORKSPACE_RECORD_DEPARTMENT: &str = r#"SELECT module_id,id,section_id,title,description,status,fields_json,version,created_by,updated_at
+    FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND id=? AND company_id=? AND department_id=?"#;
+
+/// Native successor of the Commerce entrypoint linked-request read.
+pub const RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST: &str =
+    "records_rd_commerce_entrypoint_linked_request";
+const SQL_COMMERCE_ENTRYPOINT_LINKED_REQUEST: &str =
+    "SELECT id,title FROM employee_requests WHERE company_id=? AND purchase_order_id=?";
+
+const READ_EMPLOYEE_REQUEST_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_EMPLOYEE_REQUEST_ROW,
+    sql: SQL_EMPLOYEE_REQUEST_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_EMPLOYEE_REQUEST_EVENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EMPLOYEE_REQUEST_EVENTS,
+    sql: SQL_EMPLOYEE_REQUEST_EVENTS,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_EMPLOYEE_REQUEST_CHILDREN: NativeReadStatement = NativeReadStatement {
+    kind: RD_EMPLOYEE_REQUEST_CHILDREN,
+    sql: SQL_EMPLOYEE_REQUEST_CHILDREN,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_WORKFLOW_DOCUMENT_REQUEST: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFLOW_DOCUMENT_REQUEST,
+    sql: SQL_WORKFLOW_DOCUMENT_REQUEST,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_WORKFLOW_DOCUMENT_RECORD: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFLOW_DOCUMENT_RECORD,
+    sql: SQL_WORKFLOW_DOCUMENT_RECORD,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_WORKFLOW_DOCUMENT_PAGE_REQUEST: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFLOW_DOCUMENT_PAGE_REQUEST,
+    sql: SQL_WORKFLOW_DOCUMENT_PAGE_REQUEST,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_WORKFLOW_DOCUMENT_PAGE_RECORD: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKFLOW_DOCUMENT_PAGE_RECORD,
+    sql: SQL_WORKFLOW_DOCUMENT_PAGE_RECORD,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_FLOW_ROUTING_WORKFLOW_REQUESTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_FLOW_ROUTING_WORKFLOW_REQUESTS,
+    sql: SQL_FLOW_ROUTING_WORKFLOW_REQUESTS,
+    bind_count: 1,
+    scope: "holding",
+};
+const READ_FLOW_ROUTING_DEFINITIONS_REQUEST: NativeReadStatement = NativeReadStatement {
+    kind: RD_FLOW_ROUTING_DEFINITIONS_REQUEST,
+    sql: SQL_FLOW_ROUTING_DEFINITIONS_REQUEST,
+    bind_count: 2,
+    scope: "holding",
+};
+const READ_SOURCE_POLICY_ASSIGNMENT_GRANT: NativeReadStatement = NativeReadStatement {
+    kind: RD_SOURCE_POLICY_ASSIGNMENT_GRANT,
+    sql: SQL_SOURCE_POLICY_ASSIGNMENT_GRANT,
+    bind_count: 6,
+    scope: "holding",
+};
+const READ_WORKSPACE_RECORD_COMPANY: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_RECORD_COMPANY,
+    sql: SQL_WORKSPACE_RECORD_COMPANY,
+    bind_count: 3,
+    scope: "holding",
+};
+const READ_WORKSPACE_RECORD_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_RECORD_BRANCH,
+    sql: SQL_WORKSPACE_RECORD_BRANCH,
+    bind_count: 4,
+    scope: "holding",
+};
+const READ_WORKSPACE_RECORD_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_RECORD_DEPARTMENT,
+    sql: SQL_WORKSPACE_RECORD_DEPARTMENT,
+    bind_count: 4,
+    scope: "holding",
+};
+const READ_COMMERCE_ENTRYPOINT_LINKED_REQUEST: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
+    sql: SQL_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
+    bind_count: 2,
+    scope: "holding",
+};
+
+const READS: &[NativeReadStatement] = &[
+    READ_LEGAL_REQUEST_SOURCE_IMAGE,
+    READ_EMPLOYEE_REQUEST_ROW,
+    READ_EMPLOYEE_REQUEST_EVENTS,
+    READ_EMPLOYEE_REQUEST_CHILDREN,
+    READ_WORKFLOW_DOCUMENT_REQUEST,
+    READ_WORKFLOW_DOCUMENT_RECORD,
+    READ_WORKFLOW_DOCUMENT_PAGE_REQUEST,
+    READ_WORKFLOW_DOCUMENT_PAGE_RECORD,
+    READ_FLOW_ROUTING_WORKFLOW_REQUESTS,
+    READ_FLOW_ROUTING_DEFINITIONS_REQUEST,
+    READ_SOURCE_POLICY_ASSIGNMENT_GRANT,
+    READ_WORKSPACE_RECORD_COMPANY,
+    READ_WORKSPACE_RECORD_BRANCH,
+    READ_WORKSPACE_RECORD_DEPARTMENT,
+    READ_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
+];
 
 /// Resolve an allow-listed owner read kind to its planned statement.
 pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
@@ -110,19 +270,128 @@ mod tests {
     #[test]
     fn legal_request_source_image_keeps_the_retired_projection_and_scope() {
         let read = read_statement(RD_LEGAL_REQUEST_SOURCE_IMAGE).expect("read kind");
-        assert!(
-            read.sql
-                .contains("jsonb_build_object('request',to_jsonb(r)")
-        );
+        assert!(read
+            .sql
+            .contains("jsonb_build_object('request',to_jsonb(r)"));
         assert!(read.sql.contains("ORDER BY e.created_at,e.id"));
         assert!(read.sql.contains("child.parent_request_id=r.id"));
-        assert!(
-            read.sql
-                .contains("FROM approval_instances i WHERE i.record_id=r.id")
-        );
+        assert!(read
+            .sql
+            .contains("FROM approval_instances i WHERE i.record_id=r.id"));
         assert!(read.sql.contains("ORDER BY s.id"));
         assert!(read.sql.contains("ORDER BY d.id"));
         assert!(read.sql.contains("WHERE r.id=? AND r.company_id=?"));
+    }
+
+    #[test]
+    fn every_registered_read_is_a_bounded_select() {
+        assert_eq!(READS.len(), 15);
+        for read in READS {
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"), "{}", read.kind);
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains(" UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE"), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert!(!upper.contains("LOCK TABLE"), "{}", read.kind);
+            assert!(!read.sql.contains(';'), "{}", read.kind);
+            assert_eq!(
+                read.sql.matches('?').count(),
+                read.bind_count,
+                "{}",
+                read.kind
+            );
+            assert_eq!(read.scope, "holding", "{}", read.kind);
+            assert!(read_statement(read.kind).is_some(), "{}", read.kind);
+        }
+        assert!(read_statement("records_rd_unknown").is_none());
+    }
+
+    #[test]
+    fn retired_point_reads_keep_their_exact_columns_and_binds() {
+        let cases = [
+            (
+                RD_EMPLOYEE_REQUEST_ROW,
+                "SELECT * FROM employee_requests WHERE id=? AND company_id=?",
+            ),
+            (
+                RD_EMPLOYEE_REQUEST_CHILDREN,
+                "SELECT id,title,kind,state FROM employee_requests WHERE parent_request_id=? AND company_id=? ORDER BY created_at LIMIT 50",
+            ),
+            (
+                RD_WORKFLOW_DOCUMENT_REQUEST,
+                "SELECT * FROM employee_requests WHERE company_id=? AND id=?",
+            ),
+            (
+                RD_WORKFLOW_DOCUMENT_RECORD,
+                "SELECT * FROM workspace_records WHERE company_id=? AND id=?",
+            ),
+            (
+                RD_WORKFLOW_DOCUMENT_PAGE_REQUEST,
+                "SELECT * FROM employee_requests WHERE company_id=? AND id>? ORDER BY id LIMIT 100",
+            ),
+            (
+                RD_WORKFLOW_DOCUMENT_PAGE_RECORD,
+                "SELECT * FROM workspace_records WHERE company_id=? AND id>? ORDER BY id LIMIT 100",
+            ),
+            (
+                RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
+                "SELECT id,title FROM employee_requests WHERE company_id=? AND purchase_order_id=?",
+            ),
+        ];
+        for (kind, literal) in cases {
+            assert_eq!(read_statement(kind).expect("read kind").sql, literal);
+        }
+        assert!(read_statement(RD_EMPLOYEE_REQUEST_EVENTS)
+            .expect("events kind")
+            .sql
+            .contains("COALESCE((SELECT legal_name FROM hr_people p"));
+    }
+
+    #[test]
+    fn scope_and_flow_reads_keep_the_retired_join_and_predicates() {
+        let workflow = read_statement(RD_FLOW_ROUTING_WORKFLOW_REQUESTS).expect("workflow kind");
+        assert!(workflow.sql.contains("FROM employee_requests r JOIN ("));
+        assert!(workflow
+            .sql
+            .contains(") f ON f.order_id=r.purchase_order_id JOIN ("));
+        assert!(workflow
+            .sql
+            .contains(") o ON o.id=f.order_id AND o.company_id=r.company_id"));
+        assert!(workflow.sql.ends_with("WHERE r.company_id=?"));
+        let definitions =
+            read_statement(RD_FLOW_ROUTING_DEFINITIONS_REQUEST).expect("definitions kind");
+        assert!(definitions.sql.ends_with("WHERE f.id=? AND r.company_id=?"));
+
+        let grant = read_statement(RD_SOURCE_POLICY_ASSIGNMENT_GRANT).expect("grant kind");
+        assert!(grant.sql.starts_with("SELECT 1 FROM (SELECT \"id\""));
+        assert!(grant
+            .sql
+            .contains("FROM assignments) assignments WHERE id=?"));
+        assert!(grant
+            .sql
+            .ends_with("iam_role_allows(role,company_id,'records.read')"));
+
+        for (kind, scoped) in [
+            (
+                RD_WORKSPACE_RECORD_COMPANY,
+                "AND module_id=? AND id=? AND company_id=?",
+            ),
+            (
+                RD_WORKSPACE_RECORD_BRANCH,
+                "AND module_id=? AND id=? AND company_id=? AND branch_id=?",
+            ),
+            (
+                RD_WORKSPACE_RECORD_DEPARTMENT,
+                "AND module_id=? AND id=? AND company_id=? AND department_id=?",
+            ),
+        ] {
+            let read = read_statement(kind).expect("record kind");
+            assert!(read.sql.starts_with("SELECT module_id,id,section_id"));
+            assert!(read.sql.contains("\n    FROM workspace_records"));
+            assert!(read.sql.ends_with(scoped), "{}", kind);
+        }
     }
 
     #[test]

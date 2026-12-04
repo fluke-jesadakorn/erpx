@@ -29,14 +29,14 @@ describe('Records employee_request_events detail head cutover', () => {
     expect(sql).toContain('ORDER BY created_at,id LIMIT 250');
   });
 
-  test('the replaced TS literal is deleted and the call site delegates', () => {
+  test('the replaced TS literal is deleted and the call site plans the native kind', () => {
     expect(source).not.toMatch(/SELECT e\.id,e\.action|SELECT \* FROM/);
-    expect(source).toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
-    expect(source).toContain('projectionColumnHeadSql(`e.id,e.action,e.actor_id,${requestActorNameSql} actor_name');
-    expect(source).toContain("'employee_request_events e',' WHERE request_id=? AND company_id=? ORDER BY created_at,id LIMIT 250')");
-    expect(source.match(/projectionColumnHeadSql\(/g) ?? []).toHaveLength(1);
+    expect(source).not.toContain('projectionColumnHeadSql');
+    expect(source).not.toContain('requestActorNameSql');
+    expect(source).toContain('RECORDS_RD_EMPLOYEE_REQUEST_EVENTS');
+    expect(source).toContain('nativeRecordsReadAll');
     // Bindings stay in request_id, company_id order.
-    expect(source).toContain('.bind(id, companyId)');
+    expect(source).toContain('[id, companyId]');
   });
 
   test('owner retirement:ts-statements drops 8 -> 7', () => {

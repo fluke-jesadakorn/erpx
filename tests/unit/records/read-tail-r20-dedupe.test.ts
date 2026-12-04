@@ -55,13 +55,15 @@ describe('Records read-tail r20 selectAllWhereSql family', () => {
     readOnly(actual);
   });
 
-  test('the family is one generator literal with three call sites and no inlined SELECT-* read', () => {
+  test('the family keeps its bytes while both consumers moved to native kinds', () => {
     expect(shared.match(/export const selectAllWhereSql\s*=/g) ?? []).toHaveLength(1);
     expect((shared.match(/SELECT /g) ?? []).length).toBe(0); // head now lives in r32
     expect(shared).toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
     expect(shared).toContain("projectionColumnHeadSql('*', table, ` WHERE ${predicate}`)");
-    expect(employeeReads.match(/selectAllWhereSql\(/g) ?? []).toHaveLength(1);
-    expect(documentSources.match(/selectAllWhereSql\(/g) ?? []).toHaveLength(1);
+    expect(employeeReads).not.toMatch(/selectAllWhereSql\(|\.prepare\(|\.bind\(|SELECT /);
+    expect(documentSources).not.toMatch(/selectAllWhereSql\(|\.prepare\(|\.bind\(|SELECT /);
+    expect(employeeReads).toContain('RECORDS_RD_EMPLOYEE_REQUEST_ROW');
+    expect(documentSources).toContain('RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST');
     expect(employeeReads).not.toContain(pre.requestByRow.sql);
     expect(documentSources).not.toContain(pre.requestDocument.sql);
     expect(documentSources).not.toContain(pre.recordDocument.sql);

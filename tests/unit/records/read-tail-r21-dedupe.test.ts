@@ -46,11 +46,13 @@ describe('Records read-tail r21 employeeRequestColumnsSql family', () => {
     readOnly(actual);
   });
 
-  test('the family is one generator literal with two call sites and no inlined projection read', () => {
+  test('the family keeps its bytes while both consumers moved to native kinds', () => {
     expect(shared.match(/export const employeeRequestColumnsSql\s*=/g) ?? []).toHaveLength(1);
     expect((shared.match(/SELECT /g) ?? []).length).toBe(0); // r32 delegates to the shared column head
-    expect(commerce.match(/employeeRequestColumnsSql\(/g) ?? []).toHaveLength(1);
-    expect(employeeReads.match(/employeeRequestColumnsSql\(/g) ?? []).toHaveLength(1);
+    expect(commerce).not.toMatch(/employeeRequestColumnsSql\(|\.prepare\(|\.bind\(|SELECT /);
+    expect(employeeReads).not.toMatch(/employeeRequestColumnsSql\(|\.prepare\(|\.bind\(|SELECT /);
+    expect(commerce).toContain('RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST');
+    expect(employeeReads).toContain('RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN');
     expect(commerce).not.toContain(pre.linkedRequest.sql);
     expect(employeeReads).not.toContain(pre.detailChildren.sql);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);

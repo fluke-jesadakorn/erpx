@@ -1,5 +1,5 @@
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import { employeeRequestColumnsSql } from './read-tail-employee-request-columns';
+import { nativeRecordsReadFirst, RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST } from './native-records-read';
 export function commerceEntrypointRecordFacts(db:SqlDatabase){return {
- linkedRequest:(companyId:string,orderId:string)=>db.prepare(employeeRequestColumnsSql('id,title','company_id=? AND purchase_order_id=?')).bind(companyId,orderId).first<{id:string;title:string}>()
-};}
+ linkedRequest:(companyId:string,orderId:string)=>nativeRecordsReadFirst<{id:string;title:string}>(RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST,[companyId,orderId],companyId,db)
+ };}

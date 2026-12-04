@@ -40,12 +40,14 @@ describe('Records read-tail r17 ownerVersionExistsSql family', () => {
     readOnly(at);
   });
 
-  test('the family is one named delegating generator with two callers and no inlined guard', () => {
+  test('the family keeps its bytes while both callers moved to native guard kinds', () => {
     expect(shared.match(/export const ownerVersionExistsSql\s*=/g) ?? []).toHaveLength(1);
     expect(shared).toContain("existsGuardSql(table, `id=? AND company_id=? AND version=?${tail}`)");
     expect((shared.match(/SELECT /g) ?? []).length).toBe(0); // r30 delegates to existsGuardSql
-    expect(employee.match(/ownerVersionExistsSql\(/g) ?? []).toHaveLength(1);
-    expect(attachments.match(/ownerVersionExistsSql\(/g) ?? []).toHaveLength(1);
+    expect(employee).not.toMatch(/ownerVersionExistsSql\(|SELECT /);
+    expect(attachments).not.toMatch(/ownerVersionExistsSql\(|SELECT /);
+    expect(employee).toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION');
+    expect(attachments).toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION');
     expect(employee).not.toContain('EXISTS(SELECT 1 FROM employee_requests WHERE id=?');
     expect(attachments).not.toContain('EXISTS(SELECT 1 FROM ${item.table}');
   });

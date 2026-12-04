@@ -3,6 +3,7 @@ pub(crate) mod native_command_http;
 pub(crate) mod native_command_postgres;
 pub(crate) mod native_command_sql;
 pub(crate) mod native_department_override_read;
+pub(crate) mod native_records_guard_sql;
 pub(crate) mod native_records_read_sql;
 pub(crate) mod request_ai_drain_postgres;
 pub(crate) mod request_ai_drain_worker;

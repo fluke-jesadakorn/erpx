@@ -15,6 +15,13 @@ pub mod legal_request_attachment_source {
     };
 }
 
+pub mod native_records_guard_sql {
+    pub use crate::adapters::native_records_guard_sql::{
+        GUARD_EMPLOYEE_REQUEST_OWNER_VERSION, GUARD_EMPLOYEE_REQUEST_VERSION,
+        NativeGuardStatement, guard_statement, is_guard,
+    };
+}
+
 pub mod record_context;
 pub mod record_details;
 

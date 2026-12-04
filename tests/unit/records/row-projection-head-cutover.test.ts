@@ -45,15 +45,18 @@ describe('Records row-projection head r12 cutover', () => {
     expect(sha(sql)).toBe('506914e9ba123b6a81611e307dea289c0b0e59e8cff03497bee015a4850f0d74');
   });
 
-  test('the replaced SQL literal is deleted and all three callers delegate to r32', () => {
+  test('the replaced SQL literal is deleted and the list/page callers delegate to r32', () => {
     expect(records).not.toMatch(/SELECT /);
     expect(records).toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
     expect(records).toContain('const recordRowSelectSql = (suffix: string) =>');
     expect(records).toContain('const recordRowPageSql = (suffix: string) =>');
     expect(records).toContain('projectionColumnHeadSql(`${recordRowColumns}\\n   `, \'workspace_records\', suffix)');
     expect(records).toContain('projectionColumnHeadSql(`${recordRowColumns},updated_at::text page_key`, \'workspace_records\', suffix)');
-    expect(records.match(/database\.prepare\(recordRowSelectSql\(/g) ?? []).toHaveLength(2);
+    expect(records.match(/database\.prepare\(recordRowSelectSql\(/g) ?? []).toHaveLength(1);
     expect(records.match(/sql: recordRowPageSql\(/g) ?? []).toHaveLength(1);
+    expect(records).toContain('RECORDS_RD_WORKSPACE_RECORD_COMPANY');
+    expect(records).toContain('RECORDS_RD_WORKSPACE_RECORD_BRANCH');
+    expect(records).toContain('RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT');
     expect(records).not.toContain('FROM workspace_records WHERE archived_at IS NULL AND module_id=? AND section_id=? AND ${scope.sql} AND ${commerce.where}');
     expect(shared.split('`SELECT ${columns} FROM ${table}${tail}`')).toHaveLength(2);
   });

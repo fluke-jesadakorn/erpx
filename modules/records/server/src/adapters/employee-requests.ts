@@ -10,8 +10,7 @@ import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/pu
 import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { activeStaff, notification } from '@erpx/operations-server/public/staff-policy';
-import { assertion } from '@erpx/workflow-server/public/command-assertions';
-import { ownerVersionExistsSql } from './read-tail-sql';
+import { nativeRecordsGuard, RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION } from './native-records-read';
 import { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
 import { resourceRequestRoute, expenseRoute, spendingStepCandidates, expenseAuthoritySnapshot } from '@erpx/people-payroll-server/public/expense-routing';
 import { departmentRoute, departmentStepEligible } from '@erpx/organization-server/public/department-authority-reads';
@@ -37,7 +36,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
     let database = provided!;
     const repository: EmployeeRequestsRepository<SqlStatement> = {
         guard1(key: string, value: "request-version", id: string, company_id: string, version: number, state: string, evidence_version: number) {
-            return assertion(database, key, value, ownerVersionExistsSql('employee_requests', ' AND state=? AND evidence_version=?'), [id, company_id, version, state, evidence_version]);
+            return nativeRecordsGuard(database, company_id, RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION, key, value, [id, company_id, version, state, evidence_version]);
         },
         readReadRequestForOverrideRow(...args) { return nativeEmployeeRequestReadRepository(database).readReadRequestForOverrideRow(...args); },
         readReadEmployeeRequestRow(...args) { return nativeEmployeeRequestReadRepository(database).readReadEmployeeRequestRow(...args); },

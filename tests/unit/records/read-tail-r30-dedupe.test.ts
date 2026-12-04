@@ -11,7 +11,6 @@ import {
   employeeRequestColumnsSql,
   employeeRequestSelectHead,
 } from '../../../modules/records/server/src/adapters/read-tail-employee-request-columns';
-import { createFlowRoutingSourceRepository } from '../../../modules/records/server/src/adapters/workflow-flow-routing-facts';
 import {
   requestAiProposalProjection,
   requestAiProposalProjectionSql,
@@ -48,25 +47,12 @@ const pre = {
 
 const proposalDrainTail = " WHERE (state='queued' OR (state='running' AND claim_until<?)) AND attempts<3 AND (?::text IS NULL OR request_id=?) ORDER BY created_at LIMIT 2";
 
-// Capture the real prepared SQL and binds from the flow-routing repository.
+// Read the owner literals now planned by the native flow-routing kinds.
 const captureFlow = () => {
-  const captured: { sql: string; binds: unknown[] }[] = [];
-  const db = {
-    prepare(sql: string) {
-      return {
-        bind(...args: unknown[]) {
-          captured.push({ sql, binds: args });
-          return this;
-        },
-        all() { return []; },
-        first() { return null; },
-      };
-    },
-  };
-  const repo = createFlowRoutingSourceRepository(db as never);
-  repo.readWorkflowRequests('c1');
-  repo.readDefinitionsRequest(1, 'c1');
-  return captured;
+  const rust = read('adapters/native_records_read_sql.rs');
+  const literal = (name: string) =>
+    rust.match(new RegExp(`const ${name}: &str = r#"(.*?)"#;`, 's'))?.[1];
+  return [literal('SQL_FLOW_ROUTING_WORKFLOW_REQUESTS'), literal('SQL_FLOW_ROUTING_DEFINITIONS_REQUEST')];
 };
 
 describe('Records read-tail r30 shared-head folds', () => {
@@ -91,16 +77,19 @@ describe('Records read-tail r30 shared-head folds', () => {
     readOnly(linked);
 
     const [workflow, definitions] = captureFlow();
-    expect(sha(workflow.sql)).toBe(pre.flowWorkflow);
-    expect(sha(definitions.sql)).toBe(pre.flowDefinitions);
-    // Binds keep their exact count/order; SQL keeps alias/JOIN/tail bytes.
-    expect(workflow.binds).toEqual(['c1']);
-    expect(definitions.binds).toEqual([1, 'c1']);
-    expect(workflow.sql).toContain('FROM employee_requests r JOIN (');
-    expect(workflow.sql).toContain(') f ON f.order_id=r.purchase_order_id JOIN (');
-    expect(workflow.sql).toContain(') o ON o.id=f.order_id AND o.company_id=r.company_id WHERE r.company_id=?');
-    readOnly(workflow.sql);
-    readOnly(definitions.sql);
+    expect(workflow).toBeDefined();
+    expect(definitions).toBeDefined();
+    expect(sha(workflow!)).toBe(pre.flowWorkflow);
+    expect(sha(definitions!)).toBe(pre.flowDefinitions);
+    // The native kinds keep the caller's exact binds; SQL keeps alias/JOIN/tail bytes.
+    const flow = read('adapters/workflow-flow-routing-facts.ts');
+    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS,[companyId]');
+    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST,[source_id,company_id]');
+    expect(workflow).toContain('FROM employee_requests r JOIN (');
+    expect(workflow).toContain(') f ON f.order_id=r.purchase_order_id JOIN (');
+    expect(workflow).toContain(') o ON o.id=f.order_id AND o.company_id=r.company_id WHERE r.company_id=?');
+    readOnly(workflow!);
+    readOnly(definitions!);
   });
 
   test('#3 request_ai_* head is shared with table+tail params', () => {
@@ -131,11 +120,13 @@ describe('Records read-tail r30 shared-head folds', () => {
 
     expect(emp.split('`SELECT ${columns} FROM employee_requests`')).toHaveLength(1); // r32 delegates to the shared head
     expect((emp.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(flow.match(/employeeRequestSelectHead\(/g) ?? []).toHaveLength(1);
-    expect(flow.match(/flowRoutingRead\(/g) ?? []).toHaveLength(2);
+    expect(flow).not.toContain('employeeRequestSelectHead(');
+    expect(flow).not.toContain('flowRoutingRead(');
     expect((flow.match(/SELECT /g) ?? []).length).toBe(0);
     expect(flow).not.toContain(pre.flowWorkflow);
     expect(flow).not.toContain('`SELECT ${columns} FROM employee_requests r JOIN');
+    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS');
+    expect(flow).toContain('RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST');
 
     expect(ai.split('`SELECT ${columns} FROM ${table}${tail}`')).toHaveLength(1); // r32 delegates to the shared head
     expect((ai.match(/SELECT /g) ?? []).length).toBe(0); // monthly count folded into r32

@@ -48,12 +48,15 @@ describe('Records read-tail r25 projectionSourceGuardSql family', () => {
     readOnly(pms);
   });
 
-  test('the family is one generator literal with two call sites and no inlined projection guard', () => {
+  test('the family keeps its bytes while the task grant moved to a native kind', () => {
     expect(shared.match(/export const projectionSourceGuardSql\s*=/g) ?? []).toHaveLength(1);
     expect((shared.match(/SELECT /g) ?? []).length).toBe(1);
-    expect(policy.match(/projectionSourceGuardSql\(/g) ?? []).toHaveLength(2);
+    expect(policy.match(/projectionSourceGuardSql\(/g) ?? []).toHaveLength(1);
     expect(policy).not.toMatch(/SELECT /);
-    expect(policy).toContain('projectionSourceGuardSql(identity_accessProjectionSources.assignments');
+    expect(policy).not.toContain('identity_accessProjectionSources');
+    expect(policy).toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
+    // The PMS source predicate stays a caller-unit assertion because its SQL is
+    // composed by the PMS owner, not by Records.
     expect(policy).toContain('EXISTS(${projectionSourceGuardSql(pmsSourcesSql');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });

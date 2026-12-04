@@ -17,22 +17,17 @@ import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public
 import { type EmployeeRequest } from '@erpx/records-server/domain/employee-requests';
 
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
-import { requestActorNameSql } from '@erpx/people-payroll-server/public/records-request-person-projection';
 
 import{createEmployeeRequestRead,type createEmployeeRequestReadPorts}from '@erpx/records-server/application/employee-requests';
-import { selectAllWhereSql } from './read-tail-select-all';
-import { employeeRequestColumnsSql } from './read-tail-employee-request-columns';
-import { projectionColumnHeadSql } from './read-tail-r32-sql';
+import { nativeRecordsReadAll, nativeRecordsReadFirst, RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN, RECORDS_RD_EMPLOYEE_REQUEST_EVENTS, RECORDS_RD_EMPLOYEE_REQUEST_ROW } from './native-records-read';
 
-/** Records-owned canonical native employee-request read. The single-row
- * selection is fixed SQL admitted once and shared by both caller-named ports;
- * no duplicate TypeScript SQL is retained. */
+/** Records-owned canonical native employee-request read. Every fixed SELECT
+ * is planned by the owner registry and executed on the caller's already-open
+ * unit; no duplicate TypeScript SQL is retained. */
 export function nativeEmployeeRequestReadRepository(database:SqlDatabase):createEmployeeRequestReadPorts<SqlStatement>['repository']{
-    const readRow = (id: string, companyId: string) => database.prepare(selectAllWhereSql('employee_requests', 'id=? AND company_id=?')).bind(id, companyId).first<EmployeeRequest>();
+    const readRow = (id: string, companyId: string) => nativeRecordsReadFirst<EmployeeRequest>(RECORDS_RD_EMPLOYEE_REQUEST_ROW, [id, companyId], companyId, database);
     return{readReadRequestForOverrideRow: readRow,readReadEmployeeRequestRow: readRow,readRequestAttachmentsEffect(...args) { return EmployeeRequestsFilesOwnedFacts(database).readRequestAttachmentsEffect(...args); },readEmployeeRequestDetailEvents(id: string, companyId: string) {
-            return database.prepare(projectionColumnHeadSql(`e.id,e.action,e.actor_id,${requestActorNameSql} actor_name,e.note,e.evidence_json,e.request_version,e.created_at`,'employee_request_events e',' WHERE request_id=? AND company_id=? ORDER BY created_at,id LIMIT 250'))
-                .bind(id, companyId)
-                .all<{
+            return nativeRecordsReadAll<{
                 id: string;
                 action: string;
                 actor_id: string;
@@ -41,16 +36,14 @@ export function nativeEmployeeRequestReadRepository(database:SqlDatabase):create
                 evidence_json: string;
                 request_version: number;
                 created_at: number;
-            }>();
+            }>(RECORDS_RD_EMPLOYEE_REQUEST_EVENTS, [id, companyId], companyId, database);
         },readEmployeeRequestDetailTeam(...args) { return EmployeeRequestsSupportOwnedFacts(database).readEmployeeRequestDetailTeam(...args); },readEmployeeRequestDetailChildren(id: string, companyId: string) {
-            return database.prepare(employeeRequestColumnsSql('id,title,kind,state','parent_request_id=? AND company_id=? ORDER BY created_at LIMIT 50'))
-                .bind(id, companyId)
-                .all<{
+            return nativeRecordsReadAll<{
                 id: string;
                 title: string;
                 kind: string;
                 state: string;
-            }>();
+            }>(RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN, [id, companyId], companyId, database);
         }};}
 function application(provided?: SqlDatabase){const database=provided!;return createEmployeeRequestRead({repository:{readReadRequestForOverrideRow:(...args)=>nativeEmployeeRequestReadRepository(database).readReadRequestForOverrideRow(...args),readReadEmployeeRequestRow:(...args)=>nativeEmployeeRequestReadRepository(database).readReadEmployeeRequestRow(...args),readRequestAttachmentsEffect:(...args)=>nativeEmployeeRequestReadRepository(database).readRequestAttachmentsEffect(...args),readEmployeeRequestDetailEvents:(...args)=>nativeEmployeeRequestReadRepository(database).readEmployeeRequestDetailEvents(...args),readEmployeeRequestDetailTeam:(...args)=>nativeEmployeeRequestReadRepository(database).readEmployeeRequestDetailTeam(...args),readEmployeeRequestDetailChildren:(...args)=>nativeEmployeeRequestReadRepository(database).readEmployeeRequestDetailChildren(...args)},resourceRequestRoute: (...args) => fromNative(() => resourceRequestRoute(database, ...args)),spendingStepCandidates: (...args) => fromNative(() => spendingStepCandidates(database, ...args)),departmentStepEligible: (...args) => fromNative(() => departmentStepEligible(database, ...args)),canOverrideStaffStep: (...args) => fromNative(() => canOverrideStaffStep(database, ...args)),inServiceWorkspace: (...args) => inServiceWorkspace(...args),serviceMember: (...args) => fromNative(() => serviceMember(database, ...args)),serviceOwner: (...args) => fromNative(() => serviceOwner(database, ...args)),teamHandlers: (...args) => fromNative(() => teamHandlers(database, ...args))});}
 async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> {

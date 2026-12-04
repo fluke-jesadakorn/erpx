@@ -47,6 +47,7 @@ import { type RecordRow } from '@erpx/records-server/domain/records';
 import { createRecordsApplication, type RecordsRepository } from '@erpx/records-server/application/records';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { RecordsIdentityAccessFacts } from '@erpx/identity-access-server/public/records-records-facts';
+import { nativeRecordsReadFirst, RECORDS_RD_WORKSPACE_RECORD_BRANCH, RECORDS_RD_WORKSPACE_RECORD_COMPANY, RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT } from './native-records-read';
 export type { RecordField } from '@erpx/records-server/domain/records';
 export type { WorkspaceRecord } from '@erpx/records-server/domain/records';
 // Shared owner-local workspace-record projection for list/get/page reads. The
@@ -72,8 +73,8 @@ function application(provided?: SqlDatabase,actor?:WorkContext) {
         async readGetRecordRow(moduleId: string, id: string, args: string[], selection: RecordScopeSelection) {
             if(moduleId==="finance"&&actor)await requireFinanceWorkspaceHistory(database,actor);
             if(actor){await requireCommerceWorkspaceRecordRead(database,actor,moduleId,id);await requirePayrollWorkspaceRecordRead(database,actor,moduleId,id);await requirePeopleWorkspaceRecordRead(database,actor,moduleId,id);await requireCountWorkspaceRecordRead(database,actor,moduleId,id);await requireProcurementWorkspaceRecordRead(database,actor,moduleId,id);await requireTransferWorkspaceRecordRead(database,actor,moduleId,id);await requireProjectWorkspaceRecordRead(database,actor,moduleId,id);await requireQualityWorkspaceRecordRead(database,actor,moduleId,id);await requireLearningWorkspaceRecordRead(database,actor,moduleId,id);await requireAssetWorkspaceRecordRead(database,actor,moduleId,id);await requireLandedCostWorkspaceRecordRead(database,actor,moduleId,id);await requireManufacturingWorkspaceRecordRead(database,actor,moduleId,id);await requireTalentWorkspaceRecordRead(database,actor,moduleId,id);await requireLegalWorkspaceRecordRead(database,actor,moduleId,id);await requireCRMWorkspaceRecordRead(database,actor,moduleId,id);await requireMarketingWorkspaceRecordRead(database,actor,moduleId,id);await requireFollowupWorkspaceRecordRead(database,actor,moduleId,id);await requireWorkforceWorkspaceRecordRead(database,actor,moduleId,id);await requireBenefitWorkspaceRecordRead(database,actor,moduleId,id);await requireServiceWorkspaceRecordRead(database,actor,moduleId,id);await requireWorkWorkspaceRecordRead(database,actor,moduleId,id);}
-            const scope = scopeSql(selection);
-            return database.prepare(recordRowSelectSql(` WHERE archived_at IS NULL AND module_id=? AND id=? AND ${scope.sql}`)).bind(moduleId, id, ...args).first<RecordRow>();
+            const kind=selection.departmentId?RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT:selection.branchId?RECORDS_RD_WORKSPACE_RECORD_BRANCH:RECORDS_RD_WORKSPACE_RECORD_COMPANY;
+            return nativeRecordsReadFirst<RecordRow>(kind,[moduleId,id,...args],selection.companyId,database);
         },
         /** Retired: the context read family executes in the native Rust reader. */
         readRecordContextEdgesbacklinksmentionssuggestionshistory() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records context reader is unavailable.'); },

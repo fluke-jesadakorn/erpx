@@ -1,6 +1,7 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { nativeRecordsAssert } from './native-records-guard';
 import { directHttp } from '../public/native-record-context';
 
 /**
@@ -13,6 +14,22 @@ import { directHttp } from '../public/native-record-context';
  * no TypeScript SQL fallback.
  */
 export const RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE = 'records_rd_legal_request_source_image';
+export const RECORDS_RD_EMPLOYEE_REQUEST_ROW = 'records_rd_employee_request_row';
+export const RECORDS_RD_EMPLOYEE_REQUEST_EVENTS = 'records_rd_employee_request_events';
+export const RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN = 'records_rd_employee_request_children';
+export const RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST = 'records_rd_workflow_document_request';
+export const RECORDS_RD_WORKFLOW_DOCUMENT_RECORD = 'records_rd_workflow_document_record';
+export const RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_REQUEST = 'records_rd_workflow_document_page_request';
+export const RECORDS_RD_WORKFLOW_DOCUMENT_PAGE_RECORD = 'records_rd_workflow_document_page_record';
+export const RECORDS_RD_FLOW_ROUTING_WORKFLOW_REQUESTS = 'records_rd_flow_routing_workflow_requests';
+export const RECORDS_RD_FLOW_ROUTING_DEFINITIONS_REQUEST = 'records_rd_flow_routing_definitions_request';
+export const RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT = 'records_rd_source_policy_assignment_grant';
+export const RECORDS_RD_WORKSPACE_RECORD_COMPANY = 'records_rd_workspace_record_company';
+export const RECORDS_RD_WORKSPACE_RECORD_BRANCH = 'records_rd_workspace_record_branch';
+export const RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT = 'records_rd_workspace_record_department';
+export const RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST = 'records_rd_commerce_entrypoint_linked_request';
+export const RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION = 'records_guard_employee_request_version';
+export const RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION = 'records_guard_employee_request_owner_version';
 
 export type NativeRecordsReadTransport = (
   method: 'POST',
@@ -178,8 +195,9 @@ export async function nativeRecordsReadPlan(
   if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values))
     return unavailable();
   const sql = statement.sql;
+  const selectHead = 'SELECT ';
   if (
-    !sql.startsWith('SELECT ') ||
+    !(sql.startsWith(selectHead) || sql.startsWith(`EXISTS(${selectHead}`)) ||
     sql.includes(';') ||
     /(?:INSERT|UPDATE|DELETE|LOCK\s+TABLE|FOR\s+UPDATE|FOR\s+SHARE)\b/i.test(sql) ||
     statement.values.length !== values.length ||
@@ -199,17 +217,94 @@ export function nativeRecordsReadStatement(
   return nativeRecordsReadPlan(raw, kind, values, companyId);
 }
 
+/** Prepare one planned read on the caller's already-open owner unit. */
+async function nativeRecordsPrepared(
+  kind: string,
+  values: readonly unknown[],
+  companyId: string,
+  database: SqlDatabase,
+): Promise<SqlStatement> {
+  const plan = await nativeRecordsReadStatement(kind, values, companyId);
+  return database.prepare(plan.sql).bind(...plan.values);
+}
+
 /** Execute one planned read on the caller's already-open owner unit. */
 export async function nativeRecordsReadFirst<T>(
   kind: string,
   values: readonly unknown[],
   companyId: string,
   database: SqlDatabase,
-  column: string,
+  column?: string,
 ): Promise<T | null> {
-  const plan = await nativeRecordsReadStatement(kind, values, companyId);
-  return database
-    .prepare(plan.sql)
-    .bind(...plan.values)
-    .first<T>(column);
+  return (await nativeRecordsPrepared(kind, values, companyId, database)).first<T>(column);
+}
+
+/** Execute one planned multi-row read on the caller's already-open unit. */
+export async function nativeRecordsReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  companyId: string,
+  database: SqlDatabase,
+): Promise<SqlResult<T>> {
+  return (await nativeRecordsPrepared(kind, values, companyId, database)).all<T>();
+}
+
+/**
+ * Plan one owner guard condition and hand it to the unchanged Workflow
+ * assertion path on the caller's open unit. The condition is selected by the
+ * Rust allow-list; this bridge accepts no SQL from a caller.
+ */
+export function nativeRecordsGuard(
+  database: SqlDatabase,
+  companyId: string,
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+): SqlStatement {
+  const bound = [...values];
+  const context: { companyId?: string; now?: number; db?: SqlDatabase } = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const plan = await nativeRecordsReadStatement(kind, bound, context.companyId ?? companyId);
+    const effect = nativeRecordsAssert(
+      context.db ?? database,
+      key,
+      step,
+      plan.sql,
+      plan.values as (string | number | null)[],
+    );
+    return effect
+      .withContext({
+        db: context.db ?? database,
+        companyId: context.companyId ?? companyId,
+        key,
+        now: context.now ?? Date.now(),
+      })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }) {
+      Object.assign(context, next);
+      return descriptor;
+    },
+    bind(...extra: unknown[]) {
+      bound.push(...extra);
+      return descriptor;
+    },
+    async run<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await run()) as SqlResult<T>;
+    },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      await run();
+      return null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await run()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> {
+      return [] as T[];
+    },
+  };
+  return descriptor as unknown as SqlStatement;
 }

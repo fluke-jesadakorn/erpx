@@ -1,4 +1,3 @@
-import { finalRootOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/final-root-owner-projection-sources";
 import 'server-only';
 import type { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
@@ -14,6 +13,7 @@ import { readablePmsSource, pmsSourceLink } from '@erpx/pms-server/public/pms/so
 import {getTask,taskSourceReadGuard} from '@erpx/operations-server/public/staff-task-read';
 import {readablePost,sourceGuard} from '@erpx/collaboration-server/public/social-source';
 import{createNativeSupportTicketRead}from '@erpx/support-server/public/support-ticket-read';
+import { nativeRecordsReadFirst, RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT } from './native-records-read';
 // The owner read callbacks preserve recursive source references on the same DB.
 const{getSupportTicket,supportTicketSourceGuards}=createNativeSupportTicketRead({read:readSourceRecord,visible:visibleSourceRecord,guards:sourceRecordGuards});
 import { createSourceRecordApplication } from '@erpx/records-server/application/source-record-policy';
@@ -245,9 +245,13 @@ export async function nativeAssetSourceRecord(actor: WorkContext, id: string, ve
     if (version !== undefined && recheck.version !== version) return assetFail(409, 'SOURCE_RECORD_CHANGED');
     return recheck;
 }
+// Retained blocker: the pms_record guard condition is composed from PMS-owned
+// source SQL (`pmsSourcesSql` + `pmsSourceReadableSql`). Moving it to a Records
+// guard kind would duplicate another owner's authorization contract, so it
+// stays on the caller-unit assertion path until PMS publishes a native guard.
 function application(provided?: SqlDatabase, requestedVersion?: number): ReturnType<typeof createSourceRecordApplication<SqlStatement>> {
     let database = provided!;
-    return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await database.prepare(projectionSourceGuardSql(identity_accessProjectionSources.assignments, 'assignments', `id=? AND company_id=? AND user_id=? AND role=? AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?) AND iam_role_allows(role,company_id,'records.read')`)).bind(a.assignmentId, a.companyId, a.userId, a.role, now, now).first(), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
+    return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await nativeRecordsReadFirst(RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT, [a.assignmentId, a.companyId, a.userId, a.role, now, now], a.companyId, database), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
             switch (kind) {
                 case 'commerce_order': return commerceSource(database).read(a, kind, id);
                 case 'field_service_order': return fromNative(async () => {

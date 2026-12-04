@@ -27,16 +27,18 @@ describe('Records selectAllWhereSql r20 cutover', () => {
     expect(actual).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('the replaced literal is deleted and both consumers delegate', () => {
+  test('the replaced literal is deleted and both consumers use native kinds', () => {
     expect(shared).not.toMatch(/SELECT /);
     expect(shared).toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
     expect(shared).toContain("projectionColumnHeadSql('*', table, ` WHERE ${predicate}`)");
     for (const consumer of ['employee-requests-read.ts', 'workflow-document-sources.ts']) {
       const source = read(`modules/records/server/src/adapters/${consumer}`);
-      expect(source).toContain('selectAllWhereSql(');
+      expect(source).not.toContain('selectAllWhereSql(');
       expect(source).not.toContain('SELECT * FROM');
+      expect(source).not.toContain('.prepare(');
     }
-    expect(read('modules/records/server/src/adapters/workflow-document-sources.ts')).not.toMatch(/SELECT /);
+    expect(read('modules/records/server/src/adapters/employee-requests-read.ts')).toContain('RECORDS_RD_EMPLOYEE_REQUEST_ROW');
+    expect(read('modules/records/server/src/adapters/workflow-document-sources.ts')).toContain('RECORDS_RD_WORKFLOW_DOCUMENT_REQUEST');
   });
 
   test('owner retirement:ts-statements drops 9 -> 8', () => {
