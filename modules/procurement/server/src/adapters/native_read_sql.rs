@@ -471,6 +471,179 @@ const READ_ATTACHMENT_POLICY_RFQ_DESCRIPTOR: NativeReadStatement = NativeReadSta
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `rfqs` detail offer read. The owner plans
+/// this complete fixed statement (including the Finance party projection) and
+/// the caller binds `[rfqId]` on its open unit.
+pub const RD_RFQ_OFFERS: &str = "procurement_rd_rfq_offers";
+const SQL_RFQ_OFFERS: &str = r#"SELECT o.*,p.name supplier_name FROM procurement_rfq_offers o JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.supplier_id WHERE o.rfq_id=? ORDER BY o.rfq_version DESC"#;
+const READ_RFQ_OFFERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_OFFERS,
+    sql: SQL_RFQ_OFFERS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active-product options read. The
+/// caller binds `[companyId]`.
+pub const RD_RFQ_ACTIVE_PRODUCTS: &str = "procurement_rd_rfq_active_products";
+const SQL_RFQ_ACTIVE_PRODUCTS: &str = r#"SELECT id,sku,name,unit FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) commerce_products WHERE company_id=? AND status='active' ORDER BY sku"#;
+const READ_RFQ_ACTIVE_PRODUCTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_ACTIVE_PRODUCTS,
+    sql: SQL_RFQ_ACTIVE_PRODUCTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active-warehouse options read.
+/// The caller binds `[companyId, branchId, branchId]`.
+pub const RD_RFQ_ACTIVE_WAREHOUSES: &str = "procurement_rd_rfq_active_warehouses";
+const SQL_RFQ_ACTIVE_WAREHOUSES: &str = r#"SELECT id,name,branch_id FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name"#;
+const READ_RFQ_ACTIVE_WAREHOUSES: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_ACTIVE_WAREHOUSES,
+    sql: SQL_RFQ_ACTIVE_WAREHOUSES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active-supplier options read. The
+/// caller binds `[companyId]`.
+pub const RD_RFQ_ACTIVE_SUPPLIERS: &str = "procurement_rd_rfq_active_suppliers";
+const SQL_RFQ_ACTIVE_SUPPLIERS: &str = r#"SELECT id,name FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE company_id=? AND kind='supplier' AND status='active' ORDER BY name"#;
+const READ_RFQ_ACTIVE_SUPPLIERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_ACTIVE_SUPPLIERS,
+    sql: SQL_RFQ_ACTIVE_SUPPLIERS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` Company currency read, shared by
+/// the workspace and configuration callers. The caller binds `[companyId]`.
+pub const RD_RFQ_CURRENCY: &str = "procurement_rd_rfq_currency";
+const SQL_RFQ_CURRENCY: &str = r#"SELECT currency FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=?"#;
+const READ_RFQ_CURRENCY: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_CURRENCY,
+    sql: SQL_RFQ_CURRENCY,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` scoped warehouse point read. The
+/// caller binds `[warehouseId, companyId, branchId, branchId]`.
+pub const RD_RFQ_WAREHOUSE: &str = "procurement_rd_rfq_warehouse";
+const SQL_RFQ_WAREHOUSE: &str = r#"SELECT * FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)"#;
+const READ_RFQ_WAREHOUSE: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_WAREHOUSE,
+    sql: SQL_RFQ_WAREHOUSE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active product point read. The
+/// caller binds `[productId, companyId]`.
+pub const RD_RFQ_PRODUCT: &str = "procurement_rd_rfq_product";
+const SQL_RFQ_PRODUCT: &str = r#"SELECT * FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) commerce_products WHERE id=? AND company_id=? AND status='active'"#;
+const READ_RFQ_PRODUCT: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_PRODUCT,
+    sql: SQL_RFQ_PRODUCT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` active supplier point read. The
+/// caller binds `[supplierId, companyId, currency]`.
+pub const RD_RFQ_SUPPLIER: &str = "procurement_rd_rfq_supplier";
+const SQL_RFQ_SUPPLIER: &str = r#"SELECT * FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?"#;
+const READ_RFQ_SUPPLIER: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_SUPPLIER,
+    sql: SQL_RFQ_SUPPLIER,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` configuration read. The
+/// caller binds `[companyId]`.
+pub const RD_SUPPLIER_BILL_SETTINGS: &str = "procurement_rd_supplier_bill_settings";
+const SQL_SUPPLIER_BILL_SETTINGS: &str = r#"SELECT * FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=?"#;
+const READ_SUPPLIER_BILL_SETTINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_SETTINGS,
+    sql: SQL_SUPPLIER_BILL_SETTINGS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` posting-lines read. The
+/// caller binds `[journalId]`.
+pub const RD_SUPPLIER_BILL_POSTINGS: &str = "procurement_rd_supplier_bill_postings";
+const SQL_SUPPLIER_BILL_POSTINGS: &str = r#"SELECT * FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) finance_journal_lines WHERE journal_id=? ORDER BY ordinal"#;
+const READ_SUPPLIER_BILL_POSTINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_POSTINGS,
+    sql: SQL_SUPPLIER_BILL_POSTINGS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` variance-account read.
+/// The caller binds `[accountId, companyId, chartId]`.
+pub const RD_SUPPLIER_BILL_VARIANCE_ACCOUNT: &str =
+    "procurement_rd_supplier_bill_variance_account";
+const SQL_SUPPLIER_BILL_VARIANCE_ACCOUNT: &str = r#"SELECT a.id FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active'"#;
+const READ_SUPPLIER_BILL_VARIANCE_ACCOUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,
+    sql: SQL_SUPPLIER_BILL_VARIANCE_ACCOUNT,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `supplier-bills` detail receipt read. The
+/// caller binds `[matchId]`.
+pub const RD_SUPPLIER_BILL_DETAIL_RECEIPTS: &str =
+    "procurement_rd_supplier_bill_detail_receipts";
+const SQL_SUPPLIER_BILL_DETAIL_RECEIPTS: &str = r#"SELECT br.*,f.number receipt_number,f.fulfillment_date,f.version current_version,f.invoice_id,o.id order_id,o.number order_number
+      FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id
+      JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id
+      WHERE br.match_id=? ORDER BY f.fulfillment_date,f.id
+    "#;
+const READ_SUPPLIER_BILL_DETAIL_RECEIPTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_DETAIL_RECEIPTS,
+    sql: SQL_SUPPLIER_BILL_DETAIL_RECEIPTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchase-request-progress` order read.
+/// The caller binds `[companyId, purchaseOrderId, requestId]`.
+pub const RD_PROGRESS_ORDERS: &str = "procurement_rd_progress_orders";
+const SQL_PROGRESS_ORDERS: &str = r#"SELECT DISTINCT o.id,o.number,o.state,o.created_at FROM (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o WHERE o.company_id=? AND o.kind='purchase' AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders l WHERE l.request_id=? AND l.order_id=o.id)) ORDER BY o.created_at DESC,o.id DESC"#;
+const READ_PROGRESS_ORDERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROGRESS_ORDERS,
+    sql: SQL_PROGRESS_ORDERS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchase-request-progress` ordered and
+/// received quantity read. The caller binds
+/// `[companyId, purchaseOrderId, requestId]`.
+pub const RD_PROGRESS_QUANTITIES: &str = "procurement_rd_progress_quantities";
+const SQL_PROGRESS_QUANTITIES: &str = r#"SELECT COALESCE(SUM(l.quantity_milli),0) ordered_milli,COALESCE(SUM(l.fulfilled_milli),0) received_milli FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) l JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=l.order_id WHERE o.company_id=? AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id))"#;
+const READ_PROGRESS_QUANTITIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROGRESS_QUANTITIES,
+    sql: SQL_PROGRESS_QUANTITIES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchase-request-progress` receipt count
+/// read. The caller binds `[companyId, purchaseOrderId, requestId]`.
+pub const RD_PROGRESS_RECEIPTS: &str = "procurement_rd_progress_receipts";
+const SQL_PROGRESS_RECEIPTS: &str = r#"SELECT COUNT(*) receipt_count FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id WHERE o.company_id=? AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id))"#;
+const READ_PROGRESS_RECEIPTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROGRESS_RECEIPTS,
+    sql: SQL_PROGRESS_RECEIPTS,
+    bind_count: 3,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
@@ -505,6 +678,21 @@ const READS: &[NativeReadStatement] = &[
     READ_RFQ_DETAIL_LINES,
     READ_RFQ_DETAIL_EVENTS,
     READ_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
+    READ_RFQ_OFFERS,
+    READ_RFQ_ACTIVE_PRODUCTS,
+    READ_RFQ_ACTIVE_WAREHOUSES,
+    READ_RFQ_ACTIVE_SUPPLIERS,
+    READ_RFQ_CURRENCY,
+    READ_RFQ_WAREHOUSE,
+    READ_RFQ_PRODUCT,
+    READ_RFQ_SUPPLIER,
+    READ_SUPPLIER_BILL_SETTINGS,
+    READ_SUPPLIER_BILL_POSTINGS,
+    READ_SUPPLIER_BILL_VARIANCE_ACCOUNT,
+    READ_SUPPLIER_BILL_DETAIL_RECEIPTS,
+    READ_PROGRESS_ORDERS,
+    READ_PROGRESS_QUANTITIES,
+    READ_PROGRESS_RECEIPTS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -556,6 +744,21 @@ mod tests {
         assert!(is_read(RD_RFQ_DETAIL_LINES));
         assert!(is_read(RD_RFQ_DETAIL_EVENTS));
         assert!(is_read(RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR));
+        assert!(is_read(RD_RFQ_OFFERS));
+        assert!(is_read(RD_RFQ_ACTIVE_PRODUCTS));
+        assert!(is_read(RD_RFQ_ACTIVE_WAREHOUSES));
+        assert!(is_read(RD_RFQ_ACTIVE_SUPPLIERS));
+        assert!(is_read(RD_RFQ_CURRENCY));
+        assert!(is_read(RD_RFQ_WAREHOUSE));
+        assert!(is_read(RD_RFQ_PRODUCT));
+        assert!(is_read(RD_RFQ_SUPPLIER));
+        assert!(is_read(RD_SUPPLIER_BILL_SETTINGS));
+        assert!(is_read(RD_SUPPLIER_BILL_POSTINGS));
+        assert!(is_read(RD_SUPPLIER_BILL_VARIANCE_ACCOUNT));
+        assert!(is_read(RD_SUPPLIER_BILL_DETAIL_RECEIPTS));
+        assert!(is_read(RD_PROGRESS_ORDERS));
+        assert!(is_read(RD_PROGRESS_QUANTITIES));
+        assert!(is_read(RD_PROGRESS_RECEIPTS));
         assert!(!is_read("procurement_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
@@ -691,6 +894,29 @@ mod tests {
                 2usize,
                 "procurement_rfqs",
             ),
+            (RD_RFQ_OFFERS, 1usize, "procurement_rfq_offers"),
+            (RD_RFQ_ACTIVE_PRODUCTS, 1usize, "commerce_products"),
+            (RD_RFQ_ACTIVE_WAREHOUSES, 3usize, "commerce_warehouses"),
+            (RD_RFQ_ACTIVE_SUPPLIERS, 1usize, "finance_parties"),
+            (RD_RFQ_CURRENCY, 1usize, "commerce_settings"),
+            (RD_RFQ_WAREHOUSE, 4usize, "commerce_warehouses"),
+            (RD_RFQ_PRODUCT, 2usize, "commerce_products"),
+            (RD_RFQ_SUPPLIER, 3usize, "finance_parties"),
+            (RD_SUPPLIER_BILL_SETTINGS, 1usize, "commerce_settings"),
+            (RD_SUPPLIER_BILL_POSTINGS, 1usize, "finance_journal_lines"),
+            (
+                RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,
+                3usize,
+                "finance_accounts",
+            ),
+            (
+                RD_SUPPLIER_BILL_DETAIL_RECEIPTS,
+                1usize,
+                "procurement_bill_match_receipts",
+            ),
+            (RD_PROGRESS_ORDERS, 3usize, "commerce_orders"),
+            (RD_PROGRESS_QUANTITIES, 3usize, "commerce_order_lines"),
+            (RD_PROGRESS_RECEIPTS, 3usize, "commerce_fulfillments"),
         ] {
             let read = read_statement(kind).expect("read kind");
             let upper = read.sql.to_ascii_uppercase();
@@ -1110,6 +1336,38 @@ mod tests {
             let read = read_statement(kind).expect("read kind");
             assert_eq!(read.sql, sql, "kind {kind}");
             assert_eq!(read.bind_count, sql.matches('?').count());
+            assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn fixed_read_family_matches_retired_typescript_literals() {
+        for (kind, binds, sql) in [
+            (RD_RFQ_OFFERS, 1usize, r#"SELECT o.*,p.name supplier_name FROM procurement_rfq_offers o JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=o.supplier_id WHERE o.rfq_id=? ORDER BY o.rfq_version DESC"#),
+            (RD_RFQ_ACTIVE_PRODUCTS, 1usize, r#"SELECT id,sku,name,unit FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) commerce_products WHERE company_id=? AND status='active' ORDER BY sku"#),
+            (RD_RFQ_ACTIVE_WAREHOUSES, 3usize, r#"SELECT id,name,branch_id FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name"#),
+            (RD_RFQ_ACTIVE_SUPPLIERS, 1usize, r#"SELECT id,name FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE company_id=? AND kind='supplier' AND status='active' ORDER BY name"#),
+            (RD_RFQ_CURRENCY, 1usize, r#"SELECT currency FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=?"#),
+            (RD_RFQ_WAREHOUSE, 4usize, r#"SELECT * FROM (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)"#),
+            (RD_RFQ_PRODUCT, 2usize, r#"SELECT * FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) commerce_products WHERE id=? AND company_id=? AND status='active'"#),
+            (RD_RFQ_SUPPLIER, 3usize, r#"SELECT * FROM (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?"#),
+            (RD_SUPPLIER_BILL_SETTINGS, 1usize, r#"SELECT * FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) commerce_settings WHERE company_id=?"#),
+            (RD_SUPPLIER_BILL_POSTINGS, 1usize, r#"SELECT * FROM (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) finance_journal_lines WHERE journal_id=? ORDER BY ordinal"#),
+            (RD_SUPPLIER_BILL_VARIANCE_ACCOUNT, 3usize, r#"SELECT a.id FROM (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) a JOIN (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active'"#),
+            (RD_SUPPLIER_BILL_DETAIL_RECEIPTS, 1usize, r#"SELECT br.*,f.number receipt_number,f.fulfillment_date,f.version current_version,f.invoice_id,o.id order_id,o.number order_number
+      FROM procurement_bill_match_receipts br JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id
+      JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id
+      WHERE br.match_id=? ORDER BY f.fulfillment_date,f.id
+    "#),
+            (RD_PROGRESS_ORDERS, 3usize, r#"SELECT DISTINCT o.id,o.number,o.state,o.created_at FROM (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o WHERE o.company_id=? AND o.kind='purchase' AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders l WHERE l.request_id=? AND l.order_id=o.id)) ORDER BY o.created_at DESC,o.id DESC"#),
+            (RD_PROGRESS_QUANTITIES, 3usize, r#"SELECT COALESCE(SUM(l.quantity_milli),0) ordered_milli,COALESCE(SUM(l.fulfilled_milli),0) received_milli FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) l JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=l.order_id WHERE o.company_id=? AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id))"#),
+            (RD_PROGRESS_RECEIPTS, 3usize, r#"SELECT COUNT(*) receipt_count FROM (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=f.order_id WHERE o.company_id=? AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id))"#),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
             assert_eq!(read.scope, "holding");
             assert!(is_read(kind));
         }

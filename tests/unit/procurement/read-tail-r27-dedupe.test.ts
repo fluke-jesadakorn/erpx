@@ -17,10 +17,12 @@ describe('Procurement read-tail r27 parameterized family dedupe', () => {
   });
 
   test('both callers use the helper and keep no inline settings fragment', () => {
-    expect(src('rfqs.ts')).toContain('const currencyRead=settingsRead("currency",commercePlatformSources.commerce_settings);');
-    expect(src('supplier-bills.ts')).toContain('settingsRead("*",commercePlatformSources.commerce_settings)');
+    expect(src('rfqs.ts')).not.toContain('currencyRead');
+    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_CURRENCY');
+    expect(src('supplier-bills.ts')).not.toContain('settingsRead("*",commercePlatformSources.commerce_settings)');
+    expect(src('supplier-bills.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS');
     expect(src('rfqs.ts')).toContain('import {settingsRead} from \'./read-tail-r27\';');
-    expect(src('supplier-bills.ts')).toContain('import {settingsRead} from \'./read-tail-r27\';');
+    expect(src('supplier-bills.ts')).not.toContain('import {settingsRead} from \'./read-tail-r27\';');
     expect(src('rfqs.ts')).not.toContain('SELECT currency FROM (${commercePlatformSources.commerce_settings}) commerce_settings WHERE company_id=?`;');
     expect(src('supplier-bills.ts')).not.toContain('SELECT * FROM (${commercePlatformSources.commerce_settings}) commerce_settings WHERE company_id=?`');
   });

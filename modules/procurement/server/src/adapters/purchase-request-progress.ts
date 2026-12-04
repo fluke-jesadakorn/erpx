@@ -8,17 +8,16 @@ import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/na
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createPurchaseProgressApplication} from "@erpx/procurement-server/application/request-progress";
-import {nativeProcurementReadAll,PROCUREMENT_RD_REQUEST_ALLOCATIONS,PROCUREMENT_RD_PROGRESS_REQUEST_RFQS} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_REQUEST_ALLOCATIONS,PROCUREMENT_RD_PROGRESS_REQUEST_RFQS,PROCUREMENT_RD_PROGRESS_ORDERS,PROCUREMENT_RD_PROGRESS_QUANTITIES,PROCUREMENT_RD_PROGRESS_RECEIPTS} from "./native-procurement-read";
 import {requestOrderLink} from './read-tail-r19';
-import {orderScopedAggregate} from './read-tail-r30';
 import {progressOrderAggregate} from './read-tail-r32';
 import type {ProgressRow,PurchaseProgressRequest} from "@erpx/procurement-server/domain/request-progress";
 export type {PurchaseProgressState,PurchaseProgressStep,PurchaseRequestProgress} from "@erpx/procurement-server/domain/request-progress";
 async function facts(db:SqlDatabase,actor:WorkContext,request:PurchaseProgressRequest){
   const rfqs = (await nativeProcurementReadAll<ProgressRow>(PROCUREMENT_RD_PROGRESS_REQUEST_RFQS,[request.id,actor.companyId],db)).results;
-  const orders=(await db.prepare(orderScopedAggregate('DISTINCT o.id,o.number,o.state,o.created_at',`(${commercePlatformSources.commerce_orders}) o`,requestOrderLink("l","o"),'o'," AND o.kind='purchase'",' ORDER BY o.created_at DESC,o.id DESC')).bind(actor.companyId,request.purchase_order_id,request.id).all<ProgressRow>()).results;
-  const quantities=await db.prepare(orderScopedAggregate('COALESCE(SUM(l.quantity_milli),0) ordered_milli,COALESCE(SUM(l.fulfilled_milli),0) received_milli',`(${commercePlatformSources.commerce_order_lines}) l JOIN (${commercePlatformSources.commerce_orders}) o ON o.id=l.order_id`,requestOrderLink("link","o"),'o')).bind(actor.companyId,request.purchase_order_id,request.id).first<ProgressRow>();
-  const receipts=await db.prepare(orderScopedAggregate('COUNT(*) receipt_count',`(${commercePlatformSources.commerce_fulfillments}) f JOIN (${commercePlatformSources.commerce_orders}) o ON o.id=f.order_id`,requestOrderLink("link","o"),'o')).bind(actor.companyId,request.purchase_order_id,request.id).first<ProgressRow>();
+  const orders=(await nativeProcurementReadAll<ProgressRow>(PROCUREMENT_RD_PROGRESS_ORDERS,[actor.companyId,request.purchase_order_id,request.id],db)).results;
+  const quantities=await nativeProcurementReadFirst<ProgressRow>(PROCUREMENT_RD_PROGRESS_QUANTITIES,[actor.companyId,request.purchase_order_id,request.id],db);
+  const receipts=await nativeProcurementReadFirst<ProgressRow>(PROCUREMENT_RD_PROGRESS_RECEIPTS,[actor.companyId,request.purchase_order_id,request.id],db);
   const bills=await db
         .prepare(
           progressOrderAggregate(

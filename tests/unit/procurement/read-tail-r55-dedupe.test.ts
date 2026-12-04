@@ -71,6 +71,6 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(75);
-    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
+    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
   });
 });

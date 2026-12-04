@@ -40,6 +40,21 @@ import {
   PROCUREMENT_RD_RFQ_DETAIL_LINES,
   PROCUREMENT_RD_RFQ_DETAIL_EVENTS,
   PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
+  PROCUREMENT_RD_RFQ_OFFERS,
+  PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS,
+  PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES,
+  PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS,
+  PROCUREMENT_RD_RFQ_CURRENCY,
+  PROCUREMENT_RD_RFQ_WAREHOUSE,
+  PROCUREMENT_RD_RFQ_PRODUCT,
+  PROCUREMENT_RD_RFQ_SUPPLIER,
+  PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,
+  PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,
+  PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,
+  PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,
+  PROCUREMENT_RD_PROGRESS_ORDERS,
+  PROCUREMENT_RD_PROGRESS_QUANTITIES,
+  PROCUREMENT_RD_PROGRESS_RECEIPTS,
 } from '../../../modules/procurement/server/src/adapters/native-procurement-read';
 import { procurementInvoiceMatchForFinance } from '../../../modules/procurement/server/src/adapters/finance-entrypoint-queries';
 import { requestQuotation } from '../../../modules/procurement/server/src/adapters/people-app-entrypoint-facts';
@@ -48,6 +63,14 @@ import { documentPostingPreviewFacts } from '../../../modules/procurement/server
 import { EmployeeRequestsProcurementOwnedFacts } from '../../../modules/procurement/server/src/adapters/records-employee-requests-owned-facts';
 import { CommerceProcurementFacts } from '../../../modules/procurement/server/src/adapters/commerce-facts';
 import { nativeSupplierBillDetail, ownedSupplierBillDetail } from '../../../modules/procurement/ui/src/public/native-supplier-bill-detail-owned';
+import { orderedRead, pointRead } from '../../../modules/procurement/server/src/adapters/read-tail-sql';
+import { activeMasterLookup, orderScopedAggregate } from '../../../modules/procurement/server/src/adapters/read-tail-r30';
+import { requestOrderLink } from '../../../modules/procurement/server/src/adapters/read-tail-r19';
+import { expenseAccountBy } from '../../../modules/procurement/server/src/adapters/read-tail-r20';
+import { settingsRead } from '../../../modules/procurement/server/src/adapters/read-tail-r27';
+import { supplierDetailSelect } from '../../../modules/procurement/server/src/adapters/read-tail-r48';
+import { platformOwnerProjectionSources as commerceSources } from '../../../modules/commerce/server/src/adapters/platform-owner-projection-sources';
+import { platformOwnerProjectionSources as financeSources } from '../../../modules/finance/server/src/adapters/platform-owner-projection-sources';
 
 const envKey = 'ERPX_NATIVE_PROCUREMENT_CONFIG';
 const original = process.env[envKey];
@@ -85,6 +108,21 @@ const planned = {
   [PROCUREMENT_RD_RFQ_DETAIL_EVENTS]: 'SELECT * FROM procurement_rfq_events WHERE rfq_id=? ORDER BY version DESC',
   [PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR]: 'SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM procurement_rfqs WHERE id=? AND company_id=?',
   [PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE]: "SELECT (jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
+  [PROCUREMENT_RD_RFQ_OFFERS]: "SELECT o.*,p.name supplier_name FROM procurement_rfq_offers o JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) p ON p.id=o.supplier_id WHERE o.rfq_id=? ORDER BY o.rfq_version DESC",
+  [PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS]: "SELECT id,sku,name,unit FROM (SELECT \"id\",\"company_id\",\"sku\",\"name\",\"unit\",\"price_minor\",\"tax_bps\",\"status\",\"version\",\"tracking_mode\" FROM commerce_products) commerce_products WHERE company_id=? AND status='active' ORDER BY sku",
+  [PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES]: "SELECT id,name,branch_id FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"code\",\"name\",\"status\",\"version\" FROM commerce_warehouses) commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name",
+  [PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS]: "SELECT id,name FROM (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) finance_parties WHERE company_id=? AND kind='supplier' AND status='active' ORDER BY name",
+  [PROCUREMENT_RD_RFQ_CURRENCY]: "SELECT currency FROM (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) commerce_settings WHERE company_id=?",
+  [PROCUREMENT_RD_RFQ_WAREHOUSE]: "SELECT * FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"code\",\"name\",\"status\",\"version\" FROM commerce_warehouses) commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)",
+  [PROCUREMENT_RD_RFQ_PRODUCT]: "SELECT * FROM (SELECT \"id\",\"company_id\",\"sku\",\"name\",\"unit\",\"price_minor\",\"tax_bps\",\"status\",\"version\",\"tracking_mode\" FROM commerce_products) commerce_products WHERE id=? AND company_id=? AND status='active'",
+  [PROCUREMENT_RD_RFQ_SUPPLIER]: "SELECT * FROM (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND status='active' AND currency=?",
+  [PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS]: "SELECT * FROM (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) commerce_settings WHERE company_id=?",
+  [PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS]: "SELECT * FROM (SELECT \"id\",\"journal_id\",\"account_id\",\"description\",\"debit_minor\",\"credit_minor\",\"base_debit_minor\",\"base_credit_minor\",\"dimension_json\",\"ordinal\" FROM finance_journal_lines) finance_journal_lines WHERE journal_id=? ORDER BY ordinal",
+  [PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT]: "SELECT a.id FROM (SELECT \"id\",\"chart_id\",\"company_id\",\"code\",\"name\",\"category\",\"parent_id\",\"currency\",\"is_control\",\"status\",\"version\",\"created_at\",\"updated_at\",\"control_kind\" FROM finance_accounts) a JOIN (SELECT \"id\",\"company_id\",\"name\",\"base_currency\",\"accounting_basis\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\" FROM finance_charts) c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.chart_id=? AND a.currency=c.base_currency AND a.category='expense' AND a.status='active'",
+  [PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS]: "SELECT br.*,f.number receipt_number,f.fulfillment_date,f.version current_version,f.invoice_id,o.id order_id,o.number order_number\n      FROM procurement_bill_match_receipts br JOIN (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\" FROM commerce_fulfillments) f ON f.id=br.fulfillment_id\n      JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=f.order_id\n      WHERE br.match_id=? ORDER BY f.fulfillment_date,f.id\n    ",
+  [PROCUREMENT_RD_PROGRESS_ORDERS]: "SELECT DISTINCT o.id,o.number,o.state,o.created_at FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o WHERE o.company_id=? AND o.kind='purchase' AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders l WHERE l.request_id=? AND l.order_id=o.id)) ORDER BY o.created_at DESC,o.id DESC",
+  [PROCUREMENT_RD_PROGRESS_QUANTITIES]: "SELECT COALESCE(SUM(l.quantity_milli),0) ordered_milli,COALESCE(SUM(l.fulfilled_milli),0) received_milli FROM (SELECT \"id\",\"order_id\",\"product_id\",\"description\",\"quantity_milli\",\"fulfilled_milli\",\"price_minor\",\"tax_bps\",\"subtotal_minor\",\"tax_minor\",\"ordinal\",\"list_price_minor\",\"discount_bps\" FROM commerce_order_lines) l JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=l.order_id WHERE o.company_id=? AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id))",
+  [PROCUREMENT_RD_PROGRESS_RECEIPTS]: "SELECT COUNT(*) receipt_count FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\" FROM commerce_fulfillments) f JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=f.order_id WHERE o.company_id=? AND (o.id=? OR EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id))",
 };
 const stubFetch = (payload: unknown, status = 200) => {
   const fetchMock = vi.fn(async () => ({
@@ -743,6 +781,98 @@ describe('native Procurement caller-unit read plan', () => {
     );
     expect(policy).toContain('PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR');
     expect(policy).not.toContain('pointRead(');
+  });
+
+  it('plans the fixed RFQ master, supplier-bill and request-progress reads', async () => {
+    const cases = [
+      [PROCUREMENT_RD_RFQ_OFFERS, ['rfq-1']],
+      [PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS, ['company']],
+      [PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES, ['company', 'branch', 'branch']],
+      [PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS, ['company']],
+      [PROCUREMENT_RD_RFQ_CURRENCY, ['company']],
+      [PROCUREMENT_RD_RFQ_WAREHOUSE, ['warehouse-1', 'company', 'branch', 'branch']],
+      [PROCUREMENT_RD_RFQ_PRODUCT, ['product-1', 'company']],
+      [PROCUREMENT_RD_RFQ_SUPPLIER, ['supplier-1', 'company', 'USD']],
+      [PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS, ['company']],
+      [PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS, ['journal-1']],
+      [PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT, ['account-1', 'company', 'chart-1']],
+      [PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS, ['bill-1']],
+      [PROCUREMENT_RD_PROGRESS_ORDERS, ['company', 'order-1', 'request-1']],
+      [PROCUREMENT_RD_PROGRESS_QUANTITIES, ['company', 'order-1', 'request-1']],
+      [PROCUREMENT_RD_PROGRESS_RECEIPTS, ['company', 'order-1', 'request-1']],
+    ] as const;
+    for (const [kind, values] of cases) {
+      const row = { id: 'row-1' };
+      const fetchMock = stubFetch({ data: { statements: [{ sql: planned[kind], values }] } });
+      const { db, prepared, bound } = fakeDb([row]);
+      const result = await nativeProcurementReadAll<Record<string, unknown>>(kind, [...values], db as never);
+      expect(result.results).toEqual([row]);
+      expect(prepared).toEqual([planned[kind]]);
+      expect(bound).toEqual([[...values]]);
+      const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+      const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
+      expect(body.kind).toBe(kind);
+      expect(body.values).toEqual([...values]);
+      expect(JSON.stringify(body)).not.toContain('SELECT');
+    }
+    const parties = financeSources.finance_parties;
+    expect(orderedRead('o.*,p.name supplier_name', `procurement_rfq_offers o JOIN (${parties}) p ON p.id=o.supplier_id`, 'o.rfq_id=?', 'o.rfq_version DESC'))
+      .toBe(planned[PROCUREMENT_RD_RFQ_OFFERS]);
+    expect(activeMasterLookup('id,sku,name,unit', `${commerceSources.commerce_products}`, 'commerce_products', 'sku'))
+      .toBe(planned[PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS]);
+    expect(activeMasterLookup('id,name,branch_id', `${commerceSources.commerce_warehouses}`, 'commerce_warehouses', 'name', '', ' AND (?::text IS NULL OR branch_id=?)'))
+      .toBe(planned[PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES]);
+    expect(activeMasterLookup('id,name', `${parties}`, 'finance_parties', 'name', " AND kind='supplier'"))
+      .toBe(planned[PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS]);
+    expect(settingsRead('currency', commerceSources.commerce_settings)).toBe(planned[PROCUREMENT_RD_RFQ_CURRENCY]);
+    expect(pointRead('*', `(${commerceSources.commerce_warehouses}) commerce_warehouses`, " AND status='active' AND (?::text IS NULL OR branch_id=?)"))
+      .toBe(planned[PROCUREMENT_RD_RFQ_WAREHOUSE]);
+    expect(pointRead('*', `(${commerceSources.commerce_products}) commerce_products`, " AND status='active'"))
+      .toBe(planned[PROCUREMENT_RD_RFQ_PRODUCT]);
+    expect(pointRead('*', `(${parties}) finance_parties`, " AND kind='supplier' AND status='active' AND currency=?"))
+      .toBe(planned[PROCUREMENT_RD_RFQ_SUPPLIER]);
+    expect(settingsRead('*', commerceSources.commerce_settings)).toBe(planned[PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS]);
+    expect(`SELECT * FROM (${financeSources.finance_journal_lines}) finance_journal_lines WHERE journal_id=? ORDER BY ordinal`)
+      .toBe(planned[PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS]);
+    expect(expenseAccountBy(financeSources.finance_accounts, financeSources.finance_charts, 'a.id'))
+      .toBe(planned[PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT]);
+    expect(supplierDetailSelect(
+      'br.*,f.number receipt_number,f.fulfillment_date,f.version current_version,f.invoice_id,o.id order_id,o.number order_number',
+      `procurement_bill_match_receipts br JOIN (${commerceSources.commerce_fulfillments}) f ON f.id=br.fulfillment_id
+      JOIN (${commerceSources.commerce_orders}) o ON o.id=f.order_id
+      WHERE br.match_id=? ORDER BY f.fulfillment_date,f.id
+    `,
+      '\n      ',
+    )).toBe(planned[PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS]);
+    expect(orderScopedAggregate('DISTINCT o.id,o.number,o.state,o.created_at', `(${commerceSources.commerce_orders}) o`, requestOrderLink('l', 'o'), 'o', " AND o.kind='purchase'", ' ORDER BY o.created_at DESC,o.id DESC'))
+      .toBe(planned[PROCUREMENT_RD_PROGRESS_ORDERS]);
+    expect(orderScopedAggregate('COALESCE(SUM(l.quantity_milli),0) ordered_milli,COALESCE(SUM(l.fulfilled_milli),0) received_milli', `(${commerceSources.commerce_order_lines}) l JOIN (${commerceSources.commerce_orders}) o ON o.id=l.order_id`, requestOrderLink('link', 'o'), 'o'))
+      .toBe(planned[PROCUREMENT_RD_PROGRESS_QUANTITIES]);
+    expect(orderScopedAggregate('COUNT(*) receipt_count', `(${commerceSources.commerce_fulfillments}) f JOIN (${commerceSources.commerce_orders}) o ON o.id=f.order_id`, requestOrderLink('link', 'o'), 'o'))
+      .toBe(planned[PROCUREMENT_RD_PROGRESS_RECEIPTS]);
+
+    const rfqs = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/rfqs.ts', import.meta.url),
+      'utf8',
+    );
+    expect(rfqs).not.toContain('orderedRead(');
+    expect(rfqs).not.toContain('activeMasterLookup');
+    expect(rfqs).not.toContain('currencyRead');
+    expect(rfqs).toContain('PROCUREMENT_RD_RFQ_OFFERS');
+    const bills = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/supplier-bills.ts', import.meta.url),
+      'utf8',
+    );
+    expect(bills).not.toContain('settingsRead');
+    expect(bills).not.toContain('finance_journal_lines');
+    expect(bills).toContain('PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS');
+    expect(bills).toContain('PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT');
+    const progress = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/purchase-request-progress.ts', import.meta.url),
+      'utf8',
+    );
+    expect(progress).not.toContain('orderScopedAggregate');
+    expect(progress).toContain('PROCUREMENT_RD_PROGRESS_ORDERS');
   });
 
   it('fails closed when the native transport is not configured', async () => {

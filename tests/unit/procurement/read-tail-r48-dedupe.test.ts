@@ -37,14 +37,16 @@ describe('Procurement read-tail r48 supplier detail head dedupe', () => {
     const p = src('supplier-promises.ts');
     expect(b).toContain("import {supplierDetailSelect} from './read-tail-r48';");
     expect(p).toContain("import {supplierDetailSelect} from './read-tail-r48';");
-    expect(count(b, '${supplierDetailSelect(')).toBe(2);
+    expect(count(b, '${supplierDetailSelect(')).toBe(1);
     expect(count(p, 'write.prepare(supplierDetailSelect(')).toBe(1);
-    expect(count(b, ').bind(id).all<Row>()')).toBe(3);
+    expect(count(b, ').bind(id).all<Row>()')).toBe(1);
     expect(count(p, ').bind(id).all<Row>()')).toBe(1);
     expect(b).not.toContain('SELECT l.*,ol.description');
     expect(b).not.toContain('SELECT br.*,f.number receipt_number');
     expect(p).not.toContain('SELECT l.*,p.sku');
-    for (const { head } of ORACLES) expect(b + p).toContain(head);
+    expect(b).toContain(ORACLES[0]!.head);
+    expect(b).not.toContain(ORACLES[1]!.head);
+    expect(p).toContain(ORACLES[2]!.head);
   });
 
   test('witnesses, locks and r47 settlement facts stay untouched', () => {
@@ -72,6 +74,6 @@ describe('Procurement read-tail r48 supplier detail head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(90);
-    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
+    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
   });
 });

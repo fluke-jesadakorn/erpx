@@ -51,6 +51,21 @@ export const PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE = 'procurement_rd_attac
 export const PROCUREMENT_RD_RFQ_DETAIL_LINES = 'procurement_rd_rfq_detail_lines';
 export const PROCUREMENT_RD_RFQ_DETAIL_EVENTS = 'procurement_rd_rfq_detail_events';
 export const PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR = 'procurement_rd_attachment_policy_rfq_descriptor';
+export const PROCUREMENT_RD_RFQ_OFFERS = 'procurement_rd_rfq_offers';
+export const PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS = 'procurement_rd_rfq_active_products';
+export const PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES = 'procurement_rd_rfq_active_warehouses';
+export const PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS = 'procurement_rd_rfq_active_suppliers';
+export const PROCUREMENT_RD_RFQ_CURRENCY = 'procurement_rd_rfq_currency';
+export const PROCUREMENT_RD_RFQ_WAREHOUSE = 'procurement_rd_rfq_warehouse';
+export const PROCUREMENT_RD_RFQ_PRODUCT = 'procurement_rd_rfq_product';
+export const PROCUREMENT_RD_RFQ_SUPPLIER = 'procurement_rd_rfq_supplier';
+export const PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS = 'procurement_rd_supplier_bill_settings';
+export const PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS = 'procurement_rd_supplier_bill_postings';
+export const PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT = 'procurement_rd_supplier_bill_variance_account';
+export const PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS = 'procurement_rd_supplier_bill_detail_receipts';
+export const PROCUREMENT_RD_PROGRESS_ORDERS = 'procurement_rd_progress_orders';
+export const PROCUREMENT_RD_PROGRESS_QUANTITIES = 'procurement_rd_progress_quantities';
+export const PROCUREMENT_RD_PROGRESS_RECEIPTS = 'procurement_rd_progress_receipts';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PROCUREMENT_NATIVE_READ_UNAVAILABLE', 'The native Procurement read service is unavailable.');

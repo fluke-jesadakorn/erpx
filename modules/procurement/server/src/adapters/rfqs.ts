@@ -18,14 +18,14 @@ import {requestQuotationSource,requestVersionGuard} from '@erpx/records-server/p
 import {serviceAuthoritySnapshot} from "@erpx/support-server/public/service-access";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {nativeRfqNotification} from "./native-rfq-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST,PROCUREMENT_RD_RFQ_DETAIL_LINES,PROCUREMENT_RD_RFQ_DETAIL_EVENTS} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST,PROCUREMENT_RD_RFQ_DETAIL_LINES,PROCUREMENT_RD_RFQ_DETAIL_EVENTS,PROCUREMENT_RD_RFQ_OFFERS,PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS,PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES,PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS,PROCUREMENT_RD_RFQ_CURRENCY,PROCUREMENT_RD_RFQ_WAREHOUSE,PROCUREMENT_RD_RFQ_PRODUCT,PROCUREMENT_RD_RFQ_SUPPLIER} from "./native-procurement-read";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createRfqApplication,type RfqPorts,type RfqMutation} from "@erpx/procurement-server/application/rfqs";
 import type {RfqRow as Row,RfqOrderInput} from "@erpx/procurement-server/domain/rfqs";
 import {rfqActionSchema} from "@erpx/procurement-server/domain/rfqs";
 import {procurementPurchaseAccess,requireProcurementPurchasedRead,withProcurementPurchasedCommand,prepareRfqPurchaseHandoff} from "@erpx/procurement-server/adapters/purchases";
-import {branchDepartmentScope,pointRead,orderedRead} from './read-tail-sql';
-import {versionStatusScopeGuard,activeMasterLookup} from './read-tail-r30';
+import {branchDepartmentScope,pointRead} from './read-tail-sql';
+import {versionStatusScopeGuard} from './read-tail-r30';
 import {pointVersionGuard} from './read-tail-r19';
 import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';
 import {settingsRead} from './read-tail-r27';
@@ -34,7 +34,6 @@ export {rfqCreateSchema,rfqActionSchema} from "@erpx/procurement-server/domain/r
 type Evidence=Awaited<ReturnType<typeof prepareAttachmentBinding>>;
 type Authority=SqlStatement[];
 const scope=branchDepartmentScope("r");
-const currencyRead=settingsRead("currency",commercePlatformSources.commerce_settings);
 const args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];
 function guard(db:SqlDatabase,a:WorkContext,r:Row,key:string,version:number){return assertion(db,key,'rfq-version',versionStatusScopeGuard("procurement_rfqs","r",scope),[r.id,version,r.status,...args(a)]);}
 function event(db:SqlDatabase,a:WorkContext,id:string,key:string,version:number,action:string,evidence:string,offer:string|null,now:number){return nativeProcurementStatement('procurement_stmt_11', { now: Date.now() }).bind(`rfq-event-${key}`,id,version,action,a.userId,evidence,offer,now);}
@@ -46,21 +45,21 @@ function application(a:WorkContext,provided?:SqlDatabase){
  rfq:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_SCOPED_DETAIL,[id,...args(a)],await database()),
  detail:async(id)=>{const write=await database();const [lines,offers,offerLines,events]=await Promise.all([
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_DETAIL_LINES,[id],write),
- write.prepare(orderedRead('o.*,p.name supplier_name',`procurement_rfq_offers o JOIN (${financePlatformSources.finance_parties}) p ON p.id=o.supplier_id`,'o.rfq_id=?','o.rfq_version DESC')).bind(id).all<Row>(),
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_OFFERS,[id],write),
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_OFFER_LINES,[id],write),
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_DETAIL_EVENTS,[id],write)]);return {lines:lines.results,offers:offers.results,offerLines:offerLines.results,events:events.results};},
  workspace:async()=>{const write=await database();const [rfqs,products,warehouses,suppliers,config]=await Promise.all([
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_SCOPED_LIST,args(a),write),
- write.prepare(activeMasterLookup('id,sku,name,unit',`${commercePlatformSources.commerce_products}`,'commerce_products','sku')).bind(a.companyId).all<Row>(),
- write.prepare(activeMasterLookup('id,name,branch_id',`${commercePlatformSources.commerce_warehouses}`,'commerce_warehouses','name',''," AND (?::text IS NULL OR branch_id=?)")).bind(a.companyId,a.branchId,a.branchId).all<Row>(),
- write.prepare(activeMasterLookup('id,name',`${financePlatformSources.finance_parties}`,'finance_parties','name'," AND kind='supplier'")).bind(a.companyId).all<Row>(),
- write.prepare(currencyRead).bind(a.companyId).first<Row>()]);return {rfqs:rfqs.results,products:products.results,warehouses:warehouses.results,suppliers:suppliers.results,currency:String(config?.currency??'')};},
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_ACTIVE_PRODUCTS,[a.companyId],write),
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_ACTIVE_WAREHOUSES,[a.companyId,a.branchId,a.branchId],write),
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_ACTIVE_SUPPLIERS,[a.companyId],write),
+ nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_CURRENCY,[a.companyId],write)]);return {rfqs:rfqs.results,products:products.results,warehouses:warehouses.results,suppliers:suppliers.results,currency:String(config?.currency??'')};},
  sourceState:async(id)=>(await database()).prepare(pointRead('state,evidence_version,items_json,approval_json',`(${recordsPlatformSources.employee_requests}) employee_requests`)).bind(id,a.companyId).first<Row>(),
  quotationSource:async(id)=>requestQuotationSource(await database(),a,id),currentQuotationSource:async(id)=>{try{return await requestQuotationSource(await database(),a,id);}catch(error){if(error instanceof ApiError&&[403,404,409].includes(error.status))return null;throw error;}},
- configuration:async()=>(await database()).prepare(currencyRead).bind(a.companyId).first<Row>(),
- warehouse:async(id)=>(await database()).prepare(pointRead('*',`(${commercePlatformSources.commerce_warehouses}) commerce_warehouses`,` AND status='active' AND (?::text IS NULL OR branch_id=?)`)).bind(id,a.companyId,a.branchId,a.branchId).first<Row>(),
- product:async(id)=>(await database()).prepare(pointRead('*',`(${commercePlatformSources.commerce_products}) commerce_products`,` AND status='active'`)).bind(id,a.companyId).first<Row>(),
- supplier:async(id,currency)=>(await database()).prepare(pointRead('*',`(${financePlatformSources.finance_parties}) finance_parties`,` AND kind='supplier' AND status='active' AND currency=?`)).bind(id,a.companyId,currency).first<Row>(),
+ configuration:async()=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_CURRENCY,[a.companyId],await database()),
+ warehouse:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_WAREHOUSE,[id,a.companyId,a.branchId,a.branchId],await database()),
+ product:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_PRODUCT,[id,a.companyId],await database()),
+ supplier:async(id,currency)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_SUPPLIER,[id,a.companyId,currency],await database()),
  prepareSource:async(source,key)=>{const write=await database(),snapshot=await serviceAuthoritySnapshot(write,a.companyId);return [...snapshot(key),requestVersionGuard(write,key,source.request)];},
  prepareEvidence:async(id,offer,input,key)=>prepareAttachmentBinding(await database(),a,{attachmentSetIds:input.attachmentSetIds,bindingContract:{targetType:'procurement_rfq',bindingType:'procurement_rfq_offer',contexts:[{purposeKey:'supplier_quotation',componentKind:'action',componentRef:'supplier-offer'}]},targetId:id,expectedTargetVersion:input.expectedVersion,commandId:key,bindingId:offer}),
  commit:async(m,result)=>commit(await database(),a,m,result),

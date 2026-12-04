@@ -26,9 +26,10 @@ describe('Procurement read-tail r19 byte-identical / parameterized dedupe', () =
   });
 
   test('request-order link guards render the exact original literals with binds unchanged', () => {
+    expect(requestOrderLink('l', 'o')).toBe('EXISTS(SELECT 1 FROM procurement_request_orders l WHERE l.request_id=? AND l.order_id=o.id)');
+    expect(requestOrderLink('link', 'o')).toBe('EXISTS(SELECT 1 FROM procurement_request_orders link WHERE link.request_id=? AND link.order_id=o.id)');
     const families: [string, string][] = [
-      ['l', 'o'], ['link', 'o'], ['link', 'covered_order'],
-      ['link', 'matched_order'], ['link', 'paid_order'],
+      ['link', 'covered_order'], ['link', 'matched_order'], ['link', 'paid_order'],
     ];
     const s = src('purchase-request-progress.ts');
     for (const [link, order] of families) {
@@ -37,6 +38,8 @@ describe('Procurement read-tail r19 byte-identical / parameterized dedupe', () =
       expect(s).not.toContain(literal);
       expect(s).toContain(`requestOrderLink("${link}","${order}")`);
     }
+    expect(s).not.toContain('requestOrderLink("l","o")');
+    expect(s).toContain('PROCUREMENT_RD_PROGRESS_ORDERS');
     expect(s).toContain('.bind(actor.companyId,request.purchase_order_id,request.id,actor.companyId,request.purchase_order_id,request.id)');
   });
 

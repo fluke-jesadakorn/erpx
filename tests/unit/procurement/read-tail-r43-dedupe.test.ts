@@ -61,13 +61,15 @@ describe('Procurement read-tail r43 parameterized family dedupe', () => {
     expect(bills).toContain('expenseAccountBy(financePlatformSources.finance_accounts,financePlatformSources.finance_charts,"a.id,a.code,a.name",{idGuard:"",order:" ORDER BY a.code"})');
     expect(bills).not.toContain('SELECT count(DISTINCT c.user_id) n FROM (${identity_accessPlatformSources.assignments})');
     expect(bills).not.toContain('SELECT a.id,a.code,a.name FROM (${financePlatformSources.finance_accounts})');
-    expect(bills).toContain("settingsRead(\"*\",commercePlatformSources.commerce_settings)");
+    expect(bills).not.toContain("settingsRead(\"*\",commercePlatformSources.commerce_settings)");
+    expect(bills).toContain('PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS');
     expect(bills).toContain(".bind(actor.companyId,row.branch_id,row.department_id,row.created_by,row.created_by).first('n')");
     expect(bills).toContain('.bind(actor.companyId, bill.chart_id).all<Row>()');
     const rfqs = src('rfqs.ts');
     expect(rfqs).toContain('`EXISTS(${settingsRead("1",commercePlatformSources.commerce_settings," AND currency=?")})`');
     expect(rfqs).not.toContain('EXISTS(SELECT 1 FROM (${commercePlatformSources.commerce_settings}) commerce_settings WHERE company_id=? AND currency=?)');
-    expect(rfqs).toContain('const currencyRead=settingsRead("currency",commercePlatformSources.commerce_settings);');
+    expect(rfqs).not.toContain('currencyRead');
+    expect(rfqs).toContain('PROCUREMENT_RD_RFQ_CURRENCY');
   });
 
   test('no write, lock, command_receipts or r17-r41 helper export was touched', () => {
@@ -102,6 +104,6 @@ describe('Procurement read-tail r43 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(106);
-    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
+    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
   });
 });

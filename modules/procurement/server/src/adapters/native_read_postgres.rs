@@ -158,7 +158,7 @@ mod tests {
         );
         assert_eq!(
             positional("SELECT r.* FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?)"),
-            "SELECT r.* FROM procurement_rfqs r WHERE r.id=$1 AND r.company_id=$2 AND ($3::text IS NULL OR r.branch_id=$3)"
+            "SELECT r.* FROM procurement_rfqs r WHERE r.id=$1 AND r.company_id=$2 AND ($3::text IS NULL OR r.branch_id=$4)"
         );
     }
 

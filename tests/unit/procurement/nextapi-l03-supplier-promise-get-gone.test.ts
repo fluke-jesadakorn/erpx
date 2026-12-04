@@ -7,7 +7,6 @@ const text = (path: string) => readFileSync(from(path), 'utf8');
 const shared = 'products/supply/ui/src/routes/api/v1/holdings/[holdingSlug]/supplier-promises/[id]/route.ts';
 const appExports = [
   'apps/supply/src/app/api/v1/holdings/[holdingSlug]/supplier-promises/[id]/route.ts',
-  'apps/compat/src/app/api/v1/holdings/[holdingSlug]/supplier-promises/[id]/route.ts',
 ];
 const nativeRouter = 'modules/procurement/server/src/adapters/supplier_promise_command_http.rs';
 const nativeHttpTest = 'tests/unit/procurement/rust-supplier-promise-detail-http.test.rs';

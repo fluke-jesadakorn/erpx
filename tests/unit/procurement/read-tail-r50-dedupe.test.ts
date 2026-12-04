@@ -43,8 +43,9 @@ const ORACLES = [
 const BEFORE: Record<string, string> = {
   'read-tail-r23.ts': '81d376cdbbdce60b0703738bb627c732ebcc8347a9a9da79c0cce143701d5d96',
   'read-tail-r25.ts': 'd7c34051d679e09ed2389b10641a5456a7724f6bf0e3fe41487c5ce4523510a8',
-  // This pin includes the later retirement of the supplier policy branch.
-  'supplier-bills.ts': '1a3e1d91d4237e837d2f60a6402a5e1b8dc6ff247dbfdf9afd05e03a0c1d5450',
+  // This pin includes the later retirements of the supplier policy branch and
+  // the r56 native settings/posting/variance/detail-receipt reads.
+  'supplier-bills.ts': 'fa3cab8666472248841f84a5a8ffb7bd5f7f183806840369fbb7b9f7a7eaef18',
 };
 const revert = (s: string) => s
   .replace(/^import \{billMatchReceiptHead\} from '\.\/read-tail-r50';\n/m, '')
@@ -148,6 +149,6 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(85);
-    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
+    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
   });
 });

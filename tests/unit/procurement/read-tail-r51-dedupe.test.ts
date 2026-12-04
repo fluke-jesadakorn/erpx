@@ -125,7 +125,7 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
     expect(sha(src('read-tail-r23.ts'))).toBe('b1f282c6de197c6681cb53bea93075a89fd9d16684d7d039af4ffe44d0c5548e');
     expect(sha(src('read-tail-r25.ts'))).toBe('61c9ca5ddd4cf429652ba5f4b0f8130bc065150070f5f6bc29c8a723f9c94bb2');
-    expect(sha(src('supplier-bills.ts'))).toBe('09befdd093ac5b957a5bcf7ddd9bb0c7d74d4d9cc766dda7d450035fbcf5ec94');
+    expect(sha(src('supplier-bills.ts'))).toBe('df2a88b49f2696edb4b3bf8fc7253af5cac53c705f069a39252f00e852d350f8');
   });
 
   test('worktree SELECT count is 82 - 2 + 1 = 81', () => {
@@ -141,6 +141,6 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(81);
-    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
+    expect(total).toBe(69); // r56 native fixed read family cut one TS SELECT literal (70 -> 69).
   });
 });
