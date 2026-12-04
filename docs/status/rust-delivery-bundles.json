@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27575,
+    "revision": 27586,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-j",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T19:03:24.827Z",
-      "heartbeatAt": "2026-12-04T21:02:40.659Z",
-      "expiresAt": "2026-12-04T21:32:40.659Z",
+      "heartbeatAt": "2026-12-04T21:07:52.529Z",
+      "expiresAt": "2026-12-04T21:37:52.529Z",
       "generation": 290,
       "tokenHash": "e71e9a25ed99d5bad92a8c141872b4825a3121c18008c54aa94e7069bd247fd4"
     },
@@ -18920,8 +18920,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:21:28.115Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
+          "heartbeatAt": "2026-12-04T21:07:52.529Z",
+          "expiresAt": "2026-12-04T21:37:52.529Z",
           "generation": 290
         },
         "baseSha": "411ce3afa34dc95adf8ded0485b7f14a84e5c9d1",
@@ -120585,7 +120585,7 @@
         "owner": "billing",
         "title": "Billing TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120597,17 +120597,10 @@
         "resources": [
           "owner:billing"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-j",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T20:23:52.015Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
-          "generation": 290
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "claim": null,
+        "baseSha": "033a1db4b5369de049f23c11b112e6990e9816a3",
+        "implementedCommit": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+        "lastPushedSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -120627,18 +120620,41 @@
             "command": "vitest billing (91) + tsc server-billing",
             "result": "passed",
             "sourceSha": "7783536d8"
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "69 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "33 files, 259 tests."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "Billing 44 -> 27 sites."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": "handoff",
+        "nextAction": "Billing reads native at ba4be8f36dba1299a78fec7501d53aa4fd670ec6; remaining Commercial composed and variable-fragment scans.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wZ16",
-          "at": "2026-11-23T20:10:54.137Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T21:05:39.107Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Billing reads native at ba4be8f36dba1299a78fec7501d53aa4fd670ec6; remaining Commercial composed and variable-fragment scans."
         },
         "scopeRefinementRequired": false
       },
@@ -210633,8 +210649,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T20:21:59.042Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
+          "heartbeatAt": "2026-12-04T21:07:52.529Z",
+          "expiresAt": "2026-12-04T21:37:52.529Z",
           "generation": 290
         },
         "baseSha": null,
@@ -234855,8 +234871,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T20:22:01.433Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
+          "heartbeatAt": "2026-12-04T21:07:52.529Z",
+          "expiresAt": "2026-12-04T21:37:52.529Z",
           "generation": 290
         },
         "baseSha": null,
@@ -234932,8 +234948,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T20:22:00.010Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
+          "heartbeatAt": "2026-12-04T21:07:52.529Z",
+          "expiresAt": "2026-12-04T21:37:52.529Z",
           "generation": 290
         },
         "baseSha": null,
@@ -235713,8 +235729,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T20:22:00.936Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
+          "heartbeatAt": "2026-12-04T21:07:52.529Z",
+          "expiresAt": "2026-12-04T21:37:52.529Z",
           "generation": 290
         },
         "baseSha": null,
@@ -236823,8 +236839,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T20:22:02.103Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
+          "heartbeatAt": "2026-12-04T21:07:52.529Z",
+          "expiresAt": "2026-12-04T21:37:52.529Z",
           "generation": 290
         },
         "baseSha": null,
@@ -238279,31 +238295,43 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "4630b8b475bd9482f058172f55738c84a2d34345",
+        "implementedCommit": "093fa7fad8d00d4f5aa04a73bfe8ac84f9544190",
+        "lastPushedSha": "093fa7fad8d00d4f5aa04a73bfe8ac84f9544190",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "093fa7fad8d00d4f5aa04a73bfe8ac84f9544190",
+            "detail": "219 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/finance/native-finance-read-plan.test.ts tests/unit/finance/read-tail-r52-dedupe.test.ts tests/unit/finance/read-tail-r59-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "093fa7fad8d00d4f5aa04a73bfe8ac84f9544190",
+            "detail": "3 files, 158 tests."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "093fa7fad8d00d4f5aa04a73bfe8ac84f9544190",
+            "detail": "Finance 857 -> 839 sites."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T20:21:58.120Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
-          "generation": 290
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T20:34:22.392Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T21:08:25.993Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported cut landed; next family queued"
+          "nextAction": "Finance asset policies native at 093fa7fad8d00d4f5aa04a73bfe8ac84f9544190; remaining dynamic IN lists and cross-owner snapshots."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-11",
@@ -238316,7 +238344,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported cut landed; next family queued"
+        "nextAction": "Finance asset policies native at 093fa7fad8d00d4f5aa04a73bfe8ac84f9544190; remaining dynamic IN lists and cross-owner snapshots."
       },
       {
         "goalId": "G4",
@@ -238875,31 +238903,71 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+        "implementedCommit": "4630b8b475bd9482f058172f55738c84a2d34345",
+        "lastPushedSha": "4630b8b475bd9482f058172f55738c84a2d34345",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "115 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=commerce.native-commerce-read.unit",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "44 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "Commerce 206 -> 187 sites."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "115 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=commerce.native-commerce-read.unit",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "44 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "ba4be8f36dba1299a78fec7501d53aa4fd670ec6",
+            "detail": "Commerce 206 -> 187 sites."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T20:21:59.560Z",
-          "heartbeatAt": "2026-12-04T21:02:40.659Z",
-          "expiresAt": "2026-12-04T21:32:40.659Z",
-          "generation": 290
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-commerce",
-          "at": "2026-11-25T20:40:23.889Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T21:08:14.077Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported cut landed; next family queued"
+          "nextAction": "Commerce reads native at 4630b8b47; remaining stock projections, cross-owner locks and dynamic IN lists."
         },
         "scopeRefinementRequired": false,
         "id": "retire.commerce.next-read-family-17",
@@ -238912,7 +238980,7 @@
         "resources": [
           "owner:commerce"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported cut landed; next family queued"
+        "nextAction": "Commerce reads native at 4630b8b47; remaining stock projections, cross-owner locks and dynamic IN lists."
       },
       {
         "goalId": "G4",
@@ -290800,8 +290868,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 8,
-        "ready_for_integration": 63,
+        "in_progress": 5,
+        "ready_for_integration": 66,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 582,
@@ -290810,7 +290878,7 @@
       }
     },
     "lastCoordinatorGeneration": 290,
-    "updatedAt": "2026-12-04T21:02:42.397Z",
+    "updatedAt": "2026-12-04T21:08:26.004Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
