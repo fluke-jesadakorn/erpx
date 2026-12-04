@@ -164,6 +164,18 @@ export const FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS = 'finance_rd_asset_policy
 export const FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS = 'finance_rd_asset_policy_workspace_books';
 export const FINANCE_RD_ASSET_POLICY_DISPOSAL = 'finance_rd_asset_policy_disposal';
 export const FINANCE_RD_ASSET_POLICY_GAIN_LOSS = 'finance_rd_asset_policy_gain_loss';
+export const FINANCE_RD_ASSET_POLICY_ASSET = 'finance_rd_asset_policy_asset';
+export const FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING = 'finance_rd_asset_policy_disposal_pending';
+export const FINANCE_RD_ASSET_POLICY_EDITION_ROW = 'finance_rd_asset_policy_edition_row';
+export const FINANCE_RD_ASSET_POLICY_LEGACY_COUNT = 'finance_rd_asset_policy_legacy_count';
+export const FINANCE_RD_ASSET_POLICY_RUN_PENDING = 'finance_rd_asset_policy_run_pending';
+export const FINANCE_RD_ASSET_POLICY_OPEN_PERIOD = 'finance_rd_asset_policy_open_period';
+export const FINANCE_RD_ASSET_POLICY_RUN_ROW = 'finance_rd_asset_policy_run_row';
+export const FINANCE_RD_ASSET_POLICY_EDITION_PENDING = 'finance_rd_asset_policy_edition_pending';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES = 'finance_rd_asset_policy_workspace_policies';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS = 'finance_rd_asset_policy_workspace_runs';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS = 'finance_rd_asset_policy_workspace_periods';
+export const FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET = 'finance_rd_asset_policy_disposal_asset';
 export const FINANCE_RD_FIN_COMMAND_EXISTS = 'finance_rd_fin_command_exists';
 export const FINANCE_RD_FIN_CHART_ROW = 'finance_rd_fin_chart_row';
 export const FINANCE_RD_FIN_ACCOUNT_ROW = 'finance_rd_fin_account_row';
@@ -302,6 +314,8 @@ export const FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE = 'finance_guard_consolidati
 export const FINANCE_GUARD_CONSOLIDATION_RUN_VERSION = 'finance_guard_consolidation_run_version';
 export const FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE = 'finance_guard_intercompany_entity_unique';
 export const FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT = 'finance_guard_intercompany_event_independent';
+export const FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION = 'finance_guard_asset_policy_edition_version';
+export const FINANCE_GUARD_ASSET_POLICY_RUN_VERSION = 'finance_guard_asset_policy_run_version';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');

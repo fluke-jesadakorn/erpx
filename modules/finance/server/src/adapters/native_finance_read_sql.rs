@@ -1460,6 +1460,130 @@ const READ_ASSET_POLICY_GAIN_LOSS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the `finance-asset-policies` asset-by-id read. Caller
+/// binds `[id, companyId]` and takes the first row.
+pub const RD_ASSET_POLICY_ASSET: &str = "finance_rd_asset_policy_asset";
+const SQL_RD_ASSET_POLICY_ASSET: &str = "SELECT a.*,c.chart_id FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id WHERE a.id=? AND a.company_id=?";
+const READ_ASSET_POLICY_ASSET: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_ASSET,
+    sql: SQL_RD_ASSET_POLICY_ASSET,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the draft-disposal probe. Caller binds `[assetId]`.
+pub const RD_ASSET_POLICY_DISPOSAL_PENDING: &str = "finance_rd_asset_policy_disposal_pending";
+const SQL_RD_ASSET_POLICY_DISPOSAL_PENDING: &str = "SELECT 1 FROM finance_asset_disposals WHERE asset_id=? AND status='draft'";
+const READ_ASSET_POLICY_DISPOSAL_PENDING: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_DISPOSAL_PENDING,
+    sql: SQL_RD_ASSET_POLICY_DISPOSAL_PENDING,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the policy-edition point read. Caller binds `[id, companyId]`.
+pub const RD_ASSET_POLICY_EDITION_ROW: &str = "finance_rd_asset_policy_edition_row";
+const SQL_RD_ASSET_POLICY_EDITION_ROW: &str = "SELECT * FROM finance_asset_policy_editions WHERE id=? AND company_id=?";
+const READ_ASSET_POLICY_EDITION_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_EDITION_ROW,
+    sql: SQL_RD_ASSET_POLICY_EDITION_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the legacy depreciation count. Caller binds `[assetId]`
+/// and projects `n`.
+pub const RD_ASSET_POLICY_LEGACY_COUNT: &str = "finance_rd_asset_policy_legacy_count";
+const SQL_RD_ASSET_POLICY_LEGACY_COUNT: &str = "SELECT count(*) n FROM finance_asset_depreciations WHERE asset_id=?";
+const READ_ASSET_POLICY_LEGACY_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_LEGACY_COUNT,
+    sql: SQL_RD_ASSET_POLICY_LEGACY_COUNT,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the draft policy-run probe. Caller binds `[assetId]`.
+pub const RD_ASSET_POLICY_RUN_PENDING: &str = "finance_rd_asset_policy_run_pending";
+const SQL_RD_ASSET_POLICY_RUN_PENDING: &str = "SELECT 1 FROM finance_asset_policy_runs WHERE asset_id=? AND status='draft'";
+const READ_ASSET_POLICY_RUN_PENDING: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_RUN_PENDING,
+    sql: SQL_RD_ASSET_POLICY_RUN_PENDING,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the covered open-period probe. Caller binds
+/// `[periodId, companyId, entryDate, entryDate2]`.
+pub const RD_ASSET_POLICY_OPEN_PERIOD: &str = "finance_rd_asset_policy_open_period";
+const SQL_RD_ASSET_POLICY_OPEN_PERIOD: &str = "SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?";
+const READ_ASSET_POLICY_OPEN_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_OPEN_PERIOD,
+    sql: SQL_RD_ASSET_POLICY_OPEN_PERIOD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the policy-run point read. Caller binds `[id, companyId]`.
+pub const RD_ASSET_POLICY_RUN_ROW: &str = "finance_rd_asset_policy_run_row";
+const SQL_RD_ASSET_POLICY_RUN_ROW: &str = "SELECT * FROM finance_asset_policy_runs WHERE id=? AND company_id=?";
+const READ_ASSET_POLICY_RUN_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_RUN_ROW,
+    sql: SQL_RD_ASSET_POLICY_RUN_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the draft policy-edition probe. Caller binds `[assetId]`.
+pub const RD_ASSET_POLICY_EDITION_PENDING: &str = "finance_rd_asset_policy_edition_pending";
+const SQL_RD_ASSET_POLICY_EDITION_PENDING: &str = "SELECT 1 FROM finance_asset_policy_editions WHERE asset_id=? AND status='draft'";
+const READ_ASSET_POLICY_EDITION_PENDING: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_EDITION_PENDING,
+    sql: SQL_RD_ASSET_POLICY_EDITION_PENDING,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the capped policy-edition workspace list. Caller binds `[companyId]`.
+pub const RD_ASSET_POLICY_WORKSPACE_POLICIES: &str = "finance_rd_asset_policy_workspace_policies";
+const SQL_RD_ASSET_POLICY_WORKSPACE_POLICIES: &str = "SELECT * FROM finance_asset_policy_editions WHERE company_id=? ORDER BY created_at DESC LIMIT 500";
+const READ_ASSET_POLICY_WORKSPACE_POLICIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_WORKSPACE_POLICIES,
+    sql: SQL_RD_ASSET_POLICY_WORKSPACE_POLICIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the capped policy-run workspace list. Caller binds `[companyId]`.
+pub const RD_ASSET_POLICY_WORKSPACE_RUNS: &str = "finance_rd_asset_policy_workspace_runs";
+const SQL_RD_ASSET_POLICY_WORKSPACE_RUNS: &str = "SELECT * FROM finance_asset_policy_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 500";
+const READ_ASSET_POLICY_WORKSPACE_RUNS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_WORKSPACE_RUNS,
+    sql: SQL_RD_ASSET_POLICY_WORKSPACE_RUNS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the ascending open-period workspace list. Caller binds `[companyId]`.
+pub const RD_ASSET_POLICY_WORKSPACE_PERIODS: &str = "finance_rd_asset_policy_workspace_periods";
+const SQL_RD_ASSET_POLICY_WORKSPACE_PERIODS: &str = "SELECT id,name,start_date,end_date FROM finance_periods WHERE company_id=? AND state='open' ORDER BY start_date";
+const READ_ASSET_POLICY_WORKSPACE_PERIODS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_WORKSPACE_PERIODS,
+    sql: SQL_RD_ASSET_POLICY_WORKSPACE_PERIODS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the in-service disposal-asset read. Caller binds
+/// `[assetId, companyId]` and takes the first row.
+pub const RD_ASSET_POLICY_DISPOSAL_ASSET: &str = "finance_rd_asset_policy_disposal_asset";
+const SQL_RD_ASSET_POLICY_DISPOSAL_ASSET: &str = "SELECT a.*,c.chart_id FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id WHERE a.id=? AND a.company_id=? AND a.status='in_service'";
+const READ_ASSET_POLICY_DISPOSAL_ASSET: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSET_POLICY_DISPOSAL_ASSET,
+    sql: SQL_RD_ASSET_POLICY_DISPOSAL_ASSET,
+    bind_count: 2,
+    scope: "holding",
+};
+
 
 /// Native successors of the static `finance` point/list reads. Owner-write
 /// helpers, locks and assertion guards stay in caller transactions.
@@ -2920,6 +3044,18 @@ const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_WORKSPACE_BOOKS,
     READ_ASSET_POLICY_DISPOSAL,
     READ_ASSET_POLICY_GAIN_LOSS,
+    READ_ASSET_POLICY_ASSET,
+    READ_ASSET_POLICY_DISPOSAL_PENDING,
+    READ_ASSET_POLICY_EDITION_ROW,
+    READ_ASSET_POLICY_LEGACY_COUNT,
+    READ_ASSET_POLICY_RUN_PENDING,
+    READ_ASSET_POLICY_OPEN_PERIOD,
+    READ_ASSET_POLICY_RUN_ROW,
+    READ_ASSET_POLICY_EDITION_PENDING,
+    READ_ASSET_POLICY_WORKSPACE_POLICIES,
+    READ_ASSET_POLICY_WORKSPACE_RUNS,
+    READ_ASSET_POLICY_WORKSPACE_PERIODS,
+    READ_ASSET_POLICY_DISPOSAL_ASSET,
     READ_FIN_COMMAND_EXISTS,
     READ_FIN_CHART_ROW,
     READ_FIN_ACCOUNT_ROW,
@@ -3152,6 +3288,12 @@ const GUARD_FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT: NativeFinanceGuard = NativeF
 /// Native successor of the group-edition draft-version guard.
 pub const FINANCE_GUARD_GROUP_EDITION_VERSION: &str = "finance_guard_group_edition_version";
 const GUARD_FINANCE_GUARD_GROUP_EDITION_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_GROUP_EDITION_VERSION, condition: "EXISTS(SELECT 1 FROM finance_group_report_editions WHERE id=? AND holding_id=? AND status='draft' AND version=?)", bind_count: 3 };
+/// Native successor of the asset-policy draft-edition version guard.
+pub const FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION: &str = "finance_guard_asset_policy_edition_version";
+const GUARD_FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, condition: "EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE id=? AND company_id=? AND version=? AND status='draft')", bind_count: 3 };
+/// Native successor of the asset-policy draft-run version guard.
+pub const FINANCE_GUARD_ASSET_POLICY_RUN_VERSION: &str = "finance_guard_asset_policy_run_version";
+const GUARD_FINANCE_GUARD_ASSET_POLICY_RUN_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ASSET_POLICY_RUN_VERSION, condition: "EXISTS(SELECT 1 FROM finance_asset_policy_runs WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
@@ -3210,6 +3352,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT,
     GUARD_FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT,
     GUARD_FINANCE_GUARD_GROUP_EDITION_VERSION,
+    GUARD_FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION,
+    GUARD_FINANCE_GUARD_ASSET_POLICY_RUN_VERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -3375,6 +3519,18 @@ mod tests {
             RD_ASSET_POLICY_WORKSPACE_BOOKS,
             RD_ASSET_POLICY_DISPOSAL,
             RD_ASSET_POLICY_GAIN_LOSS,
+            RD_ASSET_POLICY_ASSET,
+            RD_ASSET_POLICY_DISPOSAL_PENDING,
+            RD_ASSET_POLICY_EDITION_ROW,
+            RD_ASSET_POLICY_LEGACY_COUNT,
+            RD_ASSET_POLICY_RUN_PENDING,
+            RD_ASSET_POLICY_OPEN_PERIOD,
+            RD_ASSET_POLICY_RUN_ROW,
+            RD_ASSET_POLICY_EDITION_PENDING,
+            RD_ASSET_POLICY_WORKSPACE_POLICIES,
+            RD_ASSET_POLICY_WORKSPACE_RUNS,
+            RD_ASSET_POLICY_WORKSPACE_PERIODS,
+            RD_ASSET_POLICY_DISPOSAL_ASSET,
             RD_FIN_COMMAND_EXISTS,
             RD_FIN_CHART_ROW,
             RD_FIN_ACCOUNT_ROW,
@@ -3492,7 +3648,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 276);
+        assert_eq!(READS.len(), 288);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -4215,8 +4371,60 @@ mod tests {
                 SQL_RD_ASSET_POLICY_GAIN_LOSS,
                 3,
             ),
+            (RD_ASSET_POLICY_ASSET, SQL_RD_ASSET_POLICY_ASSET, 2),
+            (
+                RD_ASSET_POLICY_DISPOSAL_PENDING,
+                SQL_RD_ASSET_POLICY_DISPOSAL_PENDING,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_EDITION_ROW,
+                SQL_RD_ASSET_POLICY_EDITION_ROW,
+                2,
+            ),
+            (
+                RD_ASSET_POLICY_LEGACY_COUNT,
+                SQL_RD_ASSET_POLICY_LEGACY_COUNT,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_RUN_PENDING,
+                SQL_RD_ASSET_POLICY_RUN_PENDING,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_OPEN_PERIOD,
+                SQL_RD_ASSET_POLICY_OPEN_PERIOD,
+                4,
+            ),
+            (RD_ASSET_POLICY_RUN_ROW, SQL_RD_ASSET_POLICY_RUN_ROW, 2),
+            (
+                RD_ASSET_POLICY_EDITION_PENDING,
+                SQL_RD_ASSET_POLICY_EDITION_PENDING,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_WORKSPACE_POLICIES,
+                SQL_RD_ASSET_POLICY_WORKSPACE_POLICIES,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_WORKSPACE_RUNS,
+                SQL_RD_ASSET_POLICY_WORKSPACE_RUNS,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_WORKSPACE_PERIODS,
+                SQL_RD_ASSET_POLICY_WORKSPACE_PERIODS,
+                1,
+            ),
+            (
+                RD_ASSET_POLICY_DISPOSAL_ASSET,
+                SQL_RD_ASSET_POLICY_DISPOSAL_ASSET,
+                2,
+            ),
         ];
-        assert_eq!(expected.len(), 8);
+        assert_eq!(expected.len(), 20);
         for (kind, sql, binds) in expected {
             let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
             assert_eq!(read.kind, *kind, "{kind}: discriminator");
@@ -4227,6 +4435,15 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
             assert!(!read.sql.contains("INSERT"), "{kind}");
+        }
+        for (kind, binds) in [
+            (FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, 3),
+            (FINANCE_GUARD_ASSET_POLICY_RUN_VERSION, 3),
+        ] {
+            let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.bind_count, binds, "{kind}: bind count");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
         }
     }
 

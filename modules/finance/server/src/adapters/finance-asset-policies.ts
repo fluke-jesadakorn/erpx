@@ -1,14 +1,6 @@
-import { assetAccountJoinByIdSql } from './finance-read-tail-r59-sql';
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
-import { financeReferenceListSql } from './finance-read-tail-r42-sql';
-import { tableByIdSql } from './finance-read-tail-r49-sql';
-import { ASSET_DRAFT_DISPOSAL_SQL } from './finance-read-tail-r39-sql';
-import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
-import { ASSET_DEPRECIATION_COUNT_SQL, ASSET_POLICY_EDITION_PENDING_SQL, ASSET_POLICY_RUN_PENDING_SQL } from './finance-read-tail-r24-sql';
-import { OPEN_PERIOD_COVERED_SQL, OPEN_PERIOD_LIST_ASC_SQL } from './finance-read-tail-r34-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_ASSET_POLICY_RULE, FINANCE_RD_ASSET_POLICY_MAPPINGS, FINANCE_RD_ASSET_POLICY_POSTED_RUNS, FINANCE_RD_ASSET_POLICY_LEGACY, FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, FINANCE_RD_ASSET_POLICY_DISPOSAL, FINANCE_RD_ASSET_POLICY_GAIN_LOSS } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_ASSET_POLICY_RULE, FINANCE_RD_ASSET_POLICY_MAPPINGS, FINANCE_RD_ASSET_POLICY_POSTED_RUNS, FINANCE_RD_ASSET_POLICY_LEGACY, FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, FINANCE_RD_ASSET_POLICY_DISPOSAL, FINANCE_RD_ASSET_POLICY_GAIN_LOSS, FINANCE_RD_ASSET_POLICY_ASSET, FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING, FINANCE_RD_ASSET_POLICY_EDITION_ROW, FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, FINANCE_RD_ASSET_POLICY_RUN_PENDING, FINANCE_RD_ASSET_POLICY_OPEN_PERIOD, FINANCE_RD_ASSET_POLICY_RUN_ROW, FINANCE_RD_ASSET_POLICY_EDITION_PENDING, FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES, FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS, FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS, FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, FINANCE_GUARD_ASSET_POLICY_RUN_VERSION } from './native-finance-read';
 import { assetPolicyRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import "server-only";
 import { z } from "zod";
@@ -16,7 +8,6 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {nativeFinanceCommandCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { financeTransaction, financeOwnedTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -49,16 +40,10 @@ catch (error) {
 function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlDatabase | undefined, prepare: (holdingId: string) => Promise<void>): AssetPolicyPorts<SqlStatement> {
     const repository: AssetPolicyRepository<SqlStatement> = { async asset(id: string, companyId: string) {
             const db = read();
-            return db
-                .prepare(assetAccountJoinByIdSql(" AND a.company_id=?"))
-                .bind(id, companyId)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_ASSET, [id, companyId], db);
         }, async pendingDisposal(id: string) {
             const db = read();
-            return db
-                .prepare(ASSET_DRAFT_DISPOSAL_SQL)
-                .bind(id)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING, [id], db);
         }, async bookRules(companyId: string, chart_id: string | number | null, date: string) {
             const db = read();
             return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_RULE, [companyId, chart_id, date], db);
@@ -73,31 +58,19 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
                 .all<Row>();
         }, async edition(id: string, companyId: string) {
             const db = read();
-            return db
-                .prepare(tableByIdSql('finance_asset_policy_editions'))
-                .bind(id, companyId)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_EDITION_ROW, [id, companyId], db);
         }, async legacyCount(id: string | number | null) {
             const db = read();
-            return db
-                .prepare(ASSET_DEPRECIATION_COUNT_SQL)
-                .bind(id)
-                .first<number>("n");
+            return nativeFinanceReadScalarFirst<number>(FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, [id], db, 'n');
         }, async postedRuns(id: string | number | null) {
             const db = read();
             return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_POSTED_RUNS, [id], db);
         }, async policyLegacyCount(id: string | number | null) {
             const db = read();
-            return db
-                .prepare(ASSET_DEPRECIATION_COUNT_SQL)
-                .bind(id)
-                .first<number>("n");
+            return nativeFinanceReadScalarFirst<number>(FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, [id], db, 'n');
         }, async pendingRun(id: string | number | null) {
             const db = read();
-            return db
-                .prepare(ASSET_POLICY_RUN_PENDING_SQL)
-                .bind(id)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_RUN_PENDING, [id], db);
         }, async preparePolicy(id: string, companyId: string, assetId: string, value: string | number | null, value2: string, hash: string, userId: string, reason: string, now: number, now2: number, value3: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_policy_edition', [id, companyId, assetId, value, value2, hash, userId, reason, now, now2, value3]);
@@ -106,31 +79,22 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'supersede_policy_edition', [now, id]);
         }, guardPolicyVersion(key: string, value: "asset-policy-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return assertion(db, key, value, versionStatusGuardSql('finance_asset_policy_editions', "'draft'", ''), [id, companyId, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION, key, value, [id, companyId, expectedVersion]);
         }, async decidePolicy(value: "active" | "rejected", userId: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_policy_edition', [value, userId, now, id]);
         }, async openPeriod(periodId: string, companyId: string, entryDate: string, entryDate2: string) {
             const db = read();
-            return db
-                .prepare(OPEN_PERIOD_COVERED_SQL)
-                .bind(periodId, companyId, entryDate, entryDate2)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_OPEN_PERIOD, [periodId, companyId, entryDate, entryDate2], db);
         }, async runLegacyCount(id: string | number | null) {
             const db = read();
-            return db
-                .prepare(ASSET_DEPRECIATION_COUNT_SQL)
-                .bind(id)
-                .first<number>("n");
+            return nativeFinanceReadScalarFirst<number>(FINANCE_RD_ASSET_POLICY_LEGACY_COUNT, [id], db, 'n');
         }, async prepareRun(runId: string, companyId: string, id: string | number | null, id2: string, ordinal: number, entryDate: string, value: string, value2: string, hash: string, userId: string, reason: string, now: number, now2: number) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'prepare_policy_run', [runId, companyId, id, id2, ordinal, entryDate, value, value2, hash, userId, reason, now, now2]);
         }, async run(id: string, companyId: string) {
             const db = read();
-            return db
-                .prepare(tableByIdSql('finance_asset_policy_runs'))
-                .bind(id, companyId)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_RUN_ROW, [id, companyId], db);
         }, async updateAssetCarrying(value: string, now: number, id: string | number | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'update_asset_carrying', [value, now, id]);
@@ -142,7 +106,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, companyId, 'asset_depreciation_event', [value, id, companyId, value2, key, value3, userId, now]);
         }, guardRunVersion(key: string, value: "asset-policy-run-version", id: string, companyId: string, expectedVersion: number) {
             const db = read();
-            return assertion(db, key, value, idCompanyStatusVersionGuard("finance_asset_policy_runs", "draft"), [id, companyId, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_RUN_VERSION, key, value, [id, companyId, expectedVersion]);
         }, async decideRun(value: "posted" | "rejected", userId: string, value2: string, now: number, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'decide_policy_run', [value, userId, value2, now, id]);
@@ -151,10 +115,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_LEGACY, [id, ordinal], db);
         }, async pendingPolicy(id: string | number | null) {
             const db = read();
-            return db
-                .prepare(ASSET_POLICY_EDITION_PENDING_SQL)
-                .bind(id)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_EDITION_PENDING, [id], db);
         }, async reverseAssetCarrying(value: string, now: number, id: string | number | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'reverse_asset_carrying', [value, now, id]);
@@ -166,16 +127,10 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'reverse_policy_run', [value, entryDate, now, id]);
         }, async workspacePolicies(companyId: string) {
             const db = read();
-            return db
-                .prepare(financeReferenceListSql('finance_asset_policy_editions','company_id=?','created_at DESC LIMIT 500'))
-                .bind(companyId)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES, [companyId], db);
         }, async workspaceRuns(companyId: string) {
             const db = read();
-            return db
-                .prepare(financeReferenceListSql('finance_asset_policy_runs','company_id=?','created_at DESC LIMIT 500'))
-                .bind(companyId)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS, [companyId], db);
         }, async workspaceAssets(companyId: string) {
             const db = read();
             return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS, [companyId], db);
@@ -184,31 +139,19 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS, [companyId], db);
         }, async workspacePeriods(companyId: string) {
             const db = read();
-            return db
-                .prepare(OPEN_PERIOD_LIST_ASC_SQL)
-                .bind(companyId)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS, [companyId], db);
         }, async activeDisposalPolicy(assetId: string, companyId: string) {
             const db = read();
             return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_DISPOSAL, [assetId, companyId], db);
         }, async disposalAsset(assetId: string, companyId: string) {
             const db = read();
-            return db
-                .prepare(assetAccountJoinByIdSql(" AND a.company_id=? AND a.status='in_service'"))
-                .bind(assetId, companyId)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, [assetId, companyId], db);
         }, async disposalPendingRun(assetId: string) {
             const db = read();
-            return db
-                .prepare(ASSET_POLICY_RUN_PENDING_SQL)
-                .bind(assetId)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_RUN_PENDING, [assetId], db);
         }, async disposalPendingPolicy(assetId: string) {
             const db = read();
-            return db
-                .prepare(ASSET_POLICY_EDITION_PENDING_SQL)
-                .bind(assetId)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_ASSET_POLICY_EDITION_PENDING, [assetId], db);
         }, async disposalBookMappings(ruleId: string | null, gainAccountId: string, lossAccountId: string) {
             const db = read();
             return nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_GAIN_LOSS, [ruleId, gainAccountId, lossAccountId], db);

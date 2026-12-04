@@ -12,8 +12,6 @@ const count = (src: string, needle: string) => src.split(needle).length - 1;
 
 type RefCase = { file: string; table: string; predicate: string; orderBy: string; expected: string };
 const RANK1: RefCase[] = [
-  { file: 'finance-asset-policies.ts', table: 'finance_asset_policy_editions', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 500', expected: 'SELECT * FROM finance_asset_policy_editions WHERE company_id=? ORDER BY created_at DESC LIMIT 500' },
-  { file: 'finance-asset-policies.ts', table: 'finance_asset_policy_runs', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 500', expected: 'SELECT * FROM finance_asset_policy_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 500' },
   { file: 'finance-book-adjustments.ts', table: 'finance_book_adjustments', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 200', expected: 'SELECT * FROM finance_book_adjustments WHERE company_id=? ORDER BY created_at DESC LIMIT 200' },
   { file: 'finance-engines.ts', table: 'finance_calculation_runs', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 50', expected: 'SELECT * FROM finance_calculation_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 50' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_editions', predicate: 'company_id=?', orderBy: 'created_at DESC,id LIMIT 500', expected: 'SELECT * FROM finance_instrument_editions WHERE company_id=? ORDER BY created_at DESC,id LIMIT 500' },
@@ -34,17 +32,17 @@ const RANK2: AccountCase[] = [
 ];
 
 describe('Finance read-tail r51 Rank1 ordered company lists', () => {
-  test('all 12 r42 reference-list calls render byte-identically to the retired literals', () => {
-    expect(RANK1).toHaveLength(12);
+  test('all 10 r42 reference-list calls render byte-identically to the retired literals', () => {
+    expect(RANK1).toHaveLength(10);
     for (const c of RANK1) {
       expect(financeReferenceListSql(c.table, c.predicate, c.orderBy)).toBe(c.expected);
       expect(read(c.file)).not.toContain(JSON.stringify(c.expected));
     }
   });
 
-  test('delegation counts match the 17 sites with binds and LIMIT text retained', () => {
+  test('delegation counts match the 15 sites with binds and LIMIT text retained', () => {
     const expected: Record<string, number> = {
-      'finance-asset-policies.ts': 2,
+      'finance-asset-policies.ts': 0,
       'finance-book-adjustments.ts': 1,
       'finance-business-contracts.ts': 0,
       'finance-engines.ts': 1,
@@ -58,7 +56,7 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
       'finance-bank-automation.ts': 1,
     };
     for (const [file, n] of Object.entries(expected)) expect(count(read(file), 'financeReferenceListSql(')).toBe(n);
-    expect(read('finance-asset-policies.ts')).toContain("financeReferenceListSql('finance_asset_policy_editions','company_id=?','created_at DESC LIMIT 500')");
+    expect(read('finance-asset-policies.ts')).not.toContain('financeReferenceListSql(');
     expect(read('finance-instruments.ts')).toContain("financeReferenceListSql('finance_instrument_editions','company_id=?','created_at DESC,id LIMIT 500')");
     expect(read('finance-book-adjustments.ts')).toContain('financeReferenceListSql(\'finance_book_adjustments\',\'company_id=?\',\'created_at DESC LIMIT 200\'),');
   });
@@ -97,7 +95,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     expect(draft('finance_asset_policy_editions')).toBe("EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(draft('finance_instrument_editions')).toBe("EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(draft('finance_instrument_runs')).toBe("EXISTS(SELECT 1 FROM finance_instrument_runs WHERE id=? AND company_id=? AND version=? AND status='draft')");
-    expect(read('finance-asset-policies.ts')).toContain("versionStatusGuardSql('finance_asset_policy_editions', \"'draft'\", '')");
+    expect(read('finance-asset-policies.ts')).toContain('nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION');
     expect(read('finance-instruments.ts')).toContain("versionStatusGuardSql('finance_instrument_editions', \"'draft'\", '')");
     expect(read('finance-instruments.ts')).toContain("versionStatusGuardSql('finance_instrument_runs', \"'draft'\", '')");
     expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');

@@ -50,20 +50,19 @@ describe('Finance read-tail r59 asset read renderer', () => {
     expect(sha(HEAD)).toBe('f302fe018a0150322657959a4f04ebe8d4fa9d5c2eb54bdaf11e1226097e8fcb');
   });
 
-  test('callers delegate with unchanged tails, binds and result types', () => {
+  test('the retired asset-policy callers now bind the native plan kinds', () => {
     const src = read('finance-asset-policies.ts');
     for (const cs of CASES) {
-      expect(norm(src)).toContain(norm(cs.call));
-      expect(src).toContain('"' + cs.tail + '"');
+      expect(norm(src)).not.toContain(norm(cs.call));
       for (const q of ['"', "'", '`']) expect(src).not.toContain(q + cs.expected + q);
     }
-    // Binds are unchanged: both point reads keep id/company order and first<Row>().
-    expect(norm(src)).toContain('.bind(id, companyId) .first<Row>()');
-    expect(norm(src)).toContain('.bind(assetId, companyId) .first<Row>()');
+    // Binds are unchanged: both point reads keep id/company order and first-row semantics.
+    expect(src).toContain('nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_ASSET, [id, companyId], db)');
+    expect(src).toContain('nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET, [assetId, companyId], db)');
   });
 
-  test('delegation count matches the 2-site anchor', () => {
-    expect(count(read('finance-asset-policies.ts'), 'assetAccountJoinByIdSql(')).toBe(2);
+  test('delegation count matches the zero-site native cutover', () => {
+    expect(count(read('finance-asset-policies.ts'), 'assetAccountJoinByIdSql(')).toBe(0);
   });
 });
 
@@ -103,7 +102,7 @@ describe('Finance read-tail r59 protected families and retirement', () => {
     expect(helper).not.toContain('LOCK TABLE');
   });
 
-  test('retirement:ts-statements pins the current owner target of 1561', () => {
+  test('retirement:ts-statements pins the current owner target of 1373', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -115,8 +114,7 @@ describe('Finance read-tail r59 protected families and retirement', () => {
     walk(srcRoot);
     // 2 head literals collapse into one renderer (-2 literals, +1 declaration: 1708 -> 1707); r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
+    expect(total).toBe(1373);
     expect(total).toBeLessThan(1708);
   });
 });

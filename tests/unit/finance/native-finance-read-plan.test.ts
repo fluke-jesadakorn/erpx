@@ -341,7 +341,7 @@ describe('finance native books read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/"/g, '\\"')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all 18 reads while keeping the row lock, advisory lock and native period guard', async () => {
@@ -817,7 +817,6 @@ const R20_GUARDS: [string, string, string][] = [
   ['finance-book-adjustments.ts', 'finance_book_adjustments', 'draft'],
   ['finance-billing-corrections.ts', 'finance_billing_corrections', 'draft'],
   ['finance-assets.ts', 'finance_asset_disposals', 'draft'],
-  ['finance-asset-policies.ts', 'finance_asset_policy_runs', 'draft'],
   ['finance-accruals.ts', 'finance_accrual_schedules', 'active'],
 ];
 const R20_AGGS: [string, string, string, string][] = [
@@ -836,8 +835,8 @@ const R20_AGGS: [string, string, string, string][] = [
 ];
 
 describe('finance read-tail r20 byte-identical SQL dedupe', () => {
-  it('renders all 28 status/version guards byte-identically with no lock text', () => {
-    expect(R20_GUARDS).toHaveLength(27);
+  it('renders all 26 status/version guards byte-identically with no lock text', () => {
+    expect(R20_GUARDS).toHaveLength(26);
     for (const [, table, status] of R20_GUARDS) {
       const rendered = idCompanyStatusVersionGuard(table, status);
       expect(rendered).toBe(R20_GUARD_TEMPLATE(table, status));
@@ -859,7 +858,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
     expect(shared.split('SELECT ').length - 1).toBe(2);
   });
 
-  it('backs all 27 guard sites with the helper and no inline literal', async () => {
+  it('backs all 26 guard sites with the helper and no inline literal', async () => {
     let calls = 0;
     for (const file of new Set(R20_GUARDS.map(([f]) => f))) {
       const text = await readFile(new URL(`../../../modules/finance/server/src/adapters/${file}`, import.meta.url), 'utf8');
@@ -871,7 +870,7 @@ describe('finance read-tail r20 byte-identical SQL dedupe', () => {
       }
       calls += (text.match(/idCompanyStatusVersionGuard\(/g) ?? []).length;
     }
-    expect(calls).toBe(27);
+    expect(calls).toBe(26);
   });
 
   it('backs the 12 company-only plus 3 variant jsonb_agg sites with the helper and keeps COALESCE outside', async () => {
@@ -1136,9 +1135,9 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
       expect(text.split('packageObligationFactsSql(').length - 1).toBe(1);
     }
     const asset = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-asset-policies.ts', import.meta.url), 'utf8');
-    expect(asset).toContain("from './finance-read-tail-r24-sql'");
+    expect(asset).not.toContain("from './finance-read-tail-r24-sql'");
     for (const lit of ["SELECT count(*) n FROM finance_asset_depreciations WHERE asset_id=?", "SELECT 1 FROM finance_asset_policy_editions WHERE asset_id=? AND status='draft'", "SELECT 1 FROM finance_asset_policy_runs WHERE asset_id=? AND status='draft'"]) expect(asset.split(lit).length - 1).toBe(0);
-    for (const name of ['ASSET_DEPRECIATION_COUNT_SQL', 'ASSET_POLICY_EDITION_PENDING_SQL', 'ASSET_POLICY_RUN_PENDING_SQL']) expect(asset).toContain(name);
+    for (const name of ['FINANCE_RD_ASSET_POLICY_LEGACY_COUNT', 'FINANCE_RD_ASSET_POLICY_EDITION_PENDING', 'FINANCE_RD_ASSET_POLICY_RUN_PENDING']) expect(asset).toContain(name);
     const tax = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-tax-register.ts', import.meta.url), 'utf8');
     expect(tax).toContain("from './finance-read-tail-r24-sql'");
     for (const lit of ["NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=i.company_id AND t.source_type='invoice' AND t.source_id=i.id AND t.status='approved')", "NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='commerce_return' AND t.source_id=r.id AND t.status='approved')", "NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='billing_credit' AND t.source_id=r.id AND t.status='approved')"]) expect(tax.split(lit).length - 1).toBe(0);
@@ -1532,10 +1531,10 @@ describe('finance read-tail r34 byte-identical read families', () => {
     for (const value of Object.values(LITERALS)) expect(value).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE/);
   });
 
-  it('removes every inline family literal from all ten call sites', async () => {
+  it('removes every inline family literal from all eight call sites', async () => {
     const sites: Record<string, string[]> = {
-      OPEN_PERIOD_COVERED_SQL: ['finance-asset-policies.ts', 'finance-billing-corrections.ts'],
-      OPEN_PERIOD_LIST_ASC_SQL: ['finance-asset-policies.ts', 'refunds.ts', 'finance-instruments.ts'],
+      OPEN_PERIOD_COVERED_SQL: ['finance-billing-corrections.ts'],
+      OPEN_PERIOD_LIST_ASC_SQL: ['refunds.ts', 'finance-instruments.ts'],
       BANK_TRANSACTION_STATEMENT_SQL: ['finance-ai-source.ts', 'finance-invoice-read.ts'],
       ACTIVE_CHART_NAV_SQL: ['payroll-owner-facts.ts'],
       ACTIVE_ACCOUNT_CHART_ID_SQL: ['commerce-goods-accounting-facts.ts', 'finance-accruals.ts'],
@@ -1909,7 +1908,6 @@ describe('finance read-tail r39 read families', () => {
       '"SELECT * FROM finance_asset_depreciations WHERE asset_id=? ORDER BY ordinal"',
       "`SELECT l.account_id AS \"accountId\",l.dimension_json AS dimensions,SUM(l.base_debit_minor-l.base_credit_minor) AS minor FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<? GROUP BY l.account_id,l.dimension_json HAVING SUM(l.base_debit_minor-l.base_credit_minor)<>0 ORDER BY l.account_id,l.dimension_json`",
     ],
-    'finance-asset-policies.ts': ['"SELECT 1 FROM finance_asset_disposals WHERE asset_id=? AND status=\'draft\'"'],
     'finance-intercompany.ts': ['"SELECT * FROM finance_intercompany_transactions WHERE id=? AND holding_id=?"'],
     'customer-receipt-issue.ts': ['"SELECT erpx_sales_document_number(?,\'RC\',?) number"'],
     'sales.ts': ['"SELECT erpx_sales_document_number(?,\'INV\',?) number"'],
@@ -1927,7 +1925,6 @@ describe('finance read-tail r39 read families', () => {
     'finance-bank-automation.ts': 3,
     'finance-assets.ts': 2,
     'finance-asset-carrying.ts': 2,
-    'finance-asset-policies.ts': 1,
     'finance-intercompany.ts': 2,
     'customer-receipt-issue.ts': 1,
     'sales.ts': 1,
@@ -1935,8 +1932,8 @@ describe('finance read-tail r39 read families', () => {
     'pos-daily-facts.ts': 2,
   };
 
-  it('removes all 16 inline literals from their 9 files', async () => {
-    expect(Object.values(SITE_OCCURRENCES).reduce((sum, n) => sum + n, 0)).toBe(16);
+  it('removes all 15 inline literals from their 8 files', async () => {
+    expect(Object.values(SITE_OCCURRENCES).reduce((sum, n) => sum + n, 0)).toBe(15);
     for (const [file, lits] of Object.entries(SITE_LITERALS)) {
       const text = await readFile(new URL('../../../modules/finance/server/src/adapters/' + file, import.meta.url), 'utf8');
       expect(text).toContain('finance-read-tail-r39-sql');
@@ -2120,7 +2117,7 @@ describe('finance native bank-automation imported-file read-port cutover', () =>
     expect(rust).toContain('pub const RD_BANK_IMPORTED_FILE: &str = "finance_rd_bank_imported_file"');
     expect(rust).toContain(`const SQL_RD_BANK_IMPORTED_FILE: &str = "${SQL}"`);
     expect(rust).toContain('READ_BANK_IMPORTED_FILE,');
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates the duplicate probe to the native plan with no TypeScript SQL', async () => {
@@ -2159,7 +2156,7 @@ describe('finance native tax-identity read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('removes all six literals from the TS adapter while keeping its command guards', async () => {
@@ -2207,7 +2204,7 @@ describe('finance native assets point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping locks and command guards in TS', async () => {
@@ -2251,7 +2248,7 @@ describe('finance native reporting point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping locks, guards and other owners in TS', async () => {
@@ -2299,7 +2296,7 @@ describe('finance native withholding point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping guards and larger projections in TS', async () => {
@@ -2344,7 +2341,7 @@ describe('finance native withholding-remittance point/list read family cutover',
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping assertions and row locks in TS', async () => {
@@ -2387,7 +2384,7 @@ describe('finance native planning point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping dynamic ledger projections in TS', async () => {
@@ -2452,7 +2449,7 @@ describe('finance native business-contracts point/list read family cutover', () 
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all 31 reads while keeping guards and dynamic projections in TS', async () => {
@@ -2493,7 +2490,7 @@ describe('finance native invoice-read point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates the remaining first-family reads while keeping field-invoice ownership reads in TS', async () => {
@@ -2534,7 +2531,7 @@ describe('finance native invoice-read second point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates the remaining reads while keeping ownership helpers in TS', async () => {
@@ -2577,7 +2574,7 @@ describe('finance native AI point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping owner writes and quota helpers in TS', async () => {
@@ -2603,6 +2600,18 @@ describe('finance native asset-policy point/list read family cutover', () => {
     ['FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS', "SELECT c.id,c.name,r.primary_chart_id FROM finance_charts c LEFT JOIN (SELECT DISTINCT secondary_chart_id,primary_chart_id FROM finance_book_rules WHERE status='approved') r ON r.secondary_chart_id=c.id WHERE c.company_id=? AND c.status='active' ORDER BY c.id"],
     ['FINANCE_RD_ASSET_POLICY_DISPOSAL', "SELECT * FROM finance_asset_policy_editions WHERE asset_id=? AND company_id=? AND status='active'"],
     ['FINANCE_RD_ASSET_POLICY_GAIN_LOSS', 'SELECT m.primary_account_id,m.secondary_account_id,a.version,a.status FROM finance_book_account_mappings m JOIN finance_accounts a ON a.id=m.secondary_account_id WHERE m.rule_id=? AND m.primary_account_id IN (?,?) ORDER BY m.primary_account_id'],
+    ['FINANCE_RD_ASSET_POLICY_ASSET', 'SELECT a.*,c.chart_id FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id WHERE a.id=? AND a.company_id=?'],
+    ['FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING', "SELECT 1 FROM finance_asset_disposals WHERE asset_id=? AND status='draft'"],
+    ['FINANCE_RD_ASSET_POLICY_EDITION_ROW', 'SELECT * FROM finance_asset_policy_editions WHERE id=? AND company_id=?'],
+    ['FINANCE_RD_ASSET_POLICY_LEGACY_COUNT', 'SELECT count(*) n FROM finance_asset_depreciations WHERE asset_id=?'],
+    ['FINANCE_RD_ASSET_POLICY_RUN_PENDING', "SELECT 1 FROM finance_asset_policy_runs WHERE asset_id=? AND status='draft'"],
+    ['FINANCE_RD_ASSET_POLICY_OPEN_PERIOD', "SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?"],
+    ['FINANCE_RD_ASSET_POLICY_RUN_ROW', 'SELECT * FROM finance_asset_policy_runs WHERE id=? AND company_id=?'],
+    ['FINANCE_RD_ASSET_POLICY_EDITION_PENDING', "SELECT 1 FROM finance_asset_policy_editions WHERE asset_id=? AND status='draft'"],
+    ['FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES', 'SELECT * FROM finance_asset_policy_editions WHERE company_id=? ORDER BY created_at DESC LIMIT 500'],
+    ['FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS', 'SELECT * FROM finance_asset_policy_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 500'],
+    ['FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS', "SELECT id,name,start_date,end_date FROM finance_periods WHERE company_id=? AND state='open' ORDER BY start_date"],
+    ['FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET', "SELECT a.*,c.chart_id FROM finance_assets a JOIN finance_accounts c ON c.id=a.account_id WHERE a.id=? AND a.company_id=? AND a.status='in_service'"],
   ];
 
   it('registers every kind in the TS bridge and the Rust owner registry', async () => {
@@ -2618,15 +2627,20 @@ describe('finance native asset-policy point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
-  it('delegates all eight reads while keeping owner writes and guards in TS', async () => {
+  it('delegates all twenty reads and two guards while keeping owner writes in TS', async () => {
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance-asset-policies.ts', import.meta.url), 'utf8');
     expect(adapter).toContain("from './native-finance-read'");
     for (const [kind] of FAMILY) expect(adapter).toContain(kind);
-    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(6);
-    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(2);
+    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(9);
+    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(12);
+    expect(adapter.match(/nativeFinanceReadScalarFirst[<(]/g)?.length).toBe(3);
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION');
+    expect(adapter).toContain('nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_RUN_VERSION');
+    expect(adapter).not.toContain('versionStatusGuardSql');
+    expect(adapter).not.toContain('idCompanyStatusVersionGuard');
     for (const [, sql] of FAMILY) expect(adapter.split(sql).length - 1).toBe(0);
     expect(adapter).toContain('nativeFinanceOwnerWriteSystem');
     expect(adapter.match(/\.prepare\(["'`]SELECT/g)?.length ?? 0).toBe(1);
@@ -2658,7 +2672,7 @@ describe('finance native finance.ts point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
@@ -2699,7 +2713,7 @@ describe('finance native finance.ts second point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
@@ -2739,7 +2753,7 @@ describe('finance native finance.ts third point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
@@ -2818,7 +2832,7 @@ describe('finance native retirement batch read cutover', () => {
         expect(rust).toContain(`GUARD_${kind},`);
       }
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 276);');
+    expect(rust).toContain('assert_eq!(READS.len(), 288);');
   });
 
   it('removes every retired literal while keeping dynamic fragments and locks in TS', async () => {
