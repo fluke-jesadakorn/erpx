@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27319,
+    "revision": 27323,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T11:38:48.323Z",
-      "expiresAt": "2026-12-04T12:08:48.323Z",
+      "heartbeatAt": "2026-12-04T11:47:28.269Z",
+      "expiresAt": "2026-12-04T12:17:28.269Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T11:38:48.323Z",
-          "expiresAt": "2026-12-04T12:08:48.323Z",
+          "heartbeatAt": "2026-12-04T11:47:28.269Z",
+          "expiresAt": "2026-12-04T12:17:28.269Z",
           "generation": 288
         },
         "baseSha": "fa40dc2506c7e503122e4fa46c9b4df46e685a1a",
@@ -232324,13 +232324,13 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:36:28.474Z",
-          "heartbeatAt": "2026-12-04T11:38:48.323Z",
-          "expiresAt": "2026-12-04T12:08:48.323Z",
+          "heartbeatAt": "2026-12-04T11:47:28.269Z",
+          "expiresAt": "2026-12-04T12:17:28.269Z",
           "generation": 288
         },
-        "baseSha": "cd5262b743a573409a61a8e407a019c5e9d2809f",
-        "implementedCommit": "251c0e9fe42f5dad07e5c49aef3e92fe283be812",
-        "lastPushedSha": "251c0e9fe42f5dad07e5c49aef3e92fe283be812",
+        "baseSha": "86a17109268804180a6ca26065a708c3f784873d",
+        "implementedCommit": "dbd412296168056f0c11d0c621d807d161506651",
+        "lastPushedSha": "dbd412296168056f0c11d0c621d807d161506651",
         "checks": [
           {
             "command": "bun run typecheck",
@@ -232364,6 +232364,74 @@
             "result": "failed",
             "sourceSha": "251c0e9fe42f5dad07e5c49aef3e92fe283be812",
             "detail": "3882 static sites; finance-tax-register.ts 37 -> 27."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec",
+            "detail": "217 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec",
+            "detail": "143 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-journal-postgres.integration",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-journal-batch-postgres.integration",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-generic-payment-postgres.integration",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "67f9d28f30c71eab2ee372d600c2973b2975d8ec",
+            "detail": "3835 static sites (was 3844)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "dbd412296168056f0c11d0c621d807d161506651",
+            "detail": "143 passed; statement pin 1504 -> 1495."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "dbd412296168056f0c11d0c621d807d161506651"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "dbd412296168056f0c11d0c621d807d161506651",
+            "detail": "217 passed."
           }
         ],
         "retainedLegacy": [],
@@ -232387,7 +232455,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Ten tax-register reads are native at 251c0e9fe42f5dad07e5c49aef3e92fe283be812; finance-tax-register 37 -> 27, audit 3882."
+        "nextAction": "Finance guard route and nine assertions are native at 67f9d28f3; read-plan pin updated at dbd412296168056f0c11d0c621d807d161506651; audit 3835."
       },
       {
         "goalId": "G4",
@@ -288799,7 +288867,7 @@
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T11:38:48.830Z",
+    "updatedAt": "2026-12-04T11:47:28.750Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
