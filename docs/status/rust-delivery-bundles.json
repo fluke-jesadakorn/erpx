@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27287,
+    "revision": 27291,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-g",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T07:38:35.199Z",
-      "heartbeatAt": "2026-12-04T09:14:53.197Z",
-      "expiresAt": "2026-12-04T09:44:53.197Z",
+      "heartbeatAt": "2026-12-04T09:26:15.999Z",
+      "expiresAt": "2026-12-04T09:56:15.999Z",
       "generation": 287,
       "tokenHash": "18bc964e064edda26b74b6d510984f9aeb4222c58fa5959fec460dca0beb34c6"
     },
@@ -230582,19 +230582,53 @@
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f1532d6b7593c6105ebd0a001b0cf1e76d01698e",
+        "implementedCommit": "b94486b4232fcef554d91ddd616764ce9f1e477a",
+        "lastPushedSha": "b94486b4232fcef554d91ddd616764ce9f1e477a",
+        "checks": [
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b94486b4232fcef554d91ddd616764ce9f1e477a"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "b94486b4232fcef554d91ddd616764ce9f1e477a",
+            "detail": "217 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "b94486b4232fcef554d91ddd616764ce9f1e477a",
+            "detail": "142 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "b94486b4232fcef554d91ddd616764ce9f1e477a"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "b94486b4232fcef554d91ddd616764ce9f1e477a"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "b94486b4232fcef554d91ddd616764ce9f1e477a",
+            "detail": "3910 static sites (was 3920); strict --check still exits 1."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T18:46:15.858Z",
+          "runId": "run-20261204-g5-lead-g",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T09:26:17.304Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Tax identity 6-read family 1677->1671; next family queued"
+          "nextAction": "At b94486b4232fcef554d91ddd616764ce9f1e477a the strict audit is 3910. finance.ts has 52 sites: 20 assertions/guards, 4 dynamic IN builders, 1 FOR SHARE lock return and dynamic renderer reads. Next: the Files guard-plan route, then more Finance fixed reads."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family",
@@ -230607,7 +230641,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Tax identity 6-read family 1677->1671; next family queued"
+        "nextAction": "At b94486b4232fcef554d91ddd616764ce9f1e477a the strict audit is 3910. finance.ts has 52 sites: 20 assertions/guards, 4 dynamic IN builders, 1 FOR SHARE lock return and dynamic renderer reads. Next: the Files guard-plan route, then more Finance fixed reads."
       },
       {
         "goalId": "G4",
@@ -288244,7 +288278,7 @@
       }
     },
     "lastCoordinatorGeneration": 287,
-    "updatedAt": "2026-12-04T09:14:54.539Z",
+    "updatedAt": "2026-12-04T09:26:17.310Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
