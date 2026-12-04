@@ -1,6 +1,6 @@
 import {ppRd44AuthorityProbe} from './pp-read-tail-r44-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { PP_RD24_UNCLAIMED_EXPENSE_GUARD } from './pp-read-tail-r24-sources';
+import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { expenseDecisions, expensePeopleOptions } from './pp-read-tail-r66-native';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd29OpenFinancePeriodSql, ppRd29FinanceExpenseTreasurySql, ppRd29FinancePartySupplierSql } from './pp-read-tail-r29-sources';
 import { ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
@@ -100,12 +100,7 @@ function originalNativeExpenseDetail(write: SqlDatabase) {
       )
       .bind(expense.invoice_id)
       .all<ExpenseRow>()).results; },
-    async decisions(actor, id) { return (await write
-      .prepare(
-        "SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM expense_decisions d LEFT JOIN hr_people p ON p.user_id=d.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE d.expense_id=? ORDER BY d.created_at DESC",
-      )
-      .bind(actor.companyId, id)
-      .all<ExpenseRow>()).results; },
+    async decisions(actor, id) { return (await expenseDecisions<ExpenseRow>(write, actor.companyId, id)).results; },
     async paymentDrafts(actor, id) { return (await write
       .prepare(
         `SELECT d.*,CASE WHEN EXISTS(SELECT 1 FROM (${expensePreparedPaymentSources}) native WHERE native.id=d.id AND native.company_id=d.company_id) THEN 1 ELSE 0 END native_preparation,
@@ -131,21 +126,7 @@ export async function expenseDetail(actor: WorkContext, id: string, provided?: S
 }
 function originalNativeExpenseOptions(write: SqlDatabase) {
   return createExpenseOptions({
-    async people(actor) { return (await write
-      .prepare(
-        `SELECT p.id,p.legal_name,p.user_id,e.branch_id FROM hr_people p JOIN hr_engagements e ON e.id=(SELECT id FROM hr_engagements WHERE person_id=p.id AND status='active' ORDER BY start_date DESC LIMIT 1)
-      WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND (p.user_id=? OR ((?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND ?=1)) ORDER BY p.legal_name`,
-      )
-      .bind(
-        actor.companyId,
-        actor.userId,
-        actor.branchId,
-        actor.branchId,
-        actor.departmentId,
-        actor.departmentId,
-        canManagePeople(actor) ? 1 : 0,
-      )
-      .all<ExpenseRow>()).results; },
+    async people(actor) { return (await expensePeopleOptions<ExpenseRow>(write, actor.companyId, actor.userId, actor.branchId, actor.departmentId, canManagePeople(actor) ? 1 : 0)).results; },
     async accounts(actor) { return (await write
       .prepare(
         `SELECT a.id,a.name,a.code,a.currency FROM (${financeProjectionSources.finance_accounts}) a JOIN (${commerceProjectionSources.commerce_settings}) s ON s.chart_id=a.chart_id AND s.company_id=a.company_id WHERE a.company_id=? AND a.category='expense' AND a.status='active' ORDER BY CASE WHEN a.code='5100' THEN 0 ELSE 1 END,a.code`,
@@ -172,16 +153,14 @@ export async function expenseOptions(actor: WorkContext) {
   return withExpensePurchasedRead(write, actor, tx => nativeExpenseOptions(tx)(actor));
 }
 function independentClaimant(
-  write: SqlDatabase,
   key: string,
   id: string,
   actor: WorkContext,
 ) {
-  return assertion(
-    write,
+  return nativePpGuard(
+    "pp_guard_expense_independent_claimant",
     key,
     "independent-claimant",
-    "EXISTS(SELECT 1 FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND p.user_id IS DISTINCT FROM ?)",
     [id, actor.userId],
   );
 }
@@ -255,13 +234,7 @@ function originalNativeExpenseLifecycle(write: SqlDatabase) {
               : ppRd49ExpenseClaimReceiptV1(),
             [id],
           ),
-          assertion(
-            write,
-            key,
-            "required-inputs",
-            "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND length(business_purpose)>=5 AND length(receipt_reference)>=2)",
-            [id],
-          ),
+          nativePpGuard("pp_guard_expense_required_inputs", key, "required-inputs", [id]),
         ]
       : []),
     ...(route
@@ -286,7 +259,7 @@ function originalNativeExpenseLifecycle(write: SqlDatabase) {
         now,
         id,
       ),
-    ...(review ? [independentClaimant(write, key, id, actor)] : []),
+    ...(review ? [independentClaimant(key, id, actor)] : []),
     ...(action !== "submit"
       ? [
           nativePpStatement('pp_expenses_stmt_3')
@@ -419,7 +392,7 @@ export function nativeExpensePostingPreparation(write: SqlDatabase) {
         input.expectedVersion,
         ["approved"],
       ),
-      independentClaimant(write, key, id, actor),
+      independentClaimant(key, id, actor),
       assertion(
         write,
         key,
@@ -484,7 +457,7 @@ function originalNativeExpenseReversal(write: SqlDatabase) {
       reversalJournalId: reversal,
     }, [
       versionGuard(write, key, id, actor, input.expectedVersion, ["posted"]),
-      independentClaimant(write, key, id, actor),
+      independentClaimant(key, id, actor),
       assertion(
         write,
         key,
@@ -492,11 +465,10 @@ function originalNativeExpenseReversal(write: SqlDatabase) {
         `EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_invoices}) finance_invoices WHERE id=? AND status='posted' AND version=? AND outstanding_minor=total_minor) AND NOT EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_allocations}) finance_allocations WHERE invoice_id=?)`,
         [invoice.id, invoice.version, invoice.id],
       ),
-      assertion(
-        write,
+      nativePpGuard(
+        "pp_guard_expense_unclaimed",
         key,
         "no-export",
-        PP_RD24_UNCLAIMED_EXPENSE_GUARD,
         [id],
       ),
       assertion(

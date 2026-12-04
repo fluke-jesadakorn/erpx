@@ -1,5 +1,6 @@
 import {ppRd44AuthorityProbe} from './pp-read-tail-r44-sources';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { expenseAiProposals, expenseAiExisting, expenseAiProposalRow, expenseAiLease, expenseAiQueued } from './pp-read-tail-r66-native';
 import { PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD } from './pp-read-tail-r24-sources';
 import { ppRd43AiReservationProjection } from './pp-read-tail-r43-sources';
 import {peoplePackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -102,8 +103,7 @@ export function nativeExpenseAiStatus(db: SqlDatabase, env: BetaEnvironment) {
     source: (actor, id, paymentId) => expenseAiSource(db, actor.companyId, id, paymentId),
     allowed: (actor, claim, paymentId) => expenseAiAllowed(db, actor, claim, paymentId),
     async proposals(actor, id, paymentId) {
-      return (await db.prepare("SELECT * FROM expense_ai_proposals WHERE expense_id=? AND company_id=? AND payment_draft_id IS NOT DISTINCT FROM ? ORDER BY created_at DESC LIMIT 5")
-        .bind(id, actor.companyId, paymentId).all<Proposal>()).results;
+      return (await expenseAiProposals<Proposal>(db, id, actor.companyId, paymentId)).results;
     },
     async providerConfiguration(actor) {
       try {
@@ -134,8 +134,9 @@ function originalNativeExpenseAiQueue(db: SqlDatabase, env: BetaEnvironment) {
     source: async (companyId, id, paymentId) => { const native = await expenseAiSource(db, companyId, id, paymentId); return { ...native, native }; },
     allowed: (actor, claim, paymentId) => expenseAiAllowed(db, actor, claim, paymentId),
     configuration: async companyId => { const native = await providers(db, companyId, env); return { snapshot: JSON.stringify(native.snapshot), native }; },
-    existing: (actor, id, input, source, configuration) => db.prepare("SELECT id,state FROM expense_ai_proposals WHERE company_id=? AND expense_id=? AND payment_draft_id IS NOT DISTINCT FROM ? AND stage=? AND source_version=? AND evidence_digest=? AND provider_json=? AND actor_json=? ORDER BY created_at DESC LIMIT 1")
-      .bind(actor.companyId, id, input.paymentId, source.claim.workflow_stage, source.sourceVersion, source.digest, configuration.snapshot, JSON.stringify(actor)).first<{ id: string; state: string }>(),
+    existing: async (actor, id, input, source, configuration) => (await expenseAiExisting<{ id: string; state: string }>(
+      db, actor.companyId, id, input.paymentId, source.claim.workflow_stage, source.sourceVersion, source.digest, configuration.snapshot, JSON.stringify(actor),
+    )).results[0] ?? null,
     now: Date.now,
     month: now => new Date(now).toISOString().slice(0, 7),
     async quota(actor, month, now) { return await db
@@ -235,7 +236,8 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
       const claimed = await nativePpStatement('pp_expense_ai_stmt_4')
         .bind(lease, now + 120000, now, id, now).run();
       if (claimed.meta.changes !== 1) return null;
-      const row = (await db.prepare("SELECT * FROM expense_ai_proposals WHERE id=?").bind(id).first<Proposal>())!;
+      const row = (await expenseAiProposalRow<Proposal>(db, id)).results[0] ?? null;
+      if (!row) return null;
       return { row, lease };
       }); } catch(error) { if(expenseJobUnavailable(error))return null;throw error; }
     },
@@ -358,7 +360,7 @@ export function nativeExpenseAiWorker(db: SqlDatabase, files: FileStore, env: Be
       });
     },
     errorFacts: error => ({ code: error instanceof ApiError ? error.code : null, message: error instanceof ApiError ? error.message : null, constraint: /constraint/i.test(String(error)) }),
-    async holdsLease(id, lease) { return Boolean(await db.prepare("SELECT 1 FROM expense_ai_proposals WHERE id=? AND state='running' AND lease_token=?").bind(id, lease).first()); },
+    async holdsLease(id, lease) { return Boolean((await expenseAiLease<Record<string, unknown>>(db, id, lease)).results[0]); },
     async fail(id, lease, row, actor, stale, message, inputTokens, outputTokens, usage) {
       const usageStatements = (status: "succeeded" | "failed") => expenseAiUsageStatements(db, id, lease, row, actor, usage, status);
       await db.batch(await Promise.all([
@@ -384,7 +386,7 @@ export async function runExpenseAi(db: SqlDatabase, files: FileStore, env: BetaE
 }
 export async function drainExpenseAi(db: SqlDatabase, files: FileStore, env: BetaEnvironment, expenseId?: string) {
   return createDrainExpenseAi({
-    async queued(id) { return (await db.prepare("SELECT id FROM expense_ai_proposals WHERE (state='queued' OR (state='running' AND claim_until<?)) AND (?::text IS NULL OR expense_id=?) ORDER BY created_at LIMIT 2").bind(Date.now(), id ?? null, id ?? null).all<{ id: string }>()).results.map(row => row.id); },
+    async queued(id) { return (await expenseAiQueued<{ id: string }>(db, Date.now(), id ?? null)).results.map(row => row.id); },
     run: nativeExpenseAiWorker(db, files, env),
   })(expenseId);
 }

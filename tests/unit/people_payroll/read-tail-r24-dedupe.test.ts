@@ -43,10 +43,10 @@ describe('People Payroll read-tail r24 byte-identical / parameterized family ded
 
   test('each family has one shared symbol and composed callers keep no local copy', () => {
     const families = [
-      { name: 'PP_RD24_UNCLAIMED_EXPENSE_GUARD', literal: PP_RD24_UNCLAIMED_EXPENSE_GUARD, callers: [['commerce-expense-payment-effects.ts', 1], ['expenses.ts', 1]] as [string, number][] },
+      { name: 'PP_RD24_UNCLAIMED_EXPENSE_GUARD', literal: PP_RD24_UNCLAIMED_EXPENSE_GUARD, callers: [['commerce-expense-payment-effects.ts', 1]] as [string, number][] },
       { name: 'PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD', literal: PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD, callers: [['expense-ai.ts', 2]] as [string, number][] },
-      { name: 'PP_RD24_PEOPLE_PERSON_USER_SAME_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, callers: [['people-lifecycle.ts', 1], ['technology-provisioning-facts.ts', 1]] as [string, number][] },
-      { name: 'PP_RD24_PEOPLE_PERSON_USER_OK_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_OK_SQL, callers: [['people-lifecycle.ts', 1], ['technology-provisioning-facts.ts', 1]] as [string, number][] },
+      { name: 'PP_RD24_PEOPLE_PERSON_USER_SAME_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, callers: [['people-lifecycle.ts', 1]] as [string, number][] },
+      { name: 'PP_RD24_PEOPLE_PERSON_USER_OK_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_OK_SQL, callers: [['people-lifecycle.ts', 1]] as [string, number][] },
       { name: 'PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD', literal: PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, callers: [['people-payroll.ts', 2]] as [string, number][] },
       { name: 'PP_RD24_STATUTORY_PACK_GUARD', literal: PP_RD24_STATUTORY_PACK_GUARD, callers: [['people-payroll.ts', 2]] as [string, number][] },
       { name: 'PP_RD24_APPROVED_RUN_EVIDENCE_GUARD', literal: PP_RD24_APPROVED_RUN_EVIDENCE_GUARD, callers: [['people-payroll.ts', 2]] as [string, number][] },

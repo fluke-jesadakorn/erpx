@@ -205,6 +205,28 @@ export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_ENGAGEMENT = 'people_payroll_rd_pr
 export const PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS = 'people_payroll_rd_leave_type_id_company_exists';
 export const PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS = 'people_payroll_rd_hr_engagement_id_company_exists';
 export const PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID = 'people_payroll_rd_iam_review_by_id';
+export const PEOPLE_PAYROLL_RD_EXPENSE_DECISIONS = 'people_payroll_rd_expense_decisions';
+export const PEOPLE_PAYROLL_RD_EXPENSE_PEOPLE_OPTIONS = 'people_payroll_rd_expense_people_options';
+export const PEOPLE_PAYROLL_RD_EXPENSE_AI_PROPOSALS = 'people_payroll_rd_expense_ai_proposals';
+export const PEOPLE_PAYROLL_RD_EXPENSE_AI_EXISTING = 'people_payroll_rd_expense_ai_existing';
+export const PEOPLE_PAYROLL_RD_EXPENSE_AI_PROPOSAL_ROW = 'people_payroll_rd_expense_ai_proposal_row';
+export const PEOPLE_PAYROLL_RD_EXPENSE_AI_LEASE = 'people_payroll_rd_expense_ai_lease';
+export const PEOPLE_PAYROLL_RD_EXPENSE_AI_QUEUED = 'people_payroll_rd_expense_ai_queued';
+export const PEOPLE_PAYROLL_RD_TECH_APPLICATIONS = 'people_payroll_rd_tech_applications';
+export const PEOPLE_PAYROLL_RD_TECH_ACTIVE_APPLICATIONS = 'people_payroll_rd_tech_active_applications';
+export const PEOPLE_PAYROLL_RD_TECH_ENGAGEMENT = 'people_payroll_rd_tech_engagement';
+export const PEOPLE_PAYROLL_RD_TECH_RESTORATION_PLACEMENT = 'people_payroll_rd_tech_restoration_placement';
+export const PEOPLE_PAYROLL_RD_TECH_POSITION_PACKAGE = 'people_payroll_rd_tech_position_package';
+export const PEOPLE_PAYROLL_RD_TECH_PACKAGE_REVISION = 'people_payroll_rd_tech_package_revision';
+export const PEOPLE_PAYROLL_RD_TECH_PERSON_IN_PROGRESS = 'people_payroll_rd_tech_person_in_progress';
+export const PEOPLE_PAYROLL_RD_TECH_REVIEWER_IS_PERSON = 'people_payroll_rd_tech_reviewer_is_person';
+export const PEOPLE_PAYROLL_RD_TECH_GRANT_USER_IS_PERSON = 'people_payroll_rd_tech_grant_user_is_person';
+export const PEOPLE_PAYROLL_RD_TECH_DUE_OPERATIONS = 'people_payroll_rd_tech_due_operations';
+export const PEOPLE_PAYROLL_RD_TECH_RESTORED_PLACEMENT = 'people_payroll_rd_tech_restored_placement';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_JOB_SAVED = 'people_payroll_rd_lifecycle_job_saved';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_COMPENSATION_EXISTS = 'people_payroll_rd_lifecycle_compensation_exists';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PRIOR_POLICY = 'people_payroll_rd_lifecycle_prior_policy';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ACTIVE = 'people_payroll_rd_lifecycle_case_active';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

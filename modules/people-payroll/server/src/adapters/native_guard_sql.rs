@@ -85,6 +85,12 @@ pub const PP_GUARD_LIFECYCLE_POSITION_PACKAGE: &str = "pp_guard_lifecycle_positi
 pub const PP_GUARD_EXPENSE_DRAFT_REJECTED: &str = "pp_guard_expense_draft_rejected";
 pub const PP_GUARD_RECOVERY_FIRST_PERIOD: &str = "pp_guard_recovery_first_period";
 
+/// Native successors of the r66 expense guards. Each keeps the exact retired
+/// condition and positional binds.
+pub const PP_GUARD_EXPENSE_INDEPENDENT_CLAIMANT: &str = "pp_guard_expense_independent_claimant";
+pub const PP_GUARD_EXPENSE_REQUIRED_INPUTS: &str = "pp_guard_expense_required_inputs";
+pub const PP_GUARD_EXPENSE_UNCLAIMED: &str = "pp_guard_expense_unclaimed";
+
 pub const PP_GUARD_ADJUSTMENT_ORIGINAL_RUN: &str = "pp_guard_adjustment_original_run";
 pub const PP_GUARD_ADJUSTMENT_ENGAGEMENT: &str = "pp_guard_adjustment_engagement";
 pub const PP_GUARD_ADJUSTMENT_PRIOR_COUNT: &str = "pp_guard_adjustment_prior_count";
@@ -529,6 +535,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND adjustment_of_run_id IS NULL AND status='posted' AND period_start<=? AND period_end>=?)",
         bind_count: 4,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_INDEPENDENT_CLAIMANT,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND p.user_id IS DISTINCT FROM ?)",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_REQUIRED_INPUTS,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND length(business_purpose)>=5 AND length(receipt_reference)>=2)",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_UNCLAIMED,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')",
+        bind_count: 1,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -541,7 +562,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 84);
+        assert_eq!(GUARDS.len(), 87);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
@@ -561,6 +582,9 @@ mod tests {
         let cases = [
             (PP_GUARD_EXPENSE_DRAFT_REJECTED, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected'))", 3usize),
             (PP_GUARD_RECOVERY_FIRST_PERIOD, "NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND adjustment_of_run_id IS NULL AND status='posted' AND period_start<=? AND period_end>=?)", 4usize),
+            (PP_GUARD_EXPENSE_INDEPENDENT_CLAIMANT, "EXISTS(SELECT 1 FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND p.user_id IS DISTINCT FROM ?)", 2usize),
+            (PP_GUARD_EXPENSE_REQUIRED_INPUTS, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND length(business_purpose)>=5 AND length(receipt_reference)>=2)", 1usize),
+            (PP_GUARD_EXPENSE_UNCLAIMED, "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')", 1usize),
         ];
         for (kind, literal, binds) in cases {
             let guard = guard_statement(kind).expect("guard kind");

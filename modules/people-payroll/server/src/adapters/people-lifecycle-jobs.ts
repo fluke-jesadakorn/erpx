@@ -1,5 +1,6 @@
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { lifecycleJobSaved, lifecycleCompensationExists, lifecyclePriorPolicy, lifecycleCaseActive } from './pp-read-tail-r66-native';
 import {projectWorkerJobPreflight,projectWorkerJobMarkedPredicate,projectWorkerJobSourceLocks,prepareProjectWorkerJob} from '@erpx/people-payroll-server/adapters/project-worker-startup-jobs';
 import { drainOrganizationDrafts } from "@erpx/organization-server/public/organization-drafts";
 import "server-only";
@@ -19,6 +20,7 @@ import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purch
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
+    const database = transactionDatabase(client);
     return { readAvailable() { return client.query<{
             available: boolean;
         }>("SELECT pg_try_advisory_xact_lock(821039320) AS available"); },
@@ -31,13 +33,9 @@ function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
         applyEffect2(...args) { return lifecycleIdentityEffects(client).applyEffect2(...args); },
         applyEffect3(engagement_id: string, value: "ended" | "suspended", lastWorkingDate: string | null, now: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_1', [engagement_id, value, lastWorkingDate, now]); },
         applyEffect4(...args) { return lifecycleOperationsEffects(client).applyEffect4(...args); },
-        applyEffect5(id: string, now: number) { return client.query<{
-            ok: boolean;
-        }>("SELECT people_case_active($1,$2) ok", [id, now]); },
+        applyEffect5(id: string, now: number) { return lifecycleCaseActive<{ ok: boolean }>(database, id, now).then(result => ({ rows: result.results, rowCount: result.results.length })); },
         readValid(...args) { return lifecycleIdentityEffects(client).readValid(...args); },
-        readSaved(id: string) { return client.query<{
-            review_snapshot: unknown;
-        }>("SELECT review_snapshot FROM people_lifecycle_cases WHERE id=$1", [id]); },
+        readSaved(id: string) { return lifecycleJobSaved<{ review_snapshot: unknown }>(database, id).then(result => ({ rows: result.results, rowCount: result.results.length })); },
         readPosition(...args) { return lifecycleOrganizationFacts(client).readPosition(...args); },
         applyEffect6(...args) { return lifecycleOrganizationFacts(client).applyEffect6(...args); },
         applyEffect7(...args) { return lifecycleIdentityEffects(client).applyEffect7(...args); },
@@ -49,16 +47,16 @@ function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
         applyEffect13(value: string) { return client.query<Record<string, unknown>>("SELECT set_config('erpx.payroll_assignment_date',$1,true)", [value]); },
         applyEffect14(engagement_id: string, id: unknown, value: unknown, value2: unknown, level_id: unknown, manager: string | null, title: unknown, now: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_5', [engagement_id, id, value, value2, level_id, manager, title, now]); },
         readPay(...args) { return lifecycleOrganizationFacts(client).readPay(...args); },
-        readExisting(engagement_id: string) { return client.query<Record<string, unknown>>("SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=$1 LIMIT 1", [engagement_id]); },
+        readExisting(engagement_id: string) { return lifecycleCompensationExists<Record<string, unknown>>(database, engagement_id).then(result => ({ rows: result.results, rowCount: result.results.length })); },
         applyEffect15(engagement_id: string, pay_group_id: unknown) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_6', [engagement_id, pay_group_id]); },
         applyEffect16(value: string, engagement_id: string, value2: string, monthly_amount_minor: unknown, currency: unknown, created_by: string, now: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_7', [value, engagement_id, value2, monthly_amount_minor, currency, created_by, now]); },
         readPolicy(...args) { return lifecycleOrganizationFacts(client).readPolicy(...args); },
-        readPrior(company_id: string, engagement_id: string, date: string) { return client.query<{
+        readPrior(company_id: string, engagement_id: string, date: string) { return lifecyclePriorPolicy<{
             id: string;
             effective_from: string;
             effective_to: string | null;
             policy_key: string;
-        }>("SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=$1 AND a.engagement_id=$2 AND (a.effective_to IS NULL OR a.effective_to>=$3) ORDER BY a.effective_from DESC LIMIT 1", [company_id, engagement_id, date]); },
+        }>(database, company_id, engagement_id, date).then(result => ({ rows: result.results, rowCount: result.results.length })); },
         applyEffect17(until: string, id: unknown) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_8', [until, id]); },
         applyEffect18(value: string, company_id: string, engagement_id: string, policy_version_id: unknown, effective: unknown, created_by: string, now: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_9', [value, company_id, engagement_id, policy_version_id, effective, created_by, now]); },
         applyEffect19(...args) { return lifecycleOperationsEffects(client).applyEffect19(...args); },

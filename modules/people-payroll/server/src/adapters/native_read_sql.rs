@@ -1285,6 +1285,166 @@ const READ_IAM_REVIEW_BY_ID: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+/// Native successors of the r66 expense, expense-AI, technology-provisioning
+/// and lifecycle-job point reads. Each keeps the exact retired literal and its
+/// positional bind order; callers execute them on their own already-open unit.
+pub const RD_EXPENSE_DECISIONS: &str = "people_payroll_rd_expense_decisions";
+const SQL_EXPENSE_DECISIONS: &str = "SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM expense_decisions d LEFT JOIN hr_people p ON p.user_id=d.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE d.expense_id=? ORDER BY d.created_at DESC";
+const READ_EXPENSE_DECISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_DECISIONS,
+    sql: SQL_EXPENSE_DECISIONS,
+    bind_count: 2,
+};
+pub const RD_EXPENSE_PEOPLE_OPTIONS: &str = "people_payroll_rd_expense_people_options";
+const SQL_EXPENSE_PEOPLE_OPTIONS: &str = "SELECT p.id,p.legal_name,p.user_id,e.branch_id FROM hr_people p JOIN hr_engagements e ON e.id=(SELECT id FROM hr_engagements WHERE person_id=p.id AND status='active' ORDER BY start_date DESC LIMIT 1) WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND (p.user_id=? OR ((?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND ?=1)) ORDER BY p.legal_name";
+const READ_EXPENSE_PEOPLE_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_PEOPLE_OPTIONS,
+    sql: SQL_EXPENSE_PEOPLE_OPTIONS,
+    bind_count: 7,
+};
+pub const RD_EXPENSE_AI_PROPOSALS: &str = "people_payroll_rd_expense_ai_proposals";
+const SQL_EXPENSE_AI_PROPOSALS: &str = "SELECT * FROM expense_ai_proposals WHERE expense_id=? AND company_id=? AND payment_draft_id IS NOT DISTINCT FROM ? ORDER BY created_at DESC LIMIT 5";
+const READ_EXPENSE_AI_PROPOSALS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_PROPOSALS,
+    sql: SQL_EXPENSE_AI_PROPOSALS,
+    bind_count: 3,
+};
+pub const RD_EXPENSE_AI_EXISTING: &str = "people_payroll_rd_expense_ai_existing";
+const SQL_EXPENSE_AI_EXISTING: &str = "SELECT id,state FROM expense_ai_proposals WHERE company_id=? AND expense_id=? AND payment_draft_id IS NOT DISTINCT FROM ? AND stage=? AND source_version=? AND evidence_digest=? AND provider_json=? AND actor_json=? ORDER BY created_at DESC LIMIT 1";
+const READ_EXPENSE_AI_EXISTING: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_EXISTING,
+    sql: SQL_EXPENSE_AI_EXISTING,
+    bind_count: 8,
+};
+pub const RD_EXPENSE_AI_PROPOSAL_ROW: &str = "people_payroll_rd_expense_ai_proposal_row";
+const SQL_EXPENSE_AI_PROPOSAL_ROW: &str = "SELECT * FROM expense_ai_proposals WHERE id=?";
+const READ_EXPENSE_AI_PROPOSAL_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_PROPOSAL_ROW,
+    sql: SQL_EXPENSE_AI_PROPOSAL_ROW,
+    bind_count: 1,
+};
+pub const RD_EXPENSE_AI_LEASE: &str = "people_payroll_rd_expense_ai_lease";
+const SQL_EXPENSE_AI_LEASE: &str = "SELECT 1 FROM expense_ai_proposals WHERE id=? AND state='running' AND lease_token=?";
+const READ_EXPENSE_AI_LEASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_LEASE,
+    sql: SQL_EXPENSE_AI_LEASE,
+    bind_count: 2,
+};
+pub const RD_EXPENSE_AI_QUEUED: &str = "people_payroll_rd_expense_ai_queued";
+const SQL_EXPENSE_AI_QUEUED: &str = "SELECT id FROM expense_ai_proposals WHERE (state='queued' OR (state='running' AND claim_until<?)) AND (?::text IS NULL OR expense_id=?) ORDER BY created_at LIMIT 2";
+const READ_EXPENSE_AI_QUEUED: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_QUEUED,
+    sql: SQL_EXPENSE_AI_QUEUED,
+    bind_count: 3,
+};
+/// `people_application_active`'s argument is the retired `$2` and the Company
+/// predicate the retired `$1`, so the wrapper binds `[observedNow, companyId]`.
+pub const RD_TECH_APPLICATIONS: &str = "people_payroll_rd_tech_applications";
+const SQL_TECH_APPLICATIONS: &str = "SELECT ap.*,people_application_active(ap.id,?) active FROM people_applied_packages ap WHERE company_id=? ORDER BY created_at DESC";
+const READ_TECH_APPLICATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_APPLICATIONS,
+    sql: SQL_TECH_APPLICATIONS,
+    bind_count: 2,
+};
+pub const RD_TECH_ACTIVE_APPLICATIONS: &str = "people_payroll_rd_tech_active_applications";
+const SQL_TECH_ACTIVE_APPLICATIONS: &str = "SELECT ap.* FROM people_applied_packages ap WHERE company_id=? AND ended_at IS NULL ORDER BY id";
+const READ_TECH_ACTIVE_APPLICATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_ACTIVE_APPLICATIONS,
+    sql: SQL_TECH_ACTIVE_APPLICATIONS,
+    bind_count: 1,
+};
+pub const RD_TECH_ENGAGEMENT: &str = "people_payroll_rd_tech_engagement";
+const SQL_TECH_ENGAGEMENT: &str = "SELECT e.*,p.legal_name,p.user_id,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.merged_into_id IS NULL";
+const READ_TECH_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_ENGAGEMENT,
+    sql: SQL_TECH_ENGAGEMENT,
+    bind_count: 2,
+};
+pub const RD_TECH_RESTORATION_PLACEMENT: &str = "people_payroll_rd_tech_restoration_placement";
+const SQL_TECH_RESTORATION_PLACEMENT: &str = "SELECT 1 FROM people_lifecycle_cases c WHERE c.company_id=? AND c.engagement_id=? AND c.status='completed' AND c.workflow='placement' AND c.kind IN ('onboarding','transfer') AND c.effective_at>(SELECT max(effective_at) FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL)";
+const READ_TECH_RESTORATION_PLACEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_RESTORATION_PLACEMENT,
+    sql: SQL_TECH_RESTORATION_PLACEMENT,
+    bind_count: 4,
+};
+pub const RD_TECH_POSITION_PACKAGE: &str = "people_payroll_rd_tech_position_package";
+const SQL_TECH_POSITION_PACKAGE: &str = "SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?";
+const READ_TECH_POSITION_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_POSITION_PACKAGE,
+    sql: SQL_TECH_POSITION_PACKAGE,
+    bind_count: 2,
+};
+pub const RD_TECH_PACKAGE_REVISION: &str = "people_payroll_rd_tech_package_revision";
+const SQL_TECH_PACKAGE_REVISION: &str = "SELECT r.definition FROM people_package_revisions r WHERE r.company_id=? AND r.package_id=? AND r.revision=?";
+const READ_TECH_PACKAGE_REVISION: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_PACKAGE_REVISION,
+    sql: SQL_TECH_PACKAGE_REVISION,
+    bind_count: 3,
+};
+pub const RD_TECH_PERSON_IN_PROGRESS: &str = "people_payroll_rd_tech_person_in_progress";
+const SQL_TECH_PERSON_IN_PROGRESS: &str = "SELECT 1 FROM people_provision_operations op, jsonb_array_elements(op.evidence->'plans') p WHERE op.company_id=? AND op.status IN ('queued','running','retry','pending_review') AND p->>'personId'=?";
+const READ_TECH_PERSON_IN_PROGRESS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_PERSON_IN_PROGRESS,
+    sql: SQL_TECH_PERSON_IN_PROGRESS,
+    bind_count: 2,
+};
+pub const RD_TECH_REVIEWER_IS_PERSON: &str = "people_payroll_rd_tech_reviewer_is_person";
+const SQL_TECH_REVIEWER_IS_PERSON: &str = "SELECT people_person_user(?,?,?) same";
+const READ_TECH_REVIEWER_IS_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_REVIEWER_IS_PERSON,
+    sql: SQL_TECH_REVIEWER_IS_PERSON,
+    bind_count: 3,
+};
+pub const RD_TECH_GRANT_USER_IS_PERSON: &str = "people_payroll_rd_tech_grant_user_is_person";
+const SQL_TECH_GRANT_USER_IS_PERSON: &str = "SELECT people_person_user(?,?,?) ok";
+const READ_TECH_GRANT_USER_IS_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_GRANT_USER_IS_PERSON,
+    sql: SQL_TECH_GRANT_USER_IS_PERSON,
+    bind_count: 3,
+};
+pub const RD_TECH_DUE_OPERATIONS: &str = "people_payroll_rd_tech_due_operations";
+const SQL_TECH_DUE_OPERATIONS: &str = "SELECT id FROM people_provision_operations WHERE status IN ('queued','running','retry') ORDER BY created_at LIMIT 30";
+const READ_TECH_DUE_OPERATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_DUE_OPERATIONS,
+    sql: SQL_TECH_DUE_OPERATIONS,
+    bind_count: 0,
+};
+pub const RD_TECH_RESTORED_PLACEMENT: &str = "people_payroll_rd_tech_restored_placement";
+const SQL_TECH_RESTORED_PLACEMENT: &str = "SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND status='completed' AND workflow='placement' AND kind IN ('onboarding','transfer') AND effective_at>?";
+const READ_TECH_RESTORED_PLACEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_RESTORED_PLACEMENT,
+    sql: SQL_TECH_RESTORED_PLACEMENT,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_JOB_SAVED: &str = "people_payroll_rd_lifecycle_job_saved";
+const SQL_LIFECYCLE_JOB_SAVED: &str = "SELECT review_snapshot FROM people_lifecycle_cases WHERE id=?";
+const READ_LIFECYCLE_JOB_SAVED: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_JOB_SAVED,
+    sql: SQL_LIFECYCLE_JOB_SAVED,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_COMPENSATION_EXISTS: &str = "people_payroll_rd_lifecycle_compensation_exists";
+const SQL_LIFECYCLE_COMPENSATION_EXISTS: &str = "SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? LIMIT 1";
+const READ_LIFECYCLE_COMPENSATION_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_COMPENSATION_EXISTS,
+    sql: SQL_LIFECYCLE_COMPENSATION_EXISTS,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PRIOR_POLICY: &str = "people_payroll_rd_lifecycle_prior_policy";
+const SQL_LIFECYCLE_PRIOR_POLICY: &str = "SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1";
+const READ_LIFECYCLE_PRIOR_POLICY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PRIOR_POLICY,
+    sql: SQL_LIFECYCLE_PRIOR_POLICY,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_CASE_ACTIVE: &str = "people_payroll_rd_lifecycle_case_active";
+const SQL_LIFECYCLE_CASE_ACTIVE: &str = "SELECT people_case_active(?,?) ok";
+const READ_LIFECYCLE_CASE_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_CASE_ACTIVE,
+    sql: SQL_LIFECYCLE_CASE_ACTIVE,
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1471,6 +1631,28 @@ const READS: &[NativeReadStatement] = &[
     READ_LEAVE_TYPE_ID_COMPANY_EXISTS,
     READ_HR_ENGAGEMENT_ID_COMPANY_EXISTS,
     READ_IAM_REVIEW_BY_ID,
+    READ_EXPENSE_DECISIONS,
+    READ_EXPENSE_PEOPLE_OPTIONS,
+    READ_EXPENSE_AI_PROPOSALS,
+    READ_EXPENSE_AI_EXISTING,
+    READ_EXPENSE_AI_PROPOSAL_ROW,
+    READ_EXPENSE_AI_LEASE,
+    READ_EXPENSE_AI_QUEUED,
+    READ_TECH_APPLICATIONS,
+    READ_TECH_ACTIVE_APPLICATIONS,
+    READ_TECH_ENGAGEMENT,
+    READ_TECH_RESTORATION_PLACEMENT,
+    READ_TECH_POSITION_PACKAGE,
+    READ_TECH_PACKAGE_REVISION,
+    READ_TECH_PERSON_IN_PROGRESS,
+    READ_TECH_REVIEWER_IS_PERSON,
+    READ_TECH_GRANT_USER_IS_PERSON,
+    READ_TECH_DUE_OPERATIONS,
+    READ_TECH_RESTORED_PLACEMENT,
+    READ_LIFECYCLE_JOB_SAVED,
+    READ_LIFECYCLE_COMPENSATION_EXISTS,
+    READ_LIFECYCLE_PRIOR_POLICY,
+    READ_LIFECYCLE_CASE_ACTIVE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1810,7 +1992,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 185);
+        assert_eq!(READS.len(), 207);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1835,7 +2017,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 185);
+        assert_eq!(READS.len(), 207);
     }
 
     #[test]
@@ -1878,6 +2060,49 @@ mod tests {
             (RD_LEAVE_TYPE_ID_COMPANY_EXISTS, "SELECT 1 FROM leave_types WHERE id=? AND company_id=?", 2usize),
             (RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, "SELECT 1 FROM hr_engagements WHERE id=? AND company_id=?", 2usize),
             (RD_IAM_REVIEW_BY_ID, "SELECT id,kind,payload,created_by,created_person FROM iam_reviews WHERE id=? AND company_id=?", 2usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r66_retired_read_tail_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_EXPENSE_DECISIONS, "SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM expense_decisions d LEFT JOIN hr_people p ON p.user_id=d.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE d.expense_id=? ORDER BY d.created_at DESC", 2usize),
+            (RD_EXPENSE_PEOPLE_OPTIONS, "SELECT p.id,p.legal_name,p.user_id,e.branch_id FROM hr_people p JOIN hr_engagements e ON e.id=(SELECT id FROM hr_engagements WHERE person_id=p.id AND status='active' ORDER BY start_date DESC LIMIT 1) WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND (p.user_id=? OR ((?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND ?=1)) ORDER BY p.legal_name", 7usize),
+            (RD_EXPENSE_AI_PROPOSALS, "SELECT * FROM expense_ai_proposals WHERE expense_id=? AND company_id=? AND payment_draft_id IS NOT DISTINCT FROM ? ORDER BY created_at DESC LIMIT 5", 3usize),
+            (RD_EXPENSE_AI_EXISTING, "SELECT id,state FROM expense_ai_proposals WHERE company_id=? AND expense_id=? AND payment_draft_id IS NOT DISTINCT FROM ? AND stage=? AND source_version=? AND evidence_digest=? AND provider_json=? AND actor_json=? ORDER BY created_at DESC LIMIT 1", 8usize),
+            (RD_EXPENSE_AI_PROPOSAL_ROW, "SELECT * FROM expense_ai_proposals WHERE id=?", 1usize),
+            (RD_EXPENSE_AI_LEASE, "SELECT 1 FROM expense_ai_proposals WHERE id=? AND state='running' AND lease_token=?", 2usize),
+            (RD_EXPENSE_AI_QUEUED, "SELECT id FROM expense_ai_proposals WHERE (state='queued' OR (state='running' AND claim_until<?)) AND (?::text IS NULL OR expense_id=?) ORDER BY created_at LIMIT 2", 3usize),
+            (RD_TECH_APPLICATIONS, "SELECT ap.*,people_application_active(ap.id,?) active FROM people_applied_packages ap WHERE company_id=? ORDER BY created_at DESC", 2usize),
+            (RD_TECH_ACTIVE_APPLICATIONS, "SELECT ap.* FROM people_applied_packages ap WHERE company_id=? AND ended_at IS NULL ORDER BY id", 1usize),
+            (RD_TECH_ENGAGEMENT, "SELECT e.*,p.legal_name,p.user_id,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.merged_into_id IS NULL", 2usize),
+            (RD_TECH_RESTORATION_PLACEMENT, "SELECT 1 FROM people_lifecycle_cases c WHERE c.company_id=? AND c.engagement_id=? AND c.status='completed' AND c.workflow='placement' AND c.kind IN ('onboarding','transfer') AND c.effective_at>(SELECT max(effective_at) FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL)", 4usize),
+            (RD_TECH_POSITION_PACKAGE, "SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?", 2usize),
+            (RD_TECH_PACKAGE_REVISION, "SELECT r.definition FROM people_package_revisions r WHERE r.company_id=? AND r.package_id=? AND r.revision=?", 3usize),
+            (RD_TECH_PERSON_IN_PROGRESS, "SELECT 1 FROM people_provision_operations op, jsonb_array_elements(op.evidence->'plans') p WHERE op.company_id=? AND op.status IN ('queued','running','retry','pending_review') AND p->>'personId'=?", 2usize),
+            (RD_TECH_REVIEWER_IS_PERSON, "SELECT people_person_user(?,?,?) same", 3usize),
+            (RD_TECH_GRANT_USER_IS_PERSON, "SELECT people_person_user(?,?,?) ok", 3usize),
+            (RD_TECH_DUE_OPERATIONS, "SELECT id FROM people_provision_operations WHERE status IN ('queued','running','retry') ORDER BY created_at LIMIT 30", 0usize),
+            (RD_TECH_RESTORED_PLACEMENT, "SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND status='completed' AND workflow='placement' AND kind IN ('onboarding','transfer') AND effective_at>?", 3usize),
+            (RD_LIFECYCLE_JOB_SAVED, "SELECT review_snapshot FROM people_lifecycle_cases WHERE id=?", 1usize),
+            (RD_LIFECYCLE_COMPENSATION_EXISTS, "SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? LIMIT 1", 1usize),
+            (RD_LIFECYCLE_PRIOR_POLICY, "SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1", 3usize),
+            (RD_LIFECYCLE_CASE_ACTIVE, "SELECT people_case_active(?,?) ok", 2usize),
         ];
         for (kind, literal, binds) in cases {
             let read = read_statement(kind).expect("read kind");

@@ -24,7 +24,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
   const f2: Array<[string, string[], string, string]> = [
     ['technology-provisioning-projection.ts', ['user_id', 'hr_people', 'company_id', 'id'], 'SELECT user_id FROM hr_people WHERE company_id=$1 AND id=$2', 'ppRd36NumberedTwoPred("user_id", "hr_people", "company_id", "id")'],
     ['people-templates.ts', ['*', 'people_holding_templates', 'id', 'holding_id'], 'SELECT * FROM people_holding_templates WHERE id=$1 AND holding_id=$2', 'ppRd36NumberedTwoPred("*", "people_holding_templates", "id", "holding_id")'],
-    ['technology-provisioning-facts.ts', ['package_id,revision', 'people_position_packages', 'company_id', 'position_id'], 'SELECT package_id,revision FROM people_position_packages WHERE company_id=$1 AND position_id=$2', 'ppRd36NumberedTwoPred("package_id,revision", "people_position_packages", "company_id", "position_id")'],
   ];
   const f3: Array<[string, string[], string, string]> = [
     ['leave-self-service.ts', ['leave_type_id,end_date,start_segment,end_segment', 'leave_requests', 'id', 'company_id', 'created_by'], 'SELECT leave_type_id,end_date,start_segment,end_segment FROM leave_requests WHERE id=? AND company_id=? AND created_by=?', 'ppRd36ThreePred("leave_type_id,end_date,start_segment,end_segment", "leave_requests", "id", "company_id", "created_by")'],
@@ -69,7 +68,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
       'people-payroll.ts': 6, 'people-lifecycle.ts': 4, 'workflow-projection-source.ts': 1,
       'payroll-readiness.ts': 2, 'expense-ai-purchases.ts': 1,
       'work-report-candidates.ts': 1, 'technology-provisioning-projection.ts': 1,
-      'people-templates.ts': 1, 'technology-provisioning-facts.ts': 1,
+      'people-templates.ts': 1,
       'people-iam-purchases.ts': 5, 'leave-self-service.ts': 2,
       'people-evaluation-ai.ts': 1, 'people-evaluation-read.ts': 1,
       'project-worker-startup-state.ts': 1, 'expense-drafts.ts': 2,
