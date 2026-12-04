@@ -1903,6 +1903,186 @@ const READ_WORKSPACE_CONTROL_COUNT: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the commerce-settings image read. Caller binds `[companyId]` and takes the first row.
+pub const RD_COMMERCE_SETTINGS_IMAGE: &str = "finance_rd_commerce_settings_image";
+const SQL_RD_COMMERCE_SETTINGS_IMAGE: &str = "SELECT s.*,c.base_currency,d.id approved_sales_defaults_id,COALESCE(d.receivable_account_id,s.receivable_account_id) receivable_account_id,COALESCE(d.revenue_account_id,s.revenue_account_id) revenue_account_id,CASE WHEN d.id IS NOT NULL THEN d.tax_account_id ELSE s.output_tax_account_id END output_tax_account_id FROM (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id AND c.status='active' LEFT JOIN finance_sales_defaults d ON d.company_id=s.company_id AND d.chart_id=s.chart_id AND d.currency=s.currency AND d.status='approved' AND EXISTS(SELECT 1 FROM finance_accounts ar WHERE ar.id=d.receivable_account_id AND ar.company_id=d.company_id AND ar.chart_id=d.chart_id AND ar.currency=d.currency AND ar.control_kind='receivable' AND ar.status='active') AND EXISTS(SELECT 1 FROM finance_accounts rev WHERE rev.id=d.revenue_account_id AND rev.company_id=d.company_id AND rev.chart_id=d.chart_id AND rev.currency=d.currency AND rev.category='revenue' AND rev.status='active') AND (d.tax_account_id IS NULL OR EXISTS(SELECT 1 FROM finance_accounts vat WHERE vat.id=d.tax_account_id AND vat.company_id=d.company_id AND vat.chart_id=d.chart_id AND vat.currency=d.currency AND vat.category='liability' AND vat.control_kind='none' AND vat.status='active')) WHERE s.company_id=?";
+const READ_RD_COMMERCE_SETTINGS_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_SETTINGS_IMAGE,
+    sql: SQL_RD_COMMERCE_SETTINGS_IMAGE,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce-settings approved sales-defaults fallback. Caller binds `[companyId]` and takes the first row.
+pub const RD_COMMERCE_SALES_DEFAULTS: &str = "finance_rd_commerce_sales_defaults";
+const SQL_RD_COMMERCE_SALES_DEFAULTS: &str = "SELECT d.company_id,d.chart_id,d.currency,c.base_currency,d.id approved_sales_defaults_id,d.receivable_account_id,d.revenue_account_id,d.tax_account_id output_tax_account_id,NULL::text inventory_account_id,NULL::text cogs_account_id,NULL::text clearing_account_id,NULL::text payable_account_id,NULL::text input_tax_account_id,NULL::text cash_account_id FROM finance_sales_defaults d JOIN finance_charts c ON c.id=d.chart_id AND c.company_id=d.company_id AND c.status='active' WHERE d.company_id=? AND d.status='approved' AND EXISTS(SELECT 1 FROM finance_accounts ar WHERE ar.id=d.receivable_account_id AND ar.company_id=d.company_id AND ar.chart_id=d.chart_id AND ar.currency=d.currency AND ar.control_kind='receivable' AND ar.status='active') AND EXISTS(SELECT 1 FROM finance_accounts rev WHERE rev.id=d.revenue_account_id AND rev.company_id=d.company_id AND rev.chart_id=d.chart_id AND rev.currency=d.currency AND rev.category='revenue' AND rev.status='active') AND (d.tax_account_id IS NULL OR EXISTS(SELECT 1 FROM finance_accounts vat WHERE vat.id=d.tax_account_id AND vat.company_id=d.company_id AND vat.chart_id=d.chart_id AND vat.currency=d.currency AND vat.category='liability' AND vat.control_kind='none' AND vat.status='active')) ORDER BY d.created_at DESC,d.id LIMIT 1";
+const READ_RD_COMMERCE_SALES_DEFAULTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_SALES_DEFAULTS,
+    sql: SQL_RD_COMMERCE_SALES_DEFAULTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce order row read. Caller binds `[id, companyId, branchId, branchId, departmentId, departmentId]` and takes the first row.
+pub const RD_COMMERCE_ORDER_ROW: &str = "finance_rd_commerce_order_row";
+const SQL_RD_COMMERCE_ORDER_ROW: &str = "SELECT o.*,p.name party_name,p.code party_code,p.notification_email,p.notification_consent,p.version party_version,w.name warehouse_name FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o JOIN finance_parties p ON p.id=o.party_id LEFT JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"code\",\"name\",\"status\",\"version\" FROM commerce_warehouses) w ON w.id=o.warehouse_id WHERE o.id=? AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)";
+const READ_RD_COMMERCE_ORDER_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_ORDER_ROW,
+    sql: SQL_RD_COMMERCE_ORDER_ROW,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the commerce order list read. Caller binds `[companyId, branchId, branchId, departmentId, departmentId]` and reads all rows.
+pub const RD_COMMERCE_ORDER_LIST: &str = "finance_rd_commerce_order_list";
+const SQL_RD_COMMERCE_ORDER_LIST: &str = "SELECT o.*,p.name party_name FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o JOIN finance_parties p ON p.id=o.party_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) ORDER BY o.created_at DESC LIMIT 250";
+const READ_RD_COMMERCE_ORDER_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_ORDER_LIST,
+    sql: SQL_RD_COMMERCE_ORDER_LIST,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the commerce order work-list read. Caller binds `[companyId, branchId, branchId, departmentId, departmentId]` and reads all rows.
+pub const RD_COMMERCE_ORDER_WORK_LIST: &str = "finance_rd_commerce_order_work_list";
+const SQL_RD_COMMERCE_ORDER_WORK_LIST: &str = "SELECT o.* FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o JOIN finance_parties p ON p.id=o.party_id LEFT JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"code\",\"name\",\"status\",\"version\" FROM commerce_warehouses) w ON w.id=o.warehouse_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) ORDER BY o.updated_at DESC";
+const READ_RD_COMMERCE_ORDER_WORK_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_ORDER_WORK_LIST,
+    sql: SQL_RD_COMMERCE_ORDER_WORK_LIST,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the commerce fulfillment list read. Caller binds `[orderId]` and reads all rows.
+pub const RD_COMMERCE_FULFILLMENT_LIST: &str = "finance_rd_commerce_fulfillment_list";
+const SQL_RD_COMMERCE_FULFILLMENT_LIST: &str = "SELECT f.*,i.invoice_number,i.total_minor,i.outstanding_minor,i.status invoice_status,j.status stock_journal_status,c.base_currency stock_currency FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\",\"completion_kind\",\"completion_note\" FROM commerce_fulfillments) f LEFT JOIN finance_invoices i ON i.id=f.invoice_id LEFT JOIN finance_journals j ON j.id=f.journal_id LEFT JOIN finance_charts c ON c.id=j.chart_id WHERE f.order_id=? ORDER BY f.created_at DESC";
+const READ_RD_COMMERCE_FULFILLMENT_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_FULFILLMENT_LIST,
+    sql: SQL_RD_COMMERCE_FULFILLMENT_LIST,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce return list read. Caller binds `[orderId]` and reads all rows.
+pub const RD_COMMERCE_RETURN_LIST: &str = "finance_rd_commerce_return_list";
+const SQL_RD_COMMERCE_RETURN_LIST: &str = "SELECT r.*,sj.status stock_journal_status,cj.status credit_journal_status,gf.status goods_fx_journal_status,i.currency invoice_currency,c.base_currency stock_currency FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r JOIN finance_invoices i ON i.id=r.invoice_id LEFT JOIN finance_journals sj ON sj.id=r.stock_journal_id LEFT JOIN finance_journals cj ON cj.id=r.credit_journal_id LEFT JOIN finance_journals gf ON gf.id=r.goods_fx_journal_id LEFT JOIN finance_charts c ON c.id=sj.chart_id WHERE r.order_id=? ORDER BY r.created_at DESC";
+const READ_RD_COMMERCE_RETURN_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_RETURN_LIST,
+    sql: SQL_RD_COMMERCE_RETURN_LIST,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce fulfillment row read. Caller binds `[fulfillmentId]` and takes the first row.
+pub const RD_COMMERCE_FULFILLMENT_ROW: &str = "finance_rd_commerce_fulfillment_row";
+const SQL_RD_COMMERCE_FULFILLMENT_ROW: &str = "SELECT f.*,i.status invoice_status,i.outstanding_minor,o.id order_id,o.kind,o.company_id,o.branch_id,o.warehouse_id,o.party_id FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\",\"completion_kind\",\"completion_note\" FROM commerce_fulfillments) f JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=f.order_id JOIN finance_invoices i ON i.id=f.invoice_id WHERE f.id=?";
+const READ_RD_COMMERCE_FULFILLMENT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_FULFILLMENT_ROW,
+    sql: SQL_RD_COMMERCE_FULFILLMENT_ROW,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce return row read. Caller binds `[returnId, companyId]` and takes the first row.
+pub const RD_COMMERCE_RETURN_ROW: &str = "finance_rd_commerce_return_row";
+const SQL_RD_COMMERCE_RETURN_ROW: &str = "SELECT r.*,o.kind order_kind,o.warehouse_id,i.debit_account_id,i.credit_account_id,i.tax_account_id,i.currency invoice_currency FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=r.order_id JOIN finance_invoices i ON i.id=r.invoice_id WHERE r.id=? AND r.company_id=?";
+const READ_RD_COMMERCE_RETURN_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_RETURN_ROW,
+    sql: SQL_RD_COMMERCE_RETURN_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the commerce fulfillment journal read. Caller binds `[fulfillmentId, companyId]` and takes the first row.
+pub const RD_COMMERCE_FULFILLMENT_JOURNAL: &str = "finance_rd_commerce_fulfillment_journal";
+const SQL_RD_COMMERCE_FULFILLMENT_JOURNAL: &str = "SELECT j.id,j.chart_id,j.currency,j.status,c.base_currency FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\",\"completion_kind\",\"completion_note\" FROM commerce_fulfillments) f JOIN finance_journals j ON j.id=f.journal_id JOIN finance_charts c ON c.id=j.chart_id WHERE f.id=? AND j.company_id=?";
+const READ_RD_COMMERCE_FULFILLMENT_JOURNAL: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_FULFILLMENT_JOURNAL,
+    sql: SQL_RD_COMMERCE_FULFILLMENT_JOURNAL,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the commerce return invoice read. Caller binds `[returnId, companyId]` and takes the first row.
+pub const RD_COMMERCE_RETURN_INVOICE: &str = "finance_rd_commerce_return_invoice";
+const SQL_RD_COMMERCE_RETURN_INVOICE: &str = "SELECT r.*,i.outstanding_minor,i.base_outstanding_minor,i.fx_rate_micros,i.version invoice_version,i.currency,i.party_id,i.debit_account_id,i.credit_account_id,j.chart_id,o.department_id FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=i.journal_id JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=r.order_id WHERE r.id=? AND r.company_id=?";
+const READ_RD_COMMERCE_RETURN_INVOICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_RETURN_INVOICE,
+    sql: SQL_RD_COMMERCE_RETURN_INVOICE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the Thai document sequence read. Caller binds `[companyId, kind, year]` and takes `last_number`.
+pub const RD_THAI_DOCUMENT_SEQUENCE: &str = "finance_rd_thai_document_sequence";
+const SQL_RD_THAI_DOCUMENT_SEQUENCE: &str = "SELECT last_number FROM finance_thai_document_sequences WHERE company_id=? AND document_kind=? AND fiscal_year=?";
+const READ_RD_THAI_DOCUMENT_SEQUENCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_DOCUMENT_SEQUENCE,
+    sql: SQL_RD_THAI_DOCUMENT_SEQUENCE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the Thai tax-invoice source read. Caller binds `[invoiceId, companyId]` and takes the first row.
+pub const RD_THAI_INVOICE_SOURCE: &str = "finance_rd_thai_invoice_source";
+const SQL_RD_THAI_INVOICE_SOURCE: &str = "SELECT i.*,j.status journal_status FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.id=? AND i.company_id=?";
+const READ_RD_THAI_INVOICE_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_INVOICE_SOURCE,
+    sql: SQL_RD_THAI_INVOICE_SOURCE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the Thai tax-invoice already-issued probe. Caller binds `[invoiceId]` and takes the first row.
+pub const RD_THAI_INVOICE_DOCUMENT_EXISTS: &str = "finance_rd_thai_invoice_document_exists";
+const SQL_RD_THAI_INVOICE_DOCUMENT_EXISTS: &str = "SELECT 1 FROM finance_issued_thai_documents WHERE invoice_id=? AND document_kind='tax_invoice'";
+const READ_RD_THAI_INVOICE_DOCUMENT_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_INVOICE_DOCUMENT_EXISTS,
+    sql: SQL_RD_THAI_INVOICE_DOCUMENT_EXISTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the Thai document tax-identity list. Caller binds `[companyId]` and reads all rows.
+pub const RD_THAI_DOCUMENT_IDENTITIES: &str = "finance_rd_thai_document_identities";
+const SQL_RD_THAI_DOCUMENT_IDENTITIES: &str = "SELECT id,party_id,legal_name,tax_id,version FROM finance_tax_identities WHERE company_id=? AND status='approved' ORDER BY legal_name";
+const READ_RD_THAI_DOCUMENT_IDENTITIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_DOCUMENT_IDENTITIES,
+    sql: SQL_RD_THAI_DOCUMENT_IDENTITIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the Thai document export image read. Caller binds `[id, companyId]` and takes the first row.
+pub const RD_THAI_DOCUMENT_EXPORT: &str = "finance_rd_thai_document_export";
+const SQL_RD_THAI_DOCUMENT_EXPORT: &str = "SELECT export_html,export_sha256,document_number FROM finance_issued_thai_documents WHERE id=? AND company_id=?";
+const READ_RD_THAI_DOCUMENT_EXPORT: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_DOCUMENT_EXPORT,
+    sql: SQL_RD_THAI_DOCUMENT_EXPORT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+// Native caller-unit guards for the commerce and Thai-document families.
+/// Native successor of the commerce fulfillment invoiced guard.
+pub const FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED: &str = "finance_guard_commerce_fulfillment_invoiced";
+const GUARD_FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED, condition: "EXISTS(SELECT 1 FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\",\"completion_kind\",\"completion_note\" FROM commerce_fulfillments) f JOIN finance_invoices i ON i.id=f.invoice_id WHERE f.id=? AND f.version=? AND i.status IN ('posted','partially_paid','paid'))", bind_count: 2 };
+/// Native successor of the commerce return posted guard.
+pub const FINANCE_GUARD_COMMERCE_RETURN_POSTED: &str = "finance_guard_commerce_return_posted";
+const GUARD_FINANCE_GUARD_COMMERCE_RETURN_POSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_RETURN_POSTED, condition: "EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r LEFT JOIN finance_journals sj ON sj.id=r.stock_journal_id JOIN finance_journals cj ON cj.id=r.credit_journal_id JOIN finance_invoices i ON i.id=r.invoice_id WHERE r.id=? AND r.company_id=? AND r.status='approved' AND r.version=? AND (r.stock_journal_id IS NULL OR sj.status='posted') AND cj.status='posted' AND i.status IN ('posted','partially_paid','paid') AND i.version=?)", bind_count: 4 };
+/// Native successor of the commerce return goods-FX journal guard.
+pub const FINANCE_GUARD_COMMERCE_RETURN_FX_JOURNAL: &str = "finance_guard_commerce_return_fx_journal";
+const GUARD_FINANCE_GUARD_COMMERCE_RETURN_FX_JOURNAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_RETURN_FX_JOURNAL, condition: "NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r WHERE r.id=? AND r.goods_fx_journal_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM finance_journals j JOIN finance_periods p ON p.id=j.period_id WHERE j.id=r.goods_fx_journal_id AND j.company_id=r.company_id AND j.status='posted' AND p.state='open'))", bind_count: 1 };
+/// Native successor of the Thai document sequence-number guard.
+pub const FINANCE_GUARD_THAI_DOCUMENT_NUMBER: &str = "finance_guard_thai_document_number";
+const GUARD_FINANCE_GUARD_THAI_DOCUMENT_NUMBER: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_DOCUMENT_NUMBER, condition: "EXISTS(SELECT 1 FROM finance_thai_document_sequences WHERE company_id=? AND document_kind=? AND fiscal_year=? AND last_number=?)", bind_count: 4 };
+/// Native successor of the Thai tax-invoice posted-source guard.
+pub const FINANCE_GUARD_THAI_INVOICE_SOURCE: &str = "finance_guard_thai_invoice_source";
+const GUARD_FINANCE_GUARD_THAI_INVOICE_SOURCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_INVOICE_SOURCE, condition: "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.status IN ('posted','partially_paid','paid') AND j.status='posted')", bind_count: 3 };
+/// Native successor of the Thai tax-invoice single-document guard.
+pub const FINANCE_GUARD_THAI_SINGLE_DOCUMENT: &str = "finance_guard_thai_single_document";
+const GUARD_FINANCE_GUARD_THAI_SINGLE_DOCUMENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_SINGLE_DOCUMENT, condition: "NOT EXISTS(SELECT 1 FROM finance_issued_thai_documents WHERE invoice_id=? AND document_kind='tax_invoice')", bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -2094,6 +2274,22 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKSPACE_PARTIES,
     READ_WORKSPACE_PROFILE_COUNT,
     READ_WORKSPACE_CONTROL_COUNT,
+    READ_RD_COMMERCE_SETTINGS_IMAGE,
+    READ_RD_COMMERCE_SALES_DEFAULTS,
+    READ_RD_COMMERCE_ORDER_ROW,
+    READ_RD_COMMERCE_ORDER_LIST,
+    READ_RD_COMMERCE_ORDER_WORK_LIST,
+    READ_RD_COMMERCE_FULFILLMENT_LIST,
+    READ_RD_COMMERCE_RETURN_LIST,
+    READ_RD_COMMERCE_FULFILLMENT_ROW,
+    READ_RD_COMMERCE_RETURN_ROW,
+    READ_RD_COMMERCE_FULFILLMENT_JOURNAL,
+    READ_RD_COMMERCE_RETURN_INVOICE,
+    READ_RD_THAI_DOCUMENT_SEQUENCE,
+    READ_RD_THAI_INVOICE_SOURCE,
+    READ_RD_THAI_INVOICE_DOCUMENT_EXISTS,
+    READ_RD_THAI_DOCUMENT_IDENTITIES,
+    READ_RD_THAI_DOCUMENT_EXPORT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -2232,6 +2428,12 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_BANK_GROUP_UNMATCHED,
     GUARD_FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE,
     GUARD_FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL,
+    GUARD_FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED,
+    GUARD_FINANCE_GUARD_COMMERCE_RETURN_POSTED,
+    GUARD_FINANCE_GUARD_COMMERCE_RETURN_FX_JOURNAL,
+    GUARD_FINANCE_GUARD_THAI_DOCUMENT_NUMBER,
+    GUARD_FINANCE_GUARD_THAI_INVOICE_SOURCE,
+    GUARD_FINANCE_GUARD_THAI_SINGLE_DOCUMENT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -2432,6 +2634,22 @@ mod tests {
             RD_WORKSPACE_PARTIES,
             RD_WORKSPACE_PROFILE_COUNT,
             RD_WORKSPACE_CONTROL_COUNT,
+            RD_COMMERCE_SETTINGS_IMAGE,
+            RD_COMMERCE_SALES_DEFAULTS,
+            RD_COMMERCE_ORDER_ROW,
+            RD_COMMERCE_ORDER_LIST,
+            RD_COMMERCE_ORDER_WORK_LIST,
+            RD_COMMERCE_FULFILLMENT_LIST,
+            RD_COMMERCE_RETURN_LIST,
+            RD_COMMERCE_FULFILLMENT_ROW,
+            RD_COMMERCE_RETURN_ROW,
+            RD_COMMERCE_FULFILLMENT_JOURNAL,
+            RD_COMMERCE_RETURN_INVOICE,
+            RD_THAI_DOCUMENT_SEQUENCE,
+            RD_THAI_INVOICE_SOURCE,
+            RD_THAI_INVOICE_DOCUMENT_EXISTS,
+            RD_THAI_DOCUMENT_IDENTITIES,
+            RD_THAI_DOCUMENT_EXPORT,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -2446,7 +2664,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 190);
+        assert_eq!(READS.len(), 206);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

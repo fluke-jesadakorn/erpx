@@ -200,6 +200,28 @@ export const FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES = 'finance_rd_workspace_suppl
 export const FINANCE_RD_WORKSPACE_PARTIES = 'finance_rd_workspace_parties';
 export const FINANCE_RD_WORKSPACE_PROFILE_COUNT = 'finance_rd_workspace_profile_count';
 export const FINANCE_RD_WORKSPACE_CONTROL_COUNT = 'finance_rd_workspace_control_count';
+export const FINANCE_RD_COMMERCE_SETTINGS_IMAGE = 'finance_rd_commerce_settings_image';
+export const FINANCE_RD_COMMERCE_SALES_DEFAULTS = 'finance_rd_commerce_sales_defaults';
+export const FINANCE_RD_COMMERCE_ORDER_ROW = 'finance_rd_commerce_order_row';
+export const FINANCE_RD_COMMERCE_ORDER_LIST = 'finance_rd_commerce_order_list';
+export const FINANCE_RD_COMMERCE_ORDER_WORK_LIST = 'finance_rd_commerce_order_work_list';
+export const FINANCE_RD_COMMERCE_FULFILLMENT_LIST = 'finance_rd_commerce_fulfillment_list';
+export const FINANCE_RD_COMMERCE_RETURN_LIST = 'finance_rd_commerce_return_list';
+export const FINANCE_RD_COMMERCE_FULFILLMENT_ROW = 'finance_rd_commerce_fulfillment_row';
+export const FINANCE_RD_COMMERCE_RETURN_ROW = 'finance_rd_commerce_return_row';
+export const FINANCE_RD_COMMERCE_FULFILLMENT_JOURNAL = 'finance_rd_commerce_fulfillment_journal';
+export const FINANCE_RD_COMMERCE_RETURN_INVOICE = 'finance_rd_commerce_return_invoice';
+export const FINANCE_RD_THAI_DOCUMENT_SEQUENCE = 'finance_rd_thai_document_sequence';
+export const FINANCE_RD_THAI_INVOICE_SOURCE = 'finance_rd_thai_invoice_source';
+export const FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS = 'finance_rd_thai_invoice_document_exists';
+export const FINANCE_RD_THAI_DOCUMENT_IDENTITIES = 'finance_rd_thai_document_identities';
+export const FINANCE_RD_THAI_DOCUMENT_EXPORT = 'finance_rd_thai_document_export';
+export const FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED = 'finance_guard_commerce_fulfillment_invoiced';
+export const FINANCE_GUARD_COMMERCE_RETURN_POSTED = 'finance_guard_commerce_return_posted';
+export const FINANCE_GUARD_COMMERCE_RETURN_FX_JOURNAL = 'finance_guard_commerce_return_fx_journal';
+export const FINANCE_GUARD_THAI_DOCUMENT_NUMBER = 'finance_guard_thai_document_number';
+export const FINANCE_GUARD_THAI_INVOICE_SOURCE = 'finance_guard_thai_invoice_source';
+export const FINANCE_GUARD_THAI_SINGLE_DOCUMENT = 'finance_guard_thai_single_document';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');
