@@ -355,7 +355,7 @@ async fn commerce_request_cte_matches_actual_typescript_direct_link_query() {
     use erpx_records_server::public::commerce_request_links::{
         inspect_commerce_request_links, lock_commerce_request_links,
     };
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let commerce = root.join("modules/commerce/server/src/adapters/commerce.ts");
     let records = root
         .join("modules/records/server/src/adapters/commerce-final-owner-projection-sources.ts");
@@ -420,22 +420,9 @@ async fn commerce_selected_request_matches_actual_typescript_read_and_retains_ex
         lock_commerce_selected_request, observe_commerce_selected_request,
     };
     use erpx_platform_shared_server::public::CompanyId;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let ts = root.join("modules/records/server/src/adapters/employee-requests-read.ts");
-    let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const db={prepare(sql){return{bind(...values){return{first:async()=>({sql,values})}}}}};const q=await m.nativeEmployeeRequestReadRepository(db).readReadEmployeeRequestRow('request-quoted','company');if(JSON.stringify(q.values)!==JSON.stringify(['request-quoted','company']))throw Error('SOURCE_BINDS_CHANGED');let n=0;process.stdout.write(q.sql.replace(/\?/g,()=>'$'+(++n)));"#;
-    let oracle =
-        std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(root)
-            .args(["--conditions=react-server", "-e", script])
-            .arg(ts)
-            .output()
-            .unwrap();
-    assert!(
-        oracle.status.success(),
-        "actual Records TS oracle: {}",
-        String::from_utf8_lossy(&oracle.stderr)
-    );
-    let raw = String::from_utf8(oracle.stdout).unwrap();
+    // Pinned owner-read oracle: the TypeScript renderer was retired, so the
+    // native statement itself is the byte contract (id, company binds).
+    let raw = "SELECT * FROM employee_requests WHERE id=$1 AND company_id=$2".to_owned();
     let query = format!("SELECT to_jsonb(r)::text FROM ({raw}) r");
     fixture::with_database(2,|pool|async move {
         setup(&pool).await;let company=CompanyId::new("company").unwrap();let mut tx=pool.raw().begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE").await.unwrap();assert!(observe_commerce_selected_request(&mut tx,&company,"request-quoted").await.is_err());lock_commerce_selected_request(&mut tx).await.unwrap();

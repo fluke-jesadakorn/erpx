@@ -862,7 +862,7 @@ async fn activity_recipient_witness_uses_retained_lead_owner_and_selected_scope(
         assert_eq!((&*facts.company_id,&*facts.lead_id,&*facts.lead_owner_id,&*facts.branch_id,facts.department_id.as_deref(),&*facts.activity_owner_id,facts.activity_version,facts.activity_status.as_str()),("company","lead-department","owner","branch",Some("department"),"activity-owner",1,"open"));
         source.require_current(&mut tx).await.unwrap();
         let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../.."))
             .args(["--conditions=react-server","-e","import {salesRecipientEligibility} from './modules/sales/server/src/adapters/recipient.ts'; process.stdout.write(salesRecipientEligibility('l','l.owner_id'))"])
             .output().unwrap();
         assert!(oracle.status.success());
@@ -1085,7 +1085,7 @@ async fn activity_reassign_stages_cas_event_and_rollback_in_original_unit() {
         // the native event snapshot must equal the actual TS `crmActivityChangeSchema`
         // normalization of the same raw reassign input.
         let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../.."))
             .args(["--conditions=react-server","-e",r#"const m=await import('./modules/crm/server/src/domain/activities.ts'); const p=m.crmActivityChangeSchema.safeParse({action:'reassign',expectedVersion:1,ownerId:'new-owner',dueDate:'2026-12-05',reason:'  Handoff  ',unknown:'discard'}); process.stdout.write(JSON.stringify(p.success?p.data:null))"#])
             .output().unwrap();
         assert!(oracle.status.success(),"TS activity schema oracle failed");
@@ -2248,7 +2248,7 @@ async fn lead_and_opportunity_require_exact_owner_even_for_identity_alias() {
     // Execute the retained application against controlled repository facts to
     // obtain its actual ownership decisions. The native checks below use the
     // real migrated PostgreSQL owner rows, not this oracle repository.
-    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let module=root.join("modules/crm/server/src/application/leads.ts");
     let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const row={id:'lead',owner_id:'owner',status:'open',stage:'discovery',opportunity_id:'opp'};const repo={records:async()=>[row],replay:async()=>null,commit:async()=>({ok:true})};const app=m.createCRMApplication({actorId:'alias',canRead:true,canSales:true,canApprove:false,canPms:false,canSupport:false,clock:{now:()=>1},authorize:()=>{},repository:async()=>repo,activityWork:async()=>[]});const result=[];for(const run of [()=>app.changeLead('lead',{action:'disqualify',expectedVersion:1,reason:'Not ready'},'test-command'),()=>app.changeOpportunity('lead',{action:'lose',expectedVersion:1,leadVersion:2,lossReason:'other',reason:'Not ready'},'test-command')]){try{await run();result.push('allowed')}catch(e){result.push(e.code)}}process.stdout.write(JSON.stringify(result));"#;
     let oracle=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(root).args(["--conditions=react-server","-e",script]).arg(module).output().unwrap();
