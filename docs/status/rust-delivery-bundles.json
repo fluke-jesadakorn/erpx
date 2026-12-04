@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27622,
+    "revision": 27630,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-k",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T22:05:33.168Z",
-      "heartbeatAt": "2026-12-04T22:06:42.887Z",
-      "expiresAt": "2026-12-04T22:36:42.887Z",
+      "heartbeatAt": "2026-12-04T22:12:39.300Z",
+      "expiresAt": "2026-12-04T22:42:39.300Z",
       "generation": 291,
       "tokenHash": "88dd37ac271f644a8a4e2bc3efacd70cbf752b1e1e1dceeef98f98f6dd2e7e49"
     },
@@ -209307,7 +209307,7 @@
         "owner": "procurement",
         "title": "procurement read tail floor",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209319,20 +209319,44 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "8e02d00a6463e65c957607c065927d4e660b7b64",
+        "implementedCommit": "c978b3d8059a095fa4c9784ace56b1e83ba44c30",
+        "lastPushedSha": "c978b3d8059a095fa4c9784ace56b1e83ba44c30",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "c978b3d8059a095fa4c9784ace56b1e83ba44c30",
+            "detail": "68 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c978b3d8059a095fa4c9784ace56b1e83ba44c30",
+            "detail": "37 files, 285 tests."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "c978b3d8059a095fa4c9784ace56b1e83ba44c30"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "c978b3d8059a095fa4c9784ace56b1e83ba44c30",
+            "detail": "Procurement 60 -> 48 sites."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Coordinator lease expired during continuous worker integration; pushed tree and WIP reviewed.",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocked with AST evidence; claim released",
+        "blocker": "handoff",
+        "nextAction": "Procurement guards native at c978b3d8059a095fa4c9784ace56b1e83ba44c30; remaining locks, dynamic scopes and cross-owner projections.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-j",
+          "runId": "run-20261205-g5-lead-k",
           "agentId": "g5-lead",
-          "at": "2026-12-04T22:05:33.168Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator lease expired during continuous worker integration; pushed tree and WIP reviewed.",
-          "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Blocked with AST evidence; claim released"
+          "at": "2026-12-04T22:12:40.233Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Procurement guards native at c978b3d8059a095fa4c9784ace56b1e83ba44c30; remaining locks, dynamic scopes and cross-owner projections."
         },
         "scopeRefinementRequired": false
       },
@@ -235186,24 +235210,48 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "8fc46a2c8394116aea21cc2467770c167e88cadd",
+        "implementedCommit": "8e02d00a6463e65c957607c065927d4e660b7b64",
+        "lastPushedSha": "8e02d00a6463e65c957607c065927d4e660b7b64",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "8e02d00a6463e65c957607c065927d4e660b7b64",
+            "detail": "186 passed, 7 ignored."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=identity_access.read-tail-r46-native-retirement.unit --suite=identity_access.read-tail-r36-native-retirement.unit",
+            "result": "passed",
+            "sourceSha": "8e02d00a6463e65c957607c065927d4e660b7b64",
+            "detail": "2 files, 14 tests."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "8e02d00a6463e65c957607c065927d4e660b7b64"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "8e02d00a6463e65c957607c065927d4e660b7b64",
+            "detail": "Identity Access 310 -> 293 sites; sql-value stays 3."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Coordinator lease expired during continuous worker integration; pushed tree and WIP reviewed.",
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261205-g5-lead-j",
+          "runId": "run-20261205-g5-lead-k",
           "agentId": "g5-lead",
-          "at": "2026-12-04T22:05:33.168Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator lease expired during continuous worker integration; pushed tree and WIP reviewed.",
-          "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Four Control reads 383->379; next needs extended plan rules"
+          "at": "2026-12-04T22:12:12.941Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "IA reads native at 8e02d00a6463e65c957607c065927d4e660b7b64; remaining array binds, table discriminators and locks."
         },
         "scopeRefinementRequired": false,
         "id": "retire.identity_access.next-read-family-3",
@@ -235216,7 +235264,7 @@
         "resources": [
           "owner:identity_access"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Four Control reads 383->379; next needs extended plan rules"
+        "nextAction": "IA reads native at 8e02d00a6463e65c957607c065927d4e660b7b64; remaining array binds, table discriminators and locks."
       },
       {
         "goalId": "G4",
@@ -290994,16 +291042,16 @@
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
-        "ready_for_integration": 72,
+        "ready_for_integration": 74,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 581,
+        "blocked": 579,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 291,
-    "updatedAt": "2026-12-04T22:06:43.820Z",
+    "updatedAt": "2026-12-04T22:12:40.239Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
