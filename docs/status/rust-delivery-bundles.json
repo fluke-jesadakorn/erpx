@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27291,
+    "revision": 27295,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-g",
+      "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-04T07:38:35.199Z",
-      "heartbeatAt": "2026-12-04T09:26:15.999Z",
-      "expiresAt": "2026-12-04T09:56:15.999Z",
-      "generation": 287,
-      "tokenHash": "18bc964e064edda26b74b6d510984f9aeb4222c58fa5959fec460dca0beb34c6"
+      "startedAt": "2026-12-04T10:13:55.660Z",
+      "heartbeatAt": "2026-12-04T10:13:55.660Z",
+      "expiresAt": "2026-12-04T10:43:55.661Z",
+      "generation": 288,
+      "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -112108,9 +112108,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "a5bfdcc0900a778809ab2d5e1aadc9f8ae95cb57",
-        "implementedCommit": "1091f5f1ed5b90ef0ca745143894daefdb17ff12",
-        "lastPushedSha": "1091f5f1ed5b90ef0ca745143894daefdb17ff12",
+        "baseSha": "3e2bd6d235c2a35a37892537a0a837fd4ab32bed",
+        "implementedCommit": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+        "lastPushedSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -112509,19 +112509,60 @@
             "result": "failed",
             "sourceSha": "1091f5f1ed5b90ef0ca745143894daefdb17ff12",
             "detail": "3920 static sites (was 3932); strict --check still exits 1."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+            "detail": "133 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-scan-postgres.integration",
+            "result": "improved",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+            "detail": "25/26 passed (was 20/26); remaining byte-deletion fixture returns destroyed=0."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
+            "result": "passed",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+            "detail": "10 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-read-postgres.integration",
+            "result": "passed",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+            "detail": "26 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-portal-support-evidence-postgres.integration",
+            "result": "passed",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+            "detail": "2 passed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+            "detail": "3910 static sites; strict --check still exits 1."
           }
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261204-g5-lead-g",
+          "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "at": "2026-12-04T09:14:54.533Z",
+          "at": "2026-12-04T10:13:57.015Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At 1091f5f1ed5b90ef0ca745143894daefdb17ff12 the strict audit is 3920 (from 3932). Next: the Files guard-plan route to retire the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
+          "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "At 1091f5f1ed5b90ef0ca745143894daefdb17ff12 the strict audit is 3920 (from 3932). Next: the Files guard-plan route to retire the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5).",
+        "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5).",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -288277,8 +288318,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 287,
-    "updatedAt": "2026-12-04T09:26:17.310Z",
+    "lastCoordinatorGeneration": 288,
+    "updatedAt": "2026-12-04T10:13:57.021Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -288286,10 +288327,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-f",
-      "runId": "run-20261204-g5-lead-g",
-      "at": "2026-12-04T07:38:35.200Z",
-      "reason": "Reviewed lifecycle guard slice at 6293080bc; no overlapping WIP, unrelated fixtures only.",
+      "previousRunId": "run-20261204-g5-lead-g",
+      "runId": "run-20261204-g5-lead-h",
+      "at": "2026-12-04T10:13:55.661Z",
+      "reason": "Lease expired while the lead was verifying the refreshed native planner and cleanup caller-unit writes; reviewed WIP and prior run is stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
