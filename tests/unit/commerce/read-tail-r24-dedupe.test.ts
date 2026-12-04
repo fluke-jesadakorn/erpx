@@ -43,7 +43,7 @@ const FAMILY3: Site[] = [
     file: 'ecommerce-sources.ts',
     before: `SELECT 1 FROM commerce_fulfillments WHERE ${ECOM}`,
     after: commerceFulfillmentGuardSql(ECOM),
-    call: `db.prepare(commerceFulfillmentGuardSql('${ECOM}'))`,
+    call: `nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db)`,
     digest: '43d8eaf12ccb9475d82dfcb6ec096ff30d9fc6bdc36d3fa88730749e7e7fe2bc',
   },
   {
@@ -115,7 +115,7 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     }
     // The distinct source witnesses keep their own binds; no bind was hoisted.
     expect(norm(read('workflow-flow-routing-facts.ts'))).toContain(norm('.bind(id).first()'));
-    expect(norm(read('ecommerce-sources.ts'))).toContain(norm('.bind(id, orderId, version)'));
+    expect(norm(read('ecommerce-sources.ts'))).toContain(norm('nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db)'));
     expect(norm(read('commerce.ts'))).toContain(norm('facts.values)'));
   });
 
@@ -146,12 +146,15 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(norm(text)).toContain(norm('.bind(id,companyId).first<Native>()'));
   });
 
-  test('the optional JOIN variant is excluded: not byte-identical, kept inline', () => {
+  test('the optional JOIN variant is now owned by its native guard kind', () => {
     expect(sha(JOIN_VARIANT)).toBe('bdaa0a65e9fd6bd2597ec4a558071581a8016c1adff1d96ed360ffd683e59ac8');
     expect(JOIN_VARIANT).not.toBe(commerceFulfillmentGuardSql(''));
     expect(JOIN_VARIANT).not.toBe(`EXISTS(${commerceFulfillmentGuardSql(ECOM)})`);
     expect(JOIN_VARIANT).not.toBe(fulfillmentParentGuardSql('id', 'fulfillment_id'));
-    expect(read('attachments-service-facts.ts')).toContain(JOIN_VARIANT);
+    expect(read('attachments-service-facts.ts')).not.toContain(JOIN_VARIANT);
+    expect(read('attachments-service-facts.ts')).toContain(
+      'nativeCommerceGuard(db,commandId,`attachment-owner-${index}`,RD_GUARD_FULFILLMENT_ORDER_VERSION,[targetId,companyId,version])',
+    );
   });
 
   test('one executable head per family; no residual inline literals', () => {
@@ -178,14 +181,14 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 96);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 112);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(COMMERCE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
     expect(sha(COMMERCE_OWNER_WRITE_NOOP_SQL)).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 308 (before 337)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 298 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -195,7 +198,7 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(308);
+    expect(total).toBe(298);
     expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(6);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(7);

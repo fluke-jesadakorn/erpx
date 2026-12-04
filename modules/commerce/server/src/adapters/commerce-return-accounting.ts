@@ -2,7 +2,7 @@ import { commercialOwnerProjectionSources as financeProjectionSources } from "@e
 import 'server-only';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import { nativeCommerceGuard, RD_GUARD_RETURN_CREDIT_CAPACITY } from './native-commerce-read';
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createCommerceReturnsApplication, type CommerceReturnsUnit } from "@erpx/commerce-server/application/commerce-return-accounting";
@@ -33,7 +33,7 @@ function unit(db: SqlDatabase): CommerceReturnsUnit<SqlStatement> {
             key: string;
             guardId: string;
             values: (string | number)[];
-        }) => assertion(db, facts.key, facts.guardId, `COALESCE((SELECT SUM(r.total_minor) FROM commerce_returns r WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted')),0)=?`, facts.values),
+        }) => nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_CREDIT_CAPACITY, facts.values),
         guardRule2: facts => CommerceReturnsFinanceFacts(db).guardRule2(facts),
         prepareJournal: (arg0: WorkContext, arg1: {
             chartId: string;

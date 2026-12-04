@@ -161,6 +161,24 @@ export const RD_TRANSFER_ACTIVE_WAREHOUSES = 'commerce_rd_transfer_active_wareho
 export const RD_FLOW_SERVICE_ORDER = 'commerce_rd_flow_service_order';
 export const RD_FLOW_FULFILLMENT_PENDING = 'commerce_rd_flow_fulfillment_pending';
 
+/** Allow-listed r32 attachment, return, workflow and Sales service sources. */
+export const RD_ORDER_ATTACHMENT_PURCHASE = 'commerce_rd_order_attachment_purchase';
+export const RD_ORDER_ATTACHMENT_QUOTE_SALES = 'commerce_rd_order_attachment_quote_sales';
+export const RD_POLICY_SALES_DELIVERY = 'commerce_rd_policy_sales_delivery';
+export const RD_POLICY_PURCHASE_ORDER = 'commerce_rd_policy_purchase_order';
+export const RD_FULFILLMENT_CURRENT = 'commerce_rd_fulfillment_current';
+export const RD_RETURN_STOCK_LINES = 'commerce_rd_return_stock_lines';
+export const RD_RETURN_VERSION_BY_COMPANY = 'commerce_rd_return_version_by_company';
+export const RD_ORDER_STATE_VERSION = 'commerce_rd_order_state_version';
+export const RD_PRODUCT_SOURCE_IMAGE = 'commerce_rd_product_source_image';
+export const RD_PRODUCT_CREATE_RECEIPT = 'commerce_rd_product_create_receipt';
+export const RD_SERVICE_PRODUCTS = 'commerce_rd_service_products';
+export const RD_GUARD_FULFILLMENT_ORDER_VERSION = 'commerce_rd_guard_fulfillment_order_version';
+export const RD_GUARD_ORDER_CONFIRMED_VERSION = 'commerce_rd_guard_order_confirmed_version';
+export const RD_GUARD_SALES_SOURCE_ORDER = 'commerce_rd_guard_sales_source_order';
+export const RD_GUARD_RETURN_CREDIT_CAPACITY = 'commerce_rd_guard_return_credit_capacity';
+export const RD_GUARD_RETURN_VERSION = 'commerce_rd_guard_return_version';
+
 /** Allow-listed warehouse-config read kinds resolved by the mounted owner command-plan route. */
 export const RD_WAREHOUSE_PAGE_ROWS = 'commerce_rd_warehouse_page_rows';
 export const RD_WAREHOUSE_MASTER_ROWS = 'commerce_rd_warehouse_master_rows';

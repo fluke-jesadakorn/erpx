@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_SALES_SOURCE_ORDER, RD_RETURN_STOCK_LINES} from "./native-commerce-read";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -75,7 +75,7 @@ async function hasStock(database:SqlDatabase,record:Source|null,command:Commerce
   if(!command.stockLines.length)return false;
   return !!await database.prepare(`SELECT 1 FROM commerce_order_lines WHERE order_id=? AND item_type!='service' AND id IN (${command.stockLines.map(()=>"?").join(",")}) LIMIT 1`).bind(record.id,...command.stockLines).first();
  }
- if(command.target.type==="return")return !!await database.prepare("SELECT 1 FROM commerce_return_lines r JOIN commerce_fulfillment_lines f ON f.id=r.fulfillment_line_id JOIN commerce_order_lines l ON l.id=f.order_line_id WHERE r.return_id=? AND l.item_type!='service' LIMIT 1").bind(command.target.id).first();
+ if(command.target.type==="return")return !!await nativeCommerceReadFirst<unknown>(RD_RETURN_STOCK_LINES,[command.target.id],database);
  return command.stock===true;
 }
 
@@ -168,7 +168,7 @@ export async function withCommercePurchasedCommand<Result>(actor:WorkContext,com
   const check=async()=>{
    const current=await currentSource(database,actor,finalTarget,after);
    await requireCurrent(database,actor,permissions,current,key);
-   if(command.convert&&!receipt)await database.batch([assertion(database,key,"commerce-conversion-source","EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND source_id=? AND kind='sales')",[`order-${command.key}`,actor.companyId,current.id]),clearWorkflowCommandAssertions(database, key)]);
+   if(command.convert&&!receipt)await database.batch([nativeCommerceGuard(database,key,"commerce-conversion-source",RD_GUARD_SALES_SOURCE_ORDER,[`order-${command.key}`,actor.companyId,current.id]),clearWorkflowCommandAssertions(database, key)]);
    const observed=await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));boundaries[0]?.boundary.observe?.(observed);
   };
   // Check now, and repeat after the outer owner's complete deferred effects.

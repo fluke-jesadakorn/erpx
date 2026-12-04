@@ -20,6 +20,7 @@ import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {createSalesServiceProductInTransaction} from '@erpx/commerce-server/adapters/commerce';
 import {salesServiceProductSchema,type SalesServiceProductInput,type SalesServiceProductResult,type SalesServiceProductsView} from '@erpx/commerce-server/domain/sales-service-products';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativeCommerceReadAll, nativeCommerceReadFirst, RD_PRODUCT_CREATE_RECEIPT, RD_PRODUCT_SOURCE_IMAGE, RD_SERVICE_PRODUCTS} from "./native-commerce-read";
 const capabilities=['sales.quotes','sales.orders','finance.sales-posting'] as const;
 const changed=()=>new ApiError(409,'SALES_SERVICE_PRODUCT_SOURCE_CHANGED','The original Sales posting, product or price source changed before completion.');
 const authorityImage=(actor:WorkContext)=>JSON.stringify([actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);
@@ -37,8 +38,8 @@ async function leases(database:SqlDatabase,actor:WorkContext,write=false){
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 async function owner(actor:WorkContext){const database=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(database))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales service creation requires its original Holding transaction.');return database;}
-async function product(database:SqlDatabase,actor:WorkContext,id:string){return database.prepare('SELECT to_jsonb(p)::text source FROM commerce_products p WHERE id=? AND company_id=?').bind(id,actor.companyId).first<string>('source');}
-async function receipt(database:SqlDatabase,actor:WorkContext,key:string,id:string){return database.prepare("SELECT to_jsonb(r)::text source FROM command_receipts r WHERE command_id=? AND operation='commerce.products.create' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?").bind(key,id,actor.userId,actor.companyId).first<string>('source');}
+async function product(database:SqlDatabase,actor:WorkContext,id:string){return nativeCommerceReadFirst<string>(RD_PRODUCT_SOURCE_IMAGE,[id,actor.companyId],database);}
+async function receipt(database:SqlDatabase,actor:WorkContext,key:string,id:string){return nativeCommerceReadFirst<string>(RD_PRODUCT_CREATE_RECEIPT,[key,id,actor.userId,actor.companyId],database);}
 function matches(source:string|null,actor:WorkContext,input:SalesServiceProductInput,id:string){if(!source)return false;const p=JSON.parse(source) as Record<string,unknown>;return p.id===id&&p.company_id===actor.companyId&&Number(p.version)===1&&p.item_type==='service'&&p.tracking_mode==='none'&&p.sku===input.sku&&p.name===input.name&&p.unit===input.unit&&p.status===input.status&&Number(p.price_minor)===decimalToMinor(input.price)&&Number(p.tax_bps)===input.taxBps;}
 export async function salesServiceProducts(actor:WorkContext):Promise<SalesServiceProductsView>{
  const empty=(unavailableReason:SalesServiceProductsView['unavailableReason']):SalesServiceProductsView=>({companyId:actor.companyId,available:false,contextKey:null,currency:null,canCreate:false,products:[],unavailableReason});
@@ -46,7 +47,7 @@ export async function salesServiceProducts(actor:WorkContext):Promise<SalesServi
  return (await owner(actor)).transaction(async database=>{
   await leases(database,actor);const current=await authority(database,actor),access=await readPurchasedAccesses(database,'enforced',actor.companyId,capabilities);
   if(!capabilities.every(capability=>access[capability].history))return empty('purchase-required');
-  const finance=await salesServiceProductFinanceSource(database,actor.companyId),products=(await database.prepare("SELECT id,sku,name,unit,price_minor, tax_bps,status,version FROM commerce_products WHERE company_id=? AND item_type='service' AND tracking_mode='none' ORDER BY sku,id").bind(actor.companyId).all<{id:string;sku:string;name:string;unit:string;price_minor:number;tax_bps:number;status:'active'|'archived';version:number}>()).results;
+  const finance=await salesServiceProductFinanceSource(database,actor.companyId),products=await nativeCommerceReadAll<{id:string;sku:string;name:string;unit:string;price_minor:number;tax_bps:number;status:'active'|'archived';version:number}>(RD_SERVICE_PRODUCTS,[actor.companyId],database);
   const canCreate=!actor.departmentId&&!!finance.effective&&hasPermission(current,'inventory.prepare')&&capabilities.every(capability=>access[capability].newWork);
   if(canCreate)await authority(database,actor,true);
   if(authorityImage(current)!==authorityImage(await authority(database,actor))||finance.image!==(await salesServiceProductFinanceSource(database,actor.companyId)).image)throw changed();

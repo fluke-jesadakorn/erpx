@@ -494,7 +494,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 96);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -531,7 +531,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 96);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -867,7 +867,9 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(source).toContain('nativeCommerceReadFirst<{ company_id: string; branch_id: string | null; department_id: string | null; version: number; }>(RD_POLICY_PURCHASE_RECEIPT');
     expect(source).toContain('(RD_POLICY_FULFILLMENT,[facts.targetId,facts.companyId],db)');
     expect(source).toContain('(RD_POLICY_PRODUCT,[facts.targetId,facts.companyId],db)');
-    expect(source).toContain('commerceOrdersReadSql');
+    expect(source).toContain('(RD_POLICY_SALES_DELIVERY,[facts.targetId,facts.companyId],db)');
+    expect(source).toContain('(RD_POLICY_PURCHASE_ORDER,[facts.targetId,facts.companyId],db)');
+    expect(source).not.toContain('commerceOrdersReadSql');
   });
 
   it('owns the Commerce posting-prerequisite state witness as a native kind', async () => {
@@ -974,7 +976,7 @@ describe('Commerce owner-local guards are native command-plan kinds', () => {
       expect(plans).toContain(`kind: ${kind},`);
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 96);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
@@ -1049,5 +1051,117 @@ describe('Commerce owner-local guards are native command-plan kinds', () => {
     expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
     expect(source('production-command-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
     expect(source('production-command-sources.ts')).toContain('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL');
+  });
+});
+
+/** r32: fixed owner-local order/return/Sales-service source witnesses move
+ * behind native command-plan reads and guards; every exact literal, bind order
+ * and transaction shape stays byte-identical. */
+const nativeSourceCases = [
+  ['RD_ORDER_ATTACHMENT_PURCHASE', 'commerce_rd_order_attachment_purchase', "SELECT company_id,branch_id,department_id,version,state FROM commerce_orders WHERE id=? AND company_id=? AND kind='purchase'", 2],
+  ['RD_ORDER_ATTACHMENT_QUOTE_SALES', 'commerce_rd_order_attachment_quote_sales', "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind IN ('quote','sales')", 2],
+  ['RD_POLICY_SALES_DELIVERY', 'commerce_rd_policy_sales_delivery', "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind='sales'", 2],
+  ['RD_POLICY_PURCHASE_ORDER', 'commerce_rd_policy_purchase_order', "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind='purchase'", 2],
+  ['RD_FULFILLMENT_CURRENT', 'commerce_rd_fulfillment_current', 'SELECT 1 FROM commerce_fulfillments WHERE id=? AND order_id=? AND version=?', 3],
+  ['RD_RETURN_STOCK_LINES', 'commerce_rd_return_stock_lines', "SELECT 1 FROM commerce_return_lines r JOIN commerce_fulfillment_lines f ON f.id=r.fulfillment_line_id JOIN commerce_order_lines l ON l.id=f.order_line_id WHERE r.return_id=? AND l.item_type!='service' LIMIT 1", 1],
+  ['RD_RETURN_VERSION_BY_COMPANY', 'commerce_rd_return_version_by_company', 'SELECT version FROM commerce_returns WHERE id=? AND company_id=?', 2],
+  ['RD_ORDER_STATE_VERSION', 'commerce_rd_order_state_version', 'SELECT state,version FROM commerce_orders WHERE company_id=? AND id=?', 2],
+  ['RD_PRODUCT_SOURCE_IMAGE', 'commerce_rd_product_source_image', 'SELECT to_jsonb(p)::text source FROM commerce_products p WHERE id=? AND company_id=?', 2],
+  ['RD_PRODUCT_CREATE_RECEIPT', 'commerce_rd_product_create_receipt', "SELECT to_jsonb(r)::text source FROM command_receipts r WHERE command_id=? AND operation='commerce.products.create' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?", 4],
+  ['RD_SERVICE_PRODUCTS', 'commerce_rd_service_products', "SELECT id,sku,name,unit,price_minor, tax_bps,status,version FROM commerce_products WHERE company_id=? AND item_type='service' AND tracking_mode='none' ORDER BY sku,id", 1],
+  ['RD_GUARD_FULFILLMENT_ORDER_VERSION', 'commerce_rd_guard_fulfillment_order_version', 'EXISTS(SELECT 1 FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id WHERE f.id=? AND o.company_id=? AND f.version=?)', 3],
+  ['RD_GUARD_ORDER_CONFIRMED_VERSION', 'commerce_rd_guard_order_confirmed_version', "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state IN ('confirmed','partially_fulfilled'))", 3],
+  ['RD_GUARD_SALES_SOURCE_ORDER', 'commerce_rd_guard_sales_source_order', "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND source_id=? AND kind='sales')", 3],
+  ['RD_GUARD_RETURN_CREDIT_CAPACITY', 'commerce_rd_guard_return_credit_capacity', "COALESCE((SELECT SUM(r.total_minor) FROM commerce_returns r WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted')),0)=?", 3],
+  ['RD_GUARD_RETURN_VERSION', 'commerce_rd_guard_return_version', 'EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND version=?)', 3],
+] as const;
+
+describe('Commerce r32 source witnesses are native command-plan kinds', () => {
+  const source = (file: string) => readFileSync(adapters(file), 'utf8');
+
+  it('registers every exact literal and bind count in Rust and the TS bridge', () => {
+    const plans = source('native_commerce_read_sql.rs');
+    const bridge = source('native-commerce-read.ts');
+    for (const [kind, wire, sql, binds] of nativeSourceCases) {
+      expect(plans).toContain(`pub const ${kind}: &str = "${wire}";`);
+      expect(plans).toContain(`"${sql}"`);
+      expect(plans).toContain(`kind: ${kind},`);
+      expect(plans).toContain(`${binds}usize`);
+      expect(bridge).toContain(`export const ${kind} = '${wire}';`);
+    }
+    expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
+  });
+
+  it('rewires every caller and deletes the owner SQL literal', () => {
+    const af = source('attachments-operational-facts.ts');
+    expect(af).toContain('nativeCommerceReadFirst<TargetRow & { state: string }>(RD_ORDER_ATTACHMENT_PURCHASE,[facts.targetId,facts.companyId],db)');
+    expect(af).toContain('nativeCommerceReadFirst<TargetRow>(RD_ORDER_ATTACHMENT_QUOTE_SALES,[facts.targetId,facts.companyId],db)');
+    expect(af).not.toContain('commerceOrdersReadSql');
+
+    const ap = source('attachments-policy-facts.ts');
+    expect(ap).toContain('(RD_POLICY_SALES_DELIVERY,[facts.targetId,facts.companyId],db)');
+    expect(ap).toContain('(RD_POLICY_PURCHASE_ORDER,[facts.targetId,facts.companyId],db)');
+    expect(ap).not.toContain('commerceOrdersReadSql');
+
+    expect(source('attachments-service-facts.ts')).toContain(
+      'RD_GUARD_FULFILLMENT_ORDER_VERSION,[targetId,companyId,version]',
+    );
+    expect(source('ecommerce-sources.ts')).toContain(
+      'nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db)',
+    );
+    expect(source('planning-resource-sources.ts')).toContain(
+      'nativeCommerceGuard(db, key, value, RD_GUARD_ORDER_CONFIRMED_VERSION, [id, companyId, version])',
+    );
+    expect(source('purchase-boundary.ts')).toContain(
+      'nativeCommerceReadFirst<unknown>(RD_RETURN_STOCK_LINES,[command.target.id],database)',
+    );
+    expect(source('purchase-boundary.ts')).toContain(
+      'nativeCommerceGuard(database,key,"commerce-conversion-source",RD_GUARD_SALES_SOURCE_ORDER',
+    );
+    expect(source('commerce-return-accounting.ts')).toContain(
+      'nativeCommerceGuard(db, facts.key, facts.guardId, RD_GUARD_RETURN_CREDIT_CAPACITY, facts.values)',
+    );
+    expect(source('finance-tax-source-version.ts')).toContain(
+      'nativeCommerceReadFirst<{version:number}>(RD_RETURN_VERSION_BY_COMPANY,[id,companyId],db)',
+    );
+    expect(source('finance-tax-source-version.ts')).toContain(
+      'nativeCommerceGuard(db,key,label,RD_GUARD_RETURN_VERSION,[id,companyId,version])',
+    );
+    expect(source('workflow-purchases.ts')).toContain(
+      'nativeCommerceReadFirst<{state:string;version:number}>(RD_ORDER_STATE_VERSION,[actor.companyId,id],database)',
+    );
+    const sales = source('sales-service-products.ts');
+    expect(sales).toContain('nativeCommerceReadFirst<string>(RD_PRODUCT_SOURCE_IMAGE,[id,actor.companyId],database)');
+    expect(sales).toContain('nativeCommerceReadFirst<string>(RD_PRODUCT_CREATE_RECEIPT,[key,id,actor.userId,actor.companyId],database)');
+    expect(sales).toContain('nativeCommerceReadAll<{id:string;sku:string;name:string;unit:string;price_minor:number;tax_bps:number;status:\'active\'|\'archived\';version:number}>(RD_SERVICE_PRODUCTS,[actor.companyId],database)');
+    for (const [kind, , sql] of nativeSourceCases) {
+      for (const file of ['attachments-operational-facts.ts','attachments-policy-facts.ts','attachments-service-facts.ts','ecommerce-sources.ts','planning-resource-sources.ts','purchase-boundary.ts','commerce-return-accounting.ts','finance-tax-source-version.ts','sales-service-products.ts']) {
+        expect(source(file), `${kind} literal in ${file}`).not.toContain(sql);
+      }
+    }
+    // The workflow read is gone; only its retained FOR SHARE lock contains the
+    // same column list.
+    expect(source('workflow-purchases.ts')).not.toContain(
+      'database.prepare("SELECT state,version FROM commerce_orders WHERE company_id=? AND id=?")',
+    );
+  });
+
+  it('leaves caller locks, cross-owner projections and dynamic IN lists untouched', () => {
+    expect(source('workflow-purchases.ts')).toContain(
+      '"SELECT state,version FROM commerce_orders WHERE company_id=? AND id=? FOR SHARE"',
+    );
+    expect(source('planning-resource-sources.ts')).toContain(
+      '"SELECT id FROM commerce_orders WHERE id=? FOR SHARE"',
+    );
+    expect(source('commerce-goods-accounting.ts')).toContain(
+      '"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"',
+    );
+    expect(source('finance-refund-source.ts')).toContain('financeProjectionSources.finance_refund_obligations');
+    expect(source('inventory-counts-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('production-command-sources.ts')).toContain('COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL');
+    expect(source('inventory-transfers-sources.ts')).toContain('inventoryProjectionSources.commerce_stock');
+    expect(source('workflow-flow-routing-facts.ts')).toContain('procurementProjectionSources.procurement_bill_match_receipts');
+    expect(source('purchase-boundary.ts')).toContain('command.stockLines.map(()=>"?")');
   });
 });

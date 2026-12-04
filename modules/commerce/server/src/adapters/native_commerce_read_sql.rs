@@ -1243,6 +1243,186 @@ const READ_FLOW_FULFILLMENT_PENDING: NativeCommerceReadStatement = NativeCommerc
     bind_count: 1,
 };
 
+/// Native successor of the r32 operational-attachment purchase-order scope
+/// read. The caller binds `[target_id, company_id]`.
+pub const RD_ORDER_ATTACHMENT_PURCHASE: &str = "commerce_rd_order_attachment_purchase";
+const SQL_ORDER_ATTACHMENT_PURCHASE: &str =
+    "SELECT company_id,branch_id,department_id,version,state FROM commerce_orders WHERE id=? AND company_id=? AND kind='purchase'";
+const READ_ORDER_ATTACHMENT_PURCHASE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_ATTACHMENT_PURCHASE,
+    sql: SQL_ORDER_ATTACHMENT_PURCHASE,
+    bind_count: 2,
+};
+
+/// Native successor of the r32 operational-attachment quote/sales scope read.
+/// The caller binds `[target_id, company_id]`.
+pub const RD_ORDER_ATTACHMENT_QUOTE_SALES: &str = "commerce_rd_order_attachment_quote_sales";
+const SQL_ORDER_ATTACHMENT_QUOTE_SALES: &str =
+    "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind IN ('quote','sales')";
+const READ_ORDER_ATTACHMENT_QUOTE_SALES: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_ORDER_ATTACHMENT_QUOTE_SALES,
+        sql: SQL_ORDER_ATTACHMENT_QUOTE_SALES,
+        bind_count: 2,
+    };
+
+/// Native successor of the r32 attachment-policy sales-delivery scope read.
+/// The caller binds `[target_id, company_id]`.
+pub const RD_POLICY_SALES_DELIVERY: &str = "commerce_rd_policy_sales_delivery";
+const SQL_POLICY_SALES_DELIVERY: &str =
+    "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind='sales'";
+const READ_POLICY_SALES_DELIVERY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POLICY_SALES_DELIVERY,
+    sql: SQL_POLICY_SALES_DELIVERY,
+    bind_count: 2,
+};
+
+/// Native successor of the r32 attachment-policy purchase-order scope read.
+/// The caller binds `[target_id, company_id]`.
+pub const RD_POLICY_PURCHASE_ORDER: &str = "commerce_rd_policy_purchase_order";
+const SQL_POLICY_PURCHASE_ORDER: &str =
+    "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind='purchase'";
+const READ_POLICY_PURCHASE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POLICY_PURCHASE_ORDER,
+    sql: SQL_POLICY_PURCHASE_ORDER,
+    bind_count: 2,
+};
+
+/// Native successor of the r32 ecommerce current-fulfillment witness. The
+/// caller binds `[fulfillment_id, order_id, version]`.
+pub const RD_FULFILLMENT_CURRENT: &str = "commerce_rd_fulfillment_current";
+const SQL_FULFILLMENT_CURRENT: &str =
+    "SELECT 1 FROM commerce_fulfillments WHERE id=? AND order_id=? AND version=?";
+const READ_FULFILLMENT_CURRENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FULFILLMENT_CURRENT,
+    sql: SQL_FULFILLMENT_CURRENT,
+    bind_count: 3,
+};
+
+/// Native successor of the r32 purchase-boundary return stock-line witness. The
+/// caller binds `[return_id]`.
+pub const RD_RETURN_STOCK_LINES: &str = "commerce_rd_return_stock_lines";
+const SQL_RETURN_STOCK_LINES: &str =
+    "SELECT 1 FROM commerce_return_lines r JOIN commerce_fulfillment_lines f ON f.id=r.fulfillment_line_id JOIN commerce_order_lines l ON l.id=f.order_line_id WHERE r.return_id=? AND l.item_type!='service' LIMIT 1";
+const READ_RETURN_STOCK_LINES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_RETURN_STOCK_LINES,
+    sql: SQL_RETURN_STOCK_LINES,
+    bind_count: 1,
+};
+
+/// Native successor of the r32 Finance tax-register return-version read. The
+/// caller binds `[return_id, company_id]`.
+pub const RD_RETURN_VERSION_BY_COMPANY: &str = "commerce_rd_return_version_by_company";
+const SQL_RETURN_VERSION_BY_COMPANY: &str =
+    "SELECT version FROM commerce_returns WHERE id=? AND company_id=?";
+const READ_RETURN_VERSION_BY_COMPANY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_RETURN_VERSION_BY_COMPANY,
+    sql: SQL_RETURN_VERSION_BY_COMPANY,
+    bind_count: 2,
+};
+
+/// Native successor of the r32 workflow order state/version read. The caller
+/// binds `[company_id, order_id]`.
+pub const RD_ORDER_STATE_VERSION: &str = "commerce_rd_order_state_version";
+const SQL_ORDER_STATE_VERSION: &str =
+    "SELECT state,version FROM commerce_orders WHERE company_id=? AND id=?";
+const READ_ORDER_STATE_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_STATE_VERSION,
+    sql: SQL_ORDER_STATE_VERSION,
+    bind_count: 2,
+};
+
+/// Native successor of the r32 Sales service product source image. The caller
+/// binds `[product_id, company_id]`.
+pub const RD_PRODUCT_SOURCE_IMAGE: &str = "commerce_rd_product_source_image";
+const SQL_PRODUCT_SOURCE_IMAGE: &str =
+    "SELECT to_jsonb(p)::text source FROM commerce_products p WHERE id=? AND company_id=?";
+const READ_PRODUCT_SOURCE_IMAGE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCT_SOURCE_IMAGE,
+    sql: SQL_PRODUCT_SOURCE_IMAGE,
+    bind_count: 2,
+};
+
+/// Native successor of the r32 Sales service product-create receipt source.
+/// The caller binds `[command_id, record_id, actor_id, company_id]`.
+pub const RD_PRODUCT_CREATE_RECEIPT: &str = "commerce_rd_product_create_receipt";
+const SQL_PRODUCT_CREATE_RECEIPT: &str =
+    "SELECT to_jsonb(r)::text source FROM command_receipts r WHERE command_id=? AND operation='commerce.products.create' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_PRODUCT_CREATE_RECEIPT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCT_CREATE_RECEIPT,
+    sql: SQL_PRODUCT_CREATE_RECEIPT,
+    bind_count: 4,
+};
+
+/// Native successor of the r32 Sales service product list. The caller binds
+/// `[company_id]`.
+pub const RD_SERVICE_PRODUCTS: &str = "commerce_rd_service_products";
+const SQL_SERVICE_PRODUCTS: &str =
+    "SELECT id,sku,name,unit,price_minor, tax_bps,status,version FROM commerce_products WHERE company_id=? AND item_type='service' AND tracking_mode='none' ORDER BY sku,id";
+const READ_SERVICE_PRODUCTS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_SERVICE_PRODUCTS,
+    sql: SQL_SERVICE_PRODUCTS,
+    bind_count: 1,
+};
+
+/// Native successor of the r32 attachment fulfillment/order version guard. The
+/// caller binds `[fulfillment_id, company_id, version]`.
+pub const RD_GUARD_FULFILLMENT_ORDER_VERSION: &str = "commerce_rd_guard_fulfillment_order_version";
+const SQL_GUARD_FULFILLMENT_ORDER_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id WHERE f.id=? AND o.company_id=? AND f.version=?)";
+const READ_GUARD_FULFILLMENT_ORDER_VERSION: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_FULFILLMENT_ORDER_VERSION,
+        sql: SQL_GUARD_FULFILLMENT_ORDER_VERSION,
+        bind_count: 3,
+    };
+
+/// Native successor of the r32 planning confirmed-order version guard. The
+/// caller binds `[order_id, company_id, version]`.
+pub const RD_GUARD_ORDER_CONFIRMED_VERSION: &str = "commerce_rd_guard_order_confirmed_version";
+const SQL_GUARD_ORDER_CONFIRMED_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND version=? AND state IN ('confirmed','partially_fulfilled'))";
+const READ_GUARD_ORDER_CONFIRMED_VERSION: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_ORDER_CONFIRMED_VERSION,
+        sql: SQL_GUARD_ORDER_CONFIRMED_VERSION,
+        bind_count: 3,
+    };
+
+/// Native successor of the r32 purchase-boundary conversion source guard. The
+/// caller binds `[order_id, company_id, source_id]`.
+pub const RD_GUARD_SALES_SOURCE_ORDER: &str = "commerce_rd_guard_sales_source_order";
+const SQL_GUARD_SALES_SOURCE_ORDER: &str =
+    "EXISTS(SELECT 1 FROM commerce_orders WHERE id=? AND company_id=? AND source_id=? AND kind='sales')";
+const READ_GUARD_SALES_SOURCE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_SALES_SOURCE_ORDER,
+    sql: SQL_GUARD_SALES_SOURCE_ORDER,
+    bind_count: 3,
+};
+
+/// Native successor of the r32 return-credit capacity guard. The caller binds
+/// `[invoice_id, return_id, expected_total]`.
+pub const RD_GUARD_RETURN_CREDIT_CAPACITY: &str = "commerce_rd_guard_return_credit_capacity";
+const SQL_GUARD_RETURN_CREDIT_CAPACITY: &str =
+    "COALESCE((SELECT SUM(r.total_minor) FROM commerce_returns r WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted')),0)=?";
+const READ_GUARD_RETURN_CREDIT_CAPACITY: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_GUARD_RETURN_CREDIT_CAPACITY,
+        sql: SQL_GUARD_RETURN_CREDIT_CAPACITY,
+        bind_count: 3,
+    };
+
+/// Native successor of the r32 Finance tax-register return-version guard. The
+/// caller binds `[return_id, company_id, version]`.
+pub const RD_GUARD_RETURN_VERSION: &str = "commerce_rd_guard_return_version";
+const SQL_GUARD_RETURN_VERSION: &str =
+    "EXISTS(SELECT 1 FROM commerce_returns WHERE id=? AND company_id=? AND version=?)";
+const READ_GUARD_RETURN_VERSION: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_RETURN_VERSION,
+    sql: SQL_GUARD_RETURN_VERSION,
+    bind_count: 3,
+};
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -1340,6 +1520,22 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_TRANSFER_ACTIVE_WAREHOUSES,
     READ_FLOW_SERVICE_ORDER,
     READ_FLOW_FULFILLMENT_PENDING,
+    READ_ORDER_ATTACHMENT_PURCHASE,
+    READ_ORDER_ATTACHMENT_QUOTE_SALES,
+    READ_POLICY_SALES_DELIVERY,
+    READ_POLICY_PURCHASE_ORDER,
+    READ_FULFILLMENT_CURRENT,
+    READ_RETURN_STOCK_LINES,
+    READ_RETURN_VERSION_BY_COMPANY,
+    READ_ORDER_STATE_VERSION,
+    READ_PRODUCT_SOURCE_IMAGE,
+    READ_PRODUCT_CREATE_RECEIPT,
+    READ_SERVICE_PRODUCTS,
+    READ_GUARD_FULFILLMENT_ORDER_VERSION,
+    READ_GUARD_ORDER_CONFIRMED_VERSION,
+    READ_GUARD_SALES_SOURCE_ORDER,
+    READ_GUARD_RETURN_CREDIT_CAPACITY,
+    READ_GUARD_RETURN_VERSION,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -1642,6 +1838,50 @@ mod tests {
             ),
             (RD_FLOW_SERVICE_ORDER, SQL_FLOW_SERVICE_ORDER, 2usize),
             (RD_FLOW_FULFILLMENT_PENDING, SQL_FLOW_FULFILLMENT_PENDING, 1usize),
+            (
+                RD_ORDER_ATTACHMENT_PURCHASE,
+                SQL_ORDER_ATTACHMENT_PURCHASE,
+                2usize,
+            ),
+            (
+                RD_ORDER_ATTACHMENT_QUOTE_SALES,
+                SQL_ORDER_ATTACHMENT_QUOTE_SALES,
+                2usize,
+            ),
+            (RD_POLICY_SALES_DELIVERY, SQL_POLICY_SALES_DELIVERY, 2usize),
+            (RD_POLICY_PURCHASE_ORDER, SQL_POLICY_PURCHASE_ORDER, 2usize),
+            (RD_FULFILLMENT_CURRENT, SQL_FULFILLMENT_CURRENT, 3usize),
+            (RD_RETURN_STOCK_LINES, SQL_RETURN_STOCK_LINES, 1usize),
+            (
+                RD_RETURN_VERSION_BY_COMPANY,
+                SQL_RETURN_VERSION_BY_COMPANY,
+                2usize,
+            ),
+            (RD_ORDER_STATE_VERSION, SQL_ORDER_STATE_VERSION, 2usize),
+            (RD_PRODUCT_SOURCE_IMAGE, SQL_PRODUCT_SOURCE_IMAGE, 2usize),
+            (RD_PRODUCT_CREATE_RECEIPT, SQL_PRODUCT_CREATE_RECEIPT, 4usize),
+            (RD_SERVICE_PRODUCTS, SQL_SERVICE_PRODUCTS, 1usize),
+            (
+                RD_GUARD_FULFILLMENT_ORDER_VERSION,
+                SQL_GUARD_FULFILLMENT_ORDER_VERSION,
+                3usize,
+            ),
+            (
+                RD_GUARD_ORDER_CONFIRMED_VERSION,
+                SQL_GUARD_ORDER_CONFIRMED_VERSION,
+                3usize,
+            ),
+            (
+                RD_GUARD_SALES_SOURCE_ORDER,
+                SQL_GUARD_SALES_SOURCE_ORDER,
+                3usize,
+            ),
+            (
+                RD_GUARD_RETURN_CREDIT_CAPACITY,
+                SQL_GUARD_RETURN_CREDIT_CAPACITY,
+                3usize,
+            ),
+            (RD_GUARD_RETURN_VERSION, SQL_GUARD_RETURN_VERSION, 3usize),
         ];
         for (kind, sql, bind_count) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
@@ -1651,7 +1891,8 @@ mod tests {
             assert!(
                 sql.starts_with("SELECT ")
                     || sql.starts_with("EXISTS(")
-                    || sql.starts_with("(SELECT "),
+                    || sql.starts_with("(SELECT ")
+                    || sql.starts_with("COALESCE("),
                 "owner read must be SELECT-only or a SELECT guard: {sql}"
             );
             for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
@@ -1675,7 +1916,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 96);
+        assert_eq!(STATEMENTS.len(), 112);
     }
 
     /// The order source-id lookup keeps its exact projection and single bind.
@@ -2253,6 +2494,89 @@ mod tests {
             .contains("\n      FROM commerce_orders o JOIN commerce_order_lines l"));
         assert!(SQL_PRODUCTION_INCOMING_SUPPLY
             .contains("\n        FROM commerce_orders o JOIN commerce_order_lines l"));
+    }
+
+    /// r32: attachment, return, workflow and Sales service source witnesses
+    /// keep their retired literals, bind order and spaces byte-for-byte.
+    #[test]
+    fn order_attachment_return_and_service_sources_keep_their_exact_literals() {
+        for (kind, sql, binds) in [
+            (
+                RD_ORDER_ATTACHMENT_PURCHASE,
+                SQL_ORDER_ATTACHMENT_PURCHASE,
+                2usize,
+            ),
+            (
+                RD_ORDER_ATTACHMENT_QUOTE_SALES,
+                SQL_ORDER_ATTACHMENT_QUOTE_SALES,
+                2usize,
+            ),
+            (RD_POLICY_SALES_DELIVERY, SQL_POLICY_SALES_DELIVERY, 2usize),
+            (RD_POLICY_PURCHASE_ORDER, SQL_POLICY_PURCHASE_ORDER, 2usize),
+            (RD_FULFILLMENT_CURRENT, SQL_FULFILLMENT_CURRENT, 3usize),
+            (RD_RETURN_STOCK_LINES, SQL_RETURN_STOCK_LINES, 1usize),
+            (
+                RD_RETURN_VERSION_BY_COMPANY,
+                SQL_RETURN_VERSION_BY_COMPANY,
+                2usize,
+            ),
+            (RD_ORDER_STATE_VERSION, SQL_ORDER_STATE_VERSION, 2usize),
+            (RD_PRODUCT_SOURCE_IMAGE, SQL_PRODUCT_SOURCE_IMAGE, 2usize),
+            (RD_PRODUCT_CREATE_RECEIPT, SQL_PRODUCT_CREATE_RECEIPT, 4usize),
+            (RD_SERVICE_PRODUCTS, SQL_SERVICE_PRODUCTS, 1usize),
+            (
+                RD_GUARD_FULFILLMENT_ORDER_VERSION,
+                SQL_GUARD_FULFILLMENT_ORDER_VERSION,
+                3usize,
+            ),
+            (
+                RD_GUARD_ORDER_CONFIRMED_VERSION,
+                SQL_GUARD_ORDER_CONFIRMED_VERSION,
+                3usize,
+            ),
+            (
+                RD_GUARD_SALES_SOURCE_ORDER,
+                SQL_GUARD_SALES_SOURCE_ORDER,
+                3usize,
+            ),
+            (
+                RD_GUARD_RETURN_CREDIT_CAPACITY,
+                SQL_GUARD_RETURN_CREDIT_CAPACITY,
+                3usize,
+            ),
+            (RD_GUARD_RETURN_VERSION, SQL_GUARD_RETURN_VERSION, 3usize),
+        ] {
+            let plan = read_statement(kind).expect("r32 owner read");
+            assert_eq!(plan.sql, sql, "{kind}");
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(sql.matches('?').count(), binds, "{kind}");
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains("FOR UPDATE"), "{kind}");
+        }
+        assert_eq!(
+            SQL_ORDER_ATTACHMENT_PURCHASE,
+            "SELECT company_id,branch_id,department_id,version,state FROM commerce_orders WHERE id=? AND company_id=? AND kind='purchase'"
+        );
+        assert_eq!(
+            SQL_ORDER_ATTACHMENT_QUOTE_SALES,
+            "SELECT company_id,branch_id,department_id,version FROM commerce_orders WHERE id=? AND company_id=? AND kind IN ('quote','sales')"
+        );
+        assert_eq!(
+            SQL_RETURN_STOCK_LINES,
+            "SELECT 1 FROM commerce_return_lines r JOIN commerce_fulfillment_lines f ON f.id=r.fulfillment_line_id JOIN commerce_order_lines l ON l.id=f.order_line_id WHERE r.return_id=? AND l.item_type!='service' LIMIT 1"
+        );
+        assert_eq!(
+            SQL_PRODUCT_CREATE_RECEIPT,
+            "SELECT to_jsonb(r)::text source FROM command_receipts r WHERE command_id=? AND operation='commerce.products.create' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            SQL_SERVICE_PRODUCTS,
+            "SELECT id,sku,name,unit,price_minor, tax_bps,status,version FROM commerce_products WHERE company_id=? AND item_type='service' AND tracking_mode='none' ORDER BY sku,id"
+        );
+        assert_eq!(
+            SQL_GUARD_RETURN_CREDIT_CAPACITY,
+            "COALESCE((SELECT SUM(r.total_minor) FROM commerce_returns r WHERE r.invoice_id=? AND r.id<>? AND r.status IN ('approved','posted')),0)=?"
+        );
     }
 
     #[test]

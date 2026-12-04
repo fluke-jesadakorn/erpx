@@ -1,8 +1,7 @@
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {Row} from '@erpx/commerce-server/public/commerce';
-import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_PRODUCT_ACTIVE_OPTIONS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
-import { commerceFulfillmentGuardSql } from './guarded-source-dedupe-sql';
+import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT_CURRENT, RD_PRODUCT_ACTIVE_OPTIONS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
 /** Owner reads use the caller's connection, including checkout transactions.
  * The functional-currency configuration read is owned by the native Commerce
  * currency port (`native-ecommerce-sources.ts`); no TS SQL mirror is retained.
@@ -21,5 +20,5 @@ export function ecommerceWarehouse(db: SqlDatabase, actor: WorkContext, id: stri
     return nativeCommerceReadFirst<Row>(RD_WAREHOUSE_ACTIVE, [id, actor.companyId, actor.branchId, actor.branchId], db);
 }
 export async function ecommerceFulfillmentCurrent(db: SqlDatabase, id: string, orderId: unknown, version: number) {
-    return !!await db.prepare(commerceFulfillmentGuardSql('id=? AND order_id=? AND version=?')).bind(id, orderId, version).first();
+    return !!await nativeCommerceReadFirst<unknown>(RD_FULFILLMENT_CURRENT, [id, orderId, version], db);
 }

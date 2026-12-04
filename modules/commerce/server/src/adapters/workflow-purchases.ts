@@ -11,6 +11,7 @@ import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuth
 import {commerceWorkAccess} from "@erpx/commerce-server/adapters/record-purchases";
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";
 import {commandReceiptsGuardSql} from "./guarded-source-dedupe-sql";
+import {nativeCommerceReadFirst, RD_ORDER_STATE_VERSION} from "./native-commerce-read";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
 /** The generic Flow API supplies its original minimal actor and trusted Holding
@@ -54,7 +55,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
   const result=await run(database);
   await flushFinanceDeferredEffects(database);
   const after=await commercePurchaseSource(database,actor,{type:"order",id});
-  const current=await database.prepare("SELECT state,version FROM commerce_orders WHERE company_id=? AND id=?").bind(actor.companyId,id).first<{state:string;version:number}>();
+  const current=await nativeCommerceReadFirst<{state:string;version:number}>(RD_ORDER_STATE_VERSION,[actor.companyId,id],database);
   if(!after||!current||order?.state!==current.state||order.version!==current.version||Object.keys(before).some(field=>before[field as keyof typeof before]!==after[field as keyof typeof after]))
    throw new ApiError(409,"COMMERCE_SOURCE_CHANGED","The original Commerce source or workspace changed. Review it again.");
   await requireCommerceCurrentAuthority(database,actor,["commerce.read"],after,key);

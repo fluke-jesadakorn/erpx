@@ -2,6 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import { nativeCommerceGuard, RD_GUARD_FULFILLMENT_ORDER_VERSION } from './native-commerce-read';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 const allowedTargets = new Set<string>(["commerce_fulfillment","commerce_order", "commerce_order_delivery", "commerce_return", "product", "purchase_order", "purchase_receipt"]);
 const recordVersionTables: Record<string, {
@@ -12,7 +13,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     if (!allowedTargets.has(targetType))
         return null;
     const companyId = actor.companyId;
-  if(targetType==="commerce_fulfillment")return assertion(db,commandId,`attachment-owner-${index}`,"EXISTS(SELECT 1 FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id WHERE f.id=? AND o.company_id=? AND f.version=?)",[targetId,companyId,version]);
+  if(targetType==="commerce_fulfillment")return nativeCommerceGuard(db,commandId,`attachment-owner-${index}`,RD_GUARD_FULFILLMENT_ORDER_VERSION,[targetId,companyId,version]);
     const aliases: Record<string, {
         table: string;
         extra?: string;
