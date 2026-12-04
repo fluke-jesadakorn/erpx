@@ -574,6 +574,62 @@ const READ_EVALUATION_COMPENSATION_DRAFT_BY_ID: NativeReadStatement = NativeRead
     bind_count: 2,
 };
 
+/// Remaining payroll-readiness reads moved from the compatibility adapter.
+pub const RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS: &str = "people_payroll_rd_payroll_cost_evidence_assignments";
+const READ_PAYROLL_COST_EVIDENCE_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS,
+    sql: "SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_COST_EVIDENCE_TIME: &str = "people_payroll_rd_payroll_cost_evidence_time";
+const READ_PAYROLL_COST_EVIDENCE_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_EVIDENCE_TIME,
+    sql: "SELECT work_date,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_COMPENSATION: &str = "people_payroll_rd_payroll_source_compensation";
+const READ_PAYROLL_SOURCE_COMPENSATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_COMPENSATION,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('active','approved') AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_ENTRIES: &str = "people_payroll_rd_payroll_source_entries";
+const READ_PAYROLL_SOURCE_ENTRIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_ENTRIES,
+    sql: "SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_COST_ASSIGNMENTS: &str = "people_payroll_rd_payroll_source_cost_assignments";
+const READ_PAYROLL_SOURCE_COST_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_COST_ASSIGNMENTS,
+    sql: "SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status,version FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_SOURCE_HANDOFFS: &str = "people_payroll_rd_payroll_source_handoffs";
+const READ_PAYROLL_SOURCE_HANDOFFS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_HANDOFFS,
+    sql: "SELECT id,request_id,request_version,minutes,work_date FROM overtime_payroll_handoffs WHERE engagement_id=? AND work_date BETWEEN ? AND ? ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_ADVANCES: &str = "people_payroll_rd_payroll_source_advances";
+const READ_PAYROLL_SOURCE_ADVANCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_ADVANCES,
+    sql: "SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved') AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?) ORDER BY r.sequence",
+    bind_count: 5,
+};
+pub const RD_PAYROLL_READINESS_MISSING: &str = "people_payroll_rd_payroll_readiness_missing";
+const READ_PAYROLL_READINESS_MISSING: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_MISSING,
+    sql: "SELECT e.id,p.legal_name,p.id person_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.status IN ('active','approved') AND c.currency=? AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?)) ORDER BY e.id LIMIT 20",
+    bind_count: 10,
+};
+pub const RD_PAYROLL_READINESS_MISSING_OVERTIME: &str = "people_payroll_rd_payroll_readiness_missing_overtime";
+const READ_PAYROLL_READINESS_MISSING_OVERTIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_MISSING_OVERTIME,
+    sql: "SELECT p.id person_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id JOIN LATERAL (SELECT c.hourly_rate_minor FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.status IN ('active','approved') AND c.currency=? AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?) ORDER BY c.effective_from DESC LIMIT 1) c ON TRUE WHERE e.company_id=? AND e.pay_group_id=? AND e.employment_type='salaried' AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) AND COALESCE(c.hourly_rate_minor,0)<=0 AND (EXISTS(SELECT 1 FROM hr_time_entries t WHERE t.engagement_id=e.id AND t.work_date BETWEEN ? AND ? AND t.status='approved' AND t.overtime_hours>0) OR EXISTS(SELECT 1 FROM overtime_payroll_handoffs h WHERE h.engagement_id=e.id AND h.work_date BETWEEN ? AND ? AND h.minutes>0)) ORDER BY e.id LIMIT 20",
+    bind_count: 13,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -646,6 +702,15 @@ const READS: &[NativeReadStatement] = &[
     READ_EVALUATION_LAST_RUN,
     READ_EVALUATION_COMPENSATION_DRAFT,
     READ_EVALUATION_COMPENSATION_DRAFT_BY_ID,
+    READ_PAYROLL_COST_EVIDENCE_ASSIGNMENTS,
+    READ_PAYROLL_COST_EVIDENCE_TIME,
+    READ_PAYROLL_SOURCE_COMPENSATION,
+    READ_PAYROLL_SOURCE_ENTRIES,
+    READ_PAYROLL_SOURCE_COST_ASSIGNMENTS,
+    READ_PAYROLL_SOURCE_HANDOFFS,
+    READ_PAYROLL_SOURCE_ADVANCES,
+    READ_PAYROLL_READINESS_MISSING,
+    READ_PAYROLL_READINESS_MISSING_OVERTIME,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -937,6 +1002,32 @@ mod tests {
     }
 
     #[test]
+    fn readiness_source_blocker_reads_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, 4usize, "hr_payroll_cost_assignments"),
+            (RD_PAYROLL_COST_EVIDENCE_TIME, 3usize, "hr_time_entries"),
+            (RD_PAYROLL_SOURCE_COMPENSATION, 3usize, "hr_compensation_revisions"),
+            (RD_PAYROLL_SOURCE_ENTRIES, 3usize, "hr_time_entries"),
+            (RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, 4usize, "hr_payroll_cost_assignments"),
+            (RD_PAYROLL_SOURCE_HANDOFFS, 3usize, "overtime_payroll_handoffs"),
+            (RD_PAYROLL_SOURCE_ADVANCES, 5usize, "hr_payroll_advance_repayments"),
+            (RD_PAYROLL_READINESS_MISSING, 10usize, "hr_compensation_revisions"),
+            (RD_PAYROLL_READINESS_MISSING_OVERTIME, 13usize, "overtime_payroll_handoffs"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT "));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE "));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
     fn r53_read_registry_matches_retired_literals_and_binds() {
         let cases = [
             (RD_ROSTER_ASSIGNMENT_BY_ID, "SELECT * FROM people_roster_assignments WHERE id=?", 1usize),
@@ -959,7 +1050,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 71);
+        assert_eq!(READS.len(), 80);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -984,7 +1075,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 71);
+        assert_eq!(READS.len(), 80);
     }
 
     #[test]

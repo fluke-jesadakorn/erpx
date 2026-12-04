@@ -1,12 +1,12 @@
 import {ppRd44PurchaseClockProbe} from './pp-read-tail-r44-sources';
 import {ppRd37StatusGuard5} from './pp-read-tail-r37-sources';
-import { PP_RD23_HR_COMP_REVISIONS_SQL, PP_RD23_HR_PAYROLL_COST_ASSIGNMENTS_SQL, PP_RD23_HR_PAY_GROUPS_IMAGE_SQL, PP_RD23_HR_TIME_ENTRIES_OVERTIME_SQL, PP_RD23_OVERTIME_PAYROLL_HANDOFFS_SQL } from './pp-read-tail-r23-sources';
+import { PP_RD23_HR_PAY_GROUPS_IMAGE_SQL } from './pp-read-tail-r23-sources';
 import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
-import { PP_RD28_ADVANCE_REPAYMENTS_SQL, PP_RD28_CONTRACTOR_COUNT_SQL, PP_RD28_PENDING_TIME_COUNT_SQL } from './pp-read-tail-r28-sources';
+import { PP_RD28_CONTRACTOR_COUNT_SQL, PP_RD28_PENDING_TIME_COUNT_SQL } from './pp-read-tail-r28-sources';
 import { ppRd56EngagementGuard } from './pp-read-tail-r56-sources';
 import {ppRd64TimeEntryIdGuard} from './pp-read-tail-r64-sources';
 import { nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME } from './native-people-payroll-read';
 import {activePayee} from './pp-read-tail-r53-native';
 import { payrollItemSourceRows } from './payroll-item-source-read';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead, withPayrollJobsPurchasedTransaction } from "@erpx/people-payroll-server/adapters/payroll-purchases";
@@ -104,28 +104,10 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
             return nativePeoplePayrollReadAll<{ id: string; start_date: string; end_date: string | null; person_id: string; legal_name: string }>(PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, [company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2], database);
         },
         readCostEvidenceBlockersAssignments(id: string, company_id: string, period_end: string, period_start: string) {
-            return database.prepare(`SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status FROM hr_payroll_cost_assignments
-      WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id`)
-                .bind(id, company_id, period_end, period_start)
-                .all<{
-                id: string;
-                effective_from: string;
-                effective_to: string | null;
-                branch_id: string | null;
-                department_id: string | null;
-                evidence_status: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ id: string; effective_from: string; effective_to: string | null; branch_id: string | null; department_id: string | null; evidence_status: string }>(PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, [id, company_id, period_end, period_start], database);
         },
         readCostEvidenceBlockersTimeEntries(id: string, period_start: string, period_end: string) {
-            return database.prepare(`SELECT work_date,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries
-      WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id`)
-                .bind(id, period_start, period_end)
-                .all<{
-                work_date: string;
-                cost_assignment_id: string | null;
-                cost_branch_id: string | null;
-                cost_department_id: string | null;
-            }>();
+            return nativePeoplePayrollReadAll<{ work_date: string; cost_assignment_id: string | null; cost_branch_id: string | null; cost_department_id: string | null }>(PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, [id, period_start, period_end], database);
         },
         readSourceBlockersRows(id: string) {
             return payrollItemSourceRows(database, id);
@@ -138,12 +120,12 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
         },
         readSourceBlockersEngagement(engagementId: string, company_id: string) { return one(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, [engagementId, company_id]); },
         readSourceBlockersPayee(value: string, company_id: string) { return activePayee<Record<string, unknown>>(database, value, company_id); },
-        readSourceBlockersCompensation(engagementId: string, period_end: string, period_start: string) { return database.prepare(PP_RD23_HR_COMP_REVISIONS_SQL).bind(engagementId, period_end, period_start).first(); },
-        readSourceBlockersEntries(engagementId: string, period_start: string, period_end: string) { return database.prepare(PP_RD23_HR_TIME_ENTRIES_OVERTIME_SQL).bind(engagementId, period_start, period_end).all(); },
-        readSourceBlockersCostAssignments(engagementId: string, company_id: string, activeEnd: string, activeStart: string) { return database.prepare(PP_RD23_HR_PAYROLL_COST_ASSIGNMENTS_SQL).bind(engagementId, company_id, activeEnd, activeStart).all(); },
-        readSourceBlockersHandoffs(engagementId: string, period_start: string, period_end: string) { return database.prepare(PP_RD23_OVERTIME_PAYROLL_HANDOFFS_SQL).bind(engagementId, period_start, period_end).all(); },
+        readSourceBlockersCompensation(engagementId: string, period_end: string, period_start: string) { return one(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, [engagementId, period_end, period_start]); },
+        readSourceBlockersEntries(engagementId: string, period_start: string, period_end: string) { return nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, [engagementId, period_start, period_end], database); },
+        readSourceBlockersCostAssignments(engagementId: string, company_id: string, activeEnd: string, activeStart: string) { return nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, [engagementId, company_id, activeEnd, activeStart], database); },
+        readSourceBlockersHandoffs(engagementId: string, period_start: string, period_end: string) { return nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, [engagementId, period_start, period_end], database); },
         readSourceBlockersBenefits(...args) { return payrollBenefitSources(database).readSourceBlockersBenefits(...args); },
-        readSourceBlockersAdvances(company_id: string, engagementId: string, period_end: string, period_start: string, id: string) { return database.prepare(PP_RD28_ADVANCE_REPAYMENTS_SQL).bind(company_id, engagementId, period_end, period_start, id).all(); },
+        readSourceBlockersAdvances(company_id: string, engagementId: string, period_end: string, period_start: string, id: string) { return nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, [company_id, engagementId, period_end, period_start, id], database); },
         readAssertPayrollSourceFreshRun(runId: string) { return one<Run>(PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, [runId]); },
         readPayrollSourceGuardsRun(runId: string) {
             return one<{
@@ -189,28 +171,10 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
             return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, [companyId, pay_group_id, period_end, period_start]);
         },
         readPayrollReadinessMissing(companyId: string, pay_group_id: string, currency: string, period_end: string, period_start: string, scope_engagement_id: string | null, scope_engagement_id2: string | null, currency2: string, period_start2: string, period_end2: string) {
-            return database.prepare("SELECT e.id,p.legal_name,p.id person_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.status IN ('active','approved') AND c.currency=? AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?)) ORDER BY e.id LIMIT 20").bind(companyId, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2, currency2, period_start2, period_end2).all<{
-                id: string;
-                legal_name: string;
-                person_id: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ id: string; legal_name: string; person_id: string }>(PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, [companyId, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2, currency2, period_start2, period_end2], database);
         },
         readPayrollReadinessMissingOvertimeRates(currency: string, period_start: string, period_end: string, companyId: string, pay_group_id: string, period_end2: string, period_start2: string, scope_engagement_id: string | null, scope_engagement_id2: string | null, period_start3: string, period_end3: string, period_start4: string, period_end4: string) {
-            return database.prepare(`SELECT p.id person_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id
-    JOIN LATERAL (SELECT c.hourly_rate_minor FROM hr_compensation_revisions c WHERE c.engagement_id=e.id
-      AND c.status IN ('active','approved') AND c.currency=? AND c.effective_from<=?
-      AND (c.effective_to IS NULL OR c.effective_to>=?) ORDER BY c.effective_from DESC LIMIT 1) c ON TRUE
-    WHERE e.company_id=? AND e.pay_group_id=? AND e.employment_type='salaried' AND e.worker_type='employee'
-      AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=?
-      AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?)
-      AND COALESCE(c.hourly_rate_minor,0)<=0 AND (EXISTS(SELECT 1 FROM hr_time_entries t WHERE t.engagement_id=e.id
-        AND t.work_date BETWEEN ? AND ? AND t.status='approved' AND t.overtime_hours>0)
-        OR EXISTS(SELECT 1 FROM overtime_payroll_handoffs h WHERE h.engagement_id=e.id
-        AND h.work_date BETWEEN ? AND ? AND h.minutes>0)) ORDER BY e.id LIMIT 20`)
-                .bind(currency, period_start, period_end, companyId, pay_group_id, period_end2, period_start2, scope_engagement_id, scope_engagement_id2, period_start3, period_end3, period_start4, period_end4).all<{
-                person_id: string;
-                legal_name: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ person_id: string; legal_name: string }>(PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, [currency, period_start, period_end, companyId, pay_group_id, period_end2, period_start2, scope_engagement_id, scope_engagement_id2, period_start3, period_end3, period_start4, period_end4], database);
         },
         readPayrollReadinessPendingTime(companyId: string, pay_group_id: string, period_start: string, period_end: string) {
             return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME, [companyId, pay_group_id, period_start, period_end]);

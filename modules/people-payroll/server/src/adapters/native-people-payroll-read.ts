@@ -91,6 +91,15 @@ export const PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT = 'people_payroll_rd_evalua
 export const PEOPLE_PAYROLL_RD_EVALUATION_LAST_RUN = 'people_payroll_rd_evaluation_last_run';
 export const PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT = 'people_payroll_rd_evaluation_compensation_draft';
 export const PEOPLE_PAYROLL_RD_EVALUATION_COMPENSATION_DRAFT_BY_ID = 'people_payroll_rd_evaluation_compensation_draft_by_id';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS = 'people_payroll_rd_payroll_cost_evidence_assignments';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME = 'people_payroll_rd_payroll_cost_evidence_time';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION = 'people_payroll_rd_payroll_source_compensation';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES = 'people_payroll_rd_payroll_source_entries';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS = 'people_payroll_rd_payroll_source_cost_assignments';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS = 'people_payroll_rd_payroll_source_handoffs';
+export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES = 'people_payroll_rd_payroll_source_advances';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING = 'people_payroll_rd_payroll_readiness_missing';
+export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME = 'people_payroll_rd_payroll_readiness_missing_overtime';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');
