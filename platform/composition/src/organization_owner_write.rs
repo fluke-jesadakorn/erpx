@@ -8,9 +8,10 @@
 //! and ledger to the Organization owner executor. No SQL and no business rules
 //! live here.
 use erpx_organization_server::public::organization_owner_write::{
-    execute_owner_write, owner_statement, OrganizationOwnerWriteBackend, OwnerWriteFuture,
-    OwnerWriteRequest, OwnerWriteResult, OrganizationOwnerWriteTarget, OwnerWriteActor,
-    organization_owner_write_router, organization_owner_write_company_router,
+    OrganizationOwnerWriteBackend, OrganizationOwnerWriteTarget, OwnerWriteActor, OwnerWriteFuture,
+    OwnerWriteRequest, OwnerWriteResult, execute_owner_write,
+    organization_owner_write_company_router, organization_owner_write_company_router_with_default,
+    organization_owner_write_router, owner_statement,
 };
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName, Router};
 use erpx_platform_runtime_server::public::postgres::{
@@ -125,7 +126,8 @@ impl<C: Clock + Send + Sync + 'static> OrganizationOwnerWriteBackend
             let company = actor.company_id.clone();
             let command = request.command.clone();
             if command.statement_mode() {
-                let (sql, values) = owner_statement(&command.kind, &command.values).map_err(business)?;
+                let (sql, values) =
+                    owner_statement(&command.kind, &command.values).map_err(business)?;
                 return Ok(OwnerWriteResult {
                     kind: command.kind,
                     rows: 0,
@@ -200,10 +202,12 @@ pub fn organization_owner_write_browser_router(
 pub fn organization_owner_write_company_backend_router(
     backend: Arc<dyn OrganizationOwnerWriteBackend>,
     companies: Vec<String>,
+    allow_default: bool,
 ) -> Result<Router, BusinessError> {
     let pairs = companies
         .into_iter()
         .map(|company| (company, backend.clone()))
         .collect();
-    organization_owner_write_company_router(pairs)
+    let default_company = allow_default.then(|| backend.clone());
+    organization_owner_write_company_router_with_default(pairs, default_company)
 }

@@ -71,7 +71,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
             return workflowWave3Statement(database, {kind:'system'}, 'wf_openapproval2', [instanceId, company_id, branch_id, department_id, kind, id, phase, cycle, requester, assignee, value, now, now2], String(instanceId).slice(0,180), now);
         },
         guard12(key: string, value: string, company_id: string, appointedPersonId: string, userId: string) { return organization_approvals(database).guard12(key, value, company_id, appointedPersonId, userId); },
-        async stageOpenApprovalStatements3(value: string, instanceId: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner", value2: string | null, value3: string | null, value4: string | null, value5: string | null) {
+        async stageOpenApprovalStatements3(value: string, instanceId: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", value2: string | null, value3: string | null, value4: string | null, value5: string | null) {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_openapproval3', [value, instanceId, ordinal, userId, authority, value2, value3, value4, value5], String(value).slice(0,180), Date.now());
         },
         readInitializeLegacyApprovalExpense(record_id: string, company_id: string) { return people_payroll_approvals(database).readInitializeLegacyApprovalExpense(record_id, company_id); },
@@ -84,7 +84,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
             return assertion(database, key, value, approvalRecordVersionExists(table, column), [record_id, company_id, pendingState, version]);
         },
         guard18(key: string, value: string, check: NonNullable<ApprovalRoute["checks"]>[number]) { return assertion(database, key, value, check.query, check.args); },
-        async stageInitializeLegacyApprovalEffect(value: string, id: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner") {
+        async stageInitializeLegacyApprovalEffect(value: string, id: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager") {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_initializelegacyapproval', [value, id, ordinal, userId, authority], String(value).slice(0,180), Date.now());
         },
         async stageInitializeLegacyApprovalEffect2(branch_id: string | null, department_id: string | null, now: number, id: string) {
@@ -101,7 +101,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
             return workflowWave3Statement(database, {kind:'system'}, 'wf_initializelegacyapproval6', [key, key2, value, record_type, record_id, value2, value3, now], String(key).slice(0,180), now);
         },
         stageInitializeLegacyApprovalEffect7(key: string, companyId: string) { return nativeClearCommandAssertions(database, companyId, key); },
-        guard26(key: string, label: string, approver_user_id: string, company_id: string, authority: "named" | "department" | "hr_admin" | "holding_owner", now: number, now2: number, authority2: "named" | "department" | "hr_admin" | "holding_owner", branch_id: string | null, department_id: string | null) { return identity_access_approvals(database).guard26(key, label, approver_user_id, company_id, authority, now, now2, authority2, branch_id, department_id); },
+        guard26(key: string, label: string, approver_user_id: string, company_id: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", now: number, now2: number, authority2: "named" | "department" | "hr_admin" | "holding_owner", branch_id: string | null, department_id: string | null) { return identity_access_approvals(database).guard26(key, label, approver_user_id, company_id, authority, now, now2, authority2, branch_id, department_id); },
         readApprovalViewActiveScope(assignmentId: string, userId: string, companyId: string, role: string, now: number, now2: number, policyStep: boolean, branch_id: string | null, department_id: string | null) { return identity_access_approvals(database).readApprovalViewActiveScope(assignmentId, userId, companyId, role, now, now2, policyStep, branch_id, department_id); },
         async readApprovalViewHistory(kind: "expense" | "leave" | "leave_cancellation" | "overtime" | "task", id: string, companyId: string) {
             return {results: await nativeWorkflowReadAll<ApprovalDecision>('wf_native_approval_view_history', [kind, id, companyId], companyId, database)};
@@ -158,7 +158,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
                 state,
             ]);
         },
-        async stageRerouteApprovalEffect2(approverUserId: string, value: string | null, authority: "named" | "department" | "hr_admin" | "holding_owner", value2: string | null, id: string) {
+        async stageRerouteApprovalEffect2(approverUserId: string, value: string | null, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", value2: string | null, id: string) {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_rerouteapproval2', [approverUserId, value, authority, value2, id], String(approverUserId).slice(0,180), Date.now());
         },
         async stageRerouteApprovalEffect3(now: number, id: string) {

@@ -9010,6 +9010,7 @@ async fn assemble_checked(
                         .keys()
                         .cloned()
                         .collect(),
+                    matches!(config.profile, Profile::Test),
                 )
                 .map_err(|_| "PRIVATE_API_ORGANIZATION_OWNER_WRITE_CONFIGURATION_INVALID")?,
             );

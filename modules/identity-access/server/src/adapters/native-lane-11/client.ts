@@ -21,7 +21,7 @@ type LaneHolding = Readonly<{
   host: string;
   holdingId: string;
   holdingSlug: string;
-  companyId?: string;
+  companyId?: string | readonly string[];
 }>;
 
 type NativeConfig = Readonly<{
@@ -144,7 +144,12 @@ function configuration(): NativeConfig {
       !text(item.holdingId, 200) ||
       !text(item.holdingSlug, 128) ||
       !/^[a-z0-9_-]+$/.test(item.holdingSlug) ||
-      (item.companyId !== undefined && !text(item.companyId, 200))
+      (item.companyId !== undefined &&
+        (Array.isArray(item.companyId)
+          ? item.companyId.length < 1 ||
+            item.companyId.length > 64 ||
+            item.companyId.some((company: unknown) => !text(company, 200))
+          : !text(item.companyId, 200)))
     )
       return unavailable("The native person identity transport is misconfigured.");
     let origin: URL;
@@ -172,7 +177,7 @@ function configuration(): NativeConfig {
       host: item.host,
       holdingId: item.holdingId,
       holdingSlug: item.holdingSlug,
-      ...(item.companyId !== undefined ? { companyId: item.companyId } : {}),
+      ...(item.companyId !== undefined ? { companyId: item.companyId as string | readonly string[] } : {}),
     });
   }
   return { base: base.origin, timeoutMs: value.timeoutMs as number, holdings };
@@ -209,7 +214,12 @@ function selectTarget(
       (item) => item.holdingId === actor.holdingId && item.holdingSlug === actor.holdingSlug,
     );
     if (!holding) return unavailable("The native person identity target is unknown.");
-    if (holding.companyId !== undefined && holding.companyId !== actor.companyId)
+    if (
+      holding.companyId !== undefined &&
+      (Array.isArray(holding.companyId)
+        ? !holding.companyId.includes(actor.companyId)
+        : holding.companyId !== actor.companyId)
+    )
       throw new ApiError(409, "WORK_CONTEXT_CHANGED", "The selected Company changed. Reload and retry.");
     if (!validCompanyId(actor.companyId))
       throw new ApiError(422, "IDENTITY_ACCESS_NATIVE_LANE_11_REQUEST_INVALID", "Use a bounded Company.");
@@ -217,7 +227,11 @@ function selectTarget(
   }
   if (!validCompanyId(legacyCompanyId))
     throw new ApiError(422, "IDENTITY_ACCESS_NATIVE_LANE_11_REQUEST_INVALID", "Use a bounded Company.");
-  const matches = config.holdings.filter((item) => item.companyId === legacyCompanyId);
+  const matches = config.holdings.filter((item) =>
+    item.companyId !== undefined &&
+    (Array.isArray(item.companyId)
+      ? item.companyId.includes(legacyCompanyId)
+      : item.companyId === legacyCompanyId));
   if (matches.length !== 1) return unavailable("The native person identity target is unknown.");
   return { holding: matches[0], companyId: legacyCompanyId };
 }

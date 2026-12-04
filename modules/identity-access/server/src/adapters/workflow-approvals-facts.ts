@@ -16,7 +16,7 @@ guard3(key:string,value:"override-current-right",assignmentId:string,companyId:s
       [assignmentId,companyId,userId,branchId,departmentId]);},
 guard5(key:string,value:"override-independent",userId:string,requesterUserId:string,companyId:string,preparerUserId:string | null,userId2:string,preparerUserId2:string | null,companyId2:string){return assertion(database,key,value,`NOT iam_same_person(?,?,?) AND (?::text IS NULL OR NOT iam_same_person(?,?,?))`,
       [userId,requesterUserId,companyId,preparerUserId,userId2,preparerUserId2,companyId2]);},
-guard26(key:string,label:string,approver_user_id:string,company_id:string,authority:"named" | "department" | "hr_admin" | "holding_owner",now:number,now2:number,authority2:"named" | "department" | "hr_admin" | "holding_owner",branch_id:string | null,department_id:string | null){return assertion(database,
+guard26(key:string,label:string,approver_user_id:string,company_id:string,authority:"named" | "department" | "hr_admin" | "holding_owner" | "people_manager",now:number,now2:number,authority2:"named" | "department" | "hr_admin" | "holding_owner" | "people_manager",branch_id:string | null,department_id:string | null){return assertion(database,
     key,
     label,
     `EXISTS(${assignmentUserScopeProbeSql(`iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND

@@ -49,6 +49,19 @@ impl NativeCommandHttpResponse {
 /// Composition-owned actor/authority/transaction adapter.
 pub trait NativeCommandHttpBackend: Send + Sync {
     fn execute<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a>;
+
+    /// Return the fixed receipt/audit/outbox SQL for the caller-unit ledger.
+    /// The default fails closed; composition that supports caller-unit ledgers
+    /// overrides it with the same SQL its executing route uses.
+    fn plan_ledger<'a>(&'a self, _request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PEOPLE_PAYROLL_NATIVE_LEDGER_PLAN_UNSUPPORTED",
+                "The native people-payroll ledger plan is unavailable.",
+            ))
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -390,6 +403,71 @@ async fn company_command(
     }
 }
 
+/// Caller-unit ledger plan on the Holding route. The owner returns only the
+/// receipt/audit/outbox SQL; the caller executes it in its open transaction.
+async fn ledger_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        let key = mutation_key(&headers)?;
+        let command = bounded_body(request).await?;
+        if command.kind != "pp_command_receipt" {
+            return Err(invalid());
+        }
+        target
+            .backend
+            .plan_ledger(NativeCommandHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command: &command,
+                key: &key,
+            })
+            .await
+            .map(|reply| reply.value())
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn company_ledger_plan(
+    State(state): State<Arc<AppState>>,
+    Path(company_id): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let backend = state.companies.get(&company_id).ok_or_else(missing)?.clone();
+        let headers = request.headers().clone();
+        let key = mutation_key(&headers)?;
+        let command = bounded_body(request).await?;
+        if command.kind != "pp_command_receipt" {
+            return Err(invalid());
+        }
+        backend
+            .plan_ledger(NativeCommandHttpRequest {
+                host: "",
+                holding_slug: "",
+                headers: &headers,
+                command: &command,
+                key: &key,
+            })
+            .await
+            .map(|reply| reply.value())
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
 /// Browser-facing router: exact registered Holding host/origin + one key.
 pub fn native_command_router(
     targets: Vec<NativeCommandHttpTarget>,
@@ -423,6 +501,10 @@ pub fn native_command_router(
             "/api/v1/holdings/{holding_slug}/people-payroll/write-plan",
             post(plan_write),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/people-payroll/ledger-plan",
+            post(ledger_plan),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
             companies: BTreeMap::new(),
@@ -443,6 +525,10 @@ pub fn native_command_company_router(
         .route(
             "/api/v1/companies/{company_id}/people-payroll/native-command",
             post(company_command),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/people-payroll/ledger-plan",
+            post(company_ledger_plan),
         )
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),

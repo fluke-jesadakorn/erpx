@@ -87,7 +87,7 @@ function applyNativeEnv(baseUrl: string) {
   });
   process.env.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG = JSON.stringify({
     privateBaseUrl: baseUrl, timeoutMs: 10_000,
-    holdings: [{ origin: ORIGIN, host: HOST, holdingId: 'h001', holdingSlug: 'test', companyId: ids[0] }],
+    holdings: [{ origin: ORIGIN, host: HOST, holdingId: 'h001', holdingSlug: 'test', companyId: ids }],
   });
   process.env.ERPX_NATIVE_FILES_CONFIG = JSON.stringify({
     privateBaseUrl: baseUrl, timeoutMs: 10_000,

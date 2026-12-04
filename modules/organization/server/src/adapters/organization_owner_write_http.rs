@@ -75,6 +75,9 @@ pub struct OrganizationOwnerWriteTarget {
 struct AppState {
     targets: BTreeMap<(String, String), OrganizationOwnerWriteTarget>,
     company_targets: BTreeMap<String, Arc<dyn OrganizationOwnerWriteBackend>>,
+    /// Test/worker fallback for a Company created after server start. The
+    /// owner SQL still checks the Company and authority facts.
+    default_company: Option<Arc<dyn OrganizationOwnerWriteBackend>>,
 }
 
 fn missing() -> BusinessError {
@@ -276,6 +279,7 @@ pub fn organization_owner_write_router(
         .with_state(Arc::new(AppState {
             targets: configured,
             company_targets: BTreeMap::new(),
+            default_company: None,
         })))
 }
 
@@ -283,6 +287,13 @@ pub fn organization_owner_write_router(
 /// WorkContext. Reachable only on the private native API.
 pub fn organization_owner_write_company_router(
     pairs: Vec<(String, Arc<dyn OrganizationOwnerWriteBackend>)>,
+) -> Result<Router, BusinessError> {
+    organization_owner_write_company_router_with_default(pairs, None)
+}
+
+pub fn organization_owner_write_company_router_with_default(
+    pairs: Vec<(String, Arc<dyn OrganizationOwnerWriteBackend>)>,
+    default_company: Option<Arc<dyn OrganizationOwnerWriteBackend>>,
 ) -> Result<Router, BusinessError> {
     let mut company_targets = BTreeMap::new();
     for (company, backend) in pairs {
@@ -301,6 +312,7 @@ pub fn organization_owner_write_company_router(
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),
             company_targets,
+            default_company,
         })))
 }
 
@@ -313,6 +325,7 @@ async fn write_company(
         let backend = state
             .company_targets
             .get(&company)
+            .or(state.default_company.as_ref())
             .ok_or_else(missing)?;
         let mut headers = request.headers().clone();
         headers.insert(

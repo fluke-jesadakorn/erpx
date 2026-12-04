@@ -14,13 +14,21 @@ import { filesNativeCommandReceipt } from './native-files-command';
 
 const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 
-async function runEffects(db: SqlDatabase, effects: readonly unknown[]): Promise<SqlResult[]> {
+async function runEffects(db: SqlDatabase, actor: WorkContext, effects: readonly unknown[]): Promise<SqlResult[]> {
   const results: SqlResult[] = [];
   const sql: SqlStatement[] = [];
   for (const item of effects) {
     const effect = (item && typeof (item as { then?: unknown }).then === 'function' ? await item : item) as SqlStatement;
     if (!effect) continue;
-    const candidate = effect as SqlStatement & { sql?: unknown };
+    const candidate = effect as SqlStatement & {
+      sql?: unknown;
+      __nativeWrite?: boolean;
+      withContext?: (context: { now: number; db: SqlDatabase; companyId: string }) => SqlStatement;
+    };
+    if (candidate.__nativeWrite === true && typeof candidate.withContext === 'function') {
+      await candidate.withContext({ now: Date.now(), db, companyId: actor.companyId }).run();
+      continue;
+    }
     if (typeof candidate.run === 'function' && typeof candidate.sql !== 'string') {
       await candidate.run();
       continue;
@@ -87,7 +95,7 @@ export async function nativeFilesCommandCommit<Result>(
     departmentId: actor.departmentId,
   };
   try {
-    const results = await runEffects(db, [
+    const results = await runEffects(db, actor, [
       ...(boundary?.before ?? []),
       ...workContextGuards(db, actor, key),
       ...iamMutationGuards(db, actor, key),

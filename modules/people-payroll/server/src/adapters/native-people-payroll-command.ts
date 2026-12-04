@@ -378,9 +378,11 @@ export async function nativePpLedger(
   } else {
     headers['x-erpx-context-company'] = holding.companyId;
   }
+  const unit = callerUnit.getStore();
+  const route = unit ? 'ledger-plan' : 'native-command';
   const url = actor
-    ? new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/native-command`, config.privateBaseUrl)
-    : new URL(`/api/v1/companies/${encodeURIComponent(holding.companyId)}/people-payroll/native-command`, config.privateBaseUrl);
+    ? new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/${route}`, config.privateBaseUrl)
+    : new URL(`/api/v1/companies/${encodeURIComponent(holding.companyId)}/people-payroll/${route}`, config.privateBaseUrl);
   const body = JSON.stringify({ kind: 'pp_command_receipt', values, now, ...receiptFields(receipt) });
   let response: Response;
   try {
@@ -392,6 +394,16 @@ export async function nativePpLedger(
     const payload = await response.json().catch((): unknown => null);
     const error = record(payload) ? (payload as Reply).error : undefined;
     throw new ApiError(response.status, error?.code ?? 'NATIVE_PEOPLE_PAYROLL_LEDGER_FAILED', error?.message ?? 'The native people-payroll ledger was rejected.');
+  }
+  if (unit) {
+    const payload = await response.json().catch((): unknown => null);
+    const data = record(payload) && record(payload.data) ? payload.data : null;
+    const statements = data && Array.isArray(data.statements) ? data.statements : null;
+    const planned = statements?.map(statement => record(statement) && typeof statement.sql === 'string' && Array.isArray(statement.values)
+      ? { sql: statement.sql, values: statement.values } : null);
+    if (!planned || planned.some(item => item === null))
+      throw new ApiError(503, 'NATIVE_PEOPLE_PAYROLL_LEDGER_PLAN_INVALID', 'The native people-payroll ledger plan was invalid.');
+    await executeNativePlan(unit.database, planned as Readonly<{ sql: string; values: readonly unknown[] }>[]);
   }
 }
 
@@ -465,7 +477,12 @@ export function nativePpStatement(kind: string, context: ShmContext = {}): SqlSt
       : await nativePpCommandSystem(context.companyId ?? '', kind, values, key, context.now ?? Date.now());
     return { results: result.rows as Record<string, unknown>[], success: true, meta: { changes: result.rowCount, duration: 0 } };
   };
-  const statement: SqlStatement = {
+  const statement: SqlStatement & {
+    __nativeWrite: true;
+    withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }): SqlStatement;
+  } = {
+    __nativeWrite: true,
+    withContext(next) { Object.assign(context, next); return statement; },
     bind(...values: unknown[]): SqlStatement {
       bound.push(...values);
       return statement;

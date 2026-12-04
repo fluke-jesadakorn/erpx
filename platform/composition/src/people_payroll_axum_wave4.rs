@@ -239,7 +239,86 @@ async fn ledger(
     Ok(())
 }
 
+/// Fixed ledger plan for caller-unit execution. Same SQL as `ledger`, with
+/// positional `?` values in placeholder order.
+fn ledger_plan(caller: &Caller, key: &str, now: i64, receipt: &Receipt) -> Vec<serde_json::Value> {
+    vec![
+        json!({
+            "sql": "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+        VALUES(? ,? ,? ,? ,? ,? ,? ,?) ON CONFLICT(command_id) DO NOTHING",
+            "values": [
+                key,
+                receipt.operation,
+                caller.user_id,
+                receipt.request_hash,
+                receipt.record_id,
+                receipt.result_json,
+                now,
+                receipt.authority_json,
+            ],
+        }),
+        json!({
+            "sql": "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+        VALUES(? ,? ,? ,? ,? ,? ,? ,? ,? ,? ,(SELECT authority_json FROM command_receipts WHERE command_id=?))",
+            "values": [
+                format!("pp-native-audit-{key}"),
+                key,
+                caller.user_id,
+                caller.assignment_id,
+                receipt.operation,
+                receipt.record_type,
+                receipt.record_id,
+                receipt.record_version,
+                receipt.operation,
+                now,
+                key,
+            ],
+        }),
+        json!({
+            "sql": "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+        VALUES(? ,? ,? ,? ,? ,? ,? ,?)",
+            "values": [
+                format!("pp-native-outbox-{key}"),
+                key,
+                receipt.operation,
+                receipt.record_type,
+                receipt.record_id,
+                receipt.record_version,
+                receipt.result_json,
+                now,
+            ],
+        }),
+    ]
+}
+
 impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrollNativeBackend<C> {
+    fn plan_ledger<'a>(
+        &'a self,
+        request: NativeCommandHttpRequest<'a>,
+    ) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async move {
+            let caller = caller(request.headers)?;
+            let command = request.command;
+            if command.kind != "pp_command_receipt" {
+                return Err(BusinessError::invalid(
+                    "PEOPLE_PAYROLL_NATIVE_LEDGER_PLAN_INVALID",
+                    "Use one receipt ledger plan.",
+                ));
+            }
+            let key = request.key.as_str();
+            let now = if command.now > 0 {
+                command.now
+            } else {
+                self.clock.now().get()
+            };
+            let receipt = Receipt::from_command(&caller, command, key, 0);
+            Ok(NativeCommandHttpResponse {
+                data: json!({"statements": ledger_plan(&caller, key, now, &receipt)}),
+                context: json!({"companyId": caller.company_id}),
+            })
+        })
+    }
+
     fn execute<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
         Box::pin(async move {
             let caller = caller(request.headers)?;
@@ -289,8 +368,14 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrol
                         let ledger_receipt = receipt.clone();
                         let ledger_key = ledger_key.clone();
                         Box::pin(async move {
-                            ledger(connection, &ledger_caller, &ledger_key, now, &ledger_receipt)
-                                .await
+                            ledger(
+                                connection,
+                                &ledger_caller,
+                                &ledger_key,
+                                now,
+                                &ledger_receipt,
+                            )
+                            .await
                         })
                     },
                 )
@@ -328,12 +413,14 @@ pub fn people_payroll_native_router_for_targets(
     native_command_router(
         targets
             .into_iter()
-            .map(|(host, holding_slug, origin, backend)| NativeCommandHttpTarget {
-                host,
-                holding_slug,
-                origin,
-                backend,
-            })
+            .map(
+                |(host, holding_slug, origin, backend)| NativeCommandHttpTarget {
+                    host,
+                    holding_slug,
+                    origin,
+                    backend,
+                },
+            )
             .collect(),
     )
 }

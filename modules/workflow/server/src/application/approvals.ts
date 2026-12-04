@@ -54,7 +54,7 @@ export interface ApprovalsRepository<Effect> {
     stageOpenApprovalStatements(now: number, kind: ApprovalKind, id: string): Effect | Promise<Effect>;
     stageOpenApprovalStatements2(instanceId: string, company_id: string, branch_id: string | null, department_id: string | null, kind: ApprovalKind, id: string, phase: ApprovalPhase, cycle: number, requester: string, assignee: string | null, value: "pending" | "approved", now: number, now2: number): Effect | Promise<Effect>;
     guard12(key: string, value: string, company_id: string, appointedPersonId: string, userId: string): Effect;
-    stageOpenApprovalStatements3(value: string, instanceId: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner", value2: string | null, value3: string | null, value4: string | null, value5: string | null): Effect | Promise<Effect>;
+    stageOpenApprovalStatements3(value: string, instanceId: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", value2: string | null, value3: string | null, value4: string | null, value5: string | null): Effect | Promise<Effect>;
     readInitializeLegacyApprovalExpense(record_id: string, company_id: string): Promise<{
         created_by: string;
         prepared_by: string | null;
@@ -65,14 +65,14 @@ export interface ApprovalsRepository<Effect> {
     guard16(key: string, value: "legacy-route", id: string, version: number, id2: string): Effect;
     guard17(key: string, value: "legacy-record", record_id: string, company_id: string, pendingState: "pending_approval" | "in_review", version: number, kind: ApprovalKind): Effect;
     guard18(key: string, value: string, check: NonNullable<ApprovalRoute["checks"]>[number]): Effect;
-    stageInitializeLegacyApprovalEffect(value: string, id: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner"): Effect | Promise<Effect>;
+    stageInitializeLegacyApprovalEffect(value: string, id: string, ordinal: number, userId: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager"): Effect | Promise<Effect>;
     stageInitializeLegacyApprovalEffect2(branch_id: string | null, department_id: string | null, now: number, id: string): Effect | Promise<Effect>;
     stageInitializeLegacyApprovalEffect3(value: string | null, department_id: string | null, now: number, record_id: string, kind: ApprovalKind): Effect;
     stageInitializeLegacyApprovalEffect4(key: string, id: string, version: number, key2: string, now: number): Effect | Promise<Effect>;
     stageInitializeLegacyApprovalEffect5(key: string, key2: string, value: "system", value2: "system", value3: "approval.initialize", record_type: ApprovalKind, record_id: string, value4: number, value5: "Initialize route; no historical approval inferred", now: number): Effect | Promise<Effect>;
     stageInitializeLegacyApprovalEffect6(key: string, key2: string, value: string, record_type: ApprovalKind, record_id: string, value2: number, value3: string, now: number): Effect | Promise<Effect>;
     stageInitializeLegacyApprovalEffect7(key: string, companyId: string): Promise<Effect>;
-    guard26(key: string, label: string, approver_user_id: string, company_id: string, authority: "named" | "department" | "hr_admin" | "holding_owner", now: number, now2: number, authority2: "named" | "department" | "hr_admin" | "holding_owner", branch_id: string | null, department_id: string | null): Effect;
+    guard26(key: string, label: string, approver_user_id: string, company_id: string, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", now: number, now2: number, authority2: "named" | "department" | "hr_admin" | "holding_owner", branch_id: string | null, department_id: string | null): Effect;
     readApprovalViewActiveScope(assignmentId: string, userId: string, companyId: string, role: string, now: number, now2: number, policyStep: boolean, branch_id: string | null, department_id: string | null): Promise<Record<string, unknown> | null>;
     readApprovalViewHistory(kind: "expense" | "leave" | "leave_cancellation" | "overtime" | "task", id: string, companyId: string): Promise<{
         results: (ApprovalDecision)[];
@@ -105,7 +105,7 @@ export interface ApprovalsRepository<Effect> {
     } | null>;
     stageRerouteApprovalEffect(value: string, approverUserId: string, companyId: string, value2: "expense" | "leave" | "staff_task" | "leave_cancellation" | "overtime", record_id: string): Effect | Promise<Effect>;
     guard49(key: string, value: "route-version", id: string, instanceVersion: number, current_step: number, record_id: string, companyId: string, expectedVersion: number, state: "approved" | "pending_approval" | "in_review" | "pending_authorization" | "pending_hr" | "pending_verification" | "start_approval" | "completion_approval", kind: ApprovalKind): Effect;
-    stageRerouteApprovalEffect2(approverUserId: string, value: string | null, authority: "named" | "department" | "hr_admin" | "holding_owner", value2: string | null, id: string): Effect | Promise<Effect>;
+    stageRerouteApprovalEffect2(approverUserId: string, value: string | null, authority: "named" | "department" | "hr_admin" | "holding_owner" | "people_manager", value2: string | null, id: string): Effect | Promise<Effect>;
     stageRerouteApprovalEffect3(now: number, id: string): Effect | Promise<Effect>;
     stageRerouteApprovalEffect4(value: string, id: string, id2: string, userId: string, approver_user_id: string, approverUserId: string, reason: string, expectedVersion: number, key: string, now: number): Effect | Promise<Effect>;
     stageRerouteApprovalEffect5(now: number, record_id: string, kind: ApprovalKind): Effect;
@@ -359,7 +359,11 @@ async function stepBlock(instance: ApprovalInstance, step: ApprovalStep, steps: 
     }
 function roleGuard(key: string, instance: RecordScope, step: Pick<ApprovalStep, "approver_user_id" | "authority">, label = "approval-authority") {
         const now = ports.clock.now();
-        return r.guard26(key, label, step.approver_user_id, instance.company_id, step.authority, now, now, step.authority, instance.branch_id, instance.department_id);
+        // Department and named reviewers exercise the people-manager workflow
+        // permission; only HR and holding-owner steps use their own authority
+        // key. The scope branch still uses the step's original authority.
+        const permission = step.authority === "department" || step.authority === "named" ? "people_manager" : step.authority;
+        return r.guard26(key, label, step.approver_user_id, instance.company_id, permission, now, now, step.authority, instance.branch_id, instance.department_id);
     }
 async function approvalView(kind: ApprovalKind, id: string, actor: Pick<StaffActor, "companyId" | "userId" | "role" | "assignmentId"> & {
         inspection?: true;
