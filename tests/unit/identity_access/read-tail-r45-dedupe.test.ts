@@ -180,7 +180,7 @@ describe('Identity access read-tail r45 plan wiring', () => {
     expect(approvals).toContain('PC_ASSIGNMENT_WORKFLOW_APPROVER');
     const lifecycle = read('adapters/people-lifecycle-facts.ts');
     expect((lifecycle.match(/planIdentityGuard\(/g) ?? []).length).toBe(2);
-    expect((lifecycle.match(/planIdentityControlRead\(/g) ?? []).length).toBe(6);
+    expect((lifecycle.match(/planIdentityControlRead\(/g) ?? []).length).toBe(7);
     for (const kind of [
       'PC_ASSIGNMENT_LIFECYCLE_CLEARANCE',
       'PC_PROTECTED_PERSON_GUARD',
@@ -193,7 +193,7 @@ describe('Identity access read-tail r45 plan wiring', () => {
     for (const kind of ['PC_PAYROLL_BATCH_REVIEW', 'PC_PAYROLL_MAPPING_REVIEW', 'PC_PAYROLL_RUN_REVIEW'])
       expect(payroll).toContain(kind);
     const technology = read('adapters/technology.ts');
-    expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(4);
+    expect((technology.match(/planIdentityControlRead\(/g) ?? []).length).toBe(7);
     expect(technology).toContain('PC_UM_GROUP_TECHNOLOGY');
     expect(technology).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
   });
@@ -253,6 +253,6 @@ describe('Identity access read-tail r45 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(360);
-    expect(total).toBe(339);
+    expect(total).toBe(322);
   });
 });

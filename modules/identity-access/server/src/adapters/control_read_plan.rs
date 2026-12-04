@@ -64,6 +64,22 @@ pub const PC_ROLE_POLICY_LOCK: &str = "pc_role_policy_lock";
 pub const PC_ASSIGNMENT_ACTIVE_PROBE: &str = "pc_assignment_active_probe";
 pub const PC_DIRECTORY_STATE_LOCK: &str = "pc_directory_state_lock";
 pub const PC_DIRECTORY_STATE: &str = "pc_directory_state";
+pub const PC_MIGRATION_UNLINKED_IDENTITY: &str = "pc_migration_unlinked_identity";
+pub const PC_TECHNOLOGY_PARENT_EXPIRY: &str = "pc_technology_parent_expiry";
+pub const PC_TECHNOLOGY_MEMBERSHIP_SOURCES: &str = "pc_technology_membership_sources";
+pub const PC_TECHNOLOGY_DIRECTORY_CHILDREN: &str = "pc_technology_directory_children";
+pub const PC_COMMERCIAL_CURRENT_AUTHORITY: &str = "pc_commercial_current_authority";
+pub const PC_TRANSACTION_DIRECTORY_IDENTITY: &str = "pc_transaction_directory_identity";
+pub const PC_TRANSACTION_RECEIPT: &str = "pc_transaction_receipt";
+pub const PC_IAM_MIGRATIONS_PAGE: &str = "pc_iam_migrations_page";
+pub const PC_IAM_RECENT_AUDIT: &str = "pc_iam_recent_audit";
+pub const PC_LIFECYCLE_GPO_ACCOUNTS: &str = "pc_lifecycle_gpo_accounts";
+pub const PC_DIRECTORY_PREVIEW_CONNECTION: &str = "pc_directory_preview_connection";
+pub const PC_DIRECTORY_PREVIEW_LIFECYCLE: &str = "pc_directory_preview_lifecycle";
+pub const PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT: &str = "pc_directory_preview_verified_account";
+pub const PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS: &str = "pc_directory_preview_related_connections";
+pub const PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT: &str = "pc_directory_preview_protected_account";
+pub const PC_DIRECTORY_PREVIEW_COMPANIES: &str = "pc_directory_preview_companies";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -184,6 +200,50 @@ pub const SQL_DIRECTORY_STATE_LOCK: &str =
     "SELECT * FROM people_directory_state WHERE connection_id=$1 FOR UPDATE";
 pub const SQL_DIRECTORY_STATE: &str =
     "SELECT * FROM people_directory_state WHERE connection_id=$1";
+/// Next Identity Access read-family retirement. Fixed SELECTs and the one
+/// fixed commercial authority image keep their original bytes, bind order and
+/// caller-owned unit; locks and dynamic table discriminators stay in TypeScript.
+pub const SQL_MIGRATION_UNLINKED_IDENTITY: &str =
+    "SELECT id FROM iam_identities WHERE id=$1 AND company_id=$2 AND connection_id=$3 AND enabled AND user_id IS NULL";
+pub const SQL_TECHNOLOGY_PARENT_EXPIRY: &str =
+    "SELECT valid_until FROM assignments WHERE id=$1";
+pub const SQL_TECHNOLOGY_MEMBERSHIP_SOURCES: &str =
+    "SELECT s.* FROM people_directory_membership_sources s JOIN iam_connections c ON c.id=s.connection_id WHERE c.company_id=$1 ORDER BY s.connection_id,s.group_id,s.member_id,s.source_id";
+pub const SQL_TECHNOLOGY_DIRECTORY_CHILDREN: &str =
+    "SELECT id,status,last_error FROM people_directory_operations WHERE provision_id=$1 ORDER BY id";
+pub const SQL_COMMERCIAL_CURRENT_AUTHORITY: &str = r#"SELECT a.role,a.version,
+        iam_assignment_active(a.id,$4) assignment_active,
+        s."userId" AS user_id,p."userId" AS parent_user_id,s."expiresAt" AS expires_at,p."expiresAt" AS parent_expires_at,
+        b.authenticated_at,b.absolute_expires_at,pb.authenticated_at AS parent_authenticated_at,pb.absolute_expires_at AS parent_absolute_expires_at,
+        EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id='platform' AND r.user_id=$2 AND r.session_id IN(s.id,p.id)) revoked,
+        EXISTS(SELECT 1 FROM iam_mfa_sessions f JOIN iam_mfa m ON m.user_id=f.user_id AND m.enabled
+          WHERE f.user_id=$2 AND f.session_id=s.id AND f.verified_at>$4-300000 AND f.verified_at<=$4) fresh_mfa
+        FROM platform_assignments a JOIN session s ON s.id=$1 JOIN sso_session_bindings b ON b.session_id=s.id
+        JOIN session p ON p.id=b.parent_session_id JOIN sso_session_bindings pb ON pb.session_id=p.id
+        WHERE a.id=$3 AND a.user_id=$2 AND b.audience='admin' AND b.environment='development'
+          AND pb.audience='account' AND pb.environment='development' AND pb.parent_session_id IS NULL"#;
+pub const SQL_TRANSACTION_DIRECTORY_IDENTITY: &str =
+    "SELECT i.enabled,i.observed_at,c.status FROM iam_identities i JOIN iam_connections c ON c.id=i.connection_id WHERE i.id=$1 AND i.user_id=$2 AND i.company_id=$3";
+pub const SQL_TRANSACTION_RECEIPT: &str =
+    "SELECT * FROM iam_receipts WHERE id=$1";
+pub const SQL_IAM_MIGRATIONS_PAGE: &str =
+    "SELECT * FROM iam_migrations WHERE company_id=? ORDER BY created_at DESC LIMIT 100";
+pub const SQL_IAM_RECENT_AUDIT: &str =
+    "SELECT * FROM iam_audit WHERE company_id=? ORDER BY created_at DESC,id DESC LIMIT 100";
+pub const SQL_LIFECYCLE_GPO_ACCOUNTS: &str =
+    "SELECT DISTINCT m.person_id,i.connection_id,i.external_id\n    FROM iam_members m JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id AND i.user_id=m.user_id\n    WHERE m.company_id=? AND m.status='active' AND m.person_id IS NOT NULL AND i.enabled=true";
+pub const SQL_DIRECTORY_PREVIEW_CONNECTION: &str =
+    "SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2";
+pub const SQL_DIRECTORY_PREVIEW_LIFECYCLE: &str =
+    "SELECT c.*,(people_case_active(c.id,$3) OR c.workflow='placement' AND c.status='completed' AND c.effective_at<=$3 AND EXISTS(SELECT 1 FROM people_applied_packages ap WHERE ap.company_id=c.company_id AND ap.person_id=c.person_id AND people_application_active(ap.id,$3))) active FROM people_lifecycle_cases c WHERE c.id=$1 AND c.company_id=$2";
+pub const SQL_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT: &str =
+    "SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE i.connection_id=$1 AND i.external_id=$2 AND m.company_id=$3 AND m.person_id=$4 AND m.status='active'";
+pub const SQL_DIRECTORY_PREVIEW_RELATED_CONNECTIONS: &str =
+    "SELECT id,company_id FROM iam_connections WHERE config->>'authority'=$1";
+pub const SQL_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT: &str =
+    "SELECT EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=$1 AND a.company_id=$2 AND a.role='holding_owner' AND iam_assignment_active(a.id,$3)) OR EXISTS(SELECT 1 FROM iam_members m WHERE m.user_id=$1 AND m.company_id=$2 AND m.login_policy='emergency' AND m.status='active') protected,iam_same_person($1,$4,$2) self";
+pub const SQL_DIRECTORY_PREVIEW_COMPANIES: &str =
+    "SELECT DISTINCT company_id FROM people_directory_operations WHERE status IN ('queued','retry','running','pending_review') ORDER BY company_id";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -360,6 +420,49 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_ASSIGNMENT_ACTIVE_PROBE => (SQL_ASSIGNMENT_ACTIVE_PROBE, &[Bind::Text, Bind::Int]),
         PC_DIRECTORY_STATE_LOCK => (SQL_DIRECTORY_STATE_LOCK, &[Bind::Text]),
         PC_DIRECTORY_STATE => (SQL_DIRECTORY_STATE, &[Bind::Text]),
+        PC_MIGRATION_UNLINKED_IDENTITY => (
+            SQL_MIGRATION_UNLINKED_IDENTITY,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_TECHNOLOGY_PARENT_EXPIRY => (SQL_TECHNOLOGY_PARENT_EXPIRY, &[Bind::Text]),
+        PC_TECHNOLOGY_MEMBERSHIP_SOURCES => {
+            (SQL_TECHNOLOGY_MEMBERSHIP_SOURCES, &[Bind::Text])
+        }
+        PC_TECHNOLOGY_DIRECTORY_CHILDREN => {
+            (SQL_TECHNOLOGY_DIRECTORY_CHILDREN, &[Bind::Text])
+        }
+        PC_COMMERCIAL_CURRENT_AUTHORITY => (
+            SQL_COMMERCIAL_CURRENT_AUTHORITY,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_TRANSACTION_DIRECTORY_IDENTITY => (
+            SQL_TRANSACTION_DIRECTORY_IDENTITY,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_TRANSACTION_RECEIPT => (SQL_TRANSACTION_RECEIPT, &[Bind::Text]),
+        PC_IAM_MIGRATIONS_PAGE => (SQL_IAM_MIGRATIONS_PAGE, &[Bind::Text]),
+        PC_IAM_RECENT_AUDIT => (SQL_IAM_RECENT_AUDIT, &[Bind::Text]),
+        PC_LIFECYCLE_GPO_ACCOUNTS => (SQL_LIFECYCLE_GPO_ACCOUNTS, &[Bind::Text]),
+        PC_DIRECTORY_PREVIEW_CONNECTION => (
+            SQL_DIRECTORY_PREVIEW_CONNECTION,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_DIRECTORY_PREVIEW_LIFECYCLE => (
+            SQL_DIRECTORY_PREVIEW_LIFECYCLE,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT => (
+            SQL_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS => {
+            (SQL_DIRECTORY_PREVIEW_RELATED_CONNECTIONS, &[Bind::Text])
+        }
+        PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT => (
+            SQL_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Text],
+        ),
+        PC_DIRECTORY_PREVIEW_COMPANIES => (SQL_DIRECTORY_PREVIEW_COMPANIES, &[]),
         _ => return Err(invalid()),
     };
     if values.len() != binds.len()
@@ -969,6 +1072,176 @@ mod tests {
         ])
         .is_err());
         assert!(plan(PC_ASSIGNMENT_ACTIVE_PROBE, &[Value::from("assignment-1"), Value::from(-1_i64)]).is_err());
+    }
+
+    #[test]
+    fn next_read_family_three_pins_fixed_owner_selects() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 16] = [
+            (
+                PC_MIGRATION_UNLINKED_IDENTITY,
+                SQL_MIGRATION_UNLINKED_IDENTITY,
+                "9c20bd39b28b5950a216f120f005d248d20377e12d3f7ceba7437f759741bc3e",
+                112,
+                vec![
+                    Value::from("identity-1"),
+                    Value::from("company-1"),
+                    Value::from("connection-1"),
+                ],
+            ),
+            (
+                PC_TECHNOLOGY_PARENT_EXPIRY,
+                SQL_TECHNOLOGY_PARENT_EXPIRY,
+                "1c3ddebf7db112d9b1a4e15e3446ca292fd7ecefea1e630e6cfe5c3d5c0d3b50",
+                47,
+                vec![Value::from("assignment-1")],
+            ),
+            (
+                PC_TECHNOLOGY_MEMBERSHIP_SOURCES,
+                SQL_TECHNOLOGY_MEMBERSHIP_SOURCES,
+                "fdf3f0600dadc3937054766a81316fb5c144e4cc27650e615cc1b03b61cc1302",
+                182,
+                vec![Value::from("company-1")],
+            ),
+            (
+                PC_TECHNOLOGY_DIRECTORY_CHILDREN,
+                SQL_TECHNOLOGY_DIRECTORY_CHILDREN,
+                "7f64f2514d1a480a7dd20b82c7cf3ffaac20d7e25e9632d7567421c4fb6c3cb1",
+                94,
+                vec![Value::from("provision-1")],
+            ),
+            (
+                PC_COMMERCIAL_CURRENT_AUTHORITY,
+                SQL_COMMERCIAL_CURRENT_AUTHORITY,
+                "1f9d08d8ebb43e81c29d5a7bc65709337de9eff09653409f6469da3b832ce482",
+                1116,
+                vec![
+                    Value::from("session-1"),
+                    Value::from("user-1"),
+                    Value::from("assignment-1"),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_TRANSACTION_DIRECTORY_IDENTITY,
+                SQL_TRANSACTION_DIRECTORY_IDENTITY,
+                "50ff3d4b889e639000ea25b9b525a3a5a9ac3fa4c522198ed5e636e038ddb773",
+                159,
+                vec![
+                    Value::from("identity-1"),
+                    Value::from("user-1"),
+                    Value::from("company-1"),
+                ],
+            ),
+            (
+                PC_TRANSACTION_RECEIPT,
+                SQL_TRANSACTION_RECEIPT,
+                "1baf3e0883ffca6dce3248b96406f3d0d2431690add6c76926881e568ff22503",
+                38,
+                vec![Value::from("key-1")],
+            ),
+            (
+                PC_IAM_MIGRATIONS_PAGE,
+                SQL_IAM_MIGRATIONS_PAGE,
+                "5291eb2e9a9673c139b511b406be1aab4f82c27fb12837ebbcd916da0a9700b6",
+                82,
+                vec![Value::from("company-1")],
+            ),
+            (
+                PC_IAM_RECENT_AUDIT,
+                SQL_IAM_RECENT_AUDIT,
+                "6f92344ae58bd5b874d1dce6e114ac1b7d00f2730c634ee1ec1a039d13ad85c0",
+                85,
+                vec![Value::from("company-1")],
+            ),
+            (
+                PC_LIFECYCLE_GPO_ACCOUNTS,
+                SQL_LIFECYCLE_GPO_ACCOUNTS,
+                "89060f826ab83d55156db18f14d1a0f491b74828ff599ab65c55c0967d708d93",
+                272,
+                vec![Value::from("company-1")],
+            ),
+            (
+                PC_DIRECTORY_PREVIEW_CONNECTION,
+                SQL_DIRECTORY_PREVIEW_CONNECTION,
+                "ee6f5caec2bf3e40bf5d091bab04ee428acddcd4791c3f062f78549c7b2f8e99",
+                59,
+                vec![Value::from("connection-1"), Value::from("company-1")],
+            ),
+            (
+                PC_DIRECTORY_PREVIEW_LIFECYCLE,
+                SQL_DIRECTORY_PREVIEW_LIFECYCLE,
+                "9e0a5fd759560cb927de8e11401be11d8885ebb6e79ac1fe5257a088e9569caf",
+                340,
+                vec![
+                    Value::from("case-1"),
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,
+                SQL_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,
+                "3053fd0ab695eafa83c151904f8f1cfc99f2798ccc7f26c795ec2c23506db6b7",
+                232,
+                vec![
+                    Value::from("connection-1"),
+                    Value::from("external-1"),
+                    Value::from("company-1"),
+                    Value::from("person-1"),
+                ],
+            ),
+            (
+                PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,
+                SQL_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,
+                "1776fd05bbec1fb37bbc427442cce4fc45177621da68cc36fefe84f9ebdf6108",
+                71,
+                vec![Value::from("authority-1")],
+            ),
+            (
+                PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,
+                SQL_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,
+                "e9a781430e612e9aebf2f68a29abc0ee305cfb1efb8352dfcaa260bdae0c86b0",
+                315,
+                vec![
+                    Value::from("user-1"),
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from("actor-1"),
+                ],
+            ),
+            (
+                PC_DIRECTORY_PREVIEW_COMPANIES,
+                SQL_DIRECTORY_PREVIEW_COMPANIES,
+                "fd6cfb7c8157e34ea284862e22ad5bb0baaed9e97c0c89d20f5846e48924f6e8",
+                141,
+                vec![],
+            ),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+            assert!(planned.sql.starts_with("SELECT "), "{kind}");
+            assert!(!planned.sql.contains("INSERT INTO"), "{kind}");
+            assert!(!planned.sql.contains("DELETE FROM"), "{kind}");
+            assert!(!planned.sql.contains("UPDATE "), "{kind}");
+            assert!(!planned.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!planned.sql.contains("FOR SHARE"), "{kind}");
+        }
+        assert!(plan(PC_MIGRATION_UNLINKED_IDENTITY, &[Value::from("identity-1")]).is_err());
+        assert!(plan(
+            PC_COMMERCIAL_CURRENT_AUTHORITY,
+            &[
+                Value::from("session-1"),
+                Value::from("user-1"),
+                Value::from("assignment-1"),
+                Value::from("later"),
+            ],
+        )
+        .is_err());
+        assert!(plan(PC_DIRECTORY_PREVIEW_COMPANIES, &[Value::from("company-1")]).is_err());
     }
 
     #[test]

@@ -9,10 +9,11 @@ import { assertCompanyScope } from '@erpx/identity-access-server/adapters/iam-co
 import { createHash } from 'node:crypto';
 import { validateObjectTarget } from '@erpx/identity-access-server/public/directory-provider';
 import { createDirectoryOperations, type OperationTransaction } from '@erpx/identity-access-server/application/directory-operations';
+import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
+import type { LifecycleFact } from '@erpx/identity-access-server/domain/directory-operations';
 import type { DirectoryChangeInput } from '@erpx/identity-access-ui/lib/directory-operations';
-import {iamConnectionByIdSql} from './read-tail-family-r27';
-import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import {PC_DIRECTORY_STATE,PC_DIRECTORY_STATE_LOCK,planIdentityControlRead} from './native-control-read-plan';
+import { executeNativeAll, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import {PC_DIRECTORY_PREVIEW_COMPANIES,PC_DIRECTORY_PREVIEW_CONNECTION,PC_DIRECTORY_PREVIEW_LIFECYCLE,PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,PC_DIRECTORY_STATE,PC_DIRECTORY_STATE_LOCK,planIdentityControlRead} from './native-control-read-plan';
 
 const exec = promisify(execFile);
 
@@ -32,8 +33,10 @@ function readOnly(): never {
  */
 function operationTx(c: PoolClient): OperationTransaction {
   const tx: OperationTransaction = {
-    connection: async ({ id, actor }) =>
-      (await c.query(iamConnectionByIdSql('id=$1 AND company_id=$2'), [id, actor.companyId])).rows[0] ?? null,
+    connection: async ({ id, actor }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_CONNECTION, [id, actor.companyId]);
+      return (await executeNativeQuery<QueryResult<ConnectionRow>>(c, plan)).rows[0] ?? null;
+    },
     recordInventory: readOnly,
     lockState: async ({ row }) => {
       const plan = await planIdentityControlRead(PC_DIRECTORY_STATE_LOCK, [row.id]);
@@ -50,18 +53,18 @@ function operationTx(c: PoolClient): OperationTransaction {
         "SELECT i.*,c.company_id,c.config FROM iam_identities i JOIN iam_connections c ON c.id=i.connection_id WHERE c.config->>'authority'=$1 AND i.external_id=ANY($2::text[]) ORDER BY c.company_id,i.id",
         [row.config.authority, ids],
       )).rows,
-    lifecycle: async ({ action, actor, observedNow }) =>
-      (await c.query(
-        "SELECT c.*,(people_case_active(c.id,$3) OR c.workflow='placement' AND c.status='completed' AND c.effective_at<=$3 AND EXISTS(SELECT 1 FROM people_applied_packages ap WHERE ap.company_id=c.company_id AND ap.person_id=c.person_id AND people_application_active(ap.id,$3))) active FROM people_lifecycle_cases c WHERE c.id=$1 AND c.company_id=$2",
-        [action.caseId, actor.companyId, observedNow],
-      )).rows[0] ?? null,
-    verifiedLifecycleAccount: async ({ row, action, actor, lifecycle }) =>
-      (await c.query(
-        "SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE i.connection_id=$1 AND i.external_id=$2 AND m.company_id=$3 AND m.person_id=$4 AND m.status='active'",
-        [row.id, action.objectId, actor.companyId, lifecycle.person_id],
-      )).rowCount,
-    relatedConnections: async ({ row }) =>
-      (await c.query("SELECT id,company_id FROM iam_connections WHERE config->>'authority'=$1", [row.config.authority])).rows,
+    lifecycle: async ({ action, actor, observedNow }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_LIFECYCLE, [action.caseId, actor.companyId, observedNow]);
+      return (await executeNativeQuery<QueryResult<LifecycleFact>>(c, plan)).rows[0] ?? null;
+    },
+    verifiedLifecycleAccount: async ({ row, action, actor, lifecycle }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT, [row.id, action.objectId, actor.companyId, lifecycle.person_id]);
+      return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
+    },
+    relatedConnections: async ({ row }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS, [row.config.authority]);
+      return (await executeNativeQuery<QueryResult<{ id: string; company_id: string }>>(c, plan)).rows;
+    },
     affectedPositions: async ({ relatedConnections, ids }) =>
       (await c.query(
         `SELECT DISTINCT p.id,p.company_id,p.title FROM organization_positions p
@@ -72,11 +75,10 @@ function operationTx(c: PoolClient): OperationTransaction {
       )).rows,
     companyNames: async ({ companyIds }) =>
       (await c.query("SELECT company_id id,display_name name FROM organization_nodes WHERE company_id=ANY($1::text[]) AND kind='company' ORDER BY company_id", [companyIds])).rows,
-    protectedAccount: async ({ i, observedNow, actor }) =>
-      (await c.query(
-        "SELECT EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=$1 AND a.company_id=$2 AND a.role='holding_owner' AND iam_assignment_active(a.id,$3)) OR EXISTS(SELECT 1 FROM iam_members m WHERE m.user_id=$1 AND m.company_id=$2 AND m.login_policy='emergency' AND m.status='active') protected,iam_same_person($1,$4,$2) self",
-        [i.user_id, i.company_id, observedNow, actor.userId],
-      )).rows[0] ?? null,
+    protectedAccount: async ({ i, observedNow, actor }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT, [i.user_id, i.company_id, observedNow, actor.userId]);
+      return (await executeNativeQuery<QueryResult<{ protected: boolean; self: boolean }>>(c, plan)).rows[0] ?? null;
+    },
     affectedPeople: async ({ identities, positionRows }) =>
       (await c.query(
         `SELECT DISTINCT p.legal_name FROM hr_people p LEFT JOIN iam_members m ON m.person_id=p.id AND m.company_id=p.company_id WHERE p.user_id=ANY($1::text[]) OR m.user_id=ANY($1::text[]) OR EXISTS(SELECT 1 FROM hr_engagements e WHERE e.person_id=p.id AND e.company_id=p.company_id AND e.position_id=ANY($2::text[]) AND e.status='active') ORDER BY p.legal_name`,
@@ -173,11 +175,8 @@ export async function drainDirectoryOperations(db: PostgresDatabase): Promise<vo
       new Error('The native directory-operation worker is not configured.'),
       { code: 'NATIVE_DIRECTORY_OPERATION_WORKER_REQUIRED' },
     );
-  const companies = await db
-    .prepare(
-      "SELECT DISTINCT company_id FROM people_directory_operations WHERE status IN ('queued','retry','running','pending_review') ORDER BY company_id",
-    )
-    .all<{ company_id: string }>();
+  const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_COMPANIES, []);
+  const companies = await executeNativeAll<{ company_id: string }>(db, plan);
   for (const row of companies.results ?? []) {
     if (!row.company_id) continue;
     let stdout: string;

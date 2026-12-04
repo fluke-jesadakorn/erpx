@@ -93,7 +93,7 @@ describe('Identity access read-tail r39 wiring', () => {
   test('locks, authority evaluation, native routes and r1-r38 helpers stay untouched', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
-      ['adapters/people-lifecycle-facts.ts', 'ee978ff2c87aab75a2ab54f380e0885bc56c09e6c4238736265decc8f098c444'],
+      ['adapters/people-lifecycle-facts.ts', '1e922b4d63d68bbfb57865d8b794a4753e1e6abdcf34b0ef7304a0ecc705b6cf'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
       ['adapters/read-tail-family-r29.ts', '2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775'],
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
@@ -125,6 +125,6 @@ describe('Identity access read-tail r39 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(442);
-    expect(total).toBe(339);
+    expect(total).toBe(322);
   });
 });

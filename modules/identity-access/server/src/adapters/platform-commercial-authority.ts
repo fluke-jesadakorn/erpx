@@ -6,7 +6,23 @@ import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { iamRole, loadIamAuthority } from "@erpx/identity-access-server/adapters/iam-store";
 import { sessionLifetime } from "@erpx/identity-access-server/domain/product-sso";
-import { PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_COMMERCIAL_CURRENT_AUTHORITY, PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, planIdentityControlRead } from "./native-control-read-plan";
+
+type AuthorityRow = {
+  role: string;
+  version: string | number;
+  assignment_active: boolean;
+  user_id: string;
+  parent_user_id: string;
+  expires_at: string;
+  parent_expires_at: string;
+  authenticated_at: string | number;
+  absolute_expires_at: string | number;
+  parent_authenticated_at: string | number;
+  parent_absolute_expires_at: string | number;
+  revoked: boolean;
+  fresh_mfa: boolean;
+};
 
 export type PlatformCommercialActor = { userId: string; sessionId: string; assignmentId: string; role: string; roleRevision: number };
 export type PlatformCommercialLease = { actor: PlatformCommercialActor; canManage: boolean; operation: "preview" | "apply"; assertCurrent(): Promise<{ userId: string }> };
@@ -49,18 +65,8 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
     async function assertCurrent() {
       if (!active) throw new Error("PLATFORM_AUTHORITY_LEASE_CLOSED");
       const instant = now();
-      const row = (await client.query(`SELECT a.role,a.version,
-        iam_assignment_active(a.id,$4) assignment_active,
-        s."userId" AS user_id,p."userId" AS parent_user_id,s."expiresAt" AS expires_at,p."expiresAt" AS parent_expires_at,
-        b.authenticated_at,b.absolute_expires_at,pb.authenticated_at AS parent_authenticated_at,pb.absolute_expires_at AS parent_absolute_expires_at,
-        EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id='platform' AND r.user_id=$2 AND r.session_id IN(s.id,p.id)) revoked,
-        EXISTS(SELECT 1 FROM iam_mfa_sessions f JOIN iam_mfa m ON m.user_id=f.user_id AND m.enabled
-          WHERE f.user_id=$2 AND f.session_id=s.id AND f.verified_at>$4-300000 AND f.verified_at<=$4) fresh_mfa
-        FROM platform_assignments a JOIN session s ON s.id=$1 JOIN sso_session_bindings b ON b.session_id=s.id
-        JOIN session p ON p.id=b.parent_session_id JOIN sso_session_bindings pb ON pb.session_id=p.id
-        WHERE a.id=$3 AND a.user_id=$2 AND b.audience='admin' AND b.environment='development'
-          AND pb.audience='account' AND pb.environment='development' AND pb.parent_session_id IS NULL`,
-        [actor.sessionId, actor.userId, actor.assignmentId, instant])).rows[0];
+      const plan = await planIdentityControlRead(PC_COMMERCIAL_CURRENT_AUTHORITY, [actor.sessionId, actor.userId, actor.assignmentId, instant]);
+      const row = (await executeNativeQuery<QueryResult<AuthorityRow>>(client, plan)).rows[0];
       if (!row || row.user_id !== actor.userId || row.parent_user_id !== actor.userId || row.revoked ||
         Date.parse(row.expires_at) <= instant || Date.parse(row.parent_expires_at) <= instant ||
         Number(row.absolute_expires_at) <= instant || Number(row.parent_absolute_expires_at) < Number(row.absolute_expires_at) ||

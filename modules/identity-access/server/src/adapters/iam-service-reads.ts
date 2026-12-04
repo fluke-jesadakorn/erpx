@@ -11,8 +11,8 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_MFA_ENABLED} from './native-control-read-plan';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_MFA_ENABLED} from './native-control-read-plan';
 import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
@@ -59,10 +59,8 @@ function readService(database: PostgresDatabase) {
                 .all()).results;
         },
         migrations: async (actor) => {
-            return (await db
-                .prepare(newestPageSql('iam_migrations', 100))
-                .bind(actor.companyId)
-                .all()).results;
+            const plan = await planIdentityControlRead(PC_IAM_MIGRATIONS_PAGE, [actor.companyId]);
+            return (await executeNativeAll(db, plan)).results;
         },
         users: async (ids) => {
             const env = await control();
@@ -117,10 +115,8 @@ function readService(database: PostgresDatabase) {
                 .all()).results;
         },
         recentAudit: async (actor) => {
-            return (await db
-                .prepare(`${auditFeedSql('')} ORDER BY created_at DESC,id DESC LIMIT 100`)
-                .bind(actor.companyId)
-                .all()).results;
+            const plan = await planIdentityControlRead(PC_IAM_RECENT_AUDIT, [actor.companyId]);
+            return (await executeNativeAll(db, plan)).results;
         },
         active: async (r, now) => {
             const plan = await planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_PROBE, [r.id, now]);

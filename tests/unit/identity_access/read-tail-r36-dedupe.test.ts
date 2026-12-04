@@ -138,8 +138,10 @@ describe('Identity access read-tail r36 wiring', () => {
     expect(hash('adapters/read-tail-family-r34.ts')).toBe('95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be');
     expect(hash('adapters/read-tail-family-r35.ts')).toBe('8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442');
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
-    // The remaining aliased 'platform' probe is a different shape and stays inline.
-    expect(read('adapters/platform-commercial-authority.ts')).toContain("EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id='platform'");
+    // The Platform authority image now plans through the native owner; its
+    // distinct revoked-session shape is no longer a TypeScript inline tail.
+    expect(read('adapters/platform-commercial-authority.ts')).toContain('PC_COMMERCIAL_CURRENT_AUTHORITY');
+    expect(read('adapters/platform-commercial-authority.ts')).not.toContain("r.company_id='platform'");
     expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
     expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
     expect(read('adapters/account-preference-session.ts')).toContain('PC_PREF_SESSION_SHARE');
@@ -478,6 +480,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(339);
+    expect(total).toBe(322);
   });
 });

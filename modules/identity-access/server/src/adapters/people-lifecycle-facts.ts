@@ -2,7 +2,7 @@ import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-
 import { samePersonQuerySql } from "./iam-probe-sql";
 import { iamGroupProbeSql, iamReviewProbeSql } from "./read-tail-family-r28";
 import { assignmentCompanyUserProbeSql } from './read-tail-family-r32';
-import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
+import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_GPO_ACCOUNTS, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
 import { verifiedLifecycleAccountSql } from './read-tail-family-r39';
 import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
@@ -31,16 +31,13 @@ export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client
             status: string | null;
             pending: boolean;
         }>(); },
-        readPeopleLifecycleDataGpoAccounts(companyId: string) {
-            return database.prepare(`SELECT DISTINCT m.person_id,i.connection_id,i.external_id
-    FROM iam_members m JOIN iam_identities i ON i.id=m.identity_id AND i.company_id=m.company_id AND i.user_id=m.user_id
-    WHERE m.company_id=? AND m.status='active' AND m.person_id IS NOT NULL AND i.enabled=true`)
-                .bind(companyId)
-                .all<{
+        async readPeopleLifecycleDataGpoAccounts(companyId: string) {
+            const plan = await planIdentityControlRead(PC_LIFECYCLE_GPO_ACCOUNTS, [companyId]);
+            return executeNativeAll<{
                 person_id: string;
                 connection_id: string;
                 external_id: string;
-            }>();
+            }>(database, plan);
         },
         readPeopleLifecycleDataClearanceOwners(companyId: string, now: number) { return database.prepare(`SELECT a.user_id id,coalesce(max(p.legal_name),a.user_id) name,bool_or(iam_role_allows(a.role,a.company_id,'payroll.prepare') AND a.scope_kind='holding') payroll,bool_or(iam_role_allows(a.role,a.company_id,'finance.write') AND a.scope_kind='holding') finance,true equipment FROM assignments a LEFT ${peoplepayrollSources.people_lifecycle_facts_hr_people_p_join} ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL WHERE a.company_id=? AND iam_assignment_active(a.id,?) GROUP BY a.user_id ORDER BY name`).bind(companyId, now).all<NonNullable<PeopleLifecycleData["clearanceOwners"]>[number]>(); },
         readLinkedAccountsEffect(companyId: string, personId: string, companyId2: string, personId2: string, companyId3: string, activeOnly: boolean, value: "local" | "univention" | "active_directory" | null, value2: "local" | "univention" | "active_directory" | null, value3: string | null) {

@@ -1,14 +1,15 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { samePersonQuerySql, memberForShareSql, protectedMigrationIdentitySql } from "./iam-probe-sql";
-import { iamConnectionByIdSql } from "./read-tail-family-r27";
 import { iamMfaProbeSql } from "./read-tail-family-r28";
 import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_FRESH_REVIEWED_CONNECTION, PC_MIGRATION_BATCH_LOCK, PC_PLATFORM_IDENTITY_PROBE, PC_RECOVERY_ADMINISTRATORS, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_FRESH_REVIEWED_CONNECTION, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_RECOVERY_ADMINISTRATORS, planIdentityControlRead } from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 const peoplepayrollSources=peoplepayrollSnapshotSources();
 import { createMigrationService, type MigrationTransaction } from '@erpx/identity-access-server/application/migrations';
+import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
+import type { MigrationIdentity } from '@erpx/identity-access-server/domain/migrations';
 const clients = new WeakMap<MigrationTransaction, PoolClient>();
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import "server-only";
@@ -39,7 +40,8 @@ export async function applyEmergency(c: PoolClient, actor: IamActor, p: Record<s
 function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
     const tx: MigrationTransaction = { freshMigrationConnection: async (facts) => {
             const { input, observedNow } = facts;
-            return (await c.query(iamConnectionByIdSql("id=$1 AND company_id=$2 AND status='active' AND last_sync_at>$3"), [input.connectionId, actor.companyId, observedNow - 300000])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_FRESH_REVIEWED_CONNECTION, [input.connectionId, actor.companyId, observedNow - 300000]);
+            return (await executeNativeQuery<QueryResult<ConnectionRow>>(c, plan)).rows[0] ?? null;
         },
         linkedMigrationPerson: async (facts) => {
             const { user } = facts;
@@ -47,7 +49,8 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         unlinkedMigrationIdentity: async (facts) => {
             const { user, input } = facts;
-            return (await c.query("SELECT id FROM iam_identities WHERE id=$1 AND company_id=$2 AND connection_id=$3 AND enabled AND user_id IS NULL", [user.identityId, actor.companyId, input.connectionId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_MIGRATION_UNLINKED_IDENTITY, [user.identityId, actor.companyId, input.connectionId]);
+            return (await executeNativeQuery<QueryResult<MigrationIdentity>>(c, plan)).rows[0] ?? null;
         },
         migrationSamePerson: async (facts) => {
             const { user } = facts;

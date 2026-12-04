@@ -1,18 +1,12 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { activeIamRoleProbeSql } from './active-role-probe-family-r25';
-import { assignmentValidUntilSql } from './read-tail-family-r27';
-import { PC_TECHNOLOGY_CONNECTION_INVENTORY, PC_TECHNOLOGY_DIRECTORY_MEMBERS, PC_TECHNOLOGY_OPERATOR_AUTHORITY, PC_UM_GROUP_TECHNOLOGY, planIdentityControlRead } from './native-control-read-plan';
+import { PC_TECHNOLOGY_CONNECTION_INVENTORY, PC_TECHNOLOGY_DIRECTORY_CHILDREN, PC_TECHNOLOGY_DIRECTORY_MEMBERS, PC_TECHNOLOGY_MEMBERSHIP_SOURCES, PC_TECHNOLOGY_OPERATOR_AUTHORITY, PC_TECHNOLOGY_PARENT_EXPIRY, PC_UM_GROUP_TECHNOLOGY, planIdentityControlRead } from './native-control-read-plan';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
 import type { QueryResult } from 'pg';
 import 'server-only';import {createHash,randomUUID} from 'node:crypto';import type {PoolClient} from 'pg';import type {TechnologyStore} from '@erpx/identity-access-server/public/technology-contracts';import type {DirectoryMembershipFact,ProvisionConnection,ProvisionChild} from '@erpx/identity-access-server/public/technology-contracts';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';import {ApiError} from '@erpx/platform-runtime-server/public/http';import {iamDb} from '@erpx/identity-access-server/public/iam-db';import {assertCompanyScope} from '@erpx/identity-access-server/public/iam-context';import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';import {iamCommand} from '@erpx/identity-access-server/public/iam-transactions';import {requireFreshMfa} from '@erpx/identity-access-server/public/iam-mfa';import { grantInput, proposeIamReview } from '@erpx/identity-access-server/public/iam-service';
-import {validateIamGrant,insertIamGrant} from '@erpx/identity-access-server/public/iam-grants';import {prepareDirectoryPreview} from '@erpx/identity-access-server/public/directory-operations';import {technologyProvisioningFacts} from '@erpx/people-payroll-server/public/technology-provisioning-facts';import {technologyVerifiedPersonUsersProjection,technologyRestorationAssignmentProjection} from '@erpx/people-payroll-server/public/technology-provisioning-projection';import {technologyProvisioningEffects} from '@erpx/workflow-server/public/technology-provisioning-effects';import {createTechnologyService} from '@erpx/identity-access-server/application/technology';const clients=new WeakMap<TechnologyStore,PoolClient>();function nativeStore(c:PoolClient):TechnologyStore{const store:TechnologyStore={...technologyProvisioningFacts(c),...technologyProvisioningEffects(c),parentExpiry:async(facts)=>{const{actor}=facts;return (await c.query<{valid_until:number}>(assignmentValidUntilSql(), [
-      actor.assignmentId,
-    ])).rows[0];},
-membershipSources:async(facts)=>{const{actor}=facts;return (await c.query<DirectoryMembershipFact>(
-      "SELECT s.* FROM people_directory_membership_sources s JOIN iam_connections c ON c.id=s.connection_id WHERE c.company_id=$1 ORDER BY s.connection_id,s.group_id,s.member_id,s.source_id",
-      [actor.companyId],
-    )).rows;},
+import {validateIamGrant,insertIamGrant} from '@erpx/identity-access-server/public/iam-grants';import {prepareDirectoryPreview} from '@erpx/identity-access-server/public/directory-operations';import {technologyProvisioningFacts} from '@erpx/people-payroll-server/public/technology-provisioning-facts';import {technologyVerifiedPersonUsersProjection,technologyRestorationAssignmentProjection} from '@erpx/people-payroll-server/public/technology-provisioning-projection';import {technologyProvisioningEffects} from '@erpx/workflow-server/public/technology-provisioning-effects';import {createTechnologyService} from '@erpx/identity-access-server/application/technology';const clients=new WeakMap<TechnologyStore,PoolClient>();function nativeStore(c:PoolClient):TechnologyStore{const store:TechnologyStore={...technologyProvisioningFacts(c),...technologyProvisioningEffects(c),parentExpiry:async(facts)=>{const{actor}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_PARENT_EXPIRY,[actor.assignmentId]);return (await executeNativeQuery<QueryResult<{valid_until:number}>>(c, plan)).rows[0];},
+membershipSources:async(facts)=>{const{actor}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_MEMBERSHIP_SOURCES,[actor.companyId]);return (await executeNativeQuery<QueryResult<DirectoryMembershipFact>>(c, plan)).rows;},
 groupAvailable:async(facts)=>{const{actor,groupId,e}=facts;const plan=await planIdentityControlRead(PC_UM_GROUP_TECHNOLOGY,[actor.companyId,groupId,e.person_id]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c, plan)).rowCount;},
 verifiedUsers:async(facts)=>{const{actor,e,definition}=facts;return (await c.query<{user_id:string}>(
         `SELECT DISTINCT u.user_id FROM (${technologyVerifiedPersonUsersProjection()} UNION SELECT user_id FROM iam_members WHERE company_id=$1 AND person_id=$2) u LEFT JOIN iam_members m ON m.company_id=$1 AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND COALESCE(m.status,'active')='active' AND (CASE WHEN $3='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=$4 END) ORDER BY u.user_id`,
@@ -44,10 +38,7 @@ createDirectoryOperation:async(facts)=>{const{operationId,actor,d,now,id}=facts;
             id,
           ]);},
 sharedDirectoryLease:async()=>{return (await c.query<{available:boolean}>("SELECT pg_try_advisory_xact_lock(821039320) AS available")).rows[0];},
-directoryChildren:async(facts)=>{const{op}=facts;return (await c.query<ProvisionChild>(
-          "SELECT id,status,last_error FROM people_directory_operations WHERE provision_id=$1 ORDER BY id",
-          [op.id],
-        )).rows;},
+directoryChildren:async(facts)=>{const{op}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_DIRECTORY_CHILDREN,[op.id]);return (await executeNativeQuery<QueryResult<ProvisionChild>>(c, plan)).rows;},
 operatorAuthority:async(facts)=>{const{op,observedNow}=facts;const plan=await planIdentityControlRead(PC_TECHNOLOGY_OPERATOR_AUTHORITY,[op.assignment_id,op.created_by,op.company_id,observedNow]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c, plan)).rowCount;},
 revokeOldGrants:async(facts)=>{const{op,plan,observedNow}=facts;return void await nativeIdentityWrite("w_tech_revoke_old_grants", [op.company_id, plan.personId, observedNow, op.id]);},
 retireDirectorySources:async(facts)=>{const{plan}=facts;return void await nativeIdentityWrite("w_e38263fec07c", [plan.oldIds]);},

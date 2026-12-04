@@ -44,17 +44,19 @@ describe('Identity access read-tail r27 seven parameterized families', () => {
 
     // The login routed read is native-only; the builder stays for the other two features.
     expect(calls('adapters/directory-lookup.ts', 'iamConnectionByIdSql')).toBe(2);
+    // The preview and migration heads are now byte-pinned by the native
+    // Control read-plan owner; only the login-routed caller keeps the builder.
     for (const rel of ['adapters/directory-operation-preview.ts', 'adapters/iam-migrations.ts'])
-      expect(calls(rel, 'iamConnectionByIdSql'), rel).toBe(2);
-    expect(calls('adapters/iam-service-reads.ts', 'auditFeedSql')).toBe(3);
-    expect(calls('adapters/iam-service-reads.ts', 'newestPageSql')).toBe(3);
+      expect(calls(rel, 'iamConnectionByIdSql'), rel).toBe(0);
+    expect(calls('adapters/iam-service-reads.ts', 'auditFeedSql')).toBe(2);
+    expect(calls('adapters/iam-service-reads.ts', 'newestPageSql')).toBe(2);
     expect(calls('adapters/executive-report-sources.ts', 'activeWorkContextAssignmentSql')).toBe(3);
     expect(calls('adapters/records-records-owned-facts.ts', 'principalDisplaySql')).toBe(2);
     expect(calls('adapters/collaboration-mention-principals.ts', 'principalDisplaySql')).toBe(2);
     expect(calls('adapters/iam-grant-transaction.ts', 'memberByCompanyUserSql')).toBe(2);
     expect(calls('adapters/iam-inspector.ts', 'memberByCompanyUserSql')).toBe(2);
     expect(calls('adapters/iam-grant-transaction.ts', 'assignmentValidUntilSql')).toBe(2);
-    expect(calls('adapters/technology.ts', 'assignmentValidUntilSql')).toBe(2);
+    expect(calls('adapters/technology.ts', 'assignmentValidUntilSql')).toBe(0);
 
     const inline = [
       'SELECT * FROM iam_connections WHERE company_id=? AND id=?',

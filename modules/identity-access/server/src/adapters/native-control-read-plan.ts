@@ -65,6 +65,22 @@ export const PC_ROLE_POLICY_LOCK = 'pc_role_policy_lock';
 export const PC_ASSIGNMENT_ACTIVE_PROBE = 'pc_assignment_active_probe';
 export const PC_DIRECTORY_STATE_LOCK = 'pc_directory_state_lock';
 export const PC_DIRECTORY_STATE = 'pc_directory_state';
+export const PC_MIGRATION_UNLINKED_IDENTITY = 'pc_migration_unlinked_identity';
+export const PC_TECHNOLOGY_PARENT_EXPIRY = 'pc_technology_parent_expiry';
+export const PC_TECHNOLOGY_MEMBERSHIP_SOURCES = 'pc_technology_membership_sources';
+export const PC_TECHNOLOGY_DIRECTORY_CHILDREN = 'pc_technology_directory_children';
+export const PC_COMMERCIAL_CURRENT_AUTHORITY = 'pc_commercial_current_authority';
+export const PC_TRANSACTION_DIRECTORY_IDENTITY = 'pc_transaction_directory_identity';
+export const PC_TRANSACTION_RECEIPT = 'pc_transaction_receipt';
+export const PC_IAM_MIGRATIONS_PAGE = 'pc_iam_migrations_page';
+export const PC_IAM_RECENT_AUDIT = 'pc_iam_recent_audit';
+export const PC_LIFECYCLE_GPO_ACCOUNTS = 'pc_lifecycle_gpo_accounts';
+export const PC_DIRECTORY_PREVIEW_CONNECTION = 'pc_directory_preview_connection';
+export const PC_DIRECTORY_PREVIEW_LIFECYCLE = 'pc_directory_preview_lifecycle';
+export const PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT = 'pc_directory_preview_verified_account';
+export const PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS = 'pc_directory_preview_related_connections';
+export const PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT = 'pc_directory_preview_protected_account';
+export const PC_DIRECTORY_PREVIEW_COMPANIES = 'pc_directory_preview_companies';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -136,6 +152,22 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_ASSIGNMENT_ACTIVE_PROBE]: ['text', 'int'],
   [PC_DIRECTORY_STATE_LOCK]: ['text'],
   [PC_DIRECTORY_STATE]: ['text'],
+  [PC_MIGRATION_UNLINKED_IDENTITY]: ['text', 'text', 'text'],
+  [PC_TECHNOLOGY_PARENT_EXPIRY]: ['text'],
+  [PC_TECHNOLOGY_MEMBERSHIP_SOURCES]: ['text'],
+  [PC_TECHNOLOGY_DIRECTORY_CHILDREN]: ['text'],
+  [PC_COMMERCIAL_CURRENT_AUTHORITY]: ['text', 'text', 'text', 'int'],
+  [PC_TRANSACTION_DIRECTORY_IDENTITY]: ['text', 'text', 'text'],
+  [PC_TRANSACTION_RECEIPT]: ['text'],
+  [PC_IAM_MIGRATIONS_PAGE]: ['text'],
+  [PC_IAM_RECENT_AUDIT]: ['text'],
+  [PC_LIFECYCLE_GPO_ACCOUNTS]: ['text'],
+  [PC_DIRECTORY_PREVIEW_CONNECTION]: ['text', 'text'],
+  [PC_DIRECTORY_PREVIEW_LIFECYCLE]: ['text', 'text', 'int'],
+  [PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT]: ['text', 'text', 'text', 'text'],
+  [PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS]: ['text'],
+  [PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT]: ['text', 'text', 'int', 'text'],
+  [PC_DIRECTORY_PREVIEW_COMPANIES]: [],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -190,6 +222,22 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_ASSIGNMENT_ACTIVE_PROBE]: '43c9f0f092c2e8aa2ce77cd327ab6fe42bed08fbf95ef59f85da0156b048c928',
   [PC_DIRECTORY_STATE_LOCK]: '40deb5c35c1f85426f951640b94355c28c16f5b80345c4558938f99566335be2',
   [PC_DIRECTORY_STATE]: 'f87ecb09e25ad9d4115de4b5d817f25fb0de5ba7f5b891103fa62438951187bc',
+  [PC_MIGRATION_UNLINKED_IDENTITY]: '9c20bd39b28b5950a216f120f005d248d20377e12d3f7ceba7437f759741bc3e',
+  [PC_TECHNOLOGY_PARENT_EXPIRY]: '1c3ddebf7db112d9b1a4e15e3446ca292fd7ecefea1e630e6cfe5c3d5c0d3b50',
+  [PC_TECHNOLOGY_MEMBERSHIP_SOURCES]: 'fdf3f0600dadc3937054766a81316fb5c144e4cc27650e615cc1b03b61cc1302',
+  [PC_TECHNOLOGY_DIRECTORY_CHILDREN]: '7f64f2514d1a480a7dd20b82c7cf3ffaac20d7e25e9632d7567421c4fb6c3cb1',
+  [PC_COMMERCIAL_CURRENT_AUTHORITY]: '1f9d08d8ebb43e81c29d5a7bc65709337de9eff09653409f6469da3b832ce482',
+  [PC_TRANSACTION_DIRECTORY_IDENTITY]: '50ff3d4b889e639000ea25b9b525a3a5a9ac3fa4c522198ed5e636e038ddb773',
+  [PC_TRANSACTION_RECEIPT]: '1baf3e0883ffca6dce3248b96406f3d0d2431690add6c76926881e568ff22503',
+  [PC_IAM_MIGRATIONS_PAGE]: '5291eb2e9a9673c139b511b406be1aab4f82c27fb12837ebbcd916da0a9700b6',
+  [PC_IAM_RECENT_AUDIT]: '6f92344ae58bd5b874d1dce6e114ac1b7d00f2730c634ee1ec1a039d13ad85c0',
+  [PC_LIFECYCLE_GPO_ACCOUNTS]: '89060f826ab83d55156db18f14d1a0f491b74828ff599ab65c55c0967d708d93',
+  [PC_DIRECTORY_PREVIEW_CONNECTION]: 'ee6f5caec2bf3e40bf5d091bab04ee428acddcd4791c3f062f78549c7b2f8e99',
+  [PC_DIRECTORY_PREVIEW_LIFECYCLE]: '9e0a5fd759560cb927de8e11401be11d8885ebb6e79ac1fe5257a088e9569caf',
+  [PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT]: '3053fd0ab695eafa83c151904f8f1cfc99f2798ccc7f26c795ec2c23506db6b7',
+  [PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS]: '1776fd05bbec1fb37bbc427442cce4fc45177621da68cc36fefe84f9ebdf6108',
+  [PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT]: 'e9a781430e612e9aebf2f68a29abc0ee305cfb1efb8352dfcaa260bdae0c86b0',
+  [PC_DIRECTORY_PREVIEW_COMPANIES]: 'fd6cfb7c8157e34ea284862e22ad5bb0baaed9e97c0c89d20f5846e48924f6e8',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
