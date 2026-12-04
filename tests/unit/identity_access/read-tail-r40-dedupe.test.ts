@@ -88,11 +88,11 @@ describe('Identity access read-tail r40 wiring', () => {
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
       ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
       ['adapters/operations-staff-policy-facts.ts', '55580e34a9cd7934c0ec93dc89b36c798530259865344de24cd9e2d77b49530f'],
-      ['adapters/people-lifecycle-facts.ts', 'a6524650d8a73c59a7ea4b1301988783bf8e52b00b951f50c9a3fd4752ed8c9e'],
+      ['adapters/people-lifecycle-facts.ts', '3879c1e915aed19ea67b2b913e790de134e42031b298240a43206f180eaea525'],
       ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
       ['adapters/payroll-cancellation-grant.ts', '5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924'],
       ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
-      ['adapters/product-sso-store.ts', '8a4c9369bbe803e6dd72786009c0439592fa64d9f5c2ddd73dca71ce0465e759'],
+      ['adapters/product-sso-store.ts', '5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452'],
       ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
       ['adapters/executive-metric-projections.ts', '51cb079af4fcc25d5d1c887514e559b38dbece7996f11b5104506ae8ece71941'],
     ];
@@ -105,7 +105,7 @@ describe('Identity access read-tail r40 wiring', () => {
 });
 
 describe('Identity access read-tail r40 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 357', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -116,6 +116,6 @@ describe('Identity access read-tail r40 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(367);
+    expect(total).toBe(357);
   });
 });

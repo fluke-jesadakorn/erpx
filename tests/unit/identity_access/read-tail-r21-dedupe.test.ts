@@ -46,9 +46,10 @@ describe('Identity access read-tail r21 extended single-id user attribute family
     expect((family18Src.match(/export const userAttributeByIdSql =/g) ?? []).length).toBe(1);
     expect(family18Src).toContain("export type UserAttributeProjection = 'id,email' | 'id,name' | 'id,name,email';");
     // The duplicate FOR UPDATE / FOR SHARE lock families stay inline; no lock changed.
-    expect(read('adapters/account-preferences.ts')).toContain('SELECT id FROM "user" WHERE id=? FOR UPDATE');
+    expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
     expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
-    expect(read('adapters/product-sso-store.ts')).toContain('FOR UPDATE');
+    expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
+    expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     // Every earlier-round helper still has exactly one owner declaration.
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',

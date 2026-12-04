@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
@@ -154,7 +154,7 @@ describe('Identity access read-tail r34 wiring', () => {
     expect(hash('adapters/read-tail-family-r27.ts')).toBe('f921a14d81bfc53158005b4fdc270deaa7580a276bb52d409a36a50995cbce76');
     expect(hash('adapters/read-tail-family-r28.ts')).toBe('6f5f736acb5cc6c796584ec86dfe52dcc40408ad0122be17bccfb8b2c7d1051d');
     expect(hash('adapters/read-tail-family-r29.ts')).toBe('2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775');
-    expect(hash('adapters/read-tail-family-r30.ts')).toBe('2cde8f94073ca753169c63c8024ea217282a953d2420a1ae6f60c056a11675a0');
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-family-r30.ts'))).toBe(false);
     expect(hash('adapters/read-tail-family-r31.ts')).toBe('83c107b5cd94bcc29a51b14777dfa01675ada8b1d059c43bbfe8bb009e8cb9c4');
     expect(hash('adapters/read-tail-family-r32.ts')).toBe('0b07e2d8c5d151446acd0ff741e14ad242b18c708b194d7e13d7a63aac49bf3d');
     expect(hash('adapters/read-tail-family-r33.ts')).toBe('3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d');
@@ -180,7 +180,7 @@ describe('Identity access read-tail r34 wiring', () => {
 });
 
 describe('Identity access read-tail r34 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 357', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -191,6 +191,6 @@ describe('Identity access read-tail r34 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(468);
-    expect(total).toBe(367);
+    expect(total).toBe(357);
   });
 });

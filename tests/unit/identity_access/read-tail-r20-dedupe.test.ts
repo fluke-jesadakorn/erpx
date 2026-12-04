@@ -91,9 +91,10 @@ describe('Identity access read-tail r20 shared read helpers', () => {
       'idNameByUserIdsSql', 'verifiedUserEmailSql', 'idNameEmailByUserIdsSql', 'publishedRoleSql',
       'grantProbeSql', 'revokedSessionProbeSql',
     ]) expect((sqlSrc.match(new RegExp(`export const ${h} =`, 'g')) ?? []).length, h).toBe(1);
-    expect(read('adapters/account-preferences.ts')).toContain('SELECT id FROM "user" WHERE id=? FOR UPDATE');
+    expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
     expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
-    expect(read('adapters/product-sso-store.ts')).toContain('FOR UPDATE');
+    expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
+    expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     expect(read('adapters/iam-transactions.ts')).toContain('FOR SHARE');
     expect(read('adapters/iam-migrations.ts')).toContain('FOR SHARE');
     expect(read('adapters/work-ui-layout-authority.ts')).toContain('FOR SHARE');

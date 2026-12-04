@@ -57116,35 +57116,6 @@
    },
    "ci": {
     "critical": true,
-    "reason": "IAM company, payroll owner, group and protected owner probes must stay canonical."
-   },
-   "apps": [
-    "account",
-    "admin"
-   ],
-   "packages": [
-    "@erpx/identity-access-server",
-    "@erpx/people-payroll-server"
-   ],
-   "id": "identity_access.read-tail-r30-dedupe.unit",
-   "files": [
-    "tests/unit/identity_access/read-tail-r30-dedupe.test.ts"
-   ],
-   "framework": "vitest"
-  },
-  {
-   "lane": "unit",
-   "owner": "identity_access",
-   "modules": [
-    "identity_access"
-   ],
-   "fixture": "none",
-   "requires": {
-    "jobs": false,
-    "scanner": false
-   },
-   "ci": {
-    "critical": true,
     "reason": "Identity workforce actor scope and revoked session probes must be canonical."
    },
    "apps": [
@@ -174868,6 +174839,36 @@
    ],
    "packages": [
     "@erpx/inventory-ui",
+    "@erpx/platform-contracts",
+    "@erpx/platform-native-sdk"
+   ]
+  },
+  {
+   "id": "identity_access.read-tail-r45-dedupe.unit",
+   "lane": "unit",
+   "owner": "identity_access",
+   "modules": [
+    "identity_access"
+   ],
+   "files": [
+    "tests/unit/identity_access/read-tail-r45-dedupe.test.ts"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Identity Access control reads/guards keep Company scope, bind schema and byte parity."
+   },
+   "framework": "vitest",
+   "apps": [
+    "account",
+    "admin"
+   ],
+   "packages": [
+    "@erpx/identity-access-ui",
     "@erpx/platform-contracts",
     "@erpx/platform-native-sdk"
    ]

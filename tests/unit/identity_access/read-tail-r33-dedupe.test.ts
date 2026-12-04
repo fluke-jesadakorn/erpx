@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
@@ -138,7 +138,7 @@ describe('Identity access read-tail r33 wiring', () => {
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/read-tail-family-r29.ts')).toBe('2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775');
-    expect(hash('adapters/read-tail-family-r30.ts')).toBe('2cde8f94073ca753169c63c8024ea217282a953d2420a1ae6f60c056a11675a0');
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-family-r30.ts'))).toBe(false);
     expect(hash('adapters/read-tail-family-r31.ts')).toBe('83c107b5cd94bcc29a51b14777dfa01675ada8b1d059c43bbfe8bb009e8cb9c4');
     expect(hash('adapters/read-tail-family-r32.ts')).toBe('0b07e2d8c5d151446acd0ff741e14ad242b18c708b194d7e13d7a63aac49bf3d');
     expect(read('adapters/payroll-cancellation-grant.ts')).toContain("EXISTS(SELECT 1 FROM assignments a\n  WHERE a.id=?");
@@ -153,8 +153,8 @@ describe('Identity access read-tail r33 wiring', () => {
       ['adapters/read-tail-family-r33.ts', '3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d'],
       ['adapters/payroll-payslip-grant.ts', '2ce37bd05761e5ae66c103b6e221d986bc8a39bf13b32f3a77b7bde46d452dc6'],
       ['adapters/payroll-recovery-grant.ts', '54ccdb69efd993766c43a6a03facae4b986ef8b47d243df24eca4fa2871517b2'],
-      ['adapters/workflow-approvals-facts.ts', 'f95d6be792c73ad7b8df75b10cdf4d36c0d75fcbf1dd9cdb4a2174f86765a39b'],
-      ['adapters/collaboration-messaging-authorization.ts', '18082475d672f13e3b367270a657aef0357eeed33b89eaa82084e79462073d67'],
+      ['adapters/workflow-approvals-facts.ts', 'eb3dae127dce78d60383c69e9a4038e1460f1625485d8c96b5718592092bd518'],
+      ['adapters/collaboration-messaging-authorization.ts', '72475ba07267100661fa3a522918a1bbd3b09f1447e57b6f8d81472dadfd4712'],
       ['adapters/project-worker-startup-subject.ts', 'e9a20d3bd8e5469cfb3436c7578fed18a0c9f64ec6d47a758355c044a5348c2f'],
       ['adapters/legal-ai-actor-facts.ts', 'fd84f0bff18f6e9cc1af670a52830528d608c52413b88144f5893038831b3042'],
       ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
@@ -164,7 +164,7 @@ describe('Identity access read-tail r33 wiring', () => {
 });
 
 describe('Identity access read-tail r33 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 357', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -175,6 +175,6 @@ describe('Identity access read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(367);
+    expect(total).toBe(357);
   });
 });

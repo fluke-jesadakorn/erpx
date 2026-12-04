@@ -37,6 +37,15 @@ pub const PC_WORKER_STARTUP_MEMBERS: &str = "pc_worker_startup_members";
 pub const PC_WORKER_STARTUP_LINKAGE: &str = "pc_worker_startup_linkage";
 pub const PC_WORKER_STARTUP_RETAINED: &str = "pc_worker_startup_retained";
 pub const PC_WORKER_STARTUP_EVIDENCE: &str = "pc_worker_startup_evidence";
+pub const PC_ASSIGNMENT_WORKFLOW_APPROVER: &str = "pc_assignment_workflow_approver";
+pub const PC_ASSIGNMENT_LIFECYCLE_CLEARANCE: &str = "pc_assignment_lifecycle_clearance";
+pub const PC_PAYROLL_MAPPING_REVIEW: &str = "pc_payroll_mapping_review";
+pub const PC_PAYROLL_RUN_REVIEW: &str = "pc_payroll_run_review";
+pub const PC_PAYROLL_BATCH_REVIEW: &str = "pc_payroll_batch_review";
+pub const PC_UM_GROUP_TECHNOLOGY: &str = "pc_um_group_technology";
+pub const PC_UM_GROUP_LIFECYCLE: &str = "pc_um_group_lifecycle";
+pub const PC_PROTECTED_PERSON_OWNER: &str = "pc_protected_person_owner";
+pub const PC_PROTECTED_PERSON_GUARD: &str = "pc_protected_person_guard";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -97,6 +106,27 @@ pub const SQL_WORKER_STARTUP_RETAINED: &str =
     "SELECT * FROM assignments WHERE company_id=? AND user_id=? ORDER BY id";
 pub const SQL_WORKER_STARTUP_EVIDENCE: &str =
     "SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)::text image FROM iam_audit a WHERE a.company_id=? AND a.target_id=? AND a.action='people.lifecycle.applied'";
+/// Assignment, group and protected-person read tails. The assertion-shaped
+/// statements still execute through the caller's Workflow assertion writer on
+/// its own open unit, preserving bind order, audit row and transaction.
+pub const SQL_ASSIGNMENT_WORKFLOW_APPROVER: &str =
+    "EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND id=? AND iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))";
+pub const SQL_ASSIGNMENT_LIFECYCLE_CLEARANCE: &str =
+    "EXISTS(SELECT 1 FROM assignments WHERE company_id=? AND user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (?::text IS NULL OR iam_role_allows(role,company_id,?)) AND (? NOT IN ('payroll','finance','directory') OR scope_kind='holding'))";
+pub const SQL_PAYROLL_MAPPING_REVIEW: &str =
+    "EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"pay_group_id\", \"chart_id\", \"accounts_json\", \"status\", \"version\", \"created_by\", \"approved_by\", \"created_at\", \"updated_at\" FROM hr_payroll_account_mappings) hr_payroll_account_mappings WHERE id=? AND company_id=? AND status='draft' AND version=? AND NOT iam_same_person(created_by,?,company_id))";
+pub const SQL_PAYROLL_RUN_REVIEW: &str =
+    "EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"pay_group_id\", \"country_pack_id\", \"period_start\", \"period_end\", \"pay_date\", \"currency\", \"mode\", \"status\", \"revision\", \"totals_json\", \"input_digest\", \"error_message\", \"version\", \"created_by\", \"approved_by\", \"posted_by\", \"created_at\", \"updated_at\", \"scope_engagement_id\", \"submitted_by\", \"submitted_digest\", \"submitted_at\", \"adjustment_of_run_id\" FROM hr_payroll_runs) hr_payroll_runs WHERE id=? AND company_id=? AND version=? AND status='in_review' AND submitted_by IS NOT NULL AND NOT iam_same_person(submitted_by,?,company_id) AND submitted_digest=input_digest AND input_digest IS NOT NULL)";
+pub const SQL_PAYROLL_BATCH_REVIEW: &str =
+    "EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"source_type\", \"source_id\", \"currency\", \"status\", \"format_code\", \"file_key\", \"file_checksum\", \"total_minor\", \"version\", \"created_by\", \"approved_by\", \"exported_at\", \"created_at\", \"updated_at\", \"bank_account_id\", \"retry_requested_by\" FROM hr_payment_batches) hr_payment_batches WHERE id=? AND company_id=? AND version=? AND status='draft' AND NOT iam_same_person(COALESCE(retry_requested_by,created_by),?,company_id))";
+pub const SQL_UM_GROUP_TECHNOLOGY: &str =
+    "SELECT 1 FROM um_groups WHERE company_id=$1 AND id=$2 AND NOT (definition->>'archived')::boolean AND um_person_in_unit($1,$3,definition->>'scopeNodeId')";
+pub const SQL_UM_GROUP_LIFECYCLE: &str =
+    "SELECT 1 FROM um_groups WHERE company_id=$1 AND id=$2 AND NOT (definition->>'archived')::boolean";
+pub const SQL_PROTECTED_PERSON_OWNER: &str =
+    "SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id WHERE a.company_id=? AND people_person_user(?,?,a.user_id) AND a.revoked_at IS NULL AND (a.role='holding_owner' OR m.login_policy='emergency')";
+pub const SQL_PROTECTED_PERSON_GUARD: &str =
+    "NOT people_person_user(?,?,?) AND NOT EXISTS(SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id WHERE a.company_id=? AND people_person_user(?,?,a.user_id) AND a.revoked_at IS NULL AND (a.role='holding_owner' OR m.login_policy='emergency'))";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -116,59 +146,128 @@ fn invalid() -> BusinessError {
     )
 }
 
-fn valid_string(value: Option<&str>) -> bool {
-    value.is_some_and(|text| !text.is_empty() && text.len() <= 512)
+#[derive(Clone, Copy)]
+enum Bind {
+    Text,
+    Int,
+    PositiveInt,
+    TextOrNull,
+}
+
+fn valid_text(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|text| !text.is_empty() && text.len() <= 512)
+}
+
+fn valid_value(bind: Bind, value: &Value) -> bool {
+    match bind {
+        Bind::Text => valid_text(value),
+        Bind::Int => value
+            .as_i64()
+            .is_some_and(|value| (0..=9_000_000_000_000_000).contains(&value)),
+        Bind::PositiveInt => value
+            .as_i64()
+            .is_some_and(|value| value > 0 && value <= 9_000_000_000_000_000),
+        Bind::TextOrNull => value.is_null() || valid_text(value),
+    }
 }
 
 /// Resolve one registered kind. Callers never supply SQL, a relation, a
 /// predicate or an unbound value type.
 pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessError> {
-    let (sql, expected) = match kind {
-        PC_REVOKED_SESSION => (SQL_REVOKED_SESSION, 3),
-        PC_PLATFORM_ASSIGNMENTS => (SQL_PLATFORM_ASSIGNMENTS, 1),
-        PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, 1),
-        PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, 1),
-        PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, 1),
-        PC_CONNECTION_ROUTE => (SQL_CONNECTION_ROUTE, 1),
-        PC_MFA_ENABLED => (SQL_MFA_ENABLED, 1),
-        PC_INVITATION_WAITING => (SQL_INVITATION_WAITING, 1),
-        PC_DELIVERABLE_INVITATION => (SQL_DELIVERABLE_INVITATION, 1),
-        PC_FRESH_MFA => (SQL_FRESH_MFA, 4),
-        PC_PREF_BINDING_PROBE => (SQL_PREF_BINDING_PROBE, 1),
-        PC_PREF_SESSION_SHARE => (SQL_PREF_SESSION_SHARE, 1),
-        PC_PREF_SESSION_IMAGE => (SQL_PREF_SESSION_IMAGE, 1),
-        PC_PREF_BINDING_SHARE => (SQL_PREF_BINDING_SHARE, 1),
-        PC_PREF_PARENT_BINDING_SHARE => (SQL_PREF_PARENT_BINDING_SHARE, 1),
-        PC_WORKFLOW_ACTIVE_CONTEXT => (SQL_WORKFLOW_ACTIVE_CONTEXT, 2),
-        PC_QUEUED_ASSIGNMENT_VERSION => (SQL_QUEUED_ASSIGNMENT_VERSION, 4),
-        PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS => (SQL_DIAGNOSIS_PLATFORM_ASSIGNMENTS, 1),
-        PC_DIAGNOSIS_MEMBER_PROBE => (SQL_DIAGNOSIS_MEMBER_PROBE, 1),
-        PC_DIAGNOSIS_ASSIGNMENTS => (SQL_DIAGNOSIS_ASSIGNMENTS, 1),
-        PC_WORKER_STARTUP_MEMBERS => (SQL_WORKER_STARTUP_MEMBERS, 2),
-        PC_WORKER_STARTUP_LINKAGE => (SQL_WORKER_STARTUP_LINKAGE, 2),
-        PC_WORKER_STARTUP_RETAINED => (SQL_WORKER_STARTUP_RETAINED, 2),
-        PC_WORKER_STARTUP_EVIDENCE => (SQL_WORKER_STARTUP_EVIDENCE, 2),
+    let (sql, binds): (&str, &[Bind]) = match kind {
+        PC_REVOKED_SESSION => (SQL_REVOKED_SESSION, &[Bind::Text, Bind::Text, Bind::Text]),
+        PC_PLATFORM_ASSIGNMENTS => (SQL_PLATFORM_ASSIGNMENTS, &[Bind::Text]),
+        PC_PROVIDER_CONTEXT => (SQL_PROVIDER_CONTEXT, &[Bind::Text]),
+        PC_WORKSPACE_PREFERENCE => (SQL_WORKSPACE_PREFERENCE, &[Bind::Text]),
+        PC_CONTEXT_RECEIPT => (SQL_CONTEXT_RECEIPT, &[Bind::Text]),
+        PC_CONNECTION_ROUTE => (SQL_CONNECTION_ROUTE, &[Bind::Text]),
+        PC_MFA_ENABLED => (SQL_MFA_ENABLED, &[Bind::Text]),
+        PC_INVITATION_WAITING => (SQL_INVITATION_WAITING, &[Bind::Text]),
+        PC_DELIVERABLE_INVITATION => (SQL_DELIVERABLE_INVITATION, &[Bind::Text]),
+        PC_FRESH_MFA => (
+            SQL_FRESH_MFA,
+            &[Bind::Text, Bind::Text, Bind::PositiveInt, Bind::Text],
+        ),
+        PC_PREF_BINDING_PROBE => (SQL_PREF_BINDING_PROBE, &[Bind::Text]),
+        PC_PREF_SESSION_SHARE => (SQL_PREF_SESSION_SHARE, &[Bind::Text]),
+        PC_PREF_SESSION_IMAGE => (SQL_PREF_SESSION_IMAGE, &[Bind::Text]),
+        PC_PREF_BINDING_SHARE => (SQL_PREF_BINDING_SHARE, &[Bind::Text]),
+        PC_PREF_PARENT_BINDING_SHARE => (SQL_PREF_PARENT_BINDING_SHARE, &[Bind::Text]),
+        PC_WORKFLOW_ACTIVE_CONTEXT => (SQL_WORKFLOW_ACTIVE_CONTEXT, &[Bind::Text, Bind::Text]),
+        PC_QUEUED_ASSIGNMENT_VERSION => (
+            SQL_QUEUED_ASSIGNMENT_VERSION,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS => (SQL_DIAGNOSIS_PLATFORM_ASSIGNMENTS, &[Bind::Text]),
+        PC_DIAGNOSIS_MEMBER_PROBE => (SQL_DIAGNOSIS_MEMBER_PROBE, &[Bind::Text]),
+        PC_DIAGNOSIS_ASSIGNMENTS => (SQL_DIAGNOSIS_ASSIGNMENTS, &[Bind::Text]),
+        PC_WORKER_STARTUP_MEMBERS => (SQL_WORKER_STARTUP_MEMBERS, &[Bind::Text, Bind::Text]),
+        PC_WORKER_STARTUP_LINKAGE => (SQL_WORKER_STARTUP_LINKAGE, &[Bind::Text, Bind::Text]),
+        PC_WORKER_STARTUP_RETAINED => (SQL_WORKER_STARTUP_RETAINED, &[Bind::Text, Bind::Text]),
+        PC_WORKER_STARTUP_EVIDENCE => (SQL_WORKER_STARTUP_EVIDENCE, &[Bind::Text, Bind::Text]),
+        PC_ASSIGNMENT_WORKFLOW_APPROVER => (
+            SQL_ASSIGNMENT_WORKFLOW_APPROVER,
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Int,
+                Bind::Int,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+            ],
+        ),
+        PC_ASSIGNMENT_LIFECYCLE_CLEARANCE => (
+            SQL_ASSIGNMENT_LIFECYCLE_CLEARANCE,
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::TextOrNull,
+                Bind::TextOrNull,
+                Bind::Text,
+            ],
+        ),
+        PC_PAYROLL_MAPPING_REVIEW => (
+            SQL_PAYROLL_MAPPING_REVIEW,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Text],
+        ),
+        PC_PAYROLL_RUN_REVIEW => (
+            SQL_PAYROLL_RUN_REVIEW,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Text],
+        ),
+        PC_PAYROLL_BATCH_REVIEW => (
+            SQL_PAYROLL_BATCH_REVIEW,
+            &[Bind::Text, Bind::Text, Bind::Int, Bind::Text],
+        ),
+        PC_UM_GROUP_TECHNOLOGY => (
+            SQL_UM_GROUP_TECHNOLOGY,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_UM_GROUP_LIFECYCLE => (SQL_UM_GROUP_LIFECYCLE, &[Bind::Text, Bind::Text]),
+        PC_PROTECTED_PERSON_OWNER => (
+            SQL_PROTECTED_PERSON_OWNER,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_PROTECTED_PERSON_GUARD => (
+            SQL_PROTECTED_PERSON_GUARD,
+            &[
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+                Bind::Text,
+            ],
+        ),
         _ => return Err(invalid()),
     };
-    if values.len() != expected {
-        return Err(invalid());
-    }
-    if kind == PC_FRESH_MFA {
-        // The verified-at cutoff is a bounded epoch number; all other binds
-        // remain non-empty strings. No caller value reaches the SQL text.
-        let strings_ok = [0usize, 1, 3]
+    if values.len() != binds.len()
+        || !values
             .iter()
-            .all(|index| valid_string(values[*index].as_str()));
-        let cutoff_ok = values[2]
-            .as_i64()
-            .is_some_and(|value| value > 0 && value <= 9_000_000_000_000_000);
-        if !strings_ok || !cutoff_ok {
-            return Err(invalid());
-        }
-    } else if !values.iter().all(Value::is_string)
-        || values
-            .iter()
-            .any(|value| !valid_string(value.as_str()))
+            .zip(binds)
+            .all(|(value, bind)| valid_value(*bind, value))
     {
         return Err(invalid());
     }
@@ -232,7 +331,7 @@ fn decode(body: &[u8]) -> Result<(String, Vec<Value>), BusinessError> {
         values: Vec<Value>,
     }
     let wire: Wire = serde_json::from_slice(body).map_err(|_| invalid())?;
-    if wire.kind.is_empty() || wire.kind.len() > 160 || wire.values.len() > 4 {
+    if wire.kind.is_empty() || wire.kind.len() > 160 || wire.values.len() > 8 {
         return Err(invalid());
     }
     Ok((wire.kind, wire.values))
@@ -455,6 +554,150 @@ mod tests {
             assert!(!planned.sql.contains("FOR "), "{kind}");
             assert!(plan(kind, &[Value::from("company-1")]).is_err(), "{kind}");
         }
+    }
+
+    #[test]
+    fn retirement_plans_pin_assignment_group_and_person_reads() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 9] = [
+            (
+                PC_ASSIGNMENT_WORKFLOW_APPROVER,
+                SQL_ASSIGNMENT_WORKFLOW_APPROVER,
+                "7b7b0364da7cd7b43005f1ce9274a928c26e8412245c50bfc8ce22e6a6c3675f",
+                484,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("assignment-1"),
+                    Value::from("workflow.people_manager"),
+                    Value::from(1_700_000_000_000_i64),
+                    Value::from(1_700_000_001_000_i64),
+                    Value::Null,
+                    Value::from("department-1"),
+                ],
+            ),
+            (
+                PC_ASSIGNMENT_LIFECYCLE_CLEARANCE,
+                SQL_ASSIGNMENT_LIFECYCLE_CLEARANCE,
+                "a3ef513eb1fa247a06be04efeb0cab2f7a744c04b97d746468e73aafa8dd566a",
+                287,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("user-1"),
+                    Value::Null,
+                    Value::Null,
+                    Value::from("equipment"),
+                ],
+            ),
+            (
+                PC_PAYROLL_MAPPING_REVIEW,
+                SQL_PAYROLL_MAPPING_REVIEW,
+                "7d313454da115da1e1d794e39f1561778ad90d54931679a07314b6a8f4d16925",
+                343,
+                vec![
+                    Value::from("mapping-1"),
+                    Value::from("company-1"),
+                    Value::from(3_i64),
+                    Value::from("user-1"),
+                ],
+            ),
+            (
+                PC_PAYROLL_RUN_REVIEW,
+                SQL_PAYROLL_RUN_REVIEW,
+                "80a7f4d51d6d582ea2e22074d0c91f7e57701d498db70d6e5d66782e8f1577f3",
+                641,
+                vec![
+                    Value::from("run-1"),
+                    Value::from("company-1"),
+                    Value::from(3_i64),
+                    Value::from("user-1"),
+                ],
+            ),
+            (
+                PC_PAYROLL_BATCH_REVIEW,
+                SQL_PAYROLL_BATCH_REVIEW,
+                "7df74b1d378254c5695b230ebdbbea0e3c2a588fc124304d919e25006f8b29a4",
+                464,
+                vec![
+                    Value::from("batch-1"),
+                    Value::from("company-1"),
+                    Value::from(3_i64),
+                    Value::from("user-1"),
+                ],
+            ),
+            (
+                PC_UM_GROUP_TECHNOLOGY,
+                SQL_UM_GROUP_TECHNOLOGY,
+                "0488a1b0bdf6f608191463b89ffcd78c9fcc7a7ca8e59ecb4b84c3703e149a6b",
+                152,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("group-1"),
+                    Value::from("person-1"),
+                ],
+            ),
+            (
+                PC_UM_GROUP_LIFECYCLE,
+                SQL_UM_GROUP_LIFECYCLE,
+                "caf1101d48a7b15908e6fc706acf815585c3477d81b9c74933a906476ebedbdf",
+                96,
+                vec![Value::from("company-1"), Value::from("group-1")],
+            ),
+            (
+                PC_PROTECTED_PERSON_OWNER,
+                SQL_PROTECTED_PERSON_OWNER,
+                "50de49d86ab300dc9769862ceff5001cc2e0ce0fd5626ecbd31ba391c1e0e686",
+                247,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("company-1"),
+                    Value::from("person-1"),
+                ],
+            ),
+            (
+                PC_PROTECTED_PERSON_GUARD,
+                SQL_PROTECTED_PERSON_GUARD,
+                "ff34c1412456bb4aa76755ed3964bf7494ff6e044127c1e304fca9466394bd9b",
+                293,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("person-1"),
+                    Value::from("user-1"),
+                    Value::from("company-1"),
+                    Value::from("company-1"),
+                    Value::from("person-1"),
+                ],
+            ),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+            assert!(planned.sql.starts_with("SELECT ") || planned.sql.starts_with("EXISTS(") || planned.sql.starts_with("NOT "), "{kind}");
+        }
+        assert!(plan(
+            PC_ASSIGNMENT_WORKFLOW_APPROVER,
+            &[
+                Value::from("company-1"),
+                Value::from("assignment-1"),
+                Value::Null,
+                Value::from(1_i64),
+                Value::from(1_i64),
+                Value::Null,
+                Value::Null,
+            ],
+        )
+        .is_err());
+        let mut wrong = cases[0].4.clone();
+        wrong[3] = Value::from(-1_i64);
+        assert!(plan(PC_ASSIGNMENT_WORKFLOW_APPROVER, &wrong).is_err());
+        let mut fractional = cases[0].4.clone();
+        fractional[3] = Value::from(1.5_f64);
+        assert!(plan(PC_ASSIGNMENT_WORKFLOW_APPROVER, &fractional).is_err());
+        let mut guard = cases[8].4.clone();
+        guard[0] = Value::from(7_i64);
+        assert!(plan(PC_PROTECTED_PERSON_GUARD, &guard).is_err());
+        assert!(plan(PC_UM_GROUP_LIFECYCLE, &[Value::from("company-1")]).is_err());
     }
 
     #[test]

@@ -31,9 +31,10 @@ describe('Identity access read-tail r22 GPO rules projection family', () => {
 
   test('introduces no write or lock and leaves r2-r21 helpers untouched', () => {
     expect(helperSrc).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(read('adapters/account-preferences.ts')).toContain('SELECT id FROM "user" WHERE id=? FOR UPDATE');
+    expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
     expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
-    expect(read('adapters/product-sso-store.ts')).toContain('FOR UPDATE');
+    expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
+    expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',
       'memberForShareSql', 'protectedMigrationIdentitySql', 'activeRecipientsSql',

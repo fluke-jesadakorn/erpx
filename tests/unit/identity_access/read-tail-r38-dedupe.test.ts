@@ -236,7 +236,7 @@ describe('Identity access read-tail r38 wiring', () => {
       ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
       ['adapters/payroll-cancellation-grant.ts', '5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924'],
       ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
-      ['adapters/product-sso-store.ts', '8a4c9369bbe803e6dd72786009c0439592fa64d9f5c2ddd73dca71ce0465e759'],
+      ['adapters/product-sso-store.ts', '5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452'],
       ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
@@ -257,7 +257,7 @@ describe('Identity access read-tail r38 wiring', () => {
 });
 
 describe('Identity access read-tail r38 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 357', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -268,6 +268,6 @@ describe('Identity access read-tail r38 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(448);
-    expect(total).toBe(367);
+    expect(total).toBe(357);
   });
 });

@@ -6,8 +6,8 @@ export const overrideAuthorityProbe=(engagementJoin:string)=>`EXISTS(${assignmen
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {assignmentUserScopeProbeSql} from './read-tail-family-r29';
-import {assignmentCompanyProbeSql} from './read-tail-family-r30';
 import {assignmentAuthorityProbeSql} from './read-tail-family-r33';
+import {PC_ASSIGNMENT_WORKFLOW_APPROVER, planIdentityGuard} from './native-control-read-plan';
 import {nativeApprovalActiveScope,nativeApprovalCanOverride,nativeApprovalExpenseEvidence,type LaneHoldingScope} from './native-lane-12/client';
 /** The three owner-local assignment reads below are executed by native lane 12;
  * command guards and their cross-owner assertions remain in TypeScript. */
@@ -36,17 +36,4 @@ readApprovalViewActiveScope(assignmentId:string,userId:string,companyId:string,r
 readExpenseDecisionEvidenceAssignmentsreceiptsperson(company_id:string,assignmentId:string,now:number,now2:number){return nativeApprovalExpenseEvidence(company_id,assignmentId,now,now2,scope);},
 guard32(key:string,value:"override-authority",assignmentId:string,companyId:string,userId:string,branch_id:string | null,department_id:string | null){return assertion(database,key,value,overrideAuthorityProbe(''),[assignmentId,companyId,userId,branch_id,department_id]);},
 guard34(key:string,value:"active-decision-role",assignmentId:string,value2:string){return assertion(database, key, value, "EXISTS(SELECT 1 FROM assignments WHERE id=? AND iam_role_allows(role,company_id,'workflow.'||?))", [assignmentId, value2]);},
-guard39(key:string,value:"expense-role",company_id:string,assignmentId:string,required_role:string,now:number,now2:number,branch_id:string | null,department_id:string | null){return assertion(database,
-                  key,
-                  value,
-                  `EXISTS(${assignmentCompanyProbeSql("id=? AND iam_role_allows(role,company_id,'workflow.'||?) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?))")})`,
-                  [
-                    company_id,
-                    assignmentId,
-                    required_role,
-                    now,
-                    now2,
-                    branch_id,
-                    department_id,
-                  ],
-                );}};}
+guard39(key:string,value:"expense-role",company_id:string,assignmentId:string,required_role:string,now:number,now2:number,branch_id:string | null,department_id:string | null){return planIdentityGuard(database,company_id,key,value,PC_ASSIGNMENT_WORKFLOW_APPROVER,[company_id,assignmentId,required_role,now,now2,branch_id,department_id]);}};}

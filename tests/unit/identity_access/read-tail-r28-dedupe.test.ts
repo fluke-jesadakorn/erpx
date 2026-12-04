@@ -93,7 +93,7 @@ describe('Identity access read-tail r28 seven parameterized families', () => {
   test('locks, session authority, native kinds and earlier helpers are untouched', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // Lock statements keep their byte identity.
-    expect(hash('adapters/product-sso-store.ts')).toBe('8a4c9369bbe803e6dd72786009c0439592fa64d9f5c2ddd73dca71ce0465e759');
+    expect(hash('adapters/product-sso-store.ts')).toBe('5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452');
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
     expect(hash('adapters/workflow-command-authority.ts')).toBe('317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0');
     expect(read('adapters/iam-migrations.ts')).toContain('SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status=\'active\' AND last_sync_at>$3 FOR SHARE');

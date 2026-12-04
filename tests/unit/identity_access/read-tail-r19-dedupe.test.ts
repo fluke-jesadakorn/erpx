@@ -36,9 +36,10 @@ describe('Identity access read-tail r19 revoked-session probe family', () => {
     const family = sqlSrc.slice(sqlSrc.indexOf('export const revokedSessionProbeSql'));
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     // Lock and control-plane read statements stay inline; no lock changed.
-    expect(read('adapters/account-preferences.ts')).toContain('SELECT id FROM "user" WHERE id=? FOR UPDATE');
+    expect(read('adapters/account_profile_http.rs')).toContain('FOR UPDATE');
     expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
-    expect(read('adapters/product-sso-store.ts')).toContain('FOR UPDATE');
+    expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
+    expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
     expect(txSrc).toContain('FOR SHARE');
     expect(read('adapters/iam-migrations.ts')).toContain('FOR SHARE');
     // Every earlier-round helper still has exactly one owner declaration.

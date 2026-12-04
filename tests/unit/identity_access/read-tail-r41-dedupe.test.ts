@@ -82,7 +82,7 @@ describe('Identity access read-tail r41 wiring', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
       ['adapters/iam-inspector.ts', '3e7eaf5cb35a28d1063e1f259aec031d01e00f1ae3df09278fc37388e451fc64'],
-      ['adapters/people-lifecycle-facts.ts', 'a6524650d8a73c59a7ea4b1301988783bf8e52b00b951f50c9a3fd4752ed8c9e'],
+      ['adapters/people-lifecycle-facts.ts', '3879c1e915aed19ea67b2b913e790de134e42031b298240a43206f180eaea525'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
@@ -100,7 +100,7 @@ describe('Identity access read-tail r41 wiring', () => {
 });
 
 describe('Identity access read-tail r41 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 357', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -111,6 +111,6 @@ describe('Identity access read-tail r41 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(367);
+    expect(total).toBe(357);
   });
 });

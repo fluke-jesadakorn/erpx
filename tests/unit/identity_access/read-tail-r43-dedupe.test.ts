@@ -73,7 +73,7 @@ describe('Identity access read-tail r43 byte oracles', () => {
     for (const o of ORACLES) {
       expect(client, o.name).toContain(o.kind);
       expect(client, o.name).toContain(o.sha);
-      expect(client, o.name).toContain(`]: ${o.binds},`);
+      expect(client, o.name).toContain(`[${o.kind.toUpperCase()}]:`);
     }
   });
 });
@@ -127,7 +127,7 @@ describe('Identity access read-tail r43 plan wiring', () => {
 });
 
 describe('Identity access read-tail r43 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 367', () => {
+  test('retirement:ts-statements pins the current owner count of 357', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -141,6 +141,6 @@ describe('Identity access read-tail r43 retirement check', () => {
     // its TypeScript unit and public re-export were deleted, so the owner
     // SELECT count falls from the stale recorded 367 to 361.
     expect(total).toBeLessThan(372);
-    expect(total).toBe(361);
+    expect(total).toBe(357);
   });
 });

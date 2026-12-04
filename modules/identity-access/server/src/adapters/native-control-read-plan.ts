@@ -2,6 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
 /**
  * Strict private transport for the identity_access Control read-plan port.
@@ -36,39 +38,68 @@ export const PC_WORKER_STARTUP_MEMBERS = 'pc_worker_startup_members';
 export const PC_WORKER_STARTUP_LINKAGE = 'pc_worker_startup_linkage';
 export const PC_WORKER_STARTUP_RETAINED = 'pc_worker_startup_retained';
 export const PC_WORKER_STARTUP_EVIDENCE = 'pc_worker_startup_evidence';
+export const PC_ASSIGNMENT_WORKFLOW_APPROVER = 'pc_assignment_workflow_approver';
+export const PC_ASSIGNMENT_LIFECYCLE_CLEARANCE = 'pc_assignment_lifecycle_clearance';
+export const PC_PAYROLL_MAPPING_REVIEW = 'pc_payroll_mapping_review';
+export const PC_PAYROLL_RUN_REVIEW = 'pc_payroll_run_review';
+export const PC_PAYROLL_BATCH_REVIEW = 'pc_payroll_batch_review';
+export const PC_UM_GROUP_TECHNOLOGY = 'pc_um_group_technology';
+export const PC_UM_GROUP_LIFECYCLE = 'pc_um_group_lifecycle';
+export const PC_PROTECTED_PERSON_OWNER = 'pc_protected_person_owner';
+export const PC_PROTECTED_PERSON_GUARD = 'pc_protected_person_guard';
 
-export type ControlReadPlan = Readonly<{ sql: string; values: readonly (string | number)[] }>;
-type PlanReader = (kind: string, values: readonly (string | number)[]) => Promise<ControlReadPlan>;
+export type ControlReadPlan = Readonly<{
+  sql: string;
+  values: readonly (string | number | null)[];
+}>;
+type PlanReader = (
+  kind: string,
+  values: readonly (string | number | null)[],
+) => Promise<ControlReadPlan>;
 type Holding = Readonly<{ origin: string; host: string; holdingSlug: string }>;
 type Config = Readonly<{ base: string; timeoutMs: number; holding: Holding }>;
 
 const ENV = 'ERPX_NATIVE_IDENTITY_CONTROL_READ_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
-const ARITY: Readonly<Record<string, number>> = {
-  [PC_REVOKED_SESSION]: 3,
-  [PC_PLATFORM_ASSIGNMENTS]: 1,
-  [PC_PROVIDER_CONTEXT]: 1,
-  [PC_WORKSPACE_PREFERENCE]: 1,
-  [PC_CONTEXT_RECEIPT]: 1,
-  [PC_CONNECTION_ROUTE]: 1,
-  [PC_MFA_ENABLED]: 1,
-  [PC_INVITATION_WAITING]: 1,
-  [PC_DELIVERABLE_INVITATION]: 1,
-  [PC_FRESH_MFA]: 4,
-  [PC_PREF_BINDING_PROBE]: 1,
-  [PC_PREF_SESSION_SHARE]: 1,
-  [PC_PREF_SESSION_IMAGE]: 1,
-  [PC_PREF_BINDING_SHARE]: 1,
-  [PC_PREF_PARENT_BINDING_SHARE]: 1,
-  [PC_WORKFLOW_ACTIVE_CONTEXT]: 2,
-  [PC_QUEUED_ASSIGNMENT_VERSION]: 4,
-  [PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS]: 1,
-  [PC_DIAGNOSIS_MEMBER_PROBE]: 1,
-  [PC_DIAGNOSIS_ASSIGNMENTS]: 1,
-  [PC_WORKER_STARTUP_MEMBERS]: 2,
-  [PC_WORKER_STARTUP_LINKAGE]: 2,
-  [PC_WORKER_STARTUP_RETAINED]: 2,
-  [PC_WORKER_STARTUP_EVIDENCE]: 2,
+type Bind = 'text' | 'int' | 'positive-int' | 'text-or-null';
+const BINDS: Readonly<Record<string, readonly Bind[]>> = {
+  [PC_REVOKED_SESSION]: ['text', 'text', 'text'],
+  [PC_PLATFORM_ASSIGNMENTS]: ['text'],
+  [PC_PROVIDER_CONTEXT]: ['text'],
+  [PC_WORKSPACE_PREFERENCE]: ['text'],
+  [PC_CONTEXT_RECEIPT]: ['text'],
+  [PC_CONNECTION_ROUTE]: ['text'],
+  [PC_MFA_ENABLED]: ['text'],
+  [PC_INVITATION_WAITING]: ['text'],
+  [PC_DELIVERABLE_INVITATION]: ['text'],
+  [PC_FRESH_MFA]: ['text', 'text', 'positive-int', 'text'],
+  [PC_PREF_BINDING_PROBE]: ['text'],
+  [PC_PREF_SESSION_SHARE]: ['text'],
+  [PC_PREF_SESSION_IMAGE]: ['text'],
+  [PC_PREF_BINDING_SHARE]: ['text'],
+  [PC_PREF_PARENT_BINDING_SHARE]: ['text'],
+  [PC_WORKFLOW_ACTIVE_CONTEXT]: ['text', 'text'],
+  [PC_QUEUED_ASSIGNMENT_VERSION]: ['text', 'text', 'text', 'text'],
+  [PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS]: ['text'],
+  [PC_DIAGNOSIS_MEMBER_PROBE]: ['text'],
+  [PC_DIAGNOSIS_ASSIGNMENTS]: ['text'],
+  [PC_WORKER_STARTUP_MEMBERS]: ['text', 'text'],
+  [PC_WORKER_STARTUP_LINKAGE]: ['text', 'text'],
+  [PC_WORKER_STARTUP_RETAINED]: ['text', 'text'],
+  [PC_WORKER_STARTUP_EVIDENCE]: ['text', 'text'],
+  [PC_ASSIGNMENT_WORKFLOW_APPROVER]: [
+    'text', 'text', 'text', 'int', 'int', 'text-or-null', 'text-or-null',
+  ],
+  [PC_ASSIGNMENT_LIFECYCLE_CLEARANCE]: [
+    'text', 'text', 'text-or-null', 'text-or-null', 'text',
+  ],
+  [PC_PAYROLL_MAPPING_REVIEW]: ['text', 'text', 'int', 'text'],
+  [PC_PAYROLL_RUN_REVIEW]: ['text', 'text', 'int', 'text'],
+  [PC_PAYROLL_BATCH_REVIEW]: ['text', 'text', 'int', 'text'],
+  [PC_UM_GROUP_TECHNOLOGY]: ['text', 'text', 'text'],
+  [PC_UM_GROUP_LIFECYCLE]: ['text', 'text'],
+  [PC_PROTECTED_PERSON_OWNER]: ['text', 'text', 'text'],
+  [PC_PROTECTED_PERSON_GUARD]: ['text', 'text', 'text', 'text', 'text', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -96,6 +127,15 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_WORKER_STARTUP_LINKAGE]: '8374c1e99c38d57a54078409425d49e0321913ddaac3dbf5749f8fadded59e61',
   [PC_WORKER_STARTUP_RETAINED]: '8cde328363f32f8325a6540cc7449545a6f10c38aa1f5e0fbf1b4ca4514b2fb2',
   [PC_WORKER_STARTUP_EVIDENCE]: 'aba09605d11c4a2f912d280cba795b15dfe703d7dd903eca39374419ca2d3ce9',
+  [PC_ASSIGNMENT_WORKFLOW_APPROVER]: '7b7b0364da7cd7b43005f1ce9274a928c26e8412245c50bfc8ce22e6a6c3675f',
+  [PC_ASSIGNMENT_LIFECYCLE_CLEARANCE]: 'a3ef513eb1fa247a06be04efeb0cab2f7a744c04b97d746468e73aafa8dd566a',
+  [PC_PAYROLL_MAPPING_REVIEW]: '7d313454da115da1e1d794e39f1561778ad90d54931679a07314b6a8f4d16925',
+  [PC_PAYROLL_RUN_REVIEW]: '80a7f4d51d6d582ea2e22074d0c91f7e57701d498db70d6e5d66782e8f1577f3',
+  [PC_PAYROLL_BATCH_REVIEW]: '7df74b1d378254c5695b230ebdbbea0e3c2a588fc124304d919e25006f8b29a4',
+  [PC_UM_GROUP_TECHNOLOGY]: '0488a1b0bdf6f608191463b89ffcd78c9fcc7a7ca8e59ecb4b84c3703e149a6b',
+  [PC_UM_GROUP_LIFECYCLE]: 'caf1101d48a7b15908e6fc706acf815585c3477d81b9c74933a906476ebedbdf',
+  [PC_PROTECTED_PERSON_OWNER]: '50de49d86ab300dc9769862ceff5001cc2e0ce0fd5626ecbd31ba391c1e0e686',
+  [PC_PROTECTED_PERSON_GUARD]: 'ff34c1412456bb4aa76755ed3964bf7494ff6e044127c1e304fca9466394bd9b',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
@@ -164,24 +204,25 @@ export function setIdentityControlReadForTest(reader?: PlanReader) {
   testReader = reader;
 }
 
-function check(kind: string, values: readonly unknown[]): readonly (string | number)[] {
-  const arity = ARITY[kind];
-  if (arity === undefined || values.length !== arity)
+const validText = (value: unknown): value is string => text(value) && value.length > 0;
+const validInt = (value: unknown, positive = false): value is number =>
+  Number.isSafeInteger(value) &&
+  (value as number) >= (positive ? 1 : 0) &&
+  (value as number) <= 9_000_000_000_000_000;
+const validBind = (bind: Bind, value: unknown): boolean => {
+  if (bind === 'text') return validText(value);
+  if (bind === 'int') return validInt(value);
+  if (bind === 'positive-int') return validInt(value, true);
+  return value === null || validText(value);
+};
+const validBinds = (binds: readonly Bind[], values: readonly unknown[]) =>
+  values.length === binds.length && values.every((value, index) => validBind(binds[index]!, value));
+
+function check(kind: string, values: readonly unknown[]): readonly (string | number | null)[] {
+  const binds = BINDS[kind];
+  if (!binds || !validBinds(binds, values))
     return unavailable('IDENTITY_CONTROL_READ_INVALID', 422);
-  if (kind === PC_FRESH_MFA) {
-    const [userId, sessionId, cutoff, isoNow] = values;
-    if (
-      !text(userId) || !userId ||
-      !text(sessionId) || !sessionId ||
-      !Number.isSafeInteger(cutoff) || (cutoff as number) <= 0 ||
-      !text(isoNow) || !isoNow
-    )
-      return unavailable('IDENTITY_CONTROL_READ_INVALID', 422);
-    return [userId, sessionId, cutoff as number, isoNow];
-  }
-  if (!values.every((value) => text(value) && value.length > 0))
-    return unavailable('IDENTITY_CONTROL_READ_INVALID', 422);
-  return values as readonly string[];
+  return values as readonly (string | number | null)[];
 }
 
 function verified(plan: unknown, kind: string): ControlReadPlan {
@@ -189,18 +230,15 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^SELECT\s/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^(?:SELECT\s|EXISTS\(|NOT )/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  const expected = ARITY[kind]!;
-  if (plan.values.length !== expected)
+  const binds = BINDS[kind];
+  if (!binds || !validBinds(binds, plan.values))
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  const typed = plan.values.every((value) =>
-    typeof value === 'string' || (kind === PC_FRESH_MFA && typeof value === 'number'),
-  );
-  if (!typed) return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (kind !== PC_FRESH_MFA && !plan.values.every((value) => typeof value === 'string'))
-    return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  return { sql: plan.sql, values: plan.values as readonly (string | number)[] };
+  return {
+    sql: plan.sql,
+    values: plan.values as readonly (string | number | null)[],
+  };
 }
 
 /** Plan one registered Control read; execute the reply on the caller's unit. */
@@ -244,6 +282,49 @@ export async function planIdentityControlRead(
   }
   const payload: unknown = await response.json().catch(() => null);
   return verified(object(payload) ? payload.data : undefined, kind);
+}
+
+/**
+ * Plan one registered owner guard and hand it to the unchanged Workflow
+ * assertion writer. The descriptor stays a `SqlStatement`, so existing command
+ * effect contracts are unchanged; planning and the assertion both run when the
+ * caller's unit reaches this effect.
+ */
+export function planIdentityGuard(
+  database: SqlDatabase,
+  companyId: string,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const plan = await planIdentityControlRead(kind, bound);
+    return assertionPlan(database, key, step, plan)
+      .withContext({ db: database, companyId, key, now: Date.now() })
+      .run();
+  };
+  const statement: SqlStatement = {
+    bind(...extra: unknown[]) {
+      bound.push(...extra);
+      return statement;
+    },
+    async run<T = Record<string, unknown>>() {
+      return (await execute()) as SqlResult<T>;
+    },
+    async first<T = Record<string, unknown>>() {
+      await execute();
+      return null as T | null;
+    },
+    async all<T = Record<string, unknown>>() {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>() {
+      return [] as T[];
+    },
+  };
+  return statement;
 }
 
 /** True when the native Control read transport is configured. */
