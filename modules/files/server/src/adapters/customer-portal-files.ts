@@ -59,17 +59,7 @@ export async function recordCustomerPortalFileAccess(db:SqlDatabase,event:{id:st
 /** Private, unfiltered native relation witness. Authorization stays in the
  * original preview row: this image also observes later revocation/withdrawal. */
 export async function customerPortalSharedPreviewSource(db:SqlDatabase,actor:Pick<CustomerPortalSessionActor,'userId'|'email'>,linkId:string){
- const source=await db.prepare(`SELECT s.company_id,t.id ticket_id,t.order_id,
- jsonb_build_array(to_jsonb(l),to_jsonb(s),to_jsonb(a),to_jsonb(u),to_jsonb(t),to_jsonb(o),
- ${scansAggSql('a')},
- (SELECT jsonb_agg(jsonb_build_array(to_jsonb(b),to_jsonb(i)) ORDER BY b.id,i.user_id)
- FROM (${customer_authorityLastAuditProjectionSources.customer_access_bindings}) b JOIN (${customer_authorityLastAuditProjectionSources.customer_access_identities}) i ON i.binding_id=b.id
- WHERE b.company_id=t.company_id AND b.order_id=t.order_id AND b.customer_id=o.party_id AND b.email=? AND i.user_id=? AND i.email=?))::text image
- FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id AND s.target_type='support_ticket' AND s.purpose_key='customer_shareable'
- LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id LEFT JOIN upload_intents u ON u.id=coalesce(l.upload_intent_id,a.upload_id) AND u.company_id=s.company_id
- JOIN (${supportProjectionSources.support_tickets}) t ON t.id=s.target_id AND t.company_id=s.company_id AND t.source_kind='sales_order'
- JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=t.order_id AND o.company_id=t.company_id
- WHERE l.id=?`).bind(actor.email.toLowerCase(),actor.userId,actor.email.toLowerCase(),linkId).first<{company_id:string;ticket_id:string;order_id:string;image:string}>();
+ const source=await nativeFilesRead<{company_id:string;ticket_id:string;order_id:string;image:string}>('RD_FILES_PORTAL_SHARED_PREVIEW_SOURCE',[actor.email.toLowerCase(),actor.userId,actor.email.toLowerCase(),linkId],db);
  if(!source)return null;return {companyId:source.company_id,ticketId:source.ticket_id,orderId:source.order_id,witness:createHash('sha256').update(source.image).digest('hex')};
 }
 /** Only an actual event inserted by the original public preview may be
