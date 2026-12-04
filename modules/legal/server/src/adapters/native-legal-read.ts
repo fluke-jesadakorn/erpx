@@ -1,8 +1,10 @@
 import 'server-only';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import contract from './legal-read-plan-sources.json' with { type: 'json' };
+import guards from './legal-guard-plan-sources.json' with { type: 'json' };
 
 /**
  * Strict owner transport for the fixed Legal native read contract.
@@ -31,11 +33,35 @@ export const LEGAL_RD_SERVICE_COMMENTS = 'legal_rd_service_comments';
 export const LEGAL_RD_SERVICE_ENVELOPES = 'legal_rd_service_envelopes';
 export const LEGAL_RD_SERVICE_SIGNERS = 'legal_rd_service_signers';
 export const LEGAL_RD_SERVICE_SHARES = 'legal_rd_service_shares';
+export const LEGAL_RD_LAW_INSPECTION_OCR = 'legal_rd_law_inspection_ocr';
+export const LEGAL_RD_LAW_SOURCE_ACTIVE = 'legal_rd_law_source_active';
+export const LEGAL_RD_LAW_SOURCE_CHECK_PENDING = 'legal_rd_law_source_check_pending';
+export const LEGAL_RD_LAW_REVISION_APPROVED = 'legal_rd_law_revision_approved';
+export const LEGAL_RD_LAW_APPLICABILITY_POINT = 'legal_rd_law_applicability_point';
+export const LEGAL_RD_OPS_DOCUMENTS = 'legal_rd_ops_documents';
+export const LEGAL_RD_OPS_EVENTS = 'legal_rd_ops_events';
+export const LEGAL_RD_OPS_ACCESSES = 'legal_rd_ops_accesses';
+export const LEGAL_RD_OPS_RETENTION = 'legal_rd_ops_retention';
+export const LEGAL_RD_NEXT_DOCUMENT_VERSION = 'legal_rd_next_document_version';
+export const LEGAL_RD_APPROVED_VERSION = 'legal_rd_approved_version';
+export const LEGAL_RD_DOCUMENT = 'legal_rd_document';
+export const LEGAL_RD_DOCUMENT_DISPOSED = 'legal_rd_document_disposed';
+export const LEGAL_RD_DOCUMENT_DESTROYING = 'legal_rd_document_destroying';
+export const LEGAL_RD_ITEM_IMAGE = 'legal_rd_item_image';
+export const LEGAL_RD_SETTINGS_ENABLED = 'legal_rd_settings_enabled';
+export const LEGAL_RD_SERVICE_SUBMISSIONS = 'legal_rd_service_submissions';
+
+/** Caller-unit guard kinds. Each value is the exact assertion condition the
+ * retired TypeScript built; the Workflow assertion writer keeps the audit row
+ * and executes the condition on the caller's open unit. */
+export const LEGAL_GUARD_LAW_SOURCE_CURRENT = 'legal_guard_law_source_current';
+export const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT = 'legal_guard_law_source_check_current';
 
 const MAX_SQL = 20_000;
 const MAX_VALUE = 200;
 const WRITE = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i;
 const KINDS: Readonly<Record<string, string>> = contract;
+const GUARDS: Readonly<Record<string, string>> = guards;
 
 function invalid(): never {
   throw new ApiError(
@@ -45,15 +71,19 @@ function invalid(): never {
   );
 }
 
-function statement(kind: string): string {
-  if (!Object.hasOwn(KINDS, kind)) invalid();
-  const sql = KINDS[kind];
+function statement(source: Readonly<Record<string, string>>, kind: string): string {
+  if (!Object.hasOwn(source, kind)) invalid();
+  const sql = source[kind];
   if (typeof sql !== 'string' || sql.length > MAX_SQL || WRITE.test(sql)) invalid();
   return sql;
 }
 
-function planned(kind: string, values: readonly (string | number | null)[]): string {
-  const sql = statement(kind);
+function planned(
+  source: Readonly<Record<string, string>>,
+  kind: string,
+  values: readonly (string | number | null)[],
+): string {
+  const sql = statement(source, kind);
   if (values.length !== (sql.match(/\?/g) ?? []).length) invalid();
   for (const value of values) {
     if (value === null) continue;
@@ -70,7 +100,9 @@ export async function nativeLegalReadAll<T>(
   values: readonly (string | number | null)[],
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
-  const [result] = await executeNativePlan<T>(db, [{ sql: planned(kind, values), values }]);
+  const [result] = await executeNativePlan<T>(db, [
+    { sql: planned(KINDS, kind, values), values },
+  ]);
   return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -81,4 +113,17 @@ export async function nativeLegalReadFirst<T>(
   db: SqlDatabase,
 ): Promise<T | null> {
   return (await nativeLegalReadAll<T>(kind, values, db)).results[0] ?? null;
+}
+
+/** Plan one allow-listed caller-unit guard and hand it to the unchanged
+ * Workflow assertion writer, which records the audit row and executes the
+ * condition on the caller's open unit. */
+export function nativeLegalGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): SqlStatement {
+  return assertionPlan(db, key, step, { sql: planned(GUARDS, kind, values), values });
 }

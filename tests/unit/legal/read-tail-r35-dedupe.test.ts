@@ -35,8 +35,10 @@ describe('legal read-tail r35 item-scoped ordered-list family', () => {
       src('legal/service.ts'),
     ]);
     expect(shared.match(/export const legalItemOrderedSql/g) ?? []).toHaveLength(1);
-    expect(operations).toContain('legalItemOrderedSql("id,version,name,checksum,bytes,media_type,locked,created_at","legal_documents","version")');
-    expect(operations).toContain('legalItemOrderedSql("id,state,manifest,requested_by,approved_by,approved_at,completed_at","legal_destructions","created_at")');
+    expect(operations).toContain('LEGAL_RD_OPS_DOCUMENTS');
+    expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
+    expect(operations).toContain('LEGAL_RD_OPS_RETENTION');
+    expect(operations).not.toContain('legalItemOrderedSql');
     expect(service).toContain('LEGAL_RD_SERVICE_DOCUMENTS');
     expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
     expect(service).not.toContain('legalItemOrderedSql');

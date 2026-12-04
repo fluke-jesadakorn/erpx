@@ -76,7 +76,7 @@ describe('legal read-tail r52 ordered, point and destruction guard delegation', 
       src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r18-sources.ts'), src('legal/documents.ts'),
     ]);
     expect(shared.match(/export const legalDestructionGuardSql/g) ?? []).toHaveLength(1);
-    expect(operations).toContain('legalItemOrderedSql("*","legal_access_events","created_at,id",10001)');
+    expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
     expect(operations).not.toContain(accessesSql);
     expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
     expect(service).toContain('LEGAL_RD_SERVICE_MEMBERS');
@@ -92,7 +92,8 @@ describe('legal read-tail r52 ordered, point and destruction guard delegation', 
     expect(r18).toContain("legalItemOrderedSql('*','legal_events','created_at')");
     expect(r18).not.toContain(retentionPolicySql);
     expect(r18).not.toContain(eventsSql);
-    expect(documents).toContain("legalDestructionGuardSql('executing')");
+    expect(documents).toContain('LEGAL_RD_DOCUMENT_DESTROYING');
+    expect(documents).not.toContain("legalDestructionGuardSql('executing')");
     expect(documents).not.toContain(destroyingSql);
   });
 

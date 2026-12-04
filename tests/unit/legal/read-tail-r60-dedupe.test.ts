@@ -62,7 +62,8 @@ describe('legal read-tail r60 approved-cycle head reuse', () => {
     expect(r54).not.toContain('SELECT ');
     expect((r36.match(/SELECT /g) ?? []).length).toBe(1);
     // Both callers keep their exact projections, binds and first<T> shapes.
-    expect(documents).toContain("approvedVersion:(facts:{id:string;})=>db.prepare(legalApprovedCycleSql('cycle,document_id,document_hash')).bind(facts.id).first<{cycle:number;document_id:string;document_hash:string}>(),");
+    expect(documents).toContain('LEGAL_RD_APPROVED_VERSION');
+    expect(documents).not.toContain('legalApprovedCycleSql');
     // Lane 26 moved the executed-copy approved-cycle read to the native owner.
     expect(copies).toContain('approval:async id=>(await readFor(id)).approval,');
     expect(copies).not.toContain('legalApprovedCycleSql');

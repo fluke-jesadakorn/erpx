@@ -1,0 +1,4 @@
+{
+  "legal_guard_law_source_current": "EXISTS(SELECT 1 FROM legal_law_sources WHERE id=? AND company_id=? AND rule_id=? AND state='active')",
+  "legal_guard_law_source_check_current": "EXISTS(SELECT 1 FROM legal_law_source_checks WHERE id=? AND state='pending_review' AND checksum=? AND candidate_revision_id IS NULL)"
+}

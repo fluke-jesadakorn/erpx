@@ -9,7 +9,6 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards,visibility,tables} from "@erpx/legal-server/adapters/legal/access";
-import {nextDocumentVersionSql} from "@erpx/legal-server/adapters/legal/documents";
 import {legalCommand,hash} from "@erpx/legal-server/adapters/legal/service";
 import {executedCopies} from "@erpx/legal-server/adapters/legal/executed-copies";
 import {previewLegalImport} from "@erpx/legal-server/domain/operations";
@@ -19,10 +18,9 @@ import {createLegalOperationsApplication,type LegalOperationUnit,type LegalOpera
 import { legalOperations } from '@erpx/collaboration-server/public/native/native-legal-operations';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
 import { legalEnvelopeSignerReadHead } from '../legal-read-tail-r43-sources';
-import {legalEventsByItemSql} from '../legal-read-tail-r18-sources';
 import {legalOrderedHistorySql} from '../legal-read-tail-r30-sources';
-import {legalItemOrderedSql} from '../legal-read-tail-r35-sources';
 import {legalPointByIdAndKeySql} from '../legal-read-tail-r34-sources';
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_NEXT_DOCUMENT_VERSION,LEGAL_RD_OPS_ACCESSES,LEGAL_RD_OPS_DOCUMENTS,LEGAL_RD_OPS_EVENTS,LEGAL_RD_OPS_RETENTION} from '../native-legal-read';
 import contract from '../legal-operations-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -48,12 +46,12 @@ savedViews:async()=>({results:views??[]}),
 async saveView(facts){return stage(await nativeOps.saveView({companyId:facts.companyId,actorId:facts.actorId,name:facts.name,queryJson:facts.fact3}));},
 async derivedLink(facts){return nativeOps.derivedLink({id:facts.id,id2:facts.id2});},
 envelopes:(facts:{id:string;})=>db.prepare(legalEnvelopeSignerReadHead("e.*,s.user_id,s.ordinal,s.state signer_state,s.signed_at,s.evidence")+"e.item_id=? ORDER BY e.created_at,s.ordinal").bind(facts.id).all(),
-documents:(facts:{id:string;})=>db.prepare(legalItemOrderedSql("id,version,name,checksum,bytes,media_type,locked,created_at","legal_documents","version")).bind(facts.id).all(),
-events:(facts:{id:string;})=>db.prepare(`${legalEventsByItemSql},id`).bind(facts.id).all(),
-accesses:(facts:{id:string;})=>db.prepare(legalItemOrderedSql("*","legal_access_events","created_at,id",10001)).bind(facts.id).all(),
+documents:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_DOCUMENTS,[facts.id],db),
+events:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_EVENTS,[facts.id],db),
+accesses:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_ACCESSES,[facts.id],db),
 async evidenceRead(facts){return (await nativeOps.accessEvent({identifier:facts.identifier,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();},
 featureHistory:(facts:{id:string;})=>db.prepare(legalOrderedHistorySql("legal_feature_history","item_id")).bind(facts.id).all(),
-retention:(facts:{id:string;})=>db.prepare(legalItemOrderedSql("id,state,manifest,requested_by,approved_by,approved_at,completed_at","legal_destructions","created_at")).bind(facts.id).all(),
+retention:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_RETENTION,[facts.id],db),
 holdPreview:async(id)=>db
       .prepare(
         fill(contract.holdPreview,{visibility:v.sql,purchase:(await purchase()).where}),
@@ -61,7 +59,7 @@ holdPreview:async(id)=>db
       .bind(id, ...v.values)
       .all(),
 proposedAi:(facts:{proposalId:string;id:string;actorId:string;})=>db.prepare(legalPointByIdAndKeySql("source_version,source_hash,proposal","legal_ai_proposals","item_id")+" AND created_by=? AND state='proposed'").bind(facts.proposalId,facts.id,facts.actorId).first<{ source_version: number; source_hash: string; proposal: string }>(),
-nextDocumentVersion:(facts:{id:string;})=>db.prepare(nextDocumentVersionSql).bind(facts.id).first<{ n: number }>(),
+nextDocumentVersion:(facts:{id:string;})=>nativeLegalReadFirst<{ n: number }>(LEGAL_RD_NEXT_DOCUMENT_VERSION,[facts.id],db),
 async reviewedAiDocument(facts){return stage(await nativeOps.aiDocument({documentId:facts.documentId,itemId:facts.id,version:facts.next,name:facts.name,checksum:facts.checksum,bytes:facts.bytes,body:facts.body,actorId:facts.actorId,now:facts.now}));},
 async acceptProposal(facts){return stage(await nativeOps.acceptProposal({proposalJson:facts.fact0,proposalId:facts.proposalId}));},
 async advanceItem(facts){return stage(await nativeOps.advanceItem({now:facts.now,id:facts.id}));},

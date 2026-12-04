@@ -775,7 +775,8 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
   expect(shared).toContain("fill(contract.sourceWitness");
   expect(shared).toContain("fill(contract.featureImage");
   expect(shared).toContain("contract.replayReceipt");
-  expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(2);
+  expect(shared).toContain("LEGAL_RD_ITEM_IMAGE");
+  expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(1);
   expect(purchasesContract.authority).toBe(
     "SELECT {assignment} allowed FROM ({actorScope}) legal_current_scope",
   );

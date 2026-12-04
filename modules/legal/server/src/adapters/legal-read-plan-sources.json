@@ -16,5 +16,22 @@
   "legal_rd_service_comments": "SELECT id,body,visibility,created_by,created_at FROM legal_comments WHERE item_id=? ORDER BY created_at DESC LIMIT 100",
   "legal_rd_service_envelopes": "SELECT id,state,document_id,expires_at,consent FROM legal_envelopes WHERE item_id=? ORDER BY created_at DESC LIMIT 20",
   "legal_rd_service_signers": "SELECT user_id,ordinal,state,signed_at FROM legal_signers WHERE envelope_id=? ORDER BY ordinal",
-  "legal_rd_service_shares": "SELECT id,email,document_id,user_id,expires_at,revoked_at FROM legal_shares WHERE item_id=? ORDER BY created_at DESC LIMIT 100"
+  "legal_rd_service_shares": "SELECT id,email,document_id,user_id,expires_at,revoked_at FROM legal_shares WHERE item_id=? ORDER BY created_at DESC LIMIT 100",
+  "legal_rd_law_inspection_ocr": "SELECT result_json FROM legal_document_inspections WHERE id=? AND document_id=? AND kind='ocr'",
+  "legal_rd_law_source_active": "SELECT 1 FROM legal_law_sources WHERE id=? AND rule_id=? AND company_id=? AND state='active'",
+  "legal_rd_law_source_check_pending": "SELECT 1 FROM legal_law_source_checks WHERE id=? AND source_id=? AND company_id=? AND state='pending_review' AND checksum=? AND candidate_revision_id IS NULL",
+  "legal_rd_law_revision_approved": "SELECT 1 FROM legal_law_revisions WHERE id=? AND rule_id=? AND company_id=? AND state='approved'",
+  "legal_rd_law_applicability_point": "SELECT id,version,state,created_by FROM legal_law_applicability WHERE id=? AND rule_id=? AND company_id=?",
+  "legal_rd_ops_documents": "SELECT id,version,name,checksum,bytes,media_type,locked,created_at FROM legal_documents WHERE item_id=? ORDER BY version",
+  "legal_rd_ops_events": "SELECT * FROM legal_events WHERE item_id=? ORDER BY created_at,id",
+  "legal_rd_ops_accesses": "SELECT * FROM legal_access_events WHERE item_id=? ORDER BY created_at,id LIMIT 10001",
+  "legal_rd_ops_retention": "SELECT id,state,manifest,requested_by,approved_by,approved_at,completed_at FROM legal_destructions WHERE item_id=? ORDER BY created_at",
+  "legal_rd_next_document_version": "SELECT coalesce(max(version),0)+1 n FROM legal_documents WHERE item_id=?",
+  "legal_rd_approved_version": "SELECT cycle,document_id,document_hash FROM legal_approvals WHERE item_id=? AND decision='approved' ORDER BY cycle DESC LIMIT 1",
+  "legal_rd_document": "SELECT * FROM legal_documents WHERE id=?",
+  "legal_rd_document_disposed": "SELECT 1 FROM legal_disposals WHERE document_id=?",
+  "legal_rd_document_destroying": "SELECT 1 FROM legal_destructions WHERE item_id=? AND state='executing'",
+  "legal_rd_item_image": "SELECT to_jsonb(i) image FROM legal_items i WHERE id=? AND company_id=?",
+  "legal_rd_settings_enabled": "SELECT 1 FROM legal_settings WHERE company_id=? AND enabled=true",
+  "legal_rd_service_submissions": "SELECT u.id,u.name,u.checksum,u.created_by,u.created_at FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100"
 }

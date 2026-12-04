@@ -62,7 +62,7 @@ describe('legal read-tail r45 parameterized item-by-id-and-company head family',
     const callers: Record<string, number> = {
       'attachment-purchases.ts': 1,
       'canonical-attachment-read.ts': 1,
-      'purchases.ts': 2,
+      'purchases.ts': 1,
     };
     for (const [file, count] of Object.entries(callers)) {
       const text = await src(file);

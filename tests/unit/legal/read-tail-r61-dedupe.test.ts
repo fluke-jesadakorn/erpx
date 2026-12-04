@@ -82,9 +82,10 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
       'legal-read-tail-r30-sources.ts',
     ];
     const [ops, corpus, citations, access, worker, purchases, ...others] = await Promise.all(names.map(src));
-    // The r35 ordered head still backs documents/accesses/retention and the shares call site.
-    expect(ops).toContain('legalItemOrderedSql("id,version,name,checksum,bytes,media_type,locked,created_at","legal_documents","version")');
-    expect(ops).toContain('legalItemOrderedSql("id,state,manifest,requested_by,approved_by,approved_at,completed_at","legal_destructions","created_at")');
+    // The r35 ordered head still backs the shares call site; the operations
+    // documents/accesses/retention reads moved to native kinds.
+    expect(ops).toContain('LEGAL_RD_OPS_DOCUMENTS');
+    expect(ops).toContain('LEGAL_RD_OPS_RETENTION');
     expect(corpus).toContain("nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId)");
     expect(citations).toContain('export function legalCitation');
     expect(access).toContain('legalCompanyAdvisoryLockSql');

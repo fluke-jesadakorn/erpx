@@ -14,6 +14,7 @@ import {legalCompanyAdvisoryLockSql,legalFilesAdvisoryLockSql,legalDestructionAc
 import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import {legalMemberEditExistsSql} from '../legal-read-tail-r25-sources';
 import {legalReleasedItemGuardSql,legalMemberEditPointSql,legalFactDataSql} from '../legal-read-tail-r38-sources';
+import {nativeLegalReadFirst,LEGAL_RD_SETTINGS_ENABLED} from '../native-legal-read';
 import contract from '../legal-access-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -60,10 +61,7 @@ export function visibility(a: WorkContext, alias = "i") {
   };
 }
 export async function enabled(db: SqlDatabase, a: WorkContext) {
-  return !!(await db
-    .prepare(`${legalSettingsEnabledSql}=true`)
-    .bind(a.companyId)
-    .first());
+  return !!(await nativeLegalReadFirst(LEGAL_RD_SETTINGS_ENABLED, [a.companyId], db));
 }
 function application(db:SqlDatabase,a:WorkContext){
  const scope=visibility(a);

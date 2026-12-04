@@ -100,9 +100,12 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
     ];
     for (const [file, literal] of held) expect(file).not.toContain(literal);
     expect(corpus).not.toContain('EXISTS(SELECT 1 FROM ${reviewTables[reviewKind].table}');
-    expect(corpus).toContain('legalLawSourceCheckPendingSql()');
-    expect(corpus).toContain('`EXISTS(${legalLawSourceCurrentSql()})`');
-    expect(corpus).toContain('`EXISTS(${legalLawSourceCheckCurrentSql()})`');
+    expect(corpus).toContain('LEGAL_RD_LAW_SOURCE_CHECK_PENDING');
+    expect(corpus).toContain('LEGAL_GUARD_LAW_SOURCE_CURRENT');
+    expect(corpus).toContain('LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT');
+    expect(corpus).not.toContain('legalLawSourceCheckPendingSql');
+    expect(corpus).not.toContain('legalLawSourceCurrentSql');
+    expect(corpus).not.toContain('legalLawSourceCheckCurrentSql');
     expect(corpus).toContain('`EXISTS(${legalLawApplicabilityCurrentSql()})`');
     expect(corpus).toContain('`EXISTS(${legalLawReviewCurrentSql(reviewTables[reviewKind].table,retiring)})`');
     expect(worker).toContain('legalLawSourceCheckUnchangedSql()');

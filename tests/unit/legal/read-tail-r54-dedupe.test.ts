@@ -93,14 +93,16 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
       [corpus, lawRevisionGuardSql], [corpus, inspectionSql], [operations, proposedAiSql],
     ] as Array<[string, string]>) expect(file).not.toContain(oracle);
 
-    expect(documents).toContain('export const nextDocumentVersionSql = legalItemKeyHeadSql("coalesce(max(version),0)+1 n","legal_documents")');
+    expect(documents).toContain('LEGAL_RD_NEXT_DOCUMENT_VERSION');
+    expect(documents).not.toContain('nextDocumentVersionSql');
     expect(portal).toContain('LEGAL_RD_PORTAL_BILLING');
     expect(portal).not.toContain('legalItemKeyHeadSql');
     expect(retention).toContain("legalOrderedKeyHeadSql('*','legal_retention_execution_authorizations','destruction_id')");
     expect(service).toContain('LEGAL_RD_SERVICE_SIGNERS');
     expect(service).not.toContain('legalOrderedKeyHeadSql');
     expect(corpus).toContain("`EXISTS(${legalStatePointSql('1','legal_law_revisions','rule_id','approved')})`");
-    expect(corpus).toContain("legalPointByIdAndKeySql('result_json','legal_document_inspections','document_id')");
+    expect(corpus).toContain('LEGAL_RD_LAW_INSPECTION_OCR');
+    expect(corpus).not.toContain("legalPointByIdAndKeySql('result_json','legal_document_inspections','document_id')");
     expect(operations).toContain('legalPointByIdAndKeySql("source_version,source_hash,proposal","legal_ai_proposals","item_id")');
 
     // Protected text is never routed through a helper.

@@ -47,8 +47,9 @@ describe('legal read-tail r51 law state guard reuse', () => {
     const corpus = await src('legal/law-corpus.ts');
     expect(corpus).not.toContain(sourceGuardSql);
     expect(corpus).not.toContain(revisionGuardSql);
-    expect(corpus).toContain("legalLawStateGuardSql('legal_law_sources','active')).bind(facts.sourceId,facts.id,facts.companyId).first()");
-    expect(corpus).toContain("legalLawStateGuardSql('legal_law_revisions','approved')).bind(facts.revisionId,facts.id,facts.companyId).first()");
+    expect(corpus).toContain('LEGAL_RD_LAW_SOURCE_ACTIVE');
+    expect(corpus).toContain('LEGAL_RD_LAW_REVISION_APPROVED');
+    expect(corpus).not.toContain('legalLawStateGuardSql');
   });
 
   it('leaves corpus assertions, advisory locks and r9-r49 helpers intact', async () => {

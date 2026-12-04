@@ -22,29 +22,25 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {legalDocumentProvider} from "@erpx/legal-server/adapters/legal/document-provider";
 import {nativeLane26Scope} from '../native-lane-26/client';
 import { legalDocuments } from '@erpx/collaboration-server/public/native/native-legal-documents';
-import {legalDocumentByIdSql,legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
+import {legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
 import {legalDisposedDocumentPrefix} from '../legal-read-tail-r20-sources';
-import {legalApprovedCycleSql} from '../legal-read-tail-r22-sources';
-import {legalDestructionGuardSql} from '../legal-read-tail-r52-sources';
-import {legalItemKeyHeadSql} from '../legal-read-tail-r54-sources';
+import {nativeLegalReadFirst,LEGAL_RD_APPROVED_VERSION,LEGAL_RD_DOCUMENT,LEGAL_RD_DOCUMENT_DESTROYING,LEGAL_RD_DOCUMENT_DISPOSED,LEGAL_RD_NEXT_DOCUMENT_VERSION} from '../native-legal-read';
 type InspectionFacts={inspectionId:string;id:string;kind:"ocr"|"verify";resultJson:string;actorId:string;now:number;item_id:string};
-/** Shared by canonical/stored document version reads and the operations read. */
-export const nextDocumentVersionSql = legalItemKeyHeadSql("coalesce(max(version),0)+1 n","legal_documents");
 function application(db:SqlDatabase,a:WorkContext,storage?:FileStore):ReturnType<typeof createLegalDocumentApplication>{const nativeDocs=legalDocuments(db,a.companyId,a.userId);const inspections=new WeakMap<LegalWrite,InspectionFacts>();const fileFacts=legalDocumentSourceFacts(db),nativeWrites=new WeakMap<LegalWrite,SqlStatement>();const stage=(statement:SqlStatement):LegalWrite=>{const write:LegalWrite={owner:"legal"};nativeWrites.set(write,statement);return write;};const resolve=(writes:LegalWrite[])=>writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_DOCUMENT_REPOSITORY_MISMATCH");return statement;});const files=()=>{if(!storage)throw new Error("LEGAL_DOCUMENT_FILES_REQUIRED");return storage;};
 return createLegalDocumentApplication({actor:a,access:(id,p)=>access(db,a,id,p),storage:{get:key=>files().get(key),head:key=>files().head(key),put:(key,bytes,options)=>files().put(key,bytes,options)} satisfies DocumentStorage,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:bytes=>createHash("sha256").update(bytes).digest("hex"),utf8:value=>Buffer.from(value),ascii:bytes=>Buffer.from(bytes).toString(),hex:bytes=>Buffer.from(bytes).toString("hex"),error:(status,code,message)=>new ApiError(status,code,message),provider:legalDocumentProvider(nativeLane26Scope(a),(status,code,message)=>new ApiError(status,code,message)),fileIntake:{readOnly:()=>attachmentsV2ReadOnly(),createSet:(input,key,options)=>createAttachmentSet(db,a,input,key,options),reserve:(set,input,key,options)=>reserveAttachmentFile(db,a,set,input,key,options),complete:(intent,bytes,options)=>completeAttachmentUpload(db,files(),a,intent,bytes,options),scan:id=>scanAttachmentNow(db,files(),id),binding:async(input,options)=>{const result=await prepareAttachmentBinding(db,a,input,options);return {...result,guards:result.guards.map(stage),steps:result.steps.map(stage)};},content:(link,variant,options)=>attachmentContent(db,files(),a,link,variant,options)},repository:{
-approvedVersion:(facts:{id:string;})=>db.prepare(legalApprovedCycleSql('cycle,document_id,document_hash')).bind(facts.id).first<{cycle:number;document_id:string;document_hash:string}>(),
+approvedVersion:(facts:{id:string;})=>nativeLegalReadFirst<{cycle:number;document_id:string;document_hash:string}>(LEGAL_RD_APPROVED_VERSION,[facts.id],db),
 async retainExecutedCopy(facts){return stage(await nativeDocs.retainExecutedCopy(facts));},
 async lockExecutedDocument(facts){return stage(await nativeDocs.lockExecutedDocument(facts));},
 cleanSource:facts=>fileFacts.cleanSource(facts),
-nextVersion:(facts:{id:string;})=>db.prepare(nextDocumentVersionSql).bind(facts.id).first<{ n: number }>(),
+nextVersion:(facts:{id:string;})=>nativeLegalReadFirst<{ n: number }>(LEGAL_RD_NEXT_DOCUMENT_VERSION,[facts.id],db),
 async insertCanonicalDocument(facts){return stage(await nativeDocs.insertCanonicalDocument(facts));},
 async advanceCanonicalItem(facts){return stage(await nativeDocs.advanceCanonicalItem(facts));},
-nextStoredVersion:(facts:{id:string;})=>db.prepare(nextDocumentVersionSql).bind(facts.id).first<{ n: number }>(),
+nextStoredVersion:(facts:{id:string;})=>nativeLegalReadFirst<{ n: number }>(LEGAL_RD_NEXT_DOCUMENT_VERSION,[facts.id],db),
 async insertStoredDocument(facts){return stage(await nativeDocs.insertStoredDocument(facts));},
 async advanceStoredItem(facts){return stage(await nativeDocs.advanceStoredItem(facts));},
-document:(facts:{id:string;})=>db.prepare(legalDocumentByIdSql).bind(facts.id).first<DocumentVersion>(),
-disposed:(facts:{id:string;})=>db.prepare(`${legalDisposedDocumentPrefix}=?`).bind(facts.id).first(),
-destroying:(facts:{item_id:string;})=>db.prepare(legalDestructionGuardSql('executing')).bind(facts.item_id).first(),
+document:(facts:{id:string;})=>nativeLegalReadFirst<DocumentVersion>(LEGAL_RD_DOCUMENT,[facts.id],db),
+disposed:(facts:{id:string;})=>nativeLegalReadFirst(LEGAL_RD_DOCUMENT_DISPOSED,[facts.id],db),
+destroying:(facts:{item_id:string;})=>nativeLegalReadFirst(LEGAL_RD_DOCUMENT_DESTROYING,[facts.item_id],db),
 async recordExport(facts){await (await nativeDocs.accessEvent({identifier:facts.identifier,itemId:facts.item_id,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();},
 preservationLock:()=>stage(db.prepare(legalFilesAdvisoryLockSql)),
 async insertInspection(facts){const write=stage(await nativeDocs.inspection({inspectionId:facts.inspectionId,id:facts.id,kind:facts.kind,resultJson:facts.resultJson,actorId:facts.actorId,now:facts.now,itemId:facts.item_id}));inspections.set(write,facts);return write;},

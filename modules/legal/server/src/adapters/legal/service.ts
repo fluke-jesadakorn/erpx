@@ -8,8 +8,7 @@ import { legalManagerAvailableSql, legalSettingsEnabledSql } from "../legal-read
 import { legalItemSelectSql } from "../legal-read-tail-r16-sources";
 import { legalHoldTargetGuardPrefix } from "../legal-read-tail-r24-sources";
 import { legalHoldOwnTargetSql } from "../legal-read-tail-r39-sources";
-import { legalExternalUploadShareJoinHead } from "../legal-read-tail-r44-sources";
-import {nativeLegalReadAll,LEGAL_RD_SERVICE_COMMENTS,LEGAL_RD_SERVICE_DOCUMENTS,LEGAL_RD_SERVICE_ENVELOPES,LEGAL_RD_SERVICE_EVENTS,LEGAL_RD_SERVICE_MEMBERS,LEGAL_RD_SERVICE_SHARES,LEGAL_RD_SERVICE_SIGNERS} from "../native-legal-read";
+import {nativeLegalReadAll,LEGAL_RD_SERVICE_COMMENTS,LEGAL_RD_SERVICE_DOCUMENTS,LEGAL_RD_SERVICE_ENVELOPES,LEGAL_RD_SERVICE_EVENTS,LEGAL_RD_SERVICE_MEMBERS,LEGAL_RD_SERVICE_SHARES,LEGAL_RD_SERVICE_SIGNERS,LEGAL_RD_SERVICE_SUBMISSIONS} from "../native-legal-read";
 import contract from '../legal-service-sources.json' with {type:'json'};
 import {nativeLegalHoldNotice} from "../native-legal-hold-notice";
 import "server-only";
@@ -96,12 +95,7 @@ envelopes:(id:string)=>nativeLegalReadAll<Omit<LegalDetail["envelopes"][number],
 signers:(envelopeId:string)=>nativeLegalReadAll<LegalDetail["envelopes"][number]["signers"][number]>(LEGAL_RD_SERVICE_SIGNERS,[envelopeId],db),
 recordRead:async(id,identifier,now)=>{await (await nativeSvc.accessEvent({identifier,id,now})).run();},
 shares:(id:string)=>nativeLegalReadAll<LegalDetail["shares"][number]>(LEGAL_RD_SERVICE_SHARES,[id],db),
-submissions:(id:string)=>{return db
-      .prepare(
-        legalExternalUploadShareJoinHead('u.id,u.name,u.checksum,u.created_by,u.created_at','u','s')+'WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100',
-      )
-      .bind(id)
-      .all<LegalDetail["submissions"][number]>();},
+submissions:(id:string)=>nativeLegalReadAll<LegalDetail["submissions"][number]>(LEGAL_RD_SERVICE_SUBMISSIONS,[id],db),
 configure:async facts=>stage(await nativeSvc.configure(facts)),
 managerAvailable:(facts:{companyId:string;branchId:string | null;departmentId:string | null;})=>{return db.prepare(`${legalManagerAvailableSql} LIMIT 1`).bind(facts.companyId,facts.branchId,facts.departmentId).first();},
 createRecord:async facts=>stage(await nativeSvc.createRecord(facts)),

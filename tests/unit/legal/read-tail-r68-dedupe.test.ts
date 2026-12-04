@@ -82,9 +82,10 @@ describe('legal read-tail r68 item-ordered head reuse', () => {
       src('legal-read-tail-r31-sources.ts'), src('legal/destruction-worker.ts'),
       src('legal-read-tail-r9-sources.ts'),
     ]);
-    expect(operations).toContain('legalItemOrderedSql("id,version,name,checksum,bytes,media_type,locked,created_at","legal_documents","version")');
-    expect(operations).toContain('legalItemOrderedSql("id,state,manifest,requested_by,approved_by,approved_at,completed_at","legal_destructions","created_at")');
-    expect(operations).toContain('legalItemOrderedSql("*","legal_access_events","created_at,id",10001)');
+    expect(operations).toContain('LEGAL_RD_OPS_DOCUMENTS');
+    expect(operations).toContain('LEGAL_RD_OPS_RETENTION');
+    expect(operations).toContain('LEGAL_RD_OPS_ACCESSES');
+    expect(operations).not.toContain('legalItemOrderedSql');
     expect(service).toContain('LEGAL_RD_SERVICE_DOCUMENTS');
     expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
     expect(service).not.toContain('legalItemOrderedSql');

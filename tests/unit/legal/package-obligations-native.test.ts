@@ -11,6 +11,9 @@ import contract from '../../../modules/legal/server/src/adapters/package-obligat
 import reads from '../../../modules/legal/server/src/adapters/legal-read-plan-sources.json' with {
   type: 'json',
 };
+import guards from '../../../modules/legal/server/src/adapters/legal-guard-plan-sources.json' with {
+  type: 'json',
+};
 import {
   LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,
   LEGAL_RD_PORTAL_BILLING,
@@ -30,6 +33,25 @@ import {
   LEGAL_RD_SERVICE_MEMBERS,
   LEGAL_RD_SERVICE_SHARES,
   LEGAL_RD_SERVICE_SIGNERS,
+  LEGAL_RD_LAW_INSPECTION_OCR,
+  LEGAL_RD_LAW_SOURCE_ACTIVE,
+  LEGAL_RD_LAW_SOURCE_CHECK_PENDING,
+  LEGAL_RD_LAW_REVISION_APPROVED,
+  LEGAL_RD_LAW_APPLICABILITY_POINT,
+  LEGAL_RD_OPS_DOCUMENTS,
+  LEGAL_RD_OPS_EVENTS,
+  LEGAL_RD_OPS_ACCESSES,
+  LEGAL_RD_OPS_RETENTION,
+  LEGAL_RD_NEXT_DOCUMENT_VERSION,
+  LEGAL_RD_APPROVED_VERSION,
+  LEGAL_RD_DOCUMENT,
+  LEGAL_RD_DOCUMENT_DISPOSED,
+  LEGAL_RD_DOCUMENT_DESTROYING,
+  LEGAL_RD_ITEM_IMAGE,
+  LEGAL_RD_SETTINGS_ENABLED,
+  LEGAL_RD_SERVICE_SUBMISSIONS,
+  LEGAL_GUARD_LAW_SOURCE_CURRENT,
+  nativeLegalGuard,
   nativeLegalReadAll,
   nativeLegalReadFirst,
 } from '../../../modules/legal/server/src/adapters/native-legal-read';
@@ -276,6 +298,23 @@ const fixedKinds = [
   LEGAL_RD_SERVICE_ENVELOPES,
   LEGAL_RD_SERVICE_SIGNERS,
   LEGAL_RD_SERVICE_SHARES,
+  LEGAL_RD_LAW_INSPECTION_OCR,
+  LEGAL_RD_LAW_SOURCE_ACTIVE,
+  LEGAL_RD_LAW_SOURCE_CHECK_PENDING,
+  LEGAL_RD_LAW_REVISION_APPROVED,
+  LEGAL_RD_LAW_APPLICABILITY_POINT,
+  LEGAL_RD_OPS_DOCUMENTS,
+  LEGAL_RD_OPS_EVENTS,
+  LEGAL_RD_OPS_ACCESSES,
+  LEGAL_RD_OPS_RETENTION,
+  LEGAL_RD_NEXT_DOCUMENT_VERSION,
+  LEGAL_RD_APPROVED_VERSION,
+  LEGAL_RD_DOCUMENT,
+  LEGAL_RD_DOCUMENT_DISPOSED,
+  LEGAL_RD_DOCUMENT_DESTROYING,
+  LEGAL_RD_ITEM_IMAGE,
+  LEGAL_RD_SETTINGS_ENABLED,
+  LEGAL_RD_SERVICE_SUBMISSIONS,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -347,6 +386,29 @@ describe('native Legal fixed read cutover', () => {
     );
   });
 
+  it('plans a caller-unit guard from the owner contract and rejects wrong arity', () => {
+    const { database } = fake([]);
+    const guard = nativeLegalGuard(
+      LEGAL_GUARD_LAW_SOURCE_CURRENT,
+      'key',
+      'step',
+      ['id', 'company', 'rule'],
+      database,
+    ) as unknown as { kind: string; values: unknown[] };
+    expect(guard.kind).toBe('wf_native_command_assertions_3');
+    expect(guard.values).toEqual([
+      'key',
+      'step',
+      'id',
+      'company',
+      'rule',
+      guards.legal_guard_law_source_current,
+    ]);
+    expect(() =>
+      nativeLegalGuard(LEGAL_GUARD_LAW_SOURCE_CURRENT, 'key', 'step', ['id'], database),
+    ).toThrow();
+  });
+
   it('executes the owner statement on the caller unit with the original binds', async () => {
     const rows = [{ id: 'row-one' }];
     const { database, calls } = fake(rows);
@@ -406,7 +468,23 @@ describe('native Legal fixed read cutover', () => {
     }
     expect(portal).not.toContain('legalSettingsEnabledSql');
     for (const kind of fixedKinds.slice(0, 11)) expect(portal).toContain(kind.toUpperCase());
-    for (const kind of fixedKinds.slice(11)) expect(service).toContain(kind.toUpperCase());
+    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_service_')))
+      expect(service).toContain(kind.toUpperCase());
+    const [corpus, documents, operations, purchases, access] = await Promise.all([
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/law-corpus.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/documents.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/operations.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/purchases.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/access.ts', import.meta.url), 'utf8'),
+    ]);
+    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_law_')))
+      expect(corpus).toContain(kind.toUpperCase());
+    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_ops_')))
+      expect(operations).toContain(kind.toUpperCase());
+    for (const kind of [LEGAL_RD_APPROVED_VERSION, LEGAL_RD_NEXT_DOCUMENT_VERSION, LEGAL_RD_DOCUMENT, LEGAL_RD_DOCUMENT_DISPOSED, LEGAL_RD_DOCUMENT_DESTROYING])
+      expect(documents).toContain(kind.toUpperCase());
+    expect(purchases).toContain('LEGAL_RD_ITEM_IMAGE');
+    expect(access).toContain('LEGAL_RD_SETTINGS_ENABLED');
   });
 
   it('keeps the SQL contract in the native owner and out of TypeScript', async () => {
@@ -425,7 +503,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 18]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 35]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

@@ -67,9 +67,26 @@ pub const LEGAL_RD_SERVICE_COMMENTS: &str = "legal_rd_service_comments";
 pub const LEGAL_RD_SERVICE_ENVELOPES: &str = "legal_rd_service_envelopes";
 pub const LEGAL_RD_SERVICE_SIGNERS: &str = "legal_rd_service_signers";
 pub const LEGAL_RD_SERVICE_SHARES: &str = "legal_rd_service_shares";
+pub const LEGAL_RD_LAW_INSPECTION_OCR: &str = "legal_rd_law_inspection_ocr";
+pub const LEGAL_RD_LAW_SOURCE_ACTIVE: &str = "legal_rd_law_source_active";
+pub const LEGAL_RD_LAW_SOURCE_CHECK_PENDING: &str = "legal_rd_law_source_check_pending";
+pub const LEGAL_RD_LAW_REVISION_APPROVED: &str = "legal_rd_law_revision_approved";
+pub const LEGAL_RD_LAW_APPLICABILITY_POINT: &str = "legal_rd_law_applicability_point";
+pub const LEGAL_RD_OPS_DOCUMENTS: &str = "legal_rd_ops_documents";
+pub const LEGAL_RD_OPS_EVENTS: &str = "legal_rd_ops_events";
+pub const LEGAL_RD_OPS_ACCESSES: &str = "legal_rd_ops_accesses";
+pub const LEGAL_RD_OPS_RETENTION: &str = "legal_rd_ops_retention";
+pub const LEGAL_RD_NEXT_DOCUMENT_VERSION: &str = "legal_rd_next_document_version";
+pub const LEGAL_RD_APPROVED_VERSION: &str = "legal_rd_approved_version";
+pub const LEGAL_RD_DOCUMENT: &str = "legal_rd_document";
+pub const LEGAL_RD_DOCUMENT_DISPOSED: &str = "legal_rd_document_disposed";
+pub const LEGAL_RD_DOCUMENT_DESTROYING: &str = "legal_rd_document_destroying";
+pub const LEGAL_RD_ITEM_IMAGE: &str = "legal_rd_item_image";
+pub const LEGAL_RD_SETTINGS_ENABLED: &str = "legal_rd_settings_enabled";
+pub const LEGAL_RD_SERVICE_SUBMISSIONS: &str = "legal_rd_service_submissions";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 18] = [
+pub const LEGAL_RD_KINDS: [&str; 35] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -88,6 +105,23 @@ pub const LEGAL_RD_KINDS: [&str; 18] = [
     LEGAL_RD_SERVICE_ENVELOPES,
     LEGAL_RD_SERVICE_SIGNERS,
     LEGAL_RD_SERVICE_SHARES,
+    LEGAL_RD_LAW_INSPECTION_OCR,
+    LEGAL_RD_LAW_SOURCE_ACTIVE,
+    LEGAL_RD_LAW_SOURCE_CHECK_PENDING,
+    LEGAL_RD_LAW_REVISION_APPROVED,
+    LEGAL_RD_LAW_APPLICABILITY_POINT,
+    LEGAL_RD_OPS_DOCUMENTS,
+    LEGAL_RD_OPS_EVENTS,
+    LEGAL_RD_OPS_ACCESSES,
+    LEGAL_RD_OPS_RETENTION,
+    LEGAL_RD_NEXT_DOCUMENT_VERSION,
+    LEGAL_RD_APPROVED_VERSION,
+    LEGAL_RD_DOCUMENT,
+    LEGAL_RD_DOCUMENT_DISPOSED,
+    LEGAL_RD_DOCUMENT_DESTROYING,
+    LEGAL_RD_ITEM_IMAGE,
+    LEGAL_RD_SETTINGS_ENABLED,
+    LEGAL_RD_SERVICE_SUBMISSIONS,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -107,6 +141,34 @@ pub fn legal_read_plan_sql(kind: &str) -> Option<&'static str> {
 /// Positional bind count of one allow-listed fixed read kind.
 pub fn legal_read_plan_bind_count(kind: &str) -> Option<usize> {
     legal_read_plan_sql(kind).map(|sql| sql.matches('?').count())
+}
+
+/// Native-owned caller-unit guard condition contract. Each kind is one exact
+/// assertion condition handed to the Workflow assertion writer, which records
+/// the audit row and executes the condition on the caller's open unit.
+pub const LEGAL_GUARD_PLAN_SOURCES_JSON: &str = include_str!("legal-guard-plan-sources.json");
+
+pub const LEGAL_GUARD_LAW_SOURCE_CURRENT: &str = "legal_guard_law_source_current";
+pub const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT: &str = "legal_guard_law_source_check_current";
+
+/// Every fixed guard kind in contract order.
+pub const LEGAL_GUARD_KINDS: [&str; 2] = [
+    LEGAL_GUARD_LAW_SOURCE_CURRENT,
+    LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
+];
+
+static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
+fn legal_guards() -> &'static BTreeMap<String, String> {
+    LEGAL_GUARDS.get_or_init(|| {
+        serde_json::from_str(LEGAL_GUARD_PLAN_SOURCES_JSON)
+            .expect("legal guard-plan SQL contract must be valid JSON")
+    })
+}
+
+/// Exact owner condition for one allow-listed caller-unit guard kind.
+pub fn legal_guard_plan_sql(kind: &str) -> Option<&'static str> {
+    legal_guards().get(kind).map(String::as_str)
 }
 
 fn valid_read_value(value: &Value) -> bool {
@@ -281,7 +343,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "451b1a265e3812cfb2c8fd09dd130d1e9253ad10fcbc4db7f12ebb585e7ad3cf"
+            "35bd4fd6cd2b742bc38297ba734bf9d9cf60df587d1d188aaf57326465c656f6"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -316,6 +378,47 @@ mod tests {
             )
         );
         assert!(legal_read_plan_sql("legal_rd_unknown").is_none());
+        assert!(legal_read_plan_sql(LEGAL_GUARD_LAW_SOURCE_CURRENT).is_none());
+    }
+
+    #[test]
+    fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
+        assert_eq!(
+            digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
+            "2d8bd7e44635c96c3c794b8f564e1b308cfe33ae625cbb529d90d8870085bda1"
+        );
+        let guards = legal_guards();
+        assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());
+        for kind in LEGAL_GUARD_KINDS {
+            let sql = legal_guard_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
+            assert!(sql.starts_with("EXISTS(SELECT 1 FROM legal_"), "{kind}");
+            assert!(!sql.ends_with(';'), "{kind}");
+            let binds = sql.matches('?').count();
+            assert!((1..=4).contains(&binds), "{kind}:{binds}");
+            for write in [
+                "INSERT INTO",
+                "UPDATE ",
+                "DELETE FROM",
+                "LOCK TABLE",
+                "FOR UPDATE",
+                "FOR SHARE",
+                "pg_advisory",
+            ] {
+                assert!(!sql.contains(write), "{kind}:{write}");
+            }
+        }
+        assert_eq!(
+            legal_guard_plan_sql(LEGAL_GUARD_LAW_SOURCE_CURRENT),
+            Some(
+                "EXISTS(SELECT 1 FROM legal_law_sources WHERE id=? AND company_id=? AND rule_id=? AND state='active')"
+            )
+        );
+        assert!(plan_legal_read(
+            LEGAL_GUARD_LAW_SOURCE_CURRENT,
+            &values(json!(["x", "y", "z"]))
+        )
+        .is_err());
+        assert!(legal_guard_plan_sql("legal_guard_unknown").is_none());
     }
 
     #[test]
