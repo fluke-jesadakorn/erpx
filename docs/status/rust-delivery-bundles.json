@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27323,
+    "revision": 27332,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T11:47:28.269Z",
-      "expiresAt": "2026-12-04T12:17:28.269Z",
+      "heartbeatAt": "2026-12-04T12:10:17.391Z",
+      "expiresAt": "2026-12-04T12:40:17.391Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T11:47:28.269Z",
-          "expiresAt": "2026-12-04T12:17:28.269Z",
+          "heartbeatAt": "2026-12-04T12:10:17.391Z",
+          "expiresAt": "2026-12-04T12:40:17.391Z",
           "generation": 288
         },
         "baseSha": "fa40dc2506c7e503122e4fa46c9b4df46e685a1a",
@@ -232316,18 +232316,11 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261204-g5-lead-h",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T10:36:28.474Z",
-          "heartbeatAt": "2026-12-04T11:47:28.269Z",
-          "expiresAt": "2026-12-04T12:17:28.269Z",
-          "generation": 288
-        },
+        "claim": null,
         "baseSha": "86a17109268804180a6ca26065a708c3f784873d",
         "implementedCommit": "dbd412296168056f0c11d0c621d807d161506651",
         "lastPushedSha": "dbd412296168056f0c11d0c621d807d161506651",
@@ -232432,17 +232425,80 @@
             "result": "passed",
             "sourceSha": "dbd412296168056f0c11d0c621d807d161506651",
             "detail": "217 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "217 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "143 passed; pins 1495 -> 1489, helper count 27."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-journal-postgres.integration",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-journal-batch-postgres.integration",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-generic-payment-postgres.integration",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-bank-reconciliation-postgres.integration",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "2 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.fx-revaluation.integration",
+            "result": "failed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "native Workflow reader unavailable (leased Company absent from shared planner config)."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+            "detail": "3823 static sites (was 3835)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T19:16:42.128Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T11:54:32.208Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Finance reporting 8 reads 1663->1655; next family queued"
+          "nextAction": "Guards native at 091678e38; remaining Finance assertions and portal rows queued under next-read-family-3."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-2",
@@ -232455,7 +232511,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Finance guard route and nine assertions are native at 67f9d28f3; read-plan pin updated at dbd412296168056f0c11d0c621d807d161506651; audit 3835."
+        "nextAction": "Guards native at 091678e38; remaining Finance assertions and portal rows queued under next-read-family-3."
       },
       {
         "goalId": "G4",
@@ -233420,24 +233476,124 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "5ba83c102f2d377cb0ca125442f0a8b41c019093",
+        "implementedCommit": "091678e386f53e8c795068c31fd4b348537c12ec",
+        "lastPushedSha": "091678e386f53e8c795068c31fd4b348537c12ec",
+        "checks": [
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "218 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "143 passed; pins 1489 -> 1474."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-journal-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-journal-batch-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-generic-payment-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-bank-reconciliation-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "2 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-payment-correction-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-read-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "26 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "10 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-scan-postgres.integration",
+            "result": "failed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "25/26: byte-deletion fixture remains."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=collaboration.rust-pms-social-publish-postgres.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "2 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "39 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=shared.attachments.field-file-writer-owner.integration",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "5 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "19815d6855e71cff0c2152443ac28a32d44e0479",
+            "detail": "3800 static sites (was 3823)."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T19:29:05.297Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T12:10:18.285Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Withholding 8 reads 1655->1647; next family queued"
+          "nextAction": "Finance assertion cohort complete at 19815d6855e71cff0c2152443ac28a32d44e0479; next Finance read families queued under family-4."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-3",
@@ -233450,7 +233606,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Withholding 8 reads 1655->1647; next family queued"
+        "nextAction": "Finance assertion cohort complete at 19815d6855e71cff0c2152443ac28a32d44e0479; next Finance read families queued under family-4."
       },
       {
         "goalId": "G4",
@@ -288857,17 +289013,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 2,
-        "ready_for_integration": 24,
+        "in_progress": 1,
+        "ready_for_integration": 26,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 627,
+        "blocked": 626,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T11:47:28.750Z",
+    "updatedAt": "2026-12-04T12:10:18.292Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
