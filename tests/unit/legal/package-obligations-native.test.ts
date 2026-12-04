@@ -59,6 +59,18 @@ import {
   LEGAL_RD_COMMAND_RECEIPT,
   LEGAL_RD_LAW_REVIEW,
   LEGAL_RD_LAW_TEXT_REVIEW,
+  LEGAL_RD_RETENTION_POLICY,
+  LEGAL_RD_RETENTION_POLICY_APPROVED,
+  LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,
+  LEGAL_RD_RETENTION_DESTRUCTION,
+  LEGAL_RD_SIGNING_ENVELOPE,
+  LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,
+  LEGAL_RD_LAW_SOURCE,
+  LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED,
+  LEGAL_RD_RUNTIME_PRESERVATION,
+  LEGAL_RD_RUNTIME_MINIO_PRESERVATION,
+  LEGAL_RD_SETTINGS_AI_ENABLED,
+  LEGAL_RD_SETTINGS_ENABLED_AI,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -70,6 +82,12 @@ import {
   LEGAL_GUARD_EXECUTED_AUTHORITY,
   LEGAL_GUARD_LAW_REVISION_CURRENT,
   LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,
+  LEGAL_GUARD_RETENTION_POLICY_VERSION,
+  LEGAL_GUARD_RETENTION_NO_HOLD,
+  LEGAL_GUARD_LAW_REVIEW_RETIRING,
+  LEGAL_GUARD_LAW_REVIEW_CURRENT,
+  LEGAL_GUARD_TEXT_REVIEW_RETIRING,
+  LEGAL_GUARD_TEXT_REVIEW_CURRENT,
   nativeLegalGuard,
   nativeLegalReadAll,
   nativeLegalReadFirst,
@@ -294,7 +312,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(35);
+    expect(total).toBe(30);
   });
 });
 
@@ -343,6 +361,18 @@ const fixedKinds = [
   LEGAL_RD_COMMAND_RECEIPT,
   LEGAL_RD_LAW_REVIEW,
   LEGAL_RD_LAW_TEXT_REVIEW,
+  LEGAL_RD_RETENTION_POLICY,
+  LEGAL_RD_RETENTION_POLICY_APPROVED,
+  LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,
+  LEGAL_RD_RETENTION_DESTRUCTION,
+  LEGAL_RD_SIGNING_ENVELOPE,
+  LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,
+  LEGAL_RD_LAW_SOURCE,
+  LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED,
+  LEGAL_RD_RUNTIME_PRESERVATION,
+  LEGAL_RD_RUNTIME_MINIO_PRESERVATION,
+  LEGAL_RD_SETTINGS_AI_ENABLED,
+  LEGAL_RD_SETTINGS_ENABLED_AI,
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -437,6 +467,42 @@ describe('native Legal fixed read cutover', () => {
     expect(reads[LEGAL_RD_LAW_TEXT_REVIEW]).toBe(
       'SELECT * FROM legal_text_reviews WHERE id=? AND item_id=? AND company_id=?',
     );
+    expect(reads[LEGAL_RD_RETENTION_POLICY]).toBe(
+      'SELECT * FROM legal_retention_policies WHERE id=? AND company_id=?',
+    );
+    expect(reads[LEGAL_RD_RETENTION_POLICY_APPROVED]).toBe(
+      "SELECT * FROM legal_retention_policies WHERE id=? AND company_id=? AND state='approved'",
+    );
+    expect(reads[LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE]).toBe(
+      "SELECT r.* FROM legal_retention_assignments r JOIN legal_retention_policies p ON p.id=r.policy_id AND p.version=r.policy_version AND p.state='approved' WHERE r.item_id=? AND r.eligible_at<=?",
+    );
+    expect(reads[LEGAL_RD_RETENTION_DESTRUCTION]).toBe(
+      'SELECT * FROM legal_destructions WHERE id=? AND item_id=?',
+    );
+    expect(reads[LEGAL_RD_SIGNING_ENVELOPE]).toBe(
+      'SELECT e.*,s.ordinal,s.state signer_state,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.id=? AND e.item_id=? AND s.user_id=?',
+    );
+    expect(reads[LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE]).toBe(
+      "SELECT 1 FROM legal_retention_assignments a JOIN legal_retention_policies p ON p.id=a.policy_id JOIN legal_items i ON i.id=a.item_id WHERE a.item_id=? AND a.policy_id=? AND a.policy_version=? AND p.version=a.policy_version AND p.state='approved' AND a.eligible_at<=? AND i.state IN ('archived','closed','completed','expired','terminated') AND NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=i.id AND h.state!='released')",
+    );
+    expect(reads[LEGAL_RD_LAW_SOURCE]).toBe(
+      "SELECT source_url FROM legal_law_sources WHERE id=? AND company_id=? AND state='active'",
+    );
+    expect(reads[LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED]).toBe(
+      "SELECT 1 FROM legal_law_source_checks WHERE source_id=? AND id<>? AND checksum=? AND state IN ('unchanged','pending_review','reviewed') LIMIT 1",
+    );
+    expect(reads[LEGAL_RD_RUNTIME_PRESERVATION]).toBe(
+      "SELECT x.manifest,x.item_id,item.company_id FROM legal_destructions x JOIN legal_items item ON item.id=x.item_id WHERE x.id=? AND x.state='executing' AND x.approved_by IS NOT NULL AND NOT EXISTS(SELECT 1 FROM legal_hold_targets target JOIN legal_holds hold ON hold.id=target.hold_id WHERE target.item_id=x.item_id AND hold.state<>'released')",
+    );
+    expect(reads[LEGAL_RD_RUNTIME_MINIO_PRESERVATION]).toBe(
+      "SELECT x.manifest FROM legal_destructions x WHERE x.id=? AND x.state='executing' AND NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=x.item_id AND h.state!='released')",
+    );
+    expect(reads[LEGAL_RD_SETTINGS_AI_ENABLED]).toBe(
+      'SELECT 1 FROM legal_settings WHERE company_id=? AND ai_enabled AND enabled',
+    );
+    expect(reads[LEGAL_RD_SETTINGS_ENABLED_AI]).toBe(
+      'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled AND ai_enabled',
+    );
   });
 
   it('plans a caller-unit guard from the owner contract and rejects wrong arity', () => {
@@ -468,6 +534,27 @@ describe('native Legal fixed read cutover', () => {
     );
     expect(guards.legal_guard_law_applicability_current).toBe(
       'EXISTS(SELECT 1 FROM legal_law_applicability WHERE id=? AND version=? AND state=\'pending\' AND NOT iam_same_person(created_by,?,company_id))',
+    );
+    expect(guards.legal_guard_retention_policy_version).toBe(
+      'EXISTS(SELECT 1 FROM legal_retention_policies WHERE id=? AND version=?)',
+    );
+    expect(guards.legal_guard_retention_no_hold).toBe(
+      "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state!='released')",
+    );
+    expect(guards.legal_guard_signing_envelope).toBe(
+      "EXISTS(SELECT 1 FROM legal_envelopes WHERE id=? AND state='sent' AND expires_at>?)",
+    );
+    expect(guards.legal_guard_law_review_retiring).toBe(
+      'EXISTS(SELECT 1 FROM legal_law_revisions WHERE id=? AND version=? AND state=? )',
+    );
+    expect(guards.legal_guard_law_review_current).toBe(
+      'EXISTS(SELECT 1 FROM legal_law_revisions WHERE id=? AND version=? AND state=? AND NOT iam_same_person(created_by,?,company_id))',
+    );
+    expect(guards.legal_guard_text_review_retiring).toBe(
+      'EXISTS(SELECT 1 FROM legal_text_reviews WHERE id=? AND version=? AND state=? )',
+    );
+    expect(guards.legal_guard_text_review_current).toBe(
+      'EXISTS(SELECT 1 FROM legal_text_reviews WHERE id=? AND version=? AND state=? AND NOT iam_same_person(created_by,?,company_id))',
     );
     const executed = nativeLegalGuard(
       LEGAL_GUARD_EXECUTED_APPROVAL,
@@ -560,7 +647,15 @@ describe('native Legal fixed read cutover', () => {
       readFile(new URL('../../../modules/legal/server/src/adapters/purchases.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/access.ts', import.meta.url), 'utf8'),
     ]);
-    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_law_')))
+    for (const kind of fixedKinds.filter(kind => [
+      LEGAL_RD_LAW_INSPECTION_OCR,
+      LEGAL_RD_LAW_SOURCE_ACTIVE,
+      LEGAL_RD_LAW_SOURCE_CHECK_PENDING,
+      LEGAL_RD_LAW_REVISION_APPROVED,
+      LEGAL_RD_LAW_APPLICABILITY_POINT,
+      LEGAL_RD_LAW_REVIEW,
+      LEGAL_RD_LAW_TEXT_REVIEW,
+    ].includes(kind)))
       expect(corpus).toContain(kind.toUpperCase());
     for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_ops_')))
       expect(operations).toContain(kind.toUpperCase());
@@ -568,6 +663,28 @@ describe('native Legal fixed read cutover', () => {
       expect(documents).toContain(kind.toUpperCase());
     expect(purchases).toContain('LEGAL_RD_ITEM_IMAGE');
     expect(access).toContain('LEGAL_RD_SETTINGS_ENABLED');
+    const [retention, signing, jobs, sourceWorker, preservation, minio, destruction] = await Promise.all([
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/retention.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/signing.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/jobs.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/law-source-worker.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/runtime-preservation-authority.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/runtime-minio-preservation-authority.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/legal/server/src/adapters/legal/destruction-worker.ts', import.meta.url), 'utf8'),
+    ]);
+    for (const kind of [LEGAL_RD_RETENTION_POLICY, LEGAL_RD_RETENTION_POLICY_APPROVED, LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE, LEGAL_RD_RETENTION_DESTRUCTION, LEGAL_GUARD_RETENTION_POLICY_VERSION, LEGAL_GUARD_RETENTION_NO_HOLD])
+      expect(retention).toContain(kind.toUpperCase());
+    expect(signing).toContain('LEGAL_RD_SIGNING_ENVELOPE');
+    expect(signing).toContain('LEGAL_GUARD_SIGNING_ENVELOPE');
+    expect(jobs).toContain('LEGAL_RD_SETTINGS_AI_ENABLED');
+    expect(jobs).toContain('LEGAL_RD_SETTINGS_ENABLED_AI');
+    expect(destruction).toContain('LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE');
+    expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE');
+    expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
+    expect(preservation).toContain('LEGAL_RD_RUNTIME_PRESERVATION');
+    expect(minio).toContain('LEGAL_RD_RUNTIME_MINIO_PRESERVATION');
+    for (const kind of [LEGAL_GUARD_LAW_REVIEW_RETIRING, LEGAL_GUARD_LAW_REVIEW_CURRENT, LEGAL_GUARD_TEXT_REVIEW_RETIRING, LEGAL_GUARD_TEXT_REVIEW_CURRENT])
+      expect(corpus).toContain(kind.toUpperCase());
   });
 
   it('keeps the SQL contract in the native owner and out of TypeScript', async () => {
@@ -586,7 +703,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 44]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 56]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

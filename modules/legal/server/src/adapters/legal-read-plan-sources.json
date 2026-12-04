@@ -42,5 +42,17 @@
   "legal_rd_document_submission": "SELECT u.*,s.item_id FROM legal_external_uploads u JOIN legal_shares s ON s.id=u.share_id WHERE u.id=?",
   "legal_rd_command_receipt": "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
   "legal_rd_law_review": "SELECT * FROM legal_law_revisions WHERE id=? AND rule_id=? AND company_id=?",
-  "legal_rd_law_text_review": "SELECT * FROM legal_text_reviews WHERE id=? AND item_id=? AND company_id=?"
+  "legal_rd_law_text_review": "SELECT * FROM legal_text_reviews WHERE id=? AND item_id=? AND company_id=?",
+  "legal_rd_retention_policy": "SELECT * FROM legal_retention_policies WHERE id=? AND company_id=?",
+  "legal_rd_retention_policy_approved": "SELECT * FROM legal_retention_policies WHERE id=? AND company_id=? AND state='approved'",
+  "legal_rd_retention_assignment_eligible": "SELECT r.* FROM legal_retention_assignments r JOIN legal_retention_policies p ON p.id=r.policy_id AND p.version=r.policy_version AND p.state='approved' WHERE r.item_id=? AND r.eligible_at<=?",
+  "legal_rd_retention_destruction": "SELECT * FROM legal_destructions WHERE id=? AND item_id=?",
+  "legal_rd_signing_envelope": "SELECT e.*,s.ordinal,s.state signer_state,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.id=? AND e.item_id=? AND s.user_id=?",
+  "legal_rd_destruction_assignment_eligible": "SELECT 1 FROM legal_retention_assignments a JOIN legal_retention_policies p ON p.id=a.policy_id JOIN legal_items i ON i.id=a.item_id WHERE a.item_id=? AND a.policy_id=? AND a.policy_version=? AND p.version=a.policy_version AND p.state='approved' AND a.eligible_at<=? AND i.state IN ('archived','closed','completed','expired','terminated') AND NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=i.id AND h.state!='released')",
+  "legal_rd_law_source": "SELECT source_url FROM legal_law_sources WHERE id=? AND company_id=? AND state='active'",
+  "legal_rd_law_source_check_unchanged": "SELECT 1 FROM legal_law_source_checks WHERE source_id=? AND id<>? AND checksum=? AND state IN ('unchanged','pending_review','reviewed') LIMIT 1",
+  "legal_rd_runtime_preservation": "SELECT x.manifest,x.item_id,item.company_id FROM legal_destructions x JOIN legal_items item ON item.id=x.item_id WHERE x.id=? AND x.state='executing' AND x.approved_by IS NOT NULL AND NOT EXISTS(SELECT 1 FROM legal_hold_targets target JOIN legal_holds hold ON hold.id=target.hold_id WHERE target.item_id=x.item_id AND hold.state<>'released')",
+  "legal_rd_runtime_minio_preservation": "SELECT x.manifest FROM legal_destructions x WHERE x.id=? AND x.state='executing' AND NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=x.item_id AND h.state!='released')",
+  "legal_rd_settings_ai_enabled": "SELECT 1 FROM legal_settings WHERE company_id=? AND ai_enabled AND enabled",
+  "legal_rd_settings_enabled_ai": "SELECT 1 FROM legal_settings WHERE company_id=? AND enabled AND ai_enabled"
 }

@@ -59,6 +59,18 @@ export const LEGAL_RD_DOCUMENT_SUBMISSION = 'legal_rd_document_submission';
 export const LEGAL_RD_COMMAND_RECEIPT = 'legal_rd_command_receipt';
 export const LEGAL_RD_LAW_REVIEW = 'legal_rd_law_review';
 export const LEGAL_RD_LAW_TEXT_REVIEW = 'legal_rd_law_text_review';
+export const LEGAL_RD_RETENTION_POLICY = 'legal_rd_retention_policy';
+export const LEGAL_RD_RETENTION_POLICY_APPROVED = 'legal_rd_retention_policy_approved';
+export const LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE = 'legal_rd_retention_assignment_eligible';
+export const LEGAL_RD_RETENTION_DESTRUCTION = 'legal_rd_retention_destruction';
+export const LEGAL_RD_SIGNING_ENVELOPE = 'legal_rd_signing_envelope';
+export const LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE = 'legal_rd_destruction_assignment_eligible';
+export const LEGAL_RD_LAW_SOURCE = 'legal_rd_law_source';
+export const LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED = 'legal_rd_law_source_check_unchanged';
+export const LEGAL_RD_RUNTIME_PRESERVATION = 'legal_rd_runtime_preservation';
+export const LEGAL_RD_RUNTIME_MINIO_PRESERVATION = 'legal_rd_runtime_minio_preservation';
+export const LEGAL_RD_SETTINGS_AI_ENABLED = 'legal_rd_settings_ai_enabled';
+export const LEGAL_RD_SETTINGS_ENABLED_AI = 'legal_rd_settings_enabled_ai';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
@@ -75,6 +87,13 @@ export const LEGAL_GUARD_EXECUTED_APPROVAL = 'legal_guard_executed_approval';
 export const LEGAL_GUARD_EXECUTED_AUTHORITY = 'legal_guard_executed_authority';
 export const LEGAL_GUARD_LAW_REVISION_CURRENT = 'legal_guard_law_revision_current';
 export const LEGAL_GUARD_LAW_APPLICABILITY_CURRENT = 'legal_guard_law_applicability_current';
+export const LEGAL_GUARD_RETENTION_POLICY_VERSION = 'legal_guard_retention_policy_version';
+export const LEGAL_GUARD_RETENTION_NO_HOLD = 'legal_guard_retention_no_hold';
+export const LEGAL_GUARD_SIGNING_ENVELOPE = 'legal_guard_signing_envelope';
+export const LEGAL_GUARD_LAW_REVIEW_RETIRING = 'legal_guard_law_review_retiring';
+export const LEGAL_GUARD_LAW_REVIEW_CURRENT = 'legal_guard_law_review_current';
+export const LEGAL_GUARD_TEXT_REVIEW_RETIRING = 'legal_guard_text_review_retiring';
+export const LEGAL_GUARD_TEXT_REVIEW_CURRENT = 'legal_guard_text_review_current';
 
 const MAX_SQL = 20_000;
 const MAX_VALUE = 200;

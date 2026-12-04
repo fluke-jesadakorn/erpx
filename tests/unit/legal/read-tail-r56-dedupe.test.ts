@@ -107,8 +107,11 @@ describe('legal read-tail r56 law point-guard and counsel-entry dedupe', () => {
     expect(corpus).not.toContain('legalLawSourceCurrentSql');
     expect(corpus).not.toContain('legalLawSourceCheckCurrentSql');
     expect(corpus).toContain('LEGAL_GUARD_LAW_APPLICABILITY_CURRENT');
-    expect(corpus).toContain('`EXISTS(${legalLawReviewCurrentSql(reviewTables[reviewKind].table,retiring)})`');
-    expect(worker).toContain('legalLawSourceCheckUnchangedSql()');
+    expect(corpus).toContain('LEGAL_GUARD_LAW_REVIEW_RETIRING');
+    expect(corpus).toContain('LEGAL_GUARD_LAW_REVIEW_CURRENT');
+    expect(corpus).toContain('LEGAL_GUARD_TEXT_REVIEW_RETIRING');
+    expect(corpus).toContain('LEGAL_GUARD_TEXT_REVIEW_CURRENT');
+    expect(worker).toContain('LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED');
     expect(features).toContain('legalCounselConflictClearedSql()');
     expect(features).toContain('legalCounselApprovedFeesSql()');
   });

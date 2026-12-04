@@ -10,5 +10,12 @@
   "legal_guard_executed_approval": "EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=? AND document_id=? AND document_hash=? AND decision='approved') AND NOT EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle>?)",
   "legal_guard_executed_authority": "EXISTS(SELECT 1 FROM legal_documents WHERE id=? AND item_id=?) AND NOT EXISTS(SELECT 1 FROM legal_disposals WHERE document_id=?)",
   "legal_guard_law_revision_current": "EXISTS(SELECT 1 FROM legal_law_revisions WHERE id=? AND rule_id=? AND state='approved')",
-  "legal_guard_law_applicability_current": "EXISTS(SELECT 1 FROM legal_law_applicability WHERE id=? AND version=? AND state='pending' AND NOT iam_same_person(created_by,?,company_id))"
+  "legal_guard_law_applicability_current": "EXISTS(SELECT 1 FROM legal_law_applicability WHERE id=? AND version=? AND state='pending' AND NOT iam_same_person(created_by,?,company_id))",
+  "legal_guard_retention_policy_version": "EXISTS(SELECT 1 FROM legal_retention_policies WHERE id=? AND version=?)",
+  "legal_guard_retention_no_hold": "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state!='released')",
+  "legal_guard_signing_envelope": "EXISTS(SELECT 1 FROM legal_envelopes WHERE id=? AND state='sent' AND expires_at>?)",
+  "legal_guard_law_review_retiring": "EXISTS(SELECT 1 FROM legal_law_revisions WHERE id=? AND version=? AND state=? )",
+  "legal_guard_law_review_current": "EXISTS(SELECT 1 FROM legal_law_revisions WHERE id=? AND version=? AND state=? AND NOT iam_same_person(created_by,?,company_id))",
+  "legal_guard_text_review_retiring": "EXISTS(SELECT 1 FROM legal_text_reviews WHERE id=? AND version=? AND state=? )",
+  "legal_guard_text_review_current": "EXISTS(SELECT 1 FROM legal_text_reviews WHERE id=? AND version=? AND state=? AND NOT iam_same_person(created_by,?,company_id))"
 }

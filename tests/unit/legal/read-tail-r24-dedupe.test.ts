@@ -18,7 +18,7 @@ describe('legal hold-target guard read prefix family (r24)', () => {
     expect(legalHoldTargetGuardPrefix).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  it('keeps one definition and no inline guard-prefix literals in the two callers', async () => {
+  it('keeps one definition and no inline guard-prefix literals in the one caller', async () => {
     const [shared, preservation, mutation, service] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/legal-read-tail-r24-sources.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/legal/server/src/adapters/runtime-preservation-authority.ts', import.meta.url), 'utf8'),
@@ -27,13 +27,14 @@ describe('legal hold-target guard read prefix family (r24)', () => {
     ]);
     expect(shared.match(/export const legalHoldTargetGuardPrefix/g) ?? []).toHaveLength(1);
     for (const [name, text, token] of [
-      ['preservation', preservation, '"+legalHoldTargetGuardPrefix+"'],
       ['mutation', mutation, '${legalHoldTargetGuardPrefix}'],
     ] as const) {
       expect(text, name).toMatch(/import\s*\{[^}]*legalHoldTargetGuardPrefix/);
       expect(text, name).toContain(token);
       expect(text, name).not.toContain(preDedupePrefix);
     }
+    expect(preservation).toContain('LEGAL_RD_RUNTIME_PRESERVATION');
+    expect(preservation).not.toContain('legalHoldTargetGuardPrefix');
     expect(service).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
     expect(service).not.toContain('legalHoldTargetGuardPrefix');
   });

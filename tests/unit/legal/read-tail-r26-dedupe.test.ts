@@ -33,7 +33,7 @@ describe('legal read-tail r26 parameterized family dedupe', () => {
     expect(shared.match(/export const legalVersionExistsSql/g) ?? []).toHaveLength(1);
     expect(governance).toContain('legalVersionExistsSql("legal_authorities")');
     expect(trust).toContain('legalVersionExistsSql("legal_trust_material")');
-    expect(retention).toContain('legalVersionExistsSql("legal_retention_policies")');
+    expect(retention).toContain('LEGAL_GUARD_RETENTION_POLICY_VERSION');
     for (const file of [governance, trust, retention]) {
       expect(file).not.toMatch(/EXISTS\(SELECT 1 FROM legal_\w+ WHERE id=\? AND version=\?\)/);
     }

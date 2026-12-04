@@ -37,7 +37,7 @@ describe('legal read-tail r33 state-constrained point-read family', () => {
     ]);
     expect(shared.match(/export const legalStatePointSql/g) ?? []).toHaveLength(1);
     expect(governance).toContain('legalStatePointSql("fields,sla_days","legal_intake_forms","company_id","approved")');
-    expect(sourceWorker).toContain('legalStatePointSql("source_url","legal_law_sources","company_id","active")');
+    expect(sourceWorker).toContain('LEGAL_RD_LAW_SOURCE');
     expect(knowledge).toContain("from '../native-lane-26/client'");
     expect(knowledge).not.toContain('legalStatePointSql("1","legal_text_reviews"');
     for (const [c, t, k, s] of members) {

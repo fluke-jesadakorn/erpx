@@ -74,7 +74,7 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     ]);
     expect(governance).toContain('legalVersionExistsSql("legal_authorities")');
     expect(trust).toContain('legalVersionExistsSql("legal_trust_material")');
-    expect(retention).toContain('legalVersionExistsSql("legal_retention_policies")');
+    expect(retention).toContain('LEGAL_GUARD_RETENTION_POLICY_VERSION');
     for (const file of [governance, trust, retention]) {
       expect(file).not.toMatch(/EXISTS\(SELECT 1 FROM legal_\w+ WHERE id=\? AND version=\?\)/);
     }
@@ -97,6 +97,6 @@ describe('legal read-tail r64 version-exists head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(135);
     expect(total).toBeLessThanOrEqual(134);
-    expect(total).toBe(35);
+    expect(total).toBe(30);
   });
 });

@@ -7,7 +7,6 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards,lock} from "@erpx/legal-server/adapters/legal/access";
@@ -16,10 +15,7 @@ import {createLegalRetentionApplication} from "@erpx/legal-server/application/re
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import { legalRetention } from '@erpx/collaboration-server/public/native/native-legal-retention';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {legalHoldGuardPrefix,legalHoldGuardSuffix} from '../legal-hold-guard-sources';
-import {legalRetentionPolicySelectSql} from '../legal-read-tail-r18-sources';
-import {legalVersionExistsSql} from '../legal-read-tail-r26-sources';
-import {legalByIdAndItemSql} from '../legal-read-tail-r27-sources';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_RETENTION_NO_HOLD,LEGAL_GUARD_RETENTION_POLICY_VERSION,LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,LEGAL_RD_RETENTION_DESTRUCTION,LEGAL_RD_RETENTION_POLICY,LEGAL_RD_RETENTION_POLICY_APPROVED} from '../native-legal-read';
 export {drainLegalDestruction} from "@erpx/legal-server/adapters/legal/destruction-worker";
 /** Exact projection of the native `retention` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
@@ -29,27 +25,27 @@ policies:async()=>({results:view?.policies??[]}),
 assignment:async()=>view?.assignment??null,
 requests:async()=>({results:view?.requests??[]}),
 async createPolicy(facts){return stage(await nativeRet.createPolicy(facts));},
-policy:(facts:{policyId:string | undefined;companyId:string;})=>db.prepare(legalRetentionPolicySelectSql).bind(facts.policyId,facts.companyId).first<{
+policy:(facts:{policyId:string | undefined;companyId:string;})=>nativeLegalReadFirst<{
           id: string;
           created_by: string;
           state: string;
           version: number;
-        }>(),
+        }>(LEGAL_RD_RETENTION_POLICY,[facts.policyId??null,facts.companyId],db),
 async decidePolicy(facts){return stage(await nativeRet.decidePolicy(facts));},
-approvedPolicy:(facts:{policyId:string | undefined;companyId:string;})=>db.prepare(`${legalRetentionPolicySelectSql} AND state='approved'`).bind(facts.policyId,facts.companyId).first<{ id: string; days: number; version: number }>(),
+approvedPolicy:(facts:{policyId:string | undefined;companyId:string;})=>nativeLegalReadFirst<{ id: string; days: number; version: number }>(LEGAL_RD_RETENTION_POLICY_APPROVED,[facts.policyId??null,facts.companyId],db),
 async assignRetention(facts){return stage(await nativeRet.assignRetention(facts));},
-eligibleAssignment:(facts:{id:string;now:number;})=>db.prepare("SELECT r.* FROM legal_retention_assignments r JOIN legal_retention_policies p ON p.id=r.policy_id AND p.version=r.policy_version AND p.state='approved' WHERE r.item_id=? AND r.eligible_at<=?").bind(facts.id,facts.now).first<{ policy_id: string; policy_version: number }>(),
+eligibleAssignment:(facts:{id:string;now:number;})=>nativeLegalReadFirst<{ policy_id: string; policy_version: number }>(LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,[facts.id,facts.now],db),
 async requestDestruction(facts){return stage(await nativeRet.requestDestruction(facts));},
-destruction:(facts:{requestId:string | undefined;id:string;})=>db.prepare(legalByIdAndItemSql("legal_destructions")).bind(facts.requestId,facts.id).first<{
+destruction:(facts:{requestId:string | undefined;id:string;})=>nativeLegalReadFirst<{
         id: string;
         state: string;
         requested_by: string;
         approved_by: string | null;
-      }>(),
+      }>(LEGAL_RD_RETENTION_DESTRUCTION,[facts.requestId??null,facts.id],db),
 async changeDestruction(facts){return stage(await nativeRet.changeDestruction(facts));},
 async advanceRecord(facts){return stage(await nativeRet.advanceRecord({now:facts.now,itemId:facts.id}));},
-requireRetentionPolicyVersion:(key,values)=>stage(assertion(db,key,"retention-policy-version",legalVersionExistsSql("legal_retention_policies"),values)),
-requireRetentionNoHold:(key,values)=>stage(assertion(db,key,"retention-no-hold",legalHoldGuardPrefix+"?"+legalHoldGuardSuffix,values)),
+requireRetentionPolicyVersion:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_RETENTION_POLICY_VERSION,key,"retention-policy-version",values,db)),
+requireRetentionNoHold:(key,values)=>stage(nativeLegalGuard(LEGAL_GUARD_RETENTION_NO_HOLD,key,"retention-no-hold",values,db)),
 guardChanges:(id,version,key,edit,allowFrozen)=>guards(db,a,id,version,key,edit,allowFrozen).map(stage),companyLock:()=>stage(lock(db,a.companyId)),event:async(id,action,note,version,identifier,now)=>stage(await nativeRet.event({id,action,note,version,identifier,now})),replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),commit:async(key,operation,input,id,version,result,writes)=>{const receipt=await nativeLegalCommandCommit(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_RETENTION_REPOSITORY_MISMATCH");return statement;}));await recordLegalRetentionExecution(db,a,key,operation,input);return receipt;},
 }});}
 export async function retentionView(db:SqlDatabase,a:WorkContext,id?:string){requirePermission(a,"legal.read");if(await legalPackageEnforcementMode()!=="disabled"){if(id)await requireLegalItemPurchasedRead(db,a,await access(db,a,id),["legal.obligations"]);else if((await legalPurchaseControls(db,a))?.["legal.obligations"]?.history===false)throw new ApiError(403,"PACKAGE_REQUIRED","Legal obligations history is required.");}const view=await nativeLegalAuxiliaryRead<LegalRetentionRead>(a,'retention',id);return application(db,a,view).retentionView(id);}

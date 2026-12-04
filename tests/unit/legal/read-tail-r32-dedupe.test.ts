@@ -90,7 +90,7 @@ describe('legal read-tail r32 parameterized family dedupe', () => {
     expect(worker).not.toContain(approved);
     expect(worker).not.toContain(executing);
     expect((worker.match(/FOR UPDATE OF x,i/g) ?? []).length).toBe(2);
-    expect((worker.match(/SELECT /g) ?? []).length).toBe(3);
+    expect((worker.match(/SELECT /g) ?? []).length).toBe(2);
     expect(head('x', 'approved')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
   });
 

@@ -39,7 +39,7 @@ const members = [
 
 const callers: Record<string, number> = {
   'legal/portal.ts': 0,
-  'legal/signing.ts': 1,
+  'legal/signing.ts': 0,
   'legal/operations.ts': 0,
   'legal/integrations.ts': 1,
 };

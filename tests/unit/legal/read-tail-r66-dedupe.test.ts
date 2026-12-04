@@ -74,7 +74,8 @@ describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
     expect(documents).toContain('LEGAL_GUARD_EXECUTED_AUTHORITY');
     expect(documents).not.toContain('legalExistsPointGuardHeadSql');
     expect(governance).toContain("legalExistsPointGuardHeadSql('legal_intake_forms','id')");
-    expect(signing).toContain("legalExistsPointGuardHeadSql('legal_envelopes','id')");
+    expect(signing).toContain('LEGAL_GUARD_SIGNING_ENVELOPE');
+    expect(signing).not.toContain('legalExistsPointGuardHeadSql');
     expect(documents).not.toContain('EXISTS(SELECT 1 FROM legal_approvals WHERE item_id=? AND cycle=?');
     expect(governance).not.toContain('EXISTS(SELECT 1 FROM legal_intake_forms WHERE id=? AND version=?');
     expect(signing).not.toContain("EXISTS(SELECT 1 FROM legal_envelopes WHERE id=? AND state='sent'");
@@ -97,6 +98,6 @@ describe('legal read-tail r66 EXISTS point-guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(133);
     expect(total).toBeLessThanOrEqual(132);
-    expect(total).toBe(35);
+    expect(total).toBe(30);
   });
 });

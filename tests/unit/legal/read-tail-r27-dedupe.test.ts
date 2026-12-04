@@ -34,7 +34,7 @@ describe('legal read-tail r27 parameterized family dedupe', () => {
     expect(shared.match(/export const legalByIdAndItemSql/g) ?? []).toHaveLength(1);
     expect(governance).toContain('legalByIdAndItemSql("legal_authorities")');
     expect(approval).toContain('legalApprovalFacts');
-    expect(retention).toContain('legalByIdAndItemSql("legal_destructions")');
+    expect(retention).toContain('LEGAL_RD_RETENTION_DESTRUCTION');
     expect(features).toContain('legalByIdAndItemSql(featureSpecs[facts.capability].table)');
     for (const file of [governance, approval, retention, features]) {
       expect(file).not.toMatch(/SELECT \* FROM (legal_\w+|\$\{featureSpecs\[facts\.capability\]\.table\}) WHERE id=\? AND item_id=\?/);

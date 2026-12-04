@@ -7,9 +7,9 @@ import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {validateLegalDestructionSources,sealLegalDestructionSources} from "@erpx/legal-server/adapters/legal/destruction-sources";
 import {createLegalDestructionWorker,type LegalDestructionWork} from "@erpx/legal-server/application/destruction-worker";
 import { legalDestructionWorker } from '@erpx/collaboration-server/public/native/native-legal-destruction-worker';
-import {legalHoldGuardPrefix,legalHoldGuardSuffix} from '../legal-hold-guard-sources';
 import {legalHoldActiveSql} from '../legal-read-tail-r23-sources';
 import {legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
+import {nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE} from '../native-legal-read';
 /** Byte-identical Legal destruction-by-id row-lock head (continued read-tail
  * family). One renderer for the two state-specific point reads; each caller
  * appends its fixed row-lock tail and keeps its own single bind. The state is a
@@ -26,7 +26,7 @@ approvedDestruction:(facts:{id:string;})=>db.prepare(legalDestructionByIdLockSql
           policy_id: string;
           policy_version: number;
         }>(),
-stillEligible:(facts:{item_id:string;policy_id:string;policy_version:number;now:number;})=>db.prepare("SELECT 1 FROM legal_retention_assignments a JOIN legal_retention_policies p ON p.id=a.policy_id JOIN legal_items i ON i.id=a.item_id WHERE a.item_id=? AND a.policy_id=? AND a.policy_version=? AND p.version=a.policy_version AND p.state='approved' AND a.eligible_at<=? AND i.state IN ('archived','closed','completed','expired','terminated') AND "+legalHoldGuardPrefix+"i.id"+legalHoldGuardSuffix).bind(facts.item_id,facts.policy_id,facts.policy_version,facts.now).first(),
+stillEligible:(facts:{item_id:string;policy_id:string;policy_version:number;now:number;})=>nativeLegalReadFirst(LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,[facts.item_id,facts.policy_id,facts.policy_version,facts.now],db),
 blockDestruction:async (facts:{id:string;})=>{await (await nw.block(facts)).run();},
 startExecution:async (facts:{now:number;id:string;})=>{await (await nw.start(facts)).run();},
 recordStarted:async (facts:{identifier:string;fact1:string;now:number;item_id:string;})=>{await (await nw.startedEvent(facts)).run();},

@@ -2,6 +2,6 @@ import {runtimeMinioMutationAuthority} from "@erpx/legal-server/adapters/runtime
 import {requireLegalRetentionDeletion} from "@erpx/legal-server/adapters/retention-execution";
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {legalHoldGuardPrefix,legalHoldGuardSuffix} from './legal-hold-guard-sources';
+import {nativeLegalReadFirst,LEGAL_RD_RUNTIME_MINIO_PRESERVATION} from './native-legal-read';
 /** Original remote-store authority; all facts join the supplied preservation transaction. */
-export function runtimeMinioPreservationAuthority(db:SqlDatabase){return {...runtimeMinioMutationAuthority(db),destruction:async(id:string)=>{await requireLegalRetentionDeletion(db,id);return db.prepare("SELECT x.manifest FROM legal_destructions x WHERE x.id=? AND x.state='executing' AND "+legalHoldGuardPrefix+"x.item_id"+legalHoldGuardSuffix).bind(id).first<{manifest:string}>();}};}
+export function runtimeMinioPreservationAuthority(db:SqlDatabase){return {...runtimeMinioMutationAuthority(db),destruction:async(id:string)=>{await requireLegalRetentionDeletion(db,id);return nativeLegalReadFirst<{manifest:string}>(LEGAL_RD_RUNTIME_MINIO_PRESERVATION,[id],db);}};}

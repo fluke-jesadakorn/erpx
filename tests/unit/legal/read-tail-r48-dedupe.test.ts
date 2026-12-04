@@ -117,7 +117,7 @@ describe('legal read-tail r48 compound corpus source-clean and members/settings 
     expect(r9).not.toContain('"SELECT 1 FROM legal_settings WHERE company_id=? AND enabled"');
     expect(jobs).not.toContain('"SELECT 1 FROM legal_settings WHERE company_id=? AND ai_enabled AND enabled"');
     expect(r9).toContain("legalSettingsWhereHead('company_id=? AND enabled')");
-    expect(jobs).toContain("legalSettingsWhereHead('company_id=? AND ai_enabled AND enabled')");
+    expect(jobs).toContain('LEGAL_RD_SETTINGS_AI_ENABLED');
     expect(corpus).toContain("legalCorpusSourceCleanHead(`d.item_id=? AND i.company_id=? AND d.checksum=?");
   });
 
@@ -200,6 +200,6 @@ describe('legal read-tail r48 compound corpus source-clean and members/settings 
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(112);
-    expect(total).toBe(35);
+    expect(total).toBe(30);
   });
 });

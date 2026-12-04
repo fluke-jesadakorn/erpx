@@ -93,9 +93,22 @@ pub const LEGAL_RD_DOCUMENT_SUBMISSION: &str = "legal_rd_document_submission";
 pub const LEGAL_RD_COMMAND_RECEIPT: &str = "legal_rd_command_receipt";
 pub const LEGAL_RD_LAW_REVIEW: &str = "legal_rd_law_review";
 pub const LEGAL_RD_LAW_TEXT_REVIEW: &str = "legal_rd_law_text_review";
+pub const LEGAL_RD_RETENTION_POLICY: &str = "legal_rd_retention_policy";
+pub const LEGAL_RD_RETENTION_POLICY_APPROVED: &str = "legal_rd_retention_policy_approved";
+pub const LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE: &str = "legal_rd_retention_assignment_eligible";
+pub const LEGAL_RD_RETENTION_DESTRUCTION: &str = "legal_rd_retention_destruction";
+pub const LEGAL_RD_SIGNING_ENVELOPE: &str = "legal_rd_signing_envelope";
+pub const LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE: &str =
+    "legal_rd_destruction_assignment_eligible";
+pub const LEGAL_RD_LAW_SOURCE: &str = "legal_rd_law_source";
+pub const LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED: &str = "legal_rd_law_source_check_unchanged";
+pub const LEGAL_RD_RUNTIME_PRESERVATION: &str = "legal_rd_runtime_preservation";
+pub const LEGAL_RD_RUNTIME_MINIO_PRESERVATION: &str = "legal_rd_runtime_minio_preservation";
+pub const LEGAL_RD_SETTINGS_AI_ENABLED: &str = "legal_rd_settings_ai_enabled";
+pub const LEGAL_RD_SETTINGS_ENABLED_AI: &str = "legal_rd_settings_enabled_ai";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 44] = [
+pub const LEGAL_RD_KINDS: [&str; 56] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -140,6 +153,18 @@ pub const LEGAL_RD_KINDS: [&str; 44] = [
     LEGAL_RD_COMMAND_RECEIPT,
     LEGAL_RD_LAW_REVIEW,
     LEGAL_RD_LAW_TEXT_REVIEW,
+    LEGAL_RD_RETENTION_POLICY,
+    LEGAL_RD_RETENTION_POLICY_APPROVED,
+    LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE,
+    LEGAL_RD_RETENTION_DESTRUCTION,
+    LEGAL_RD_SIGNING_ENVELOPE,
+    LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,
+    LEGAL_RD_LAW_SOURCE,
+    LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED,
+    LEGAL_RD_RUNTIME_PRESERVATION,
+    LEGAL_RD_RUNTIME_MINIO_PRESERVATION,
+    LEGAL_RD_SETTINGS_AI_ENABLED,
+    LEGAL_RD_SETTINGS_ENABLED_AI,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -178,9 +203,16 @@ pub const LEGAL_GUARD_EXECUTED_APPROVAL: &str = "legal_guard_executed_approval";
 pub const LEGAL_GUARD_EXECUTED_AUTHORITY: &str = "legal_guard_executed_authority";
 pub const LEGAL_GUARD_LAW_REVISION_CURRENT: &str = "legal_guard_law_revision_current";
 pub const LEGAL_GUARD_LAW_APPLICABILITY_CURRENT: &str = "legal_guard_law_applicability_current";
+pub const LEGAL_GUARD_RETENTION_POLICY_VERSION: &str = "legal_guard_retention_policy_version";
+pub const LEGAL_GUARD_RETENTION_NO_HOLD: &str = "legal_guard_retention_no_hold";
+pub const LEGAL_GUARD_SIGNING_ENVELOPE: &str = "legal_guard_signing_envelope";
+pub const LEGAL_GUARD_LAW_REVIEW_RETIRING: &str = "legal_guard_law_review_retiring";
+pub const LEGAL_GUARD_LAW_REVIEW_CURRENT: &str = "legal_guard_law_review_current";
+pub const LEGAL_GUARD_TEXT_REVIEW_RETIRING: &str = "legal_guard_text_review_retiring";
+pub const LEGAL_GUARD_TEXT_REVIEW_CURRENT: &str = "legal_guard_text_review_current";
 
 /// Every fixed guard kind in contract order.
-pub const LEGAL_GUARD_KINDS: [&str; 12] = [
+pub const LEGAL_GUARD_KINDS: [&str; 19] = [
     LEGAL_GUARD_LAW_SOURCE_CURRENT,
     LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT,
     LEGAL_GUARD_SETTINGS_ENABLED,
@@ -193,6 +225,13 @@ pub const LEGAL_GUARD_KINDS: [&str; 12] = [
     LEGAL_GUARD_EXECUTED_AUTHORITY,
     LEGAL_GUARD_LAW_REVISION_CURRENT,
     LEGAL_GUARD_LAW_APPLICABILITY_CURRENT,
+    LEGAL_GUARD_RETENTION_POLICY_VERSION,
+    LEGAL_GUARD_RETENTION_NO_HOLD,
+    LEGAL_GUARD_SIGNING_ENVELOPE,
+    LEGAL_GUARD_LAW_REVIEW_RETIRING,
+    LEGAL_GUARD_LAW_REVIEW_CURRENT,
+    LEGAL_GUARD_TEXT_REVIEW_RETIRING,
+    LEGAL_GUARD_TEXT_REVIEW_CURRENT,
 ];
 
 static LEGAL_GUARDS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -381,7 +420,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "d2a9349e05dfa754747f50f9016221d9e9962df855bce911f2c7b8a39c12ab66"
+            "6316684a582eea4e93f98a42bb9882de94e361594cc386745f996845a8db999e"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -415,6 +454,16 @@ mod tests {
                 "SELECT * FROM legal_events WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 100"
             )
         );
+        assert_eq!(
+            legal_read_plan_sql(LEGAL_RD_RETENTION_POLICY),
+            Some("SELECT * FROM legal_retention_policies WHERE id=? AND company_id=?")
+        );
+        assert_eq!(
+            legal_read_plan_sql(LEGAL_RD_SIGNING_ENVELOPE),
+            Some(
+                "SELECT e.*,s.ordinal,s.state signer_state,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.id=? AND e.item_id=? AND s.user_id=?"
+            )
+        );
         assert!(legal_read_plan_sql("legal_rd_unknown").is_none());
         assert!(legal_read_plan_sql(LEGAL_GUARD_LAW_SOURCE_CURRENT).is_none());
     }
@@ -423,7 +472,7 @@ mod tests {
     fn guard_contract_is_exact_bounded_and_outside_the_read_registry() {
         assert_eq!(
             digest(LEGAL_GUARD_PLAN_SOURCES_JSON),
-            "6ddf8ba9a1867e58e338482317055ff5a768be07bf176ed2340ac47cf8d85af6"
+            "2b91d2714bdcca9e6e52acc529db373c14fa08052b002f987c9cf8c09878b208"
         );
         let guards = legal_guards();
         assert_eq!(guards.len(), LEGAL_GUARD_KINDS.len());
@@ -452,6 +501,12 @@ mod tests {
             legal_guard_plan_sql(LEGAL_GUARD_LAW_SOURCE_CURRENT),
             Some(
                 "EXISTS(SELECT 1 FROM legal_law_sources WHERE id=? AND company_id=? AND rule_id=? AND state='active')"
+            )
+        );
+        assert_eq!(
+            legal_guard_plan_sql(LEGAL_GUARD_RETENTION_NO_HOLD),
+            Some(
+                "NOT EXISTS(SELECT 1 FROM legal_hold_targets t JOIN legal_holds h ON h.id=t.hold_id WHERE t.item_id=? AND h.state!='released')"
             )
         );
         assert!(plan_legal_read(
