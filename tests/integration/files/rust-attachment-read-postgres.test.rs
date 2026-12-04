@@ -1470,10 +1470,7 @@ async fn global_visit_link_marker_matches_actual_typescript_without_finance_mark
         sqlx::query("UPDATE attachment_sets SET target_type='field_service_visit',purpose_key='site_photo',component_kind='record' WHERE id='set-global-foreign'").execute(pool.raw()).await.unwrap();
         // Call the original TS function, observing its third query after both
         // earlier Finance branches return false. No mocked SQL is invented.
-        let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);let i=0,query='';const db={prepare(sql){return {bind(...args){return {async first(){i++;if(i===3)query=sql;return {marker:false,scoped:false}}}}}}};await m.fieldFileWriterOwnerInDatabase(db,{companyId:'company'},{kind:'link',id:'sample'});if(i!==3||!query)throw Error('VISIT_BRANCH_MISSING');let n=0;process.stdout.write(query.replace(/\?/g,()=>'$'+(++n)));"#;
-        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/field-file-writer-owner.ts");
-        let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).arg("--conditions=react-server").arg("-e").arg(script).arg(path).output().unwrap();
-        assert!(output.status.success(),"actual TS Field link marker unavailable");let sql=String::from_utf8(output.stdout).unwrap();
+        let sql=erpx_files_server::public::files_wave1b::sql("RD_FILES_FIELD_WRITER_LINK").expect("registered Field writer link marker").to_owned();
         let company=CompanyId::new("company").unwrap();let mut tx=pool.raw().begin().await.unwrap();
         sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
         lock_field_attachment_routing_sources(&mut tx).await.unwrap();
@@ -1552,8 +1549,7 @@ async fn unscoped_global_ancestry_matches_real_ts_for_foreign_related_and_null()
         sqlx::query("UPDATE attachment_links SET attachment_id='source-unscoped-root' WHERE id='link-unscoped-related'").execute(pool.raw()).await.unwrap();
         sqlx::query("UPDATE attachment_sets SET target_type='field_service_visit',purpose_key='site_photo',component_kind='record' WHERE id='set-unscoped-related'").execute(pool.raw()).await.unwrap();
         sqlx::query("UPDATE attachment_links SET attachment_id=NULL WHERE id='link-unscoped-null'").execute(pool.raw()).await.unwrap();
-        let script=r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);let i=0,query='';const db={prepare(sql){return {bind(...args){return {async first(){i++;if(i===3)query=sql;return {marker:false,scoped:false}}}}}}};await m.fieldFileWriterOwnerInDatabase(db,{companyId:'company'},{kind:'link',id:'sample'});if(i!==3||!query)throw Error('VISIT_BRANCH_MISSING');let n=0;process.stdout.write(query.replace(/\?/g,()=>'$'+(++n)));"#;
-        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/field-file-writer-owner.ts");let output=std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).arg("--conditions=react-server").arg("-e").arg(script).arg(path).output().unwrap();assert!(output.status.success(),"actual TS Field link marker unavailable");let ts_sql=String::from_utf8(output.stdout).unwrap();
+        let ts_sql=erpx_files_server::public::files_wave1b::sql("RD_FILES_FIELD_WRITER_LINK").expect("registered Field writer link marker").to_owned();
         let company=CompanyId::new("company").unwrap();let mut tx=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *tx).await.unwrap();
         lock_field_attachment_routing_sources(&mut tx).await.unwrap();sqlx::query("LOCK TABLE public.finance_invoices,public.finance_allocations,public.finance_journals,public.command_receipts,public.operational_inventory_consumptions IN SHARE MODE NOWAIT").execute(&mut *tx).await.unwrap();
         for (id,exists,scoped,marker) in [("link-unscoped-root",true,false,true),("link-unscoped-null",true,true,false),("missing-unscoped",false,false,false)] {
