@@ -173,6 +173,20 @@ export const PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE = 'people_payroll_rd_roster_templ
 export const PEOPLE_PAYROLL_RD_ROSTER_TIMEZONE = 'people_payroll_rd_roster_timezone';
 export const PEOPLE_PAYROLL_RD_ROSTER_WEEK_EXISTS = 'people_payroll_rd_roster_week_exists';
 export const PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE_ACTIVE = 'people_payroll_rd_roster_template_active';
+export const PEOPLE_PAYROLL_RD_ROSTER_TIMES = 'people_payroll_rd_roster_times';
+export const PEOPLE_PAYROLL_RD_ROSTER_ISSUE_TIME = 'people_payroll_rd_roster_issue_time';
+export const PEOPLE_PAYROLL_RD_ROSTER_LEAVE_ISSUE = 'people_payroll_rd_roster_leave_issue';
+export const PEOPLE_PAYROLL_RD_ROSTER_OVERLAP_ISSUE = 'people_payroll_rd_roster_overlap_issue';
+export const PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER = 'people_payroll_rd_roster_shifts_active_order';
+export const PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE = 'people_payroll_rd_roster_shifts_active';
+export const PEOPLE_PAYROLL_RD_ROSTER_REQUEST_PENDING = 'people_payroll_rd_roster_request_pending';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_WEEKS = 'people_payroll_rd_roster_data_weeks';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_SHIFTS = 'people_payroll_rd_roster_data_shifts';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENTS = 'people_payroll_rd_roster_data_assignments';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_TEMPLATES = 'people_payroll_rd_roster_data_templates';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_REQUESTS = 'people_payroll_rd_roster_data_requests';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENT = 'people_payroll_rd_roster_data_assignment';
+export const PEOPLE_PAYROLL_RD_ROSTER_DATA_HISTORY = 'people_payroll_rd_roster_data_history';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

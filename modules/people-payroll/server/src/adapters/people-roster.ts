@@ -1,10 +1,9 @@
-import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd36SinglePred, ppRd36ThreePred} from './pp-read-tail-r36-sources';
 import { ppRd58RosterShiftsByWeekSql } from './pp-read-tail-r58-sources';
 import { rosterAssignmentById, rosterAssignmentsByShift } from './pp-read-tail-r53-native';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { nativePpLock, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_ROSTER_WEEK, PEOPLE_PAYROLL_RD_ROSTER_SHIFT, PEOPLE_PAYROLL_RD_ROSTER_CAPACITY, PEOPLE_PAYROLL_RD_ROSTER_NOTICE, PEOPLE_PAYROLL_RD_ROSTER_REQUEST, PEOPLE_PAYROLL_RD_ROSTER_PARTICIPANTS, PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE, PEOPLE_PAYROLL_RD_ROSTER_TIMEZONE, PEOPLE_PAYROLL_RD_ROSTER_WEEK_EXISTS, PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE_ACTIVE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_ROSTER_WEEK, PEOPLE_PAYROLL_RD_ROSTER_SHIFT, PEOPLE_PAYROLL_RD_ROSTER_CAPACITY, PEOPLE_PAYROLL_RD_ROSTER_NOTICE, PEOPLE_PAYROLL_RD_ROSTER_REQUEST, PEOPLE_PAYROLL_RD_ROSTER_PARTICIPANTS, PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE, PEOPLE_PAYROLL_RD_ROSTER_TIMEZONE, PEOPLE_PAYROLL_RD_ROSTER_WEEK_EXISTS, PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE_ACTIVE, PEOPLE_PAYROLL_RD_ROSTER_TIMES, PEOPLE_PAYROLL_RD_ROSTER_ISSUE_TIME, PEOPLE_PAYROLL_RD_ROSTER_LEAVE_ISSUE, PEOPLE_PAYROLL_RD_ROSTER_OVERLAP_ISSUE, PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER, PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE, PEOPLE_PAYROLL_RD_ROSTER_REQUEST_PENDING, PEOPLE_PAYROLL_RD_ROSTER_DATA_WEEKS, PEOPLE_PAYROLL_RD_ROSTER_DATA_SHIFTS, PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENTS, PEOPLE_PAYROLL_RD_ROSTER_DATA_TEMPLATES, PEOPLE_PAYROLL_RD_ROSTER_DATA_REQUESTS, PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENT, PEOPLE_PAYROLL_RD_ROSTER_DATA_HISTORY } from './native-people-payroll-read';
 import "server-only";
 import { rosterMonday, type RosterWeek, type RosterShift, type RosterAssignment, type RosterRequest, type ShiftTemplate, type RosterHistory } from "@erpx/people-payroll-ui/lib/people-roster";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -23,22 +22,12 @@ import { rosterNotifications } from '@erpx/collaboration-server/public/native/na
 import { rosterIdentityFacts } from '@erpx/identity-access-server/public/people-roster-facts';
 import { rosterCommandSchema, type RosterCommand } from '@erpx/people-payroll-server/domain/roster';
 import { rosterPurchasedAccess, rosterPurchasePurpose, withRosterCoveragePurchasedTransaction, withRosterPurchasedTransaction } from '@erpx/people-payroll-server/adapters/roster-purchases';
-const pending = "('pending_coworker','pending_manager')";
 function context(database: SqlDatabase, purchase?: {actor: WorkContext; input: RosterCommand; key: string}, coverage?: (companyId: string) => Promise<boolean>): PeopleRosterPorts<SqlStatement> {
     return { repository: { readDepartments(...args) { return rosterOrganizationFacts(database).readDepartments(...args); },
             readWeek(fact0: string, fact1: string) { return nativePeoplePayrollReadAll<RosterWeek>(PEOPLE_PAYROLL_RD_ROSTER_WEEK, [fact0, fact1], database).then(r => r.results[0] ?? null); },
             readShift(fact0: string, fact1: string) { return nativePeoplePayrollReadAll<ShiftWithWeek>(PEOPLE_PAYROLL_RD_ROSTER_SHIFT, [fact0, fact1], database).then(r => r.results[0] ?? null); },
             readTimes(fact0: string, fact1: string, fact2: string, fact3: string, fact4: string, fact5: string, fact6: string, fact7: string, fact8: string, fact9: string) {
-                return database.prepare(`SELECT
-    (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,
-    (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,
-    to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD HH24:MI') local_start,
-    to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD HH24:MI') local_end`).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9).first<{
-                    starts_at: number;
-                    ends_at: number;
-                    local_start: string;
-                    local_end: string;
-                }>();
+                return nativePeoplePayrollReadAll<{ starts_at: number; ends_at: number; local_start: string; local_end: string }>(PEOPLE_PAYROLL_RD_ROSTER_TIMES, [fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9], database).then(r => r.results[0] ?? null);
             },
             readRosterGaps(...args) { return rosterOrganizationFacts(database).readRosterGaps(...args); },
             async readEscalateRosterCoverage(...args) {
@@ -50,23 +39,13 @@ function context(database: SqlDatabase, purchase?: {actor: WorkContext; input: R
             },
             applyEscalateRosterCoverage(...args) { return rosterNotifications(database).applyEscalateRosterCoverage(...args); },
             readAssignmentIssues(fact0: number, fact1: string, fact2: number, fact3: string) {
-                return database.prepare("SELECT to_char(to_timestamp(?::bigint/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') first_day,to_char(to_timestamp((?::bigint-1)/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') last_day").bind(fact0, fact1, fact2, fact3).first<{
-                    first_day: string;
-                    last_day: string;
-                }>();
+                return nativePeoplePayrollReadAll<{ first_day: string; last_day: string }>(PEOPLE_PAYROLL_RD_ROSTER_ISSUE_TIME, [fact0, fact1, fact2, fact3], database).then(r => r.results[0] ?? null);
             },
             readAssignmentIssues2(fact0: string, fact1: string, fact2: string, fact3: string) {
-                return database.prepare(`SELECT l.id FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id
-    WHERE l.company_id=? AND l.state='approved' AND coalesce(l.person_id,e.person_id)=?
-    AND EXISTS(SELECT 1 FROM (
- SELECT ds.leave_date::date absence_date FROM leave_day_segments ds WHERE ds.request_id=l.id AND ds.company_id=l.company_id
- UNION ALL SELECT generate_series(l.start_date::date,coalesce(l.end_date::date,l.start_date::date+l.days::int-1),interval '1 day')::date WHERE NOT EXISTS(SELECT 1 FROM leave_day_segments ds WHERE ds.request_id=l.id)
- ) absence WHERE absence_date<=?::date AND absence_date>=?::date) LIMIT 1`).bind(fact0, fact1, fact2, fact3).first<Record<string, unknown>>();
+                return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_ROSTER_LEAVE_ISSUE, [fact0, fact1, fact2, fact3], database).then(r => r.results[0] ?? null);
             },
             readAssignmentIssues3(fact0: string, fact1: string, fact2: number, fact3: number, fact4: string) {
-                return database.prepare(`SELECT a.id FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id
-    WHERE w.company_id=? AND a.person_id=? AND a.state='assigned' AND s.state='active' AND s.starts_at<? AND s.ends_at>?
-    AND NOT (a.id=ANY(?::text[])) LIMIT 1`).bind(fact0, fact1, fact2, fact3, fact4).first<Record<string, unknown>>();
+                return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_ROSTER_OVERLAP_ISSUE, [fact0, fact1, fact2, fact3, fact4], database).then(r => r.results[0] ?? null);
             },
             readCapacity(fact0: string, fact1: string) {
                 return nativePeoplePayrollReadAll<{ n: number }>(PEOPLE_PAYROLL_RD_ROSTER_CAPACITY, [fact0, fact1], database).then(r => r.results[0] ?? null);
@@ -100,10 +79,10 @@ function context(database: SqlDatabase, purchase?: {actor: WorkContext; input: R
             readRosterCommand3(fact0: string) { return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_ROSTER_TIMEZONE, [fact0], database).then(r => r.results[0] ?? null); },
             readRosterCommand4(fact0: string, fact1: string, fact2: string) { return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_ROSTER_WEEK_EXISTS, [fact0, fact1, fact2], database).then(r => r.results[0] ?? null); },
             applyRosterCommand3(fact0: string, fact1: string, fact2: string | null, fact3: string, fact4: string, fact5: string, fact6: string, fact7: number, fact8: number) { return nativePpStatement('people_roster_stmt_9').bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8).run(); },
-            async readRosterCommand5(fact0: string) { return (await database.prepare(ppRd58RosterShiftsByWeekSql(" AND state='active' ORDER BY starts_at,id")).bind(fact0).all<RosterShift>()).results; },
+            async readRosterCommand5(fact0: string) { return (await nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE_ORDER, [fact0], database)).results; },
             applyRosterCommand4(fact0: string, fact1: string, fact2: string | null, fact3: string, fact4: string, fact5: string, fact6: string, fact7: number, fact8: number, fact9: number) { return nativePpStatement('people_roster_stmt_10').bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9).run(); },
             readRosterCommand6(fact0: string) { return rosterAssignmentsByShift<RosterAssignment>(database, fact0); },
-            async readRosterCommand7(fact0: string) { return (await database.prepare(ppRd58RosterShiftsByWeekSql(" AND state='active'")).bind(fact0).all<RosterShift>()).results; },
+            async readRosterCommand7(fact0: string) { return (await nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_SHIFTS_ACTIVE, [fact0], database)).results; },
             readRosterCommand8(fact0: string) { return rosterAssignmentsByShift<RosterAssignment>(database, fact0); },
             applyRosterCommand5(fact0: string, fact1: number, fact2: string) { return nativePpStatement('people_roster_stmt_11').bind(fact0, fact1, fact2).run(); },
             readRosterCommand9(fact0: string, fact1: string, fact2: string) { return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_ROSTER_TEMPLATE_ACTIVE, [fact0, fact1, fact2], database).then(r => r.results[0] ?? null); },
@@ -120,27 +99,20 @@ function context(database: SqlDatabase, purchase?: {actor: WorkContext; input: R
             readRosterCommand13(fact0: number, fact1: string) { return nativePpStatement('people_roster_stmt_17').bind(fact0, fact1).first<RosterWeek>(); },
             readRosterCommand14(fact0: string) { return rosterAssignmentById<RosterAssignment>(database, fact0); },
             readRosterCommand15(fact0: string) { return rosterAssignmentById<RosterAssignment>(database, fact0); },
-            readRosterCommand16(fact0: string, fact1: string, fact2: string) { return database.prepare(`SELECT 1 FROM people_roster_requests WHERE company_id=? AND requester_person_id=? AND target_shift_id=? AND state IN ${pending}`).bind(fact0, fact1, fact2).first<Record<string, unknown>>(); },
+            readRosterCommand16(fact0: string, fact1: string, fact2: string) { return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_ROSTER_REQUEST_PENDING, [fact0, fact1, fact2], database).then(r => r.results[0] ?? null); },
             applyRosterCommand11(fact0: string, fact1: string, fact2: string, fact3: "extra" | "move" | "swap", fact4: string, fact5: string | null, fact6: string | null, fact7: number | null, fact8: string, fact9: string | null, fact10: number | null, fact11: "pending_coworker" | "pending_manager" | "approved" | "rejected" | "withdrawn" | "invalidated", fact12: string, fact13: string, fact14: number, fact15: number) { return nativePpStatement('people_roster_stmt_18').bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9, fact10, fact11, fact12, fact13, fact14, fact15).run(); },
-            async readRosterCommand17(fact0: string) { return (await database.prepare("SELECT id FROM people_roster_shifts WHERE id=ANY(?::text[]) ORDER BY id FOR UPDATE").bind(fact0).all<Record<string, unknown>>()).results; },
+            async readRosterCommand17(fact0: string) { return (await nativePpLock("pp_lock_roster_shifts", [fact0]).all<Record<string, unknown>>()).results; },
             applyRosterCommand12(fact0: string) { return nativePpStatement('people_roster_stmt_19').bind(fact0).run(); },
             applyRosterCommand13(fact0: number, fact1: string) { return nativePpStatement('people_roster_stmt_20').bind(fact0, fact1).run(); },
             applyRosterCommand14(fact0: "pending_manager" | "approved" | "rejected" | "withdrawn", fact1: string, fact2: "accept" | "approve" | "reject" | "withdraw", fact3: string, fact4: string, fact5: number, fact6: string) { return nativePpStatement('people_roster_stmt_21').bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6).run(); },
-            async readRosterData(fact0: string, fact1: string, fact2: boolean, fact3: string, fact4: string) { return (await database.prepare("SELECT * FROM people_roster_weeks WHERE company_id=? AND department_id=? AND (? OR state='published') AND week_start BETWEEN ?::date AND ?::date ORDER BY week_start").bind(fact0, fact1, fact2, fact3, fact4).all<RosterWeek>()).results; },
-            async readRosterData2(fact0: string) { return (await database.prepare("SELECT * FROM people_roster_shifts WHERE week_id=ANY(?::text[]) ORDER BY starts_at,name,id").bind(fact0).all<RosterShift>()).results; },
-            async readRosterData3(fact0: string) { return (await database.prepare(`SELECT a.*,p.legal_name person_name FROM people_roster_assignments a JOIN hr_people p ON p.id=a.person_id JOIN people_roster_shifts s ON s.id=a.shift_id WHERE s.week_id=ANY(?::text[]) AND a.state='assigned' ORDER BY p.legal_name`).bind(fact0).all<RosterAssignment>()).results; },
-            async readRosterData4(fact0: string, fact1: string) { return (await database.prepare(ppRd36TwoPredTail("*","people_roster_templates","company_id","department_id"," ORDER BY start_time,name")).bind(fact0, fact1).all<ShiftTemplate>()).results; },
-            async readRosterData5(fact0: string, fact1: string, fact2: boolean, fact3: string | null, fact4: string | null) {
-                return (await database.prepare(`SELECT r.*,p.legal_name requester_name,c.legal_name coworker_name FROM people_roster_requests r JOIN hr_people p ON p.id=r.requester_person_id LEFT JOIN hr_people c ON c.id=r.coworker_person_id
-    WHERE r.company_id=? AND r.department_id=? AND (? OR r.requester_person_id=? OR r.coworker_person_id=?) ORDER BY r.created_at DESC LIMIT 200`).bind(fact0, fact1, fact2, fact3, fact4).all<RosterRequest>()).results;
-            },
-            readRosterData6(fact0: string) { return database.prepare("SELECT a.*,p.legal_name person_name FROM people_roster_assignments a JOIN hr_people p ON p.id=a.person_id WHERE a.id=?").bind(fact0).first<RosterAssignment>(); },
-            async readRosterData7(fact0: string, fact1: string, fact2: boolean, fact3: string | null, fact4: string, fact5: string | null, fact6: string | null) {
-                return (await database.prepare(`SELECT h.id,h.record_id,h.action,h.reason,h.created_at,COALESCE(p.legal_name,'Roster manager') actor_name
-    FROM people_roster_history h LEFT JOIN hr_people p ON p.user_id=h.actor_id AND p.company_id=h.company_id AND p.merged_into_id IS NULL
-    WHERE h.company_id=? AND h.department_id=? AND ((? AND (h.week_id=? OR h.request_id IS NOT NULL)) OR h.request_id IN
-    (SELECT id FROM people_roster_requests WHERE company_id=? AND (requester_person_id=? OR coworker_person_id=?))) ORDER BY h.created_at DESC LIMIT 60`).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6).all<RosterHistory>()).results;
-            } }, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, today: () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), rosterStaffPeople: (...args) => rosterStaffPeople(database, ...args), transaction: run => {
+            async readRosterData(fact0: string, fact1: string, fact2: boolean, fact3: string, fact4: string) { return (await nativePeoplePayrollReadAll<RosterWeek>(PEOPLE_PAYROLL_RD_ROSTER_DATA_WEEKS, [fact0, fact1, fact2, fact3, fact4], database)).results; },
+            async readRosterData2(fact0: string) { return (await nativePeoplePayrollReadAll<RosterShift>(PEOPLE_PAYROLL_RD_ROSTER_DATA_SHIFTS, [fact0], database)).results; },
+            async readRosterData3(fact0: string) { return (await nativePeoplePayrollReadAll<RosterAssignment>(PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENTS, [fact0], database)).results; },
+            async readRosterData4(fact0: string, fact1: string) { return (await nativePeoplePayrollReadAll<ShiftTemplate>(PEOPLE_PAYROLL_RD_ROSTER_DATA_TEMPLATES, [fact0, fact1], database)).results; },
+            async readRosterData5(fact0: string, fact1: string, fact2: boolean, fact3: string | null, fact4: string | null) { return (await nativePeoplePayrollReadAll<RosterRequest>(PEOPLE_PAYROLL_RD_ROSTER_DATA_REQUESTS, [fact0, fact1, fact2, fact3, fact4], database)).results; },
+            readRosterData6(fact0: string) { return nativePeoplePayrollReadAll<RosterAssignment>(PEOPLE_PAYROLL_RD_ROSTER_DATA_ASSIGNMENT, [fact0], database).then(r => r.results[0] ?? null); },
+            async readRosterData7(fact0: string, fact1: string, fact2: boolean, fact3: string | null, fact4: string, fact5: string | null, fact6: string | null) { return (await nativePeoplePayrollReadAll<RosterHistory>(PEOPLE_PAYROLL_RD_ROSTER_DATA_HISTORY, [fact0, fact1, fact2, fact3, fact4, fact5, fact6], database)).results; },
+            }, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, today: () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), rosterStaffPeople: (...args) => rosterStaffPeople(database, ...args), transaction: run => {
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('ROSTER_TRANSACTION_REQUIRED');
             return purchase ? withRosterPurchasedTransaction(database, purchase.actor, {key: purchase.key, operation: `roster.${purchase.input.action}`, purpose: rosterPurchasePurpose(purchase.input)}, tx => run(context(tx)))

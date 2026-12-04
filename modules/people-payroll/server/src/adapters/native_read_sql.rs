@@ -1080,6 +1080,91 @@ const READ_ROSTER_TEMPLATE_ACTIVE: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 
+pub const RD_ROSTER_TIMES: &str = "people_payroll_rd_roster_times";
+const READ_ROSTER_TIMES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TIMES,
+    sql: "SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at, (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at, to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD HH24:MI') local_start, to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD HH24:MI') local_end",
+    bind_count: 10,
+};
+pub const RD_ROSTER_ISSUE_TIME: &str = "people_payroll_rd_roster_issue_time";
+const READ_ROSTER_ISSUE_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_ISSUE_TIME,
+    sql: "SELECT to_char(to_timestamp(?::bigint/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') first_day,to_char(to_timestamp((?::bigint-1)/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') last_day",
+    bind_count: 4,
+};
+pub const RD_ROSTER_LEAVE_ISSUE: &str = "people_payroll_rd_roster_leave_issue";
+const READ_ROSTER_LEAVE_ISSUE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_LEAVE_ISSUE,
+    sql: "SELECT l.id FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=? AND l.state='approved' AND coalesce(l.person_id,e.person_id)=? AND EXISTS(SELECT 1 FROM ( SELECT ds.leave_date::date absence_date FROM leave_day_segments ds WHERE ds.request_id=l.id AND ds.company_id=l.company_id UNION ALL SELECT generate_series(l.start_date::date,coalesce(l.end_date::date,l.start_date::date+l.days::int-1),interval '1 day')::date WHERE NOT EXISTS(SELECT 1 FROM leave_day_segments ds WHERE ds.request_id=l.id) ) absence WHERE absence_date<=?::date AND absence_date>=?::date) LIMIT 1",
+    bind_count: 4,
+};
+pub const RD_ROSTER_OVERLAP_ISSUE: &str = "people_payroll_rd_roster_overlap_issue";
+const READ_ROSTER_OVERLAP_ISSUE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_OVERLAP_ISSUE,
+    sql: "SELECT a.id FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id WHERE w.company_id=? AND a.person_id=? AND a.state='assigned' AND s.state='active' AND s.starts_at<? AND s.ends_at>? AND NOT (a.id=ANY(?::text[])) LIMIT 1",
+    bind_count: 5,
+};
+pub const RD_ROSTER_SHIFTS_ACTIVE_ORDER: &str = "people_payroll_rd_roster_shifts_active_order";
+const READ_ROSTER_SHIFTS_ACTIVE_ORDER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_SHIFTS_ACTIVE_ORDER,
+    sql: "SELECT * FROM people_roster_shifts WHERE week_id=? AND state='active' ORDER BY starts_at,id",
+    bind_count: 1,
+};
+pub const RD_ROSTER_SHIFTS_ACTIVE: &str = "people_payroll_rd_roster_shifts_active";
+const READ_ROSTER_SHIFTS_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_SHIFTS_ACTIVE,
+    sql: "SELECT * FROM people_roster_shifts WHERE week_id=? AND state='active'",
+    bind_count: 1,
+};
+pub const RD_ROSTER_REQUEST_PENDING: &str = "people_payroll_rd_roster_request_pending";
+const READ_ROSTER_REQUEST_PENDING: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_REQUEST_PENDING,
+    sql: "SELECT 1 FROM people_roster_requests WHERE company_id=? AND requester_person_id=? AND target_shift_id=? AND state IN ('pending_coworker','pending_manager')",
+    bind_count: 3,
+};
+pub const RD_ROSTER_DATA_WEEKS: &str = "people_payroll_rd_roster_data_weeks";
+const READ_ROSTER_DATA_WEEKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_WEEKS,
+    sql: "SELECT * FROM people_roster_weeks WHERE company_id=? AND department_id=? AND (? OR state='published') AND week_start BETWEEN ?::date AND ?::date ORDER BY week_start",
+    bind_count: 5,
+};
+pub const RD_ROSTER_DATA_SHIFTS: &str = "people_payroll_rd_roster_data_shifts";
+const READ_ROSTER_DATA_SHIFTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_SHIFTS,
+    sql: "SELECT * FROM people_roster_shifts WHERE week_id=ANY(?::text[]) ORDER BY starts_at,name,id",
+    bind_count: 1,
+};
+pub const RD_ROSTER_DATA_ASSIGNMENTS: &str = "people_payroll_rd_roster_data_assignments";
+const READ_ROSTER_DATA_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_ASSIGNMENTS,
+    sql: "SELECT a.*,p.legal_name person_name FROM people_roster_assignments a JOIN hr_people p ON p.id=a.person_id JOIN people_roster_shifts s ON s.id=a.shift_id WHERE s.week_id=ANY(?::text[]) AND a.state='assigned' ORDER BY p.legal_name",
+    bind_count: 1,
+};
+pub const RD_ROSTER_DATA_TEMPLATES: &str = "people_payroll_rd_roster_data_templates";
+const READ_ROSTER_DATA_TEMPLATES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_TEMPLATES,
+    sql: "SELECT * FROM people_roster_templates WHERE company_id=? AND department_id=? ORDER BY start_time,name",
+    bind_count: 2,
+};
+pub const RD_ROSTER_DATA_REQUESTS: &str = "people_payroll_rd_roster_data_requests";
+const READ_ROSTER_DATA_REQUESTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_REQUESTS,
+    sql: "SELECT r.*,p.legal_name requester_name,c.legal_name coworker_name FROM people_roster_requests r JOIN hr_people p ON p.id=r.requester_person_id LEFT JOIN hr_people c ON c.id=r.coworker_person_id WHERE r.company_id=? AND r.department_id=? AND (? OR r.requester_person_id=? OR r.coworker_person_id=?) ORDER BY r.created_at DESC LIMIT 200",
+    bind_count: 5,
+};
+pub const RD_ROSTER_DATA_ASSIGNMENT: &str = "people_payroll_rd_roster_data_assignment";
+const READ_ROSTER_DATA_ASSIGNMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_ASSIGNMENT,
+    sql: "SELECT a.*,p.legal_name person_name FROM people_roster_assignments a JOIN hr_people p ON p.id=a.person_id WHERE a.id=?",
+    bind_count: 1,
+};
+pub const RD_ROSTER_DATA_HISTORY: &str = "people_payroll_rd_roster_data_history";
+const READ_ROSTER_DATA_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_HISTORY,
+    sql: "SELECT h.id,h.record_id,h.action,h.reason,h.created_at,COALESCE(p.legal_name,'Roster manager') actor_name FROM people_roster_history h LEFT JOIN hr_people p ON p.user_id=h.actor_id AND p.company_id=h.company_id AND p.merged_into_id IS NULL WHERE h.company_id=? AND h.department_id=? AND ((? AND (h.week_id=? OR h.request_id IS NOT NULL)) OR h.request_id IN (SELECT id FROM people_roster_requests WHERE company_id=? AND (requester_person_id=? OR coworker_person_id=?))) ORDER BY h.created_at DESC LIMIT 60",
+    bind_count: 7,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1234,6 +1319,20 @@ const READS: &[NativeReadStatement] = &[
     READ_ROSTER_TIMEZONE,
     READ_ROSTER_WEEK_EXISTS,
     READ_ROSTER_TEMPLATE_ACTIVE,
+    READ_ROSTER_TIMES,
+    READ_ROSTER_ISSUE_TIME,
+    READ_ROSTER_LEAVE_ISSUE,
+    READ_ROSTER_OVERLAP_ISSUE,
+    READ_ROSTER_SHIFTS_ACTIVE_ORDER,
+    READ_ROSTER_SHIFTS_ACTIVE,
+    READ_ROSTER_REQUEST_PENDING,
+    READ_ROSTER_DATA_WEEKS,
+    READ_ROSTER_DATA_SHIFTS,
+    READ_ROSTER_DATA_ASSIGNMENTS,
+    READ_ROSTER_DATA_TEMPLATES,
+    READ_ROSTER_DATA_REQUESTS,
+    READ_ROSTER_DATA_ASSIGNMENT,
+    READ_ROSTER_DATA_HISTORY,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1573,7 +1672,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 153);
+        assert_eq!(READS.len(), 167);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1598,7 +1697,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 153);
+        assert_eq!(READS.len(), 167);
     }
 
     #[test]
