@@ -1,5 +1,5 @@
 import 'server-only';
-import {nativeFilesRead} from './native-files-command';
+import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 import type {FileMetadata,FileStore,SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {runtimePreservationAuthority} from '@erpx/legal-server/public/runtime-preservation-authority';
@@ -20,7 +20,7 @@ export async function withMessagingUploadRollback<Result>(owner:SqlDatabase,stor
   if(isTransactionalSqlDatabase(owner)&&created.size)await owner.transaction(async database=>{
    // All native metadata leases precede the first advisory/data SELECT. A
    // competing normal reservation/source must finish before absence is read.
-   await database.prepare('LOCK TABLE attachments,upload_intents,attachment_links,attachment_sets,attachment_scan_attempts,attachment_storage_ledger,attachment_publications,attachment_orphan_preservations IN SHARE ROW EXCLUSIVE MODE').run();
+   await nativeFilesReadAll('RD_FILES_MESSAGING_UPLOAD_ROLLBACK_LOCK',[],database);
    for(const intent of [...new Set([...created.values()].map(item=>item.intent))].sort())await nativeFilesRead('RD_FILES_ADVISORY', [`attachment-upload:${scope.companyId}:${intent}`], database);
    const preservation=runtimePreservationAuthority(database);
    for(const [key,item] of created){
