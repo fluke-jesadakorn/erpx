@@ -176,6 +176,16 @@ export const FINANCE_RD_FIN5_BANK_ACCOUNT = 'finance_rd_fin5_bank_account';
 export const FINANCE_RD_FIN5_FX_EXPOSURE_ROWS = 'finance_rd_fin5_fx_exposure_rows';
 export const FINANCE_RD_FIN5_FX_CURRENCIES = 'finance_rd_fin5_fx_currencies';
 export const FINANCE_RD_FIN5_CLOSE_SUBLEDGER = 'finance_rd_fin5_close_subledger';
+export const FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS = 'finance_rd_tax_register_reconciliation_rows';
+export const FINANCE_RD_TAX_REGISTER_MISSING_SOURCES = 'finance_rd_tax_register_missing_sources';
+export const FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES = 'finance_rd_tax_register_replacement_entries';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES = 'finance_rd_tax_register_workspace_entries';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES = 'finance_rd_tax_register_workspace_candidates';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES = 'finance_rd_tax_register_workspace_packages';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS = 'finance_rd_tax_register_workspace_corrections';
+export const FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS = 'finance_rd_tax_register_correction_detail_rows';
+export const FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY = 'finance_rd_tax_register_entry_history';
+export const FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS = 'finance_rd_tax_register_package_events';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');

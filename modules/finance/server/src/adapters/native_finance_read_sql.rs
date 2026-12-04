@@ -1655,6 +1655,110 @@ const READ_FIN5_CLOSE_SUBLEDGER: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successors of the fixed `finance-tax-register` workspace reads that
+/// remained inline after the tax point/count cutover. Each plan is
+/// byte-identical to the retired literal; assertion guards and the
+/// reconciliation/missing-source fragments they share stay in the caller.
+/// Native successor of the VAT reconciliation evidence rows. The caller binds the same `[companyId, chartId, start, end]` payload four times.
+pub const RD_TAX_REGISTER_RECONCILIATION_ROWS: &str = "finance_rd_tax_register_reconciliation_rows";
+const SQL_RD_TAX_REGISTER_RECONCILIATION_ROWS: &str = "WITH tax_accounts AS (\n      SELECT DISTINCT i.tax_account_id id,CASE WHEN i.kind='receivable' THEN 'output' ELSE 'input' END direction\n      FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.company_id=? AND j.chart_id=? AND j.entry_date BETWEEN ? AND ? AND i.tax_account_id IS NOT NULL\n    ) SELECT a.id,a.direction,ac.code,ac.name,\n      COALESCE((SELECT SUM(CASE WHEN a.direction='output' THEN l.base_credit_minor-l.base_debit_minor ELSE l.base_debit_minor-l.base_credit_minor END)\n        FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE l.account_id=a.id AND j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date BETWEEN ? AND ?),0) ledger_minor,\n      COALESCE((SELECT SUM(t.tax_minor) FROM finance_current_tax_entries t WHERE t.tax_account_id=a.id AND t.company_id=? AND t.chart_id=? AND t.direction=a.direction AND t.status='approved' AND t.accounting_date BETWEEN ? AND ?),0) register_minor,\n      COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM finance_current_tax_entries t WHERE t.tax_account_id=a.id AND t.company_id=? AND t.chart_id=? AND t.direction=a.direction AND t.status='approved' AND t.accounting_date BETWEEN ? AND ?),'[]'::jsonb)::text register_evidence_json\n      FROM tax_accounts a JOIN finance_accounts ac ON ac.id=a.id ORDER BY a.id,a.direction";
+const READ_TAX_REGISTER_RECONCILIATION_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_RECONCILIATION_ROWS,
+    sql: SQL_RD_TAX_REGISTER_RECONCILIATION_ROWS,
+    bind_count: 16,
+    scope: "holding",
+};
+
+/// Native successor of the VAT missing-source count. The caller binds the same `[companyId, chartId, start, end]` payload three times and projects `count`.
+pub const RD_TAX_REGISTER_MISSING_SOURCES: &str = "finance_rd_tax_register_missing_sources";
+const SQL_RD_TAX_REGISTER_MISSING_SOURCES: &str = "SELECT COUNT(*) FROM (SELECT i.id FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id\n    WHERE i.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date BETWEEN ? AND ? AND i.tax_account_id IS NOT NULL\n    AND NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=i.company_id AND t.source_type='invoice' AND t.source_id=i.id AND t.status='approved')\n    UNION ALL SELECT r.id FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=r.credit_journal_id\n    WHERE r.company_id=? AND j.chart_id=? AND r.status='posted' AND j.status='posted' AND j.entry_date BETWEEN ? AND ? AND i.tax_account_id IS NOT NULL\n    AND NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='commerce_return' AND t.source_id=r.id AND t.status='approved')\n    UNION ALL SELECT r.id FROM finance_billing_corrections r JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_journals j ON j.id=r.credit_journal_id\n    WHERE r.company_id=? AND j.chart_id=? AND r.status='posted' AND j.status='posted' AND j.entry_date BETWEEN ? AND ? AND i.tax_account_id IS NOT NULL\n    AND NOT EXISTS(SELECT 1 FROM finance_current_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='billing_credit' AND t.source_id=r.id AND t.status='approved')) pending";
+const READ_TAX_REGISTER_MISSING_SOURCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_MISSING_SOURCES,
+    sql: SQL_RD_TAX_REGISTER_MISSING_SOURCES,
+    bind_count: 12,
+    scope: "holding",
+};
+
+/// Native successor of the VAT correction replacement-entry list. The caller binds `[correctionId]`.
+pub const RD_TAX_REGISTER_REPLACEMENT_ENTRIES: &str = "finance_rd_tax_register_replacement_entries";
+const SQL_RD_TAX_REGISTER_REPLACEMENT_ENTRIES: &str = "SELECT * FROM finance_tax_entries WHERE correction_id=? ORDER BY id";
+const READ_TAX_REGISTER_REPLACEMENT_ENTRIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_REPLACEMENT_ENTRIES,
+    sql: SQL_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the VAT workspace current-entry list. The caller binds `[companyId, chartId, filingMonth]`.
+pub const RD_TAX_REGISTER_WORKSPACE_ENTRIES: &str = "finance_rd_tax_register_workspace_entries";
+const SQL_RD_TAX_REGISTER_WORKSPACE_ENTRIES: &str = "SELECT * FROM finance_current_tax_entries WHERE company_id=? AND chart_id=? AND claim_month=? ORDER BY tax_point_date,id LIMIT 1000";
+const READ_TAX_REGISTER_WORKSPACE_ENTRIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_WORKSPACE_ENTRIES,
+    sql: SQL_RD_TAX_REGISTER_WORKSPACE_ENTRIES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the VAT workspace source-candidate list. The caller binds `[companyId, chartId]` three times.
+pub const RD_TAX_REGISTER_WORKSPACE_CANDIDATES: &str = "finance_rd_tax_register_workspace_candidates";
+const SQL_RD_TAX_REGISTER_WORKSPACE_CANDIDATES: &str = "SELECT * FROM (SELECT i.id,i.version,i.invoice_number,i.invoice_date,i.kind,i.subtotal_minor,i.tax_minor,j.entry_date accounting_date,p.name party_name,'invoice' source_type\n      FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id JOIN finance_parties p ON p.id=i.party_id\n      WHERE i.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND i.currency='THB' AND i.tax_account_id IS NOT NULL\n      AND NOT EXISTS(SELECT 1 FROM finance_tax_entries t WHERE t.company_id=i.company_id AND t.source_type='invoice' AND t.source_id=i.id AND t.status<>'rejected')\n      UNION ALL SELECT r.id,r.version,r.number,r.return_date,i.kind,-r.subtotal_minor,-r.tax_minor,j.entry_date,p.name,'commerce_return'\n      FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"order_id\",\"fulfillment_id\",\"invoice_id\",\"kind\",\"number\",\"return_date\",\"reason\",\"status\",\"subtotal_minor\",\"tax_minor\",\"total_minor\",\"stock_journal_id\",\"credit_journal_id\",\"version\",\"requested_by\",\"approved_by\",\"created_at\",\"updated_at\",\"credited_minor\",\"refund_minor\",\"base_credit_minor\",\"base_credited_minor\",\"base_refund_minor\",\"fx_journal_id\",\"goods_fx_journal_id\" FROM commerce_returns) r JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_parties p ON p.id=i.party_id JOIN finance_journals j ON j.id=r.credit_journal_id\n      WHERE r.company_id=? AND j.chart_id=? AND r.status='posted' AND j.status='posted' AND i.currency='THB' AND i.tax_account_id IS NOT NULL\n      AND NOT EXISTS(SELECT 1 FROM finance_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='commerce_return' AND t.source_id=r.id AND t.status<>'rejected')\n      UNION ALL SELECT r.id,r.version,r.number,r.entry_date,i.kind,-r.subtotal_minor,-r.tax_minor,j.entry_date,p.name,'billing_credit'\n      FROM finance_billing_corrections r JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_parties p ON p.id=i.party_id JOIN finance_journals j ON j.id=r.credit_journal_id\n      WHERE r.company_id=? AND j.chart_id=? AND r.status='posted' AND j.status='posted' AND i.currency='THB' AND i.tax_account_id IS NOT NULL\n      AND NOT EXISTS(SELECT 1 FROM finance_tax_entries t WHERE t.company_id=r.company_id AND t.source_type='billing_credit' AND t.source_id=r.id AND t.status<>'rejected')) candidates\n      ORDER BY accounting_date,id LIMIT 100";
+const READ_TAX_REGISTER_WORKSPACE_CANDIDATES: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_WORKSPACE_CANDIDATES,
+    sql: SQL_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the VAT workspace package list. The caller binds `[companyId, chartId, filingMonth]`.
+pub const RD_TAX_REGISTER_WORKSPACE_PACKAGES: &str = "finance_rd_tax_register_workspace_packages";
+const SQL_RD_TAX_REGISTER_WORKSPACE_PACKAGES: &str = "SELECT * FROM finance_statutory_packages WHERE company_id=? AND chart_id=? AND filing_month=? AND form_code='PP30' ORDER BY created_at DESC LIMIT 50";
+const READ_TAX_REGISTER_WORKSPACE_PACKAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_WORKSPACE_PACKAGES,
+    sql: SQL_RD_TAX_REGISTER_WORKSPACE_PACKAGES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the VAT workspace correction list. The caller binds `[companyId, chartId]`.
+pub const RD_TAX_REGISTER_WORKSPACE_CORRECTIONS: &str = "finance_rd_tax_register_workspace_corrections";
+const SQL_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS: &str = "SELECT c.*,t.document_reference FROM finance_vat_corrections c JOIN finance_tax_entries t ON t.id=c.root_entry_id WHERE c.company_id=? AND c.chart_id=? ORDER BY (c.status='prepared') DESC,c.created_at DESC,c.id LIMIT 100";
+const READ_TAX_REGISTER_WORKSPACE_CORRECTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,
+    sql: SQL_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the VAT correction detail rows. The caller binds `[correctionId, companyId, rootEntryId]`.
+pub const RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS: &str = "finance_rd_tax_register_correction_detail_rows";
+const SQL_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS: &str = "SELECT t.*,to_jsonb(p)::text previous_json FROM finance_tax_entries t JOIN finance_tax_entries p ON p.id=t.replaces_entry_id WHERE t.correction_id=? AND t.company_id=? ORDER BY (t.replaces_entry_id=?) DESC,t.id";
+const READ_TAX_REGISTER_CORRECTION_DETAIL_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,
+    sql: SQL_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the VAT entry source history. The caller binds `[companyId, sourceType, sourceId]`.
+pub const RD_TAX_REGISTER_ENTRY_HISTORY: &str = "finance_rd_tax_register_entry_history";
+const SQL_RD_TAX_REGISTER_ENTRY_HISTORY: &str = "SELECT * FROM finance_tax_entries WHERE company_id=? AND source_type=? AND source_id=? ORDER BY created_at,id LIMIT 1000";
+const READ_TAX_REGISTER_ENTRY_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_ENTRY_HISTORY,
+    sql: SQL_RD_TAX_REGISTER_ENTRY_HISTORY,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the VAT package event list. The caller binds `[packageId]`.
+pub const RD_TAX_REGISTER_PACKAGE_EVENTS: &str = "finance_rd_tax_register_package_events";
+const SQL_RD_TAX_REGISTER_PACKAGE_EVENTS: &str = "SELECT * FROM finance_statutory_package_events WHERE package_id=? ORDER BY version";
+const READ_TAX_REGISTER_PACKAGE_EVENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_PACKAGE_EVENTS,
+    sql: SQL_RD_TAX_REGISTER_PACKAGE_EVENTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -1822,6 +1926,16 @@ const READS: &[NativeReadStatement] = &[
     READ_FIN5_FX_EXPOSURE_ROWS,
     READ_FIN5_FX_CURRENCIES,
     READ_FIN5_CLOSE_SUBLEDGER,
+    READ_TAX_REGISTER_RECONCILIATION_ROWS,
+    READ_TAX_REGISTER_MISSING_SOURCES,
+    READ_TAX_REGISTER_REPLACEMENT_ENTRIES,
+    READ_TAX_REGISTER_WORKSPACE_ENTRIES,
+    READ_TAX_REGISTER_WORKSPACE_CANDIDATES,
+    READ_TAX_REGISTER_WORKSPACE_PACKAGES,
+    READ_TAX_REGISTER_WORKSPACE_CORRECTIONS,
+    READ_TAX_REGISTER_CORRECTION_DETAIL_ROWS,
+    READ_TAX_REGISTER_ENTRY_HISTORY,
+    READ_TAX_REGISTER_PACKAGE_EVENTS,
 
 ];
 
@@ -1999,6 +2113,16 @@ mod tests {
             RD_FIN5_FX_EXPOSURE_ROWS,
             RD_FIN5_FX_CURRENCIES,
             RD_FIN5_CLOSE_SUBLEDGER,
+            RD_TAX_REGISTER_RECONCILIATION_ROWS,
+            RD_TAX_REGISTER_MISSING_SOURCES,
+            RD_TAX_REGISTER_REPLACEMENT_ENTRIES,
+            RD_TAX_REGISTER_WORKSPACE_ENTRIES,
+            RD_TAX_REGISTER_WORKSPACE_CANDIDATES,
+            RD_TAX_REGISTER_WORKSPACE_PACKAGES,
+            RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,
+            RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,
+            RD_TAX_REGISTER_ENTRY_HISTORY,
+            RD_TAX_REGISTER_PACKAGE_EVENTS,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -2013,7 +2137,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 166);
+        assert_eq!(READS.len(), 176);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
