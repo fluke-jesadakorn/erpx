@@ -58,7 +58,7 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
     await expect(src('active-form-sql.ts')).rejects.toThrow();
 
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain("formAssetRow:string=formAssetReadHead({kind:'form-row'})");
+    expect(purchases).toContain('MARKETING_RD_FORM_ASSET_ROW');
     expect(purchases).not.toContain(formRow);
   });
 
@@ -72,8 +72,8 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
     expect(marketing).toContain('readMarketingLane40(LANE40_ACTIVE_FORM_SOURCE,a,');
     expect(marketing).toContain('{assetId:formId,version:formVersion}');
     const purchases = await src('purchases.ts');
-    expect(purchases).toContain('database.prepare(formAssetRow).bind(form.id,form.company_id)');
-    expect(purchases).toContain('database.prepare(formAssetRow).bind(actual.id,actual.company_id)');
+    expect(purchases).toContain('nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:form.id,companyId:form.company_id},database)');
+    expect(purchases).toContain('nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:actual.id,companyId:actual.company_id},database)');
   });
 
   it('leaves locks, settlement receipts and native read ports untouched', async () => {

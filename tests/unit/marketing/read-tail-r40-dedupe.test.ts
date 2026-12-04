@@ -141,9 +141,9 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
 
     const attachmentPurchases = await src('attachment-purchases.ts');
     const attachmentRead = await src('attachment-read.ts');
-    expect(attachmentPurchases).toContain(
-      'attachmentSourceWitnessSql("(to_jsonb(source)-\'version\'-\'updated_at\')::text witness"',
-    );
+    expect(attachmentPurchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_ASSET');
+    expect(attachmentPurchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN');
+    expect(attachmentPurchases).not.toContain('attachmentSourceWitnessSql(');
     expect(attachmentRead).toContain("attachmentSourceWitnessSql('to_jsonb(source)::text image'");
     for (const consumer of [attachmentPurchases, attachmentRead]) {
       expect(consumer).not.toContain('FROM ${table} source WHERE source.id=?');

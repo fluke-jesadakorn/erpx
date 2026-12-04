@@ -37,6 +37,7 @@ pub struct NativeReadPlanScope {
     pub operation: Option<String>,
     pub record_id: Option<String>,
     pub actor_id: Option<String>,
+    pub submission_key: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -50,6 +51,7 @@ impl NativeReadPlanScope {
             operation: self.operation.as_deref(),
             record_id: self.record_id.as_deref(),
             actor_id: self.actor_id.as_deref(),
+            submission_key: self.submission_key.as_deref(),
         }
     }
 }
@@ -150,6 +152,7 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.operation.as_deref(),
         scope.record_id.as_deref(),
         scope.actor_id.as_deref(),
+        scope.submission_key.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -316,6 +319,7 @@ mod tests {
             operation: Some("marketing.asset.activate".into()),
             record_id: Some("record-1".into()),
             actor_id: Some("actor-1".into()),
+            submission_key: Some("submission-1".into()),
         }
     }
 

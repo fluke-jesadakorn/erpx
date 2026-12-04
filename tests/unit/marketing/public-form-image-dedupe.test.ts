@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 const adapter = (name: string) =>
   new URL(`../../../modules/marketing/server/src/adapters/${name}`, import.meta.url);
 
+// Oracles frozen from the retired owner-local image renderer; the same bytes
+// are pinned by the Rust Marketing read-plan unit test.
 const form =
   "SELECT company_id,status,configuration_json,to_jsonb(form)::text image FROM marketing_assets form WHERE id=? AND kind='form'";
 const content =
@@ -15,36 +17,24 @@ const receipt = `SELECT jsonb_build_array(to_jsonb(receipt),to_jsonb(candidate),
  WHERE receipt.key=?`;
 
 describe('marketing public-form image point-read dedupe', () => {
-  it('emits byte-identical image point reads for all three variants', async () => {
-    const { publicFormImageSql } = await import(
-      '../../../modules/marketing/server/src/adapters/public-form-image-sql.ts'
-    );
-    expect(publicFormImageSql('form')).toBe(form);
-    expect(publicFormImageSql('content')).toBe(content);
-    expect(publicFormImageSql('receipt')).toBe(receipt);
-  });
-
-  it('keeps one query token in the helper and no inline literal in the consumer', async () => {
-    const helper = await readFile(adapter('public-form-image-sql.ts'), 'utf8');
+  it('deletes the local image renderer and routes every snapshot through the owner kinds', async () => {
+    await expect(readFile(adapter('public-form-image-sql.ts'), 'utf8')).rejects.toThrow();
     const reader = await readFile(adapter('public-form-read.ts'), 'utf8');
-    expect(helper.match(/SELECT/g)).toBeNull();
-    expect(helper).toContain("marketingSelectHeadSql(projection, source)");
-    const head = await readFile(adapter('select-head-sql.ts'), 'utf8');
-    expect(head.match(/SELECT/g)).toHaveLength(1);
     expect(reader).not.toContain(form);
     expect(reader).not.toContain(content);
     expect(reader).not.toContain(receipt);
-    expect(reader).toContain("publicFormImageSql('form')");
-    expect(reader).toContain("publicFormImageSql('content')");
-    expect(reader).toContain("publicFormImageSql('receipt')");
+    expect(reader).not.toContain('publicFormImageSql(');
+    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_FORM');
+    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_CONTENT');
+    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_RECEIPT');
   });
 
   it('preserves the bind order of every image point read', async () => {
     const reader = await readFile(adapter('public-form-read.ts'), 'utf8');
-    expect(reader).toContain("publicFormImageSql('form')).bind(id)");
-    expect(reader).toContain("publicFormImageSql('content')).bind(refs.contentAssetId,form.company_id)");
+    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_FORM,{assetId:id}');
+    expect(reader).toContain('MARKETING_RD_FORM_IMAGE_CONTENT,{assetId:refs.contentAssetId,companyId:form.company_id}');
     expect(reader).toContain(
-      "publicFormImageSql('receipt')).bind(form.company_id,id,submissionKey)",
+      'MARKETING_RD_FORM_IMAGE_RECEIPT,{companyId:form.company_id,assetId:id,submissionKey}',
     );
   });
 });

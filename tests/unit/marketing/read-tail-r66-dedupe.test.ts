@@ -35,10 +35,10 @@ describe('marketing read-tail r66 point-existence head cutover', () => {
       'crm-purchase-sources.ts',
       'attachment-owner-version-guard.ts',
       'attachment-read.ts',
-      'record-purchases.ts',
       'package-obligations.ts',
     ])
       expect(await src(name)).toContain('marketingPointExistsSql(');
+    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
   });
 
   it('retirement:ts-statements is BEFORE=4 -> AFTER=3', async () => {

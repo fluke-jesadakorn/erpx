@@ -36,7 +36,7 @@ describe('marketing read-tail r62 form-asset head cutover', () => {
     expect(head).toContain("import { marketingSelectHeadSql } from './select-head-sql';");
     expect(head).toContain("marketingSelectHeadSql(projection, ` FROM marketing_assets WHERE ${predicate}`)");
     expect(await src('public-form-content-source.ts')).toContain("formAssetReadHead({ kind: 'content', projection })");
-    expect(await src('purchases.ts')).toContain("formAssetReadHead({kind:'form-row'})");
+    expect(await src('purchases.ts')).toContain('MARKETING_RD_FORM_ASSET_ROW');
   });
 
   it('retirement:ts-statements stays strictly below BEFORE=8 at 6 after r63', async () => {

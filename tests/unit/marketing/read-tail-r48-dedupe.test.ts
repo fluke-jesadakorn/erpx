@@ -154,7 +154,7 @@ describe('marketing read-tail r48 dedupe', () => {
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
 
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
-    expect(await src('record-purchases.ts')).toContain("marketingPointExistsSql(`(${nativeIds}) actual`,'id=?')");
+    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');
     expect(await src('native-marketing-read.ts')).toContain('export');

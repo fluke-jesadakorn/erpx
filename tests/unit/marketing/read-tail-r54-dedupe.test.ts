@@ -106,11 +106,11 @@ describe('marketing read-tail r54 dedupe', () => {
     }
   });
 
-  it('routes the native-source point probe through the canonical renderer', async () => {
+  it('routes the native-source point probe through the owner read kind', async () => {
     const record = await src('record-purchases.ts');
     expect(sha(record)).not.toBe(RECORD_SHA);
-    expect(record).toContain("import {marketingPointExistsSql} from './marketing-point-exists-sql';");
-    expect(record).toContain("marketingPointExistsSql(`(${nativeIds}) actual`,'id=?')");
+    expect(record).toContain("import {MARKETING_RD_SOURCE_EXISTS,nativeMarketingReadFirst} from './native-marketing-read';");
+    expect(record).toContain('MARKETING_RD_SOURCE_EXISTS');
     expect(record).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     // The five-word head now lives only in the one canonical renderer.
     expect(headTokens(await src('marketing-point-exists-sql.ts'))).toBe(0);

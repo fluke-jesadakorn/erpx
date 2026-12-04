@@ -29,6 +29,14 @@ export const MARKETING_RD_CAMPAIGN_WITNESS = 'campaign-witness';
 export const MARKETING_RD_CAMPAIGN_COST_WITNESS = 'campaign-cost-witness';
 export const MARKETING_RD_PACKAGE_OBLIGATIONS = 'marketing-package-obligations';
 export const MARKETING_RD_COMMAND_RECEIPT_PRIOR = 'command-receipt-prior';
+export const MARKETING_RD_FORM_ASSET_ROW = 'form-asset-row';
+export const MARKETING_RD_CANDIDATE_POINT = 'marketing-candidate-point';
+export const MARKETING_RD_ATTACHMENT_SOURCE_ASSET = 'marketing-attachment-source-asset';
+export const MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN = 'marketing-attachment-source-campaign';
+export const MARKETING_RD_SOURCE_EXISTS = 'marketing-source-exists';
+export const MARKETING_RD_FORM_IMAGE_FORM = 'public-form-image-form';
+export const MARKETING_RD_FORM_IMAGE_CONTENT = 'public-form-image-content';
+export const MARKETING_RD_FORM_IMAGE_RECEIPT = 'public-form-image-receipt';
 
 /** Wire order mirrors the owner `BindField` registry. */
 export type NativeMarketingReadScope = Readonly<{
@@ -40,6 +48,7 @@ export type NativeMarketingReadScope = Readonly<{
   operation?: string;
   recordId?: string;
   actorId?: string;
+  submissionKey?: string;
 }>;
 
 export type NativeMarketingPlan = Readonly<{
@@ -62,6 +71,14 @@ const KINDS = new Set<string>([
   MARKETING_RD_CAMPAIGN_COST_WITNESS,
   MARKETING_RD_PACKAGE_OBLIGATIONS,
   MARKETING_RD_COMMAND_RECEIPT_PRIOR,
+  MARKETING_RD_FORM_ASSET_ROW,
+  MARKETING_RD_CANDIDATE_POINT,
+  MARKETING_RD_ATTACHMENT_SOURCE_ASSET,
+  MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN,
+  MARKETING_RD_SOURCE_EXISTS,
+  MARKETING_RD_FORM_IMAGE_FORM,
+  MARKETING_RD_FORM_IMAGE_CONTENT,
+  MARKETING_RD_FORM_IMAGE_RECEIPT,
 ]);
 
 const unavailable = (): never => {
@@ -118,7 +135,7 @@ export async function nativeMarketingPlan(
   if (scope.version !== undefined && !Number.isSafeInteger(scope.version)) {
     throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
   }
-  for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId]) {
+  for (const value of [scope.assetId, scope.companyId, scope.campaignId, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.submissionKey]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) {
       throw new ApiError(503, 'MARKETING_READ_PLAN_INVALID', 'Review the Marketing owner read plan.');
     }

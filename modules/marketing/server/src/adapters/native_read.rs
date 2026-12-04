@@ -21,6 +21,8 @@ pub struct ReadScope<'a> {
     pub operation: Option<&'a str>,
     pub record_id: Option<&'a str>,
     pub actor_id: Option<&'a str>,
+    /// Public form submission key for the receipt image snapshot.
+    pub submission_key: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -41,6 +43,7 @@ fn scope_required(field: BindField) -> BusinessError {
         BindField::Operation => "The Marketing read needs the command operation.",
         BindField::RecordId => "The Marketing read needs the command record id.",
         BindField::ActorId => "The Marketing read needs the command actor id.",
+        BindField::SubmissionKey => "The Marketing read needs the form submission key.",
     };
     BusinessError::invalid("MARKETING_READ_SCOPE_REQUIRED", message)
 }
@@ -59,6 +62,7 @@ pub fn bind(kind: &str, scope: &ReadScope<'_>) -> Result<BoundPlan, BusinessErro
             BindField::Operation => scope.operation.map(str::to_owned),
             BindField::RecordId => scope.record_id.map(str::to_owned),
             BindField::ActorId => scope.actor_id.map(str::to_owned),
+            BindField::SubmissionKey => scope.submission_key.map(str::to_owned),
         };
         let value = value.ok_or_else(|| scope_required(field))?;
         binds.push(value);
@@ -85,6 +89,7 @@ mod tests {
             operation: Some("marketing.asset.activate"),
             record_id: Some("record-1"),
             actor_id: Some("actor-1"),
+            submission_key: Some("submission-1"),
         }
     }
 

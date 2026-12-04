@@ -55,7 +55,7 @@ describe('marketing read-tail r57 command-receipt guard cutover', () => {
   it('registers the closed kind and its five ordered scope fields on the transport', async () => {
     const transport = await src('native-marketing-read.ts');
     expect(transport).toContain("export const MARKETING_RD_COMMAND_RECEIPT_PRIOR = 'command-receipt-prior';");
-    expect(transport).toContain('MARKETING_RD_COMMAND_RECEIPT_PRIOR,\n]);');
+    expect(transport).toContain('MARKETING_RD_COMMAND_RECEIPT_PRIOR,');
     for (const field of ['commandId?: string', 'operation?: string', 'recordId?: string', 'actorId?: string'])
       expect(transport).toContain(field);
     expect(transport).toContain('scope.commandId, scope.operation, scope.recordId, scope.actorId');

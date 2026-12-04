@@ -35,6 +35,19 @@ pub const RD_PACKAGE_OBLIGATIONS: &str = "marketing-package-obligations";
 // purchase-command prior-receipt point read on the shared command ledger.
 pub const RD_COMMAND_RECEIPT_PRIOR: &str = "command-receipt-prior";
 
+// Retired public-submission form row, workspace candidate head and attachment
+// source-witness reads.
+pub const RD_FORM_ASSET_ROW: &str = "form-asset-row";
+pub const RD_CANDIDATE_POINT: &str = "marketing-candidate-point";
+pub const RD_ATTACHMENT_SOURCE_ASSET: &str = "marketing-attachment-source-asset";
+pub const RD_ATTACHMENT_SOURCE_CAMPAIGN: &str = "marketing-attachment-source-campaign";
+pub const RD_SOURCE_EXISTS: &str = "marketing-source-exists";
+
+// Retired public-form image snapshot reads.
+pub const RD_FORM_IMAGE_FORM: &str = "public-form-image-form";
+pub const RD_FORM_IMAGE_CONTENT: &str = "public-form-image-content";
+pub const RD_FORM_IMAGE_RECEIPT: &str = "public-form-image-receipt";
+
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BindField {
@@ -47,6 +60,8 @@ pub enum BindField {
     Operation,
     RecordId,
     ActorId,
+    /// Public form submission key for the receipt image snapshot.
+    SubmissionKey,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -60,6 +75,7 @@ pub struct ScopeRequirement {
     pub operation: bool,
     pub record: bool,
     pub actor: bool,
+    pub submission: bool,
 }
 
 /// One caller-unit read plan: exact SQL, ordered binds and the retained
@@ -96,6 +112,24 @@ const PLAN_CAMPAIGN_EXISTS: &str = "SELECT 1 FROM marketing_campaigns WHERE id=?
 const PLAN_CAMPAIGN_WITNESS: &str = "SELECT campaign.id,campaign.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(campaign) witness FROM marketing_campaigns campaign";
 const PLAN_CAMPAIGN_COST_WITNESS: &str = "SELECT cost.id,cost.company_id,NULL::text branch_id,NULL::text department_id,to_jsonb(cost) witness FROM marketing_campaign_costs cost JOIN marketing_campaigns campaign ON campaign.id=cost.campaign_id AND campaign.company_id=cost.company_id";
 const PLAN_COMMAND_RECEIPT_PRIOR: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const PLAN_FORM_ASSET_ROW: &str =
+    "SELECT id,company_id,version,status,configuration_json FROM marketing_assets WHERE id=? AND company_id=? AND kind='form'";
+// The trailing space is the unlocked tail bytes of the retained caller; the
+// candidate handoff caller appends `FOR UPDATE` to this head on its own unit.
+const PLAN_CANDIDATE_POINT: &str =
+    "SELECT * FROM marketing_lead_candidates WHERE id=? AND company_id=? ";
+const PLAN_ATTACHMENT_SOURCE_ASSET: &str = "SELECT (to_jsonb(source)-'version'-'updated_at')::text witness FROM marketing_assets source WHERE source.id=? AND source.company_id=?";
+const PLAN_ATTACHMENT_SOURCE_CAMPAIGN: &str = "SELECT (to_jsonb(source)-'version'-'updated_at')::text witness FROM marketing_campaigns source WHERE source.id=? AND source.company_id=?";
+const PLAN_SOURCE_EXISTS: &str = "SELECT 1 FROM (SELECT id FROM marketing_assets UNION ALL SELECT id FROM marketing_lead_candidates UNION ALL SELECT id FROM marketing_campaigns UNION ALL SELECT id FROM marketing_campaign_costs) actual WHERE id=?";
+const PLAN_FORM_IMAGE_FORM: &str = "SELECT company_id,status,configuration_json,to_jsonb(form)::text image FROM marketing_assets form WHERE id=? AND kind='form'";
+const PLAN_FORM_IMAGE_CONTENT: &str = "SELECT to_jsonb(content)::text image FROM marketing_assets content WHERE id=? AND company_id=? AND kind='content'";
+const PLAN_FORM_IMAGE_RECEIPT: &str = concat!(
+    "SELECT jsonb_build_array(to_jsonb(receipt),to_jsonb(candidate),to_jsonb(activated),to_jsonb(submission))::text image FROM marketing_public_receipts receipt\n",
+    " JOIN marketing_lead_candidates candidate ON candidate.id=receipt.candidate_id AND candidate.company_id=? AND candidate.form_id=?\n",
+    " JOIN marketing_asset_events activated ON activated.asset_id=candidate.form_id AND activated.version=candidate.form_version AND activated.action='activate' AND activated.status='active'\n",
+    " JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n",
+    " WHERE receipt.key=?"
+);
 
 // Verbatim cross-owner fragments from `crm-purchase-sources.ts` and
 // `package-obligations.ts`. Macros (not named consts) let `concat!` compose the
@@ -138,6 +172,7 @@ const NO_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: false,
     record: false,
     actor: false,
+    submission: false,
 };
 const COMPANY_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -148,6 +183,7 @@ const COMPANY_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: false,
     record: false,
     actor: false,
+    submission: false,
 };
 const ASSET_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -158,6 +194,7 @@ const ASSET_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: false,
     record: false,
     actor: false,
+    submission: false,
 };
 const FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -168,6 +205,7 @@ const FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: false,
     record: false,
     actor: false,
+    submission: false,
 };
 const PUBLIC_FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: true,
@@ -178,6 +216,7 @@ const PUBLIC_FORM_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: false,
     record: false,
     actor: false,
+    submission: false,
 };
 const CAMPAIGN_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -188,6 +227,7 @@ const CAMPAIGN_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: false,
     record: false,
     actor: false,
+    submission: false,
 };
 const RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     asset: false,
@@ -198,6 +238,40 @@ const RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
     operation: true,
     record: true,
     actor: true,
+    submission: false,
+};
+const RECORD_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: false,
+    company: true,
+    version: false,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: true,
+    actor: false,
+    submission: false,
+};
+const RECORD_ONLY_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: false,
+    company: false,
+    version: false,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: true,
+    actor: false,
+    submission: false,
+};
+const FORM_IMAGE_RECEIPT_SCOPE: ScopeRequirement = ScopeRequirement {
+    asset: true,
+    company: true,
+    version: false,
+    campaign: false,
+    command: false,
+    operation: false,
+    record: false,
+    actor: false,
+    submission: true,
 };
 
 const ASSET_TABLES: &str = "marketing_assets";
@@ -347,6 +421,95 @@ pub const COMMAND_RECEIPT_READ: ReadPlan = ReadPlan {
     cross_owner: &[],
     authority: "command_receipts",
 };
+/// Exact former live read of `formAssetReadHead({kind:'form-row'})`; the
+/// public-submission before/after witness now plans this statement on the owner
+/// port and executes it on the caller's locked unit.
+pub const FORM_ASSET_ROW_READ: ReadPlan = ReadPlan {
+    kind: RD_FORM_ASSET_ROW,
+    caller: "marketing.purchase.public-submission-form",
+    sql: PLAN_FORM_ASSET_ROW,
+    binds: &[BindField::AssetId, BindField::CompanyId],
+    scope: ASSET_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+/// Exact former live head of `marketingLocalPointReadSql('candidate',lock)`.
+/// The handoff caller appends `FOR UPDATE` to this unlocked head so the row lock
+/// stays on the caller's own transaction.
+pub const CANDIDATE_POINT_READ: ReadPlan = ReadPlan {
+    kind: RD_CANDIDATE_POINT,
+    caller: "marketing.workspace.candidate",
+    sql: PLAN_CANDIDATE_POINT,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_lead_candidates",
+};
+/// Exact former live reads of the attachment source-witness projection. Both
+/// admission and the staged before/after assertion share these statements.
+pub const ATTACHMENT_SOURCE_ASSET_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_SOURCE_ASSET,
+    caller: "marketing.attachment-purchase.source",
+    sql: PLAN_ATTACHMENT_SOURCE_ASSET,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const ATTACHMENT_SOURCE_CAMPAIGN_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_SOURCE_CAMPAIGN,
+    caller: "marketing.attachment-purchase.source",
+    sql: PLAN_ATTACHMENT_SOURCE_CAMPAIGN,
+    binds: &[BindField::RecordId, BindField::CompanyId],
+    scope: RECORD_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_campaigns",
+};
+/// Exact former live read of the Marketing source-id existence probe. The
+/// four owner tables stay in one fixed union; the caller keeps the 404 rule.
+pub const SOURCE_EXISTS_READ: ReadPlan = ReadPlan {
+    kind: RD_SOURCE_EXISTS,
+    caller: "marketing.record-purchases.source-exists",
+    sql: PLAN_SOURCE_EXISTS,
+    binds: &[BindField::RecordId],
+    scope: RECORD_ONLY_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_assets,marketing_lead_candidates,marketing_campaigns,marketing_campaign_costs",
+};
+/// Exact former live reads of `publicFormImageSql`; the public reader plans
+/// each snapshot on the owner port and still executes it inside its fresh
+/// owned read transaction.
+pub const FORM_IMAGE_FORM_READ: ReadPlan = ReadPlan {
+    kind: RD_FORM_IMAGE_FORM,
+    caller: "public-form.image.form",
+    sql: PLAN_FORM_IMAGE_FORM,
+    binds: &[BindField::AssetId],
+    scope: PUBLIC_FORM_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const FORM_IMAGE_CONTENT_READ: ReadPlan = ReadPlan {
+    kind: RD_FORM_IMAGE_CONTENT,
+    caller: "public-form.image.content",
+    sql: PLAN_FORM_IMAGE_CONTENT,
+    binds: &[BindField::AssetId, BindField::CompanyId],
+    scope: ASSET_SCOPE,
+    cross_owner: &[],
+    authority: ASSET_TABLES,
+};
+pub const FORM_IMAGE_RECEIPT_READ: ReadPlan = ReadPlan {
+    kind: RD_FORM_IMAGE_RECEIPT,
+    caller: "public-form.image.receipt",
+    sql: PLAN_FORM_IMAGE_RECEIPT,
+    binds: &[
+        BindField::CompanyId,
+        BindField::AssetId,
+        BindField::SubmissionKey,
+    ],
+    scope: FORM_IMAGE_RECEIPT_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_public_receipts,marketing_lead_candidates,marketing_asset_events,marketing_engagement_events",
+};
 
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
@@ -363,6 +526,14 @@ pub const PLANS: &[ReadPlan] = &[
     CAMPAIGN_COST_WITNESS_READ,
     PACKAGE_OBLIGATIONS_READ,
     COMMAND_RECEIPT_READ,
+    FORM_ASSET_ROW_READ,
+    CANDIDATE_POINT_READ,
+    ATTACHMENT_SOURCE_ASSET_READ,
+    ATTACHMENT_SOURCE_CAMPAIGN_READ,
+    SOURCE_EXISTS_READ,
+    FORM_IMAGE_FORM_READ,
+    FORM_IMAGE_CONTENT_READ,
+    FORM_IMAGE_RECEIPT_READ,
 ];
 
 pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
@@ -389,12 +560,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_thirteen_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 13);
-        assert_eq!(kinds().count(), 13);
+    fn closed_registry_of_twenty_one_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 21);
+        assert_eq!(kinds().count(), 21);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            13,
+            21,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -435,6 +606,10 @@ mod tests {
             assert_eq!(scope.operation, entry.binds.contains(&BindField::Operation));
             assert_eq!(scope.record, entry.binds.contains(&BindField::RecordId));
             assert_eq!(scope.actor, entry.binds.contains(&BindField::ActorId));
+            assert_eq!(
+                scope.submission,
+                entry.binds.contains(&BindField::SubmissionKey)
+            );
             for fragment in entry.cross_owner {
                 assert!(sql.contains(fragment), "{} missing {fragment}", entry.kind);
             }
@@ -503,6 +678,66 @@ mod tests {
             &[BindField::AssetId, BindField::CompanyId, BindField::Version]
         );
         assert!(!versioned.sql.contains("FOR SHARE"));
+    }
+
+    #[test]
+    fn read_family_two_plans_are_byte_identical_to_their_retired_sites() {
+        assert_eq!(
+            plan(RD_FORM_ASSET_ROW).unwrap().sql,
+            "SELECT id,company_id,version,status,configuration_json FROM marketing_assets WHERE id=? AND company_id=? AND kind='form'"
+        );
+        assert_eq!(
+            plan(RD_CANDIDATE_POINT).unwrap().sql,
+            "SELECT * FROM marketing_lead_candidates WHERE id=? AND company_id=? "
+        );
+        assert_eq!(
+            plan(RD_CANDIDATE_POINT).unwrap().binds,
+            &[BindField::RecordId, BindField::CompanyId]
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_SOURCE_ASSET).unwrap().sql,
+            "SELECT (to_jsonb(source)-'version'-'updated_at')::text witness FROM marketing_assets source WHERE source.id=? AND source.company_id=?"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_SOURCE_CAMPAIGN).unwrap().sql,
+            "SELECT (to_jsonb(source)-'version'-'updated_at')::text witness FROM marketing_campaigns source WHERE source.id=? AND source.company_id=?"
+        );
+        assert_eq!(
+            plan(RD_SOURCE_EXISTS).unwrap().sql,
+            "SELECT 1 FROM (SELECT id FROM marketing_assets UNION ALL SELECT id FROM marketing_lead_candidates UNION ALL SELECT id FROM marketing_campaigns UNION ALL SELECT id FROM marketing_campaign_costs) actual WHERE id=?"
+        );
+        assert_eq!(
+            plan(RD_SOURCE_EXISTS).unwrap().binds,
+            &[BindField::RecordId]
+        );
+        assert_eq!(
+            plan(RD_FORM_IMAGE_FORM).unwrap().sql,
+            "SELECT company_id,status,configuration_json,to_jsonb(form)::text image FROM marketing_assets form WHERE id=? AND kind='form'"
+        );
+        assert_eq!(
+            plan(RD_FORM_IMAGE_CONTENT).unwrap().sql,
+            "SELECT to_jsonb(content)::text image FROM marketing_assets content WHERE id=? AND company_id=? AND kind='content'"
+        );
+        let receipt = plan(RD_FORM_IMAGE_RECEIPT).unwrap();
+        assert_eq!(
+            receipt.sql,
+            concat!(
+                "SELECT jsonb_build_array(to_jsonb(receipt),to_jsonb(candidate),to_jsonb(activated),to_jsonb(submission))::text image FROM marketing_public_receipts receipt\n",
+                " JOIN marketing_lead_candidates candidate ON candidate.id=receipt.candidate_id AND candidate.company_id=? AND candidate.form_id=?\n",
+                " JOIN marketing_asset_events activated ON activated.asset_id=candidate.form_id AND activated.version=candidate.form_version AND activated.action='activate' AND activated.status='active'\n",
+                " JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n",
+                " WHERE receipt.key=?"
+            )
+        );
+        assert_eq!(
+            receipt.binds,
+            &[
+                BindField::CompanyId,
+                BindField::AssetId,
+                BindField::SubmissionKey,
+            ]
+        );
+        assert_eq!(receipt.sql.matches('?').count(), 3);
     }
 
     #[test]

@@ -155,10 +155,11 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(witness).toContain('marketingOwnerPointReadSql(projection, `${table} source`, true)');
 
     for (const consumer of [purchases, read]) {
-      expect(consumer).toContain('attachmentSourceWitnessSql(');
       expect(consumer).not.toContain('FROM ${table} source WHERE source.id=?');
     }
-    expect(purchases).toContain('attachmentSourceWitnessSql("(to_jsonb(source)-\'version\'-\'updated_at\')::text witness"');
+    expect(purchases).not.toContain('attachmentSourceWitnessSql(');
+    expect(purchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_ASSET');
+    expect(purchases).toContain('MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN');
     expect(read).toContain("attachmentSourceWitnessSql('to_jsonb(source)::text image'");
   });
 

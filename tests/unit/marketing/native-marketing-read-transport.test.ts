@@ -10,6 +10,14 @@ import {
   MARKETING_RD_COMMAND_RECEIPT_PRIOR,
   MARKETING_RD_FORM_LOCK,
   MARKETING_RD_FORM_LOCK_VERSIONED,
+  MARKETING_RD_FORM_ASSET_ROW,
+  MARKETING_RD_CANDIDATE_POINT,
+  MARKETING_RD_ATTACHMENT_SOURCE_ASSET,
+  MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN,
+  MARKETING_RD_SOURCE_EXISTS,
+  MARKETING_RD_FORM_IMAGE_FORM,
+  MARKETING_RD_FORM_IMAGE_CONTENT,
+  MARKETING_RD_FORM_IMAGE_RECEIPT,
 } from '../../../modules/marketing/server/src/adapters/native-marketing-read';
 
 const CONFIG_KEY = 'ERPX_NATIVE_MARKETING_READ_CONFIG';
@@ -109,6 +117,29 @@ describe('native Marketing read-plan transport', () => {
     const versioned = await nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED, { assetId: 'asset-1', companyId: 'company-1', version: 3 });
     expect(versioned.sql).toBe(sqlVersioned);
     expect(versioned.sql).not.toContain('FOR SHARE');
+  });
+
+  it('plans the read-family-2 kinds with their owner scope order', async () => {
+    const cases = [
+      [MARKETING_RD_FORM_ASSET_ROW, { assetId: 'asset-1', companyId: 'company-1' }],
+      [MARKETING_RD_CANDIDATE_POINT, { recordId: 'candidate-1', companyId: 'company-1' }],
+      [MARKETING_RD_ATTACHMENT_SOURCE_ASSET, { recordId: 'asset-1', companyId: 'company-1' }],
+      [MARKETING_RD_ATTACHMENT_SOURCE_CAMPAIGN, { recordId: 'campaign-1', companyId: 'company-1' }],
+      [MARKETING_RD_SOURCE_EXISTS, { recordId: 'asset-1' }],
+      [MARKETING_RD_FORM_IMAGE_FORM, { assetId: 'form-1' }],
+      [MARKETING_RD_FORM_IMAGE_CONTENT, { assetId: 'content-1', companyId: 'company-1' }],
+      [MARKETING_RD_FORM_IMAGE_RECEIPT, { companyId: 'company-1', assetId: 'form-1', submissionKey: 'key-1' }],
+    ] as const;
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      bodies.push(body);
+      return ok({ data: { kind: body.kind, caller: 'test.plan', statement: { sql: 'SELECT ?', values: ['x'] } } });
+    }));
+    for (const [kind, scope] of cases) {
+      expect((await nativeMarketingPlan(kind, scope)).kind).toBe(kind);
+    }
+    expect(bodies).toEqual(cases.map(([kind, scope]) => ({ kind, scope })));
   });
 
   it('executes the owner statement on the caller unit, not on the transport', async () => {

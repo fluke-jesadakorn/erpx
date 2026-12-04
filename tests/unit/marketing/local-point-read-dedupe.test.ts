@@ -57,7 +57,8 @@ describe('marketing owner-local point read dedupe', () => {
     expect(repo).not.toContain('"SELECT * FROM marketing_engagement_events WHERE candidate_id=?');
     expect(repo).not.toContain("marketingLocalPointReadSql('asset')");
     expect(repo).toContain('nativeMarketingReadFirst<Row>(MARKETING_RD_ASSET_POINT');
-    expect(repo).toContain("marketingLocalPointReadSql('candidate',lock)");
+    expect(repo).toContain('MARKETING_RD_CANDIDATE_POINT');
+    expect(repo).not.toContain("marketingLocalPointReadSql('candidate'");
     expect(repo).toContain('LANE40_CANDIDATE_HISTORY');
 
     expect(operational).toContain("attachmentOwnerFactReadSql('asset')");
@@ -71,7 +72,7 @@ describe('marketing owner-local point read dedupe', () => {
     const operational = await readFile(adapter('attachments-operational-facts.ts'), 'utf8');
     const policy = await readFile(adapter('attachments-policy-facts.ts'), 'utf8');
     expect(repo).toContain('nativeMarketingReadFirst<Row>(MARKETING_RD_ASSET_POINT,{assetId:id,companyId:a.companyId},write)');
-    expect(repo).toContain("marketingLocalPointReadSql('candidate',lock),\n    )\n    .bind(id, a.companyId)");
+    expect(repo).toContain('executeNativeFirst<Row>(write,{sql:`${plan.sql}FOR UPDATE`,values:plan.values})');
     expect(repo).toContain('readMarketingLane40(LANE40_CANDIDATE_HISTORY, a, {recordId: id})');
     expect(operational).toContain("attachmentOwnerFactReadSql('asset')).bind(facts.targetId,facts.companyId)");
     expect(policy).toContain("attachmentOwnerFactReadSql('campaign')).bind(facts.targetId,facts.companyId)");

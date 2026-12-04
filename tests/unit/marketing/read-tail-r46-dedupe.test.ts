@@ -7,7 +7,6 @@ import { marketingSourceRowGuardSql, attachmentOwnerVersionGuardSql } from '../.
 import { marketingPointExistsSql } from '../../../modules/marketing/server/src/adapters/marketing-point-exists-sql';
 import { marketingSelectHeadSql } from '../../../modules/marketing/server/src/adapters/select-head-sql';
 import { marketingModuleMemberSql } from '../../../modules/marketing/server/src/adapters/module-membership';
-import { publicFormImageSql } from '../../../modules/marketing/server/src/adapters/public-form-image-sql';
 import { marketingRecordScopeAuthoritySql } from '../../../modules/marketing/server/src/adapters/record-scope-authority';
 
 const adapter = (name: string) =>
@@ -59,12 +58,6 @@ const memberSelected = () =>
   "SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text))";
 const memberAllowed = (alias = '') =>
   `SELECT (jsonb_array_length(${alias ? `${alias}.` : ''}modules_json::jsonb)=0 OR ${alias ? `${alias}.` : ''}modules_json::jsonb @> jsonb_build_array('marketing'::text)) allowed FROM assignments WHERE id=?`;
-const imageForm =
-  "SELECT company_id,status,configuration_json,to_jsonb(form)::text image FROM marketing_assets form WHERE id=? AND kind='form'";
-const imageContent =
-  "SELECT to_jsonb(content)::text image FROM marketing_assets content WHERE id=? AND company_id=? AND kind='content'";
-const imageReceipt =
-  "SELECT jsonb_build_array(to_jsonb(receipt),to_jsonb(candidate),to_jsonb(activated),to_jsonb(submission))::text image FROM marketing_public_receipts receipt\n JOIN marketing_lead_candidates candidate ON candidate.id=receipt.candidate_id AND candidate.company_id=? AND candidate.form_id=?\n JOIN marketing_asset_events activated ON activated.asset_id=candidate.form_id AND activated.version=candidate.form_version AND activated.action='activate' AND activated.status='active'\n JOIN marketing_engagement_events submission ON submission.candidate_id=candidate.id AND submission.version=1 AND submission.event_type='form_submit'\n WHERE receipt.key=?";
 
 describe('marketing read-tail r46 dedupe', () => {
   it(`folds the two point-existence heads byte-identically from ${HEAD}`, () => {
@@ -109,14 +102,6 @@ describe('marketing read-tail r46 dedupe', () => {
     expect(marketingModuleMemberSql('selected')).toBe(memberSelected());
     expect(marketingModuleMemberSql('', 'allowed')).toBe(memberAllowed());
     expect(marketingModuleMemberSql('m', 'allowed')).toBe(memberAllowed('m'));
-
-    expect(publicFormImageSql('form')).toBe(imageForm);
-    expect(publicFormImageSql('content')).toBe(imageContent);
-    expect(publicFormImageSql('receipt')).toBe(imageReceipt);
-    expect((publicFormImageSql('receipt').match(/\?/g) ?? [])).toHaveLength(3);
-    expect(imageForm).toContain("kind='form'");
-    expect(imageContent).toContain("kind='content'");
-    expect(imageReceipt).toContain('WHERE receipt.key=?');
   });
 
   it('keeps one terminal token in each renderer and none in the four wrappers', async () => {
@@ -139,10 +124,6 @@ describe('marketing read-tail r46 dedupe', () => {
     const memberBody = await src('module-membership.ts');
     expect(memberBody).toContain('marketingSelectHeadSql(head, tail)');
     expect(selectTokens(memberBody)).toBe(0);
-
-    const imageBody = await src('public-form-image-sql.ts');
-    expect(imageBody).toContain('marketingSelectHeadSql(projection, source)');
-    expect(selectTokens(imageBody)).toBe(0);
   });
 
   it('leaves the protected r38/r40/r45 heads, native reads and settlement untouched', async () => {
@@ -155,7 +136,7 @@ describe('marketing read-tail r46 dedupe', () => {
     expect((await src('read-tail-sql.ts')).match(/SELECT/g) ?? []).toHaveLength(0);
 
     // Native read kinds and settlement receipts keep their own statements.
-    expect(await src('record-purchases.ts')).toContain("marketingPointExistsSql(`(${nativeIds}) actual`,'id=?')");
+    expect(await src('record-purchases.ts')).toContain('MARKETING_RD_SOURCE_EXISTS');
     expect(await src('record-purchases.ts')).not.toContain('`SELECT 1 FROM (${nativeIds}) actual WHERE id=?`');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
     expect(await src('package-obligations.ts')).toContain('marketingPointExistsSql(');

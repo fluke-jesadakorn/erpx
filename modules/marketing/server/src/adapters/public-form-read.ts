@@ -7,17 +7,19 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {marketingCreativeSourceReadLocks,marketingCreativeSourceImage} from '@erpx/files-server/public/marketing-creative';
 import {marketingPresentationReferences} from '@erpx/marketing-server/domain/presentation';
-import {publicFormImageSql} from './public-form-image-sql';
+import {MARKETING_RD_FORM_IMAGE_CONTENT,MARKETING_RD_FORM_IMAGE_FORM,MARKETING_RD_FORM_IMAGE_RECEIPT,nativeMarketingReadFirst} from './native-marketing-read';
 
 async function image(database:SqlDatabase,id:string,submissionKey?:string){
- const form=await database.prepare(publicFormImageSql('form')).bind(id).first<{company_id:string;status:string;configuration_json:string;image:string}>();
+ const form=await nativeMarketingReadFirst<{company_id:string;status:string;configuration_json:string;image:string}>(MARKETING_RD_FORM_IMAGE_FORM,{assetId:id},database);
  if(!form)return null;
  // Inactive/non-consented forms retain the original reader's 404. There is
  // no reason to resolve a retired form's supporting presentation first.
  if(form.status!=='active'||JSON.parse(form.configuration_json).consentRequired!==true)return createHash('sha256').update(form.image).digest('hex');
- const refs=marketingPresentationReferences(form.configuration_json),content=refs.contentAssetId?await database.prepare(publicFormImageSql('content')).bind(refs.contentAssetId,form.company_id).first<string>('image'):null,
+ const refs=marketingPresentationReferences(form.configuration_json),contentRef=refs.contentAssetId?await nativeMarketingReadFirst<{image:string}>(MARKETING_RD_FORM_IMAGE_CONTENT,{assetId:refs.contentAssetId,companyId:form.company_id},database):null,
+ content=contentRef?.image??null,
  creative=refs.mediaPublicationId?await marketingCreativeSourceImage(database,form.company_id,refs.mediaPublicationId,refs.contentAssetId!):null,
- receipt=submissionKey?await database.prepare(publicFormImageSql('receipt')).bind(form.company_id,id,submissionKey).first<string>('image'):null;
+ receiptRef=submissionKey?await nativeMarketingReadFirst<{image:string}>(MARKETING_RD_FORM_IMAGE_RECEIPT,{companyId:form.company_id,assetId:id,submissionKey},database):null,
+ receipt=receiptRef?.image??null;
  return createHash('sha256').update(JSON.stringify([form.image,content,creative,receipt])).digest('hex');
 }
 /** Anonymous tenant reads have no staff role to inherit. Own a fresh source

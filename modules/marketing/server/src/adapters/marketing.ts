@@ -29,11 +29,12 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {marketingFormReadiness,marketingPresentationAssertions} from "@erpx/marketing-server/adapters/public-form";
 import {marketingCompanyListSql} from "./marketing-company-list-sql";
-import {marketingLocalPointReadSql} from "./marketing-local-point-read-sql";
 import {marketingSelectHeadSql} from './select-head-sql';
 import {
   MARKETING_RD_ASSET_LIST,
   MARKETING_RD_ASSET_POINT,
+  MARKETING_RD_CANDIDATE_POINT,
+  nativeMarketingPlan,
   nativeMarketingReadAll,
   nativeMarketingReadFirst,
 } from "./native-marketing-read";
@@ -41,6 +42,7 @@ import {listAttachmentPublications} from "@erpx/files-server/public/attachments/
 import {attachmentsV2Readable} from "@erpx/files-server/public/attachments/feature";
 import {isTransactionalSqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
+import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createCRMLeadInTransaction} from "@erpx/crm-server/public/lead-handoff";
 import {crmMarketingCandidateTransaction} from "@erpx/crm-server/public/purchases";
@@ -84,12 +86,10 @@ async sourceForm(formId,formVersion){
       const row=rows[0];
       return row&&typeof row.configuration_json==='string'?{configuration_json:row.configuration_json}:null;},
 async asset(id){return nativeMarketingReadFirst<Row>(MARKETING_RD_ASSET_POINT,{assetId:id,companyId:a.companyId},write);},
-candidate:(id,lock=false)=>write
-    .prepare(
-      marketingLocalPointReadSql('candidate',lock),
-    )
-    .bind(id, a.companyId)
-    .first<Row>(),
+candidate:async(id,lock=false)=>{
+   if(!lock)return nativeMarketingReadFirst<Row>(MARKETING_RD_CANDIDATE_POINT,{recordId:id,companyId:a.companyId},write);
+   const plan=await nativeMarketingPlan(MARKETING_RD_CANDIDATE_POINT,{recordId:id,companyId:a.companyId});
+   return executeNativeFirst<Row>(write,{sql:`${plan.sql}FOR UPDATE`,values:plan.values});},
 async detail(id){return (await readMarketingLane40(LANE40_CANDIDATE_DETAIL, a, {
       recordId: id,
       branchId: a.branchId,

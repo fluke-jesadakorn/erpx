@@ -17,11 +17,10 @@ import {crmMarketingSourceReadLocks,publicSubmissionReceiptWitness} from "@erpx/
 import type {PublicMarketingForm} from "@erpx/marketing-server/application/public-form";
 import {actorScopeAssignmentSql} from "./marketing-actor-scope-guard";
 import {marketingModuleMemberSql} from "./module-membership";
-import {formAssetReadHead} from "./form-asset-read-head";
 import {marketingPurchaseRowsSql} from "./marketing-purchase-rows-sql";
 import {marketingSourceRowGuardSql} from "./attachment-owner-version-guard";
 import {marketingSelectHeadSql} from "./select-head-sql";
-import {MARKETING_RD_COMMAND_RECEIPT_PRIOR,nativeMarketingReadFirst} from "./native-marketing-read";
+import {MARKETING_RD_COMMAND_RECEIPT_PRIOR,MARKETING_RD_FORM_ASSET_ROW,nativeMarketingReadFirst} from "./native-marketing-read";
 export type MarketingPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 export type MarketingPurchaseTarget={kind:"asset"|"candidate"|"campaign"|"campaign-cost";id:string};
 export const marketingPurchaseAssetRows=marketingPurchaseRowsSql('asset');
@@ -29,10 +28,11 @@ export const marketingPurchaseCandidateRows=marketingPurchaseRowsSql('candidate'
 const campaignRows=marketingPurchaseRowsSql('campaign');
 const costRows=marketingPurchaseRowsSql('campaign-cost');
 const rows={asset:marketingPurchaseAssetRows,candidate:marketingPurchaseCandidateRows,campaign:campaignRows,"campaign-cost":costRows};
+type FormAssetRow={id:string;company_id:string;version:number;status:string;configuration_json:string};
 /** Owner-local fixed form-asset snapshot shared by the retained public-submission
- * before/after check. Both reads execute this exact statement inside the caller's
- * Holding transaction; one source keeps the fresh-approval witness from drifting. */
-const formAssetRow:string=formAssetReadHead({kind:'form-row'});
+ * before/after check. Both reads plan the same registered owner statement and
+ * execute it inside the caller's Holding transaction; one source keeps the
+ * fresh-approval witness from drifting. */
 export async function marketingCandidateReadFilter(alias:'c'|'marketing_lead_candidates'){return await commercePackageEnforcementMode()==='disabled'?'true':`${marketingSourceRowGuardSql('('+marketingPurchaseCandidateRows+') native_candidate','native_candidate.id='+alias+'.id AND native_candidate.company_id='+alias+'.company_id')}`;}
 type Source={id:string;company_id:string;branch_id:string|null;department_id:string|null;witness:string};
 const marketingAssignmentAllowedSql=(alias:string,permission:string)=>actorScopeAssignmentSql(assignmentReadSql(alias,permission),alias,' allowed');
@@ -69,10 +69,10 @@ export async function withMarketingPublicSubmission<Result>(owner:SqlDatabase,fo
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'MARKETING_TRANSACTION_REQUIRED','Form storage requires its original Holding transaction.');const mode=await commercePackageEnforcementMode();if(mode==='disabled')return owner.transaction(database=>run(database,true));
  try{return await owner.transaction(async database=>{
   const locks=companyPurchaseReadLocks(database,form.company_id);await database.batch([locks[0],...marketingPurchaseSourceReadLocks(database),...locks.slice(1)]);
-  const actual=await database.prepare(formAssetRow).bind(form.id,form.company_id).first<{id:string;company_id:string;version:number;status:string;configuration_json:string}>();if(!actual)throw new ApiError(404,'FORM_NOT_FOUND','Form not found.');
+  const actual=await nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:form.id,companyId:form.company_id},database);if(!actual)throw new ApiError(404,'FORM_NOT_FOUND','Form not found.');
   const receipt=await database.prepare(publicSubmissionReceiptWitness).bind(key,actual.company_id,actual.id,form.version).first(),purpose=receipt?'history' as const:'new-work' as const,scope={companyId:actual.company_id,capability:'sales.marketing',purpose},boundaryKey=`marketing-public:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,boundaryKey,scope)!;
   await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);const result=await run(database,!!receipt);
-  const after=await database.prepare(formAssetRow).bind(actual.id,actual.company_id).first<typeof actual>();if(!after||!receipt&&(after.status!=='active'||Number(after.version)!==Number(form.version)||after.configuration_json!==form.configuration_json))throw new ApiError(409,'FORM_CHANGED','The original approved form changed before submission completed.');
+  const after=await nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:actual.id,companyId:actual.company_id},database);if(!after||!receipt&&(after.status!=='active'||Number(after.version)!==Number(form.version)||after.configuration_json!==form.configuration_json))throw new ApiError(409,'FORM_CHANGED','The original approved form changed before submission completed.');
   const committed=await database.prepare(publicSubmissionReceiptWitness).bind(key,actual.company_id,actual.id,form.version).first();if(!committed)throw new ApiError(409,'FORM_CHANGED','The exact original consented submission receipt is required.');
   const observed=await database.batch([...boundary.after,await nativeClearCommandAssertions(database, form.company_id, boundaryKey)]);boundary.observe?.(observed);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
