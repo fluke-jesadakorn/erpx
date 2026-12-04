@@ -890,6 +890,37 @@ const READ_LIFECYCLE_ACTIVE_CASE: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 
+pub const RD_LIFECYCLE_LEGACY_CASE_ROW: &str = "people_payroll_rd_lifecycle_legacy_case_row";
+const READ_LIFECYCLE_LEGACY_CASE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_LEGACY_CASE_ROW,
+    sql: "SELECT c.id,c.version,c.status,c.kind,c.effective_at,e.branch_id,e.department_id FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND c.person_id=? AND c.workflow='legacy' AND c.status IN ('waiting_it','pending_review','scheduled')",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_ACCESS_PACKAGES: &str = "people_payroll_rd_lifecycle_access_packages";
+const READ_LIFECYCLE_ACCESS_PACKAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ACCESS_PACKAGES,
+    sql: "SELECT * FROM people_access_packages WHERE company_id=? ORDER BY definition->>'name',id",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_SETTINGS: &str = "people_payroll_rd_lifecycle_settings";
+const READ_LIFECYCLE_SETTINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_SETTINGS,
+    sql: "SELECT version,definition FROM people_lifecycle_settings WHERE company_id=?",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_ACTIVE_PEOPLE: &str = "people_payroll_rd_lifecycle_active_people";
+const READ_LIFECYCLE_ACTIVE_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ACTIVE_PEOPLE,
+    sql: "SELECT DISTINCT p.id,p.legal_name name FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.status='active' AND e.worker_type='employee' AND e.status='active' ORDER BY p.legal_name,p.id",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PACKAGE_ENGAGEMENTS: &str = "people_payroll_rd_lifecycle_package_engagements";
+const READ_LIFECYCLE_PACKAGE_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PACKAGE_ENGAGEMENTS,
+    sql: "SELECT e.id,e.version,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id JOIN people_position_packages b ON b.company_id=e.company_id AND b.position_id=e.position_id WHERE b.company_id=? AND b.package_id=? AND e.status!='ended' ORDER BY e.id",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1013,6 +1044,11 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_SUMMARY_PENDING_LEAVE,
     READ_LIFECYCLE_POSITION_TASK,
     READ_LIFECYCLE_ACTIVE_CASE,
+    READ_LIFECYCLE_LEGACY_CASE_ROW,
+    READ_LIFECYCLE_ACCESS_PACKAGES,
+    READ_LIFECYCLE_SETTINGS,
+    READ_LIFECYCLE_ACTIVE_PEOPLE,
+    READ_LIFECYCLE_PACKAGE_ENGAGEMENTS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1352,7 +1388,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 122);
+        assert_eq!(READS.len(), 127);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1377,7 +1413,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 122);
+        assert_eq!(READS.len(), 127);
     }
 
     #[test]

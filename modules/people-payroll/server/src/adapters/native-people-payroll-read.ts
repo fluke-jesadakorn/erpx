@@ -142,6 +142,11 @@ export const PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_CONTRACTOR = 'people_payroll_rd_p
 export const PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_PENDING_LEAVE = 'people_payroll_rd_payroll_summary_pending_leave';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK = 'people_payroll_rd_lifecycle_position_task';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE = 'people_payroll_rd_lifecycle_active_case';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_LEGACY_CASE_ROW = 'people_payroll_rd_lifecycle_legacy_case_row';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_ACCESS_PACKAGES = 'people_payroll_rd_lifecycle_access_packages';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS = 'people_payroll_rd_lifecycle_settings';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE = 'people_payroll_rd_lifecycle_active_people';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ENGAGEMENTS = 'people_payroll_rd_lifecycle_package_engagements';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

@@ -9,7 +9,7 @@ import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
 import { ppRd33StarByTwoPredicates } from './pp-read-tail-r33-sources';
 import { nativePpGuard, nativePpStatement, nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_TASK, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_CASE, PEOPLE_PAYROLL_RD_LIFECYCLE_LEGACY_CASE_ROW, PEOPLE_PAYROLL_RD_LIFECYCLE_ACCESS_PACKAGES, PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS, PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE, PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ENGAGEMENTS } from './native-people-payroll-read';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {filterPeopleLifecycleWork} from "@erpx/people-payroll-server/adapters/record-purchases";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -75,25 +75,11 @@ function clientDatabase(c: PoolClient): SqlDatabase {
 function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkContext): PeopleLifecyclePorts<SqlStatement> {
     const database = iamDb(client ? clientDatabase(client) : raw);
     const repository: PeopleLifecycleRepository<SqlStatement> = { readLegacyCaseForPlacementRow(companyId: string, personId: string) {
-            return database.prepare(`SELECT c.id,c.version,c.status,c.kind,c.effective_at,e.branch_id,e.department_id
-    FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id
-    WHERE c.company_id=? AND c.person_id=? AND c.workflow='legacy' AND c.status IN ('waiting_it','pending_review','scheduled')`)
-                .bind(companyId, personId)
-                .first<{
-                id: string;
-                version: number;
-                status: string;
-                kind: LifecycleCase["kind"];
-                effective_at: number;
-                branch_id: string | null;
-                department_id: string | null;
-            }>();
+            return nativePeoplePayrollReadAll<{ id: string; version: number; status: string; kind: LifecycleCase["kind"]; effective_at: number; branch_id: string | null; department_id: string | null }>(PEOPLE_PAYROLL_RD_LIFECYCLE_LEGACY_CASE_ROW, [companyId, personId], database).then(result => result.results[0] ?? null);
         },
         readPeopleLifecycleDataPositions(...args) { return peopleLifecycleOrganizationFacts(database, client).readPeopleLifecycleDataPositions(...args); },
         readPeopleLifecycleDataAllPackages(companyId: string) {
-            return database.prepare(ppRd38SinglePredTail('*', 'people_access_packages', 'company_id', " ORDER BY definition->>'name',id"))
-                .bind(companyId)
-                .all<AccessPackage>();
+            return nativePeoplePayrollReadAll<AccessPackage>(PEOPLE_PAYROLL_RD_LIFECYCLE_ACCESS_PACKAGES, [companyId], database);
         },
         readPeopleLifecycleDataCases(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPeopleLifecycleDataCases(...args); },
         readPeopleLifecycleDataTasks(companyId: string, hrView: boolean) {
@@ -104,12 +90,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
                 .all<PreparationTask>();
         },
         readPeopleLifecycleDataSettings(companyId: string) {
-            return database.prepare(ppRd36SinglePred("version,definition", "people_lifecycle_settings", "company_id"))
-                .bind(companyId)
-                .first<{
-                version: number;
-                definition: Omit<PeopleLifecycleData["settings"], "version">;
-            }>();
+            return nativePeoplePayrollReadAll<{ version: number; definition: Omit<{ version: number; itAssigneeId: string | null; onboardingTasks: string[]; offboardingTasks: string[] }, "version"> }>(PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS, [companyId], database).then(result => result.results[0] ?? null);
         },
         readPeopleLifecycleDataRoster(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) {
             return database.prepare(`SELECT p.id,p.legal_name "name",e.id "engagementId",e.position_id "positionId",e.manager_person_id "managerPersonId",e.status FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND (e.status!='ended' OR ${PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL}) AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY p.legal_name,e.id`)
@@ -136,24 +117,13 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
             }>();
         },
         readPeopleLifecycleDataManagers(companyId: string) {
-            return database.prepare("SELECT DISTINCT p.id,p.legal_name name FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.status='active' AND e.worker_type='employee' AND e.status='active' ORDER BY p.legal_name,p.id")
-                .bind(companyId)
-                .all<{
-                id: string;
-                name: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ id: string; name: string }>(PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE, [companyId], database);
         },
         readPeopleLifecycleDataNodes(...args) { return peopleLifecycleOrganizationFacts(database, client).readPeopleLifecycleDataNodes(...args); },
         readPeopleLifecycleDataClearanceOwners(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPeopleLifecycleDataClearanceOwners(...args); },
         readPackageImpactPositions(...args) { return peopleLifecycleOrganizationFacts(database, client).readPackageImpactPositions(...args); },
         readPackageImpactPeople(companyId: string, id: string) {
-            return database.prepare("SELECT e.id,e.version,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id JOIN people_position_packages b ON b.company_id=e.company_id AND b.position_id=e.position_id WHERE b.company_id=? AND b.package_id=? AND e.status!='ended' ORDER BY e.id")
-                .bind(companyId, id)
-                .all<{
-                id: string;
-                version: number;
-                legal_name: string;
-            }>();
+            return nativePeoplePayrollReadAll<{ id: string; version: number; legal_name: string }>(PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ENGAGEMENTS, [companyId, id], database);
         },
         readPackageImpactSnapshots(companyId: string, id: string) {
             return database.prepare(ppRd36TwoPredTail("definition", "people_package_revisions", "company_id", "package_id", " ORDER BY revision"))
