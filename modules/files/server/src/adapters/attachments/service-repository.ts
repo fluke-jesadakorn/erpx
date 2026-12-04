@@ -694,7 +694,7 @@ export function repository(db: SqlDatabase) {
             arg4: string | null;
             arg5: string | null;
         }) => {
-            return db.prepare('SELECT * FROM erpx_files_claim_legacy_scan(?,?,?,?)').bind(facts.now, facts.arg2, facts.lease, facts.arg4).first<Record<string, unknown>>();
+            return nativeFilesRead<Record<string, unknown>>('RD_FILES_CLAIM_LEGACY_SCAN',[facts.now, facts.arg2, facts.lease, facts.arg4],db);
         },
         readAttachments107: (facts: {
             attachment_id: unknown;
@@ -822,18 +822,7 @@ export function repository(db: SqlDatabase) {
         readAttachments138: (facts: {
             now: number;
         }) => {
-            return db.prepare(`${SELECT_ATTACHMENT_ID_SQL} WHERE a.company_id IS NOT NULL AND a.legal_hold=0 AND a.source_state='available' AND NOT erpx_files_field_attachment_owned(a.id)
-    AND EXISTS(${LINK_STATE_EXISTS_HEAD_SQL('closed')}'expired','withdrawn') AND closed.expires_at<=?)
-    AND NOT EXISTS(${LINK_STATE_EXISTS_HEAD_SQL('l')}'draft','bound'))
-    AND NOT ${LINK_SET_WHERE_EXISTS_SQL}attachment_id=a.id AND s.retention_policy_key IS NOT NULL
-      AND (s.destruction_mode IS DISTINCT FROM 'automatic' OR s.retain_until IS NULL OR s.retain_until>?))
-    AND NOT EXISTS(SELECT 1 FROM (${legalProjectionSources.legal_file_preservations}) p JOIN (${legalProjectionSources.legal_hold_targets}) target ON target.item_id=p.item_id JOIN (${legalProjectionSources.legal_holds}) hold ON hold.id=target.hold_id
-      WHERE p.source_type='attachment' AND p.source_id=a.id AND hold.state<>'released')
-    AND NOT EXISTS(SELECT 1 FROM attachment_links legal_link JOIN attachment_sets legal_set ON legal_set.id=legal_link.set_id
-      JOIN (${legalProjectionSources.legal_hold_targets}) target ON target.item_id=legal_set.target_id JOIN (${legalProjectionSources.legal_holds}) hold ON hold.id=target.hold_id
-      WHERE legal_link.attachment_id=a.id AND legal_set.target_type='legal_item' AND hold.state<>'released') LIMIT 100`).bind(facts.now, facts.now).all<{
-                id: string;
-            }>();
+            return nativeFilesReadAll<{id:string}>('RD_FILES_ORPHAN_CLEANUP_CANDIDATES',[facts.now, facts.now],db);;
         },
         lock139: (facts: {
             arg1: string;
