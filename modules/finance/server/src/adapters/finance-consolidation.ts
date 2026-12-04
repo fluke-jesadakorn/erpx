@@ -3,11 +3,11 @@ import { consolidationGroupAccountsSql, eliminationPendingSql } from './finance-
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { CONSOLIDATION_RUN_BY_ID_SQL } from './finance-read-tail-r31-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONSOLIDATION_ENTITIES, FINANCE_RD_CONSOLIDATION_PERIOD, FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, FINANCE_GUARD_CONSOLIDATION_RUN_VERSION } from './native-finance-read';
 import { registeredGroupPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql, consolidationHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import { financeTransaction } from '@erpx/finance-server/public/finance-transactions';
 import "server-only";
 import { z } from "zod";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -34,27 +34,24 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
       WHERE a.status='active' AND c.status='active' ORDER BY a.company_id,a.code`),[historySql('a.company_id')])).bind(holdingId).all<ConsolidationAccount>();
         },
         readEntityPeriodsEntities(holdingId: string) {
-            return database.prepare("SELECT company_id,reporting_name,functional_currency FROM finance_group_entities WHERE holding_id=? AND status='active' ORDER BY reporting_name,company_id").bind(holdingId).all<{
+            return nativeFinanceReadAll<{
                 company_id: string;
                 reporting_name: string;
                 functional_currency: string;
-            }>();
+            }>(FINANCE_RD_CONSOLIDATION_ENTITIES, [holdingId], database);
         },
         async readEntityPeriodsPeriod(company_id: string, asOfDate: string) {
             await requireGroupCompanyHistory(database,company_id);
-            return database.prepare("SELECT id,name,end_date,close_version FROM finance_periods WHERE company_id=? AND state='closed' AND end_date<=? ORDER BY end_date DESC,id DESC LIMIT 1").bind(company_id, asOfDate).first<{
+            return nativeFinanceReadFirst<{
                 id: string;
                 name: string;
                 end_date: string;
                 close_version: number;
-            }>();
+            }>(FINANCE_RD_CONSOLIDATION_PERIOD, [company_id, asOfDate], database);
         },
         async readSnapshotAccounts(companyId: string, periodId: string) {
             await requireGroupCompanyHistory(database,companyId);
-            return database.prepare(`SELECT a.code,a.name,a.category,a.currency,COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0) AS balance_minor
-      FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id JOIN finance_accounts a ON a.id=l.account_id
-      WHERE j.company_id=? AND j.period_id=? AND j.status='posted'
-      GROUP BY a.code,a.name,a.category,a.currency ORDER BY a.code`).bind(companyId, periodId).all<Record<string, string | number | null>>();
+            return nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS, [companyId, periodId], database);
         },
         readSnapshotIntercompany(holdingId: string) { return database.prepare(groupSourceSql("SELECT id,source_company_id,target_company_id,reference,currency,amount_minor,status,version FROM finance_intercompany_transactions WHERE holding_id=? AND status IN ('settled','eliminated') ORDER BY id", [groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(holdingId).all<Record<string, string | number | null>>(); },
         readConsolidationAccountsRows(holdingId: string, unique: string[]) {
@@ -73,31 +70,29 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 target_company_id: string;
             }>();
         },
-        guard11(key: string, value: "elimination-unique-source", runId: string, sourceTransactionId: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM finance_consolidation_eliminations WHERE run_id=? AND source_transaction_id=?)", [runId, sourceTransactionId]); },
+        guard11(key: string, value: "elimination-unique-source", runId: string, sourceTransactionId: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, key, value, [runId, sourceTransactionId]); },
         async stageCreateConsolidationEliminationEffect(id: string, runId: string, description: string, debitAccountId: string, creditAccountId: string, amount: number, sourceTransactionId: string, userId: string, now: number, now2: number, value: string) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'elimination_insert', [id, runId, description, debitAccountId, creditAccountId, amount, sourceTransactionId, userId, now, now2, value]);
         },
         async stageCreateConsolidationEliminationEffect2(value: string, id: string, runId: string, holdingId: string, value2: "proposed", value3: null, value4: "proposed", userId: string, value5: 1, value6: "Elimination account pair prepared from a settled intercompany source.", value7: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'elimination_event_prepare', [value, id, runId, holdingId, value2, value3, value4, userId, value5, value6, value7, now]); },
         readDecideConsolidationEliminationRow(eliminationId: string, holdingId: string) {
-            return database.prepare(`SELECT e.*,r.status run_status,r.as_of_date,r.presentation_currency,r.source_hash,r.source_snapshot_json
-    FROM finance_consolidation_eliminations e JOIN finance_consolidation_runs r ON r.id=e.run_id
-    WHERE e.id=? AND r.holding_id=?`).bind(eliminationId, holdingId).first<ConsolidationElimination & {
+            return nativeFinanceReadFirst<ConsolidationElimination & {
                 run_status: string;
                 as_of_date: string;
                 presentation_currency: string;
                 source_hash: string;
                 source_snapshot_json: string;
-            }>();
+            }>(FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW, [eliminationId, holdingId], database);
         },
-        guard15(key: string, value: "elimination-version", eliminationId: string, expectedVersion: number, from: "proposed" | "approved") { return assertion(database, key, value, "EXISTS(SELECT 1 FROM finance_consolidation_eliminations WHERE id=? AND version=? AND status=?)", [eliminationId, expectedVersion, from]); },
+        guard15(key: string, value: "elimination-version", eliminationId: string, expectedVersion: number, from: "proposed" | "approved") { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, key, value, [eliminationId, expectedVersion, from]); },
         async stageDecideConsolidationEliminationEffect(userId: string, now: number, now2: number, eliminationId: string, expectedVersion: number) { return await nativeFinanceOwnerWriteSystem(database, 'system', 'elimination_approve', [userId, now, now2, eliminationId, expectedVersion]); },
         readDecideConsolidationEliminationLineCount(journalId: string) {
-            return database.prepare("SELECT COUNT(*) count FROM finance_consolidation_journal_lines WHERE journal_id=?").bind(journalId).first<{
+            return nativeFinanceReadFirst<{
                 count: number;
-            }>();
+            }>(FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT, [journalId], database);
         },
-        guard18(key: string, value: "elimination-journal-not-reversed", journalId: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM finance_consolidation_journals WHERE id=? AND status='reversed')", [journalId]); },
-        guard19(key: string, value: "elimination-lines-unique", value2: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM finance_consolidation_journal_lines WHERE id=?)", [value2]); },
+        guard18(key: string, value: "elimination-journal-not-reversed", journalId: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, key, value, [journalId]); },
+        guard19(key: string, value: "elimination-lines-unique", value2: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, key, value, [value2]); },
         async stageDecideConsolidationEliminationEffect2(journalId: string, run_id: string, holdingId: string, journalNumber: string, as_of_date: string, presentation_currency: string, value: "Controlled Group Finance elimination journal", source_hash: string, created_by: string | number | null, userId: string, now: number, now2: number, now3: number) {
             return await nativeFinanceOwnerWriteSystem(database, holdingId, 'journal_insert', [journalId, run_id, holdingId, journalNumber, as_of_date, presentation_currency, value, source_hash, created_by, userId, now, now2, now3]);
         },
@@ -107,11 +102,11 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         async stageDecideConsolidationEliminationEffect6(journalId: string, userId: string, now: number, now2: number, eliminationId: string, expectedVersion: number) { return await nativeFinanceOwnerWriteSystem(database, 'system', 'elimination_post', [journalId, userId, now, now2, eliminationId, expectedVersion]); },
         async stageDecideConsolidationEliminationEffect7(value: string, eliminationId: string, run_id: string, holdingId: string, event: "approved" | "posted", status: "proposed" | "approved", to: "approved" | "posted", userId: string, version: number, reason: string, value2: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'elimination_event_decide', [value, eliminationId, run_id, holdingId, event, status, to, userId, version, reason, value2, now]); },
         readCreateConsolidationRunDuplicate(holdingId: string, asOfDate: string, presentationCurrency: string) {
-            return database.prepare("SELECT id FROM finance_consolidation_runs WHERE holding_id=? AND as_of_date=? AND presentation_currency=?").bind(holdingId, asOfDate, presentationCurrency).first<{
+            return nativeFinanceReadFirst<{
                 id: string;
-            }>();
+            }>(FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE, [holdingId, asOfDate, presentationCurrency], database);
         },
-        guard27(key: string, value: "consolidation-unique", holdingId: string, asOfDate: string, presentationCurrency: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM finance_consolidation_runs WHERE holding_id=? AND as_of_date=? AND presentation_currency=?)", [holdingId, asOfDate, presentationCurrency]); },
+        guard27(key: string, value: "consolidation-unique", holdingId: string, asOfDate: string, presentationCurrency: string) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, key, value, [holdingId, asOfDate, presentationCurrency]); },
         async stageCreateConsolidationRunEffect(id: string, holdingId: string, presentationCurrency: string, asOfDate: string, value: string, sourceHash: string, userId: string, now: number, now2: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_insert', [id, holdingId, presentationCurrency, asOfDate, value, sourceHash, userId, now, now2]); },
         async stageCreateConsolidationRunEffect2(value: string, id: string, holdingId: string, value2: "prepared", value3: null, value4: "draft", userId: string, value5: 1, value6: "Consolidation snapshot prepared from closed company periods.", value7: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_prepare', [value, id, holdingId, value2, value3, value4, userId, value5, value6, value7, now]); },
         readDecideConsolidationRunRun(runId: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(runId, holdingId).first<ConsolidationRun>(); },
@@ -124,10 +119,10 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, holdingId, kind, [...values, runId, holdingId, rule.from, expectedVersion]);
         },
         async stageDecideConsolidationRunEvent(value: string, runId: string, holdingId: string, event: "approved" | "reviewed" | "published", status: "approved" | "draft" | "review", to: "approved" | "review" | "published", userId: string, version: number, reason: string, value2: string, now: number) { return await nativeFinanceOwnerWriteSystem(database, holdingId, 'run_event_decide', [value, runId, holdingId, event, status, to, userId, version, reason, value2, now]); },
-        guard35(key: string, value: "consolidation-version", runId: string, holdingId: string, from: "approved" | "draft" | "review", expectedVersion: number) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM finance_consolidation_runs WHERE id=? AND holding_id=? AND status=? AND version=?)", [runId, holdingId, from, expectedVersion]); },
+        guard35(key: string, value: "consolidation-version", runId: string, holdingId: string, from: "approved" | "draft" | "review", expectedVersion: number) { return nativeFinanceGuard(FINANCE_GUARD_CONSOLIDATION_RUN_VERSION, key, value, [runId, holdingId, from, expectedVersion]); },
         readConsolidationDetailRow(id: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(id, holdingId).first<ConsolidationRun>(); },
         readConsolidationDetailEffect(id: string) { return database.prepare(groupSourceSql(consolidationEliminationsSql('run_id=?'), [purchasedRunGuardSql(consolidationHistorySql("purchased_run",historySql))])).bind(id).all<ConsolidationElimination>(); },
-        readConsolidationEliminationDetailElimination(id: string, holdingId: string) { return database.prepare('SELECT e.* FROM finance_consolidation_eliminations e JOIN finance_consolidation_runs r ON r.id=e.run_id WHERE e.id=? AND r.holding_id=?').bind(id, holdingId).first<ConsolidationElimination>(); } };
+        readConsolidationEliminationDetailElimination(id: string, holdingId: string) { return nativeFinanceReadFirst<ConsolidationElimination>(FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL, [id, holdingId], database); } };
     return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
             if (!provided)

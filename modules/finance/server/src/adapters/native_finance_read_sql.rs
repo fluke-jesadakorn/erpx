@@ -2063,7 +2063,140 @@ const READ_RD_THAI_DOCUMENT_EXPORT: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
-// Native caller-unit guards for the commerce and Thai-document families.
+/// Native successors of the static `finance-consolidation` point/list reads.
+/// Group-history predicate reads stay in the caller because the purchased-run
+/// predicate is rendered from the active package mode; these plans are the
+/// exact literals the TypeScript adapter prepared.
+pub const RD_CONSOLIDATION_ENTITIES: &str = "finance_rd_consolidation_entities";
+const SQL_RD_CONSOLIDATION_ENTITIES: &str = "SELECT company_id,reporting_name,functional_currency FROM finance_group_entities WHERE holding_id=? AND status='active' ORDER BY reporting_name,company_id";
+const READ_CONSOLIDATION_ENTITIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_ENTITIES,
+    sql: SQL_RD_CONSOLIDATION_ENTITIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONSOLIDATION_PERIOD: &str = "finance_rd_consolidation_period";
+const SQL_RD_CONSOLIDATION_PERIOD: &str = "SELECT id,name,end_date,close_version FROM finance_periods WHERE company_id=? AND state='closed' AND end_date<=? ORDER BY end_date DESC,id DESC LIMIT 1";
+const READ_CONSOLIDATION_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_PERIOD,
+    sql: SQL_RD_CONSOLIDATION_PERIOD,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS: &str = "finance_rd_consolidation_snapshot_accounts";
+const SQL_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS: &str = concat!(
+    "SELECT a.code,a.name,a.category,a.currency,COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0) AS balance_minor",
+    "\n      FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id JOIN finance_accounts a ON a.id=l.account_id",
+    "\n      WHERE j.company_id=? AND j.period_id=? AND j.status='posted'",
+    "\n      GROUP BY a.code,a.name,a.category,a.currency ORDER BY a.code"
+);
+const READ_CONSOLIDATION_SNAPSHOT_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS,
+    sql: SQL_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONSOLIDATION_ELIMINATION_ROW: &str = "finance_rd_consolidation_elimination_row";
+const SQL_RD_CONSOLIDATION_ELIMINATION_ROW: &str = concat!(
+    "SELECT e.*,r.status run_status,r.as_of_date,r.presentation_currency,r.source_hash,r.source_snapshot_json",
+    "\n    FROM finance_consolidation_eliminations e JOIN finance_consolidation_runs r ON r.id=e.run_id",
+    "\n    WHERE e.id=? AND r.holding_id=?"
+);
+const READ_CONSOLIDATION_ELIMINATION_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_ELIMINATION_ROW,
+    sql: SQL_RD_CONSOLIDATION_ELIMINATION_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONSOLIDATION_JOURNAL_LINE_COUNT: &str = "finance_rd_consolidation_journal_line_count";
+const SQL_RD_CONSOLIDATION_JOURNAL_LINE_COUNT: &str = "SELECT COUNT(*) count FROM finance_consolidation_journal_lines WHERE journal_id=?";
+const READ_CONSOLIDATION_JOURNAL_LINE_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_JOURNAL_LINE_COUNT,
+    sql: SQL_RD_CONSOLIDATION_JOURNAL_LINE_COUNT,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONSOLIDATION_RUN_DUPLICATE: &str = "finance_rd_consolidation_run_duplicate";
+const SQL_RD_CONSOLIDATION_RUN_DUPLICATE: &str = "SELECT id FROM finance_consolidation_runs WHERE holding_id=? AND as_of_date=? AND presentation_currency=?";
+const READ_CONSOLIDATION_RUN_DUPLICATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_RUN_DUPLICATE,
+    sql: SQL_RD_CONSOLIDATION_RUN_DUPLICATE,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_CONSOLIDATION_ELIMINATION_DETAIL: &str = "finance_rd_consolidation_elimination_detail";
+const SQL_RD_CONSOLIDATION_ELIMINATION_DETAIL: &str = "SELECT e.* FROM finance_consolidation_eliminations e JOIN finance_consolidation_runs r ON r.id=e.run_id WHERE e.id=? AND r.holding_id=?";
+const READ_CONSOLIDATION_ELIMINATION_DETAIL: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONSOLIDATION_ELIMINATION_DETAIL,
+    sql: SQL_RD_CONSOLIDATION_ELIMINATION_DETAIL,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successors of the static `finance-intercompany` point/list reads.
+/// The two `groupSourceSql`-wrapped by-id reads keep their runtime purchase
+/// predicate in the caller; these plans are the exact literals.
+pub const RD_INTERCOMPANY_ENTITIES: &str = "finance_rd_intercompany_entities";
+const SQL_RD_INTERCOMPANY_ENTITIES: &str = "SELECT company_id FROM finance_group_entities WHERE holding_id=? AND company_id IN (?,?) AND status='active'";
+const READ_INTERCOMPANY_ENTITIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_ENTITIES,
+    sql: SQL_RD_INTERCOMPANY_ENTITIES,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_INTERCOMPANY_JOURNAL: &str = "finance_rd_intercompany_journal";
+const SQL_RD_INTERCOMPANY_JOURNAL: &str = "SELECT id FROM finance_journals WHERE id=? AND company_id=? AND currency=? AND status='posted'";
+const READ_INTERCOMPANY_JOURNAL: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_JOURNAL,
+    sql: SQL_RD_INTERCOMPANY_JOURNAL,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_INTERCOMPANY_WORKSPACE_ENTITIES: &str = "finance_rd_intercompany_workspace_entities";
+const SQL_RD_INTERCOMPANY_WORKSPACE_ENTITIES: &str = "SELECT company_id,reporting_name,functional_currency,status,version,created_by,updated_at FROM finance_group_entities WHERE holding_id=? AND status='active' ORDER BY reporting_name,company_id";
+const READ_INTERCOMPANY_WORKSPACE_ENTITIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_WORKSPACE_ENTITIES,
+    sql: SQL_RD_INTERCOMPANY_WORKSPACE_ENTITIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_INTERCOMPANY_AVAILABLE_COMPANIES: &str = "finance_rd_intercompany_available_companies";
+const SQL_RD_INTERCOMPANY_AVAILABLE_COMPANIES: &str = "SELECT n.id AS company_id,n.display_name FROM organization_nodes n WHERE n.kind='company' AND n.status='active' AND NOT EXISTS (SELECT 1 FROM finance_group_entities e WHERE e.holding_id=? AND e.company_id=n.id) ORDER BY n.display_name,n.id";
+const READ_INTERCOMPANY_AVAILABLE_COMPANIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_AVAILABLE_COMPANIES,
+    sql: SQL_RD_INTERCOMPANY_AVAILABLE_COMPANIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_INTERCOMPANY_EXISTING_ENTITY: &str = "finance_rd_intercompany_existing_entity";
+const SQL_RD_INTERCOMPANY_EXISTING_ENTITY: &str = "SELECT id FROM finance_group_entities WHERE holding_id=? AND company_id=?";
+const READ_INTERCOMPANY_EXISTING_ENTITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_EXISTING_ENTITY,
+    sql: SQL_RD_INTERCOMPANY_EXISTING_ENTITY,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_INTERCOMPANY_PREVIOUS_ACTOR: &str = "finance_rd_intercompany_previous_actor";
+const SQL_RD_INTERCOMPANY_PREVIOUS_ACTOR: &str = "SELECT actor_id FROM finance_intercompany_events WHERE transaction_id=? AND action IN ('created','matched','settled') ORDER BY version DESC LIMIT 1";
+const READ_INTERCOMPANY_PREVIOUS_ACTOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_INTERCOMPANY_PREVIOUS_ACTOR,
+    sql: SQL_RD_INTERCOMPANY_PREVIOUS_ACTOR,
+    bind_count: 1,
+    scope: "holding",
+};
+
+// Native caller-unit guards for the commerce, Thai-document, consolidation and intercompany families.
 /// Native successor of the commerce fulfillment invoiced guard.
 pub const FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED: &str = "finance_guard_commerce_fulfillment_invoiced";
 const GUARD_FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED, condition: "EXISTS(SELECT 1 FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"created_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\",\"completion_kind\",\"completion_note\" FROM commerce_fulfillments) f JOIN finance_invoices i ON i.id=f.invoice_id WHERE f.id=? AND f.version=? AND i.status IN ('posted','partially_paid','paid'))", bind_count: 2 };
@@ -2082,6 +2215,23 @@ const GUARD_FINANCE_GUARD_THAI_INVOICE_SOURCE: NativeFinanceGuard = NativeFinanc
 /// Native successor of the Thai tax-invoice single-document guard.
 pub const FINANCE_GUARD_THAI_SINGLE_DOCUMENT: &str = "finance_guard_thai_single_document";
 const GUARD_FINANCE_GUARD_THAI_SINGLE_DOCUMENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_THAI_SINGLE_DOCUMENT, condition: "NOT EXISTS(SELECT 1 FROM finance_issued_thai_documents WHERE invoice_id=? AND document_kind='tax_invoice')", bind_count: 1 };
+/// Native successors of the static consolidation/intercompany assertion guards.
+pub const FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE: &str = "finance_guard_consolidation_elimination_source_unique";
+const GUARD_FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE, condition: "NOT EXISTS(SELECT 1 FROM finance_consolidation_eliminations WHERE run_id=? AND source_transaction_id=?)", bind_count: 2 };
+pub const FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION: &str = "finance_guard_consolidation_elimination_version";
+const GUARD_FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION, condition: "EXISTS(SELECT 1 FROM finance_consolidation_eliminations WHERE id=? AND version=? AND status=?)", bind_count: 3 };
+pub const FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED: &str = "finance_guard_consolidation_journal_not_reversed";
+const GUARD_FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED, condition: "NOT EXISTS(SELECT 1 FROM finance_consolidation_journals WHERE id=? AND status='reversed')", bind_count: 1 };
+pub const FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE: &str = "finance_guard_consolidation_journal_line_unique";
+const GUARD_FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE, condition: "NOT EXISTS(SELECT 1 FROM finance_consolidation_journal_lines WHERE id=?)", bind_count: 1 };
+pub const FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE: &str = "finance_guard_consolidation_run_unique";
+const GUARD_FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE, condition: "NOT EXISTS(SELECT 1 FROM finance_consolidation_runs WHERE holding_id=? AND as_of_date=? AND presentation_currency=?)", bind_count: 3 };
+pub const FINANCE_GUARD_CONSOLIDATION_RUN_VERSION: &str = "finance_guard_consolidation_run_version";
+const GUARD_FINANCE_GUARD_CONSOLIDATION_RUN_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_CONSOLIDATION_RUN_VERSION, condition: "EXISTS(SELECT 1 FROM finance_consolidation_runs WHERE id=? AND holding_id=? AND status=? AND version=?)", bind_count: 4 };
+pub const FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE: &str = "finance_guard_intercompany_entity_unique";
+const GUARD_FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE, condition: "NOT EXISTS(SELECT 1 FROM finance_group_entities WHERE holding_id=? AND company_id=?)", bind_count: 2 };
+pub const FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT: &str = "finance_guard_intercompany_event_independent";
+const GUARD_FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT, condition: "NOT EXISTS(SELECT 1 FROM finance_intercompany_events WHERE transaction_id=? AND version=(SELECT MAX(version) FROM finance_intercompany_events WHERE transaction_id=?) AND actor_id=?)", bind_count: 3 };
 
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
@@ -2290,6 +2440,19 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_THAI_INVOICE_DOCUMENT_EXISTS,
     READ_RD_THAI_DOCUMENT_IDENTITIES,
     READ_RD_THAI_DOCUMENT_EXPORT,
+    READ_CONSOLIDATION_ENTITIES,
+    READ_CONSOLIDATION_PERIOD,
+    READ_CONSOLIDATION_SNAPSHOT_ACCOUNTS,
+    READ_CONSOLIDATION_ELIMINATION_ROW,
+    READ_CONSOLIDATION_JOURNAL_LINE_COUNT,
+    READ_CONSOLIDATION_RUN_DUPLICATE,
+    READ_CONSOLIDATION_ELIMINATION_DETAIL,
+    READ_INTERCOMPANY_ENTITIES,
+    READ_INTERCOMPANY_JOURNAL,
+    READ_INTERCOMPANY_WORKSPACE_ENTITIES,
+    READ_INTERCOMPANY_AVAILABLE_COMPANIES,
+    READ_INTERCOMPANY_EXISTING_ENTITY,
+    READ_INTERCOMPANY_PREVIOUS_ACTOR,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -2434,6 +2597,14 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_THAI_DOCUMENT_NUMBER,
     GUARD_FINANCE_GUARD_THAI_INVOICE_SOURCE,
     GUARD_FINANCE_GUARD_THAI_SINGLE_DOCUMENT,
+    GUARD_FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE,
+    GUARD_FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION,
+    GUARD_FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED,
+    GUARD_FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE,
+    GUARD_FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE,
+    GUARD_FINANCE_GUARD_CONSOLIDATION_RUN_VERSION,
+    GUARD_FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE,
+    GUARD_FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -2650,6 +2821,19 @@ mod tests {
             RD_THAI_INVOICE_DOCUMENT_EXISTS,
             RD_THAI_DOCUMENT_IDENTITIES,
             RD_THAI_DOCUMENT_EXPORT,
+            RD_CONSOLIDATION_ENTITIES,
+            RD_CONSOLIDATION_PERIOD,
+            RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS,
+            RD_CONSOLIDATION_ELIMINATION_ROW,
+            RD_CONSOLIDATION_JOURNAL_LINE_COUNT,
+            RD_CONSOLIDATION_RUN_DUPLICATE,
+            RD_CONSOLIDATION_ELIMINATION_DETAIL,
+            RD_INTERCOMPANY_ENTITIES,
+            RD_INTERCOMPANY_JOURNAL,
+            RD_INTERCOMPANY_WORKSPACE_ENTITIES,
+            RD_INTERCOMPANY_AVAILABLE_COMPANIES,
+            RD_INTERCOMPANY_EXISTING_ENTITY,
+            RD_INTERCOMPANY_PREVIOUS_ACTOR,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -2664,7 +2848,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 206);
+        assert_eq!(READS.len(), 219);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
