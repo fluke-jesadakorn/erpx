@@ -337,13 +337,22 @@ pub const RD_FILES_COMMERCE_DELIVERY_ROWS: &str = "RD_FILES_COMMERCE_DELIVERY_RO
 pub const RD_FILES_PRIVATE_READ_ROUTE: &str = "RD_FILES_PRIVATE_READ_ROUTE";
 pub const RD_FILES_OBJECT_REFERENCED: &str = "RD_FILES_OBJECT_REFERENCED";
 pub const RD_FILES_ORPHAN_PENDING: &str = "RD_FILES_ORPHAN_PENDING";
-const SQL_RD_FILES_ORPHAN_PENDING: &str = "SELECT 1 FROM attachment_orphan_preservations p WHERE p.object_key=? AND NOT EXISTS(SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='restored')"; // binds=1
-pub const RD_FILES_TASK_PRIVATE_SOURCE: &str = "RD_FILES_TASK_PRIVATE_SOURCE";
-const SQL_RD_FILES_TASK_PRIVATE_SOURCE: &str = "SELECT s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\", jsonb_build_object('link',to_jsonb(l),'set',to_jsonb(s),'source',to_jsonb(a))::text witness FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=? AND s.company_id=? AND s.target_type='staff_task'"; // binds=2
-pub const RD_FILES_SOCIAL_AGENT_IMAGE: &str = "RD_FILES_SOCIAL_AGENT_IMAGE";
-const SQL_RD_FILES_SOCIAL_AGENT_IMAGE: &str = "SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes, jsonb_build_object('attachment',to_jsonb(a),'draft',to_jsonb(d),'intent',to_jsonb(u), 'scans',(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id) FROM attachment_scan_attempts scan WHERE scan.attachment_id=a.id))::text witness FROM attachments a JOIN social_post_drafts d ON d.id=a.owner_id LEFT JOIN upload_intents u ON u.id=a.upload_id AND u.company_id=a.company_id WHERE a.id=? AND d.company_id=? AND a.owner_type='social_draft' AND (d.published_post_id=? OR d.edit_post_id=? AND d.edit_saved_version IS NOT NULL OR d.comment_parent_post_id=? AND d.published_comment_id=?) AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp')"; // binds=6
+pub const RD_FILES_LEGACY_SOURCE_ALLOWED: &str = "RD_FILES_LEGACY_SOURCE_ALLOWED";
+const SQL_RD_FILES_LEGACY_SOURCE_ALLOWED: &str = "SELECT erpx_files_legacy_cleanup_source_allowed($1) AS allowed"; // binds=1
+pub const RD_FILES_LEGACY_OBJECT_ALLOWED: &str = "RD_FILES_LEGACY_OBJECT_ALLOWED";
+const SQL_RD_FILES_LEGACY_OBJECT_ALLOWED: &str = "SELECT erpx_files_legacy_cleanup_object_allowed($1,$2) AND NOT EXISTS(SELECT 1 FROM field_upload_publication_pins WHERE company_id=$3 AND object_key=$4 AND state='active') AND NOT EXISTS(SELECT 1 FROM field_upload_object_cleanup_claims WHERE company_id=$5 AND object_key=$6) AND NOT EXISTS(SELECT 1 FROM upload_intents u LEFT JOIN attachment_sets s ON s.id=u.attachment_set_id WHERE u.company_id=$7 AND $8 IN (u.staging_key,u.quarantine_key,u.final_key) AND (erpx_files_native_target_owned(u.owner_type,u.owner_id) OR erpx_files_native_target_owned(s.target_type,s.target_id))) AS allowed"; // binds=8
+pub const RD_FILES_UPLOAD_OBJECT_REFERENCED: &str = "RD_FILES_UPLOAD_OBJECT_REFERENCED";
+const SQL_RD_FILES_UPLOAD_OBJECT_REFERENCED: &str = "SELECT 1 WHERE EXISTS(SELECT 1 FROM attachments WHERE company_id=$1 AND (object_key=$2 OR preview_object_key=$3)) OR EXISTS(SELECT 1 FROM attachment_storage_ledger WHERE company_id=$4 AND object_key=$5) OR EXISTS(SELECT 1 FROM upload_intents WHERE company_id=$6 AND id<>$7 AND $8 IN (staging_key,quarantine_key,final_key))"; // binds=8
+pub const RD_FILES_FIELD_ATTACHMENT_OWNED: &str = "RD_FILES_FIELD_ATTACHMENT_OWNED";
+const SQL_RD_FILES_FIELD_ATTACHMENT_OWNED: &str = "SELECT erpx_files_field_attachment_owned($1) AS owned"; // binds=1
 
-const SQL_RD_FILES_OBJECT_REFERENCED: &str = "SELECT 1 WHERE EXISTS(SELECT 1 FROM attachments WHERE object_key=? OR preview_object_key=?) OR EXISTS(SELECT 1 FROM upload_intents WHERE quarantine_key=? OR staging_key=?) OR EXISTS(SELECT 1 FROM attachment_storage_ledger WHERE object_key=?) OR EXISTS(SELECT 1 FROM attachment_publications WHERE derivative_object_key=?) OR EXISTS(SELECT 1 FROM attachment_orphan_preservations WHERE object_key=?)"; // binds=7
+const SQL_RD_FILES_ORPHAN_PENDING: &str = "SELECT 1 FROM attachment_orphan_preservations p WHERE p.object_key=$1 AND NOT EXISTS(SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='restored')"; // binds=1
+pub const RD_FILES_TASK_PRIVATE_SOURCE: &str = "RD_FILES_TASK_PRIVATE_SOURCE";
+const SQL_RD_FILES_TASK_PRIVATE_SOURCE: &str = "SELECT s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\", jsonb_build_object('link',to_jsonb(l),'set',to_jsonb(s),'source',to_jsonb(a))::text witness FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=$1 AND s.company_id=$2 AND s.target_type='staff_task'"; // binds=2
+pub const RD_FILES_SOCIAL_AGENT_IMAGE: &str = "RD_FILES_SOCIAL_AGENT_IMAGE";
+const SQL_RD_FILES_SOCIAL_AGENT_IMAGE: &str = "SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes, jsonb_build_object('attachment',to_jsonb(a),'draft',to_jsonb(d),'intent',to_jsonb(u), 'scans',(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id) FROM attachment_scan_attempts scan WHERE scan.attachment_id=a.id))::text witness FROM attachments a JOIN social_post_drafts d ON d.id=a.owner_id LEFT JOIN upload_intents u ON u.id=a.upload_id AND u.company_id=a.company_id WHERE a.id=$1 AND d.company_id=$2 AND a.owner_type='social_draft' AND (d.published_post_id=$3 OR d.edit_post_id=$4 AND d.edit_saved_version IS NOT NULL OR d.comment_parent_post_id=$5 AND d.published_comment_id=$6) AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp')"; // binds=6
+
+const SQL_RD_FILES_OBJECT_REFERENCED: &str = "SELECT 1 WHERE EXISTS(SELECT 1 FROM attachments WHERE object_key=$1 OR preview_object_key=$2) OR EXISTS(SELECT 1 FROM upload_intents WHERE quarantine_key=$3 OR staging_key=$4) OR EXISTS(SELECT 1 FROM attachment_storage_ledger WHERE object_key=$5) OR EXISTS(SELECT 1 FROM attachment_publications WHERE derivative_object_key=$6) OR EXISTS(SELECT 1 FROM attachment_orphan_preservations WHERE object_key=$7)"; // binds=7
 
 const SQL_RD_FILES_PRIVATE_READ_ROUTE: &str = "SELECT s.id \"setId\",s.target_type \"targetType\",s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\",s.component_ref \"componentRef\" FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
 pub const RD_FILES_PRIVATE_READ_SOURCE: &str = "RD_FILES_PRIVATE_READ_SOURCE";
@@ -794,6 +803,10 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_ORPHAN_PENDING, SQL_RD_FILES_ORPHAN_PENDING),
     (RD_FILES_TASK_PRIVATE_SOURCE, SQL_RD_FILES_TASK_PRIVATE_SOURCE),
     (RD_FILES_SOCIAL_AGENT_IMAGE, SQL_RD_FILES_SOCIAL_AGENT_IMAGE),
+    (RD_FILES_LEGACY_SOURCE_ALLOWED, SQL_RD_FILES_LEGACY_SOURCE_ALLOWED),
+    (RD_FILES_LEGACY_OBJECT_ALLOWED, SQL_RD_FILES_LEGACY_OBJECT_ALLOWED),
+    (RD_FILES_UPLOAD_OBJECT_REFERENCED, SQL_RD_FILES_UPLOAD_OBJECT_REFERENCED),
+    (RD_FILES_FIELD_ATTACHMENT_OWNED, SQL_RD_FILES_FIELD_ATTACHMENT_OWNED),
 ];
 
 pub fn is_read(kind: &str) -> bool {
