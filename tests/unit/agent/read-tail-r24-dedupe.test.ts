@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { assistantQuotaSql } from '../../../modules/agent/server/src/adapters/assistant-quota-sql';
 import { recordsQuotaCountSql, recordsAiQuota } from '@erpx/agent-server/adapters/records-ai-quota';
-import { agentTurnCountGuardSql, agentAssistantRateGuardSql, GuidedIntakeAgentFacts } from '@erpx/agent-server/adapters/operations-guided-intake-facts';
+import { agentTurnCountGuardSql, GuidedIntakeAgentFacts } from '@erpx/agent-server/adapters/operations-guided-intake-facts';
 import { collaborationAgentSources } from '@erpx/agent-server/adapters/collaboration-agent-sources';
 import { executiveGenerationQuota } from '@erpx/agent-server/adapters/executive-generation-quota';
 
@@ -74,16 +74,20 @@ describe('Agent read-tail r24 dedupe (BEFORE=53)', () => {
     expect(helper.match(/recordsQuotaCountSql\('count', 'calls'\)/g)).toHaveLength(1);
   });
 
-  it('f3: the closed comparator union renders both pre-dedupe heads byte-for-byte', () => {
+  it('f3: the closed comparator union renders both pre-dedupe heads byte-for-byte', async () => {
     expect(agentTurnCountGuardSql('>=')).toBe(oracle.f3Ge);
     expect(agentTurnCountGuardSql('>')).toBe(oracle.f3Gt);
-    expect(agentAssistantRateGuardSql).toBe(oracle.f3Rate);
     const db = {} as never;
     expect(renderedQuery(executiveGenerationQuota(db).guard7('k', 'executive-quota', 'c', 1, 'c2', 2, 'c3', 'm', 'c4', 'm2', 'c5', 'm3', 'c6'))).toContain(oracle.f3Ge);
-    expect(renderedQuery(GuidedIntakeAgentFacts(db).guard3('id', 'assistant-rate', 'c', 42))).toBe(oracle.f3Rate);
+    const guard = GuidedIntakeAgentFacts(db).guard3('id', 'assistant-rate', 'c', 42) as unknown as { __nativeWrite: boolean; values?: unknown[] };
+    expect(guard.__nativeWrite).toBe(true);
+    expect(guard.values).toBeUndefined();
+    const intake = await src('adapters/operations-guided-intake-facts.ts');
+    expect(intake).toContain('AGENT_GUARD_ASSISTANT_RATE');
+    expect(intake).not.toContain(oracle.f3Rate);
   });
 
   it('KPI: TS SELECT tokens in modules/agent/server/src drop from 53 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(38);
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(27);
   });
 });

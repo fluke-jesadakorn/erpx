@@ -146,6 +146,11 @@ export function nativeOwnerWriteAvailable(): boolean {
   return process.env.ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG !== undefined;
 }
 
+/** Parsed endpoint shared by owner writes and caller-unit read plans. */
+export function nativeOwnerWriteEndpoint(): OwnerWriteConfig {
+  return configuration(process.env.ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG);
+}
+
 /** Execute one owner write in Rust. `key` is the Idempotency-Key; `now` is the
  * caller's committed timestamp. Returns a no-op statement so existing caller
  * batches keep their shape without carrying any write SQL. */

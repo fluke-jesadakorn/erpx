@@ -44,13 +44,13 @@ describe('Agent read-tail r20 catalog-joined company list retired to native', ()
 
   it('leaves the retained guard, lock and write-read families untouched', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    expect(gov).toContain(
-      "const agentPoolMemberAccessSql = 'EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=x.pool_id AND m.user_id=? AND m.revoked_at IS NULL)';",
-    );
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(gov).not.toContain('agentPoolMemberAccessSql');
+    expect(registry).toContain('EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=x.pool_id AND m.user_id=? AND m.revoked_at IS NULL)');
     expect(gov).not.toContain('privateSessionSelectSql');
     expect(gov).not.toContain('agentCompanyListSql');
     expect(gov).not.toContain('agentPoolChildListSql');
-    expect(gov).toContain('const agentActivePrivateSessionSql = (expiresAt: string) =>');
+    expect(gov).toContain('AGENT_RD_ACTIVE_PRIVATE_SESSION');
     for (const lock of [
       '"SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE"',
       '"SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c"',

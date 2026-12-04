@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
-import { agentSelectColsFromSql } from '../../../modules/agent/server/src/adapters/read-tail-r26-source-sql';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
@@ -20,17 +19,11 @@ async function agentSelectCount(dir: URL): Promise<number> {
 
 const sha = (value: string) => createHash('sha256').update(Buffer.from(value, 'utf8')).digest('hex');
 
-/** Byte oracles captured from the pre-dedupe (BEFORE=44) code at runtime. The
- * revision literal folded into the r26 column head, and the unchanged connection
- * projection templates that surround it, all keep their exact bytes. */
+/** Byte oracles captured from the pre-dedupe (BEFORE=44) code at runtime. */
 const oracle: Record<string, { sql: string; sha: string }> = {
   revision: {
     sql: 'SELECT * FROM ai_connection_revisions WHERE connection_id=? AND revision=?',
     sha: '08ddfddeef41e728dce3a3dd91f56660a1245213eb743459756d82393c35b423',
-  },
-  connection: {
-    sql: 'SELECT * FROM ai_connections WHERE',
-    sha: '64cf33726de08682c474b67317db71a4471185471bc148a9bf56ad510888f39f',
   },
   connById: {
     sql: 'SELECT * FROM ai_connections WHERE id=? AND company_id=? AND deleted_at IS NULL',
@@ -42,48 +35,41 @@ const oracle: Record<string, { sql: string; sha: string }> = {
   },
 };
 
-const revisionTail = 'ai_connection_revisions WHERE connection_id=? AND revision=?';
-const connectionHead = 'SELECT * FROM ai_connections WHERE';
-
 describe('Agent read-tail r27 dedupe (BEFORE=44)', () => {
   it('owns the one SELECT-column head and author no new SELECT literal in r27', async () => {
-    const helper = await src('adapters/read-tail-r26-source-sql.ts');
-    expect(helper).toContain('export const agentSelectColsFromSql = (cols: string, tail: string) =>');
-    expect(helper).toContain('`SELECT ${cols} FROM ${tail}`;');
-    expect(helper.match(/SELECT /g)).toHaveLength(1);
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('AG_RD_AI_CONNECTION_REVISION');
+    expect(registry).toContain('AG_RD_AI_CONNECTION');
+    expect(registry).toContain('AG_RD_AI_CONNECTIONS');
+    expect(registry).toContain(oracle.revision.sql);
   });
 
   it('the revision read delegates to the shared head and renders byte-for-byte', async () => {
-    const actual = agentSelectColsFromSql('*', revisionTail);
+    const registry = await src('adapters/native_read_sql.rs');
     const { sql, sha: expectedSha } = oracle.revision;
-    expect(actual).toBe(sql);
-    expect(Buffer.from(actual, 'utf8').equals(Buffer.from(sql, 'utf8'))).toBe(true);
-    expect(sha(actual)).toBe(expectedSha);
-
+    expect(registry).toContain(sql);
+    expect(sha(sql)).toBe(expectedSha);
     const rt = await src('adapters/ai-runtime.ts');
-    expect(rt).toContain(`agentSelectColsFromSql('*', '${revisionTail}')`);
-    expect(rt).not.toContain(`'SELECT * FROM ${revisionTail}'`);
-    expect(rt.match(/agentSelectColsFromSql\('\*', 'ai_connection_revisions WHERE connection_id=\? AND revision=\?'\)/g)).toHaveLength(1);
+    expect(rt).toContain('AGENT_RD_AI_CONNECTION_REVISION');
+    expect(rt).not.toContain(sql);
+    expect(rt).not.toContain('agentSelectColsFromSql');
   });
 
-  it('the two connection projection templates stay byte-identical', () => {
-    expect(connectionHead).toBe(oracle.connection.sql);
-    expect(sha(connectionHead)).toBe(oracle.connection.sha);
-    expect(`${connectionHead} id=? AND company_id=? AND deleted_at IS NULL`).toBe(oracle.connById.sql);
-    expect(`${connectionHead} company_id=? AND deleted_at IS NULL ORDER BY created_at,id`).toBe(oracle.connOverview.sql);
+  it('the two connection projection templates stay byte-identical', async () => {
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain(oracle.connById.sql);
+    expect(registry).toContain(oracle.connOverview.sql);
     expect(sha(oracle.connById.sql)).toBe(oracle.connById.sha);
     expect(sha(oracle.connOverview.sql)).toBe(oracle.connOverview.sha);
   });
 
   it('keeps locks, native writes and cross-owner call sites byte-unchanged', async () => {
     const rt = await src('adapters/ai-runtime.ts');
-    expect(rt).toContain("const aiConnectionSelectSql = 'SELECT * FROM ai_connections WHERE';");
-    expect(rt).toContain('${aiConnectionSelectSql} id=? AND company_id=? AND deleted_at IS NULL');
-    expect(rt).toContain('${aiConnectionSelectSql} company_id=? AND deleted_at IS NULL ORDER BY created_at,id');
+    expect(rt).not.toMatch(/SELECT /);
+    expect(rt).toContain('AGENT_RD_AI_CONNECTION');
     expect(rt).not.toMatch(/FOR (SHARE|UPDATE)/);
     expect(rt).toContain('nativeOwnerWrite(');
-    expect(rt).toContain('nativeOwnerWriteNoopSql');
-    expect(rt).toContain('.bind(row.id, active ? row.active_revision : row.draft_revision)');
+    expect(rt).toContain('nativeOwnerWriteNoop');
 
     const gov = await src('adapters/agent-governance.ts');
     expect(gov).toContain('db.prepare("SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE").bind(sessionId)');
@@ -92,6 +78,6 @@ describe('Agent read-tail r27 dedupe (BEFORE=44)', () => {
   });
 
   it('KPI: TS SELECT tokens in modules/agent/server/src drop from 44 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(38);
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(27);
   });
 });

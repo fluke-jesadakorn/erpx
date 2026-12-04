@@ -1,5 +1,5 @@
-import { nativeOwnerWrite, nativeOwnerWriteNoopSql } from './native-owner-write';
-import { agentSelectColsFromSql } from './read-tail-r26-source-sql';
+import { nativeOwnerWrite, nativeOwnerWriteNoop } from './native-owner-write';
+import {nativeAgentGuard,nativeAgentReadAll,nativeAgentReadFirst,AGENT_GUARD_AI_SNAPSHOT_BYOK,AGENT_GUARD_AI_SNAPSHOT_DEPLOYMENT,AGENT_GUARD_AI_SNAPSHOT_SETTINGS,AGENT_RD_AI_COMPANY_SETTINGS,AGENT_RD_AI_CONNECTION,AGENT_RD_AI_CONNECTION_REVISION,AGENT_RD_AI_CONNECTIONS,AGENT_RD_AI_PROVIDER_USAGE} from './native-agent-read';
 import 'server-only';
 import { aiGatewayBootstrapSources } from '@erpx/manage-erpx-server/public/ai-gateway-sources';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -7,7 +7,6 @@ import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
 import type { StaffActor } from '@erpx/operations-server/public/staff-policy';
 import { companyAuthority } from '@erpx/operations-server/public/staff-policy';
 import type { BetaEnvironment } from '@erpx/manage-erpx-server/public/beta-config';
-import { assertion } from '@erpx/workflow-server/public/command-assertions';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import {
   openAiKey,
@@ -29,14 +28,6 @@ import type {
 import type { AiEndpoint as CoreEndpoint } from '@erpx/agent-server/domain/transport';
 
 const roles = ['holding_owner', 'it_admin'];
-/** Byte-identical Agent connection projection shared by connection() and aiProviderOverview().
- * Each call site keeps its own WHERE predicate and binds; the native provider owner remains the authority. */
-const aiConnectionSelectSql = 'SELECT * FROM ai_connections WHERE';
-/** Parameterized Agent company-settings projection shared by currentSelection and both
- * aiSnapshotGuard settings reads (version and mode). The selected column is the only
- * variation; each call site keeps its own binds; the native settings owner remains the authority. */
-const aiCompanySettingsSql = (cols: string) =>
-  agentSelectColsFromSql(cols, 'ai_company_settings WHERE company_id=?');
 
 async function exposed<T>(action: () => Promise<T>): Promise<T> {
   try {
@@ -69,12 +60,7 @@ async function requireAiAdmin(db: SqlDatabase, actor: StaffActor) {
     );
 }
 async function connection(db: SqlDatabase, companyId: string, id: string) {
-  const row = await db
-    .prepare(
-      `${aiConnectionSelectSql} id=? AND company_id=? AND deleted_at IS NULL`,
-    )
-    .bind(id, companyId)
-    .first<Connection>();
+  const row = await nativeAgentReadFirst<Connection>(AGENT_RD_AI_CONNECTION, [id, companyId], db);
   if (!row)
     throw new BusinessRuleError(
       404,
@@ -88,12 +74,7 @@ async function revision(
   row: Connection,
   active = false,
 ) {
-  const result = await db
-    .prepare(
-      agentSelectColsFromSql('*', 'ai_connection_revisions WHERE connection_id=? AND revision=?'),
-    )
-    .bind(row.id, active ? row.active_revision : row.draft_revision)
-    .first<Revision>();
+  const result = await nativeAgentReadFirst<Revision>(AGENT_RD_AI_CONNECTION_REVISION, [row.id, active ? row.active_revision : row.draft_revision], db);
   if (!result)
     throw new BusinessRuleError(
       409,
@@ -103,10 +84,7 @@ async function revision(
   return result;
 }
 async function currentSelection(db: SqlDatabase, companyId: string) {
-  return db
-    .prepare(aiCompanySettingsSql('*'))
-    .bind(companyId)
-    .first<Selection>();
+  return nativeAgentReadFirst<Selection>(AGENT_RD_AI_COMPANY_SETTINGS, [companyId], db);
 }
 /**
  * Full retained Administration overview read. The feature-admin route reads
@@ -120,14 +98,7 @@ export async function aiProviderOverview(
 ): Promise<AiProviderOverview> {
   return exposed(async () => {
     await requireAiAdmin(db, actor);
-    const rows = (
-      await db
-        .prepare(
-          `${aiConnectionSelectSql} company_id=? AND deleted_at IS NULL ORDER BY created_at,id`,
-        )
-        .bind(actor.companyId)
-        .all<Connection>()
-    ).results;
+    const rows = (await nativeAgentReadAll<Connection>(AGENT_RD_AI_CONNECTIONS, [actor.companyId], db)).results;
     const connections: AiConnectionView[] = [];
     for (const row of rows) {
       const rev = await revision(db, row);
@@ -157,14 +128,7 @@ export async function aiProviderOverview(
       image_mode: 'default',
       home_ai_name: 'AI',
     };
-    const usage = (
-      await db
-        .prepare(
-          "SELECT connection_id,model,COUNT(*) requests,SUM(input_tokens) input_tokens,SUM(output_tokens) output_tokens,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) failures FROM ai_provider_usage WHERE company_id=? AND created_at>=? GROUP BY connection_id,model",
-        )
-        .bind(actor.companyId, Date.now() - 30 * 86400000)
-        .all<AiProviderOverview['usage'][number]>()
-    ).results;
+    const usage = (await nativeAgentReadAll<AiProviderOverview['usage'][number]>(AGENT_RD_AI_PROVIDER_USAGE, [actor.companyId, Date.now() - 30 * 86400000], db)).results;
     return {
       connections,
       selection,
@@ -370,23 +334,21 @@ export function aiSnapshotGuard(
   return exposedSync(() => {
     const simulationSnapshot =
       snapshot.deploymentDigest?.startsWith('simulation:') ?? false;
-    const settings =
-      `COALESCE((${aiCompanySettingsSql('version')}),0)=?`;
-    return assertion(
-      db,
-      key,
-      label,
-      `${settings}${snapshot.connectionId ? ' AND EXISTS(SELECT 1 FROM ai_connections c JOIN ai_connection_revisions r ON r.connection_id=c.id AND r.revision=c.active_revision WHERE c.id=? AND c.company_id=? AND c.active_revision=? AND c.disabled=0 AND c.deleted_at IS NULL AND r.text_verified=1 AND (?=\'text\' OR r.image_verified=1))' : simulationSnapshot ? '' : " AND COALESCE((" + aiCompanySettingsSql('mode') + "),'deployment')='deployment'"}`,
-      [
-        snapshot.companyId,
-        snapshot.settingsVersion,
-        ...(snapshot.connectionId
-          ? [snapshot.connectionId, snapshot.companyId, snapshot.revision, snapshot.kind]
-          : simulationSnapshot
-            ? []
-            : [snapshot.companyId]),
-      ],
-    );
+    const kind = snapshot.connectionId
+      ? AGENT_GUARD_AI_SNAPSHOT_BYOK
+      : simulationSnapshot
+        ? AGENT_GUARD_AI_SNAPSHOT_SETTINGS
+        : AGENT_GUARD_AI_SNAPSHOT_DEPLOYMENT;
+    const values = [
+      snapshot.companyId,
+      snapshot.settingsVersion,
+      ...(snapshot.connectionId
+        ? [snapshot.connectionId, snapshot.companyId, snapshot.revision, snapshot.kind]
+        : simulationSnapshot
+          ? []
+          : [snapshot.companyId]),
+    ];
+    return nativeAgentGuard(kind, key, label, values, db, snapshot.companyId);
   });
 }
 export async function aiUsageStatement(
@@ -409,6 +371,6 @@ export async function aiUsageStatement(
   return nativeOwnerWrite('ag_provider_usage_insert',[
     id,snapshot.companyId,snapshot.connectionId,snapshot.revision,snapshot.model,feature,status,
     inputTokens,outputTokens,Date.now(),branchId,fundingSource,
-  ],`ag-usage:${id}`,{companyId:snapshot.companyId},()=>db.prepare(nativeOwnerWriteNoopSql));
+  ],`ag-usage:${id}`,{companyId:snapshot.companyId},()=>nativeOwnerWriteNoop(db));
 }
 export type { AiConnectionView, AiProviderOverview, AiProviderSnapshot } from '@erpx/agent-server/domain/providers';

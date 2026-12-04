@@ -7,6 +7,7 @@ pub mod quota;
 pub mod quota_http;
 pub mod owner_write;
 pub mod owner_write_http;
+pub mod owner_read;
 pub mod native_lane_30;
 pub mod assistant_view;
 pub mod native_assistant_sources;

@@ -58,17 +58,18 @@ describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
 
   it('pool-member pair is derived from the one authored head, preserving the p.id witness bytes', async () => {
     const gov = await src('adapters/agent-governance.ts');
+    const registry = await src('adapters/native_read_sql.rs');
     const authored = 'EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=x.pool_id AND m.user_id=? AND m.revoked_at IS NULL)';
     const preDedupeById = 'EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=p.id AND m.user_id=? AND m.revoked_at IS NULL)';
-    expect(gov).toContain(`const agentPoolMemberAccessSql = '${authored}';`);
-    expect(gov).toContain("const agentPoolMemberAccessByPoolSql = agentPoolMemberAccessSql.replace('x.pool_id', 'p.id');");
-    expect(authored.replace('x.pool_id', 'p.id')).toBe(preDedupeById);
-    expect(gov.match(/SELECT 1 FROM agent_pool_members m WHERE m\.pool_id=/g)).toHaveLength(1);
-    expect(gov).toContain('AND ${agentPoolMemberAccessByPoolSql}))`');
-    expect(gov).not.toContain('EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=p.id');
+    expect(gov).not.toContain('agentPoolMemberAccessSql');
+    expect(gov).not.toMatch(/SELECT 1 FROM agent_pool_members m WHERE m\.pool_id=/);
+    expect(registry).toContain(authored);
+    expect(registry).toContain(preDedupeById);
+    expect(gov).toContain('AGENT_GUARD_DEFAULT_POLICY');
+    expect(gov).toContain('AGENT_GUARD_APPROVED_POLICY');
   });
 
   it('KPI: TS SELECT tokens in modules/agent/server/src drop from 49 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(38);
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(27);
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
-import { agentSelectColsFromSql } from '../../../modules/agent/server/src/adapters/read-tail-r26-source-sql';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
@@ -21,8 +20,7 @@ async function agentSelectCount(dir: URL): Promise<number> {
 const sha = (value: string) => createHash('sha256').update(Buffer.from(value, 'utf8')).digest('hex');
 
 /** Byte oracle captured from the pre-dedupe (BEFORE=43) literal in
- * `agent-governance.ts` > `latestPrivateSession`. The r26 column head folds it
- * without changing a single rendered byte. */
+ * `agent-governance.ts` > `latestPrivateSession`. */
 const oracle = {
   latest: {
     sql: 'SELECT s.id,s.generation,c.status,c.expires_at FROM ai_private_sessions s JOIN ai_private_session_controls c ON c.session_id=s.id WHERE s.company_id=? AND s.user_id=? AND s.assignment_id=? AND s.scope_key=? AND s.conversation_key=? ORDER BY s.generation DESC LIMIT 1',
@@ -31,50 +29,39 @@ const oracle = {
   },
 };
 
-const latestCols = 's.id,s.generation,c.status,c.expires_at';
-const latestTail = 'ai_private_sessions s JOIN ai_private_session_controls c ON c.session_id=s.id WHERE s.company_id=? AND s.user_id=? AND s.assignment_id=? AND s.scope_key=? AND s.conversation_key=? ORDER BY s.generation DESC LIMIT 1';
-
 describe('Agent read-tail r28 dedupe (BEFORE=43)', () => {
   it('owns the one SELECT-column head and renders the private-session witness byte-for-byte', async () => {
-    const helper = await src('adapters/read-tail-r26-source-sql.ts');
-    expect(helper).toContain('export const agentSelectColsFromSql = (cols: string, tail: string) =>');
-    expect(helper).toContain('`SELECT ${cols} FROM ${tail}`;');
-    expect(helper.match(/SELECT /g)).toHaveLength(1);
-
-    const actual = agentSelectColsFromSql(latestCols, latestTail);
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(registry).toContain('AG_RD_LATEST_PRIVATE_SESSION');
     const { sql, sha: expectedSha, bytes } = oracle.latest;
-    expect(actual).toBe(sql);
-    expect(Buffer.from(actual, 'utf8').equals(Buffer.from(sql, 'utf8'))).toBe(true);
-    expect(Buffer.byteLength(actual, 'utf8')).toBe(bytes);
-    expect(sha(actual)).toBe(expectedSha);
+    expect(registry).toContain(sql);
+    expect(Buffer.byteLength(sql, 'utf8')).toBe(bytes);
+    expect(sha(sql)).toBe(expectedSha);
   });
 
   it('latestPrivateSession delegates to the shared head and authors no residual literal', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    expect(gov).toContain(`agentSelectColsFromSql('${latestCols}','${latestTail}')`);
-    expect(gov.match(/agentSelectColsFromSql\('s\.id,s\.generation,c\.status,c\.expires_at'/g)).toHaveLength(1);
-    expect(gov).not.toContain(`"SELECT ${latestCols} FROM ${latestTail}"`);
+    expect(gov).toContain('AGENT_RD_LATEST_PRIVATE_SESSION');
     expect(gov).not.toMatch(/SELECT s\.id,s\.generation,c\.status,c\.expires_at/);
-    expect(gov).toContain('.bind(companyId,userId,assignmentId,scopeKey,conversationKey).first<{id:string;generation:number;status:string;expires_at:number}>();');
+    expect(gov).not.toContain('.bind(companyId,userId,assignmentId,scopeKey,conversationKey)');
   });
 
   it('keeps pinned heads, locks, native writes and cross-owner call sites byte-unchanged', async () => {
     const gov = await src('adapters/agent-governance.ts');
-    expect(gov).toContain("const agentPoolMemberAccessSql = 'EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=x.pool_id AND m.user_id=? AND m.revoked_at IS NULL)';");
-    expect(gov).toContain("const agentPoolMemberAccessByPoolSql = agentPoolMemberAccessSql.replace('x.pool_id', 'p.id');");
+    expect(gov).not.toContain('agentPoolMemberAccessSql');
     expect(gov).not.toContain('privateSessionSelectSql');
     expect(gov).not.toContain('agentCompanyListSql');
     expect(gov).not.toContain('agentPoolChildListSql');
     expect(gov).not.toContain('agentCatalogListSql');
-    expect(gov).toContain('const agentActivePrivateSessionSql = (expiresAt: string) =>');
+    expect(gov).toContain('AGENT_GUARD_PRIVATE_SESSION');
     expect(gov).toContain('db.prepare("SELECT session_id FROM ai_private_session_controls WHERE session_id=? FOR SHARE").bind(sessionId);');
     expect(gov).toContain('db.prepare("SELECT x.id FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id JOIN agent_catalog c ON c.id=v.agent_id WHERE x.id=? FOR SHARE OF x,v,c").bind(assignmentId);');
     expect(gov).toContain('db.prepare("SELECT id FROM agent_pools WHERE id=? FOR SHARE").bind(poolId);');
     expect(gov).toContain('nativeOwnerWrite(');
-    expect(gov).toContain('nativeOwnerWriteNoopSql');
+    expect(gov).toContain('nativeOwnerWriteNoop');
   });
 
   it('KPI: TS SELECT tokens in modules/agent/server/src drop from 43 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(38);
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(27);
   });
 });
