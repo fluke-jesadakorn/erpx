@@ -141,29 +141,27 @@ describe('Agent read-tail r7 fixed SQL dedupe', () => {
     expect(assistant).toContain("`${assistantQuotaSql('calls')}`");
   });
 
-  /** Verbatim pre-dedupe gateway monthly-request count projection. */
-  const gatewayRequestCount = '(SELECT count(*)::bigint FROM ai_gateway_requests r';
+  /** Verbatim retired gateway policy statement; the native registry owns it. */
+  const gatewayPolicyHead = 'SELECT p.platform_enabled,p.monthly_request_limit::bigint monthly_request_limit';
 
-  it('r12: authors the byte-identical gateway monthly-request count once', async () => {
+  it('r12: the gateway policy read is owned by the native registry', async () => {
     const gw = await src('adapters/ai-gateway.ts');
-    expect(gw).toContain(`const aiGatewayRequestCountSql = '${gatewayRequestCount}';`);
-    expect(gw.match(/SELECT count\(\*\)::bigint FROM ai_gateway_requests r/g)).toHaveLength(1);
-    expect(gw.match(/\$\{aiGatewayRequestCountSql\}/g)).toHaveLength(2);
+    const registry = await src('adapters/native_read_sql.rs');
+    expect(gw).not.toContain('aiGatewayRequestCountSql');
+    expect(gw).not.toContain('FROM ai_gateway_policies');
+    expect(gw).toContain('AGENT_RD_AI_GATEWAY_POLICY');
+    expect(gw).toContain('nativeAgentReadFirst<AiPolicyFacts>(AGENT_RD_AI_GATEWAY_POLICY,[start,end,start,end,start,end],db)');
+    expect(registry).toContain('AG_RD_AI_GATEWAY_POLICY');
+    expect(registry).toContain(gatewayPolicyHead);
+    expect(registry.match(/\(SELECT count\(\*\)::bigint FROM ai_gateway_requests r/g) ?? []).toHaveLength(2);
+    expect(registry).toContain("WHERE r.funding_source='erpx' AND r.created_at>=? AND r.created_at<?) monthly_reserved_or_verified_satang");
+    expect(registry).toContain('pending_platform_cost_requests');
   });
 
-  it('r12: both gateway consumers render the exact pre-dedupe text with unchanged binds', async () => {
+  it('r12: the gateway policy plan keeps the exact pre-dedupe binds', async () => {
     const gw = await src('adapters/ai-gateway.ts');
-    const def = gw.match(/const aiGatewayRequestCountSql = '([^']*)';/)?.[1];
-    expect(def).toBe(gatewayRequestCount);
-    const rendered = (body: string) => body.replace(/\$\{aiGatewayRequestCountSql\}/g, def!);
-    const lines = gw.split('\n').map((line) => line.trim());
-    expect(rendered(lines.find((line) => line.endsWith('monthly_requests,'))!)).toBe(
-      `${gatewayRequestCount} WHERE r.created_at>=? AND r.created_at<?) monthly_requests,`,
-    );
-    expect(rendered(lines.find((line) => line.includes('${aiGatewayRequestCountSql} LEFT JOIN'))!)).toBe(
-      `${gatewayRequestCount} LEFT JOIN ai_provider_cost_evidence e ON e.request_id=r.id`,
-    );
-    expect(gw).toContain('.bind(start,end,start,end,start,end)');
+    expect(gw).toContain('[start,end,start,end,start,end]');
+    expect(gw).not.toContain('.bind(start,end,start,end,start,end)');
   });
 
   /** Verbatim pre-dedupe connection projection (connection ↔ aiProviderOverview). */

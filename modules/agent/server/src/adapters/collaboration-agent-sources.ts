@@ -3,7 +3,7 @@ import { recordsExpenseUsageCountSql } from '@erpx/people-payroll-server/public/
 import { recordsAiMonthlyLimitSql } from '@erpx/manage-erpx-server/public/records-ai-limit-projection';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { agentHomeAiNameSql } from './collaboration-home-sources';
+import { AGENT_RD_HOME_AI_NAME, nativeAgentReadFirst } from './native-agent-read';
 import { recordsQuotaCountSql } from './records-ai-quota';
 /** Byte-identical Agent records quota count shared by the quotaAllowed read and the guardQuota assertion.
  * Each call site keeps its own binds; the native quota owner remains the authority. */
@@ -18,7 +18,7 @@ export function collaborationAgentSources(db: SqlDatabase) {
                 .bind(companyId, month, companyId2, month2, companyId3, month3, companyId4, companyId5, now, maxConcurrent, userId, value, maxPerMinute).first<{
                 allowed: number;
             }>();
-        }, guardQuota(usageId: string, value: "quota", companyId: string, value2: string, companyId2: string, value3: string, companyId3: string, value4: string, companyId4: string, companyId5: string, now: number, userId: string, value5: number, maxConcurrent: number, maxPerMinute: number) { return assertion(db, usageId, value, `${socialMonthlyUsageCountSql} + ${recordsExpenseUsageCountSql} + ${agentRecordsQuotaCountSql} < ${recordsAiMonthlyLimitSql} AND ${socialRequestRateBudgetSql}`, [companyId, value2, companyId2, value3, companyId3, value4, companyId4, companyId5, now, maxConcurrent, userId, value5, maxPerMinute]); }, async assistantName(companyId: string) { return db.prepare(agentHomeAiNameSql).bind(companyId).first<{
+        }, guardQuota(usageId: string, value: "quota", companyId: string, value2: string, companyId2: string, value3: string, companyId3: string, value4: string, companyId4: string, companyId5: string, now: number, userId: string, value5: number, maxConcurrent: number, maxPerMinute: number) { return assertion(db, usageId, value, `${socialMonthlyUsageCountSql} + ${recordsExpenseUsageCountSql} + ${agentRecordsQuotaCountSql} < ${recordsAiMonthlyLimitSql} AND ${socialRequestRateBudgetSql}`, [companyId, value2, companyId2, value3, companyId3, value4, companyId4, companyId5, now, maxConcurrent, userId, value5, maxPerMinute]); }, async assistantName(companyId: string) { return nativeAgentReadFirst<{
             home_ai_name: string;
-        }>(); } };
+        }>(AGENT_RD_HOME_AI_NAME, [companyId], db); } };
 }

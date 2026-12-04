@@ -118,6 +118,27 @@ const READ_AI_COMPANY_SETTINGS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Retired collaboration home AI name read.
+pub const AG_RD_HOME_AI_NAME: &str = "ag_rd_home_ai_name";
+const SQL_HOME_AI_NAME: &str = "SELECT home_ai_name FROM ai_company_settings WHERE company_id=?";
+const READ_HOME_AI_NAME: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_HOME_AI_NAME,
+    sql: SQL_HOME_AI_NAME,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Retired collaboration previous-name witness.
+pub const AG_RD_HOME_NAME_HISTORY_EXISTS: &str = "ag_rd_home_name_history_exists";
+const SQL_HOME_NAME_HISTORY_EXISTS: &str =
+    "SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?";
+const READ_HOME_NAME_HISTORY_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_HOME_NAME_HISTORY_EXISTS,
+    sql: SQL_HOME_NAME_HISTORY_EXISTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Retired `aiProviderOverview` connection list.
 pub const AG_RD_AI_CONNECTIONS: &str = "ag_rd_ai_connections";
 const SQL_AI_CONNECTIONS: &str =
@@ -136,6 +157,39 @@ const READ_AI_PROVIDER_USAGE: NativeReadStatement = NativeReadStatement {
     kind: AG_RD_AI_PROVIDER_USAGE,
     sql: SQL_AI_PROVIDER_USAGE,
     bind_count: 2,
+    scope: "holding",
+};
+
+/// Retired AI gateway monthly policy read. Binds
+/// `[start, end, start, end, start, end]`.
+pub const AG_RD_AI_GATEWAY_POLICY: &str = "ag_rd_ai_gateway_policy";
+const SQL_AI_GATEWAY_POLICY: &str = "SELECT p.platform_enabled,p.monthly_request_limit::bigint monthly_request_limit,p.monthly_spend_cap_satang,p.reservation_satang,p.updated_by,p.updated_at,\n    (SELECT count(*)::bigint FROM ai_gateway_requests r WHERE r.created_at>=? AND r.created_at<?) monthly_requests,\n    (SELECT coalesce(sum(coalesce(e.thb_satang,r.reservation_satang)),0)::bigint FROM ai_gateway_requests r\n      LEFT JOIN ai_provider_cost_evidence e ON e.request_id=r.id\n      WHERE r.funding_source='erpx' AND r.created_at>=? AND r.created_at<?) monthly_reserved_or_verified_satang,\n    (SELECT count(*)::bigint FROM ai_gateway_requests r LEFT JOIN ai_provider_cost_evidence e ON e.request_id=r.id\n      WHERE r.funding_source='erpx' AND r.status='succeeded' AND e.reconciled_at IS NULL\n        AND r.created_at>=? AND r.created_at<?) pending_platform_cost_requests\n    FROM ai_gateway_policies p WHERE p.singleton=1";
+const READ_AI_GATEWAY_POLICY: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_AI_GATEWAY_POLICY,
+    sql: SQL_AI_GATEWAY_POLICY,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Retired Commercial AI usage projection. Binds
+/// `[start, end, holdingId, branchId, branchId]`.
+pub const AG_RD_COMMERCIAL_AI_USAGE: &str = "ag_rd_commercial_ai_usage";
+const SQL_COMMERCIAL_AI_USAGE: &str = "SELECT COALESCE(g.id,a.id) id,COALESCE(g.company_id,a.company_id) company_id,\n        CASE WHEN g.id IS NOT NULL THEN g.branch_id ELSE a.branch_id END branch_id,COALESCE(g.model,a.model) model,\n        COALESCE(g.feature,a.feature) feature,a.status,\n        COALESCE(g.input_tokens,a.input_tokens,0) input_tokens,\n        COALESCE(g.output_tokens,a.output_tokens,0) output_tokens,\n        CASE WHEN g.id IS NULL THEN COALESCE(a.funding_source,'unknown')\n             WHEN a.id IS NULL THEN g.funding_source\n             WHEN a.branch_id IS DISTINCT FROM g.branch_id\n               OR a.model IS DISTINCT FROM g.model\n               OR a.feature IS DISTINCT FROM g.feature THEN 'unknown'\n             WHEN a.funding_source=g.funding_source THEN g.funding_source\n             ELSE 'unknown' END funding_source,\n        COALESCE(g.created_at,a.created_at) created_at,\n        g.status gateway_status,g.provider,g.model gateway_model,g.units_json::text units_json,\n        e.provider_statement_id,e.thb_satang verified_cost_satang,e.verified_at,e.reconciled_at\n      FROM ai_gateway_requests g\n      FULL OUTER JOIN ai_provider_usage a ON a.id=g.usage_id AND a.company_id=g.company_id\n      LEFT JOIN ai_provider_cost_evidence e ON e.request_id=g.id\n      WHERE COALESCE(g.created_at,a.created_at)>=? AND COALESCE(g.created_at,a.created_at)<?\n        AND (g.holding_id IS NULL OR g.holding_id=?)\n        AND (?::text IS NULL OR (CASE WHEN g.id IS NOT NULL THEN g.branch_id ELSE a.branch_id END)=?)\n      ORDER BY COALESCE(g.created_at,a.created_at) DESC,COALESCE(g.id,a.id) DESC";
+const READ_COMMERCIAL_AI_USAGE: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_COMMERCIAL_AI_USAGE,
+    sql: SQL_COMMERCIAL_AI_USAGE,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Retired Commercial earliest AI usage read.
+pub const AG_RD_COMMERCIAL_EARLIEST_AI_USAGE: &str = "ag_rd_commercial_earliest_ai_usage";
+const SQL_COMMERCIAL_EARLIEST_AI_USAGE: &str =
+    "SELECT MIN(created_at) earliest FROM ai_provider_usage";
+const READ_COMMERCIAL_EARLIEST_AI_USAGE: NativeReadStatement = NativeReadStatement {
+    kind: AG_RD_COMMERCIAL_EARLIEST_AI_USAGE,
+    sql: SQL_COMMERCIAL_EARLIEST_AI_USAGE,
+    bind_count: 0,
     scope: "holding",
 };
 
@@ -276,8 +330,13 @@ const KINDS: &[NativeReadStatement] = &[
     READ_AI_CONNECTION,
     READ_AI_CONNECTION_REVISION,
     READ_AI_COMPANY_SETTINGS,
+    READ_HOME_AI_NAME,
+    READ_HOME_NAME_HISTORY_EXISTS,
     READ_AI_CONNECTIONS,
     READ_AI_PROVIDER_USAGE,
+    READ_AI_GATEWAY_POLICY,
+    READ_COMMERCIAL_AI_USAGE,
+    READ_COMMERCIAL_EARLIEST_AI_USAGE,
     GUARD_AI_SNAPSHOT_SETTINGS,
     GUARD_AI_SNAPSHOT_DEPLOYMENT,
     GUARD_AI_SNAPSHOT_BYOK,
@@ -354,6 +413,28 @@ mod tests {
         assert_eq!(
             read_statement(AG_RD_AI_CONNECTION).unwrap().sql,
             "SELECT * FROM ai_connections WHERE id=? AND company_id=? AND deleted_at IS NULL"
+        );
+        assert_eq!(
+            read_statement(AG_RD_HOME_AI_NAME).unwrap().sql,
+            "SELECT home_ai_name FROM ai_company_settings WHERE company_id=?"
+        );
+        assert_eq!(
+            read_statement(AG_RD_HOME_NAME_HISTORY_EXISTS).unwrap().sql,
+            "SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?"
+        );
+        assert_eq!(
+            read_statement(AG_RD_COMMERCIAL_EARLIEST_AI_USAGE)
+                .unwrap()
+                .sql,
+            "SELECT MIN(created_at) earliest FROM ai_provider_usage"
+        );
+        assert_eq!(
+            read_statement(AG_RD_AI_GATEWAY_POLICY).unwrap().sql,
+            SQL_AI_GATEWAY_POLICY
+        );
+        assert_eq!(
+            read_statement(AG_RD_COMMERCIAL_AI_USAGE).unwrap().sql,
+            SQL_COMMERCIAL_AI_USAGE
         );
         assert_eq!(
             read_statement(AG_RD_WORKSPACE_TURN).unwrap().sql,

@@ -7,13 +7,13 @@ import type {AssistantGovernance} from "@erpx/agent-server/domain/governance";
 import {scopeKey} from "@erpx/agent-server/domain/assistant";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
-import {agentHomeAiNameSql,collaborationHomeSources} from '@erpx/agent-server/adapters/collaboration-home-sources';
+import {collaborationHomeSources} from '@erpx/agent-server/adapters/collaboration-home-sources';
 import {collaborationTextSources} from '@erpx/agent-server/adapters/collaboration-text-sources';
 import {collaborationAgentSources} from '@erpx/agent-server/adapters/collaboration-agent-sources';
 import {collaborationAiSources} from '@erpx/agent-server/adapters/collaboration-ai-sources';
 import {agentWorkspaceMonthlyUsageSql,recordsAiQuota} from '@erpx/agent-server/adapters/records-ai-quota';
 import {GuidedIntakeAgentFacts} from '@erpx/agent-server/adapters/operations-guided-intake-facts';
-import {AGENT_GUARD_PRIVATE_SESSION,AGENT_RD_AI_CONNECTION,AGENT_RD_WORKSPACE_TURN,nativeAgentGuard,nativeAgentReadAll,nativeAgentReadFirst,nativeAgentReadPlan} from '../../../modules/agent/server/src/adapters/native-agent-read';
+import {AGENT_GUARD_PRIVATE_SESSION,AGENT_RD_AI_CONNECTION,AGENT_RD_HOME_AI_NAME,AGENT_RD_HOME_NAME_HISTORY_EXISTS,AGENT_RD_WORKSPACE_TURN,nativeAgentGuard,nativeAgentReadAll,nativeAgentReadFirst,nativeAgentReadPlan} from '../../../modules/agent/server/src/adapters/native-agent-read';
 const actor:WorkContext={userId:'author',name:'Owner',email:'owner@example.test',assignmentId:'assignment',role:'holding_owner',companyId:'company',branchId:null,departmentId:null,holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,modules:['agent','collaboration'],assignments:[],workspaces:[]};
 const policy:AiPolicyFacts={platform_enabled:true,monthly_request_limit:10,monthly_spend_cap_satang:100,reservation_satang:10,updated_by:'owner',updated_at:42,monthly_requests:1,monthly_reserved_or_verified_satang:0,pending_platform_cost_requests:0};
 const scope:AiGatewayFacts={holdingId:'holding',companyId:'company',branchId:null,connectionId:null,fundingSource:'erpx',feature:'assistant',requestId:'request'};
@@ -57,36 +57,24 @@ describe('Workspace assistant authorization and evidence',()=>{
  test('completion includes governance, provider snapshot and usage in the same staged command',async()=>{const f=assistant();expect(await f.app.askAssistant(actor,ask,'key')).toEqual({id:'key'});expect(f.calls).toContain('assistant.message.complete:governance,snapshot,prepareAnswer,usage:succeeded');expect(f.calls.at(-1)).toBe('evidence:succeeded');});
  test('late completion failure records failed usage and does not return success',async()=>{const f=assistant();f.ports.repository.commit=async(_actor,_key,op,_input,_id,_version,result)=>{if(op==='assistant.message.complete')throw new Error('late outbox failure');return result;};await expect(createWorkspaceAssistantApplication(f.ports).askAssistant(actor,ask,'key')).rejects.toThrow('late outbox failure');expect(f.calls).toContain('batch:prepareFailedTurn,usage:failed');expect(f.calls.at(-1)).toBe('evidence:failed');});
 });
-describe('Agent home AI name fixed-SQL read family',()=>{
- const sql='SELECT home_ai_name FROM ai_company_settings WHERE company_id=?';
- function fakeDb(){const calls:{sql:string;values:unknown[]}[]=[];const db={prepare(source:string){const statement={bind(...values:unknown[]){calls.push({sql:source,values});return statement;},async first(){return {home_ai_name:'Guide'};}};return statement;}};return {db:db as never,calls};}
- test('the canonical owner fixed SQL is the only authored home AI name literal',async()=>{
-  expect(agentHomeAiNameSql).toBe(sql);
+describe('Agent home AI name native read family',()=>{
+ const homeSql='SELECT home_ai_name FROM ai_company_settings WHERE company_id=?';
+ const historySql='SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?';
+ test('the owner registry owns the only home AI name and history literals',async()=>{
   const {readFile}=await import('node:fs/promises');
   const base=new URL('../../../modules/agent/server/src/adapters/',import.meta.url);
+  const registry=(await readFile(new URL('native_read_sql.rs',base),'utf8')).replaceAll('\\n','\n');
+  expect(registry).toContain(homeSql);
+  expect(registry).toContain(historySql);
   for(const name of ['collaboration-home-sources.ts','collaboration-text-sources.ts','collaboration-agent-sources.ts']){
    const source=await readFile(new URL(name,base),'utf8');
-   const literals=source.match(/SELECT home_ai_name FROM ai_company_settings/g)??[];
-   expect(literals,name).toHaveLength(name==='collaboration-home-sources.ts'?1:0);
-   if(name!=='collaboration-home-sources.ts')expect(source,name).toContain('agentHomeAiNameSql');
+   expect(source,name).not.toContain(homeSql);
+   expect(source,name).not.toContain('SELECT home_ai_name');
+   expect(source,name).toContain('AGENT_RD_HOME_AI_NAME');
   }
- });
- test('all home-source callers reuse the one fixed SQL with only the company bind',async()=>{
-  for(const read of [
-   (db:never)=>collaborationHomeSources(db).aiName('company'),
-   (db:never)=>collaborationTextSources(db).assistantName('company'),
-   (db:never)=>collaborationTextSources(db).currentAssistantName('company'),
-   (db:never)=>collaborationAgentSources(db).assistantName('company'),
-  ]){
-   const {db,calls}=fakeDb();
-   await expect(read(db)).resolves.toEqual({home_ai_name:'Guide'});
-   expect(calls).toEqual([{sql:agentHomeAiNameSql,values:['company']}]);
-  }
- });
- test('the history read keeps its own bounded statement',async()=>{
-  const {db,calls}=fakeDb();
-  await collaborationTextSources(db).previousAssistantName('company','Guide');
-  expect(calls).toEqual([{sql:'SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?',values:['company','Guide']}]);
+  const text=await readFile(new URL('collaboration-text-sources.ts',base),'utf8');
+  expect(text).not.toContain(historySql);
+  expect(text).toContain('AGENT_RD_HOME_NAME_HISTORY_EXISTS');
  });
 });
 describe('Agent workspace-turns monthly usage fixed-SQL read family',()=>{
@@ -190,5 +178,59 @@ describe('native Agent caller-unit read plan',()=>{
   expect(body.kind).toBe('wf_native_command_assertions_3');
   expect(body.values).toEqual(['key:guard','private-session','session-1','company-1','user-1','assignment-1',guardSql]);
   expect(calls).toEqual([{sql:assertionSql,values:['key:guard','private-session','session-1','company-1','user-1','assignment-1']}]);
+ });
+ test('home-name readers run the owner plan on the caller unit with only the company bind',async()=>{
+  const sql='SELECT home_ai_name FROM ai_company_settings WHERE company_id=?';
+  const fetchMock=vi.fn(async()=>reply({data:{kind:AGENT_RD_HOME_AI_NAME,statements:[{sql,values:['company']}]}}));vi.stubGlobal('fetch',fetchMock);
+  for(const read of [
+   (db:never)=>collaborationHomeSources(db).aiName('company'),
+   (db:never)=>collaborationTextSources(db).assistantName('company'),
+   (db:never)=>collaborationTextSources(db).currentAssistantName('company'),
+   (db:never)=>collaborationAgentSources(db).assistantName('company'),
+  ]){
+   const {db,calls}=nativeReadDb([{home_ai_name:'Guide'}]);
+   await expect(read(db)).resolves.toEqual({home_ai_name:'Guide'});
+   expect(calls).toEqual([{sql,values:['company']}]);
+  }
+  const body=JSON.parse((fetchMock.mock.calls[0] as unknown as [URL,RequestInit])[1].body as string) as {kind:string;values:unknown[]};
+  expect(body).toEqual({kind:AGENT_RD_HOME_AI_NAME,values:['company']});
+ });
+ test('the previous-name witness runs the owner plan on the caller unit',async()=>{
+  const sql='SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?';
+  vi.stubGlobal('fetch',vi.fn(async()=>reply({data:{kind:AGENT_RD_HOME_NAME_HISTORY_EXISTS,statements:[{sql,values:['company','Guide']}]}})));
+  const {db,calls}=nativeReadDb([{one:1}]);
+  await expect(collaborationTextSources(db).previousAssistantName('company','Guide')).resolves.toEqual({one:1});
+  expect(calls).toEqual([{sql,values:['company','Guide']}]);
+ });
+});
+
+describe('Agent read-tail r29 native read family',()=>{
+ const retired={
+  ag_rd_home_ai_name:'SELECT home_ai_name FROM ai_company_settings WHERE company_id=?',
+  ag_rd_home_name_history_exists:'SELECT 1 FROM ai_home_name_history WHERE company_id=? AND name=?',
+  ag_rd_commercial_earliest_ai_usage:'SELECT MIN(created_at) earliest FROM ai_provider_usage',
+  ag_rd_ai_gateway_policy:"SELECT p.platform_enabled,p.monthly_request_limit::bigint monthly_request_limit,p.monthly_spend_cap_satang,p.reservation_satang,p.updated_by,p.updated_at,\n    (SELECT count(*)::bigint FROM ai_gateway_requests r WHERE r.created_at>=? AND r.created_at<?) monthly_requests,\n    (SELECT coalesce(sum(coalesce(e.thb_satang,r.reservation_satang)),0)::bigint FROM ai_gateway_requests r\n      LEFT JOIN ai_provider_cost_evidence e ON e.request_id=r.id\n      WHERE r.funding_source='erpx' AND r.created_at>=? AND r.created_at<?) monthly_reserved_or_verified_satang,\n    (SELECT count(*)::bigint FROM ai_gateway_requests r LEFT JOIN ai_provider_cost_evidence e ON e.request_id=r.id\n      WHERE r.funding_source='erpx' AND r.status='succeeded' AND e.reconciled_at IS NULL\n        AND r.created_at>=? AND r.created_at<?) pending_platform_cost_requests\n    FROM ai_gateway_policies p WHERE p.singleton=1",
+  ag_rd_commercial_ai_usage:"SELECT COALESCE(g.id,a.id) id,COALESCE(g.company_id,a.company_id) company_id,\n        CASE WHEN g.id IS NOT NULL THEN g.branch_id ELSE a.branch_id END branch_id,COALESCE(g.model,a.model) model,\n        COALESCE(g.feature,a.feature) feature,a.status,\n        COALESCE(g.input_tokens,a.input_tokens,0) input_tokens,\n        COALESCE(g.output_tokens,a.output_tokens,0) output_tokens,\n        CASE WHEN g.id IS NULL THEN COALESCE(a.funding_source,'unknown')\n             WHEN a.id IS NULL THEN g.funding_source\n             WHEN a.branch_id IS DISTINCT FROM g.branch_id\n               OR a.model IS DISTINCT FROM g.model\n               OR a.feature IS DISTINCT FROM g.feature THEN 'unknown'\n             WHEN a.funding_source=g.funding_source THEN g.funding_source\n             ELSE 'unknown' END funding_source,\n        COALESCE(g.created_at,a.created_at) created_at,\n        g.status gateway_status,g.provider,g.model gateway_model,g.units_json::text units_json,\n        e.provider_statement_id,e.thb_satang verified_cost_satang,e.verified_at,e.reconciled_at\n      FROM ai_gateway_requests g\n      FULL OUTER JOIN ai_provider_usage a ON a.id=g.usage_id AND a.company_id=g.company_id\n      LEFT JOIN ai_provider_cost_evidence e ON e.request_id=g.id\n      WHERE COALESCE(g.created_at,a.created_at)>=? AND COALESCE(g.created_at,a.created_at)<?\n        AND (g.holding_id IS NULL OR g.holding_id=?)\n        AND (?::text IS NULL OR (CASE WHEN g.id IS NOT NULL THEN g.branch_id ELSE a.branch_id END)=?)\n      ORDER BY COALESCE(g.created_at,a.created_at) DESC,COALESCE(g.id,a.id) DESC",
+ };
+ test('the closed registry owns each retired statement byte for byte',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const registry=(await readFile(new URL('../../../modules/agent/server/src/adapters/native_read_sql.rs',import.meta.url),'utf8')).replaceAll('\\n','\n');
+  for(const [kind,sql] of Object.entries(retired)){
+   expect(registry,kind).toContain(kind);
+   expect(registry,kind).toContain(sql);
+  }
+ });
+ test('the commercial and gateway callers delegate with unchanged binds and no literal',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const read=(name:string)=>readFile(new URL(`../../../modules/agent/server/src/adapters/${name}`,import.meta.url),'utf8');
+  const commercial=await read('commercial-usage-facts.ts');
+  expect(commercial).toContain('nativeAgentReadAll<AiRow>(AGENT_RD_COMMERCIAL_AI_USAGE,[start,end,binding.id,branchId,branchId],db)');
+  expect(commercial).toContain('nativeAgentReadFirst<{ earliest: number | null }>(AGENT_RD_COMMERCIAL_EARLIEST_AI_USAGE,[],db)');
+  expect(commercial).not.toContain('FULL OUTER JOIN');
+  expect(commercial).not.toContain('SELECT MIN(created_at)');
+  const gateway=await read('ai-gateway.ts');
+  expect(gateway).toContain('AGENT_RD_AI_GATEWAY_POLICY');
+  expect(gateway).not.toContain('FROM ai_gateway_policies');
+  expect(gateway).not.toContain('aiGatewayRequestCountSql');
  });
 });

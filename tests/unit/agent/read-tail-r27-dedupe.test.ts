@@ -78,6 +78,6 @@ describe('Agent read-tail r27 dedupe (BEFORE=44)', () => {
   });
 
   it('KPI: TS SELECT tokens in modules/agent/server/src drop from 44 to 42', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(27);
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(20);
   });
 });
