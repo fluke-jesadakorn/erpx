@@ -234,9 +234,6 @@ async fn bounded_body(request: Request) -> Result<NativeCommand, BusinessError> 
         return Err(invalid());
     }
     let command = NativeCommand::parse(&value)?;
-    if statement(&command.kind).is_none() {
-        return Err(invalid());
-    }
     Ok(command)
 }
 
@@ -250,6 +247,9 @@ async fn command(
         let target = target(&state, &headers, &slug)?;
         let key = mutation_key(&headers)?;
         let command = bounded_body(request).await?;
+        if statement(&command.kind).is_none() {
+            return Err(invalid());
+        }
         target
             .backend
             .execute(NativeCommandHttpRequest {
@@ -409,6 +409,9 @@ async fn company_command(
         let headers = request.headers().clone();
         let key = mutation_key(&headers)?;
         let command = bounded_body(request).await?;
+        if statement(&command.kind).is_none() {
+            return Err(invalid());
+        }
         backend
             .execute(NativeCommandHttpRequest {
                 host: "",
@@ -733,6 +736,38 @@ mod tests {
                 })
             })
         }
+
+        fn plan_guard<'a>(
+            &'a self,
+            request: NativeCommandHttpRequest<'a>,
+        ) -> NativeCommandHttpFuture<'a> {
+            self.seen.lock().unwrap().push((
+                format!("guard:{}", request.command.kind),
+                request.command.operation.clone().unwrap_or_default(),
+            ));
+            Box::pin(async {
+                Ok(NativeCommandHttpResponse {
+                    data: json!({"sql":"INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,1)","values":[]}),
+                    context: json!({}),
+                })
+            })
+        }
+
+        fn plan_lock<'a>(
+            &'a self,
+            request: NativeCommandHttpRequest<'a>,
+        ) -> NativeCommandHttpFuture<'a> {
+            self.seen.lock().unwrap().push((
+                format!("lock:{}", request.command.kind),
+                request.key.as_str().to_owned(),
+            ));
+            Box::pin(async {
+                Ok(NativeCommandHttpResponse {
+                    data: json!({"sql":"SELECT id FROM hr_engagements WHERE id=? FOR UPDATE","values":[]}),
+                    context: json!({}),
+                })
+            })
+        }
     }
 
     fn state(target: NativeCommandHttpTarget) -> Arc<AppState> {
@@ -806,6 +841,58 @@ mod tests {
         assert_eq!(
             probe.seen.lock().unwrap().as_slice(),
             &[("tech_provision_stmt_4".to_owned(), "pp-key-0001".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn guard_plan_admits_registered_guard_kinds() {
+        let probe = Arc::new(Probe::default());
+        let state = state(NativeCommandHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: probe.clone(),
+        });
+        let response = guard_plan(
+            State(state.clone()),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("pp-key-0003"),
+                r#"{"kind":"pp_guard_engagement_version_scoped","operation":"command-1","values":["e","c",1,null,null,null,null],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(
+            probe.seen.lock().unwrap().as_slice(),
+            &[("guard:pp_guard_engagement_version_scoped".to_owned(), "command-1".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn lock_plan_admits_registered_lock_kinds() {
+        let probe = Arc::new(Probe::default());
+        let state = state(NativeCommandHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: probe.clone(),
+        });
+        let response = lock_plan(
+            State(state.clone()),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("pp-key-0004"),
+                r#"{"kind":"pp_lock_engagement","values":["e"],"now":1}"#,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), Code::OK);
+        assert_eq!(
+            probe.seen.lock().unwrap().as_slice(),
+            &[("lock:pp_lock_engagement".to_owned(), "pp-key-0004".to_owned())]
         );
     }
 

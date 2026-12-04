@@ -60,6 +60,20 @@ pub const PP_GUARD_ENGAGEMENT_VERSION: &str = "pp_guard_engagement_version";
 pub const PP_GUARD_COMPENSATION_REVISION_VERSION: &str = "pp_guard_compensation_revision_version";
 pub const PP_GUARD_COMPENSATION_OVERLAP: &str = "pp_guard_compensation_overlap";
 
+pub const PP_GUARD_ENGAGEMENT_VERSION_SCOPED: &str = "pp_guard_engagement_version_scoped";
+pub const PP_GUARD_ACTIVE_ENGAGEMENT: &str = "pp_guard_active_engagement";
+pub const PP_GUARD_EDITABLE_TIME_ENTRY: &str = "pp_guard_editable_time_entry";
+pub const PP_GUARD_REVIEWABLE_TIME_ENTRY: &str = "pp_guard_reviewable_time_entry";
+pub const PP_GUARD_RUN_EVIDENCE_APPROVED: &str = "pp_guard_run_evidence_approved";
+pub const PP_GUARD_RUN_MAPPING: &str = "pp_guard_run_mapping";
+pub const PP_GUARD_RUN_ITEMS_SETTLED: &str = "pp_guard_run_items_settled";
+pub const PP_GUARD_POSTING_UNIQUE: &str = "pp_guard_posting_unique";
+pub const PP_GUARD_APPROVED_RUN_EVIDENCE: &str = "pp_guard_approved_run_evidence";
+pub const PP_GUARD_CORRECTION_VERSION: &str = "pp_guard_correction_version";
+pub const PP_GUARD_RUN_EVIDENCE_REVISION: &str = "pp_guard_run_evidence_revision";
+pub const PP_GUARD_POSTED_PAYROLL_RUN: &str = "pp_guard_posted_payroll_run";
+pub const PP_GUARD_POSTED_PAYROLL_ITEM: &str = "pp_guard_posted_payroll_item";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -231,6 +245,71 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 1,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_ENGAGEMENT_VERSION_SCOPED,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))",
+        bind_count: 7,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ACTIVE_ENGAGEMENT,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=? AND status='active')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EDITABLE_TIME_ENTRY,
+        condition: "EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_REVIEWABLE_TIME_ENTRY,
+        condition: "EXISTS(SELECT 1 FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id JOIN hr_people p ON p.id=e.person_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.status='submitted' AND t.submitted_by!=? AND (p.user_id IS NULL OR p.user_id!=?) AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?))",
+        bind_count: 9,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RUN_EVIDENCE_APPROVED,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='approved' AND version=? AND input_digest IS NOT NULL)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RUN_MAPPING,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_account_mappings WHERE id=? AND company_id=? AND pay_group_id=(SELECT pay_group_id FROM hr_payroll_runs WHERE id=?) AND status='approved' AND version=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RUN_ITEMS_SETTLED,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_items WHERE run_id=? AND status NOT IN ('calculated','approved','posted'))",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_POSTING_UNIQUE,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_postings WHERE run_id=?)",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_APPROVED_RUN_EVIDENCE,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='approved' AND version=? AND revision=? AND input_digest=?)",
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_CORRECTION_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_corrections WHERE id=? AND company_id=? AND status='pending' AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RUN_EVIDENCE_REVISION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND revision=? AND input_digest=? AND status IN ('preview','in_review','approved'))",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_POSTED_PAYROLL_RUN,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='posted')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_POSTED_PAYROLL_ITEM,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_items WHERE id=? AND run_id=? AND status='posted' AND net_minor=? AND input_snapshot_json=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_COUNTRY_PACK_STATUS,
         condition: "EXISTS(SELECT 1 FROM hr_country_packs WHERE id=? AND status=? AND record_version=? AND source_digest=?)",
         bind_count: 4,
@@ -287,7 +366,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 43);
+        assert_eq!(GUARDS.len(), 56);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));

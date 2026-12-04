@@ -815,6 +815,43 @@ const READ_PAYROLL_CALC_ADVANCE_REPAYMENTS: NativeReadStatement = NativeReadStat
     bind_count: 5,
 };
 
+pub const RD_PAYROLL_RUNS_OPEN_COUNT: &str = "people_payroll_rd_payroll_runs_open_count";
+const READ_PAYROLL_RUNS_OPEN_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_RUNS_OPEN_COUNT,
+    sql: "SELECT COUNT(*) AS count FROM hr_payroll_runs WHERE company_id=? AND status IN ('draft','calculating','preview')",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_TIME_ENTRY_SCOPED: &str = "people_payroll_rd_payroll_time_entry_scoped";
+const READ_PAYROLL_TIME_ENTRY_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_TIME_ENTRY_SCOPED,
+    sql: "SELECT t.*,e.start_date,e.end_date FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE t.id=? AND t.company_id=? AND t.submitted_by=? AND e.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_ACCOUNT_MAPPING_APPROVED: &str = "people_payroll_rd_payroll_account_mapping_approved";
+const READ_PAYROLL_ACCOUNT_MAPPING_APPROVED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCOUNT_MAPPING_APPROVED,
+    sql: "SELECT id,chart_id,accounts_json,version FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID: &str = "people_payroll_rd_payroll_account_mapping_approved_id";
+const READ_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID,
+    sql: "SELECT id,chart_id,accounts_json,version FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' AND id=? ORDER BY created_at DESC LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_ACTIVE_PAY_GROUP: &str = "people_payroll_rd_payroll_active_pay_group";
+const READ_PAYROLL_ACTIVE_PAY_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACTIVE_PAY_GROUP,
+    sql: "SELECT id,currency FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ACCOUNT_MAPPING_ROW: &str = "people_payroll_rd_payroll_account_mapping_row";
+const READ_PAYROLL_ACCOUNT_MAPPING_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCOUNT_MAPPING_ROW,
+    sql: "SELECT id,pay_group_id,created_by,status,version FROM hr_payroll_account_mappings WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -926,6 +963,12 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_CALC_HANDOFFS,
     READ_PAYROLL_CALC_COST_ASSIGNMENTS,
     READ_PAYROLL_CALC_ADVANCE_REPAYMENTS,
+    READ_PAYROLL_RUNS_OPEN_COUNT,
+    READ_PAYROLL_TIME_ENTRY_SCOPED,
+    READ_PAYROLL_ACCOUNT_MAPPING_APPROVED,
+    READ_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID,
+    READ_PAYROLL_ACTIVE_PAY_GROUP,
+    READ_PAYROLL_ACCOUNT_MAPPING_ROW,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1265,7 +1308,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 110);
+        assert_eq!(READS.len(), 116);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1290,7 +1333,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 110);
+        assert_eq!(READS.len(), 116);
     }
 
     #[test]

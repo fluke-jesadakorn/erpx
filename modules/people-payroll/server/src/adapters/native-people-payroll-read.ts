@@ -130,6 +130,12 @@ export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_TIME = 'people_payroll_rd_payroll_ca
 export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_HANDOFFS = 'people_payroll_rd_payroll_calc_handoffs';
 export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_COST_ASSIGNMENTS = 'people_payroll_rd_payroll_calc_cost_assignments';
 export const PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS = 'people_payroll_rd_payroll_calc_advance_repayments';
+export const PEOPLE_PAYROLL_RD_PAYROLL_RUNS_OPEN_COUNT = 'people_payroll_rd_payroll_runs_open_count';
+export const PEOPLE_PAYROLL_RD_PAYROLL_TIME_ENTRY_SCOPED = 'people_payroll_rd_payroll_time_entry_scoped';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED = 'people_payroll_rd_payroll_account_mapping_approved';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID = 'people_payroll_rd_payroll_account_mapping_approved_id';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP = 'people_payroll_rd_payroll_active_pay_group';
+export const PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_ROW = 'people_payroll_rd_payroll_account_mapping_row';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

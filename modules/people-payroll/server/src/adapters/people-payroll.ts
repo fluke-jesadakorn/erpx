@@ -1,19 +1,9 @@
-import {ppRd64TimeEntryIdGuard} from './pp-read-tail-r64-sources';
-import {ppRd37StatusGuard5} from './pp-read-tail-r37-sources';
-import {ppRd54RunEvidenceGuard} from './pp-read-tail-r54-sources';
-import {ppRd56EngagementGuard} from './pp-read-tail-r56-sources';
 import {ppRd36SinglePred} from './pp-read-tail-r36-sources';
-import { PP_RD23_POSTED_PAYROLL_RUN_GUARD } from './pp-read-tail-r23-sources';
-import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
-import { ppRd34ActivePayGroupProjection } from './pp-read-tail-r34-sources';
 import { ppRd26IdCompanyVersionStatusGuard, ppRd26RunIdGuard } from './pp-read-tail-r26-sources';
-import { PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, PP_RD24_APPROVED_RUN_EVIDENCE_GUARD } from './pp-read-tail-r24-sources';
-import { ppRd21IdCompanyStatusVersionGuard } from './pp-read-tail-r21-sources';
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {activePayee} from './pp-read-tail-r53-native';
 import { countryPacks, payrollPostingAccountMappings } from './pp-read-tail-r65-native';
-import {PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL} from './pp-read-tail-r19-sources';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENT_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY, PEOPLE_PAYROLL_RD_PAYROLL_COMMAND_RECEIPT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_REVISIONS, PEOPLE_PAYROLL_RD_PAYROLL_COUNTRY_PACK, PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_LEAVE, PEOPLE_PAYROLL_RD_PAYROLL_LEAVE_ASSIGNMENT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_DRAFT, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_ROW, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_CALC_TIME, PEOPLE_PAYROLL_RD_PAYROLL_CALC_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS, PEOPLE_PAYROLL_RD_PAYROLL_FINAL_PAY_TASK, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_RUN, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_DUPLICATE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FAILED_COUNT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FILE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENT_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY, PEOPLE_PAYROLL_RD_PAYROLL_COMMAND_RECEIPT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_REVISIONS, PEOPLE_PAYROLL_RD_PAYROLL_COUNTRY_PACK, PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_LEAVE, PEOPLE_PAYROLL_RD_PAYROLL_LEAVE_ASSIGNMENT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_DRAFT, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_ROW, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_CALC_TIME, PEOPLE_PAYROLL_RD_PAYROLL_CALC_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS, PEOPLE_PAYROLL_RD_PAYROLL_FINAL_PAY_TASK, PEOPLE_PAYROLL_RD_PAYROLL_RUNS_OPEN_COUNT, PEOPLE_PAYROLL_RD_PAYROLL_TIME_ENTRY_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_ROW, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_RUN, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_DUPLICATE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FAILED_COUNT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FILE } from './native-people-payroll-read';
 import { nativePayGroupOptions } from './native-pay-group-options';
 import {hireHandoffPayGroupSchema,type HireHandoffPayGroupResult} from '@erpx/people-payroll-server/domain/hire-handoff-pay-group';
 import {withHireHandoffPayGroupCommand,hireHandoffPayGroupEnvelope} from '@erpx/people-payroll-server/adapters/hire-handoff-pay-group';
@@ -116,9 +106,7 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
             }>();
         },
         readPeopleSummaryPeopleactivecontractorsrunspending4(companyId: string) {
-            return database.prepare("SELECT COUNT(*) AS count FROM hr_payroll_runs WHERE company_id=? AND status IN ('draft','calculating','preview')").bind(companyId).first<{
-                count: number;
-            }>();
+            return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_RUNS_OPEN_COUNT, [companyId]);
         },
         readPeopleSummaryPeopleactivecontractorsrunspending5(actor: WorkContext, value: 0 | 1, userId: string) {
             const scope = scopeWhere(actor, 'e');
@@ -134,7 +122,7 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         stageCreateCompensationEffect(id: string, engagementId: string, effectiveFrom: string, value: string | null, payFrequency: "weekly" | "fortnightly" | "semimonthly" | "monthly" | "off_cycle", base: number, hourly: number, daily: number, standardDailyHours: number, expectedHours: number, currency: string, value2: string, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_7').bind(id, engagementId, effectiveFrom, value, payFrequency, base, hourly, daily, standardDailyHours, expectedHours, currency, value2, userId, now, now2); },
         async readPayrollOptionsEffect(companyId: string) { return nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS, [companyId], database); },
         readAssignPayGroupMissing(...args) { return payrollOrganizationFacts(database).readAssignPayGroupMissing(...args); },
-        guard35(key: string, value: "engagement", engagementId: string, companyId: string, expectedVersion: number, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return assertion(database, key, value, ppRd56EngagementGuard("version=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"), [engagementId, companyId, expectedVersion, branchId, branchId2, departmentId, departmentId2]); },
+        guard35(key: string, value: "engagement", engagementId: string, companyId: string, expectedVersion: number, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return nativePpGuard("pp_guard_engagement_version_scoped", key, value, [engagementId, companyId, expectedVersion, branchId, branchId2, departmentId, departmentId2]); },
         guard36(...args) { return payrollOrganizationFacts(database).guard36(...args); },
         guard37(key: string, value: "pay-group", payGroupId: string | null, engagementId: string, payGroupId2: string | null) { return nativePpGuard("pp_guard_pay_group_null_or_active", key, value, [payGroupId, engagementId, payGroupId2]); },
         stageAssignPayGroupEffect(payGroupId: string | null, now: number, engagementId: string) { return nativePpStatement('people_payroll_stmt_8').bind(payGroupId, now, engagementId); },
@@ -153,15 +141,15 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         stageTransitionEngagementEffect2(person_id: string, person_id2: string) { return nativePpStatement('people_payroll_stmt_11').bind(person_id, person_id2); },
         stageTransitionEngagementEffect3(...args) { return payrollIdentityFacts(database).stageTransitionEngagementEffect3(...args); },
         readCreateTimeEntryE(engagementId: string, companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return one<Record<string, string | number | null>>(PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED, [engagementId, companyId, branchId, branchId2, departmentId, departmentId2]); },
-        guard52(key: string, value: "engagement", engagementId: string, version: string | number | null) { return assertion(database, key, value, PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, [engagementId, version]); },
+        guard52(key: string, value: "engagement", engagementId: string, version: string | number | null) { return nativePpGuard("pp_guard_active_engagement", key, value, [engagementId, version]); },
         stageCreateTimeEntryEffect(id: string, engagementId: string, companyId: string, workDate: string, regularHours: number, overtimeHours: number, note: string, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_12').bind(id, engagementId, companyId, workDate, regularHours, overtimeHours, note, userId, now, now2); },
-        readUpdateTimeEntryEntry(entryId: string, companyId: string, userId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return database.prepare("SELECT t.*,e.start_date,e.end_date FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE t.id=? AND t.company_id=? AND t.submitted_by=? AND e.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)").bind(entryId, companyId, userId, branchId, branchId2, departmentId, departmentId2).first<Record<string, string | number | null>>(); },
-        guard55(key: string, value: "editable-time", entryId: string, expectedVersion: number, userId: string) { return assertion(database, key, value, ppRd64TimeEntryIdGuard(" AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?"), [entryId, expectedVersion, userId]); },
+        readUpdateTimeEntryEntry(entryId: string, companyId: string, userId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return one<Record<string, string | number | null>>(PEOPLE_PAYROLL_RD_PAYROLL_TIME_ENTRY_SCOPED, [entryId, companyId, userId, branchId, branchId2, departmentId, departmentId2]); },
+        guard55(key: string, value: "editable-time", entryId: string, expectedVersion: number, userId: string) { return nativePpGuard("pp_guard_editable_time_entry", key, value, [entryId, expectedVersion, userId]); },
         stageUpdateTimeEntryEffect(workDate: string, regularHours: number, overtimeHours: number, note: string, now: number, entryId: string) { return nativePpStatement('people_payroll_stmt_13').bind(workDate, regularHours, overtimeHours, note, now, entryId); },
-        guard57(key: string, value: "reviewable-time", entryId: string, companyId: string, expectedVersion: number, userId: string, userId2: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return assertion(database, key, value, PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, [entryId, companyId, expectedVersion, userId, userId2, branchId, branchId2, departmentId, departmentId2]); },
+        guard57(key: string, value: "reviewable-time", entryId: string, companyId: string, expectedVersion: number, userId: string, userId2: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return nativePpGuard("pp_guard_reviewable_time_entry", key, value, [entryId, companyId, expectedVersion, userId, userId2, branchId, branchId2, departmentId, departmentId2]); },
         stageRejectTimeEntryEffect(reason: string, now: number, entryId: string) { return nativePpStatement('people_payroll_stmt_14').bind(reason, now, entryId); },
         stageRejectTimeEntryEffect2(...args) { return payrollWorkflowFacts(database).stageRejectTimeEntryEffect2(...args); },
-        guard60(key: string, value: "time", entryId: string, companyId: string, expectedVersion: number, userId: string, userId2: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return assertion(database, key, value, PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, [entryId, companyId, expectedVersion, userId, userId2, branchId, branchId2, departmentId, departmentId2]); },
+        guard60(key: string, value: "time", entryId: string, companyId: string, expectedVersion: number, userId: string, userId2: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return nativePpGuard("pp_guard_reviewable_time_entry", key, value, [entryId, companyId, expectedVersion, userId, userId2, branchId, branchId2, departmentId, departmentId2]); },
         stageApproveTimeEntryEffect(userId: string, now: number, entryId: string) { return nativePpStatement('people_payroll_stmt_15').bind(userId, now, entryId); },
         stageApproveTimeEntryEffect2(...args) { return payrollWorkflowFacts(database).stageApproveTimeEntryEffect2(...args); },
         stageCreatePayGroupEffect(groupId: string, companyId: string, name: string, countryCode: string, currency: string, frequency: "weekly" | "fortnightly" | "semimonthly" | "monthly", timezone: string, overtimeMultiplierBps: number, prorationMethod: "calendar_days" | "none", userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_16').bind(groupId, companyId, name, countryCode, currency, frequency, timezone, overtimeMultiplierBps, prorationMethod, userId, now, now2); },
@@ -260,33 +248,20 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
             overtimeExpenseAccountId?: string | undefined;
             bonusExpenseAccountId?: string | undefined;
         }) {
-            return database.prepare(`SELECT id,chart_id,accounts_json,version FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ${input.accountMappingId ? "AND id=?" : ""} ORDER BY created_at DESC LIMIT 1`).bind(...value).first<{
-                id: string;
-                chart_id: string;
-                accounts_json: string;
-                version: number;
-            }>();
+            const kind = input.accountMappingId ? PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID : PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED;
+            return one<{ id: string; chart_id: string; accounts_json: string; version: number }>(kind, value);
         },
         readResolvePayrollPostPeriods(...args) { return payrollFinanceFacts(database).readResolvePayrollPostPeriods(...args); },
         readResolvePayrollPostNext(...args) { return payrollFinanceFacts(database).readResolvePayrollPostNext(...args); },
         readResolvePayrollPostEffect(...args) { return payrollFinanceFacts(database).readResolvePayrollPostEffect(...args); },
         readSavePayrollAccountMappingGroup(payGroupId: string, companyId: string) {
-            return database.prepare(ppRd34ActivePayGroupProjection('id,currency')).bind(payGroupId, companyId).first<{
-                id: string;
-                currency: string;
-            }>();
+            return one<{ id: string; currency: string }>(PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP, [payGroupId, companyId]);
         },
         readSavePayrollAccountMappingChart(...args) { return payrollFinanceFacts(database).readSavePayrollAccountMappingChart(...args); },
         readSavePayrollAccountMappingAccounts(...args) { return payrollFinanceFacts(database).readSavePayrollAccountMappingAccounts(...args); },
         stageSavePayrollAccountMappingEffect(id: string, companyId: string, payGroupId: string, chartId: string, value: string, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_27').bind(id, companyId, payGroupId, chartId, value, userId, now, now2); },
         readApprovePayrollAccountMappingRow(mappingId: string, companyId: string) {
-            return database.prepare(ppRd32TwoColProjection("id,pay_group_id,created_by,status,version","hr_payroll_account_mappings","id","company_id")).bind(mappingId, companyId).first<{
-                id: string;
-                pay_group_id: string;
-                created_by: string;
-                status: string;
-                version: number;
-            }>();
+            return one<{ id: string; pay_group_id: string; created_by: string; status: string; version: number }>(PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_ROW, [mappingId, companyId]);
         },
         guard141(...args) { return payrollIdentityFacts(database).guard141(...args); },
         stageApprovePayrollAccountMappingEffect(now: number, companyId: string, pay_group_id: string) { return nativePpStatement('people_payroll_stmt_28').bind(now, companyId, pay_group_id); },
@@ -298,10 +273,10 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
             return nativePeoplePayrollReadAll<PayrollPostingItem & { worker_type: string }>(PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS, [runId], database);
         },
         readPreparePayrollAccrualValid(...args) { return payrollFinanceFacts(database).readPreparePayrollAccrualValid(...args); },
-        guard147(key: string, value: "payroll-run", runId: string, companyId: string, expectedVersion: number) { return assertion(database, key, value, ppRd54RunEvidenceGuard("status='approved' AND version=? AND input_digest", " IS NOT NULL"), [runId, companyId, expectedVersion]); },
-        guard148(key: string, value: "payroll-mapping", resolvedMappingId: string, companyId: string, runId: string, resolvedMappingVersion: number | null) { return assertion(database, key, value, "EXISTS(SELECT 1 FROM hr_payroll_account_mappings WHERE id=? AND company_id=? AND pay_group_id=(SELECT pay_group_id FROM hr_payroll_runs WHERE id=?) AND status='approved' AND version=?)", [resolvedMappingId, companyId, runId, resolvedMappingVersion]); },
-        guard149(key: string, value: "payroll-items", runId: string) { return assertion(database, key, value, "NOT EXISTS(SELECT 1 FROM hr_payroll_items WHERE run_id=? AND status NOT IN ('calculated','approved','posted'))", [runId]); },
-        guard150(key: string, value: "payroll-posting-unique", runId: string) { return assertion(database, key, value, ppRd26RunIdGuard('hr_payroll_postings'), [runId]); },
+        guard147(key: string, value: "payroll-run", runId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_run_evidence_approved", key, value, [runId, companyId, expectedVersion]); },
+        guard148(key: string, value: "payroll-mapping", resolvedMappingId: string, companyId: string, runId: string, resolvedMappingVersion: number | null) { return nativePpGuard("pp_guard_run_mapping", key, value, [resolvedMappingId, companyId, runId, resolvedMappingVersion]); },
+        guard149(key: string, value: "payroll-items", runId: string) { return nativePpGuard("pp_guard_run_items_settled", key, value, [runId]); },
+        guard150(key: string, value: "payroll-posting-unique", runId: string) { return nativePpGuard("pp_guard_posting_unique", key, value, [runId]); },
         readApprovePayrollRunSubmitted(runId: string, companyId: string) {
             return one<{ submitted_by: string | null }>(PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN, [runId, companyId]);
         },
@@ -311,13 +286,13 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         readRequestPayrollCorrectionRun(runId: string, companyId: string) {
             return one<{ id: string; status: string; version: number; revision: number; input_digest: string | null; totals_json: string }>(PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN, [runId, companyId]);
         },
-        guard159(key: string, value: "approved-run", runId: string, companyId: string, expectedVersion: number, revision: number, input_digest: string) { return assertion(database, key, value, PP_RD24_APPROVED_RUN_EVIDENCE_GUARD, [runId, companyId, expectedVersion, revision, input_digest]); },
+        guard159(key: string, value: "approved-run", runId: string, companyId: string, expectedVersion: number, revision: number, input_digest: string) { return nativePpGuard("pp_guard_approved_run_evidence", key, value, [runId, companyId, expectedVersion, revision, input_digest]); },
         stageRequestPayrollCorrectionEffect(id: string, runId: string, companyId: string, version: number, revision: number, input_digest: string, totals_json: string, reason: string, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_31').bind(id, runId, companyId, version, revision, input_digest, totals_json, reason, userId, now, now2); },
         stageRequestPayrollCorrectionEffect2(value: string, id: string, runId: string, companyId: string, userId: string, version: number, value2: string, now: number) { return nativePpStatement('people_payroll_stmt_32').bind(value, id, runId, companyId, userId, version, value2, now); },
         stageRequestPayrollCorrectionEffect3(...args) { return payrollIdentityFacts(database, actor).stageRequestPayrollCorrectionEffect3(...args); },
         readDecidePayrollCorrectionRow(correctionId: string, companyId: string) { return one<Record<string, string | number | null>>(PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_DETAIL, [correctionId, companyId]); },
-        guard164(key: string, value: "correction-version", correctionId: string, companyId: string, expectedVersion: number) { return assertion(database, key, value, ppRd21IdCompanyStatusVersionGuard('hr_payroll_corrections', 'pending'), [correctionId, companyId, expectedVersion]); },
-        guard165(key: string, value: "run-evidence", run_id: string | number | null, companyId: string, run_version: string | number | null, run_revision: string | number | null, input_digest: string | number | null) { return assertion(database, key, value, PP_RD24_APPROVED_RUN_EVIDENCE_GUARD, [run_id, companyId, run_version, run_revision, input_digest]); },
+        guard164(key: string, value: "correction-version", correctionId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_correction_version", key, value, [correctionId, companyId, expectedVersion]); },
+        guard165(key: string, value: "run-evidence", run_id: string | number | null, companyId: string, run_version: string | number | null, run_revision: string | number | null, input_digest: string | number | null) { return nativePpGuard("pp_guard_approved_run_evidence", key, value, [run_id, companyId, run_version, run_revision, input_digest]); },
         stageDecidePayrollCorrectionStatements(status: "approved" | "rejected" | "cancelled", userId: string, reason: string, now: number, now2: number, correctionId: string) { return nativePpStatement('people_payroll_stmt_33').bind(status, userId, reason, now, now2, correctionId); },
         stageDecidePayrollCorrectionStatements2(value: string, correctionId: string, run_id: string | number | null, companyId: string, status: "approved" | "rejected" | "cancelled", userId: string, run_version: string | number | null, value2: string, now: number) { return nativePpStatement('people_payroll_stmt_34').bind(value, correctionId, run_id, companyId, status, userId, run_version, value2, now); },
 
@@ -332,7 +307,7 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         readExportPayrollReviewItems(runId: string) {
             return nativePeoplePayrollReadAll<{ legal_name: string; worker_type: string; gross_minor: number; deductions_minor: number; employer_cost_minor: number; net_minor: number; currency: string; input_snapshot_json: string }>(PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS, [runId], database);
         },
-        guard174(key: string, value: "run", runId: string, companyId: string, revision: number, input_digest: string) { return assertion(database, key, value, ppRd54RunEvidenceGuard("revision=? AND input_digest=? AND status IN ('preview','in_review','approved')", ""), [runId, companyId, revision, input_digest]); },
+        guard174(key: string, value: "run", runId: string, companyId: string, revision: number, input_digest: string) { return nativePpGuard("pp_guard_run_evidence_revision", key, value, [runId, companyId, revision, input_digest]); },
         stageExportPayrollReviewEffect(exportId: string, runId: string, revision: number, fileKey: string, checksum: string, userId: string, now: number) { return nativePpStatement('people_payroll_stmt_36').bind(exportId, runId, revision, fileKey, checksum, userId, now); },
         readGetPayrollReviewFileRow(runId: string, revision: number, companyId: string) {
             return one<{ file_key: string; checksum_sha256: string }>(PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE, [runId, revision, companyId]);
@@ -346,8 +321,8 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         },
         readCreatePaymentBatchInvoice(...args) { return payrollFinanceFacts(database).readCreatePaymentBatchInvoice(...args); },
         readCreatePaymentBatchBank(...args) { return payrollFinanceFacts(database).readCreatePaymentBatchBank(...args); },
-        guard182(commandId: string, value: "posted-payroll-source", sourceId: string, companyId: string) { return assertion(database, commandId, value, PP_RD23_POSTED_PAYROLL_RUN_GUARD, [sourceId, companyId]); },
-        guard183(commandId: string, value: string, id: string, sourceId: string, net_minor: number, input_snapshot_json: string) { return assertion(database, commandId, value, ppRd37StatusGuard5("hr_payroll_items", "run_id", "posted", "net_minor", "input_snapshot_json"), [id, sourceId, net_minor, input_snapshot_json]); },
+        guard182(commandId: string, value: "posted-payroll-source", sourceId: string, companyId: string) { return nativePpGuard("pp_guard_posted_payroll_run", commandId, value, [sourceId, companyId]); },
+        guard183(commandId: string, value: string, id: string, sourceId: string, net_minor: number, input_snapshot_json: string) { return nativePpGuard("pp_guard_posted_payroll_item", commandId, value, [id, sourceId, net_minor, input_snapshot_json]); },
         stageCreatePaymentBatchStatements(batchId: string, companyId: string, sourceType: "contractor" | "payroll", sourceId: string, currency: string, value: "draft", formatCode: string, total: number, value2: string | null, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_37').bind(batchId, companyId, sourceType, sourceId, currency, value, formatCode, total, value2, userId, now, now2); },
         guard185(...args) { return payrollFinanceFacts(database).guard185(...args); },
         guard186(commandId: string, value: "contractor-batch-unique", companyId: string, sourceId: string, batchId: string) { return nativePpGuard("pp_guard_contractor_batch_unique", commandId, value, [companyId, sourceId, batchId]); },
