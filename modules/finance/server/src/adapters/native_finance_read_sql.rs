@@ -2552,6 +2552,190 @@ const READ_BOOK_MAPPING_CHANGED: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+// Native caller-unit reads for the remaining fixed tax-register, withholding,
+// refund bank-evidence, group-edition, instrument and commerce literals. The
+// dynamic cross-owner source fragments and caller-unit locks stay at their
+// callers; each plan is byte-identical to the retired owner statement.
+/// Native successor of the VAT invoice source row. Caller binds `[invoiceId, companyId]` and takes the first row.
+pub const RD_TAX_REGISTER_SOURCE_INVOICE: &str = "finance_rd_tax_register_source_invoice";
+const SQL_RD_TAX_REGISTER_SOURCE_INVOICE: &str = "SELECT i.id,i.version,i.kind,i.invoice_number document_number,i.invoice_date document_date,i.currency,i.subtotal_minor,i.tax_minor,i.tax_account_id,i.journal_id,\n      i.party_id,p.name party_name,p.tax_registration,p.version party_version,j.chart_id,j.entry_date accounting_date,j.status journal_status,j.currency journal_currency,c.base_currency,\n      e.id financial_event_id,e.evidence_json financial_evidence\n      FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id JOIN finance_journals j ON j.id=i.journal_id\n      JOIN finance_charts c ON c.id=j.chart_id JOIN finance_financial_events e ON e.journal_id=j.id\n      WHERE i.id=? AND i.company_id=?";
+const READ_TAX_REGISTER_SOURCE_INVOICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_SOURCE_INVOICE,
+    sql: SQL_RD_TAX_REGISTER_SOURCE_INVOICE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the VAT billing-credit source row. Caller binds `[correctionId, companyId]` and takes the first row.
+pub const RD_TAX_REGISTER_SOURCE_BILLING_CREDIT: &str = "finance_rd_tax_register_source_billing_credit";
+const SQL_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT: &str = "SELECT r.id,r.version,i.kind,r.number document_number,r.entry_date document_date,i.currency,r.subtotal_minor,r.tax_minor,i.tax_account_id,r.credit_journal_id journal_id,\n      i.party_id,p.name party_name,p.tax_registration,p.version party_version,j.chart_id,j.entry_date accounting_date,j.status journal_status,j.currency journal_currency,c.base_currency,\n      e.id financial_event_id,e.evidence_json financial_evidence,r.invoice_id\n      FROM finance_billing_corrections r JOIN finance_invoices i ON i.id=r.invoice_id AND i.company_id=r.company_id JOIN finance_parties p ON p.id=i.party_id\n      JOIN finance_journals j ON j.id=r.credit_journal_id JOIN finance_charts c ON c.id=j.chart_id JOIN finance_financial_events e ON e.journal_id=j.id\n      WHERE r.id=? AND r.company_id=? AND r.status='posted'";
+const READ_TAX_REGISTER_SOURCE_BILLING_CREDIT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TAX_REGISTER_SOURCE_BILLING_CREDIT,
+    sql: SQL_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the consumed withholding income-line list. Caller binds `[invoiceId, companyId]` and reads all rows.
+pub const RD_WITHHOLDING_PREVIOUS_INCOME: &str = "finance_rd_withholding_previous_income";
+const SQL_RD_WITHHOLDING_PREVIOUS_INCOME: &str = "SELECT l.*,a.payment_id FROM finance_withholding_income_lines l JOIN finance_withholding_assessments a ON a.id=l.assessment_id JOIN finance_payments p ON p.id=a.payment_id WHERE l.invoice_id=? AND l.company_id=? AND a.status='consumed' AND p.status='settled' ORDER BY l.assessment_id,l.ordinal";
+const READ_WITHHOLDING_PREVIOUS_INCOME: NativeReadStatement = NativeReadStatement {
+    kind: RD_WITHHOLDING_PREVIOUS_INCOME,
+    sql: SQL_RD_WITHHOLDING_PREVIOUS_INCOME,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the withholding assessment row. Caller binds `[assessmentId, companyId]` and takes the first row.
+pub const RD_WITHHOLDING_ASSESSMENT_ROW: &str = "finance_rd_withholding_assessment_row";
+const SQL_RD_WITHHOLDING_ASSESSMENT_ROW: &str = "SELECT * FROM finance_withholding_assessments WHERE id=? AND company_id=?";
+const READ_WITHHOLDING_ASSESSMENT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_WITHHOLDING_ASSESSMENT_ROW,
+    sql: SQL_RD_WITHHOLDING_ASSESSMENT_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the configured withholding supplier probe. Caller binds `[companyId, date, date, partyId, companyId]` and takes the first row.
+pub const RD_WITHHOLDING_CONFIGURED_SUPPLIER: &str = "finance_rd_withholding_configured_supplier";
+const SQL_RD_WITHHOLDING_CONFIGURED_SUPPLIER: &str = "SELECT 1 FROM finance_tax_identities WHERE company_id=? AND party_id IS NULL AND status='approved' AND effective_from<=? AND effective_to>=? AND EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND kind='supplier' AND person_id IS NULL)";
+const READ_WITHHOLDING_CONFIGURED_SUPPLIER: NativeReadStatement = NativeReadStatement {
+    kind: RD_WITHHOLDING_CONFIGURED_SUPPLIER,
+    sql: SQL_RD_WITHHOLDING_CONFIGURED_SUPPLIER,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the withholding workspace payable-invoice list. Caller binds `[companyId, partyId]` and reads all rows.
+pub const RD_WITHHOLDING_WORKSPACE_INVOICES: &str = "finance_rd_withholding_workspace_invoices";
+const SQL_RD_WITHHOLDING_WORKSPACE_INVOICES: &str = "SELECT i.id,i.invoice_number,i.subtotal_minor,i.tax_minor,i.total_minor,i.outstanding_minor,i.line_revision FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.company_id=? AND i.party_id=? AND i.kind='payable' AND i.currency='THB' AND i.status IN ('posted','partially_paid') AND j.status='posted' ORDER BY i.due_date,i.id";
+const READ_WITHHOLDING_WORKSPACE_INVOICES: NativeReadStatement = NativeReadStatement {
+    kind: RD_WITHHOLDING_WORKSPACE_INVOICES,
+    sql: SQL_RD_WITHHOLDING_WORKSPACE_INVOICES,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the refund export command-receipt read. Caller binds `[commandId, companyId]` and takes the first row.
+pub const RD_REFUND_BANK_EXPORT_RECEIPT: &str = "finance_rd_refund_bank_export_receipt";
+const SQL_RD_REFUND_BANK_EXPORT_RECEIPT: &str = "SELECT command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at FROM command_receipts WHERE command_id=? AND operation='finance.refund.export' AND authority_json::jsonb->>'companyId'=?";
+const READ_REFUND_BANK_EXPORT_RECEIPT: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_BANK_EXPORT_RECEIPT,
+    sql: SQL_RD_REFUND_BANK_EXPORT_RECEIPT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the bank-transaction count probe. Caller binds `[statementId]` and projects `count`.
+pub const RD_REFUND_BANK_TRANSACTION_COUNT: &str = "finance_rd_refund_bank_transaction_count";
+const SQL_RD_REFUND_BANK_TRANSACTION_COUNT: &str = "SELECT COUNT(*) count FROM finance_bank_transactions WHERE statement_id=?";
+const READ_REFUND_BANK_TRANSACTION_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_BANK_TRANSACTION_COUNT,
+    sql: SQL_RD_REFUND_BANK_TRANSACTION_COUNT,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the refund reference mapping image list. Caller binds `[companyId]` and reads all rows.
+pub const RD_REFUND_BANK_MAPPINGS: &str = "finance_rd_refund_bank_mappings";
+const SQL_RD_REFUND_BANK_MAPPINGS: &str = "SELECT to_jsonb(m)::text image FROM finance_book_account_mappings m JOIN finance_book_rules r ON r.id=m.rule_id WHERE r.company_id=? ORDER BY to_jsonb(m)::text";
+const READ_REFUND_BANK_MAPPINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_BANK_MAPPINGS,
+    sql: SQL_RD_REFUND_BANK_MAPPINGS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the group-edition source registration. Caller binds `[holdingId, companyId, chartId]` and takes the first row.
+pub const RD_GROUP_EDITION_SOURCE_REGISTRATION: &str = "finance_rd_group_edition_source_registration";
+const SQL_RD_GROUP_EDITION_SOURCE_REGISTRATION: &str = "SELECT e.id,e.company_id,e.reporting_name,e.functional_currency,e.version,c.name chart_name,c.base_currency,c.status chart_status FROM finance_group_entities e JOIN finance_charts c ON c.company_id=e.company_id WHERE e.holding_id=? AND e.company_id=? AND e.status='active' AND c.id=?";
+const READ_GROUP_EDITION_SOURCE_REGISTRATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_GROUP_EDITION_SOURCE_REGISTRATION,
+    sql: SQL_RD_GROUP_EDITION_SOURCE_REGISTRATION,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the group-edition ownership source. Caller binds `[ownershipId, holdingId]` and takes the first row.
+pub const RD_GROUP_EDITION_SOURCE_OWNERSHIP: &str = "finance_rd_group_edition_source_ownership";
+const SQL_RD_GROUP_EDITION_SOURCE_OWNERSHIP: &str = "SELECT o.*,i.company_id investor_company,v.company_id investee_company FROM finance_ownership_interests o JOIN finance_group_entities i ON i.id=o.investor_entity_id JOIN finance_group_entities v ON v.id=o.investee_entity_id WHERE o.id=? AND o.holding_id=? AND o.status IN ('approved','retired') AND o.approved_by IS NOT NULL";
+const READ_GROUP_EDITION_SOURCE_OWNERSHIP: NativeReadStatement = NativeReadStatement {
+    kind: RD_GROUP_EDITION_SOURCE_OWNERSHIP,
+    sql: SQL_RD_GROUP_EDITION_SOURCE_OWNERSHIP,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the group-edition calculation-run source. Caller binds `[calculationRunId, holdingId, companyId]` and takes the first row.
+pub const RD_GROUP_EDITION_SOURCE_CALC: &str = "finance_rd_group_edition_source_calc";
+const SQL_RD_GROUP_EDITION_SOURCE_CALC: &str = "SELECT * FROM finance_calculation_runs WHERE id=? AND holding_id=? AND company_id=? AND status='approved' AND kind='consolidation'";
+const READ_GROUP_EDITION_SOURCE_CALC: NativeReadStatement = NativeReadStatement {
+    kind: RD_GROUP_EDITION_SOURCE_CALC,
+    sql: SQL_RD_GROUP_EDITION_SOURCE_CALC,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the group-edition currency calculation-run source. Caller binds `[calculationRunId, holdingId, companyId, currency]` and takes the first row.
+pub const RD_GROUP_EDITION_SOURCE_CALC_CURRENCY: &str = "finance_rd_group_edition_source_calc_currency";
+const SQL_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY: &str = "SELECT * FROM finance_calculation_runs WHERE id=? AND holding_id=? AND company_id=? AND kind='consolidation' AND status='approved' AND currency=? AND currency_scale=2";
+const READ_GROUP_EDITION_SOURCE_CALC_CURRENCY: NativeReadStatement = NativeReadStatement {
+    kind: RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,
+    sql: SQL_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the instrument bank-transaction source. Caller binds `[bankTransactionId, companyId]` and takes the first row.
+pub const RD_INSTRUMENT_BANK: &str = "finance_rd_instrument_bank";
+const SQL_RD_INSTRUMENT_BANK: &str = "SELECT t.*,s.bank_account,s.source_hash FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?";
+const READ_INSTRUMENT_BANK: NativeReadStatement = NativeReadStatement {
+    kind: RD_INSTRUMENT_BANK,
+    sql: SQL_RD_INSTRUMENT_BANK,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the instrument workspace unmatched-bank list. Caller binds `[companyId]` and reads all rows.
+pub const RD_INSTRUMENT_WORKSPACE_BANK: &str = "finance_rd_instrument_workspace_bank";
+const SQL_RD_INSTRUMENT_WORKSPACE_BANK: &str = "SELECT t.id,t.version,t.amount_minor,t.currency,t.transaction_date,t.external_id,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND t.match_status='unmatched' ORDER BY t.transaction_date DESC LIMIT 500";
+const READ_INSTRUMENT_WORKSPACE_BANK: NativeReadStatement = NativeReadStatement {
+    kind: RD_INSTRUMENT_WORKSPACE_BANK,
+    sql: SQL_RD_INSTRUMENT_WORKSPACE_BANK,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce journal-line list. Caller binds `[journalId]` and reads all rows.
+pub const RD_COMMERCE_JOURNAL_LINES: &str = "finance_rd_commerce_journal_lines";
+const SQL_RD_COMMERCE_JOURNAL_LINES: &str = "SELECT account_id,debit_minor,credit_minor FROM finance_journal_lines WHERE journal_id=? ORDER BY ordinal";
+const READ_COMMERCE_JOURNAL_LINES: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_JOURNAL_LINES,
+    sql: SQL_RD_COMMERCE_JOURNAL_LINES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the commerce journal-line signed net. Caller binds `[incoming, journalId, accountId]` and projects `value`.
+pub const RD_COMMERCE_JOURNAL_LINE_NET: &str = "finance_rd_commerce_journal_line_net";
+const SQL_RD_COMMERCE_JOURNAL_LINE_NET: &str = "SELECT SUM(CASE WHEN ? THEN base_credit_minor-base_debit_minor ELSE base_debit_minor-base_credit_minor END) value FROM finance_journal_lines WHERE journal_id=? AND account_id=?";
+const READ_COMMERCE_JOURNAL_LINE_NET: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_JOURNAL_LINE_NET,
+    sql: SQL_RD_COMMERCE_JOURNAL_LINE_NET,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the commerce reserved-supplier-instruction probe. Caller binds `[invoiceId]` and projects `id`.
+pub const RD_COMMERCE_SUPPLIER_INSTRUCTION: &str = "finance_rd_commerce_supplier_instruction";
+const SQL_RD_COMMERCE_SUPPLIER_INSTRUCTION: &str = "SELECT id FROM finance_supplier_instructions WHERE invoice_id=? AND status IN ('reserved','exported','unknown') LIMIT 1";
+const READ_COMMERCE_SUPPLIER_INSTRUCTION: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_SUPPLIER_INSTRUCTION,
+    sql: SQL_RD_COMMERCE_SUPPLIER_INSTRUCTION,
+    bind_count: 1,
+    scope: "holding",
+};
+
 // Native caller-unit guards for the commerce, Thai-document, consolidation and intercompany families.
 /// Native successor of the commerce fulfillment invoiced guard.
 pub const FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED: &str = "finance_guard_commerce_fulfillment_invoiced";
@@ -2848,6 +3032,24 @@ const READS: &[NativeReadStatement] = &[
     READ_BOOK_OPEN_PERIOD,
     READ_BOOK_ACCOUNTS,
     READ_BOOK_MAPPING_CHANGED,
+    READ_TAX_REGISTER_SOURCE_INVOICE,
+    READ_TAX_REGISTER_SOURCE_BILLING_CREDIT,
+    READ_WITHHOLDING_PREVIOUS_INCOME,
+    READ_WITHHOLDING_ASSESSMENT_ROW,
+    READ_WITHHOLDING_CONFIGURED_SUPPLIER,
+    READ_WITHHOLDING_WORKSPACE_INVOICES,
+    READ_REFUND_BANK_EXPORT_RECEIPT,
+    READ_REFUND_BANK_TRANSACTION_COUNT,
+    READ_REFUND_BANK_MAPPINGS,
+    READ_GROUP_EDITION_SOURCE_REGISTRATION,
+    READ_GROUP_EDITION_SOURCE_OWNERSHIP,
+    READ_GROUP_EDITION_SOURCE_CALC,
+    READ_GROUP_EDITION_SOURCE_CALC_CURRENCY,
+    READ_INSTRUMENT_BANK,
+    READ_INSTRUMENT_WORKSPACE_BANK,
+    READ_COMMERCE_JOURNAL_LINES,
+    READ_COMMERCE_JOURNAL_LINE_NET,
+    READ_COMMERCE_SUPPLIER_INSTRUCTION,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -2944,6 +3146,12 @@ pub const FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE: &str = "finance_guard_fx_run_pre
 const GUARD_FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_FX_RUN_PREPARED_SIMPLE, condition: "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1 AND created_by!=?)", bind_count: 3 };
 pub const FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL: &str = "finance_guard_invoice_outstanding_equal";
 const GUARD_FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_OUTSTANDING_EQUAL, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND version=? AND outstanding_minor=?)", bind_count: 4 };
+/// Native successor of the withholding bank-account guard.
+pub const FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT: &str = "finance_guard_withholding_bank_account";
+const GUARD_FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT, condition: "EXISTS(SELECT 1 FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id=? AND a.company_id=? AND a.version=? AND a.status='active' AND a.control_kind='bank' AND a.currency='THB' AND c.base_currency='THB')", bind_count: 3 };
+/// Native successor of the group-edition draft-version guard.
+pub const FINANCE_GUARD_GROUP_EDITION_VERSION: &str = "finance_guard_group_edition_version";
+const GUARD_FINANCE_GUARD_GROUP_EDITION_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_GROUP_EDITION_VERSION, condition: "EXISTS(SELECT 1 FROM finance_group_report_editions WHERE id=? AND holding_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
@@ -3000,6 +3208,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_CONSOLIDATION_RUN_VERSION,
     GUARD_FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE,
     GUARD_FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT,
+    GUARD_FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT,
+    GUARD_FINANCE_GUARD_GROUP_EDITION_VERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -3282,7 +3492,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 258);
+        assert_eq!(READS.len(), 276);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -4125,6 +4335,118 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
             assert!(!read.sql.contains("INSERT"), "{kind}");
+        }
+    }
+
+    /// The retirement batch plans the exact tax-register, withholding,
+    /// refund bank-evidence, group-edition, instrument and commerce literals;
+    /// dynamic cross-owner fragments and caller locks stay with their owners.
+    #[test]
+    fn finance_reads_retirement_batch_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (
+                RD_TAX_REGISTER_SOURCE_INVOICE,
+                SQL_RD_TAX_REGISTER_SOURCE_INVOICE,
+                2,
+            ),
+            (
+                RD_TAX_REGISTER_SOURCE_BILLING_CREDIT,
+                SQL_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT,
+                2,
+            ),
+            (
+                RD_WITHHOLDING_PREVIOUS_INCOME,
+                SQL_RD_WITHHOLDING_PREVIOUS_INCOME,
+                2,
+            ),
+            (
+                RD_WITHHOLDING_ASSESSMENT_ROW,
+                SQL_RD_WITHHOLDING_ASSESSMENT_ROW,
+                2,
+            ),
+            (
+                RD_WITHHOLDING_CONFIGURED_SUPPLIER,
+                SQL_RD_WITHHOLDING_CONFIGURED_SUPPLIER,
+                5,
+            ),
+            (
+                RD_WITHHOLDING_WORKSPACE_INVOICES,
+                SQL_RD_WITHHOLDING_WORKSPACE_INVOICES,
+                2,
+            ),
+            (
+                RD_REFUND_BANK_EXPORT_RECEIPT,
+                SQL_RD_REFUND_BANK_EXPORT_RECEIPT,
+                2,
+            ),
+            (
+                RD_REFUND_BANK_TRANSACTION_COUNT,
+                SQL_RD_REFUND_BANK_TRANSACTION_COUNT,
+                1,
+            ),
+            (RD_REFUND_BANK_MAPPINGS, SQL_RD_REFUND_BANK_MAPPINGS, 1),
+            (
+                RD_GROUP_EDITION_SOURCE_REGISTRATION,
+                SQL_RD_GROUP_EDITION_SOURCE_REGISTRATION,
+                3,
+            ),
+            (
+                RD_GROUP_EDITION_SOURCE_OWNERSHIP,
+                SQL_RD_GROUP_EDITION_SOURCE_OWNERSHIP,
+                2,
+            ),
+            (
+                RD_GROUP_EDITION_SOURCE_CALC,
+                SQL_RD_GROUP_EDITION_SOURCE_CALC,
+                3,
+            ),
+            (
+                RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,
+                SQL_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,
+                4,
+            ),
+            (RD_INSTRUMENT_BANK, SQL_RD_INSTRUMENT_BANK, 2),
+            (
+                RD_INSTRUMENT_WORKSPACE_BANK,
+                SQL_RD_INSTRUMENT_WORKSPACE_BANK,
+                1,
+            ),
+            (
+                RD_COMMERCE_JOURNAL_LINES,
+                SQL_RD_COMMERCE_JOURNAL_LINES,
+                1,
+            ),
+            (
+                RD_COMMERCE_JOURNAL_LINE_NET,
+                SQL_RD_COMMERCE_JOURNAL_LINE_NET,
+                3,
+            ),
+            (
+                RD_COMMERCE_SUPPLIER_INSTRUCTION,
+                SQL_RD_COMMERCE_SUPPLIER_INSTRUCTION,
+                1,
+            ),
+        ];
+        assert_eq!(expected.len(), 18);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+            assert!(is_read(kind), "{kind}");
+            assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!read.sql.contains("INSERT"), "{kind}");
+        }
+        for (kind, binds) in [
+            (FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT, 3),
+            (FINANCE_GUARD_GROUP_EDITION_VERSION, 3),
+        ] {
+            let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.bind_count, binds, "{kind}: bind count");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
         }
     }
 }

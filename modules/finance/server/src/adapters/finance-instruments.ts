@@ -26,6 +26,7 @@ import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK} from './native-finance-read';
 import {createFinanceInstruments,type InstrumentRepository} from '@erpx/finance-server/application/instruments';
 import type {InstrumentRow as Row,instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 import type {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
@@ -57,12 +58,7 @@ accounts:async(actor,chartId,ids)=>(await db
         )
         .bind(actor.companyId, chartId, ...ids)
         .all<Row>()).results,
-bank:async(actor,bankId)=>db
-    .prepare(
-      "SELECT t.*,s.bank_account,s.source_hash FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?",
-    )
-    .bind(bankId, actor.companyId)
-    .first<Row>(),
+bank:async(actor,bankId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_BANK,[bankId, actor.companyId],db),
 history:async(id)=>(await db
       .prepare(
         "SELECT r.id,r.ordinal,r.result_json,r.source_hash,j.status journal_status,j.entry_date FROM finance_instrument_runs r JOIN finance_journals j ON j.id=r.journal_id WHERE r.instrument_id=? AND r.status='posted' ORDER BY r.ordinal",
@@ -218,12 +214,7 @@ function nativeInstruments(ownedTransaction?:SqlDatabase,readDatabase?:SqlDataba
       )
       .bind(actor.companyId)
       .all<Row>(),
-    write
-      .prepare(
-        "SELECT t.id,t.version,t.amount_minor,t.currency,t.transaction_date,t.external_id,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND t.match_status='unmatched' ORDER BY t.transaction_date DESC LIMIT 500",
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
+    nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,[actor.companyId],write),
   ]);
   return {
     editions: editions.results,

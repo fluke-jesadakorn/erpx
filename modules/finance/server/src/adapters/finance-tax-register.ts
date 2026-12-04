@@ -3,7 +3,7 @@ import { idCompanyStatusVersionGuard, aggByCompany } from './finance-read-tail-r
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from './finance-read-tail-r24-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE} from "./native-finance-read";
-import {FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS,FINANCE_RD_TAX_REGISTER_MISSING_SOURCES,FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY,FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS} from "./native-finance-read";
+import {FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS,FINANCE_RD_TAX_REGISTER_MISSING_SOURCES,FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY,FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS,FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE,FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT} from "./native-finance-read";
 import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/public/native/native-finance-tax-register';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 import {financeTaxSourceVersion} from "@erpx/commerce-server/public/finance-tax-source-version";
@@ -40,20 +40,11 @@ export const pendingVatReviewSql = `WITH scope AS (
     JOIN finance_tax_entries t ON t.id=c.root_entry_id WHERE c.status='prepared' AND t.accounting_date<=s.end_date
 ) pending`;
 async function vatSourceRow(write: SqlDatabase, actor: WorkContext, sourceType: VatSourceType, id: string) {
-    return write.prepare(sourceType === "invoice" ?
-        `SELECT i.id,i.version,i.kind,i.invoice_number document_number,i.invoice_date document_date,i.currency,i.subtotal_minor,i.tax_minor,i.tax_account_id,i.journal_id,
-      i.party_id,p.name party_name,p.tax_registration,p.version party_version,j.chart_id,j.entry_date accounting_date,j.status journal_status,j.currency journal_currency,c.base_currency,
-      e.id financial_event_id,e.evidence_json financial_evidence
-      FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id JOIN finance_journals j ON j.id=i.journal_id
-      JOIN finance_charts c ON c.id=j.chart_id JOIN finance_financial_events e ON e.journal_id=j.id
-      WHERE i.id=? AND i.company_id=?` :
-        sourceType === 'billing_credit' ? `SELECT r.id,r.version,i.kind,r.number document_number,r.entry_date document_date,i.currency,r.subtotal_minor,r.tax_minor,i.tax_account_id,r.credit_journal_id journal_id,
-      i.party_id,p.name party_name,p.tax_registration,p.version party_version,j.chart_id,j.entry_date accounting_date,j.status journal_status,j.currency journal_currency,c.base_currency,
-      e.id financial_event_id,e.evidence_json financial_evidence,r.invoice_id
-      FROM finance_billing_corrections r JOIN finance_invoices i ON i.id=r.invoice_id AND i.company_id=r.company_id JOIN finance_parties p ON p.id=i.party_id
-      JOIN finance_journals j ON j.id=r.credit_journal_id JOIN finance_charts c ON c.id=j.chart_id JOIN finance_financial_events e ON e.journal_id=j.id
-      WHERE r.id=? AND r.company_id=? AND r.status='posted'` :
-            `SELECT r.id,r.version,i.kind,r.number document_number,r.return_date document_date,i.currency,r.subtotal_minor,r.tax_minor,i.tax_account_id,r.credit_journal_id journal_id,
+    if (sourceType === "invoice")
+        return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE, [id, actor.companyId], write);
+    if (sourceType === 'billing_credit')
+        return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT, [id, actor.companyId], write);
+    return write.prepare(`SELECT r.id,r.version,i.kind,r.number document_number,r.return_date document_date,i.currency,r.subtotal_minor,r.tax_minor,i.tax_account_id,r.credit_journal_id journal_id,
       i.party_id,p.name party_name,p.tax_registration,p.version party_version,j.chart_id,j.entry_date accounting_date,j.status journal_status,j.currency journal_currency,c.base_currency,
       e.id financial_event_id,e.evidence_json financial_evidence,r.invoice_id
       ${commerceSnapshotSources().finance_tax_register_commerce_returns_r_from} JOIN finance_invoices i ON i.id=r.invoice_id JOIN finance_parties p ON p.id=i.party_id

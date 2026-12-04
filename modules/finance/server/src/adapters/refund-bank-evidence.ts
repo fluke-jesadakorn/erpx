@@ -28,6 +28,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS} from './native-finance-read';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
@@ -52,7 +53,7 @@ async function source(database:SqlDatabase,actor:WorkContext,id:string):Promise<
  const [account,chart,receipt]=await Promise.all([
   database.prepare(tableByIdSql('finance_accounts')).bind(row.cash_account_id,actor.companyId).first<Row>(),
   database.prepare(CHART_IMAGE_BY_COMPANY_SQL).bind(owner.chart_id,actor.companyId).first<Row>(),
-  database.prepare("SELECT command_id,operation,actor_id,request_hash,record_id,result_json,authority_json,created_at FROM command_receipts WHERE command_id=? AND operation='finance.refund.export' AND authority_json::jsonb->>'companyId'=?").bind(row.export_command_id,actor.companyId).first<ExportReceipt>(),
+  nativeFinanceReadFirst<ExportReceipt>(FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,[row.export_command_id,actor.companyId],database),
  ]);
  if(!account||!chart||!receipt||receipt.record_id!==row.export_command_id||row.bank_account!==row.cash_account_id||account.chart_id!==owner.chart_id||account.currency!==owner.currency)throw changed();
  const exported=parsed(receipt.result_json),authority=parsed(receipt.authority_json);
@@ -88,12 +89,12 @@ async function retained(database:SqlDatabase,actor:WorkContext,original:Source,b
  const found=await database.prepare(`SELECT c.command_id,c.actor_id,c.record_id,c.result_json,c.authority_json,to_jsonb(s)::text statement,to_jsonb(t)::text movement FROM command_receipts c JOIN finance_bank_statements s ON s.id=c.record_id AND s.company_id=? AND s.imported_by=c.actor_id JOIN finance_bank_transactions t ON t.statement_id=s.id AND t.company_id=s.company_id WHERE c.operation='finance.bank.import' AND c.authority_json::jsonb->>'companyId'=s.company_id AND t.id=? AND c.result_json::jsonb->'${markerName}'->>'instructionId'=?`).bind(actor.companyId,bankId,original.row.id).first<{command_id:string;actor_id:string;record_id:string;result_json:string;authority_json:string;statement:string;movement:string}>();
  if(!found)return null;const result=parsed(found.result_json),s=parsed(found.statement),t=parsed(found.movement),authority=parsed(found.authority_json),marker=result?.[markerName];
  if(!result||!s||!t||!record(marker)||!authority||marker.format!=='refund-instruction-bank-evidence/v1'||marker.companyId!==actor.companyId||marker.actorId!==found.actor_id||marker.instructionId!==original.row.id||marker.obligationId!==original.owner.id||marker.sourceFingerprint!==original.fingerprint||authority.companyId!==actor.companyId||authority.branchId!==null||authority.departmentId!==null||found.record_id!==`statement-${found.command_id}`||t.id!==`bankrow-${found.command_id}-0`||result.refundInstructionId!==original.row.id||result.refundObligationId!==original.owner.id||result.bankTransactionId!==t.id||result.id!==s.id||result.imported!==1||result.status!=='imported'||marker.bankFingerprint!==digest([statementImage(s as Row),rowImage(t as Row)]))return null;
- const count=await database.prepare('SELECT COUNT(*) count FROM finance_bank_transactions WHERE statement_id=?').bind(s.id as string).first<number>('count');if(Number(count)!==1)return null;
+ const count=await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,[s.id],database,'count');if(Number(count)!==1)return null;
  return {row:{...t,bank_account:s.bank_account} as Row,statement:s as Row,fingerprint:digest([marker,statementImage(s as Row),rowImage(t as Row)])};
 }
 async function referenceImage(database:SqlDatabase,actor:WorkContext){
  const tables=['company_money_settings','company_currency_scales','company_fx_rates','finance_book_rules'] as const;
- const rows=await Promise.all(tables.map(async table=>(await database.prepare(`SELECT to_jsonb(r)::text image FROM ${table} r WHERE r.company_id=? ORDER BY to_jsonb(r)::text`).bind(actor.companyId).all<{image:string}>()).results)),mappings=(await database.prepare('SELECT to_jsonb(m)::text image FROM finance_book_account_mappings m JOIN finance_book_rules r ON r.id=m.rule_id WHERE r.company_id=? ORDER BY to_jsonb(m)::text').bind(actor.companyId).all<{image:string}>()).results;return digest([...rows,mappings]);
+ const rows=await Promise.all(tables.map(async table=>(await database.prepare(`SELECT to_jsonb(r)::text image FROM ${table} r WHERE r.company_id=? ORDER BY to_jsonb(r)::text`).bind(actor.companyId).all<{image:string}>()).results)),mappings=(await nativeFinanceReadAll<{image:string}>(FINANCE_RD_REFUND_BANK_MAPPINGS,[actor.companyId],database)).results;return digest([...rows,mappings]);
 }
 async function authority(database:SqlDatabase,actor:WorkContext,purpose:'read'|'pay'|'import',capability:string){
  requirePermission(actor,'finance.read');if(purpose!=='read'){requirePermission(actor,'finance.pay');if(purpose==='import')requirePermission(actor,'finance.write');if(actor.scope.kind!=='holding'||actor.branchId||actor.departmentId)throw new ApiError(403,'COMPANY_TREASURY_REQUIRED','Use the current Company Treasury assignment for this exact instruction.');}
