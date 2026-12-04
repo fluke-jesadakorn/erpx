@@ -630,6 +630,62 @@ const READ_PAYROLL_READINESS_MISSING_OVERTIME: NativeReadStatement = NativeReadS
     bind_count: 13,
 };
 
+/// People Payroll compatibility-adapter reads moved to owner plans.
+pub const RD_PAYROLL_COST_ENGAGEMENT: &str = "people_payroll_rd_payroll_cost_engagement";
+const READ_PAYROLL_COST_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_ENGAGEMENT,
+    sql: "SELECT id FROM hr_engagements WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COST_ASSIGNMENTS: &str = "people_payroll_rd_payroll_cost_assignments";
+const READ_PAYROLL_COST_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_ASSIGNMENTS,
+    sql: "SELECT a.id,a.effective_from,a.effective_to,a.branch_id,a.department_id,a.evidence_status,a.source,a.version,v.evidence_ref,v.verified_by,v.created_at verified_at FROM hr_payroll_cost_assignments a LEFT JOIN hr_payroll_cost_assignment_verifications v ON v.assignment_id=a.id WHERE a.engagement_id=? AND a.company_id=? AND a.status='active' ORDER BY a.effective_from,a.id",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COST_ASSIGNMENT_DETAIL: &str = "people_payroll_rd_payroll_cost_assignment_detail";
+const READ_PAYROLL_COST_ASSIGNMENT_DETAIL: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_ASSIGNMENT_DETAIL,
+    sql: "SELECT a.id,a.engagement_id,a.effective_from,a.effective_to,a.branch_id,a.department_id,a.evidence_status,a.source,a.version,e.start_date,e.branch_id current_branch_id,e.department_id current_department_id FROM hr_payroll_cost_assignments a JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COST_HISTORY: &str = "people_payroll_rd_payroll_cost_history";
+const READ_PAYROLL_COST_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_HISTORY,
+    sql: "SELECT 1 FROM staff_organization_history WHERE engagement_id=? AND company_id=? LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COMMAND_RECEIPT: &str = "people_payroll_rd_payroll_command_receipt";
+const READ_PAYROLL_COMMAND_RECEIPT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COMMAND_RECEIPT,
+    sql: "SELECT 1 FROM hr_command_receipts WHERE command_id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_PERSON_COMPENSATION: &str = "people_payroll_rd_payroll_person_compensation";
+const READ_PAYROLL_PERSON_COMPENSATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PERSON_COMPENSATION,
+    sql: "SELECT base_amount_minor,hourly_rate_minor,pay_frequency,effective_from AS compensation_effective_from FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (effective_to IS NULL OR effective_to>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY effective_from DESC LIMIT 1",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_PERSON_REVISIONS: &str = "people_payroll_rd_payroll_person_revisions";
+const READ_PAYROLL_PERSON_REVISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PERSON_REVISIONS,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? ORDER BY effective_from DESC,created_at DESC",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_COUNTRY_PACK: &str = "people_payroll_rd_payroll_country_pack";
+const READ_PAYROLL_COUNTRY_PACK: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COUNTRY_PACK,
+    sql: "SELECT status,country_code,version,rules_json,created_by,record_version,source_digest,adapter_id FROM hr_country_packs WHERE id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_POST_RUN: &str = "people_payroll_rd_payroll_post_run";
+const READ_PAYROLL_POST_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_POST_RUN,
+    sql: "SELECT pay_group_id,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -711,6 +767,15 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_SOURCE_ADVANCES,
     READ_PAYROLL_READINESS_MISSING,
     READ_PAYROLL_READINESS_MISSING_OVERTIME,
+    READ_PAYROLL_COST_ENGAGEMENT,
+    READ_PAYROLL_COST_ASSIGNMENTS,
+    READ_PAYROLL_COST_ASSIGNMENT_DETAIL,
+    READ_PAYROLL_COST_HISTORY,
+    READ_PAYROLL_COMMAND_RECEIPT,
+    READ_PAYROLL_PERSON_COMPENSATION,
+    READ_PAYROLL_PERSON_REVISIONS,
+    READ_PAYROLL_COUNTRY_PACK,
+    READ_PAYROLL_POST_RUN,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1050,7 +1115,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 80);
+        assert_eq!(READS.len(), 89);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1075,7 +1140,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 80);
+        assert_eq!(READS.len(), 89);
     }
 
     #[test]

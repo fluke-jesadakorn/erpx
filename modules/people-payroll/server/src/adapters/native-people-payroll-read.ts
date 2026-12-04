@@ -100,6 +100,15 @@ export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS = 'people_payroll_rd_payr
 export const PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES = 'people_payroll_rd_payroll_source_advances';
 export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING = 'people_payroll_rd_payroll_readiness_missing';
 export const PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME = 'people_payroll_rd_payroll_readiness_missing_overtime';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_ENGAGEMENT = 'people_payroll_rd_payroll_cost_engagement';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENTS = 'people_payroll_rd_payroll_cost_assignments';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENT_DETAIL = 'people_payroll_rd_payroll_cost_assignment_detail';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY = 'people_payroll_rd_payroll_cost_history';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COMMAND_RECEIPT = 'people_payroll_rd_payroll_command_receipt';
+export const PEOPLE_PAYROLL_RD_PAYROLL_PERSON_COMPENSATION = 'people_payroll_rd_payroll_person_compensation';
+export const PEOPLE_PAYROLL_RD_PAYROLL_PERSON_REVISIONS = 'people_payroll_rd_payroll_person_revisions';
+export const PEOPLE_PAYROLL_RD_PAYROLL_COUNTRY_PACK = 'people_payroll_rd_payroll_country_pack';
+export const PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN = 'people_payroll_rd_payroll_post_run';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');
