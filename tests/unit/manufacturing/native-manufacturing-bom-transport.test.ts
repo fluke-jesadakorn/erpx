@@ -176,16 +176,14 @@ describe('Manufacturing owner-local report-actor read dedupe',()=>{
   const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
   const sql="SELECT actor_id FROM manufacturing_order_events WHERE order_id=? AND action='report' ORDER BY version DESC LIMIT 1";
   it('keeps one fixed-SQL definition and switches both QC callers to it',()=>{
-    expect(source).toContain('const latestReportActorSelect');
+    expect(source).toContain('const latestReportActor=(id:string)=>');
     expect(source).toContain('const reportActorSelect=(suffix:string)=>');
     expect(source).toContain('reportActorSelect(" ORDER BY version DESC LIMIT 1")');
     expect(source).toContain('reportActorSelect(" AND version=?")');
     for(const method of ['lastReportActor','lastOutputReportActor']){
       const at=source.indexOf(`async ${method}`);
-      const body=source.slice(at,at+260);
-      expect(body).toContain('.prepare(latestReportActorSelect)');
-      expect(body).toContain('.bind(id)');
-      expect(body).toContain('.first<string>("actor_id")');
+      const body=source.slice(at,at+180);
+      expect(body).toContain('return latestReportActor(id);');
     }
   });
   it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
@@ -266,12 +264,12 @@ describe('Manufacturing specification-source guard dedupe',()=>{
   const sql="EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=? AND status='approved')";
   it('keeps one fixed-SQL definition and switches both specification-source guards to it',()=>{
     expect(source).toContain('const approvedSpecGuardSql');
+    expect(source).toContain('const approvedSpecGuard=(key:string,value:"specification-source"');
     expect(source).toContain('manufacturingExistsGuard("manufacturing_specifications","id=? AND company_id=? AND version=? AND status=\'approved\'")');
     expect(source.split(sql)).toHaveLength(1); // r20 routed both guards through the exists helper.
-    for(const [method,args] of [['guardScenarioSpecification','[specificationId, companyId, specificationVersion]'],['guardRecommendationSpecification','[value2, companyId, value3]']] as const){
+    for(const [method,args] of [['guardScenarioSpecification','return approvedSpecGuard(key,value,specificationId,companyId,specificationVersion);'],['guardRecommendationSpecification','return approvedSpecGuard(key,value,value2,companyId,value3);']] as const){
       const at=source.indexOf(method);
       const body=source.slice(at,at+320);
-      expect(body).toContain('assertion(db, key, value, approvedSpecGuardSql,');
       expect(body).toContain(args);
     }
   });
@@ -287,7 +285,7 @@ describe('Manufacturing specification-source guard dedupe',()=>{
   });
   it('keeps the identical live statement on both guards with their own binds',()=>{
     expect(source).not.toMatch(/\.prepare\(("|')EXISTS\(SELECT 1 FROM manufacturing_specifications/);
-    expect(source.split('assertion(db, key, value, approvedSpecGuardSql,')).toHaveLength(3);
+    expect(source.split('assertion(db,key,value,approvedSpecGuardSql,[specificationId,companyId,version])')).toHaveLength(2);
   });
 });
 describe('Manufacturing independent-QC guard dedupe',()=>{
@@ -296,13 +294,13 @@ describe('Manufacturing independent-QC guard dedupe',()=>{
   const sql="EXISTS(SELECT 1 FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=? AND actor_id<>?)";
   it('keeps one fixed-SQL definition and switches both independent-QC guards to it',()=>{
     expect(source).toContain('const independentQcGuardSql');
+    expect(source).toContain('const independentQcGuard=(key:string,value:"independent-qc"');
     expect(source).toContain('manufacturingExistsGuard("manufacturing_order_events","order_id=? AND action=\'report\' AND version=? AND actor_id<>?")');
     expect(source.split(sql)).toHaveLength(1); // r20 routed both guards through the exists helper.
     for(const method of ['guardIndependentPass','guardIndependentFail']){
       const at=source.indexOf(method);
-      const body=source.slice(at,at+280);
-      expect(body).toContain('assertion(db, key, value, independentQcGuardSql,');
-      expect(body).toContain('[id, expectedVersion, userId]');
+      const body=source.slice(at,at+180);
+      expect(body).toContain('return independentQcGuard(key,value,id,expectedVersion,userId);');
     }
   });
   it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
@@ -317,7 +315,7 @@ describe('Manufacturing independent-QC guard dedupe',()=>{
   });
   it('keeps the identical live statement on both guards with their own binds',()=>{
     expect(source).not.toMatch(/\.prepare\(("|')EXISTS\(SELECT 1 FROM manufacturing_order_events/);
-    expect(source.split('assertion(db, key, value, independentQcGuardSql,')).toHaveLength(3);
+    expect(source.split('assertion(db,key,value,independentQcGuardSql,[id,version,userId])')).toHaveLength(2);
   });
 });
 describe('Manufacturing operation-event done guard dedupe',()=>{
@@ -327,11 +325,13 @@ describe('Manufacturing operation-event done guard dedupe',()=>{
   it('keeps one fixed-SQL definition and interpolates it into both routing guards',()=>{
     expect(source).toContain('const operationEventDoneGuardSql =');
     expect(source.split(sql)).toHaveLength(2);
-    expect(source.split('${operationEventDoneGuardSql}')).toHaveLength(3);
+    expect(source).toContain('const completedRoutingGuard=(key:string,value:"completed-routing" | "routing-sequence"');
+    expect(source.split('${operationEventDoneGuardSql}')).toHaveLength(2);
+    expect(source).toContain('ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId]');
     for(const method of ['guardCompleteRouting','guardOperationSequence']){
       const at=source.indexOf(method);
-      const body=source.slice(at,at+360);
-      expect(body).toContain('${operationEventDoneGuardSql}');
+      const body=source.slice(at,at+180);
+      expect(body).toContain('return completedRoutingGuard(key,value,value2,id');
     }
   });
   it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
@@ -345,9 +345,8 @@ describe('Manufacturing operation-event done guard dedupe',()=>{
     }
   });
   it('keeps the live statement on both guards with their own binds',()=>{
-    expect(source.split('${operationEventDoneGuardSql}')).toHaveLength(3);
-    expect(source.slice(source.indexOf('guardCompleteRouting'),source.indexOf('guardCompleteRouting')+360)).toContain('[value2, id]');
-    expect(source.slice(source.indexOf('guardOperationSequence'),source.indexOf('guardOperationSequence')+360)).toContain('[value2, value3, id]');
+    expect(source.split('${operationEventDoneGuardSql}')).toHaveLength(2);
+    expect(source).toContain('ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId]');
   });
 });
 describe('Manufacturing specification-operation guard prefix dedupe',()=>{
@@ -360,10 +359,7 @@ describe('Manufacturing specification-operation guard prefix dedupe',()=>{
     expect(source.split('`'+prefix)).toHaveLength(1); // r26 routes the prefix through the shared probe.
     expect(`${prefix} ${tail}`).toBe('NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))');
     expect(`${prefix} AND op.ordinal<? ${tail}`).toBe('NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND op.ordinal<? AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))');
-    for(const method of ['guardCompleteRouting','guardOperationSequence']){
-      const at=source.indexOf(method);
-      expect(source.slice(at,at+360)).toContain('${specificationOperationsGuardSql(');
-    }
+    expect(source).toContain('${specificationOperationsGuardSql(ordinal===undefined ? " " : " AND op.ordinal<? ")}');
   });
   it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
     expect(registry).not.toContain(prefix);
@@ -374,8 +370,7 @@ describe('Manufacturing specification-operation guard prefix dedupe',()=>{
     }
   });
   it('keeps the identical live guard text on both callers with their own binds',()=>{
-    expect(source).toContain('assertion(db, key, value, `${specificationOperationsGuardSql()}${operationEventDoneGuardSql}`, [value2, id])');
-    expect(source).toContain('assertion(db, key, value, `${specificationOperationsGuardSql(" AND op.ordinal<? ")}${operationEventDoneGuardSql}`, [value2, value3, id])');
+    expect(source).toContain('assertion(db,key,value,`${specificationOperationsGuardSql(ordinal===undefined ? " " : " AND op.ordinal<? ")}${operationEventDoneGuardSql}`,ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId])');
   });
 });
 describe('Manufacturing posting-source aggregate dedupe',()=>{

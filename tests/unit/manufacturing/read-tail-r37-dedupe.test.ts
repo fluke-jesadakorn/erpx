@@ -129,7 +129,7 @@ const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0
 /** Lock-bearing, native and cross-owner witnesses are untouched by r37. */
 const NATIVE_COMMAND_SHA256 = 'b5ed8997662d18b2b6f3d1c69de7c3f9967c59d04fd0bd9250850dc0d3cbd0a8';
 const FINANCE_RECORD_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
-const COMMAND_CALLER_SHA256 = '249803875a7735e9da0ac38a0866600428564ec50c1bcd86c81025dbc89f91ba';
+const COMMAND_CALLER_SHA256 = '4db6bd865e14bef27dfe7bfa8dc8086e4de27525ff479dd6fe5b63dd18e72454';
 const OBLIGATIONS_CALLER_SHA256 = '9c8af89973e5cc6df0dee2fecc6de87916220787a3b37d299fe070db7d6c37ba';
 
 async function tsFiles(directory: URL): Promise<URL[]> {

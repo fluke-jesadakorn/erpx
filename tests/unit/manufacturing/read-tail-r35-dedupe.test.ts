@@ -55,7 +55,7 @@ const FAMILY: readonly {
 const FINANCE_AFTER_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
 const NATIVE_COMMAND_SHA256 = 'b5ed8997662d18b2b6f3d1c69de7c3f9967c59d04fd0bd9250850dc0d3cbd0a8';
-const COMMAND_CALLER_SHA256 = '249803875a7735e9da0ac38a0866600428564ec50c1bcd86c81025dbc89f91ba';
+const COMMAND_CALLER_SHA256 = '4db6bd865e14bef27dfe7bfa8dc8086e4de27525ff479dd6fe5b63dd18e72454';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];

@@ -34,7 +34,7 @@ describe('manufacturing read-tail r15 parameterized family dedupe', () => {
   it('routes every family call site through the shared helper with no residual inline SQL', async () => {
     const target = await src('production-command-sources.ts');
     expect(target.split("from './manufacturing-read-tail-r15-sql'").length - 1).toBe(1);
-    expect(target.split('manufacturingOrderJoinSelect(').length - 1).toBe(4); // four call sites
+    expect(target.split('manufacturingOrderJoinSelect(').length - 1).toBe(2); // the retained scoped/open call sites; orders/detailed moved native
     for (const inline of [
       '`SELECT o.*,s.name specification_name,p.name output_name FROM manufacturing_orders o JOIN',
       '`SELECT o.*,s.output_product_id,s.batch_quantity_milli,p.tracking_mode output_tracking_mode FROM manufacturing_orders',
