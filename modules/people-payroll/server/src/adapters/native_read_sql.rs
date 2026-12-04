@@ -69,6 +69,17 @@ const READ_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE: NativeReadStatement = Native
     bind_count: 0,
 };
 
+/// Native successor of the TypeScript `pp-read-tail-r15` final-pay
+/// cancellation validity read: same literal and one positional bind; the
+/// caller executes it on its open unit with the same `[preparation_id]` bind.
+pub const RD_FINAL_PAY_VALID: &str = "people_payroll_rd_final_pay_valid";
+const SQL_FINAL_PAY_VALID: &str = "SELECT hr_final_pay_cancellation_valid(?) valid";
+const READ_FINAL_PAY_VALID: NativeReadStatement = NativeReadStatement {
+    kind: RD_FINAL_PAY_VALID,
+    sql: SQL_FINAL_PAY_VALID,
+    bind_count: 1,
+};
+
 /// Native successor of the TypeScript `payroll-other-remittance-sources`
 /// schema-availability probe: same literal and no positional binds.
 pub const RD_PAYROLL_OTHER_SCHEMA_AVAILABLE: &str = "people_payroll_rd_payroll_other_schema_available";
@@ -1240,6 +1251,7 @@ const READS: &[NativeReadStatement] = &[
     READ_ORG_MONTHLY_PAY_GROUPS,
     READ_WORK_REPORT_PEOPLE,
     READ_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE,
+    READ_FINAL_PAY_VALID,
     READ_PAYROLL_OTHER_SCHEMA_AVAILABLE,
     READ_FLOW_ROUTING_PERSON_LEGAL_NAME,
     READ_WORK_UI_HEAD_PLACEMENT,
@@ -1752,7 +1764,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 178);
+        assert_eq!(READS.len(), 179);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1777,7 +1789,20 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 178);
+        assert_eq!(READS.len(), 179);
+    }
+
+    #[test]
+    fn final_pay_valid_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_FINAL_PAY_VALID).expect("read kind");
+        assert_eq!(read.sql, "SELECT hr_final_pay_cancellation_valid(?) valid");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(is_read(RD_FINAL_PAY_VALID));
     }
 
     #[test]
