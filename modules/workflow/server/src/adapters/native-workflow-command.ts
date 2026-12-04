@@ -131,12 +131,10 @@ export async function nativeWorkflowCommand<Result>(
     response = await nativeRequest(url, {
       method: 'POST', headers: Object.fromEntries(headers.entries()), body,
     }, config.timeoutMs);
-  } catch (error) {
-    console.error('WF_CMD_FETCH', (error as Error).message);
+  } catch {
     throw unavailable();
   }
   if (response.status !== 200 || response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
-    console.error('WF_CMD_STATUS', response.status, kind, (await response.clone().text().catch(() => '')).slice(0,300));
     if (response.status >= 400 && response.status < 500) {
       const payload = await response.json().catch((): unknown => null);
       const error = payload && typeof payload === 'object' ? (payload as Reply).error : undefined;

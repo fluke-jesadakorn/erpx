@@ -9,13 +9,16 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, TimestampMillis};
+use crate::adapters::wave2_postgres::PgGrantSavePlan;
+use crate::application::wave2::save_grant;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 16 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 
 pub type GrantSaveHttpFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -192,6 +195,10 @@ pub fn commercial_grant_save_router(
             "/api/v1/holdings/{holding_slug}/commercial/grant-save",
             post(save),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/commercial/grant-save-plan",
+            post(plan),
+        )
         .with_state(Arc::new(GrantSaveHttpState {
             targets: configured,
         })))
@@ -250,6 +257,68 @@ async fn save(
     .await;
     match result {
         Ok(reply) => bounded(serde_json::json!({"data": reply.value()})),
+        Err(error) => error_response(error),
+    }
+}
+
+
+fn caller(headers: &HeaderMap) -> Result<String, BusinessError> {
+    unique_header(headers, CONTEXT_USER)?
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            BusinessError::new(
+                FailureKind::Unauthenticated,
+                "SIGN_IN_REQUIRED",
+                "Sign in to change Company packages.",
+            )
+        })
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+async fn plan(
+    State(state): State<Arc<GrantSaveHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let _target = target(&state, request.headers(), &slug)?;
+        let origin = unique_header(request.headers(), ORIGIN_HEADER)?.ok_or_else(forbidden)?;
+        if origin != _target.origin {
+            return Err(forbidden());
+        }
+        let actor = caller(request.headers())?;
+        let key = mutation_key(request.headers())?;
+        let body = bounded_body(request).await?;
+        let scope = body
+            .get("companyId")
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.is_empty() && value.len() <= 200)
+            .ok_or_else(malformed)?
+            .to_owned();
+        let mut repository = PgGrantSavePlan::new(scope);
+        let value = save_grant(
+            &actor,
+            &body,
+            Some(&key),
+            &mut repository,
+            TimestampMillis::new(now_ms()),
+        )
+        .await?;
+        Ok(serde_json::json!({
+            "result": value,
+            "statements": repository.statements,
+        }))
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(serde_json::json!({"data": value})),
         Err(error) => error_response(error),
     }
 }

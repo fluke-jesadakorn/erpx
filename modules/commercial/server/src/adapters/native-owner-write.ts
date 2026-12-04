@@ -1,5 +1,6 @@
 import 'server-only';
-import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
 
 /** Thin fail-closed transport to the single native Commercial owner axum
  * command router. `values` is a positional data array, never SQL text. */
@@ -34,7 +35,7 @@ export type CommercialOwnerWriteKind =
 
 export async function nativeCommercialOwnerWrite(
   kind: CommercialOwnerWriteKind, values: readonly unknown[], recordId: string,
-  actorId: string, idempotencyKey: string, holdId?: string,
+  actorId: string, idempotencyKey: string, holdId?: string, database?: SqlDatabase,
 ): Promise<{ id: string; kind: string }> {
   const cfg = config();
   const headers = new Headers({
@@ -44,7 +45,7 @@ export async function nativeCommercialOwnerWrite(
   let response: Response;
   try {
     response = await fetch(
-      `${cfg.base}/api/v1/holdings/${encodeURIComponent(cfg.holdingSlug)}/commercial/owner-write`,
+      `${cfg.base}/api/v1/holdings/${encodeURIComponent(cfg.holdingSlug)}/commercial/owner-write${database ? '-plan' : ''}`,
       { method: 'POST', headers, body: JSON.stringify({ kind, values, recordId, companyId: holdId ?? recordId }), cache: 'no-store', signal: AbortSignal.timeout(cfg.timeoutMs) },
     );
   } catch { throw new NativeCommercialOwnerWriteError('COMMERCIAL_OWNER_WRITE_UNAVAILABLE', 503, 'The native Commercial service is unavailable.'); }
@@ -52,6 +53,19 @@ export async function nativeCommercialOwnerWrite(
   if (!response.ok) {
     const error = isRecord(value) && isRecord(value.error) ? value.error : {};
     throw new NativeCommercialOwnerWriteError(typeof error.code === 'string' ? error.code : 'COMMERCIAL_OWNER_WRITE_FAILED', response.status, typeof error.message === 'string' ? error.message : 'The Commercial write could not be completed.');
+  }
+  if (database) {
+    const data = isRecord(value) && isRecord(value.data) ? value.data : null;
+    const result = data && isRecord(data.result) ? data.result : null;
+    const statements = data && Array.isArray(data.statements) ? data.statements : null;
+    if (!result || typeof result.id !== 'string' || typeof result.kind !== 'string' || !statements)
+      throw new NativeCommercialOwnerWriteError('COMMERCIAL_OWNER_WRITE_RESPONSE_INVALID', 503, 'The native Commercial acknowledgement was invalid.');
+    const planned = statements.map(statement => isRecord(statement) && typeof statement.sql === 'string' && Array.isArray(statement.values)
+      ? { sql: statement.sql, values: statement.values } : null);
+    if (planned.some(item => item === null))
+      throw new NativeCommercialOwnerWriteError('COMMERCIAL_OWNER_WRITE_RESPONSE_INVALID', 503, 'The native Commercial acknowledgement was invalid.');
+    await executeNativePlan(database, planned as Readonly<{ sql: string; values: readonly unknown[] }>[]);
+    return { id: result.id, kind: result.kind };
   }
   if (!isRecord(value) || !isRecord(value.data) || typeof value.data.id !== 'string' || typeof value.data.kind !== 'string')
     throw new NativeCommercialOwnerWriteError('COMMERCIAL_OWNER_WRITE_RESPONSE_INVALID', 503, 'The native Commercial acknowledgement was invalid.');
@@ -68,11 +82,12 @@ export function nativeOwnerStatement(
   actorId: string,
   idempotencyKey: string,
   holdId?: string,
+  database?: SqlDatabase,
 ): SqlStatement {
   const statement: SqlStatement = {
     bind() { return statement; },
     async run<T>(): Promise<SqlResult<T>> {
-      await nativeCommercialOwnerWrite(kind, values, recordId, actorId, idempotencyKey, holdId);
+      await nativeCommercialOwnerWrite(kind, values, recordId, actorId, idempotencyKey, holdId, database);
       return { results: [], success: true, meta: { changes: 1, duration: 0 } };
     },
     async first<T>(): Promise<T | null> { throw new NativeCommercialOwnerWriteError('COMMERCIAL_OWNER_WRITE_READ_UNSUPPORTED', 503, 'Write-only.'); },

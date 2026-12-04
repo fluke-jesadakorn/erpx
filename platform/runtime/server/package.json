@@ -166,6 +166,7 @@
     "./domain/executive/metrics": "./src/domain/executive/metrics.ts",
     "./domain/executive/metric-sources": "./src/domain/executive/metric-sources.ts",
     "./public/native-http": "./src/public/native-http.ts",
+    "./public/native-plan": "./src/public/native-plan.ts",
     "./public/runtime/holding-scope": "./src/public/runtime/holding-scope.ts",
     "./public/native/runtime": "./src/public/native/runtime.ts",
     "./public/native/owner-write": "./src/public/native/owner-write.ts",

@@ -11736,6 +11736,8 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             || path.starts_with("/api/v1/holdings/")
                 && path.ends_with("/commercial/owner-write")
             || path.starts_with("/api/v1/holdings/")
+                && path.ends_with("/commercial/owner-write-plan")
+            || path.starts_with("/api/v1/holdings/")
                 && path.ends_with("/commercial/owner-read")
             || path.starts_with("/api/v1/holdings/")
                 && path.ends_with("/manufacturing/read-plan")
@@ -14527,6 +14529,13 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         (
             &axum::http::Method::POST,
             ["", "api", "v1", "holdings", slug, "commercial", "owner-write"],
+        ) => state
+            .policy
+            .audience(host)
+            .is_some_and(|_| !slug.is_empty()),
+        (
+            &axum::http::Method::POST,
+            ["", "api", "v1", "holdings", slug, "commercial", "owner-write-plan"],
         ) => state
             .policy
             .audience(host)

@@ -15,8 +15,8 @@ import { packageGrantBatchCommands, type PackageGrantBatch, type PackageGrantBat
 import { packageWriterFence } from "@erpx/commercial-server/adapters/package-locks";
 import { nativeGrantSave } from "@erpx/commercial-server/adapters/native-wave2";
 import { nativeCommercialOwnerWrite, NativeCommercialOwnerWriteError } from "@erpx/commercial-server/adapters/native-owner-write";
-async function ownerWrite(kind: any, values: readonly unknown[], recordId: string, key: string, holdId?: string) {
-  try { return await nativeCommercialOwnerWrite(kind, values, recordId, 'system', key, holdId); }
+async function ownerWrite(database: SqlDatabase, kind: any, values: readonly unknown[], recordId: string, key: string, holdId?: string) {
+  try { return await nativeCommercialOwnerWrite(kind, values, recordId, 'system', key, holdId, database); }
   catch (error) { if (error instanceof NativeCommercialOwnerWriteError) throw new Error(error.code + ': ' + error.message); throw error; }
 }
 
@@ -97,7 +97,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
           requestHash: hash,
           beforeJson: current ? JSON.stringify(current) : null,
           afterJson: JSON.stringify(g),
-        });
+        }, database);
       },
     };
   }
@@ -109,7 +109,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
         if (locking) {
           // The grant trigger also advances this row for older compatible code.
           // Lock it to detect inserts outside an older SERIALIZABLE snapshot.
-          await ownerWrite('grant.revision-anchor', [companyId], companyId, `commercial:revision:${companyId}`);
+          await ownerWrite(database, 'grant.revision-anchor', [companyId], companyId, `commercial:revision:${companyId}`);
           await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)).bind(companyId).first();
         }
         return readCompanyPackageGrants(database, companyId, locking);
@@ -123,7 +123,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
         return row ? { hash: row.request_hash, result: typeof row.result_json === "string" ? JSON.parse(row.result_json) as PackageGrantBatchPreview : row.result_json } : null;
       },
       saveReceipt: async (key, digest, actorId, result) => {
-        await ownerWrite('change-set.receipt', [key, result.companyId, actorId, digest, JSON.stringify(result), now()], result.companyId, key);
+        await ownerWrite(database, 'change-set.receipt', [key, result.companyId, actorId, digest, JSON.stringify(result), now()], result.companyId, key);
       },
     };
   }

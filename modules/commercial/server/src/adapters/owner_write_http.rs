@@ -5,13 +5,16 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, TimestampMillis};
+use crate::adapters::owner_write_postgres::PgOwnerWritePlan;
+use crate::application::owner_write::execute_owner_write;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 32 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 
 pub type OwnerWriteFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -161,9 +164,70 @@ pub fn commercial_owner_write_router(
             "/api/v1/holdings/{holding_slug}/commercial/owner-write",
             post(write),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/commercial/owner-write-plan",
+            post(plan),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
         })))
+}
+
+fn resolve<'a>(
+    state: &'a AppState,
+    request: &Request,
+    slug: &str,
+) -> Result<&'a OwnerWriteTarget, BusinessError> {
+    let host = unique_header(request.headers(), header::HOST)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(missing)?
+        .to_owned();
+    let origin = unique_header(request.headers(), ORIGIN_HEADER)?.ok_or_else(forbidden)?;
+    let target = state
+        .targets
+        .get(&(host, slug.to_owned()))
+        .or_else(|| {
+            origin
+                .strip_prefix("https://")
+                .and_then(|rest| match rest.rsplit_once(':') {
+                    Some((value, _)) => Some(value),
+                    None => Some(rest),
+                })
+                .and_then(|value| state.targets.get(&(value.to_owned(), slug.to_owned())))
+        })
+        .ok_or_else(missing)?;
+    if origin != target.origin {
+        return Err(forbidden());
+    }
+    Ok(target)
+}
+
+fn mutation_key(headers: &HeaderMap) -> Result<CommandKey, BusinessError> {
+    unique_header(headers, KEY_HEADER)?
+        .ok_or_else(|| {
+            BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
+        })
+        .and_then(CommandKey::new)
+}
+
+fn caller(headers: &HeaderMap) -> Result<String, BusinessError> {
+    unique_header(headers, CONTEXT_USER)?
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            BusinessError::new(
+                FailureKind::Unauthenticated,
+                "SIGN_IN_REQUIRED",
+                "Sign in to change Company packages.",
+            )
+        })
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 async fn write(
@@ -172,38 +236,8 @@ async fn write(
     request: Request,
 ) -> Response {
     let result = async move {
-        let host = unique_header(request.headers(), header::HOST)?
-            .filter(|v| !v.is_empty())
-            .ok_or_else(missing)?
-            .to_owned();
-        let origin = unique_header(request.headers(), ORIGIN_HEADER)?.ok_or_else(forbidden)?;
-        // fetch() forbids overriding Host, so native loopback POSTs arrive with a
-        // loopback Host. Fall back to the validated Origin's host before giving up;
-        // the exact Origin check below still applies to the selected target.
-        let target = state
-            .targets
-            .get(&(host, slug.clone()))
-            .or_else(|| {
-                origin
-                    .strip_prefix("https://")
-                    .and_then(|rest| match rest.rsplit_once(':') {
-                        Some((h, _)) => Some(h),
-                        None => Some(rest),
-                    })
-                    .and_then(|h| state.targets.get(&(h.to_owned(), slug.clone())))
-            })
-            .ok_or_else(missing)?;
-        if origin != target.origin {
-            return Err(forbidden());
-        }
-        let key = unique_header(request.headers(), KEY_HEADER)?
-            .ok_or_else(|| {
-                BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
-            })
-            .and_then(CommandKey::new)?;
-        if request.uri().query().is_some() {
-            return Err(malformed());
-        }
+        let target = resolve(&state, &request, &slug)?;
+        let key = mutation_key(request.headers())?;
         let headers = request.headers().clone();
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await
@@ -226,6 +260,53 @@ async fn write(
     .await;
     match result {
         Ok(reply) => bounded(serde_json::json!({"data": reply.value()})),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let _target = resolve(&state, &request, &slug)?;
+        let actor = caller(request.headers())?;
+        let key = mutation_key(request.headers())?;
+        if request.uri().query().is_some() {
+            return Err(malformed());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| malformed())?;
+        let body: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        if !body.is_object() {
+            return Err(malformed());
+        }
+        let scope = body
+            .get("companyId")
+            .and_then(|value| value.as_str())
+            .or_else(|| body.get("holdingId").and_then(|value| value.as_str()))
+            .filter(|value| !value.is_empty() && value.len() <= 200)
+            .ok_or_else(malformed)?
+            .to_owned();
+        let mut repository = PgOwnerWritePlan::new(scope);
+        let value = execute_owner_write(
+            &actor,
+            &body,
+            Some(&key),
+            &mut repository,
+            TimestampMillis::new(now_ms()),
+        )
+        .await?;
+        Ok(serde_json::json!({
+            "result": value,
+            "statements": repository.statements,
+        }))
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(serde_json::json!({"data": value})),
         Err(error) => error_response(error),
     }
 }

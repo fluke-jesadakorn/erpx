@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
+export { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
 
 /**
  * Strict owner transport for the native People Payroll `command-plan` read route.
@@ -80,18 +82,6 @@ function configuration(): Settings {
 /** Execute an owner-authored plan on the caller's already-open unit. The SQL
  * text comes only from the owner plan route; this transport normalizes JSON
  * values for the caller driver. */
-export async function executeNativePlan<T = Record<string, unknown>>(
-  database: SqlDatabase,
-  statements: readonly Readonly<{ sql: string; values: readonly unknown[] }>[],
-): Promise<SqlResult<T>[]> {
-  const results: SqlResult<T>[] = [];
-  for (const statement of statements) {
-    const bound = statement.values.map(value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value);
-    results.push(await database.prepare(statement.sql).bind(...bound).all<T>());
-  }
-  return results;
-}
-
 /** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
  * the kind selects the SQL; only routing-scoped values cross the wire. */
 export async function nativePeoplePayrollReadAll<T>(

@@ -95,7 +95,7 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
         // idempotency key carries the phase so the after-guard never replays or
         // conflicts with the before-guard's receipt. values[0] keeps the stable
         // boundary key for assertion matching.
-        await nativeOwnerStatement('purchase.assertion', [key, step, Number(row?.ok ?? 0)], input.companyId, 'system', `${key}:${phase}`).run();
+        await nativeOwnerStatement('purchase.assertion', [key, step, Number(row?.ok ?? 0)], input.companyId, 'system', `${key}:${phase}`, undefined, database).run();
         return { results: [], success: true, meta: { changes: 1, duration: 0 } };
       },
       async first<T>(): Promise<T | null> { throw new Error('COMMERCIAL_OWNER_WRITE_READ_UNSUPPORTED'); },
