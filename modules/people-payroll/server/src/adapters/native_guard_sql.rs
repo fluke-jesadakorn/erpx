@@ -91,6 +91,19 @@ pub const PP_GUARD_ADJUSTMENT_TIME_CLAIM: &str = "pp_guard_adjustment_time_claim
 pub const PP_GUARD_ADJUSTMENT_TIME_APPROVED: &str = "pp_guard_adjustment_time_approved";
 pub const PP_GUARD_ADJUSTMENT_EDIT_VERSION: &str = "pp_guard_adjustment_edit_version";
 
+pub const PP_GUARD_EVAL_ENGAGEMENT_VERSION: &str = "pp_guard_eval_engagement_version";
+pub const PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION: &str = "pp_guard_eval_engagement_company_version";
+pub const PP_GUARD_EVAL_ACTIVE_ENGAGEMENT: &str = "pp_guard_eval_active_engagement";
+pub const PP_GUARD_EVAL_DEF_OPEN: &str = "pp_guard_eval_def_open";
+pub const PP_GUARD_EVAL_ASSESSMENT_VERSION_STATUS: &str = "pp_guard_eval_assessment_version_status";
+pub const PP_GUARD_EVAL_DEF_KIND_VERSION: &str = "pp_guard_eval_def_kind_version";
+pub const PP_GUARD_EVAL_DRAFT_NOT_DRAFT: &str = "pp_guard_eval_draft_not_draft";
+pub const PP_GUARD_EVAL_ASSESSMENT_CONFIRMED: &str = "pp_guard_eval_assessment_confirmed";
+pub const PP_GUARD_EVAL_COMPENSATION_APPROVED: &str = "pp_guard_eval_compensation_approved";
+pub const PP_GUARD_EVAL_DRAFT_VERSION: &str = "pp_guard_eval_draft_version";
+pub const PP_GUARD_EVAL_COMPENSATION_DRAFT: &str = "pp_guard_eval_compensation_draft";
+pub const PP_GUARD_EVAL_COMPENSATION_NOT_DRAFT: &str = "pp_guard_eval_compensation_not_draft";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -322,6 +335,66 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EVAL_ENGAGEMENT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=?)",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_ACTIVE_ENGAGEMENT,
+        condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND version=? AND status='active')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_DEF_OPEN,
+        condition: "EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND version=? AND payload_json::jsonb->>'status'='open')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_ASSESSMENT_VERSION_STATUS,
+        condition: "EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE id=? AND version=? AND status=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_DEF_KIND_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_evaluation_definitions WHERE id=? AND company_id=? AND kind=? AND version=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_DRAFT_NOT_DRAFT,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE assessment_id=? AND status='draft')",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_ASSESSMENT_CONFIRMED,
+        condition: "EXISTS(SELECT 1 FROM hr_evaluation_assessments WHERE id=? AND version=? AND status='confirmed')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_COMPENSATION_APPROVED,
+        condition: "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status='approved')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_DRAFT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_evaluation_compensation_drafts WHERE id=? AND version=? AND status='draft')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_COMPENSATION_DRAFT,
+        condition: "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND version=? AND status='draft')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EVAL_COMPENSATION_NOT_DRAFT,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND status='draft')",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_ADJUSTMENT_TIME_APPROVED,
         condition: "EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)",
         bind_count: 4,
@@ -453,7 +526,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 70);
+        assert_eq!(GUARDS.len(), 82);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));

@@ -195,6 +195,9 @@ export const PEOPLE_PAYROLL_RD_ADJ_PANEL_SOURCE = 'people_payroll_rd_adj_panel_s
 export const PEOPLE_PAYROLL_RD_ADJ_PANEL_TIME_OPTIONS = 'people_payroll_rd_adj_panel_time_options';
 export const PEOPLE_PAYROLL_RD_ADJ_TIME_SOURCES = 'people_payroll_rd_adj_time_sources';
 export const PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT = 'people_payroll_rd_adj_inputs_engagement';
+export const PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES = 'people_payroll_rd_eval_workspace_wages';
+export const PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY = 'people_payroll_rd_eval_detail_salary';
+export const PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES = 'people_payroll_rd_eval_draft_wages';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

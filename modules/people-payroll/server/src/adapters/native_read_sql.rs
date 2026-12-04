@@ -1215,6 +1215,25 @@ const READ_ADJ_INPUTS_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+pub const RD_EVAL_WORKSPACE_WAGES: &str = "people_payroll_rd_eval_workspace_wages";
+const READ_EVAL_WORKSPACE_WAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVAL_WORKSPACE_WAGES,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC",
+    bind_count: 3,
+};
+pub const RD_EVAL_DETAIL_SALARY: &str = "people_payroll_rd_eval_detail_salary";
+const READ_EVAL_DETAIL_SALARY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVAL_DETAIL_SALARY,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('approved','superseded') ORDER BY effective_from DESC",
+    bind_count: 1,
+};
+pub const RD_EVAL_DRAFT_WAGES: &str = "people_payroll_rd_eval_draft_wages";
+const READ_EVAL_DRAFT_WAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVAL_DRAFT_WAGES,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",
+    bind_count: 3,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1391,6 +1410,9 @@ const READS: &[NativeReadStatement] = &[
     READ_ADJ_PANEL_TIME_OPTIONS,
     READ_ADJ_TIME_SOURCES,
     READ_ADJ_INPUTS_ENGAGEMENT,
+    READ_EVAL_WORKSPACE_WAGES,
+    READ_EVAL_DETAIL_SALARY,
+    READ_EVAL_DRAFT_WAGES,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1730,7 +1752,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 175);
+        assert_eq!(READS.len(), 178);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1755,7 +1777,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 175);
+        assert_eq!(READS.len(), 178);
     }
 
     #[test]
