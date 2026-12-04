@@ -3,18 +3,25 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
-import { benefitExistsHead, benefitOwnerExistsGuard } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
+import { benefitExistsHead } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
 import { benefitPackageSettlementSources } from '../../../modules/benefits/server/src/adapters/package-obligations';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
+const registrySql = (name: string) => {
+  const match = src('native_owner_read_sql.rs').match(new RegExp(`const SQL_${name}: &str = r#"([\\s\\S]*?)"#;`));
+  if (!match) throw new Error(`missing SQL_${name}`);
+  return match[1];
+};
 
 // Byte oracles captured at HEAD before the r28 fold. The byte-identical
 // head `EXISTS(SELECT 1 FROM ${table} ${tail})` was duplicated across two
 // owner-local renderers: the owner existence guard (`WHERE id=? AND ...`)
 // and the settlement terminal predicate (`event JOIN command_receipts ...`).
-// Both now route through the owner-local benefitExistsHead renderer. Rendered
+// The settlement predicate still routes through the owner-local
+// benefitExistsHead renderer; the guard family is retired and the native
+// Benefits owner registry carries each condition byte for byte. Rendered
 // SQL, bind order, column references and source locks must be unchanged.
 const preDedupe = {
   versionGuard: (table: string) => `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`,
@@ -54,10 +61,10 @@ const kpi = () => {
 
 describe('benefits read-tail r28 exists-head dedupe', () => {
   test.each([
-    ['plan version guard', benefitOwnerExistsGuard('benefit_plans', 'company_id=? AND version=?'), preDedupe.versionGuard('benefit_plans'), '44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792', 3],
-    ['dependent version guard', benefitOwnerExistsGuard('benefit_dependents', 'company_id=? AND version=?'), preDedupe.versionGuard('benefit_dependents'), '5c03ed75728d8d36ac88e279da49e4bc2d9a595f3408d7dffd95b8aba6957148', 3],
-    ['election version guard', benefitOwnerExistsGuard('benefit_elections', 'company_id=? AND version=?'), preDedupe.versionGuard('benefit_elections'), '6aae10c24b924da3b656713c9280acdd086931d294d320d0374121517fe5f4a3', 3],
-    ['payroll guard', benefitOwnerExistsGuard('benefit_payroll_inputs', "engagement_id=? AND status='released' AND employee_deduction_minor=? AND employer_cost_minor=?"), preDedupe.payrollGuard, '768a133a81160706d8fd3158a1b183100f962ead0578ac930f9ae5aa86ce5ff6', 4],
+    ['plan version guard', registrySql('GUARD_ATTACHMENT_PLAN_VERSION'), preDedupe.versionGuard('benefit_plans'), '44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792', 3],
+    ['dependent version guard', registrySql('GUARD_ATTACHMENT_DEPENDENT_VERSION'), preDedupe.versionGuard('benefit_dependents'), '5c03ed75728d8d36ac88e279da49e4bc2d9a595f3408d7dffd95b8aba6957148', 3],
+    ['election version guard', registrySql('GUARD_ATTACHMENT_ELECTION_VERSION'), preDedupe.versionGuard('benefit_elections'), '6aae10c24b924da3b656713c9280acdd086931d294d320d0374121517fe5f4a3', 3],
+    ['payroll guard', registrySql('GUARD_PAYROLL_INPUT_ROW'), preDedupe.payrollGuard, '768a133a81160706d8fd3158a1b183100f962ead0578ac930f9ae5aa86ce5ff6', 4],
   ] as const)('%s rendering is byte-identical to the pre-dedupe literal', (_name, rendered, before, digest, binds) => {
     expect(rendered).toBe(before);
     expect(sha(rendered)).toBe(digest);
@@ -89,10 +96,9 @@ describe('benefits read-tail r28 exists-head dedupe', () => {
     expect(head).toContain('export const benefitExistsHead = (table: string, tail: string) =>');
     expect(head).toContain('`EXISTS(${selectOneFrom(table, ` ${tail}`)})`');
     expect(head.match(/`SELECT 1 FROM \$\{source\}\$\{tail\}`/g) ?? []).toHaveLength(1);
-    expect(head).toContain('benefitOwnerExistsGuard = (table: string, conditions: string) =>');
-    expect(head).toContain('benefitExistsHead(table, `WHERE id=? AND ${conditions}`)');
+    expect(head).not.toContain('benefitOwnerExistsGuard');
     expect(head.match(/export const benefitExistsHead = \(/g) ?? []).toHaveLength(1);
-    expect(head.match(/benefitExistsHead\(/g) ?? []).toHaveLength(1); // delegation only
+    expect(head.match(/benefitExistsHead\(/g) ?? []).toHaveLength(0); // no inline head remains
     const obligations = src('package-obligations.ts');
     expect(obligations).toContain('benefitExistsHead');
     expect(obligations).toContain('return benefitExistsHead(table, `event JOIN command_receipts command ON');

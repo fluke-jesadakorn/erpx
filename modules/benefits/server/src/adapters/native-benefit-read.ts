@@ -21,6 +21,7 @@ export const RD_ATTACHMENT_ELECTION_IMAGE = 'benefits_rd_attachment_election_ima
 export const RD_NATIVE_SOURCE_PROBE = 'benefits_rd_native_source_probe';
 export const RD_PACKAGE_OBLIGATION_FACTS = 'benefits_rd_package_obligation_facts';
 export const GUARD_PAYROLL_INPUT_COUNT = 'benefits_guard_payroll_input_count';
+export const GUARD_PAYROLL_INPUT_ROW = 'benefits_guard_payroll_input_row';
 export const GUARD_ATTACHMENT_PLAN_VERSION = 'benefits_guard_attachment_plan_version';
 export const GUARD_ATTACHMENT_DEPENDENT_VERSION = 'benefits_guard_attachment_dependent_version';
 export const GUARD_ATTACHMENT_ELECTION_VERSION = 'benefits_guard_attachment_election_version';

@@ -267,6 +267,7 @@ const retired = {
   NATIVE_SOURCE_PROBE: ['benefits_rd_native_source_probe', '10912539305663f202d3cba00c72b8b404924614ebd6e9440b16c7f17f8b3c4a'],
   PACKAGE_OBLIGATION_FACTS: ['benefits_rd_package_obligation_facts', 'e5d8fca88d9461931f1f8584198d60f11190183496a195d79d35e4feb2a5dca6'],
   GUARD_PAYROLL_INPUT_COUNT: ['benefits_guard_payroll_input_count', '706126027c1ccbd92f9b95052939c4c4fffd89dc7708820a67269ffd94dfa203'],
+  GUARD_PAYROLL_INPUT_ROW: ['benefits_guard_payroll_input_row', '768a133a81160706d8fd3158a1b183100f962ead0578ac930f9ae5aa86ce5ff6'],
   GUARD_ATTACHMENT_PLAN_VERSION: ['benefits_guard_attachment_plan_version', '44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792'],
   GUARD_ATTACHMENT_DEPENDENT_VERSION: ['benefits_guard_attachment_dependent_version', '5c03ed75728d8d36ac88e279da49e4bc2d9a595f3408d7dffd95b8aba6957148'],
   GUARD_ATTACHMENT_ELECTION_VERSION: ['benefits_guard_attachment_election_version', '6aae10c24b924da3b656713c9280acdd086931d294d320d0374121517fe5f4a3'],
@@ -304,7 +305,11 @@ describe('benefits read-tail r31 native read family', () => {
 
     const payroll = src('payroll-source-facts.ts');
     expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_COUNT,key,value,[engagement_id,currency,period_end,period_start,length])');
+    expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_ROW,key,value,[id,engagement_id,employee_deduction_minor,employer_cost_minor])');
     expect(payroll).not.toContain('(SELECT COUNT(*) FROM benefit_payroll_inputs');
+    expect(payroll).not.toContain('EXISTS(SELECT 1 FROM benefit_payroll_inputs');
+    expect(payroll).not.toContain('benefitOwnerExistsGuard');
+    expect(payroll).not.toContain('assertion(');
 
     const sensitive = src('attachments-sensitive-facts.ts');
     for (const kind of ['GUARD_ATTACHMENT_PLAN_VERSION', 'GUARD_ATTACHMENT_DEPENDENT_VERSION', 'GUARD_ATTACHMENT_ELECTION_VERSION']) expect(sensitive).toContain(kind);

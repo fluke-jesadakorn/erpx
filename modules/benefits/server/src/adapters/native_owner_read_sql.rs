@@ -200,6 +200,18 @@ const READ_GUARD_PAYROLL_INPUT_COUNT: NativeBenefitReadStatement = NativeBenefit
     sql: SQL_GUARD_PAYROLL_INPUT_COUNT,
     bind_count: 5,
 };
+
+/// Native successor of the released payroll-input row caller-unit guard. The
+/// caller binds `[id, engagement_id, employee_deduction_minor,
+/// employer_cost_minor]`.
+pub const GUARD_PAYROLL_INPUT_ROW: &str = "benefits_guard_payroll_input_row";
+const SQL_GUARD_PAYROLL_INPUT_ROW: &str = r#"EXISTS(SELECT 1 FROM benefit_payroll_inputs WHERE id=? AND engagement_id=? AND status='released' AND employee_deduction_minor=? AND employer_cost_minor=?)"#;
+const READ_GUARD_PAYROLL_INPUT_ROW: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: GUARD_PAYROLL_INPUT_ROW,
+    sql: SQL_GUARD_PAYROLL_INPUT_ROW,
+    bind_count: 4,
+};
+
 /// Native successors of the sensitive-attachment version guards. The caller
 /// binds `[target_id, company_id, version]`.
 pub const GUARD_ATTACHMENT_PLAN_VERSION: &str = "benefits_guard_attachment_plan_version";
@@ -238,6 +250,7 @@ const STATEMENTS: &[NativeBenefitReadStatement] = &[
     READ_NATIVE_SOURCE_PROBE,
     READ_PACKAGE_OBLIGATION_FACTS,
     READ_GUARD_PAYROLL_INPUT_COUNT,
+    READ_GUARD_PAYROLL_INPUT_ROW,
     READ_GUARD_ATTACHMENT_PLAN_VERSION,
     READ_GUARD_ATTACHMENT_DEPENDENT_VERSION,
     READ_GUARD_ATTACHMENT_ELECTION_VERSION,
@@ -398,6 +411,19 @@ mod tests {
     }
 
     #[test]
+    fn payroll_input_row_guard_keeps_the_retired_condition() {
+        let statement =
+            read_statement(GUARD_PAYROLL_INPUT_ROW).expect("registered payroll input row guard");
+        assert_eq!(statement.kind, GUARD_PAYROLL_INPUT_ROW);
+        assert_eq!(
+            statement.sql,
+            "EXISTS(SELECT 1 FROM benefit_payroll_inputs WHERE id=? AND engagement_id=? AND status='released' AND employee_deduction_minor=? AND employer_cost_minor=?)"
+        );
+        assert_eq!(statement.bind_count, 4);
+        assert_eq!(statement.sql.matches('?').count(), 4);
+    }
+
+    #[test]
     fn attachment_version_guards_keep_the_retired_conditions() {
         for (kind, table) in [
             (GUARD_ATTACHMENT_PLAN_VERSION, "benefit_plans"),
@@ -417,7 +443,7 @@ mod tests {
 
     #[test]
     fn owner_reads_are_select_only_without_locks_or_writes() {
-        assert_eq!(STATEMENTS.len(), 14);
+        assert_eq!(STATEMENTS.len(), 15);
         for statement in STATEMENTS {
             let sql = statement.sql.to_ascii_lowercase();
             assert!(!statement.sql.contains(';'));
@@ -441,6 +467,7 @@ mod tests {
             "benefits_rd_native_source_probe_extra",
             "benefits_rd_package_obligation_facts_extra",
             "benefits_guard_payroll_input_count_extra",
+            "benefits_guard_payroll_input_row_extra",
             "benefits_guard_attachment_plan_version_extra",
         ] {
             assert!(read_statement(kind).is_none(), "{kind} must stay unregistered");
