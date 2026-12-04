@@ -1,4 +1,5 @@
 import "server-only";
+import { nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import contract from "./finance-lineage-sources.json" with { type: "json" };
 
@@ -33,6 +34,6 @@ export const fieldServiceFinanceRecordSources = {
 /** Fixed owner leases before the first Finance/Files source snapshot. Service
  * starts with the same Support relation, so an owner writer never holds later
  * source leases while waiting to upgrade its earlier case relation. */
-export function nativeFieldFinanceSourceReadLocks(database:SqlDatabase){return nativeFieldFinanceLineage.sourceReadLocks.map(sql=>database.prepare(sql));}
+export function nativeFieldFinanceSourceReadLocks(database:SqlDatabase){return nativeFieldFinanceLineage.sourceReadLocks.map(sql=>nativeStatement(database,{sql,values:[]}));}
 /** Retained alias: same native fixed leases under the historical export name. */
 export const fieldServiceFinanceSourceReadLocks = nativeFieldFinanceSourceReadLocks;

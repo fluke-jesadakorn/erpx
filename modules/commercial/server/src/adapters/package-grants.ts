@@ -1,4 +1,5 @@
 import "server-only";
+import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { nativeCommercialOwnerRead, COMMERCIAL_RD_PACKAGE_KEY, COMMERCIAL_RD_PURCHASE_FACTS, COMMERCIAL_RD_REVISION_ANCHOR } from "@erpx/commercial-server/adapters/native-owner-read";
 import { receiptProbe } from "./commercial-read-tail-r5-sources";
 import { companyScopedStarSql } from "./commercial-read-tail-r8-sources";
@@ -32,8 +33,9 @@ const historyFromRow = (row: HistoryRow): CompanyPackageHistoryRight => ({ compa
  * invalid native read configuration fails closed. */
 export async function readCompanyPurchaseFacts(database: SqlDatabase, companyId: string) {
   const sql = await nativeCommercialOwnerRead(COMMERCIAL_RD_PURCHASE_FACTS);
-  const row = await database.prepare(sql)
-    .bind(companyId, companyId).first<{ grants: Row[] | string; history: HistoryRow[] | string }>();
+  const row = await executeNativeFirst<{ grants: Row[] | string; history: HistoryRow[] | string }>(
+    database, { sql, values: [companyId, companyId] },
+  );
   if (!row) throw new Error("COMPANY_PURCHASE_FACTS_REQUIRED");
   const grants = typeof row.grants === "string" ? JSON.parse(row.grants) as Row[] : row.grants;
   const history = typeof row.history === "string" ? JSON.parse(row.history) as HistoryRow[] : row.history;

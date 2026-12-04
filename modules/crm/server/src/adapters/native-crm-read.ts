@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -139,7 +140,7 @@ export async function nativeCrmReadAll<T>(
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
   const planned = await plan(kind, values);
-  const results = await db.batch<T>([db.prepare(planned.sql).bind(...planned.values)]);
+  const results = await executeNativeBatch<T>(db, [planned]);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 

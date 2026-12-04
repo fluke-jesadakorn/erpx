@@ -1,5 +1,6 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { nativeRecordsAssert } from './native-records-guard';
 import { directHttp } from '../public/native-record-context';
@@ -225,7 +226,7 @@ async function nativeRecordsPrepared(
   database: SqlDatabase,
 ): Promise<SqlStatement> {
   const plan = await nativeRecordsReadStatement(kind, values, companyId);
-  return database.prepare(plan.sql).bind(...plan.values);
+  return nativeStatement(database, plan);
 }
 
 /** Execute one planned read on the caller's already-open owner unit. */

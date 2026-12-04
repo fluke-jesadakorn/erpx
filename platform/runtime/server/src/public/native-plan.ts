@@ -50,6 +50,14 @@ export async function executeNativeRun<T = Record<string, unknown>>(
   return statement(database, plan).run<T>();
 }
 
+/** Execute one owner-planned statement through a pg PoolClient-style query. */
+export async function executeNativeQuery<T = unknown>(
+  client: { query: (sql: string, values: readonly unknown[]) => Promise<T> },
+  plan: NativeStatement,
+): Promise<T> {
+  return client.query(plan.sql, plan.values);
+}
+
 export async function executeNativePlan<T = Record<string, unknown>>(
   database: SqlDatabase,
   statements: readonly Readonly<{ sql: string; values: readonly unknown[] }>[],

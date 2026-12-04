@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
-const workflow = vi.hoisted(() => ({ assertion: vi.fn() }));
-vi.mock('@erpx/workflow-server/public/command-assertions', () => ({ assertion: workflow.assertion }));
+const workflow = vi.hoisted(() => ({ assertion: vi.fn(), assertionPlan: vi.fn() }));
+vi.mock('@erpx/workflow-server/public/command-assertions', () => ({ assertion: workflow.assertion, assertionPlan: workflow.assertionPlan }));
 import { purchasedCapabilityPredicate } from '@erpx/commercial-server/public/purchased-capability-sql';
 import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
 import { salesRecipientEligibility } from '@erpx/sales-server/public/sales-recipient';
@@ -267,8 +267,8 @@ const guardLiteral = (suffix: string) =>
 
 describe('native CRM workspace read registry', () => {
   beforeEach(() => {
-    workflow.assertion.mockReset();
-    workflow.assertion.mockReturnValue({
+    workflow.assertionPlan.mockReset();
+    workflow.assertionPlan.mockReturnValue({
       withContext() { return this; },
       async run() { return { results: [], success: true, meta: { changes: 1, duration: 0 } }; },
     });
@@ -325,7 +325,7 @@ describe('native CRM workspace read registry', () => {
     const { db } = fakeDb();
     const guard = nativeCrmGuard(CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION, 'command-1', 'attachment-owner-0', values, db as never, 'company');
     await guard.run();
-    expect(workflow.assertion).toHaveBeenCalledWith(db, 'command-1', 'attachment-owner-0', planned, values);
+    expect(workflow.assertionPlan).toHaveBeenCalledWith(db, 'command-1', 'attachment-owner-0', { sql: planned, values });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     expect(String(url)).toContain('/api/v1/holdings/acme/crm/command-plan');
     expect(JSON.parse(init.body as string)).toEqual({ kind: CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION, values, now: expect.any(Number) });
