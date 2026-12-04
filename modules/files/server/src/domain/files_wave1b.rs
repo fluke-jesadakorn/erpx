@@ -338,6 +338,20 @@ pub const RD_FILES_PRIVATE_READ_ROUTE: &str = "RD_FILES_PRIVATE_READ_ROUTE";
 pub const RD_FILES_OBJECT_REFERENCED: &str = "RD_FILES_OBJECT_REFERENCED";
 pub const RD_FILES_ORPHAN_PENDING: &str = "RD_FILES_ORPHAN_PENDING";
 pub const RD_FILES_LEGACY_SOURCE_ALLOWED: &str = "RD_FILES_LEGACY_SOURCE_ALLOWED";
+pub const RD_FILES_PORTAL_TARGET_SET: &str = "RD_FILES_PORTAL_TARGET_SET";
+pub const RD_FILES_FINANCE_FIELD_JOURNAL_OWNED: &str = "RD_FILES_FINANCE_FIELD_JOURNAL_OWNED";
+const SQL_RD_FILES_FINANCE_FIELD_JOURNAL_OWNED: &str = "SELECT erpx_finance_field_journal_owned($1,NULL) marker"; // binds=1
+pub const RD_FILES_FINANCE_FIELD_PAYMENT_OWNED: &str = "RD_FILES_FINANCE_FIELD_PAYMENT_OWNED";
+const SQL_RD_FILES_FINANCE_FIELD_PAYMENT_OWNED: &str = "SELECT erpx_finance_field_payment_owned($1) marker"; // binds=1
+
+const SQL_RD_FILES_PORTAL_TARGET_SET: &str = "SELECT s.target_id,s.target_type,s.purpose_key FROM attachment_sets s WHERE s.id=$1 AND s.target_type='customer_access_binding' AND s.purpose_key='customer_support_evidence'"; // binds=1
+pub const RD_FILES_PORTAL_TARGET_LINK: &str = "RD_FILES_PORTAL_TARGET_LINK";
+const SQL_RD_FILES_PORTAL_TARGET_LINK: &str = "SELECT s.target_id,s.target_type,s.purpose_key FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id WHERE l.id=$1 AND s.target_type='customer_access_binding' AND s.purpose_key='customer_support_evidence'"; // binds=1
+pub const RD_FILES_PORTAL_TARGET_UPLOAD: &str = "RD_FILES_PORTAL_TARGET_UPLOAD";
+const SQL_RD_FILES_PORTAL_TARGET_UPLOAD: &str = "SELECT s.target_id,s.target_type,s.purpose_key FROM attachment_sets s JOIN upload_intents u ON u.attachment_set_id=s.id WHERE u.id=$1 AND s.target_type='customer_access_binding' AND s.purpose_key='customer_support_evidence'"; // binds=1
+pub const RD_FILES_PORTAL_PREVIEW_AUDITS: &str = "RD_FILES_PORTAL_PREVIEW_AUDITS";
+const SQL_RD_FILES_PORTAL_PREVIEW_AUDITS: &str = "SELECT event.id,to_jsonb(event)::text image FROM attachment_access_events event WHERE event.link_id=$1 AND event.actor_id=$2 AND event.variant='preview' AND event.outcome='allowed' ORDER BY event.id"; // binds=2
+
 const SQL_RD_FILES_LEGACY_SOURCE_ALLOWED: &str = "SELECT erpx_files_legacy_cleanup_source_allowed($1) AS allowed"; // binds=1
 pub const RD_FILES_LEGACY_OBJECT_ALLOWED: &str = "RD_FILES_LEGACY_OBJECT_ALLOWED";
 const SQL_RD_FILES_LEGACY_OBJECT_ALLOWED: &str = "SELECT erpx_files_legacy_cleanup_object_allowed($1,$2) AND NOT EXISTS(SELECT 1 FROM field_upload_publication_pins WHERE company_id=$3 AND object_key=$4 AND state='active') AND NOT EXISTS(SELECT 1 FROM field_upload_object_cleanup_claims WHERE company_id=$5 AND object_key=$6) AND NOT EXISTS(SELECT 1 FROM upload_intents u LEFT JOIN attachment_sets s ON s.id=u.attachment_set_id WHERE u.company_id=$7 AND $8 IN (u.staging_key,u.quarantine_key,u.final_key) AND (erpx_files_native_target_owned(u.owner_type,u.owner_id) OR erpx_files_native_target_owned(s.target_type,s.target_id))) AS allowed"; // binds=8
@@ -807,6 +821,12 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_LEGACY_OBJECT_ALLOWED, SQL_RD_FILES_LEGACY_OBJECT_ALLOWED),
     (RD_FILES_UPLOAD_OBJECT_REFERENCED, SQL_RD_FILES_UPLOAD_OBJECT_REFERENCED),
     (RD_FILES_FIELD_ATTACHMENT_OWNED, SQL_RD_FILES_FIELD_ATTACHMENT_OWNED),
+    (RD_FILES_PORTAL_TARGET_SET, SQL_RD_FILES_PORTAL_TARGET_SET),
+    (RD_FILES_PORTAL_TARGET_LINK, SQL_RD_FILES_PORTAL_TARGET_LINK),
+    (RD_FILES_PORTAL_TARGET_UPLOAD, SQL_RD_FILES_PORTAL_TARGET_UPLOAD),
+    (RD_FILES_PORTAL_PREVIEW_AUDITS, SQL_RD_FILES_PORTAL_PREVIEW_AUDITS),
+    (RD_FILES_FINANCE_FIELD_JOURNAL_OWNED, SQL_RD_FILES_FINANCE_FIELD_JOURNAL_OWNED),
+    (RD_FILES_FINANCE_FIELD_PAYMENT_OWNED, SQL_RD_FILES_FINANCE_FIELD_PAYMENT_OWNED),
 ];
 
 pub fn is_read(kind: &str) -> bool {

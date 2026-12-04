@@ -8,14 +8,13 @@ import type {CustomerPortalSessionActor} from "@erpx/customer-360-server/public/
 import {customerPortalPurchaseScope} from '@erpx/customer-authority-server/public/portal-read-purchases';
 import { recordCustomerPortalFileAccess as nativeRecordCustomerPortalFileAccess } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 import {scansAggSql} from './read-tail-dedupe-sql';
-import {EVENT_ID_PROJECTION_HEAD_SQL} from './read-tail-r52-source-sql';
+import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 /** Preview reads never upgrade these source leases to attachment writes. The
  * verified binding owner takes them before its first document/file snapshot. */
 export function customerPortalFileSourceReadLocks(db:SqlDatabase){return [db.prepare('LOCK TABLE attachment_sets,attachment_links,attachments IN SHARE MODE')];}
 export async function customerPortalFileTarget(db:SqlDatabase,kind:"set"|"link"|"upload",id:string) {
-  const predicate=kind==='set'?'s.id=?':kind==='link'?'l.id=?':'u.id=?';
-  const joins=kind==='set'?'':kind==='link'?'JOIN attachment_links l ON l.set_id=s.id':'JOIN upload_intents u ON u.attachment_set_id=s.id';
-  const row=await db.prepare(`SELECT s.target_id,s.target_type,s.purpose_key FROM attachment_sets s ${joins} WHERE ${predicate} AND s.target_type='customer_access_binding' AND s.purpose_key='customer_support_evidence'`).bind(id).first<{target_id:string;target_type:string;purpose_key:string}>();
+  const readKind=kind==='set'?'RD_FILES_PORTAL_TARGET_SET':kind==='link'?'RD_FILES_PORTAL_TARGET_LINK':'RD_FILES_PORTAL_TARGET_UPLOAD';
+  const row=await nativeFilesRead<{target_id:string;target_type:string;purpose_key:string}>(readKind,[id],db);
   return row?.target_id??null;
 }
 export async function customerPortalSharedFileRows(db:SqlDatabase,actor:Pick<CustomerPortalSessionActor,"userId"|"email">,bindingIds:string[],now:number) {
@@ -76,5 +75,5 @@ export async function customerPortalSharedPreviewSource(db:SqlDatabase,actor:Pic
 /** Only an actual event inserted by the original public preview may be
  * committed. Never synthesize/copy an allowed audit after a failed read. */
 export async function customerPortalPreviewReadAudits(db:SqlDatabase,actor:Pick<CustomerPortalSessionActor,'userId'>,linkId:string){
- const rows=await db.prepare(EVENT_ID_PROJECTION_HEAD_SQL + "to_jsonb(event)::text image FROM attachment_access_events event WHERE event.link_id=? AND event.actor_id=? AND event.variant='preview' AND event.outcome='allowed' ORDER BY event.id").bind(linkId,actor.userId).all<{id:string;image:string}>();return rows.results.map(row=>({id:row.id,witness:createHash('sha256').update(row.image).digest('hex')}));
+ const rows=await nativeFilesReadAll<{id:string;image:string}>('RD_FILES_PORTAL_PREVIEW_AUDITS',[linkId,actor.userId],db);return rows.results.map(row=>({id:row.id,witness:createHash('sha256').update(row.image).digest('hex')}));
 }

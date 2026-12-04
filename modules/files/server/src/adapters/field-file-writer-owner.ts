@@ -10,6 +10,7 @@ import {FIELD_SET_OWNER_HEAD_SQL} from './read-tail-r36-source-sql';
 import {FIELD_ATTACHMENT_OWNED_HEAD_SQL,FIELD_SET_MARKER_EXISTS_HEAD_SQL} from './read-tail-r41-source-sql';
 import {FIELD_UPLOAD_ANCESTOR_EXISTS_SQL,FIELD_SET_UPLOAD_EXISTS_HEAD_SQL} from './read-tail-r43-source-sql';
 import {ATTACHMENT_EXISTS_HEAD_SQL} from './read-tail-r48-source-sql';
+import {nativeFilesRead} from './native-files-command';
 /** Byte-identical scoped-existence witnesses shared by the two Field owner
  * preflights. Text only: the table token comes from a fixed closed set and every
  * call site still prepares its own statement with its own binds. */
@@ -47,14 +48,14 @@ export async function servicePaymentFileOwnerInDatabase(db:SqlDatabase,actor:Pic
 export async function fieldJournalFileOwnerInDatabase(db:SqlDatabase,actor:Pick<WorkContext,'companyId'>,resource:FieldFileResource){return financeFileOwnerInDatabase(db,actor,resource,'journal');}
 export async function fieldJournalFileOwner(actor:WorkContext,resource:FieldFileResource){return fieldJournalFileOwnerInDatabase((await holdingResources(actor.holdingId)).write,actor,resource);}
 export async function fieldJournalFilesTargetInDatabase(db:SqlDatabase,targetId:string):Promise<boolean>{
- const row=await db.prepare('SELECT erpx_finance_field_journal_owned(?,NULL) marker').bind(targetId).first<{marker:boolean}>();
+ const row=await nativeFilesRead<{marker:boolean}>('RD_FILES_FINANCE_FIELD_JOURNAL_OWNED',[targetId],db);
  if(!row||typeof row.marker!=='boolean')throw new ApiError(503,'ATTACHMENT_OWNER_UNAVAILABLE','File evidence ownership is unavailable.');
  return row.marker;
 }
 export async function fieldJournalFilesTarget(actor:WorkContext,targetId:string){return fieldJournalFilesTargetInDatabase((await holdingResources(actor.holdingId)).write,targetId);}
 export async function servicePaymentFileOwner(actor:WorkContext,resource:FieldFileResource){return servicePaymentFileOwnerInDatabase((await holdingResources(actor.holdingId)).write,actor,resource);}
 export async function servicePaymentFilesTargetInDatabase(db:SqlDatabase,targetId:string):Promise<boolean>{
- const row=await db.prepare('SELECT erpx_finance_field_payment_owned(?) marker').bind(targetId).first<{marker:boolean}>();
+ const row=await nativeFilesRead<{marker:boolean}>('RD_FILES_FINANCE_FIELD_PAYMENT_OWNED',[targetId],db);
  if(!row||typeof row.marker!=='boolean')throw new ApiError(503,'ATTACHMENT_OWNER_UNAVAILABLE','File evidence ownership is unavailable.');
  return row.marker;
 }
