@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27183,
+    "revision": 27187,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-e",
+      "runId": "run-20261204-g5-lead-f",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-04T03:39:21.433Z",
-      "heartbeatAt": "2026-12-04T04:07:39.099Z",
-      "expiresAt": "2026-12-04T04:37:39.099Z",
-      "generation": 285,
-      "tokenHash": "f8fa809d9d8b1e2a5e2893c7f219146f8650b151cf8d0f07fc01cc3cba7968a1"
+      "startedAt": "2026-12-04T04:56:07.240Z",
+      "heartbeatAt": "2026-12-04T04:56:07.240Z",
+      "expiresAt": "2026-12-04T05:26:07.241Z",
+      "generation": 286,
+      "tokenHash": "f12e68abf8ada7cc675c41eda7619864b25432a55455ead606c5d7c34a524e82"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -30150,9 +30150,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "3fb208fa6d24098d0f28954ca2da170b2143ef86",
-        "implementedCommit": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
-        "lastPushedSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+        "baseSha": "6b8de5bc895026c363cb565fda5d59c4eee89c38",
+        "implementedCommit": "469c5ba68505bb953bc2593569dfab8691a45e40",
+        "lastPushedSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30425,6 +30425,63 @@
             "result": "reviewed",
             "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
             "detail": "884 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "failed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "38/39 passed (was 35/39). The People Payroll ledger now executes on the caller transaction, so the command_receipts deferred-trigger deadlock test passes. The deferred attachment-set rollback now rejects WORKFORCE_ATTACHMENT_CHANGED. The two-Company Leave journey reaches the concurrent bind but times out waiting for a SHARE ROW EXCLUSIVE source lock held by the other bind's open transaction."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"rolls actual Time source and selected IAM late effects\"",
+            "result": "passed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "The People Payroll receipt/audit/outbox ledger no longer opens a second transaction, so the deferred command_receipts trigger test no longer deadlocks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"rolls new Workforce file sets\"",
+            "result": "passed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "The deferred attachment-set source change now rolls back with WORKFORCE_ATTACHMENT_CHANGED before commit."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"binds actual Leave evidence in two Companies\"",
+            "result": "failed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "The journey now passes the dynamic Company target, identity lane 11 and approval-authority stages. Its concurrent bind times out on a SHARE ROW EXCLUSIVE source lock held by the other bind transaction."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "4325 static sites (unchanged); strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "469c5ba68505bb953bc2593569dfab8691a45e40",
+            "detail": "884 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -30442,14 +30499,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Commercial caller-unit plans landed at e8b3f57ba (grant-save, owner-write, purchase.assertion); suite 35/39, audit 4325. Residual: PP receipt ledger still opens a second transaction and deadlocks on the command_receipts deferred-trigger oracle (with an order-dependent approval flake), deferred attachment-set rollback resolves instead of rejecting, and the organization owner-write company map is static so mid-test Companies 404. Next: plan the PP ledger on the caller, then dynamic Company targets and the deferred attachment guard.",
+        "nextAction": "At 469c5ba the registered suite is 38/39 and the strict audit is 4325. The two-Company concurrent bind times out on a SHARE ROW EXCLUSIVE source lock held by the other bind transaction, which is waiting on the Files receipt path. Next: plan the Files receipt/audit/outbox on the caller transaction like the People Payroll ledger, then rerun the two-Company journey.",
         "handoff": {
-          "runId": "run-20261204-g5-lead-e",
+          "runId": "run-20261204-g5-lead-f",
           "agentId": "g5-lead",
-          "at": "2026-12-04T04:07:40.013Z",
+          "at": "2026-12-04T04:56:22.792Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Commercial caller-unit plans landed at e8b3f57ba (grant-save, owner-write, purchase.assertion); suite 35/39, audit 4325. Residual: PP receipt ledger still opens a second transaction and deadlocks on the command_receipts deferred-trigger oracle (with an order-dependent approval flake), deferred attachment-set rollback resolves instead of rejecting, and the organization owner-write company map is static so mid-test Companies 404. Next: plan the PP ledger on the caller, then dynamic Company targets and the deferred attachment guard."
+          "nextAction": "At 469c5ba the registered suite is 38/39 and the strict audit is 4325. The two-Company concurrent bind times out on a SHARE ROW EXCLUSIVE source lock held by the other bind transaction, which is waiting on the Files receipt path. Next: plan the Files receipt/audit/outbox on the caller transaction like the People Payroll ledger, then rerun the two-Company journey."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -287051,8 +287108,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 285,
-    "updatedAt": "2026-12-04T04:07:40.021Z",
+    "lastCoordinatorGeneration": 286,
+    "updatedAt": "2026-12-04T04:56:22.798Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -287060,10 +287117,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-d",
-      "runId": "run-20261204-g5-lead-e",
-      "at": "2026-12-04T03:39:21.434Z",
-      "reason": "New coordinator after expired heartbeat during the full self-service suite; caller-unit milestone is committed at 663d40ef0 and reviewed.",
+      "previousRunId": "run-20261204-g5-lead-e",
+      "runId": "run-20261204-g5-lead-f",
+      "at": "2026-12-04T04:56:07.241Z",
+      "reason": "Take over the stale g5-lead coordinator after the caller-unit ledger milestone was verified at 38/39.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
