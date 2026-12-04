@@ -43,7 +43,9 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
     expect(attachments.split(PENDING_SCAN).length - 1).toBe(0);
     expect(attachments.split('billingProjectionSql("count(*) FILTER (WHERE source_state IN (').length - 1).toBe(1);
     const jobs = await src('billing-jobs.ts');
-    expect(jobs.split(INVOICE_ID_ROUTE).length - 1).toBe(1);
+    expect(jobs.split("'billing_rd_event_invoices'").length - 1).toBe(1);
+    expect(jobs.split("'billing_rd_stale_invoices'").length - 1).toBe(1);
+    expect(jobs).not.toContain(INVOICE_ID_ROUTE);
     expect(jobs).not.toContain(INVOICE_ID);
   });
 
@@ -71,8 +73,7 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
     expect(attachments).not.toContain('`SELECT count(*) FILTER (WHERE source_state IN (');
 
     const jobs = await src('billing-jobs.ts');
-    expect(jobs.split('billingInvoiceIdSql(" AND stripe_id=$2")').length - 1).toBe(1);
-    expect(jobs.split('billingInvoiceIdSql(" AND status IN (\'open\',\'draft\') AND stripe_id IS NOT NULL AND updated_at<$2 LIMIT 10")').length - 1).toBe(1);
+    expect(jobs).not.toContain('billingInvoiceIdSql');
     expect(jobs).not.toContain('"SELECT id FROM billing_invoices WHERE holding_id=$1 AND stripe_id=$2"');
     expect(jobs).not.toContain('"SELECT id FROM billing_invoices WHERE holding_id=$1 AND status IN (');
   });

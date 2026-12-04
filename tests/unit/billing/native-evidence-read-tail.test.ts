@@ -48,6 +48,39 @@ describe('Billing owner-local evidence read tail', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it('opens, commits and rolls back the quarantine unit through owner transaction kinds', async () => {
+    ownerQuery.mockReset();
+    ownerQuery.mockResolvedValue({ rows: [] } as never);
+    const release = vi.fn();
+    const client = { query: vi.fn(async () => ({ rows: [] })), release };
+    const repository = billingApiRepository(
+      () => ({ pool: { query: vi.fn(), connect: async () => client } }) as never,
+      true,
+    );
+    const facts = {
+      id: 'ev-1', holdingId: 'h001', filename: 'a.pdf', mime: 'application/pdf', size: 1,
+      sha: 'abc', actorId: 'u1', now: 123, objectKey: 'k', detected: 'application/pdf',
+    };
+
+    await repository.retainQuarantine(facts);
+    expect(ownerQuery.mock.calls.map(call => call[1])).toEqual([
+      'billing_rd_tx_begin', 'evidence_retain', 'evidence_storage_ledger',
+      'evidence_scan_attempt', 'evidence_event_quarantined', 'billing_rd_tx_commit',
+    ]);
+    expect(ownerQuery).toHaveBeenCalledWith(client, 'billing_rd_tx_begin', []);
+    expect(ownerQuery).toHaveBeenCalledWith(client, 'billing_rd_tx_commit', []);
+    expect(release).toHaveBeenCalledTimes(1);
+
+    ownerQuery.mockReset();
+    ownerQuery.mockImplementation(async (_client: unknown, kind: string) => {
+      if (kind === 'evidence_scan_attempt') throw new Error('retain failed');
+      return { rows: [] } as never;
+    });
+    await expect(repository.retainQuarantine(facts)).rejects.toThrow('retain failed');
+    expect(ownerQuery).toHaveBeenLastCalledWith(client, 'billing_rd_tx_rollback', []);
+    expect(release).toHaveBeenCalledTimes(2);
+  });
+
   it('reads API evidence and account existence by typed kinds with only positional values and no local SQL', async () => {
     ownerQuery.mockReset();
     const query = vi.fn(async () => ({ rows: [] }));

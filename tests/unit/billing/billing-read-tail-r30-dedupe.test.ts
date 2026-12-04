@@ -16,7 +16,7 @@ const ORIGINALS = [
     full: 'SELECT holding_id FROM billing_accounts',
     columns: 'holding_id',
     sha256: '24239c58bc1f04279cc3ab7659f2cf4912bf3ae71da566e66b46e63620057940',
-    routed: "billingAccountProjectionSql('holding_id')",
+    routed: "'billing_rd_account_holdings'",
   },
   {
     file: 'hospitality-owner-projection-sources.ts',
@@ -58,8 +58,12 @@ describe('billing read-tail r30 whole-account-projection dedupe', () => {
       const text = await src(oracle.file);
       expect(text.split(oracle.full).length - 1).toBe(0);
       expect(text.split(oracle.routed).length - 1).toBe(1);
-      expect(text).toContain("./billing-read-tail-r30-sql");
     }
+    // The whole-account holding read moved to a fixed owner kind; the shared
+    // projection head now serves only the native join projection.
+    expect(await src('billing-jobs.ts')).not.toContain("./billing-read-tail-r30-sql");
+    expect(await src('billing-jobs.ts')).not.toContain('billingAccountProjectionSql(');
+    expect(await src('hospitality-owner-projection-sources.ts')).toContain("./billing-read-tail-r30-sql");
   });
 
   it('keeps the runtime projection value byte-identical for the native join consumer', () => {

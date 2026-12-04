@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
 import { billingEnrollmentSubscriptionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r33-sql';
-import { billingPendingInboxSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r23-sql';
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
@@ -50,7 +49,7 @@ const POINTS = [
     full: 'SELECT customer_id FROM billing_accounts WHERE holding_id=$2',
     columns: 'customer_id', table: 'billing_accounts', suffix: 'holding_id=$2', binds: 1,
     sha256: '8b2f472fb5dd92f9c37153a1d50b06e0d213c2f578dc2f772c556d14997cbfc7',
-    routed: "billingPointReadSql('customer_id','billing_accounts','holding_id=$2')",
+    routed: "'billing_rd_pending_events'",
     inlineAfter: 0,
   },
 ] as const;
@@ -92,7 +91,6 @@ const HEADS = [
 /** The pending stripe_inbox drain head, including its correlated scalar tail. */
 const PENDING_EVENTS = {
   full: "SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND payload_json::jsonb #>> '{data,object,customer}'=(SELECT customer_id FROM billing_accounts WHERE holding_id=$2) ORDER BY created_at,id LIMIT 50",
-  tail: "`payload_json::jsonb #>> '{data,object,customer}'=(${billingPointReadSql('customer_id','billing_accounts','holding_id=$2')}) ORDER BY created_at,id LIMIT 50`",
   sha256: '0a6c6b58dc4b06d24461b35f1a98ccf315cdf683aa179784463720f6f6b05206',
 } as const;
 
@@ -170,16 +168,15 @@ describe('billing read-tail r33 residual dedupe', () => {
     expect(billing).toContain('billing_rd_active_enrollment');
     expect(billing).toContain('billing_rd_automatic_open_invoices');
     expect(billing.split('billingPointReadSql(').length - 1).toBe(0);
-    expect(jobs.split('billingPointReadSql(').length - 1).toBe(3);
+    expect(jobs.split('billingPointReadSql(').length - 1).toBe(0);
     expect(target.split('billingPointReadSql(').length - 1).toBe(0);
   });
 
-  it('preserves the pendingEvents scalar tail with $2 index and wrapping parens', () => {
+  it('pins the pendingEvents read in the owner crate with its $2 index and wrapping parens', async () => {
     expect(sha256(PENDING_EVENTS.full)).toBe(PENDING_EVENTS.sha256);
-    expect(billingPendingInboxSql(`payload_json::jsonb #>> '{data,object,customer}'=(${billingPointReadSql('customer_id','billing_accounts','holding_id=$2')}) ORDER BY created_at,id LIMIT 50`)).toBe(PENDING_EVENTS.full);
-    expect(PENDING_EVENTS.tail).toContain("billingPointReadSql('customer_id','billing_accounts','holding_id=$2')");
     expect(PENDING_EVENTS.full).toContain('=(SELECT customer_id FROM billing_accounts WHERE holding_id=$2)');
     expect((PENDING_EVENTS.full.match(/\$\d/g) ?? []).join(',')).toBe('$1,$2');
+    expect(await src('billing_owner_write.rs')).toContain(`BILLING_RD_PENDING_EVENTS => r####"${PENDING_EVENTS.full}"####`);
   });
 
   it('keeps FOR UPDATE, advisory and native owner reads untouched', async () => {

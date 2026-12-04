@@ -251,6 +251,11 @@ fn sql(kind: &str) -> Option<&'static str> {
         BILLING_RD_ACCOUNT => r####"SELECT * FROM billing_accounts WHERE holding_id=$1"####,
         BILLING_RD_ACCOUNT_CUSTOMER => r####"SELECT customer_id FROM billing_accounts WHERE holding_id=$1"####,
         BILLING_RD_PENDING_JOBS => r####"SELECT * FROM billing_jobs WHERE holding_id=$1 AND state='pending' AND next_at<=$2 ORDER BY created_at,id LIMIT 10"####,
+        BILLING_RD_PENDING_EVENTS => r####"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND payload_json::jsonb #>> '{data,object,customer}'=(SELECT customer_id FROM billing_accounts WHERE holding_id=$2) ORDER BY created_at,id LIMIT 50"####,
+        BILLING_RD_EVENT_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND stripe_id=$2"####,
+        BILLING_RD_STALE_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND status IN ('open','draft') AND stripe_id IS NOT NULL AND updated_at<$2 LIMIT 10"####,
+        BILLING_RD_ACCOUNT_HOLDINGS => r####"SELECT holding_id FROM billing_accounts"####,
+        BILLING_RD_LEGACY_EVENTS => r####"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20"####,
         _ => return None,
     })
 }
@@ -998,6 +1003,69 @@ mod tests {
             })
             .is_err(), "{kind} must reject a wrong bind count");
         }
+    }
+
+    #[test]
+    fn job_queue_and_event_read_tail_kinds_are_owner_authored_and_fully_bound() {
+        let holding = HoldingId::new("h001").unwrap();
+        for (kind, sql, values, wrong) in [
+            (
+                BILLING_RD_PENDING_EVENTS,
+                r####"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND payload_json::jsonb #>> '{data,object,customer}'=(SELECT customer_id FROM billing_accounts WHERE holding_id=$2) ORDER BY created_at,id LIMIT 50"####,
+                vec![serde_json::json!(1_764_326_400_000i64), serde_json::json!("h001")],
+                vec![serde_json::json!(1_764_326_400_000i64)],
+            ),
+            (
+                BILLING_RD_EVENT_INVOICES,
+                "SELECT id FROM billing_invoices WHERE holding_id=$1 AND stripe_id=$2",
+                vec![serde_json::json!("h001"), serde_json::json!("in_1")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_STALE_INVOICES,
+                "SELECT id FROM billing_invoices WHERE holding_id=$1 AND status IN ('open','draft') AND stripe_id IS NOT NULL AND updated_at<$2 LIMIT 10",
+                vec![serde_json::json!("h001"), serde_json::json!(1_764_326_400_000i64)],
+                vec![],
+            ),
+            (
+                BILLING_RD_LEGACY_EVENTS,
+                r####"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20"####,
+                vec![serde_json::json!(1_764_326_400_000i64)],
+                vec![],
+            ),
+        ] {
+            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: values.clone(),
+                now: 1,
+            })
+            .unwrap_or_else(|_| panic!("{kind} is an allow-listed owner read kind"));
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert_eq!(statement.values, values, "{kind}");
+            // A missing or widened bind cannot broaden an owner-local read.
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: wrong,
+                now: 1,
+            })
+            .is_err(), "{kind} must reject a wrong bind count");
+        }
+        // The whole-account holding read is unbound by design; a caller bind
+        // cannot change its shape.
+        let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+            kind: BILLING_RD_ACCOUNT_HOLDINGS.into(),
+            values: vec![],
+            now: 1,
+        })
+        .expect("account holdings is a fixed owner read kind");
+        assert_eq!(statement.sql, "SELECT holding_id FROM billing_accounts");
+        assert!(statement.values.is_empty());
+        assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+            kind: BILLING_RD_ACCOUNT_HOLDINGS.into(),
+            values: vec![serde_json::json!("h001")],
+            now: 1,
+        })
+        .is_err());
     }
 
     #[test]

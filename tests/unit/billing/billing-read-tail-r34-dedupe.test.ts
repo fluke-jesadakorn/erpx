@@ -66,7 +66,6 @@ const ORIGINALS = [
 
 /** Exact source text of each rewritten head; every one appears once in its file. */
 const ROUTES = [
-  { file: 'billing-jobs.ts', route: "billingPointReadSql('id', 'billing_invoices', `holding_id=$1${extra}`)" },
   { file: 'billing-read-tail-r19-sql.ts', route: "billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`)" },
   { file: 'billing-attachments.ts', route: "billingPointReadSql('ready,created_at','billing_evidence_reconciliation_runs',\"mode='final' AND upload_frozen=true AND checksums_verified=true ORDER BY created_at DESC,id DESC LIMIT 1\")" },
 ] as const;
@@ -114,8 +113,15 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
     for (const { file, literal } of REMOVED) expect(await src(file), file).not.toContain(literal);
     // The target operating-cost read is an owner-authored fixed kind now.
     expect(await src('billing-target.ts')).toContain("'billing_rd_target_operating_costs'");
+    // The two invoice point reads moved to fixed kinds on the same job client.
+    const jobs = await src('billing-jobs.ts');
+    expect(jobs.split("'billing_rd_event_invoices'").length - 1).toBe(1);
+    expect(jobs.split("'billing_rd_stale_invoices'").length - 1).toBe(1);
+    expect(jobs).not.toContain('billingInvoiceIdSql');
     const rust = await src('billing_owner_write.rs');
     expect(rust).toContain('BILLING_RD_TARGET_OPERATING_COSTS => r####"SELECT o.category,o.amount_satang,e.source_state');
+    expect(rust).toContain('BILLING_RD_EVENT_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND stripe_id=$2"####');
+    expect(rust).toContain('BILLING_RD_STALE_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND status IN (\'open\',\'draft\') AND stripe_id IS NOT NULL AND updated_at<$2 LIMIT 10"####');
     expect(await src('billing-read-tail-r19-sql.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     expect(await src('billing-attachments.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
   });

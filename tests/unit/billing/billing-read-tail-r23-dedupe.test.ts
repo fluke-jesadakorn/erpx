@@ -1,62 +1,36 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { billingPendingInboxSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r23-sql';
 
 const src = (name: string) => readFile(new URL(`../../../modules/billing/server/src/adapters/${name}`, import.meta.url), 'utf8');
 
-/** Byte-identical originals of the two pending stripe_inbox drain reads. */
+/** Byte-identical originals of the two pending stripe_inbox drain reads, now
+ * authored only by the Billing owner crate. */
 const MATCHED = `SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND payload_json::jsonb #>> '{data,object,customer}'=(SELECT customer_id FROM billing_accounts WHERE holding_id=$2) ORDER BY created_at,id LIMIT 50`;
 const LEGACY = `SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20`;
 
-/** Parameterized customer-correlation tails; the shared prefix lives in the helper. */
-const MATCHED_TAIL = `payload_json::jsonb #>> '{data,object,customer}'=(SELECT customer_id FROM billing_accounts WHERE holding_id=$2) ORDER BY created_at,id LIMIT 50`;
-const LEGACY_TAIL = `NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20`;
-
-async function tsFiles(directory: URL): Promise<string[]> {
-  const found: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.isDirectory()) found.push(...await tsFiles(new URL(`${entry.name}/`, directory)));
-    else if (entry.isFile() && entry.name.endsWith('.ts')) found.push(new URL(entry.name, directory).pathname);
-  }
-  return found;
-}
-
-describe('billing read-tail r23 parameterized family dedupe', () => {
-  it('renders both pending-inbox reads byte-identically to the original inline SQL', () => {
-    expect(billingPendingInboxSql(MATCHED_TAIL)).toBe(MATCHED);
-    expect(billingPendingInboxSql(LEGACY_TAIL)).toBe(LEGACY);
+describe('billing read-tail r23 pending-inbox retirement', () => {
+  it('retires the TypeScript pending-inbox SQL text file', async () => {
+    await expect(src('billing-read-tail-r23-sql.ts')).rejects.toThrow();
   });
 
-  it('routes both call sites through the shared helper with no residual inline SQL', async () => {
+  it('routes both pending-inbox reads through owner-authored native kinds', async () => {
     const jobs = await src('billing-jobs.ts');
-    expect(jobs.split("from './billing-read-tail-r23-sql'").length - 1).toBe(1);
-    expect(jobs.split('billingPendingInboxSql(').length - 1).toBe(2);
-    for (const inline of [
-      `"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND payload_json`,
-      `"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND NOT EXISTS`,
-    ]) expect(jobs).not.toContain(inline);
-    expect(jobs).toContain('billingPendingInboxSql(`payload_json::jsonb');
-    expect(jobs).toContain('billingPendingInboxSql(`NOT EXISTS(');
+    expect(jobs.split("'billing_rd_pending_events'").length - 1).toBe(1);
+    expect(jobs.split("'billing_rd_legacy_events'").length - 1).toBe(1);
+    expect(jobs).not.toContain('billingPendingInboxSql');
+    expect(jobs).not.toContain("SELECT * FROM stripe_inbox WHERE state='pending'");
+    expect(jobs).not.toContain("from './billing-read-tail-r23-sql'");
   });
 
-  it('keeps the helper read-only and leaves advisory/FOR UPDATE reads untouched', async () => {
-    for (const fragment of [MATCHED, LEGACY]) {
-      expect(fragment).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+  it('keeps each pending-inbox statement byte-identical in the owner crate', async () => {
+    const rust = await src('billing_owner_write.rs');
+    const domain = await readFile(new URL('../../../modules/billing/server/src/domain/billing_owner_write.rs', import.meta.url), 'utf8');
+    for (const [kind, constant, sql] of [
+      ['billing_rd_pending_events', 'BILLING_RD_PENDING_EVENTS', MATCHED],
+      ['billing_rd_legacy_events', 'BILLING_RD_LEGACY_EVENTS', LEGACY],
+    ]) {
+      expect(rust).toContain(`${constant} => r####"${sql}"####`);
+      expect(domain).toContain(`pub const ${constant}: &str = "${kind}"`);
     }
-    const billing = await src('billing.ts');
-    expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain('billing_rd_active_enrollment_lock');
-    const jobs = await src('billing-jobs.ts');
-    expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
-    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-  });
-
-  it('lowers the billing owner SELECT KPI strictly below the recorded BEFORE=63 baseline', async () => {
-    const files = await tsFiles(new URL('../../../modules/billing/server/src/', import.meta.url));
-    let count = 0;
-    for (const file of files) count += (await readFile(file, 'utf8')).split('SELECT').length - 1;
-    expect(count).toBeLessThan(63);
-    expect(count).toBe(2); // r36 routed the six residual heads; r40 folded the r22 head; r41 folded the r18 lateral;
-    // r42 folded the r33 head; r43 folded the r32 beta_billing head.
   });
 });

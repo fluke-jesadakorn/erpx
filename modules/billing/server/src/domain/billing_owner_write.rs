@@ -133,14 +133,22 @@ pub const BILLING_RD_INVOICE_BY_ID: &str = "billing_rd_invoice_by_id";
 pub const BILLING_RD_ACCOUNT: &str = "billing_rd_account";
 pub const BILLING_RD_ACCOUNT_CUSTOMER: &str = "billing_rd_account_customer";
 pub const BILLING_RD_PENDING_JOBS: &str = "billing_rd_pending_jobs";
+pub const BILLING_RD_PENDING_EVENTS: &str = "billing_rd_pending_events";
+pub const BILLING_RD_EVENT_INVOICES: &str = "billing_rd_event_invoices";
+pub const BILLING_RD_STALE_INVOICES: &str = "billing_rd_stale_invoices";
+pub const BILLING_RD_ACCOUNT_HOLDINGS: &str = "billing_rd_account_holdings";
+pub const BILLING_RD_LEGACY_EVENTS: &str = "billing_rd_legacy_events";
 
-/// Fixed owner statements that carry no caller binds. Only these kinds may
-/// return an empty values array; every other owner kind stays parameterized.
+/// Fixed owner statements that carry no caller binds: transaction boundaries,
+/// the plan revision lock and the unbound whole-account holding read. Only these
+/// kinds may return an empty values array; every other owner kind stays
+/// parameterized.
 pub const FIXED_STATEMENT_KINDS: &[&str] = &[
     BILLING_RD_TX_BEGIN,
     BILLING_RD_TX_COMMIT,
     BILLING_RD_TX_ROLLBACK,
     BILLING_RD_PLAN_REVISION_LOCK,
+    BILLING_RD_ACCOUNT_HOLDINGS,
 ];
 
 /// Every owner write kind. Anything else is rejected before an owner unit opens.
@@ -271,6 +279,11 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BILLING_RD_ACCOUNT,
     BILLING_RD_ACCOUNT_CUSTOMER,
     BILLING_RD_PENDING_JOBS,
+    BILLING_RD_PENDING_EVENTS,
+    BILLING_RD_EVENT_INVOICES,
+    BILLING_RD_STALE_INVOICES,
+    BILLING_RD_ACCOUNT_HOLDINGS,
+    BILLING_RD_LEGACY_EVENTS,
 ];
 
 fn invalid() -> BusinessError {

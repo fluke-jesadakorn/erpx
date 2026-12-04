@@ -108,8 +108,9 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
     // native retry retired billing.ts selectedJob, native statement retired
     // the provider-statement-total point read, the fixed read family retired
     // the seven remaining billing.ts point-read call sites, and the target/job
-    // read tail retired the fixed assignment/account/invoice/jobs point reads.
-    expect(calls).toBe(10);
+    // read tail retired the fixed assignment/account/invoice/jobs point reads,
+    // and the job queue/event tail retired the remaining invoice and inbox heads.
+    expect(calls).toBe(6);
     const billing = await src('adapters/billing.ts');
     const target = await src('adapters/billing-target.ts');
     expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");

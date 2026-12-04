@@ -5,7 +5,6 @@ import { billingPointReadSql } from '../../../modules/billing/server/src/adapter
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
 import { billingProviderCostsSql, billingUsageSnapshotSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r19-sql';
 import { billingUsageMeterSql, billingSeatUsageSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r20-sql';
-import { billingPendingInboxSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r23-sql';
 import { billingStoredLedgerSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r28-sql';
 import { billingMetricCountSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r27-sql';
 import { billingAccountProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r30-sql';
@@ -51,12 +50,6 @@ const POINTS = [
     columns: 'C', table: '(SRC) billing_seat_usage\n    ', suffix: 'holding_id=$1 AND month=$2', binds: '$1,$2',
     sha256: 'b3a754f2ea1882a29984a0fb988a79498ce7e7600b3b7bdd9f45d404fa9a4e20',
     actual: () => billingSeatUsageSql('C', 'SRC', '\n     WHERE holding_id=$1 AND month=$2'),
-  },
-  {
-    name: 'inbox/pending', full: "SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND TAIL",
-    columns: '*', table: 'stripe_inbox', suffix: "state='pending' AND next_at<=$1 AND TAIL", binds: '$1',
-    sha256: '6abe4ed05e0e98444946c1453bc39e719aa92529372d1b48c194ed4ce66b2ef2',
-    actual: () => billingPendingInboxSql('TAIL'),
   },
   {
     name: 'ledger/stored', full: 'SELECT C FROM billing_evidence_storage_ledger WHERE WHERE',
@@ -122,7 +115,6 @@ const PROJECTIONS = [
 const ROUTES = [
   { file: 'billing-read-tail-r19-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r20-sql.ts', from: './billing-read-tail-r29-sql' },
-  { file: 'billing-read-tail-r23-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r28-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r27-sql.ts', from: './billing-read-tail-r35-sql' },
   { file: 'billing-read-tail-r30-sql.ts', from: './billing-read-tail-r35-sql' },
@@ -187,7 +179,7 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
 
   it('keeps the prior per-file head call counts outside the retired command repository', async () => {
     expect((await src('billing.ts')).split('billingPointReadSql(').length - 1).toBe(0);
-    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(3);
+    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(0);
     expect((await src('billing-target.ts')).split('billingPointReadSql(').length - 1).toBe(0);
   });
 

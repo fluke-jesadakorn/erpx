@@ -59,8 +59,8 @@ const HEADS = [
     full: "NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20",
     sha256: 'b1399f88f61743e7ab477dc0658b50f7d796ee221f7fe7dab06f003066d7ae5c',
     binds: '',
-    actual: () => `NOT EXISTS(${billingPointReadSql('1', 'billing_accounts a', "a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}')")} LIMIT 20`,
-    route: "billingPointReadSql('1','billing_accounts a'",
+    actual: () => "NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20",
+    route: "'billing_rd_legacy_events'",
   },
   {
     name: 'planRevisionFilter', file: 'executive-metric-watermarks.ts',
@@ -119,7 +119,8 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
     }
     const rust = await readFile(new URL('adapters/native_lane_38/postgres.rs', srcRoot), 'utf8');
     expect(rust).toContain('SELECT source_kind,record_id,plan_name,status,started_at,effective_at,record_version FROM subscriptions');
-    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(3);
+    expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(0);
+    expect(await src('billing_owner_write.rs')).toContain('BILLING_RD_LEGACY_EVENTS => r####"SELECT * FROM stripe_inbox');
     expect((await src('billing_owner_write.rs'))).toContain('BILLING_RD_TARGET_ROLLOUT_ELIGIBLE =>');
   });
 
