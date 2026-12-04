@@ -25,8 +25,11 @@ describe('Social-post handover read family on the native planner', () => {
     expect(facts).not.toContain('AND NOT EXISTS(SELECT 1 FROM social_task_origins o WHERE o.task_id=t.id)');
   });
 
-  it('retains the draft reader after retiring the acknowledgement writer', () => {
-    expect(facts).toContain("socialPostDraftById('body,participants_json,sources_json,published_post_id'");
+  it('moves the draft reader to its owner kind after retiring the acknowledgement writer', () => {
+    expect(facts).toContain("nativeOwnerReadFirst<{");
+    expect(facts).toContain("'operations_handover_draft_read'");
+    expect(planner).toContain('"operations_handover_draft_read" => "SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts\\n    WHERE id=? AND company_id=? AND author_id=?"');
+    expect(facts).not.toContain("socialPostDraftById('body,participants_json,sources_json,published_post_id'");
     expect(facts).not.toContain("'handover_ack_insert'");
     expect(facts).not.toContain('handover-recipient');
   });

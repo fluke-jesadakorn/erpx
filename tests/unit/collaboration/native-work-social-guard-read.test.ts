@@ -203,3 +203,74 @@ describe('Collaboration native owner-read family 2', () => {
     expect(agent).not.toContain('db.prepare(publishedCommentByIdSql).bind(owner_id, post_id).first()');
   });
 });
+
+describe('Collaboration native read family 4', () => {
+  const kinds = [
+    'work_social_target_post',
+    'work_social_target_draft',
+    'work_social_target_story',
+    'work_social_audience_by_draft_read',
+    'work_social_published_replay_read',
+    'work_social_handover_author_guard',
+    'work_social_ai_reply_lease_guard',
+    'work_social_agent_reply_lease_identity',
+    'work_social_agent_reply_lease_state_guard',
+    'work_social_system_post',
+    'work_social_typed_handover_post',
+    'social_agent_failed_reply_guard',
+    'social_agent_current_lease_guard',
+    'attachment_social_post_version_guard',
+    'attachment_social_draft_version_guard',
+    'attachment_messaging_room_version_guard',
+    'operations_handover_draft_read',
+  ] as const;
+
+  it('registers every retired read and guard on the native planner', () => {
+    for (const kind of kinds) expect(planner).toContain(`"${kind}" =>`);
+    expect(planner).toContain('"work_social_target_post" => "SELECT to_jsonb(row)::text image FROM social_posts row WHERE id=? AND company_id=?"');
+    expect(planner).toContain('"work_social_agent_reply_lease_state_guard" => "SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=?');
+    expect(planner).toContain('"operations_handover_draft_read" => "SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts\\n    WHERE id=? AND company_id=? AND author_id=?"');
+  });
+
+  it('executes reads and guards through the caller-unit platform helpers', () => {
+    expect(purchases).toContain("nativeOwnerReadFirst<string>(database,actor.companyId,kind,[command.id,actor.companyId],'image')");
+    expect(purchases).toContain("nativeOwnerReadAll<{id:string}>(database,actor.companyId,'work_social_audience_by_post',[command.id,actor.companyId])");
+    expect(purchases).toContain("nativeOwnerReadAll<{id:string}>(database,actor.companyId,'work_social_audience_by_draft_read',[command.id,actor.companyId,command.id,actor.companyId])");
+    expect(purchases).toContain("'work_social_published_replay_read',[command.id,actor.companyId,actor.userId]");
+    expect(purchases).toContain("'work_social_handover_author_guard',[command.id,actor.companyId,actor.userId]");
+    expect(purchases).toContain("'work_social_ai_reply_lease_guard',[phase.reply.id,actor.companyId,actor.userId,phase.postId");
+    expect(purchases).toContain("'work_social_agent_reply_lease_identity',[phase.reply.id,actor.companyId,actor.userId,phase.postId");
+    expect(purchases).toContain("'work_social_agent_reply_lease_state_guard',[phase.reply.id,actor.companyId,actor.userId,phase.postId");
+    expect(src('social-agent.ts')).toContain("nativeCollaborationGuard(db, 'system', 'social_agent_failed_reply_guard', key, value, [id])");
+    expect(src('social-agent.ts')).toContain("nativeCollaborationGuard(db, 'system', 'social_agent_current_lease_guard', usageId, value, [id, lease_token, finish])");
+    expect(src('work-social-draft-policy.ts')).toContain("nativeOwnerReadFirst(database,actor.companyId,'work_social_typed_handover_post',[command.id,actor.companyId])");
+    expect(src('work-social-draft-policy.ts')).toContain("nativeOwnerReadFirst(database,actor.companyId,'work_social_system_post',[command.id,actor.companyId])");
+    expect(src('attachments-portal-facts.ts')).toContain("nativeCollaborationGuard(db,'system','attachment_social_post_version_guard'");
+    expect(src('attachments-service-facts.ts')).toContain('"social_draft": "attachment_social_draft_version_guard"');
+    expect(src('attachments-service-facts.ts')).toContain('"messaging_room": "attachment_messaging_room_version_guard"');
+    expect(src('operations-handover-facts.ts')).toContain("'operations_handover_draft_read', [value, companyId, userId]");
+  });
+
+  it('deletes the retired statements from the prioritized adapters', () => {
+    expect(purchases).not.toContain("socialTargetImage(table,'to_jsonb(row)::text image','row')");
+    expect(purchases).not.toContain("socialPostByIdGuard('author_id=?')");
+    expect(purchases).not.toContain('socialAgentReplyLeaseIdentity("');
+    expect(src('social-agent.ts')).not.toContain('socialAgentReplyStateGuard("');
+    expect(src('work-social-draft-policy.ts')).not.toContain('socialPostByIdGuard(');
+    expect(src('attachments-portal-facts.ts')).not.toContain('attachmentVersionGuard(');
+    expect(src('attachments-service-facts.ts')).not.toContain('attachmentVersionGuard(');
+    expect(src('operations-handover-facts.ts')).not.toContain("socialPostDraftById('body,participants_json");
+  });
+
+  it('leaves variable IN lists, purchase/scope fragments and locks in TypeScript', () => {
+    const home = src('social-home.ts');
+    expect(home).toContain('post_id IN (${allowed.map(() =>');
+    expect(home).toContain('${purchase.prefix}${socialPostIdHead');
+    expect(home).toContain('${sourceAccessSql("p", "?::text")}');
+    expect(src('messaging.ts')).toContain('id IN (${files.map(() => "?").join(",")})');
+    expect(purchases).toContain('LOCK TABLE social_posts');
+    expect(purchases).toContain('FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(purchases).toContain('requestedSourcesSelect(');
+    expect(purchases).toContain('sourceAccessSql');
+  });
+});

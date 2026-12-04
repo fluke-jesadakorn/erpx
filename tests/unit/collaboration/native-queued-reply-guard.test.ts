@@ -8,8 +8,8 @@ const purchases = src('work-social-purchases.ts');
 const planner = src('notification_statement.rs');
 
 const KINDS = [
-  'work_social_published_replay_guard',
-  'work_social_running_lease_guard',
+  'work_social_published_replay_read',
+  'work_social_ai_reply_lease_guard',
   'work_social_claim_guard',
   'work_social_question_source_predicate',
   'work_social_ai_phase_state_guard',

@@ -100,8 +100,9 @@ describe('Collaboration read-tail r47 owner/version family', () => {
   test('consumers keep their original imports, calls and bind arrays', () => {
     expect(messaging).toContain("nativeCollaborationGuard(db, companyId, 'messaging_team_owner_guard', key, value, [teamId, companyId, userId])");
     expect(messaging).toContain("nativeCollaborationGuard(db, companyId, isTeam ? \"messaging_team_owner_version_guard\" : \"messaging_room_owner_version_guard\", key, value, [id, companyId, userId, expectedVersion])");
-    expect(portalFacts).toContain("attachmentVersionGuard('social_posts', \" AND state='published'\")");
-    expect(serviceFacts).toContain('attachmentVersionGuard(item.table, item.extra ? ` AND ${item.extra}` : \'\')');
+    expect(portalFacts).toContain("'attachment_social_post_version_guard'");
+    expect(serviceFacts).toContain('"social_draft": "attachment_social_draft_version_guard"');
+    expect(serviceFacts).toContain('"messaging_room": "attachment_messaging_room_version_guard"');
     expect(portalFacts).not.toContain("EXISTS(SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND version=?");
     expect(serviceFacts).not.toContain('EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?');
     expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?');

@@ -54,7 +54,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
       ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 2],
       ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 1],
       ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
-      ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 1],
+      ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 0],
       ['work-social-purchases.ts', 'socialPostByIdPredicate', 1],
     ] as const) {
       const text = readFileSync(resolve(adapters, file), 'utf8');

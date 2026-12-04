@@ -582,6 +582,28 @@ pub fn plan_values_statement(
         "messaging_room_owner_version_guard" => "EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND owner_id=? AND version=?)",
         "messaging_file_guard" => "EXISTS(SELECT 1 FROM messaging_files WHERE id=? AND room_id=? AND created_by=? AND message_id IS NULL)",
         "work_social_source_rows" => "SELECT source_kind kind,source_id id FROM social_post_sources s JOIN social_posts p ON p.id=s.post_id WHERE p.id=? AND p.company_id=? ORDER BY s.ordinal",
+        // Work Social fixed target, audience, replay and reply-lease reads.
+        // Byte-identical to the retired TypeScript statements; callers run
+        // them on their own serializable unit with the same ordered binds.
+        "work_social_target_post" => "SELECT to_jsonb(row)::text image FROM social_posts row WHERE id=? AND company_id=?",
+        "work_social_target_draft" => "SELECT to_jsonb(row)::text image FROM social_post_drafts row WHERE id=? AND company_id=?",
+        "work_social_target_story" => "SELECT to_jsonb(row)::text image FROM social_stories row WHERE id=? AND company_id=?",
+        "work_social_audience_by_draft_read" => "SELECT audience_id id FROM social_post_drafts WHERE id=? AND company_id=? AND audience_kind='project' UNION SELECT p.audience_id FROM social_post_drafts d JOIN social_posts p ON p.id=COALESCE(d.published_post_id,d.comment_parent_post_id,d.edit_post_id) AND p.company_id=d.company_id WHERE d.id=? AND d.company_id=? AND p.audience_kind='project'",
+        "work_social_published_replay_read" => "SELECT 1 FROM social_post_drafts draft JOIN social_posts post ON post.id=draft.published_post_id AND post.company_id=draft.company_id WHERE draft.id=? AND draft.company_id=? AND draft.author_id=? AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='social.post.publish' AND receipt.record_id=post.id AND receipt.actor_id=draft.author_id AND receipt.result_json::jsonb->>'id'=post.id)",
+        "work_social_handover_author_guard" => "SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND author_id=?",
+        "work_social_ai_reply_lease_guard" => "SELECT 1 FROM social_agent_replies pending JOIN social_posts p ON p.id=pending.post_id AND p.company_id=pending.company_id WHERE pending.id=? AND pending.company_id=? AND pending.actor_id=? AND pending.post_id=? AND pending.state='running' AND pending.lease_token=? AND pending.actor_json=? AND pending.owner_type=? AND pending.owner_id=? AND p.state='published' AND (pending.owner_type='post' AND pending.owner_id=p.id AND p.author_id=pending.actor_id OR pending.owner_type='comment' AND EXISTS(SELECT 1 FROM social_comments trigger WHERE trigger.id=pending.owner_id AND trigger.post_id=p.id AND trigger.author_id=pending.actor_id AND trigger.state='published'))",
+        "work_social_agent_reply_lease_identity" => "SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=? AND post_id=? AND lease_token=? AND actor_json=? AND owner_type=? AND owner_id=? AND state IN ('running','failed')",
+        "work_social_agent_reply_lease_state_guard" => "SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=? AND post_id=? AND lease_token=? AND actor_json=? AND owner_type=? AND owner_id=? AND state=? AND (? IN ('reserve','images') OR lease_until=0) AND (?='failure' OR state='completed' OR lease_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+        "work_social_system_post" => "SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND kind='system'",
+        "work_social_typed_handover_post" => "SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.purpose='handover' AND p.audience_kind='participants' AND EXISTS(SELECT 1 FROM command_receipts operational_receipt WHERE operational_receipt.operation='work.handover.publish' AND operational_receipt.record_id=p.id AND operational_receipt.actor_id=p.author_id AND operational_receipt.authority_json::jsonb->>'companyId'=p.company_id AND operational_receipt.result_json::jsonb->>'id'=p.id AND operational_receipt.result_json::jsonb->'sourceBindings'=(SELECT COALESCE(jsonb_agg(jsonb_build_object('kind',source.source_kind,'id',source.source_id) ORDER BY source.ordinal),'[]'::jsonb) FROM social_post_sources source WHERE source.post_id=p.id))",
+        // Social-agent and attachment caller-unit guards. The owner owns the
+        // exact EXISTS bytes; callers bind and assert them on their own unit.
+        "social_agent_failed_reply_guard" => "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='failed')",
+        "social_agent_current_lease_guard" => "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='running' AND lease_token=? AND lease_until>?)",
+        "attachment_social_post_version_guard" => "EXISTS(SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND version=? AND state='published')",
+        "attachment_social_draft_version_guard" => "EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND company_id=? AND version=?)",
+        "attachment_messaging_room_version_guard" => "EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND version=?)",
+        "operations_handover_draft_read" => "SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts\n    WHERE id=? AND company_id=? AND author_id=?",
         "social_agent_reply_read" => "SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?",
         "social_agent_comment_identity" => "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state='published'",
         // Web-push fanout/delivery reads retained on the caller's unit. Their
@@ -1184,6 +1206,105 @@ mod tests {
                 "messaging_room_member_ids",
                 "SELECT user_id FROM messaging_room_members WHERE room_id=?",
                 vec!["room-1"],
+            ),
+        ];
+        for (kind, sql, values) in cases {
+            let planned = super::plan_values_statement(kind, &read_input(kind, &values))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn work_social_read_family_four_renders_the_retired_sql_byte_for_byte() {
+        let cases = [
+            (
+                "work_social_target_post",
+                "SELECT to_jsonb(row)::text image FROM social_posts row WHERE id=? AND company_id=?",
+                vec!["post-1", "company-1"],
+            ),
+            (
+                "work_social_target_draft",
+                "SELECT to_jsonb(row)::text image FROM social_post_drafts row WHERE id=? AND company_id=?",
+                vec!["draft-1", "company-1"],
+            ),
+            (
+                "work_social_target_story",
+                "SELECT to_jsonb(row)::text image FROM social_stories row WHERE id=? AND company_id=?",
+                vec!["story-1", "company-1"],
+            ),
+            (
+                "work_social_audience_by_draft_read",
+                "SELECT audience_id id FROM social_post_drafts WHERE id=? AND company_id=? AND audience_kind='project' UNION SELECT p.audience_id FROM social_post_drafts d JOIN social_posts p ON p.id=COALESCE(d.published_post_id,d.comment_parent_post_id,d.edit_post_id) AND p.company_id=d.company_id WHERE d.id=? AND d.company_id=? AND p.audience_kind='project'",
+                vec!["draft-1", "company-1", "draft-1", "company-1"],
+            ),
+            (
+                "work_social_published_replay_read",
+                "SELECT 1 FROM social_post_drafts draft JOIN social_posts post ON post.id=draft.published_post_id AND post.company_id=draft.company_id WHERE draft.id=? AND draft.company_id=? AND draft.author_id=? AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='social.post.publish' AND receipt.record_id=post.id AND receipt.actor_id=draft.author_id AND receipt.result_json::jsonb->>'id'=post.id)",
+                vec!["draft-1", "company-1", "user-1"],
+            ),
+            (
+                "work_social_handover_author_guard",
+                "SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND author_id=?",
+                vec!["post-1", "company-1", "user-1"],
+            ),
+            (
+                "work_social_ai_reply_lease_guard",
+                "SELECT 1 FROM social_agent_replies pending JOIN social_posts p ON p.id=pending.post_id AND p.company_id=pending.company_id WHERE pending.id=? AND pending.company_id=? AND pending.actor_id=? AND pending.post_id=? AND pending.state='running' AND pending.lease_token=? AND pending.actor_json=? AND pending.owner_type=? AND pending.owner_id=? AND p.state='published' AND (pending.owner_type='post' AND pending.owner_id=p.id AND p.author_id=pending.actor_id OR pending.owner_type='comment' AND EXISTS(SELECT 1 FROM social_comments trigger WHERE trigger.id=pending.owner_id AND trigger.post_id=p.id AND trigger.author_id=pending.actor_id AND trigger.state='published'))",
+                vec!["reply-1", "company-1", "user-1", "post-1", "lease-1", "{}", "post", "post-1"],
+            ),
+            (
+                "work_social_agent_reply_lease_identity",
+                "SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=? AND post_id=? AND lease_token=? AND actor_json=? AND owner_type=? AND owner_id=? AND state IN ('running','failed')",
+                vec!["reply-1", "company-1", "user-1", "post-1", "lease-1", "{}", "post", "post-1"],
+            ),
+            (
+                "work_social_agent_reply_lease_state_guard",
+                "SELECT 1 FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=? AND post_id=? AND lease_token=? AND actor_json=? AND owner_type=? AND owner_id=? AND state=? AND (? IN ('reserve','images') OR lease_until=0) AND (?='failure' OR state='completed' OR lease_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+                vec!["reply-1", "company-1", "user-1", "post-1", "lease-1", "{}", "post", "post-1", "running", "reserve", "reserve"],
+            ),
+            (
+                "work_social_system_post",
+                "SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND kind='system'",
+                vec!["post-1", "company-1"],
+            ),
+            (
+                "work_social_typed_handover_post",
+                "SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND p.purpose='handover' AND p.audience_kind='participants' AND EXISTS(SELECT 1 FROM command_receipts operational_receipt WHERE operational_receipt.operation='work.handover.publish' AND operational_receipt.record_id=p.id AND operational_receipt.actor_id=p.author_id AND operational_receipt.authority_json::jsonb->>'companyId'=p.company_id AND operational_receipt.result_json::jsonb->>'id'=p.id AND operational_receipt.result_json::jsonb->'sourceBindings'=(SELECT COALESCE(jsonb_agg(jsonb_build_object('kind',source.source_kind,'id',source.source_id) ORDER BY source.ordinal),'[]'::jsonb) FROM social_post_sources source WHERE source.post_id=p.id))",
+                vec!["post-1", "company-1"],
+            ),
+            (
+                "social_agent_failed_reply_guard",
+                "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='failed')",
+                vec!["reply-1"],
+            ),
+            (
+                "social_agent_current_lease_guard",
+                "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='running' AND lease_token=? AND lease_until>?)",
+                vec!["reply-1", "lease-1", "1"],
+            ),
+            (
+                "attachment_social_post_version_guard",
+                "EXISTS(SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND version=? AND state='published')",
+                vec!["post-1", "company-1", "1"],
+            ),
+            (
+                "attachment_social_draft_version_guard",
+                "EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND company_id=? AND version=?)",
+                vec!["draft-1", "company-1", "1"],
+            ),
+            (
+                "attachment_messaging_room_version_guard",
+                "EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND version=?)",
+                vec!["room-1", "company-1", "1"],
+            ),
+            (
+                "operations_handover_draft_read",
+                "SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts\n    WHERE id=? AND company_id=? AND author_id=?",
+                vec!["draft-1", "company-1", "user-1"],
             ),
         ];
         for (kind, sql, values) in cases {

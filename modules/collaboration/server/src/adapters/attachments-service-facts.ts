@@ -1,10 +1,9 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { nativeOwnerWriteSystemUnscoped } from "@erpx/collaboration-server/adapters/native-owner-write";
-import { attachmentVersionGuard } from './read-tail-sql';
+import { nativeCollaborationGuard } from './native-owner-read';
 const allowedTargets = new Set<string>(["messaging_room", "social_draft"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -14,14 +13,11 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     if (!allowedTargets.has(targetType))
         return null;
     const companyId = actor.companyId;
-    const aliases: Record<string, {
-        table: string;
-        extra?: string;
-    }> = { "social_draft": { "table": "social_post_drafts" }, "messaging_room": { "table": "messaging_rooms" } };
-    const item = aliases[targetType];
-    if (!item)
+    const kinds: Record<string, string> = { "social_draft": "attachment_social_draft_version_guard", "messaging_room": "attachment_messaging_room_version_guard" };
+    const kind = kinds[targetType];
+    if (!kind)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, attachmentVersionGuard(item.table, item.extra ? ` AND ${item.extra}` : ''), [targetId, companyId, version]);
+    return nativeCollaborationGuard(db, actor.companyId, kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

@@ -25,28 +25,27 @@ describe('Collaboration read-tail r24 parameterized post-by-id guard family', ()
     expect(socialPostByIdGuard('author_id=?').split('SELECT ').length - 1).toBe(1);
   });
 
-  test('the shared fragment is declared once, inline literals are gone, call sites remain', () => {
+  test('the shared fragment is declared once and both purchase sites use owner kinds', () => {
     expect(shared.match(/export const socialPostByIdGuard=/g) ?? []).toHaveLength(1);
-    expect(purchases).toContain("socialPostByIdGuard('author_id=?')");
-    expect(draftPolicy).toContain("socialPostByIdGuard(\"kind='system'\")");
+    expect(purchases.match(/socialPostByIdGuard/g) ?? []).toHaveLength(0);
+    expect(draftPolicy.match(/socialPostByIdGuard/g) ?? []).toHaveLength(0);
+    expect(purchases).toContain("'work_social_handover_author_guard'");
+    expect(draftPolicy).toContain("'work_social_system_post'");
     expect(purchases).not.toContain(INLINE);
     expect(draftPolicy).not.toContain(INLINE);
-    // one import + one call per consumer file
-    expect(purchases.split('socialPostByIdGuard').length - 1).toBe(2);
-    expect(draftPolicy.split('socialPostByIdGuard').length - 1).toBe(2);
   });
 
   test('keeps the emitted SQL read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     for (const sql of [AUTHOR, SYSTEM]) expect(sql).not.toMatch(lockRe);
-    for (const line of [...purchases.split('\n'), ...draftPolicy.split('\n')].filter(l => l.includes('socialPostByIdGuard(') && !l.includes('import'))) {
+    for (const line of [...purchases.split('\n'), ...draftPolicy.split('\n')].filter(l => l.includes("'work_social_handover_author_guard'") || l.includes("'work_social_system_post'"))) {
       expect(line).not.toMatch(lockRe);
     }
   });
 
   test('bind order at the two former inline call sites is unchanged', () => {
-    expect(purchases).toContain('.bind(command.id,actor.companyId,actor.userId)');
-    expect(draftPolicy).toContain('.bind(command.id,actor.companyId)');
+    expect(purchases).toContain('[command.id,actor.companyId,actor.userId]');
+    expect(draftPolicy).toContain('[command.id,actor.companyId]');
   });
 });
 

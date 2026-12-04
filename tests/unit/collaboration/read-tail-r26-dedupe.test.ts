@@ -43,19 +43,19 @@ describe('Collaboration read-tail r26 parameterized families', () => {
     expect(shared.match(/export const messagingOwnerGuard=/g) ?? []).toHaveLength(0);
     expect(agent).not.toContain("EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state='");
     expect(messaging).not.toContain('EXISTS(SELECT 1 FROM messaging_teams WHERE id=? AND company_id=? AND owner_id=?');
-    expect(agent).toContain('socialAgentReplyStateGuard("state=\'failed\'")');
-    expect(agent).toContain('socialAgentReplyStateGuard("state=\'running\' AND lease_token=? AND lease_until>?")');
+    expect(agent).toContain("'social_agent_failed_reply_guard'");
+    expect(agent).toContain("'social_agent_current_lease_guard'");
     expect(messaging).toContain("'messaging_team_owner_guard'");
     expect(messaging).toContain('"messaging_team_owner_version_guard" : "messaging_room_owner_version_guard"');
-    // one import + one call per former inline reader
-    expect(agent.split('socialAgentReplyStateGuard').length - 1).toBe(3);
+    // one import + two guard calls per adapter
+    expect(agent.split('nativeCollaborationGuard').length - 1).toBe(3);
     expect(messaging.split('nativeCollaborationGuard').length - 1).toBe(4);
   });
 
   test('keeps the emitted SQL read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     for (const sql of [FAILED, RUNNING, TEAM_OWNER, TEAM_VERSION, ROOM_VERSION]) expect(sql).not.toMatch(lockRe);
-    for (const [text, helper] of [[agent, 'socialAgentReplyStateGuard('], [messaging, 'nativeCollaborationGuard(']] as const) {
+    for (const [text, helper] of [[agent, 'nativeCollaborationGuard('], [messaging, 'nativeCollaborationGuard(']] as const) {
       for (const line of text.split('\n').filter(l => l.includes(helper) && !l.includes('import'))) {
         expect(line).not.toMatch(lockRe);
       }
@@ -63,8 +63,8 @@ describe('Collaboration read-tail r26 parameterized families', () => {
   });
 
   test('bind order at all four former inline call sites is unchanged', () => {
-    expect(agent).toContain('socialAgentReplyStateGuard("state=\'failed\'"), [id]');
-    expect(agent).toContain('socialAgentReplyStateGuard("state=\'running\' AND lease_token=? AND lease_until>?"), [id, lease_token, finish]');
+    expect(agent).toContain("'social_agent_failed_reply_guard', key, value, [id]");
+    expect(agent).toContain("'social_agent_current_lease_guard', usageId, value, [id, lease_token, finish]");
     expect(messaging).toContain("'messaging_team_owner_guard', key, value, [teamId, companyId, userId]");
     expect(messaging).toContain('"messaging_team_owner_version_guard" : "messaging_room_owner_version_guard", key, value, [id, companyId, userId, expectedVersion]');
   });

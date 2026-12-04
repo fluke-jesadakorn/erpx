@@ -25,11 +25,11 @@ describe('Collaboration read-tail r22 parameterized publish-receipt witness fami
     expect(socialPostPublishReceipt('p.id', 'p.author_id').split("'social.post.publish'").length - 1).toBe(1);
   });
 
-  test('the shared fragment is declared once, both inline literals are gone, both call sites remain', () => {
+  test('the shared fragment is declared once, inline literals are gone and the obligation call remains', () => {
     expect(shared.match(/export const socialPostPublishReceipt=/g) ?? []).toHaveLength(1);
-    // one import + one call site in each consumer file
     expect(obligations.split('socialPostPublishReceipt').length - 1).toBe(2);
-    expect(purchases.split('socialPostPublishReceipt').length - 1).toBe(2);
+    expect(purchases.split('socialPostPublishReceipt').length - 1).toBe(0);
+    expect(purchases).toContain("'work_social_published_replay_read'");
     expect(obligations).not.toContain(INLINE);
     expect(purchases).not.toContain(INLINE);
   });

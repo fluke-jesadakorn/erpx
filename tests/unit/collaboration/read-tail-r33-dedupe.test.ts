@@ -48,8 +48,9 @@ describe('Collaboration read-tail r33 parameterized families', () => {
     expect(attachmentVersionGuard('social_post_drafts', '')).toBe('EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND company_id=? AND version=?)');
     expect(attachmentVersionGuard('messaging_rooms', '')).toBe('EXISTS(SELECT 1 FROM messaging_rooms WHERE id=? AND company_id=? AND version=?)');
     expect(shared.match(/export const attachmentVersionGuard=/g) ?? []).toHaveLength(1);
-    expect(portalFacts).toContain("attachmentVersionGuard('social_posts', \" AND state='published'\")");
-    expect(serviceFacts).toContain('attachmentVersionGuard(item.table, item.extra ? ` AND ${item.extra}` : \'\')');
+    expect(portalFacts).toContain("'attachment_social_post_version_guard'");
+    expect(serviceFacts).toContain('"social_draft": "attachment_social_draft_version_guard"');
+    expect(serviceFacts).toContain('"messaging_room": "attachment_messaging_room_version_guard"');
     expect(portalFacts).not.toContain("EXISTS(SELECT 1 FROM social_posts WHERE id=? AND company_id=? AND version=?");
     expect(serviceFacts).not.toContain('EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?');
   });

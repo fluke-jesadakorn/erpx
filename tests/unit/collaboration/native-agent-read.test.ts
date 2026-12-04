@@ -27,9 +27,12 @@ describe('Social agent read oracles on the native planner', () => {
     expect(agent).toContain('values_json: JSON.stringify(values)');
   });
 
-  it('leaves lock and guard SQL untouched', () => {
+  it('leaves the advisory lock and moves the reply guards to owner kinds', () => {
     expect(agent).toContain('SELECT pg_advisory_xact_lock(hashtext(?))');
-    expect(agent).toContain('socialAgentReplyStateGuard("state=\'failed\'")');
+    expect(agent).toContain("nativeCollaborationGuard(db, 'system', 'social_agent_failed_reply_guard', key, value, [id])");
+    expect(agent).toContain("nativeCollaborationGuard(db, 'system', 'social_agent_current_lease_guard', usageId, value, [id, lease_token, finish])");
+    expect(planner).toContain('"social_agent_failed_reply_guard" => "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state=\'failed\')"');
+    expect(planner).toContain('"social_agent_current_lease_guard" => "EXISTS(SELECT 1 FROM social_agent_replies WHERE id=? AND state=\'running\' AND lease_token=? AND lease_until>?)"');
     expect(agent).toContain("nativeOwnerReadFirst<Reply>(db, companyId, 'social_agent_reply_read', [id, companyId, userId])");
     expect(agent).not.toContain("db.prepare(socialAgentReplyById('*'))");
   });

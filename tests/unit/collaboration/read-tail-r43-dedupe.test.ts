@@ -54,17 +54,14 @@ describe('Collaboration read-tail r43 draft-by-id reuse family', () => {
     expect(sha(line(shared, 'export const socialPostDraftById='))).toBe('9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989');
   });
 
-  test('both call sites keep their binds, newline gap and UNION tail', () => {
-    expect(purchases).toContain("socialPostDraftById('audience_id id',' ',\" AND audience_kind='project'\")");
-    expect(handover).toContain("socialPostDraftById('body,participants_json,sources_json,published_post_id','\\n    ',' AND author_id=?')");
-    expect(purchases.match(/socialPostDraftById\('/g) ?? []).toHaveLength(1);
-    expect(handover.match(/socialPostDraftById\('/g) ?? []).toHaveLength(1);
-    expect(purchases).toContain("${await nativeInboxSqlFragment(actor.companyId,'work_social_audience_by_draft')}");
-    expect(handover).toContain('.bind(value, companyId, userId)');
-    // The UNION arm is now an owner-planned fragment; the draft-by-id head,
-    // bind order and comma gap are unchanged.
-    expect(sha(line(purchases, " const rows=command.type==='post'"))).toBe('149fb90cb4e498dc976fdbd88b5b13c40edc0e06c8c0cb426c84fa0a684590b4');
-    expect(sha(line(handover, '            return database.prepare(socialPostDraftById('))).toBe('3cb56a561a0185c7b6ffe84ea2dc2f8db0dbac8b8e00654a347985870af9fb10');
+  test('both former call sites use owner reads with the same binds and gap', () => {
+    expect(purchases.match(/socialPostDraftById\('/g) ?? []).toHaveLength(0);
+    expect(handover.match(/socialPostDraftById\('/g) ?? []).toHaveLength(0);
+    expect(purchases).toContain("nativeOwnerReadAll<{id:string}>(database,actor.companyId,'work_social_audience_by_draft_read',[command.id,actor.companyId,command.id,actor.companyId])");
+    expect(handover).toContain("'operations_handover_draft_read', [value, companyId, userId]");
+    // The UNION arm is now a complete owner read; the bind order is unchanged.
+    expect(sha(line(purchases, " const rows=command.type==='post'"))).toBe('f14aed28e9fe9121160efd1e38d293788d8280e0cc81c25617fddc8d15b11659');
+    expect(sha(line(handover, "            return nativeOwnerReadFirst<{"))).toBe('06e720fbb7bbf813e687cd68b40990ad662967c3c74dd8e9865e563650b85486');
     expect(purchases).not.toContain('"SELECT audience_id id FROM social_post_drafts WHERE id=?');
     expect(handover).not.toContain('`SELECT body,participants_json,sources_json,published_post_id FROM social_post_drafts');
   });
@@ -107,13 +104,14 @@ describe('Collaboration read-tail r43 social target image family', () => {
     expect(sha(line(shared, 'export const socialTargetImage='))).toBe('85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc');
   });
 
-  test('both purchase call sites keep their closed tables and bindings', () => {
-    expect(purchases).toContain("socialTargetImage(table,'to_jsonb(row)::text image','row')");
+  test('the purchase target uses owner kinds and the witness keeps its closed tables', () => {
+    expect(purchases).toContain("'work_social_target_post'");
+    expect(purchases).toContain("'work_social_target_draft'");
+    expect(purchases).toContain("'work_social_target_story'");
     expect(purchases).toContain("socialTargetImage(root,'to_jsonb(root) image','root','root')");
-    expect(purchases.match(/socialTargetImage\(/g) ?? []).toHaveLength(2);
-    expect(purchases).toContain("command.type==='draft'?'social_post_drafts':'social_stories'");
+    expect(purchases).toContain("command.type==='post'?'work_social_target_post'");
     expect(purchases).toContain('WITH native_root AS(');
-    expect(sha(line(purchases, 'async function target('))).toBe('73b51eec4998cae9c991e071a92737cfac4f557bf06b6c6f4fedb369e79e670b');
+    expect(sha(line(purchases, 'async function target('))).toBe('b8abced5b080108fc95ed74a41409c27f3dd183e1f3a5719e9cf8e16662b3c69');
     expect(sha(line(purchases, ' const row=await database.prepare(`WITH native_root'))).toBe('58724bddd0852b547108518d4059c4252572186ef84feac2df320257b941665b');
     expect(purchases).not.toContain('SELECT to_jsonb(row)::text image FROM ${table}');
     expect(purchases).not.toContain('SELECT to_jsonb(root) image FROM ${root}');

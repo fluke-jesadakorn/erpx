@@ -21,18 +21,19 @@ describe('Collaboration read-tail r20 parameterized lease-identity family', () =
     expect(PREFIX.split('SELECT ').length - 1).toBe(1);
   });
 
-  test('the shared fragment is declared exactly once and the inline literals are gone', () => {
+  test('the shared fragment is declared exactly once and the purchase sites use owner kinds', () => {
     expect(shared.match(/export const socialAgentReplyLeaseIdentity=/g) ?? []).toHaveLength(1);
-    // one import + two call sites
-    expect(purchases.split('socialAgentReplyLeaseIdentity').length - 1).toBe(3);
+    expect(purchases.match(/socialAgentReplyLeaseIdentity/g) ?? []).toHaveLength(0);
+    expect(purchases).toContain("'work_social_agent_reply_lease_identity'");
+    expect(purchases).toContain("'work_social_agent_reply_lease_state_guard'");
     expect(purchases).not.toContain(PREFIX);
   });
 
   test('keeps the fragment read-only and leaves FOR UPDATE / lock semantics untouched', () => {
     const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
     expect(socialAgentReplyLeaseIdentity('')).not.toMatch(lockRe);
-    // The two call sites only inject a state predicate; no lock token is added.
-    for (const line of purchases.split('\n').filter(l => l.includes('socialAgentReplyLeaseIdentity(') && !l.includes('import'))) {
+    // The two owner kinds only select a state predicate; no lock token is added.
+    for (const line of purchases.split('\n').filter(l => l.includes("'work_social_agent_reply_lease_"))) {
       expect(line).not.toMatch(lockRe);
     }
     // Existing lock statements in the caller are preserved verbatim.

@@ -1,10 +1,10 @@
 import {collaborationNotificationSnapshotSources as operationsSnapshotSources} from '@erpx/operations-server/public/collaboration-notification-snapshot-sources';
 const operationsSources=operationsSnapshotSources();
 import "server-only";
-import {socialPostDraftById} from './read-tail-sql';
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeSystemNotificationStatement } from './native-system-notification';
 import { nativeInboxSqlFragment } from './native-inbox-statements';
+import { nativeOwnerReadFirst } from './native-owner-read';
 /** Owner-planned read: no SQL text from the caller, executed on its own unit. */
 const ownerRead = (db: SqlDatabase, company: string, kind: string, values: unknown[]): Promise<SqlStatement> =>
     nativeSystemNotificationStatement(db, company,
@@ -20,14 +20,13 @@ export function HandoverCollaborationFacts(database: SqlDatabase) {
                 version: number;
             }>();
         },
-        readPublishHandoverExisting(value: string, companyId: string, userId: string) {
-            return database.prepare(socialPostDraftById('body,participants_json,sources_json,published_post_id','\n    ',' AND author_id=?')).bind(value, companyId, userId)
-                .first<{
+        async readPublishHandoverExisting(value: string, companyId: string, userId: string) {
+            return nativeOwnerReadFirst<{
                 body: string;
                 participants_json: string;
                 sources_json: string;
                 published_post_id: string | null;
-            }>();
+            }>(database, companyId, 'operations_handover_draft_read', [value, companyId, userId]);
         },
         async readHandoverAcknowledgementRecipients(postId: string, author_id: string) {
             return (await ownerRead(database, 'system', 'social_handover_recipients', [postId, author_id])).all<{
