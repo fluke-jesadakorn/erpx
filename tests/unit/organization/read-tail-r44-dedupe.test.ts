@@ -51,10 +51,12 @@ describe('Organization read-tail r44 byte-identical family', () => {
   test('inline family literals are gone, call sites delegate, locks and native stay untouched', () => {
     const front = read('front-company-facts.ts');
     for (const [, , oracle] of SLUGS) expect(front).not.toContain(oracle);
-    expect(front.split("nodeSlugByKind('branch', '')").length - 1).toBe(1);
-    expect(front.split("nodeSlugByKind('department', ' AND branch_id IS NULL')").length - 1).toBe(1);
-    // The r36 slug-by-id helper in the same file is still delegated to.
-    expect(front.split('activeNodeByIdCompanyKind(').length - 1).toBeGreaterThanOrEqual(1);
+    expect(front.split("nodeSlugByKind('branch', '')").length - 1).toBe(0);
+    expect(front.split("nodeSlugByKind('department', ' AND branch_id IS NULL')").length - 1).toBe(0);
+    expect(front).toContain("'front_company_branch_slug',[companyId,value]");
+    expect(front).toContain("'front_company_department_slug',[companyId,value]");
+    // The r36 slug-by-id helper is now retired from the same file too.
+    expect(front.split('activeNodeByIdCompanyKind(').length - 1).toBe(0);
 
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');

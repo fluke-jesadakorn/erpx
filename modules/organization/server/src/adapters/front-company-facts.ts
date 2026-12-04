@@ -1,7 +1,6 @@
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {storefrontBrandColumns,storefrontBrandJoin} from "@erpx/brand-server/public/front-brand-projection";
-import {activeNodeByIdCompanyKind} from "./organization-column-alias-families-r36";
-import {nodeSlugByKind} from "./organization-read-tail-sources-r44";
+import {nativeOrgOne} from "./native-organization-owner-write";
 export function frontCompanyFacts(db:SqlDatabase){return {
 async companyBrand(companySlug:string){return db.prepare(
     "SELECT c.id,c.slug,c.display_name," + storefrontBrandColumns + " " +
@@ -16,18 +15,12 @@ async companyBrand(companySlug:string){return db.prepare(
     logo_attachment_id: string | null;
     logo_publication_id:string|null;
   }>();},
-async branch(companyId:string,value:string){return db.prepare(
-      nodeSlugByKind('branch', ''),
-    ).bind(companyId, value).first<{ slug: string }>();},
-async department(companyId:string,value:string){return db.prepare(
-      nodeSlugByKind('department', ' AND branch_id IS NULL'),
-    ).bind(companyId, value).first<{ slug: string }>();},
+async branch(companyId:string,value:string){return nativeOrgOne<{slug:string}>(db,companyId,'front_company_branch_slug',[companyId,value]);},
+async department(companyId:string,value:string){return nativeOrgOne<{slug:string}>(db,companyId,'front_company_department_slug',[companyId,value]);},
 async branchDepartment(companyId:string,value:string,value2:string){return db.prepare(
       "SELECT d.slug,b.slug AS branch_slug FROM organization_nodes d " +
       "JOIN organization_nodes b ON b.id=d.branch_id AND b.company_id=d.company_id AND b.kind='branch' AND b.status='active' " +
       "WHERE d.company_id=? AND d.kind='department' AND d.slug=? AND b.slug=? AND d.status='active'",
     ).bind(companyId, value, value2).first<{ slug: string; branch_slug: string }>();},
-async actorCompany(companyId:string,companyId2:string){return db.prepare(
-    activeNodeByIdCompanyKind('slug','company'),
-  ).bind(companyId, companyId2).first<{ slug: string }>();}
+async actorCompany(companyId:string,companyId2:string){return nativeOrgOne<{slug:string}>(db,companyId,'front_company_actor_slug',[companyId,companyId2]);}
 };}

@@ -59,9 +59,9 @@ describe('Organization read-tail r43 byte-identical family', () => {
     expect(pw).not.toContain(head);
     expect(rp).not.toContain(head);
     expect(pd).not.toContain(head);
-    expect(pw).toContain("activeNodeKindList(\"'branch','headquarters','department'\", ' ORDER BY kind,id')");
+    expect(pw).toContain("'project_worker_nodes',[companyId]");
     expect(rp).toContain("activeNodeKindList(\"'company','branch','department'\",");
-    expect(pd).toContain("activeNodeKindList(\"'branch','department'\",");
+    expect(pd).toContain("'people_directory_nodes',[companyId,branchId,branchId2,departmentId,departmentId2]");
 
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
     expect(pw).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');

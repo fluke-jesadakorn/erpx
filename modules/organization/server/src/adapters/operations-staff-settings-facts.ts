@@ -1,7 +1,6 @@
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { nativeOrgStatement, nativeOrgAll } from "./native-organization-owner-write";
-import { twoColumnLookup, nodeKindByIdCompany } from './organization-column-alias-families-r27';
+import { nativeOrgStatement, nativeOrgAll, nativeOrgOne } from "./native-organization-owner-write";
 import { activeNodeKindExists } from './organization-column-alias-families-r34';
 import { ownerVersionGuardSource } from './organization-read-tail-sources';
 import { activeStaffLevelSource } from './organization-read-tail-sources-r39';
@@ -18,9 +17,9 @@ export function StaffSettingsOrganizationFacts(database: SqlDatabase, companyId 
                 version: number;
             }>(database, companyId, 'staff_settings_list_levels', [companyId]).then(results => ({ results }));
         },
-        readSaveLevelPrevious(id: string, companyId: string) { return database.prepare(twoColumnLookup('level_number','staff_levels','id','company_id')).bind(id, companyId).first<{
+        readSaveLevelPrevious(id: string, companyId: string) { return nativeOrgOne<{
             level_number: number | null;
-        }>(); },
+        }>(database, companyId, 'staff_settings_read_level_number',[id,companyId]); },
         guard5(key: string, value: "level-version", id: string, companyId: string, expectedVersion: number) {
             return assertion(database, key, value, ownerVersionGuardSource('staff_levels'), [id, companyId, expectedVersion]);
         },
@@ -34,11 +33,9 @@ export function StaffSettingsOrganizationFacts(database: SqlDatabase, companyId 
             return assertion(database, key, value, `EXISTS(${activeStaffLevelSource})`, [levelId, companyId]);
         },
         readSetDepartmentHeadDepartment(id: string, companyId: string) {
-            return database.prepare(nodeKindByIdCompany('branch_id','department'))
-                .bind(id, companyId)
-                .first<{
+            return nativeOrgOne<{
                 branch_id: string | null;
-            }>();
+            }>(database, companyId, 'staff_settings_read_department_branch',[id,companyId]);
         },
         guard14(key: string, value: "department", id: string, companyId: string) {
             return assertion(database, key, value, activeNodeKindExists('department'), [id, companyId]);

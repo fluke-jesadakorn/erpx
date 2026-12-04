@@ -101,10 +101,13 @@ describe('Organization read-tail r27 column/kind-parameterized families', () => 
     expect(posDaily.split('nodeKindByIdCompany(').length - 1).toBe(1);
     expect(staffSettings).not.toContain('SELECT level_number FROM staff_levels WHERE id=? AND company_id=?');
     expect(staffSettings).not.toContain("SELECT branch_id FROM organization_nodes WHERE id=? AND company_id=? AND kind='department'");
-    expect(staffSettings.split('twoColumnLookup(').length - 1).toBe(1);
-    expect(staffSettings.split('nodeKindByIdCompany(').length - 1).toBe(1);
+    expect(staffSettings.split('twoColumnLookup(').length - 1).toBe(0);
+    expect(staffSettings.split('nodeKindByIdCompany(').length - 1).toBe(0);
+    expect(staffSettings).toContain("'staff_settings_read_level_number',[id,companyId]");
+    expect(staffSettings).toContain("'staff_settings_read_department_branch',[id,companyId]");
     expect(peopleDirectory).not.toContain('SELECT roster_required FROM organization_positions WHERE company_id=? AND id=?');
-    expect(peopleDirectory.split('twoColumnLookup(').length - 1).toBe(1);
+    expect(peopleDirectory.split('twoColumnLookup(').length - 1).toBe(0);
+    expect(peopleDirectory).toContain("'people_directory_roster_required',[companyId,position_id]");
     expect(attachmentService).not.toContain("?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')");
     expect(attachmentService).not.toContain("?=1 AND EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND id=? AND kind='company' AND status='active')");
     expect(attachmentService.split('versionedNodeActiveGuard(').length - 1).toBe(2);

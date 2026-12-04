@@ -178,18 +178,18 @@ describe('Organization owner-local read tail', () => {
     expect(ORG_ACTIVE_BRANCHES_SOURCE).toBe("SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)");
   });
 
-  it('shares one canonical roster-required source across the save-directory person reads', async () => {
+  it('routes both roster-required reads through one native owner kind', async () => {
     const {peopleDirectoryOrganizationFacts} = await import('@erpx/organization-server/adapters/people-directory-facts');
-    const seen: string[] = [];
-    const first = vi.fn(async () => ({roster_required: 1}));
-    const bind = vi.fn(() => ({first}));
-    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
+    one.mockClear();
+    const handle = db();
     const facts = peopleDirectoryOrganizationFacts(handle);
+    one.mockResolvedValueOnce({roster_required: 1} as never);
     await expect(facts.readSaveDirectoryPersonPrevious('company', 'position')).resolves.toEqual({roster_required: 1});
+    one.mockResolvedValueOnce({roster_required: 1} as never);
     await expect(facts.readSaveDirectoryPersonNext('company', 'position')).resolves.toEqual({roster_required: 1});
-    expect(seen).toEqual([
-      'SELECT roster_required FROM organization_positions WHERE company_id=? AND id=?',
-      'SELECT roster_required FROM organization_positions WHERE company_id=? AND id=?',
+    expect(one.mock.calls).toEqual([
+      [handle, 'company', 'people_directory_roster_required', ['company', 'position']],
+      [handle, 'company', 'people_directory_roster_required', ['company', 'position']],
     ]);
   });
 
@@ -821,9 +821,9 @@ describe('Organization staff settings levels read native cutover', () => {
     expect(source).not.toContain(SQL);
     expect(source).toContain(`}>(database, companyId, '${KIND}', [companyId]).then(results => ({ results }));`);
     expect(source.split(KIND).length - 1).toBe(1);
-    // The version guard and department lookup stay untouched.
+    // The version guard stays untouched and the department lookup is native.
     expect(source).toContain('ownerVersionGuardSource');
-    expect(source).toContain('nodeKindByIdCompany');
+    expect(source).toContain("'staff_settings_read_department_branch',[id,companyId]");
     const {StaffSettingsOrganizationFacts} = await import(
       '../../../modules/organization/server/src/adapters/operations-staff-settings-facts'
     );

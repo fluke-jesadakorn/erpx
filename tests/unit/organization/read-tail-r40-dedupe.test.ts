@@ -96,8 +96,10 @@ describe('Organization read-tail r40 byte-identical families', () => {
     expect(peopleEval).not.toContain('.prepare(');
     expect(peopleEval).toContain('nativeLane24WorkspacePositions');
     expect(peopleEval).toContain('nativeLane24WorkspaceLevels');
-    expect(pws.split('activePositionList(').length - 1).toBe(1);
-    expect(pws.split('activeStaffLevels(').length - 1).toBe(1);
+    expect(pws.split('activePositionList(').length - 1).toBe(0);
+    expect(pws.split('activeStaffLevels(').length - 1).toBe(0);
+    expect(pws).toContain("'project_worker_positions',[companyId]");
+    expect(pws).toContain("'project_worker_levels',[companyId]");
     expect(staffDefaults.split('recommendedPayDefault(').length - 1).toBe(0);
     expect(staffDefaults).toContain("'staff_default_pay_default',[actor.companyId,id,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
     expect(lifecycle.split('recommendedPayDefault(').length - 1).toBe(1);

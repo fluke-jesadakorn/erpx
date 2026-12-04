@@ -55,7 +55,8 @@ describe('Organization read-tail r36 active-node-by-kind family', () => {
     // variant is a different statement and must remain byte-identical.
     expect(pms).toContain(`${BRANCH} FOR SHARE`);
     expect(tail.split('activeNodeByIdCompanyKind(').length - 1).toBeGreaterThanOrEqual(1);
-    expect(front.split('activeNodeByIdCompanyKind(').length - 1).toBeGreaterThanOrEqual(1);
+    expect(front.split('activeNodeByIdCompanyKind(').length - 1).toBe(0);
+    expect(front).toContain("'front_company_actor_slug',[companyId,companyId2]");
     const { NODE_BRANCH_ACTIVE } = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
     expect(NODE_BRANCH_ACTIVE).toBe(activeNodeByIdCompanyKind('1', 'branch'));
   });

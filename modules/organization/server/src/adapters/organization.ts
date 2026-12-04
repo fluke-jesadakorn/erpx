@@ -25,7 +25,7 @@ import type { OrganizationPerson, OrganizationNode, OrganizationNodeChange } fro
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {canReadOrganizationChanges} from '@erpx/organization-server/adapters/organization-work';
 import {nativeOrganizationChangeNotice} from './native-organization-change-notice';
-import { nativeOrgAll, nativeOrgOne, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';
+import { nativeOrgAll, nativeOrgGuard, nativeOrgOne, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';
 import {organizationMemberSql} from '@erpx/organization-server/adapters/organization-channels';
 import {canSeeDefaultPay,defaultCatalog} from '@erpx/organization-server/adapters/staff-defaults';
 import {createOrganizationApplication,type OrganizationPorts,type RelocationAuthority} from '@erpx/organization-server/application/organization';
@@ -33,15 +33,13 @@ import type {ChangeFilters,NodeChangeInput,NodeDecisionInput} from '@erpx/organi
 export {positionSchema,organizationNodeChangeSchema,organizationNodeDecisionSchema} from '@erpx/organization-server/domain/organization';
 import {organizationGuard}from '@erpx/organization-server/public/organization-graph-guard';
 import {organizationRoster}from '@erpx/organization-server/public/organization-roster-read';
-import {NODE_BRANCH_ACTIVE_EXISTS,departmentSnapshotMissing} from './organization-read-tail-sources';
+import {departmentSnapshotMissing} from './organization-read-tail-sources';
 import {relocationVersionSnapshot} from './organization-read-tail-sources-r41';
 import {latestDepartmentFlow,organizationChangeRows} from './organization-read-tail-sources-r42';
-import {fullNodeSelection} from './organization-read-tail-sources-r49';
 import {nodeExistsGuard} from './organization-read-tail-sources-r50';
 import {notExistsOrgNodeSql} from './organization-read-tail-sources-r56';
 import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';
 import {changeVersionGuardSource} from './organization-read-tail-sources-r39';
-import {staffLevelNumberSource} from './organization-column-alias-families';
 import {impactCount} from './organization-column-alias-families-r29';
 const nodeImpactSql=`SELECT
  ${impactCount('organization_nodes',"parent_id=? AND status='active'")} child_nodes,
@@ -55,7 +53,7 @@ async function organizationNodeImpact(db:SqlDatabase,companyId:string,nodeId:str
 async function relocationSnapshot(db:SqlDatabase,companyId:string,departmentId:string){
   const [engagements,positions,assignments,rules,head,legacyHead,flow]=await Promise.all([
     db.prepare(`SELECT id,version,status FROM (${people_payrollPlatformSources.hr_engagements}) hr_engagements WHERE company_id=? AND department_id=? AND status IN ('draft','onboarding','active','suspended') ORDER BY id`).bind(companyId,departmentId).all(),
-    db.prepare(relocationVersionSnapshot('organization_positions','department_id=? AND active=1')).bind(companyId,departmentId).all(),
+    nativeOrgAll(db,companyId,'org_read_relocation_positions',[companyId,departmentId]).then(results=>({results})),
     db.prepare(relocationVersionSnapshot(`(${identity_accessPlatformSources.assignments}) assignments`, "scope_kind='department' AND scope_node_id=? AND revoked_at IS NULL")).bind(companyId,departmentId).all(),
     db.prepare(relocationVersionSnapshot(`(${identity_accessPlatformSources.organization_gpo_rules}) organization_gpo_rules`, "target_kind='department' AND target_id=?")).bind(companyId,departmentId).all(),
     nativeOrgOne(db,companyId,'org_read_relocation_head',[companyId,departmentId]),
@@ -68,7 +66,7 @@ function changeSelection(companyId:string,filters:ChangeFilters){const state=fil
 function portsFor(db:SqlDatabase):OrganizationPorts<SqlStatement>{return {
 clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organization.manage'),hasPermission,samePerson,canManageUnits:actor=>canReadOrganizationChanges(db,actor),canSeeDefaultPay,defaults:actor=>defaultCatalog(db,actor),spendingTemplate:companyId=>spendingTemplate(db,companyId),monthlyPayGroups:actor=>organizationMonthlyPayGroups(db,actor),roster:companyId=>organizationRoster(db,companyId),
  independentReviewer:async(actor,id)=>!(await nativeOrgOne<{same_person:boolean}>(db,actor.companyId,'org_read_same_person',[actor.userId,id,actor.companyId]))?.same_person,
- nodes:async(actor)=>(await db.prepare(fullNodeSelection("company_id=? AND kind IN ('company','branch','department') AND (?::text IS NULL OR id=? OR branch_id=?) AND (?::text IS NULL OR kind!='department' OR id=?) ORDER BY status,display_name")).bind(actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).all<OrganizationNode>()).results,
+ nodes:async(actor)=>nativeOrgAll<OrganizationNode>(db,actor.companyId,'org_read_visible_nodes',[actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),
  levels:async(companyId)=>nativeOrgAll<{id:string;name:string;level_number:number}>(db,companyId,'org_access_read_levels',[companyId]),
  templates:async(companyId)=>nativeOrgAll<{id:string;name:string;version:number;positions_json:string}>(db,companyId,'org_access_read_templates',[companyId]),
  channelNodes:async(actor)=>(await db.prepare(`SELECT n.id FROM organization_nodes n WHERE n.company_id=? AND n.status='active' AND n.kind IN ('company','branch','department') AND ${organizationMemberSql('n','?')}`).bind(actor.companyId,actor.userId).all<{id:string}>()).results.map(n=>n.id),
@@ -93,7 +91,7 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  relocationAuthority:async(companyId,id)=>{const [head,legacyHead,flow]=await Promise.all([nativeOrgOne<RelocationAuthority['head']&{}>(db,companyId,'org_read_relocation_head',[companyId,id]),nativeOrgOne<RelocationAuthority['legacyHead']&{}>(db,companyId,'org_read_relocation_legacy_head',[companyId,id]),nativeOrgOne<RelocationAuthority['flow']&{}>(db,companyId,'org_read_relocation_flow',[companyId,id])]);return {head,legacyHead,flow};},
 stageRelocate:async (actor,change,id,appliedNodeId,key,{head,legacyHead,flow},now)=>{
         return [
-          assertion(db,key,"relocation-destination-active",NODE_BRANCH_ACTIVE_EXISTS,[change.branch_id,actor.companyId]),
+          nativeOrgGuard('org_guard_branch_active',key,'relocation-destination-active',[change.branch_id,actor.companyId],db,actor.companyId),
           assertion(db,key,"relocation-no-children",notExistsOrgNodeSql(" WHERE company_id=? AND parent_id=? AND status<>'archived'"),[actor.companyId,change.target_node_id]),
           assertion(db,key,"relocation-slug-available",notExistsOrgNodeSql(" destination JOIN organization_nodes source ON source.id=? AND source.company_id=destination.company_id WHERE destination.company_id=? AND destination.parent_id=? AND destination.slug=source.slug"),[change.target_node_id,actor.companyId,change.branch_id]),
           assertion(db,key,"relocation-head-unchanged",head
@@ -135,7 +133,7 @@ commitReview:async(actor,id,input,key,_change,state,version,appliedNodeId,stages
     ...(submit?[await nativeOrganizationChangeNotice(db,actor,recordId,key,"submitted")]:[]),
   ]);
 },
-level:(companyId,id)=>db.prepare(staffLevelNumberSource('company_id','id')).bind(companyId,id).first<{level_number:number|null}>()};}
+level:(companyId,id)=>nativeOrgOne<{level_number:number|null}>(db,companyId,'org_read_level_number',[companyId,id])};}
 async function invoke<T>(call:()=>Promise<T>):Promise<T>{try{return await call();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 const application=(db:SqlDatabase)=>createOrganizationApplication(portsFor(db));
 export const organizationOverview=(db:SqlDatabase,actor:WorkContext,query:Record<string,unknown>={})=>invoke(()=>application(db).overview(actor,query));

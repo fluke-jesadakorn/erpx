@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
 /**
  * Strict client for the single native Organization owner-write axum router.
@@ -192,6 +193,44 @@ export async function nativeOrgSql(
       !data.values.every(v => v === null || typeof v === 'string' || typeof v === 'number'))
     throw new ApiError(503, 'NATIVE_ORGANIZATION_RESPONSE_INVALID', 'The native owner statement was invalid.');
   return { query: data.sql, args: data.values as (string | number | null)[] };
+}
+
+/** Plan one allow-listed caller-unit guard and hand it to the unchanged
+ * Workflow assertion writer, which records the audit row and executes the
+ * condition on the caller's open unit. The condition is selected by the Rust
+ * owner registry; this bridge accepts no SQL from a caller. */
+export function nativeOrgGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: unknown[],
+  db: SqlDatabase,
+  companyId: string,
+): SqlStatement {
+  const bound = [...values];
+  const context: { companyId?: string; now?: number } = {};
+  const run = async () => {
+    const planned = await nativeOrgSql(context.companyId ?? companyId, kind, bound);
+    return assertionPlan(db, key, step, { sql: planned.query, values: planned.args })
+      .withContext({ db, companyId: context.companyId ?? companyId, key, now: context.now ?? Date.now() })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: { companyId?: string; now?: number }) {
+      Object.assign(context, next);
+      return descriptor;
+    },
+    bind(...extra: unknown[]) {
+      bound.push(...extra);
+      return descriptor;
+    },
+    async run() { return run(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await run(); return null; },
+    async all<T = Record<string, unknown>>() { return run() as Promise<{ results: T[]; success: boolean; meta: { changes: number; duration: number } }>; },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }
 
 /** Company-keyed system write executed by the native owner unit with receipt,

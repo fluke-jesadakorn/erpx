@@ -118,6 +118,20 @@ pub const ORG_READ_NODE_CHILD_EXISTS: &str = "org_read_node_child_exists";
 pub const ORG_READ_NODE_CHILD_SLUG: &str = "org_read_node_child_slug";
 pub const ORG_READ_CHANGE_BY_ID: &str = "org_read_change_by_id";
 pub const ORG_READ_NODE_TARGET: &str = "org_read_node_target";
+/// Native-owned visible node list retired from the `nodes` port of
+/// `adapters/organization.ts`. SELECT-only and Company keyed with the caller's
+/// branch/department visibility windows; permission checks stay in the caller.
+pub const ORG_READ_VISIBLE_NODES: &str = "org_read_visible_nodes";
+/// Native-owned relocation position snapshot (`id,version`) retired from the
+/// relocation-snapshot read of `adapters/organization.ts`. SELECT-only.
+pub const ORG_READ_RELOCATION_POSITIONS: &str = "org_read_relocation_positions";
+/// Native-owned staff-level number lookup retired from the `level` port of
+/// `adapters/organization.ts`. SELECT-only and Company keyed.
+pub const ORG_READ_LEVEL_NUMBER: &str = "org_read_level_number";
+/// Caller-unit branch-active guard retired from the relocation stage of
+/// `adapters/organization.ts`. SELECT-only; the assertion writer records the
+/// audit row and evaluates the condition on the caller's open unit.
+pub const ORG_GUARD_BRANCH_ACTIVE: &str = "org_guard_branch_active";
 /// Latest relocation authority-seat snapshot (`version,position_id,person_id,
 /// effective_at`). Read-only; the relocation command keeps its own guards.
 pub const ORG_READ_RELOCATION_HEAD: &str = "org_read_relocation_head";
@@ -138,6 +152,9 @@ pub const STAFF_DEFAULT_POSITION_ACTIVE: &str = "staff_default_position_active";
 pub const STAFF_DEFAULT_PAY_VERSION: &str = "staff_default_pay_version";
 pub const STAFF_DEFAULT_LEVEL: &str = "staff_default_level";
 pub const STAFF_DEFAULT_PAY_DEFAULT: &str = "staff_default_pay_default";
+/// Native-owned level-leave version lookup retired from the `leaveVersion`
+/// port of `adapters/staff-defaults.ts`. SELECT-only and Company keyed.
+pub const STAFF_DEFAULT_LEAVE_VERSION: &str = "staff_default_leave_version";
 
 // -- operations-level-history-effects / people-placement-level-history -------
 pub const STAFF_LEVEL_HISTORY_INSERT: &str = "staff_level_history_insert";
@@ -209,6 +226,38 @@ pub const LIFECYCLE_READ_SAVE_POSITION: &str = "lifecycle_read_save_position";
 /// their own authority checks and receive the retained active-position
 /// row(s) or null.
 pub const LIFECYCLE_READ_REHIRE_POSITION: &str = "lifecycle_read_rehire_position";
+
+// -- people-directory-facts ---------------------------------------------------
+/// Native-owned directory node option list. SELECT-only and Company keyed over
+/// the org-owned `organization_nodes` table; the caller keeps its branch and
+/// department scope checks.
+pub const PEOPLE_DIRECTORY_NODES: &str = "people_directory_nodes";
+/// Native-owned roster-required position fact retired from the directory save
+/// reads. SELECT-only and Company keyed over `organization_positions`.
+pub const PEOPLE_DIRECTORY_ROSTER_REQUIRED: &str = "people_directory_roster_required";
+
+// -- project-worker-startup-sources ------------------------------------------
+/// Native-owned project-worker startup organization image reads. SELECT-only
+/// and Company keyed over the org-owned node/position/level/seat tables; the
+/// caller keeps its worker-source authority checks. LOCK TABLE statements stay
+/// in the TypeScript unit because they are caller-unit transaction effects.
+pub const PROJECT_WORKER_NODES: &str = "project_worker_nodes";
+pub const PROJECT_WORKER_POSITIONS: &str = "project_worker_positions";
+pub const PROJECT_WORKER_LEVELS: &str = "project_worker_levels";
+
+// -- operations-staff-settings-facts -----------------------------------------
+/// Native-owned staff-settings level and department facts. SELECT-only and
+/// Company keyed over `staff_levels` and `organization_nodes`; the caller keeps
+/// its staff-policy authority checks.
+pub const STAFF_SETTINGS_READ_LEVEL_NUMBER: &str = "staff_settings_read_level_number";
+pub const STAFF_SETTINGS_READ_DEPARTMENT_BRANCH: &str = "staff_settings_read_department_branch";
+
+// -- front-company-facts ------------------------------------------------------
+/// Native-owned front-company slug reads. SELECT-only over owner-local
+/// `organization_nodes`; the caller keeps its public-storefront scope checks.
+pub const FRONT_COMPANY_BRANCH_SLUG: &str = "front_company_branch_slug";
+pub const FRONT_COMPANY_DEPARTMENT_SLUG: &str = "front_company_department_slug";
+pub const FRONT_COMPANY_ACTOR_SLUG: &str = "front_company_actor_slug";
 
 // -- profile-media-command ----------------------------------------------------
 pub const PROFILE_MEDIA_UPLOAD_AVATAR: &str = "profile_media_upload_avatar";
@@ -376,6 +425,10 @@ pub const KINDS: &[&str] = &[
     ORG_READ_NODE_CHILD_SLUG,
     ORG_READ_CHANGE_BY_ID,
     ORG_READ_NODE_TARGET,
+    ORG_READ_VISIBLE_NODES,
+    ORG_READ_RELOCATION_POSITIONS,
+    ORG_READ_LEVEL_NUMBER,
+    ORG_GUARD_BRANCH_ACTIVE,
     ORG_READ_RELOCATION_HEAD,
     ORG_READ_RELOCATION_LEGACY_HEAD,
     ORG_READ_RELOCATION_FLOW,
@@ -384,6 +437,7 @@ pub const KINDS: &[&str] = &[
     STAFF_DEFAULT_PAY_VERSION,
     STAFF_DEFAULT_LEVEL,
     STAFF_DEFAULT_PAY_DEFAULT,
+    STAFF_DEFAULT_LEAVE_VERSION,
     STAFF_LEVEL_HISTORY_INSERT,
     STAFF_LEVEL_UPDATE,
     STAFF_LEVEL_INSERT,
@@ -425,6 +479,16 @@ pub const KINDS: &[&str] = &[
     PEOPLE_LIFECYCLE_DATA_NODES,
     LIFECYCLE_READ_SAVE_POSITION,
     LIFECYCLE_READ_REHIRE_POSITION,
+    PEOPLE_DIRECTORY_NODES,
+    PEOPLE_DIRECTORY_ROSTER_REQUIRED,
+    PROJECT_WORKER_NODES,
+    PROJECT_WORKER_POSITIONS,
+    PROJECT_WORKER_LEVELS,
+    STAFF_SETTINGS_READ_LEVEL_NUMBER,
+    STAFF_SETTINGS_READ_DEPARTMENT_BRANCH,
+    FRONT_COMPANY_BRANCH_SLUG,
+    FRONT_COMPANY_DEPARTMENT_SLUG,
+    FRONT_COMPANY_ACTOR_SLUG,
     PROFILE_MEDIA_UPLOAD_AVATAR,
     PROFILE_MEDIA_UPLOAD_COVER,
     PROFILE_MEDIA_UPDATE_AVATAR,
@@ -620,6 +684,18 @@ fn sql(kind: &str) -> Option<&'static str> {
         ORG_READ_NODE_TARGET => {
             "SELECT branch_id,slug FROM organization_nodes WHERE id=? AND company_id=?"
         }
+        ORG_READ_VISIBLE_NODES => {
+            "SELECT id,kind,slug,display_name,branch_id,status,hierarchy_revision FROM organization_nodes WHERE company_id=? AND kind IN ('company','branch','department') AND (?::text IS NULL OR id=? OR branch_id=?) AND (?::text IS NULL OR kind!='department' OR id=?) ORDER BY status,display_name"
+        }
+        ORG_READ_RELOCATION_POSITIONS => {
+            "SELECT id,version FROM organization_positions WHERE company_id=? AND department_id=? AND active=1 ORDER BY id"
+        }
+        ORG_READ_LEVEL_NUMBER => {
+            "SELECT level_number FROM staff_levels WHERE company_id=? AND id=? AND active=1"
+        }
+        ORG_GUARD_BRANCH_ACTIVE => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')"
+        }
         ORG_READ_RELOCATION_HEAD => {
             "SELECT version,position_id,person_id,effective_at FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=?"
         }
@@ -643,6 +719,9 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         STAFF_DEFAULT_PAY_DEFAULT => {
             "SELECT d.* FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND d.position_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) ORDER BY d.version DESC LIMIT 1"
+        }
+        STAFF_DEFAULT_LEAVE_VERSION => {
+            "SELECT coalesce(max(version),0) version FROM level_leave_defaults WHERE company_id=? AND level_id=?"
         }
         STAFF_LEVEL_HISTORY_INSERT => {
             "INSERT INTO staff_level_history(id,engagement_id,previous_level_id,level_id,actor_id,reason,command_id,created_at) VALUES(?,?,?,?,?,?,?,?)"
@@ -764,6 +843,36 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         LIFECYCLE_READ_REHIRE_POSITION => {
             "SELECT * FROM organization_positions WHERE company_id=? AND id=? AND active=1"
+        }
+        PEOPLE_DIRECTORY_NODES => {
+            "SELECT id,kind,display_name,branch_id FROM organization_nodes WHERE company_id=? AND status='active' AND kind IN ('branch','department') AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR kind='branch' OR id=?) ORDER BY display_name"
+        }
+        PEOPLE_DIRECTORY_ROSTER_REQUIRED => {
+            "SELECT roster_required FROM organization_positions WHERE company_id=? AND id=?"
+        }
+        PROJECT_WORKER_NODES => {
+            "SELECT id,kind,display_name,branch_id FROM organization_nodes WHERE company_id=? AND status='active' AND kind IN ('branch','headquarters','department') ORDER BY kind,id"
+        }
+        PROJECT_WORKER_POSITIONS => {
+            "SELECT id,title,branch_id,department_id,level_id,is_ceo FROM organization_positions WHERE company_id=? AND active=1 ORDER BY title,id"
+        }
+        PROJECT_WORKER_LEVELS => {
+            "SELECT id,name FROM staff_levels WHERE company_id=? AND active=1 ORDER BY rank,id"
+        }
+        STAFF_SETTINGS_READ_LEVEL_NUMBER => {
+            "SELECT level_number FROM staff_levels WHERE id=? AND company_id=?"
+        }
+        STAFF_SETTINGS_READ_DEPARTMENT_BRANCH => {
+            "SELECT branch_id FROM organization_nodes WHERE id=? AND company_id=? AND kind='department'"
+        }
+        FRONT_COMPANY_BRANCH_SLUG => {
+            "SELECT slug FROM organization_nodes WHERE company_id=? AND kind='branch' AND slug=? AND status='active'"
+        }
+        FRONT_COMPANY_DEPARTMENT_SLUG => {
+            "SELECT slug FROM organization_nodes WHERE company_id=? AND kind='department' AND slug=? AND branch_id IS NULL AND status='active'"
+        }
+        FRONT_COMPANY_ACTOR_SLUG => {
+            "SELECT slug FROM organization_nodes WHERE id=? AND company_id=? AND kind='company' AND status='active'"
         }
         PROFILE_MEDIA_UPLOAD_AVATAR => {
             "INSERT INTO member_profiles(user_id,avatar_key,avatar_media_type,version,updated_at) VALUES(?,?,?,?,?)"
@@ -1464,6 +1573,56 @@ mod tests {
                 owner_statement(kind, &values[..binds - 1]).is_err(),
                 "owner statement must reject a partial bind: {kind}"
             );
+        }
+    }
+
+    /// Owner read kinds retired from the Organization fact adapters. Each is a
+    /// fixed `SELECT` (or caller-unit guard predicate) over owner tables; the
+    /// TypeScript application keeps every permission, scope and bind decision.
+    #[test]
+    fn organization_fact_read_kinds_are_select_only_and_parameterized() {
+        let kinds = [
+            (ORG_READ_VISIBLE_NODES, 6usize),
+            (ORG_READ_RELOCATION_POSITIONS, 2),
+            (ORG_READ_LEVEL_NUMBER, 2),
+            (ORG_GUARD_BRANCH_ACTIVE, 2),
+            (STAFF_DEFAULT_LEAVE_VERSION, 2),
+            (PEOPLE_DIRECTORY_NODES, 5),
+            (PEOPLE_DIRECTORY_ROSTER_REQUIRED, 2),
+            (PROJECT_WORKER_NODES, 1),
+            (PROJECT_WORKER_POSITIONS, 1),
+            (PROJECT_WORKER_LEVELS, 1),
+            (STAFF_SETTINGS_READ_LEVEL_NUMBER, 2),
+            (STAFF_SETTINGS_READ_DEPARTMENT_BRANCH, 2),
+            (FRONT_COMPANY_BRANCH_SLUG, 2),
+            (FRONT_COMPANY_DEPARTMENT_SLUG, 2),
+            (FRONT_COMPANY_ACTOR_SLUG, 2),
+        ];
+        for (kind, expected) in kinds {
+            assert!(supported(kind), "read kind must be allow listed: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert!(
+                statement.starts_with("SELECT ") || statement.starts_with("EXISTS(SELECT "),
+                "read kind must be SELECT-only: {kind}"
+            );
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
+                assert!(
+                    !statement.contains(forbidden),
+                    "read kind must not mutate or lock: {kind} contains {forbidden}"
+                );
+            }
+            assert!(
+                statement.contains("company_id=?"),
+                "read kind must be Company scoped: {kind}"
+            );
+            assert_eq!(
+                statement.matches('?').count(),
+                expected,
+                "read kind parameter count: {kind}"
+            );
+            let values = vec![Value::from("company"); expected];
+            assert!(owner_statement(kind, &values).is_ok());
+            assert!(owner_statement(kind, &values[..expected - 1]).is_err());
         }
     }
 

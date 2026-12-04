@@ -95,7 +95,8 @@ describe('Organization read-tail r49 dedupe', () => {
     expect(helper.split(NODE_HEAD).length - 1).toBe(1);
     expect(helper.split(EXISTS_HEAD).length - 1).toBe(1);
 
-    for (const [call] of NODE_SITES.slice(0, 1)) expect(org.split(call).length - 1).toBe(1);
+    for (const [call] of NODE_SITES.slice(0, 1)) expect(org.split(call).length - 1).toBe(0);
+    expect(org).toContain("'org_read_visible_nodes',[actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
     expect(org).not.toContain(NODE_SITES[1][0]);
     expect(org).toContain("nativeOrgOne<OrganizationNode>(db,companyId,'org_access_read_node',[id,companyId])");
     for (const [call] of MESSAGE_SITES) expect(messaging.split(call).length - 1).toBe(1);
@@ -103,7 +104,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // Bind arrays stay byte-identical at every replaced call site.
     expect(pms).toContain('nativeLane24BranchOptions(facts.actor, facts.companyId, facts.actor.branchId)');
     expect(pos).toContain('nativeLane24PosBranchOptions(target, facts.company, facts.branch, facts.branch2)');
-    expect(org).toContain('.bind(actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId)');
+    expect(org).not.toContain('fullNodeSelection(');
     expect(org).toContain("'org_read_branch_active',[id,companyId]");
     expect(org).toContain("'org_read_department_active',[companyId,id,branchId]");
 

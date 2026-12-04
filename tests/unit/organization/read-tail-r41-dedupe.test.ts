@@ -43,7 +43,8 @@ describe('Organization read-tail r41 byte-identical families', () => {
   test('inline family literals are gone, call sites delegate, locks and spaced JOIN constants are retained', () => {
     const org = read('organization.ts');
     for (const s of SNAPSHOTS) expect(org).not.toContain(s);
-    expect(org.split('relocationVersionSnapshot(').length - 1).toBe(3);
+    expect(org.split('relocationVersionSnapshot(').length - 1).toBe(2);
+    expect(org).toContain("'org_read_relocation_positions',[companyId,departmentId]");
 
     // FOR SHARE/FOR UPDATE locks and spaced JOIN constants stay byte-identical.
     expect(read('pms-command-facts.ts')).toContain('FOR SHARE');

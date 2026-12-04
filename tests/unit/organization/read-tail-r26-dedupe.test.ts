@@ -83,7 +83,8 @@ describe('Organization read-tail r26 column/alias-parameterized families', () =>
     expect(collaborationHome).not.toContain("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind=?");
     expect(collaborationHome.split('nodeActiveScope(').length - 1).toBe(1);
     expect(staffDefaults).not.toContain('SELECT coalesce(max(version),0) version FROM');
-    expect(staffDefaults.split('maxVersionSource(').length - 1).toBe(1);
+    expect(staffDefaults.split('maxVersionSource(').length - 1).toBe(0);
+    expect(staffDefaults).toContain("'staff_default_leave_version',[actor.companyId,id]");
     expect(staffDefaults.split('staffLevelNumberSource(').length - 1).toBe(0);
     expect(staffDefaults).toContain("nativeOrgOne<{version:number}>(db,actor.companyId,'staff_default_pay_version'");
     expect(staffDefaults).toContain("nativeOrgOne<{level_number:number}>(db,actor.companyId,'staff_default_level'");
@@ -94,7 +95,8 @@ describe('Organization read-tail r26 column/alias-parameterized families', () =>
     expect(organization.split('snapshotProjection(').length - 1).toBe(0);
     expect(organization).toContain("nativeOrgOne<{branch_id:string|null;slug:string}>(db,companyId,'org_read_node_target',[id,companyId])");
     expect(organization).toContain("'org_read_relocation_legacy_head',[companyId,departmentId]");
-    expect(organization.split('staffLevelNumberSource(').length - 1).toBe(1);
+    expect(organization.split('staffLevelNumberSource(').length - 1).toBe(0);
+    expect(organization).toContain("'org_read_level_number',[companyId,id]");
   });
 });
 
