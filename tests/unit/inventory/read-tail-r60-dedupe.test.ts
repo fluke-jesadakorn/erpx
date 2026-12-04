@@ -20,13 +20,6 @@ const HEAD = 'SELECT d.id,d.company_id,d.source_branch_id,';
 const HEAD_SHA = 'b6b2b872887e9774786926cc183b2d067e804e80934faaf93cfaa098e1ebcc34';
 const SITES = [
   {
-    file: 'transfer-purchases.ts',
-    BODY_SHA: 'fcb8b71df53dc0c564761a70c2878d05d389f96ba9190d2fea6132a80e5e2abc',
-    TAIL_SHA: 'c91fdd8b3498b1cc02099e30dcc683a49cfcce39e27f9dfe450dc87bf4d48ad7',
-    binds: 5,
-    selects: 1,
-  },
-  {
     file: 'transfer-record-purchases.ts',
     BODY_SHA: 'e7d24bcb4255c01f87e52c428478da2fd99a23db7c73cb38e2ae64edf541f78e',
     TAIL_SHA: 'a5ad0014dbdd292fc23c89e061c076b437ab597475aa5e3d97e6b1fe94c91424',
@@ -58,17 +51,16 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
     expect(adapter('read-tail-sql.ts').split('export const transferDetailHeadSql').length - 1).toBe(1);
   });
 
-  test('f2: both owner-local call sites delegate once and no inline head remains', () => {
+  test('f2: the remaining owner-local call site delegates once and no inline head remains', () => {
     for (const site of SITES) {
       const text = adapter(site.file);
       expect(text.split(MARKER).length - 1, site.file).toBe(1);
       expect(text, site.file).not.toContain(HEAD);
     }
-    expect(adapter('transfer-purchases.ts')).toContain(
-      'scopeAllowedSql,transferDetailHeadSql',
-    );
+    expect(adapter('transfer-purchases.ts')).toContain('INVENTORY_RD_TRANSFER_PURCHASE_SOURCE');
+    expect(adapter('transfer-purchases.ts')).toContain('INVENTORY_RD_TRANSIT_PURCHASE_SOURCE');
     expect(adapter('transfer-record-purchases.ts')).toContain(
-      'clockScopedPurchaseExistsSql,nativeRecordExistsSql,recordIdExistsSql,transferDetailHeadSql',
+      'clockScopedPurchaseExistsSql,nativeRecordExistsSql,transferDetailHeadSql',
     );
   });
 
@@ -82,10 +74,8 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
       expect((HEAD + tails[0]).match(/\?/g)?.length ?? 0, site.file).toBe(site.binds);
       expect(HEAD + tails[0], site.file).not.toMatch(lockRe);
     }
-    // The two pre-fold projections diverge immediately after the head.
-    expect(tailAfterMarker(adapter('transfer-purchases.ts'), MARKER)[0]).toMatch(
-      /^d\.target_branch_id,d\.source_warehouse_id,d\.target_warehouse_id,/,
-    );
+    // The transfer purchase source is now a fixed native plan; only the record
+    // purchase projection still composes this head.
     expect(tailAfterMarker(adapter('transfer-record-purchases.ts'), MARKER)[0]).toMatch(
       /^NULL::text \$\{parent\} UNION ALL SELECT d\.id,d\.company_id,d\.target_branch_id,/,
     );
@@ -129,7 +119,7 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
     // adapters into one renderer: 2 source tokens -> 1, i.e. 293 -> 292.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    expect(total).toBe(229);
     expect(total).toBeLessThan(293);
   });
 });

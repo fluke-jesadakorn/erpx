@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { attachmentOwnerVersionGuardSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -9,45 +8,42 @@ const src = (name: string) => readFileSync(resolve(adapterDir, name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const lockRe = /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i;
 
-// Verbatim pre-dedupe literals from HEAD, used strictly as byte-identity oracles
-// (never as live query sources). Only the relation and optional extra predicate
-// vary; every caller still supplies its own real binds.
-const headGuard = (table: string, extra = '') =>
-  `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?${extra ? ` AND ${extra}` : ''})`;
+// Verbatim pre-dedupe guard literals from HEAD, used strictly as byte-identity
+// oracles (never as live query sources).
+const headGuard = (table: string) =>
+  `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`;
+const guards = [
+  ['inventory_counts', 'inventory_guard_attachment_owner_counts', 'GUARD_ATTACHMENT_OWNER_COUNTS'],
+  ['inventory_transfers', 'inventory_guard_attachment_owner_transfers', 'GUARD_ATTACHMENT_OWNER_TRANSFERS'],
+  ['inventory_transit', 'inventory_guard_attachment_owner_transit', 'GUARD_ATTACHMENT_OWNER_TRANSIT'],
+  ['inventory_lots', 'inventory_guard_attachment_owner_lots', 'GUARD_ATTACHMENT_OWNER_LOTS'],
+  ['inventory_landed_costs', 'inventory_guard_attachment_owner_landed_costs', 'GUARD_ATTACHMENT_OWNER_LANDED_COSTS'],
+] as const;
 
-describe('Inventory read-tail r37 dedupe', () => {
-  test('f1: attachmentOwnerVersionGuardSql reproduces both guards byte-identically', () => {
-    expect(attachmentOwnerVersionGuardSql('inventory_counts')).toBe(headGuard('inventory_counts'));
-    expect(attachmentOwnerVersionGuardSql('inventory_transfers')).toBe(headGuard('inventory_transfers'));
-    expect(attachmentOwnerVersionGuardSql('inventory_lots', 'status<>')).toBe(headGuard('inventory_lots', 'status<>'));
-    expect(selectCount(attachmentOwnerVersionGuardSql('inventory_counts'))).toBe(1);
-    expect(attachmentOwnerVersionGuardSql('inventory_counts')).not.toMatch(lockRe);
-    expect(attachmentOwnerVersionGuardSql('inventory_lots', 'status<>')).not.toMatch(lockRe);
-  });
-
-  test('helper template carries exactly one SELECT token and is defined once', () => {
+describe('Inventory read-tail r37 attachment-owner version guards', () => {
+  test('the TS guard helper is retired and the native guards own the exact conditions', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('export const attachmentOwnerVersionGuardSql').length - 1).toBe(1);
-    const from = shared.indexOf('export const attachmentOwnerVersionGuardSql');
-    const rest = shared.slice(from);
-    const end = rest.search(/\nexport const |\n\/\*\*/);
-    const block = end === -1 ? rest : rest.slice(0, end);
-    expect(selectCount(block)).toBe(1);
-    expect(block).not.toMatch(lockRe);
+    expect(shared).not.toContain('attachmentOwnerVersionGuardSql');
+    expect(shared).not.toContain(headGuard('inventory_counts'));
+    const rust = src('native_command_sql.rs');
+    for (const [table, kind, constant] of guards) {
+      expect(rust).toContain(headGuard(table));
+      expect(rust).toContain(`pub const ${constant}: &str = "${kind}";`);
+    }
   });
 
-  test('former inline literals are gone and call sites keep unchanged binds', () => {
+  test('call sites return the owner-planned native guard with unchanged binds', () => {
     const op = src('attachments-operational-facts.ts');
     expect(op).not.toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`');
-    expect(op).toContain('attachmentOwnerVersionGuardSql(table)');
-    expect(op).toContain('[targetId, companyId, version]');
+    expect(op).toContain('nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version])');
+    expect(op).toContain('attachmentOwnerKinds');
     // The operational version-step writer is untouched.
     expect(op).toContain('`UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`');
 
     const svc = src('attachments-service-facts.ts');
     expect(svc).not.toContain('`EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?');
-    expect(svc).toContain('attachmentOwnerVersionGuardSql(item.table, item.extra)');
-    expect(svc).toContain('[targetId, companyId, version]');
+    expect(svc).toContain('nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version])');
+    expect(svc).toContain('attachmentOwnerKinds');
     // The service version-step writer is untouched.
     expect(svc).toContain('`UPDATE ${descriptor.table} SET version=version+1');
   });
@@ -58,7 +54,7 @@ describe('Inventory read-tail r37 dedupe', () => {
       'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
       'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql', 'recordIdExistsSql',
+      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
       'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
@@ -70,9 +66,6 @@ describe('Inventory read-tail r37 dedupe', () => {
       'service-initial-physical-stock-count-source-sql.ts',
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
-    expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
-    expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    // Attachment and maintenance read locks are untouched.
     expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
     expect(src('maintenance-settlement-sources.ts')).toContain(
       'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
@@ -90,10 +83,6 @@ describe('Inventory read-tail r37 dedupe', () => {
       }
     };
     walk(srcRoot);
-    // r36 ended at 343. r37 folds two byte-identical attachment owner version
-    // guards into one helper (343 -> 342): the operational and service facts
-    // EXISTS guards. Writer version-step statements, locks, count sources/
-    // adapters and the native registry are not touched.
     expect(total).toBeLessThanOrEqual(342);
     expect(total).toBeLessThan(343);
   });

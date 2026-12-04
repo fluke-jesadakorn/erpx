@@ -121,16 +121,15 @@ describe('Inventory read-tail r47 dedupe', () => {
       'qualityHeldExistsSql', 'initialPhysicalCountImageSql', 'activeQualityHoldExistsSql', 'pendingLossSumSql',
       'stockMoveSumSql', 'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql',
       'sourceRowsExistsSql', 'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
-      'childLineOwnerExistsSql', 'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql',
+      'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql',
       'journalAccountLineExistsSql', 'sourceScopeRowsSql', 'packageObligationDocumentRowsSql',
-      'evidencePositionRowsSql', 'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
+      'evidencePositionRowsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
       'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
+      'reservedAvailabilitySumSql',
       'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
       'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
-      'transitEventQuantitySumSql', 'inList', 'schemaReadySql', 'posInitialPhysicalSchemaReadySql',
-      'mfgInitialPhysicalSchemaReadySql',
+      'transitEventQuantitySumSql', 'inList',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     for (const helper of ['reservationsCteHeadSql', 'markedCountExistsSql'])
       expect(shared.split(`export const ${helper}`).length - 1).toBe(1);
@@ -170,7 +169,7 @@ describe('Inventory read-tail r47 dedupe', () => {
     // slice moves the two command-receipt replay probes to the native registry.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    expect(total).toBe(229);
     expect(total).toBeLessThan(299);
   });
 });

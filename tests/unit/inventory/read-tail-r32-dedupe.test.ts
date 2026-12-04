@@ -55,7 +55,7 @@ describe('Inventory read-tail r32 parameterized disposal-count dedupe', () => {
       'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
       'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql', 'recordIdExistsSql',
+      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'childLineRowsSql', 'scopeAllowedSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [

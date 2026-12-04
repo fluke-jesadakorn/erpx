@@ -60,7 +60,6 @@ describe('Inventory read-tail r28 parameterized position-page wrapper dedupe', (
       'sourceScopeRowsSql',
       'scopeExistsSql',
       'journalAccountLineExistsSql',
-      'childLineOwnerExistsSql',
       'nativeRecordExistsSql',
       'branchScopeTupleSql',
       'pendingLossSumSql',

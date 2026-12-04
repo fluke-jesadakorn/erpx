@@ -132,7 +132,7 @@ describe('native Inventory landed-cost detail child reads', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    expect(total).toBe(229);
     expect(total).toBeLessThan(299);
   });
 });

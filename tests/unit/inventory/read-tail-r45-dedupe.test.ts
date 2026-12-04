@@ -60,21 +60,21 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
   test('f4: locks, count sources/adapters, native registry and r11-r44 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'posInitialPhysicalSchemaReadySql',
-      'mfgInitialPhysicalSchemaReadySql', 'countMarkedExistsSql', 'countSourceProofSql',
+      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
+      'countMarkedExistsSql', 'countSourceProofSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
       'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
       'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
       'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
       'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql', 'childLineOwnerExistsSql',
+      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
       'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
+      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
       'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
+      'reservedAvailabilitySumSql',
       'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
       'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
@@ -108,7 +108,7 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    expect(total).toBe(229);
     expect(total).toBeLessThan(299);
   });
 });

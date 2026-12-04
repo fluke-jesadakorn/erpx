@@ -53,9 +53,9 @@ describe('Inventory read-tail r31 parameterized scope-allowed dedupe', () => {
     const shared = src('read-tail-sql.ts');
     for (const helper of [
       'reservedWarehouseProductQtySql', 'packageObligationDocumentRowsSql', 'sourceScopeRowsSql',
-      'scopeExistsSql', 'journalAccountLineExistsSql', 'childLineOwnerExistsSql', 'nativeRecordExistsSql',
+      'scopeExistsSql', 'journalAccountLineExistsSql', 'nativeRecordExistsSql',
       'branchScopeTupleSql', 'pendingLossSumSql', 'transitLossDecisionPendingSql',
-      'evidencePositionRowsSql', 'recordIdExistsSql', 'childLineRowsSql',
+      'evidencePositionRowsSql', 'childLineRowsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

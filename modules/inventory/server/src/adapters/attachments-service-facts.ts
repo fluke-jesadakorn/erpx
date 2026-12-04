@@ -1,9 +1,9 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { attachmentOwnerVersionGuardSql } from './read-tail-sql';
+import {INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSFERS,INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSIT,INVENTORY_GUARD_ATTACHMENT_OWNER_LOTS,INVENTORY_GUARD_ATTACHMENT_OWNER_LANDED_COSTS,nativeInventoryGuard} from './native-inventory-read';
+const attachmentOwnerKinds:Record<string,string>={"inventory_counts":INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,"inventory_transfers":INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSFERS,"inventory_transit":INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSIT,"inventory_lots":INVENTORY_GUARD_ATTACHMENT_OWNER_LOTS,"inventory_landed_costs":INVENTORY_GUARD_ATTACHMENT_OWNER_LANDED_COSTS};
 const allowedTargets = new Set<string>(["inventory_lot", "inventory_stock_count", "inventory_transfer", "inventory_transit", "landed_cost", "stock_count", "stock_transfer"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -20,7 +20,10 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, attachmentOwnerVersionGuardSql(item.table, item.extra), [targetId, companyId, version]);
+    const kind = attachmentOwnerKinds[item.table];
+    if (!kind || item.extra)
+        throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no fixed native version guard.");
+    return nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

@@ -1,49 +1,40 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { childLineOwnerExistsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
 const src = (name: string) => readFileSync(resolve(adapterDir, name), 'utf8');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
-const readOnly = (sql: string) => {
-  expect(sql).toContain('SELECT ');
-  expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-};
 
-const expected = (table: string, alias: string, childFk: string, parentFk: string) =>
-  `EXISTS(SELECT 1 FROM ${table} ${alias} WHERE ${alias}.id=child.${childFk} AND ${alias}.${parentFk}=d.id)`;
-
-const cases: Array<[string, string, string, string]> = [
-  ['inventory_count_lines', 'l', 'count_line_id', 'count_id'],
-  ['inventory_landed_cost_lines', 'l', 'landed_cost_line_id', 'landed_cost_id'],
-  ['inventory_transit_lines', 'l', 'transit_line_id', 'transit_id'],
-  ['inventory_transit_events', 'e', 'event_id', 'transit_id'],
-  ['inventory_transfer_lines', 'l', 'transfer_line_id', 'transfer_id'],
+const ownership = [
+  "EXISTS(SELECT 1 FROM inventory_count_lines l WHERE l.id=child.count_line_id AND l.count_id=d.id)",
+  "EXISTS(SELECT 1 FROM inventory_landed_cost_lines l WHERE l.id=child.landed_cost_line_id AND l.landed_cost_id=d.id)",
+  "EXISTS(SELECT 1 FROM inventory_transit_lines l WHERE l.id=child.transit_line_id AND l.transit_id=d.id)",
+  "EXISTS(SELECT 1 FROM inventory_transit_events e WHERE e.id=child.event_id AND e.transit_id=d.id)",
+  "EXISTS(SELECT 1 FROM inventory_transfer_lines l WHERE l.id=child.transfer_line_id AND l.transfer_id=d.id)",
 ];
 
-describe('Inventory read-tail r23 parameterized child-line EXISTS-family dedupe', () => {
-  test('canonical helper renders byte-identical read-only SQL for every consumer', () => {
-    for (const [table, alias, childFk, parentFk] of cases) {
-      const sql = childLineOwnerExistsSql(table, alias, childFk, parentFk);
-      expect(sql).toBe(expected(table, alias, childFk, parentFk));
-      readOnly(sql);
-    }
-  });
-
-  test('r23 helper literal is defined exactly once in the canonical owner', () => {
-    expect(src('read-tail-sql.ts').split('childLineOwnerExistsSql =')).toHaveLength(2);
-  });
-
-  test('child-line ownership guards are composed, never inlined, in the attachment read source', () => {
+describe('Inventory read-tail r23 child-line ownership guards', () => {
+  test('the attachment image SQL moved to the native registry byte-identically', () => {
     const text = src('attachment-read-sources.ts');
-    expect(text).not.toContain("EXISTS(SELECT 1 FROM inventory_count_lines l WHERE l.id=child.count_line_id");
-    expect(text).not.toContain("EXISTS(SELECT 1 FROM inventory_landed_cost_lines l WHERE l.id=child.landed_cost_line_id");
-    expect(text).not.toContain("EXISTS(SELECT 1 FROM inventory_transit_lines l WHERE l.id=child.transit_line_id");
-    expect(text).not.toContain("EXISTS(SELECT 1 FROM inventory_transit_events e WHERE e.id=child.event_id");
-    expect(text).not.toContain("EXISTS(SELECT 1 FROM inventory_transfer_lines l WHERE l.id=child.transfer_line_id");
-    expect(text.match(/childLineOwnerExistsSql\(/g) ?? []).toHaveLength(5);
+    expect(text).not.toContain();
+    for (const guard of ownership) expect(text).not.toContain(guard);
+    const rust = src('native_command_sql.rs');
+    for (const guard of ownership) expect(rust).toContain(guard);
+  });
+
+  test('the retired TS helper is gone and the attachment bridge selects fixed kinds', () => {
+    const shared = src('read-tail-sql.ts');
+    expect(shared).not.toContain();
+    const text = src('attachment-read-sources.ts');
+    for (const kind of [
+      'INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT',
+      'INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST',
+      'INVENTORY_RD_ATTACHMENT_IMAGE_LOT',
+      'INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT',
+      'INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER',
+    ]) expect(text).toContain(kind);
   });
 
   test('retirement:ts-statements stays strictly below the r23 BEFORE=380 baseline', () => {

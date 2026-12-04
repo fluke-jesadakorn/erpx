@@ -5,8 +5,8 @@ import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {initialEntryClockAssignmentsSql,schemaReadySql} from './read-tail-sql';
-import {stockHistoryExists} from './native-scoped-field';
+import {initialEntryClockAssignmentsSql} from './read-tail-sql';
+import {stockHistoryExists,schemaReady} from './native-scoped-field';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {initialPhysicalStockCommerceSource,initialPhysicalStockMasterChoices,initialPhysicalStockMasterSource} from '@erpx/commerce-server/public/initial-physical-stock-count-sources';
@@ -27,7 +27,7 @@ const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).d
 const authorityImage=(actor:WorkContext)=>[actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam?.queuedAssignmentVersion,actor.iam?.identityVersion,actor.iam?.roleRevision,actor.iam?.hrAppointmentVersion];
 function empty(actor:WorkContext,reason:InitialPhysicalStockCountView['unavailableReason']):InitialPhysicalStockCountView{return {companyId:actor.companyId,available:false,currency:null,documentCurrency:null,contextKey:null,unavailableReason:reason,canPrepare:false,canCreateWarehouse:false,canCreateProduct:false,selection:{warehouseId:null,productId:null,countDate:null},readiness:{goodsConfigured:false,varianceAccountAvailable:false,postingPeriodAvailable:false},warehouses:[],branches:[],products:[],record:null};}
 async function owner(actor:WorkContext){return (await holdingResources(actor.holdingId)).write;}
-async function schema(database:SqlDatabase){if(!await database.prepare(schemaReadySql('inventory_initial_physical_stock_sources')).first<boolean>('ready'))throw new ApiError(503,'INITIAL_PHYSICAL_STOCK_SCHEMA_REQUIRED','Install the reviewed Initial Physical Stock Count schema before using this command.');}
+async function schema(database:SqlDatabase){if(!await schemaReady(database,'initial'))throw new ApiError(503,'INITIAL_PHYSICAL_STOCK_SCHEMA_REQUIRED','Install the reviewed Initial Physical Stock Count schema before using this command.');}
 async function history(database:SqlDatabase,warehouseId:string,productId:string,except:string|null=null){
  return stockHistoryExists(database,warehouseId,productId,except);
 }

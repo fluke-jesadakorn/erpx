@@ -4,9 +4,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   initialPhysicalCountJournalSql,
-  schemaReadySql,
-  posInitialPhysicalSchemaReadySql,
-  mfgInitialPhysicalSchemaReadySql,
   inList,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 import { initialPhysicalStockCountSourceRows } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source-sql';
@@ -44,24 +41,20 @@ describe('Inventory read-tail r46 dedupe', () => {
     expect(finance.match(/initialPhysicalCountJournalSql/g) ?? []).toHaveLength(5); // import + 4 callers
   });
 
-  test('f2: Rank2 schema readiness probes render from one fixed-table whitelist', () => {
+  test('f2: schema readiness probes moved to the native read registry', () => {
     const shared = adapter('read-tail-sql.ts');
-    expect(shared.split('export const schemaReadySql').length - 1).toBe(1);
-    expect(shared).toContain("new Set(['inventory_initial_physical_stock_sources','inventory_pos_initial_physical_sources','inventory_mfg_initial_physical_sources'])");
-    expect(selectCount(schemaReadySql('inventory_pos_initial_physical_sources'))).toBe(1);
-    for (const [table, digest] of Object.entries(READY_SHAS)) {
-      const rendered = schemaReadySql(table);
-      expect(rendered, table).toBe(`SELECT to_regclass('${table}') IS NOT NULL ready`);
-      expect(sha(rendered), table).toBe(digest);
-      expect(rendered, table).not.toMatch(lockRe);
-    }
-    expect(posInitialPhysicalSchemaReadySql).toBe(schemaReadySql('inventory_pos_initial_physical_sources'));
-    expect(mfgInitialPhysicalSchemaReadySql).toBe(schemaReadySql('inventory_mfg_initial_physical_sources'));
-    expect(() => schemaReadySql('evil')).toThrow('INVENTORY_SCHEMA_READY_TABLE_NOT_ALLOWED:evil');
+    expect(shared).not.toContain('schemaReadySql');
+    expect(shared).not.toContain('posInitialPhysicalSchemaReadySql');
+    expect(shared).not.toContain('mfgInitialPhysicalSchemaReadySql');
     const ips = adapter('initial-physical-stock-count.ts');
-    expect(ips).toContain("schemaReadySql('inventory_initial_physical_stock_sources')");
+    expect(ips).toContain("schemaReady(database,'initial')");
     expect(ips).not.toContain("database.prepare(\"SELECT to_regclass('inventory_initial_physical_stock_sources') IS NOT NULL ready\")");
-    expect(shared).not.toContain('"SELECT to_regclass(\'inventory_pos_initial_physical_sources\') IS NOT NULL ready"');
+    const native = readFileSync(resolve(srcRoot, 'adapters/native_command_sql.rs'), 'utf8');
+    for (const [table, digest] of Object.entries(READY_SHAS)) {
+      const rendered = `SELECT to_regclass('${table}') IS NOT NULL ready`;
+      expect(sha(rendered), table).toBe(digest);
+      expect(native, table).toContain(rendered);
+    }
   });
 
   test('f3: Rank3 jsonb inList fragment is shared and the native mirror is untouched', () => {
@@ -88,21 +81,21 @@ describe('Inventory read-tail r46 dedupe', () => {
   test('f4: locks, count sources/adapters, native registry and r11-r45 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'posInitialPhysicalSchemaReadySql',
-      'mfgInitialPhysicalSchemaReadySql', 'schemaReadySql', 'countMarkedExistsSql', 'countSourceProofSql',
+      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
+      'countMarkedExistsSql', 'countSourceProofSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
       'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
       'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
       'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
       'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql', 'childLineOwnerExistsSql',
+      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
       'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
+      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
       'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
+      'reservedAvailabilitySumSql',
       'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
       'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
       'transitEventQuantitySumSql', 'inList',
@@ -139,7 +132,12 @@ describe('Inventory read-tail r46 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    // This slice retires 15 owner-local SELECT tokens: 7 in attachment-read-sources
+    // (five target images plus the shared jsonb/aggregate helpers), the schema
+    // readiness builder, the record id-existence builder, the transfer/transit
+    // purchase source branch, the commerce entrypoint lot read, the attachment
+    // owner guard builder and the now-unused child-line/lot-id image helpers.
+    expect(total).toBe(229);
     expect(total).toBeLessThan(299);
   });
 });

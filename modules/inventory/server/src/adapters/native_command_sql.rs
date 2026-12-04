@@ -1150,6 +1150,112 @@ const READ_TRANSIT_ATTACHMENT_IMAGE: NativeStatement = NativeStatement {
     scope: "holding",
 };
 
+/// Native successor of the fixed attachment-source image reads. Each target is
+/// a distinct owner statement over Inventory's own document/child tables; the
+/// caller selects the kind and executes it on its already-open unit.
+pub const RD_ATTACHMENT_IMAGE_STOCK_COUNT: &str = "inventory_rd_attachment_image_stock_count";
+const READ_ATTACHMENT_IMAGE_STOCK_COUNT: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_IMAGE_STOCK_COUNT,
+    sql: r#"SELECT jsonb_build_object('count',to_jsonb(d),'lines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_count_lines child WHERE child.count_id=d.id),'lots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_count_lot_lines child WHERE EXISTS(SELECT 1 FROM inventory_count_lines l WHERE l.id=child.count_line_id AND l.count_id=d.id)),'decisions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_count_decisions child WHERE child.count_id=d.id),'moves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_adjustment_moves child WHERE child.count_id=d.id))::text image,ARRAY[d.warehouse_id] warehouse_ids,ARRAY(SELECT product_id FROM inventory_count_lines WHERE count_id=d.id ORDER BY product_id) product_ids,ARRAY(SELECT source_lot_id FROM inventory_count_lot_lines cl JOIN inventory_count_lines l ON l.id=cl.count_line_id WHERE l.count_id=d.id AND cl.source_lot_id IS NOT NULL UNION SELECT result_lot_id FROM inventory_count_lot_lines cl JOIN inventory_count_lines l ON l.id=cl.count_line_id WHERE l.count_id=d.id) lot_ids,ARRAY[d.journal_id] journal_ids,NULL::text receipt_id,d.quality_hold_id FROM inventory_counts d WHERE d.id=? AND d.company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_ATTACHMENT_IMAGE_LANDED_COST: &str = "inventory_rd_attachment_image_landed_cost";
+const READ_ATTACHMENT_IMAGE_LANDED_COST: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_IMAGE_LANDED_COST,
+    sql: r#"SELECT jsonb_build_object('cost',to_jsonb(d),'lines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_landed_cost_lines child WHERE child.landed_cost_id=d.id),'lots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_landed_cost_lots child WHERE EXISTS(SELECT 1 FROM inventory_landed_cost_lines l WHERE l.id=child.landed_cost_line_id AND l.landed_cost_id=d.id)),'events',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_landed_cost_events child WHERE child.landed_cost_id=d.id),'moves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_landed_cost_moves child WHERE child.landed_cost_id=d.id))::text image,ARRAY[]::text[] warehouse_ids,ARRAY(SELECT product_id FROM inventory_landed_cost_lines WHERE landed_cost_id=d.id ORDER BY product_id) product_ids,ARRAY(SELECT lot_id FROM inventory_landed_cost_lots cl JOIN inventory_landed_cost_lines l ON l.id=cl.landed_cost_line_id WHERE l.landed_cost_id=d.id) lot_ids,ARRAY[d.journal_id] journal_ids,d.fulfillment_id receipt_id FROM inventory_landed_costs d WHERE d.id=? AND d.company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_ATTACHMENT_IMAGE_LOT: &str = "inventory_rd_attachment_image_lot";
+const READ_ATTACHMENT_IMAGE_LOT: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_IMAGE_LOT,
+    sql: r#"SELECT jsonb_build_object('lot',to_jsonb(d),'balances',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_lot_balances child WHERE child.lot_id=d.id),'moves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_lot_moves child WHERE child.lot_id=d.id),'receiptAllocations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_fulfillment_lot_allocations child WHERE child.lot_id=d.id),'transferAllocations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transfer_lot_allocations child WHERE child.lot_id=d.id),'transitLots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transit_lots child WHERE child.lot_id=d.id))::text image,ARRAY(SELECT warehouse_id FROM inventory_lot_balances WHERE lot_id=d.id UNION SELECT warehouse_id FROM inventory_lot_moves WHERE lot_id=d.id) warehouse_ids,ARRAY[d.product_id] product_ids,ARRAY[d.id] lot_ids,ARRAY[]::text[] journal_ids,NULL::text receipt_id FROM inventory_lots d WHERE d.id=? AND d.company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_ATTACHMENT_IMAGE_TRANSIT: &str = "inventory_rd_attachment_image_transit";
+const READ_ATTACHMENT_IMAGE_TRANSIT: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_IMAGE_TRANSIT,
+    sql: r#"SELECT jsonb_build_object('transit',to_jsonb(d),'transfer',to_jsonb(t),'sourceLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transfer_lines child WHERE child.transfer_id=t.id),'lines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transit_lines child WHERE child.transit_id=d.id),'events',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transit_events child WHERE child.transit_id=d.id),'lots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transit_lots child WHERE EXISTS(SELECT 1 FROM inventory_transit_lines l WHERE l.id=child.transit_line_id AND l.transit_id=d.id)),'lotEvents',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transit_lot_events child WHERE EXISTS(SELECT 1 FROM inventory_transit_events e WHERE e.id=child.event_id AND e.transit_id=d.id)))::text image,ARRAY[d.source_warehouse_id,d.target_warehouse_id] warehouse_ids,ARRAY(SELECT product_id FROM inventory_transit_lines WHERE transit_id=d.id ORDER BY product_id) product_ids,ARRAY(SELECT lot_id FROM inventory_transit_lots cl JOIN inventory_transit_lines l ON l.id=cl.transit_line_id WHERE l.transit_id=d.id) lot_ids,ARRAY(SELECT journal_id FROM inventory_transit_events WHERE transit_id=d.id AND journal_id IS NOT NULL) journal_ids,NULL::text receipt_id FROM inventory_transit d LEFT JOIN inventory_transfers t ON t.id=d.transfer_id AND t.company_id=d.company_id WHERE d.id=? AND d.company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_ATTACHMENT_IMAGE_TRANSFER: &str = "inventory_rd_attachment_image_transfer";
+const READ_ATTACHMENT_IMAGE_TRANSFER: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_IMAGE_TRANSFER,
+    sql: r#"SELECT jsonb_build_object('transfer',to_jsonb(d),'lines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transfer_lines child WHERE child.transfer_id=d.id),'lots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transfer_lot_allocations child WHERE EXISTS(SELECT 1 FROM inventory_transfer_lines l WHERE l.id=child.transfer_line_id AND l.transfer_id=d.id)),'moves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transfer_moves child WHERE child.transfer_id=d.id),'decisions',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transfer_decisions child WHERE child.transfer_id=d.id),'transit',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM inventory_transit child WHERE child.transfer_id=d.id AND child.company_id=d.company_id))::text image,ARRAY[d.source_warehouse_id,d.target_warehouse_id] warehouse_ids,ARRAY(SELECT product_id FROM inventory_transfer_lines WHERE transfer_id=d.id ORDER BY product_id) product_ids,ARRAY(SELECT lot_id FROM inventory_transfer_lot_allocations cl JOIN inventory_transfer_lines l ON l.id=cl.transfer_line_id WHERE l.transfer_id=d.id) lot_ids,ARRAY[]::text[] journal_ids,NULL::text receipt_id FROM inventory_transfers d WHERE d.id=? AND d.company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successors of the fixed readiness, record-existence, purchase-source
+/// and commerce-lot reads. Every statement is owner-local and executes on the
+/// caller's already-open unit with the retired binds.
+pub const RD_SCHEMA_READY_INITIAL: &str = "inventory_rd_schema_ready_initial";
+const READ_SCHEMA_READY_INITIAL: NativeStatement = NativeStatement {
+    kind: RD_SCHEMA_READY_INITIAL,
+    sql: "SELECT to_regclass('inventory_initial_physical_stock_sources') IS NOT NULL ready",
+    bind_count: 0,
+    scope: "holding",
+};
+pub const RD_SCHEMA_READY_MANUFACTURING: &str = "inventory_rd_schema_ready_manufacturing";
+const READ_SCHEMA_READY_MANUFACTURING: NativeStatement = NativeStatement {
+    kind: RD_SCHEMA_READY_MANUFACTURING,
+    sql: "SELECT to_regclass('inventory_mfg_initial_physical_sources') IS NOT NULL ready",
+    bind_count: 0,
+    scope: "holding",
+};
+pub const RD_SCHEMA_READY_POS: &str = "inventory_rd_schema_ready_pos";
+const READ_SCHEMA_READY_POS: NativeStatement = NativeStatement {
+    kind: RD_SCHEMA_READY_POS,
+    sql: "SELECT to_regclass('inventory_pos_initial_physical_sources') IS NOT NULL ready",
+    bind_count: 0,
+    scope: "holding",
+};
+pub const RD_TRANSFER_PURCHASE_SOURCE: &str = "inventory_rd_transfer_purchase_source";
+const READ_TRANSFER_PURCHASE_SOURCE: NativeStatement = NativeStatement {
+    kind: RD_TRANSFER_PURCHASE_SOURCE,
+    sql: "SELECT id,company_id,source_branch_id,target_branch_id,source_warehouse_id,target_warehouse_id,source_warehouse_version,target_warehouse_version FROM inventory_transfers\n  WHERE id=? AND company_id=? AND (?::text IS NULL OR source_branch_id=? OR target_branch_id=?)",
+    bind_count: 5,
+    scope: "holding",
+};
+pub const RD_TRANSIT_PURCHASE_SOURCE: &str = "inventory_rd_transit_purchase_source";
+const READ_TRANSIT_PURCHASE_SOURCE: NativeStatement = NativeStatement {
+    kind: RD_TRANSIT_PURCHASE_SOURCE,
+    sql: "SELECT d.id,d.company_id,d.source_branch_id,d.target_branch_id,d.source_warehouse_id,d.target_warehouse_id,d.transfer_id,d.chart_id,d.inventory_account_id,d.currency\n  FROM inventory_transit d JOIN inventory_transfers t ON t.id=d.transfer_id AND t.company_id=d.company_id\n  AND t.source_warehouse_id=d.source_warehouse_id AND t.target_warehouse_id=d.target_warehouse_id\n  AND t.source_branch_id=d.source_branch_id AND t.target_branch_id=d.target_branch_id AND t.delivery_mode='transit'\n  WHERE d.id=? AND d.company_id=? AND (?::text IS NULL OR d.source_branch_id=? OR d.target_branch_id=?)",
+    bind_count: 5,
+    scope: "holding",
+};
+pub const RD_RECORD_EXISTS_TRANSFER: &str = "inventory_rd_record_exists_transfer";
+const READ_RECORD_EXISTS_TRANSFER: NativeStatement = NativeStatement {
+    kind: RD_RECORD_EXISTS_TRANSFER,
+    sql: "SELECT 1 FROM inventory_transfers WHERE id=?",
+    bind_count: 1,
+    scope: "holding",
+};
+pub const RD_RECORD_EXISTS_TRANSIT: &str = "inventory_rd_record_exists_transit";
+const READ_RECORD_EXISTS_TRANSIT: NativeStatement = NativeStatement {
+    kind: RD_RECORD_EXISTS_TRANSIT,
+    sql: "SELECT 1 FROM inventory_transit WHERE id=?",
+    bind_count: 1,
+    scope: "holding",
+};
+pub const RD_RECORD_EXISTS_LANDED_COST: &str = "inventory_rd_record_exists_landed_cost";
+const READ_RECORD_EXISTS_LANDED_COST: NativeStatement = NativeStatement {
+    kind: RD_RECORD_EXISTS_LANDED_COST,
+    sql: "SELECT 1 FROM inventory_landed_costs WHERE id=?",
+    bind_count: 1,
+    scope: "holding",
+};
+pub const RD_COMMERCE_LOT_RECORDS: &str = "inventory_rd_commerce_lot_records";
+const READ_COMMERCE_LOT_RECORDS: NativeStatement = NativeStatement {
+    kind: RD_COMMERCE_LOT_RECORDS,
+    sql: "SELECT DISTINCT l.id,l.version,l.lot_code,l.serial_number,l.status,p.sku,p.name FROM inventory_lots l JOIN inventory_lot_balances b ON b.lot_id=l.id JOIN (SELECT id,branch_id FROM commerce_warehouses) w ON w.id=b.warehouse_id JOIN (SELECT id,sku,name FROM commerce_products) p ON p.id=l.product_id WHERE l.company_id=? AND (?::text IS NULL OR w.branch_id=?) ORDER BY p.sku,l.lot_code NULLS LAST,l.serial_number NULLS LAST,l.id LIMIT 250",
+    bind_count: 3,
+    scope: "holding",
+};
+
 /// Owner-owned caller-unit command-assertion conditions. A guard is a fixed
 /// boolean condition, never a business write; the axum guard route wraps it in
 /// the transaction-local `command_assertions` INSERT for the caller's key and
@@ -1169,6 +1275,11 @@ pub const GUARD_LOT_BALANCE_TUPLE: &str = "inventory_guard_lot_balance_tuple";
 pub const GUARD_COMMERCE_ORDER_LINE_AVAILABLE: &str = "inventory_guard_commerce_order_line_available";
 pub const GUARD_TRANSFER_FILE_OWNER: &str = "inventory_guard_transfer_file_owner";
 pub const GUARD_TRANSIT_FILE_OWNER: &str = "inventory_guard_transit_file_owner";
+pub const GUARD_ATTACHMENT_OWNER_COUNTS: &str = "inventory_guard_attachment_owner_counts";
+pub const GUARD_ATTACHMENT_OWNER_TRANSFERS: &str = "inventory_guard_attachment_owner_transfers";
+pub const GUARD_ATTACHMENT_OWNER_TRANSIT: &str = "inventory_guard_attachment_owner_transit";
+pub const GUARD_ATTACHMENT_OWNER_LOTS: &str = "inventory_guard_attachment_owner_lots";
+pub const GUARD_ATTACHMENT_OWNER_LANDED_COSTS: &str = "inventory_guard_attachment_owner_landed_costs";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -1209,6 +1320,31 @@ const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: GUARD_TRANSIT_FILE_OWNER,
         condition: r#"(SELECT (to_jsonb(transfer_file_source)-'version'-'updated_at')::text image FROM inventory_transit transfer_file_source WHERE id=? AND company_id=?)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_ATTACHMENT_OWNER_COUNTS,
+        condition: "EXISTS(SELECT 1 FROM inventory_counts WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_ATTACHMENT_OWNER_TRANSFERS,
+        condition: "EXISTS(SELECT 1 FROM inventory_transfers WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_ATTACHMENT_OWNER_TRANSIT,
+        condition: "EXISTS(SELECT 1 FROM inventory_transit WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_ATTACHMENT_OWNER_LOTS,
+        condition: "EXISTS(SELECT 1 FROM inventory_lots WHERE id=? AND company_id=? AND version=?)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_ATTACHMENT_OWNER_LANDED_COSTS,
+        condition: "EXISTS(SELECT 1 FROM inventory_landed_costs WHERE id=? AND company_id=? AND version=?)",
         bind_count: 3,
     },
 ];
@@ -1320,6 +1456,20 @@ pub fn is_read(kind: &str) -> bool {
             | RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS
             | RD_TRANSFER_ATTACHMENT_IMAGE
             | RD_TRANSIT_ATTACHMENT_IMAGE
+            | RD_ATTACHMENT_IMAGE_STOCK_COUNT
+            | RD_ATTACHMENT_IMAGE_LANDED_COST
+            | RD_ATTACHMENT_IMAGE_LOT
+            | RD_ATTACHMENT_IMAGE_TRANSIT
+            | RD_ATTACHMENT_IMAGE_TRANSFER
+            | RD_SCHEMA_READY_INITIAL
+            | RD_SCHEMA_READY_MANUFACTURING
+            | RD_SCHEMA_READY_POS
+            | RD_TRANSFER_PURCHASE_SOURCE
+            | RD_TRANSIT_PURCHASE_SOURCE
+            | RD_RECORD_EXISTS_TRANSFER
+            | RD_RECORD_EXISTS_TRANSIT
+            | RD_RECORD_EXISTS_LANDED_COST
+            | RD_COMMERCE_LOT_RECORDS
     )
 }
 
@@ -1402,6 +1552,20 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS => Some(&READ_PRODUCTION_AVAILABLE_MATERIAL_LOTS),
         RD_TRANSFER_ATTACHMENT_IMAGE => Some(&READ_TRANSFER_ATTACHMENT_IMAGE),
         RD_TRANSIT_ATTACHMENT_IMAGE => Some(&READ_TRANSIT_ATTACHMENT_IMAGE),
+        RD_ATTACHMENT_IMAGE_STOCK_COUNT => Some(&READ_ATTACHMENT_IMAGE_STOCK_COUNT),
+        RD_ATTACHMENT_IMAGE_LANDED_COST => Some(&READ_ATTACHMENT_IMAGE_LANDED_COST),
+        RD_ATTACHMENT_IMAGE_LOT => Some(&READ_ATTACHMENT_IMAGE_LOT),
+        RD_ATTACHMENT_IMAGE_TRANSIT => Some(&READ_ATTACHMENT_IMAGE_TRANSIT),
+        RD_ATTACHMENT_IMAGE_TRANSFER => Some(&READ_ATTACHMENT_IMAGE_TRANSFER),
+        RD_SCHEMA_READY_INITIAL => Some(&READ_SCHEMA_READY_INITIAL),
+        RD_SCHEMA_READY_MANUFACTURING => Some(&READ_SCHEMA_READY_MANUFACTURING),
+        RD_SCHEMA_READY_POS => Some(&READ_SCHEMA_READY_POS),
+        RD_TRANSFER_PURCHASE_SOURCE => Some(&READ_TRANSFER_PURCHASE_SOURCE),
+        RD_TRANSIT_PURCHASE_SOURCE => Some(&READ_TRANSIT_PURCHASE_SOURCE),
+        RD_RECORD_EXISTS_TRANSFER => Some(&READ_RECORD_EXISTS_TRANSFER),
+        RD_RECORD_EXISTS_TRANSIT => Some(&READ_RECORD_EXISTS_TRANSIT),
+        RD_RECORD_EXISTS_LANDED_COST => Some(&READ_RECORD_EXISTS_LANDED_COST),
+        RD_COMMERCE_LOT_RECORDS => Some(&READ_COMMERCE_LOT_RECORDS),
         _ => None,
     }
 }
@@ -1520,6 +1684,20 @@ mod tests {
             RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS,
             RD_TRANSFER_ATTACHMENT_IMAGE,
             RD_TRANSIT_ATTACHMENT_IMAGE,
+            RD_ATTACHMENT_IMAGE_STOCK_COUNT,
+            RD_ATTACHMENT_IMAGE_LANDED_COST,
+            RD_ATTACHMENT_IMAGE_LOT,
+            RD_ATTACHMENT_IMAGE_TRANSIT,
+            RD_ATTACHMENT_IMAGE_TRANSFER,
+            RD_SCHEMA_READY_INITIAL,
+            RD_SCHEMA_READY_MANUFACTURING,
+            RD_SCHEMA_READY_POS,
+            RD_TRANSFER_PURCHASE_SOURCE,
+            RD_TRANSIT_PURCHASE_SOURCE,
+            RD_RECORD_EXISTS_TRANSFER,
+            RD_RECORD_EXISTS_TRANSIT,
+            RD_RECORD_EXISTS_LANDED_COST,
+            RD_COMMERCE_LOT_RECORDS,
         ] {
             assert!(is_read(kind));
             let read = read_statement(kind).expect("read kind");
@@ -2026,7 +2204,7 @@ mod tests {
     /// owner guard wraps the same image literal the read kind returns.
     #[test]
     fn count_attachment_guards_are_fixed_select_conditions() {
-        assert_eq!(GUARDS.len(), 8);
+        assert_eq!(GUARDS.len(), 13);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"), "{}", guard.kind);
@@ -2089,6 +2267,52 @@ mod tests {
         for (kind, binds, hash) in guards {
             let guard = guard_statement(kind).expect("guard kind");
             assert_eq!(guard.bind_count, binds, "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(guard.condition.as_bytes())), hash, "{kind}");
+        }
+    }
+
+    /// Byte-parity pins for the fixed residual reads moved in r49: attachment
+    /// source images, schema readiness, record existence, purchase sources,
+    /// commerce lot records and the attachment-owner version guards. Each hash
+    /// is the SHA-256 of the exact TypeScript literal the native plan replaced.
+    #[test]
+    fn residual_fixed_read_plans_match_owner_literals() {
+        use sha2::{Digest, Sha256};
+        let reads = [
+            (RD_ATTACHMENT_IMAGE_STOCK_COUNT, 2, "3a38586dcb5ae4485e25e7d0f7da4f86caab2cd6e680a357e9f34657cbda0c02"),
+            (RD_ATTACHMENT_IMAGE_LANDED_COST, 2, "acb47ad9497af9461af6bbcf77a30e9c280a7b26060e57ff461f444c974375c6"),
+            (RD_ATTACHMENT_IMAGE_LOT, 2, "036836c46827cd1fad86d6966799e8ff6b996ec6d1d0fa9edec054c2959b2d66"),
+            (RD_ATTACHMENT_IMAGE_TRANSIT, 2, "a5629c304a13306f2a9692f1ae9c17d957c8c434a027d937e667cea275421c52"),
+            (RD_ATTACHMENT_IMAGE_TRANSFER, 2, "3dce4afbe9d4a37f03a504ff05d0df7fb5a5a3e396406ec664ea2af2715efb0d"),
+            (RD_SCHEMA_READY_INITIAL, 0, "8e6bc21c6d5f1da7cdfae0f6f95f35f6e0940d1c27dc5f94cb5054d208851416"),
+            (RD_SCHEMA_READY_MANUFACTURING, 0, "3f2a83929f0ba5927a4a2e27614a7ac3a2336f72c33594389f3660b4f274da06"),
+            (RD_SCHEMA_READY_POS, 0, "514ac56a5e239321cf73674c65a3f6808d09eaa60b6a450e0b81e47101975a74"),
+            (RD_TRANSFER_PURCHASE_SOURCE, 5, "ddc155289c3052c71810b6aa50c03580820bdca8643def2d41b073aebe2447fc"),
+            (RD_TRANSIT_PURCHASE_SOURCE, 5, "fcb8b71df53dc0c564761a70c2878d05d389f96ba9190d2fea6132a80e5e2abc"),
+            (RD_RECORD_EXISTS_TRANSFER, 1, "442f71a64fe6572e77e21c4e84fce32c3bd8bca4145809520d076d76e8f53cd0"),
+            (RD_RECORD_EXISTS_TRANSIT, 1, "a72fc3851adc90618ecdbfebcaa84580f5949185a10789377b434f36501c5453"),
+            (RD_RECORD_EXISTS_LANDED_COST, 1, "e39707d9d02d95547b9520081a24842010609a10e4f398a5c8d151400875f2b2"),
+            (RD_COMMERCE_LOT_RECORDS, 3, "c0861bc65018e7de73b04f5c9a56409aea1f7c748c77eb5fb481f65a96ecfc4f"),
+        ];
+        for (kind, binds, hash) in reads {
+            let read = read_statement(kind).expect("read kind");
+            assert!(is_read(kind), "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.scope, "holding", "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(read.sql.as_bytes())), hash, "{kind}");
+        }
+        let guards = [
+            (GUARD_ATTACHMENT_OWNER_COUNTS, 3, "2c5c55045658c189bc205dffc1c90c84455b5a4643a72e28d3e9ef452fb35fe0"),
+            (GUARD_ATTACHMENT_OWNER_TRANSFERS, 3, "3354eaeb62d79884f6a37b48931b6d6aec076f90d1199bc4487e7825dc168554"),
+            (GUARD_ATTACHMENT_OWNER_TRANSIT, 3, "9db7130735ed9dd6e51fc868a3a5c7159eed0a841b5dc290379edfddc9b08f50"),
+            (GUARD_ATTACHMENT_OWNER_LOTS, 3, "a964c24d02638d3b3368a13bc574d7656d8342e715ed7fcbaa66cca506481529"),
+            (GUARD_ATTACHMENT_OWNER_LANDED_COSTS, 3, "5157b6925f252e24efb9663a73e0113864bb76bc1539956a828d225db256f8bc"),
+        ];
+        for (kind, binds, hash) in guards {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.bind_count, binds, "{kind}");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}");
             assert_eq!(format!("{:x}", Sha256::digest(guard.condition.as_bytes())), hash, "{kind}");
         }
     }

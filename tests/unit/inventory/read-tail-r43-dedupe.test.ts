@@ -92,21 +92,21 @@ describe('Inventory read-tail r43 dedupe', () => {
   test('f5: locks, count sources/adapters, native registry and r11-r42 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'posInitialPhysicalSchemaReadySql',
-      'mfgInitialPhysicalSchemaReadySql', 'countMarkedExistsSql', 'countSourceProofSql',
+      'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql',
+      'countMarkedExistsSql', 'countSourceProofSql',
       'countCreateMarkedRowsSql', 'countMarkedJournalSql', 'allInitialPhysicalStockMarkedRowsSql',
       'countInitialMarkedExistsSql', 'initialPhysicalCountJournalSql', 'initialPhysicalCountFinanceImagesSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'transitLossDecisionPendingSql',
       'reservedStockAggSql', 'qualityHeldExistsSql', 'initialPhysicalCountImageSql',
       'activeQualityHoldExistsSql', 'pendingLossSumSql', 'stockMoveSumSql',
       'countInitialPhysicalSourceMarkersSql', 'postedInitialPhysicalStockSourceSql', 'sourceRowsExistsSql',
-      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql', 'childLineOwnerExistsSql',
+      'attachmentSourceProofExistsSql', 'sourceExistsSql', 'journalLineSumSql',
       'nativeRecordExistsSql', 'branchScopeTupleSql', 'scopeExistsSql', 'journalAccountLineExistsSql',
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
-      'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
+      'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'stockPositionSourcesSql', 'inventoryMovementEvidenceRowsSql',
-      'stockSourceColumnsSql', 'attachmentOwnerVersionGuardSql',
-      'attachmentLotIdsSql', 'reservedAvailabilitySumSql', 'clockCteSql',
+      'stockSourceColumnsSql',
+      'reservedAvailabilitySumSql', 'clockCteSql',
       'packageObligationCountHeadSql', 'countScopeRowsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const file of HEAD_FILES) expect(adapter(file)).toContain('JOIN command_receipts receipt');

@@ -65,11 +65,10 @@ describe('Inventory read-tail r39 dedupe', () => {
       'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
       'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql', 'recordIdExistsSql',
+      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
       'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
-      'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     expect(shared).toContain('WITH ${alias}_clock AS MATERIALIZED (SELECT ${packageClockSql} now_ms)');
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");

@@ -69,7 +69,7 @@ describe('Inventory read-tail r35 parameterized lot-balance guard dedupe', () =>
       'reservedWarehouseProductQtySql', 'singleCountLineMarkerSql', 'initialPhysicalCountJournalSql',
       'childJsonAggSql', 'childJoinJsonAggSql', 'terminalReceiptMatchSql', 'reservedStockAggSql',
       'activeQualityHoldExistsSql', 'stockMoveSumSql', 'sourceScopeRowsSql', 'scopeExistsSql',
-      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql', 'recordIdExistsSql',
+      'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql',
     ]) expect(shared).toContain(`export const ${helper}`);

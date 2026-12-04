@@ -100,7 +100,7 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
   test('f4: locks, native kinds and r45-r53 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'schemaReadySql', 'inList', 'reservationsCteHeadSql',
+      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql',
       'markedCountExistsSql', 'countSelectHeadSql', 'initialPhysicalCountJournalSql',
       'evidencePositionRowsSql', 'countEvidenceRowHeadSql',
       'sourceImagesHeadSql', 'countAuthorityScopeSql',
@@ -131,7 +131,7 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     // kind-parameterized owner-local renderer: 3 source tokens -> 1, i.e. 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    expect(total).toBe(229);
     expect(total).toBeLessThan(299);
   });
 });

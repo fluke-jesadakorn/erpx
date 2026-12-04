@@ -101,9 +101,28 @@ export const INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_LINE = 'inventory_rd_comme
 export const INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS = 'inventory_rd_production_available_material_lots';
 export const INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE = 'inventory_rd_transfer_attachment_image';
 export const INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE = 'inventory_rd_transit_attachment_image';
+export const INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT = 'inventory_rd_attachment_image_stock_count';
+export const INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST = 'inventory_rd_attachment_image_landed_cost';
+export const INVENTORY_RD_ATTACHMENT_IMAGE_LOT = 'inventory_rd_attachment_image_lot';
+export const INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT = 'inventory_rd_attachment_image_transit';
+export const INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER = 'inventory_rd_attachment_image_transfer';
+export const INVENTORY_RD_SCHEMA_READY_INITIAL = 'inventory_rd_schema_ready_initial';
+export const INVENTORY_RD_SCHEMA_READY_MANUFACTURING = 'inventory_rd_schema_ready_manufacturing';
+export const INVENTORY_RD_SCHEMA_READY_POS = 'inventory_rd_schema_ready_pos';
+export const INVENTORY_RD_TRANSFER_PURCHASE_SOURCE = 'inventory_rd_transfer_purchase_source';
+export const INVENTORY_RD_TRANSIT_PURCHASE_SOURCE = 'inventory_rd_transit_purchase_source';
+export const INVENTORY_RD_RECORD_EXISTS_TRANSFER = 'inventory_rd_record_exists_transfer';
+export const INVENTORY_RD_RECORD_EXISTS_TRANSIT = 'inventory_rd_record_exists_transit';
+export const INVENTORY_RD_RECORD_EXISTS_LANDED_COST = 'inventory_rd_record_exists_landed_cost';
+export const INVENTORY_RD_COMMERCE_LOT_RECORDS = 'inventory_rd_commerce_lot_records';
 export const INVENTORY_GUARD_COMMERCE_ORDER_LINE_AVAILABLE = 'inventory_guard_commerce_order_line_available';
 export const INVENTORY_GUARD_TRANSFER_FILE_OWNER = 'inventory_guard_transfer_file_owner';
 export const INVENTORY_GUARD_TRANSIT_FILE_OWNER = 'inventory_guard_transit_file_owner';
+export const INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS = 'inventory_guard_attachment_owner_counts';
+export const INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSFERS = 'inventory_guard_attachment_owner_transfers';
+export const INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSIT = 'inventory_guard_attachment_owner_transit';
+export const INVENTORY_GUARD_ATTACHMENT_OWNER_LOTS = 'inventory_guard_attachment_owner_lots';
+export const INVENTORY_GUARD_ATTACHMENT_OWNER_LANDED_COSTS = 'inventory_guard_attachment_owner_landed_costs';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'INVENTORY_NATIVE_READ_UNAVAILABLE', 'The native Inventory read service is unavailable.');

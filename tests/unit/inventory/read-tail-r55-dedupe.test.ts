@@ -76,9 +76,10 @@ describe('Inventory read-tail r55 command-receipt guard dedupe', () => {
   test('f4: locks, native kinds and r45-r54 helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'transitEventQuantitySumSql', 'schemaReadySql', 'inList', 'reservationsCteHeadSql',
+      'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql',
       'markedCountExistsSql', 'countSelectHeadSql',
-      'initialPhysicalCountJournalSql', 'evidencePositionRowsSql',       'countEvidenceRowHeadSql', 'sourceImagesHeadSql',       'countAuthorityScopeSql', 'packageObligationStockHeadSql',
+      'initialPhysicalCountJournalSql', 'evidencePositionRowsSql', 'countEvidenceRowHeadSql',
+      'sourceImagesHeadSql', 'countAuthorityScopeSql', 'packageObligationStockHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The FOR SHARE lock literals are intentionally not folded.
     expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
@@ -105,7 +106,7 @@ describe('Inventory read-tail r55 command-receipt guard dedupe', () => {
     // -> 1, i.e. 298 -> 297.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(244);
+    expect(total).toBe(229);
     expect(total).toBeLessThan(297);
   });
 });

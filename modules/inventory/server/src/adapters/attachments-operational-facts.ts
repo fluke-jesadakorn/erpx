@@ -1,9 +1,8 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
-import {nativeInventoryReadFirst,INVENTORY_RD_ATTACHMENT_OPERATIONAL_TRANSFER} from './native-inventory-read';
-import {attachmentOwnerVersionGuardSql} from './read-tail-sql';
+import {nativeInventoryReadFirst,INVENTORY_RD_ATTACHMENT_OPERATIONAL_TRANSFER,INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSFERS,INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSIT,INVENTORY_GUARD_ATTACHMENT_OWNER_LOTS,INVENTORY_GUARD_ATTACHMENT_OWNER_LANDED_COSTS,nativeInventoryGuard} from './native-inventory-read';
+const attachmentOwnerKinds:Record<string,string>={"inventory_counts":INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,"inventory_transfers":INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSFERS,"inventory_transit":INVENTORY_GUARD_ATTACHMENT_OWNER_TRANSIT,"inventory_lots":INVENTORY_GUARD_ATTACHMENT_OWNER_LOTS,"inventory_landed_costs":INVENTORY_GUARD_ATTACHMENT_OWNER_LANDED_COSTS};
 const versionOwners:Record<string,string>={};
 const allowedTargets=new Set<string>([]);
 function remainingOperationalAttachmentTargetVersionGuard(
@@ -18,13 +17,9 @@ function remainingOperationalAttachmentTargetVersionGuard(
 if(!allowedTargets.has(targetType))return null;
   const table = versionOwners[targetType];
   if (!table) return null;
-  return assertion(
-    db,
-    commandId,
-    `attachment-owner-${index}`,
-    attachmentOwnerVersionGuardSql(table),
-    [targetId, companyId, version],
-  );
+  const kind = attachmentOwnerKinds[table];
+  if (!kind) return null;
+  return nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version]);
 }
 function remainingOperationalAttachmentRecordVersionStep(
   db: SqlDatabase,

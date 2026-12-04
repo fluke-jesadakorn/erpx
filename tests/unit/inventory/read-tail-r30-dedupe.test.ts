@@ -51,13 +51,11 @@ describe('Inventory read-tail r30 parameterized child-line dedupe', () => {
       'sourceScopeRowsSql',
       'scopeExistsSql',
       'journalAccountLineExistsSql',
-      'childLineOwnerExistsSql',
       'nativeRecordExistsSql',
       'branchScopeTupleSql',
       'pendingLossSumSql',
       'transitLossDecisionPendingSql',
       'evidencePositionRowsSql',
-      'recordIdExistsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

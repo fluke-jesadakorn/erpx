@@ -1,5 +1,6 @@
 import "server-only";
-import {scopeAllowedSql,transferDetailHeadSql} from './read-tail-sql';
+import {scopeAllowedSql} from './read-tail-sql';
+import {nativeInventoryReadFirst,INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE} from './native-inventory-read';
 import {purchaseReplayExists} from './native-replay-probe';
 import {transferStatus} from './native-scoped-field';
 import {randomUUID} from "node:crypto";
@@ -21,15 +22,9 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 type Actor=Pick<WorkContext,"userId"|"assignmentId"|"role"|"companyId"|"branchId"|"departmentId"|"authority"|"iam">;
 export type TransferPurchaseTarget={kind:"transfer"|"transit";id:string};
 type Source={id:string;company_id:string;source_branch_id:string;target_branch_id:string;source_warehouse_id:string;target_warehouse_id:string;transfer_id?:string;chart_id?:string;inventory_account_id?:string;currency?:string;source_warehouse_version?:number;target_warehouse_version?:number};
-async function source(database:SqlDatabase,actor:Actor,target:TransferPurchaseTarget){
- const query=target.kind==="transfer"?`SELECT id,company_id,source_branch_id,target_branch_id,source_warehouse_id,target_warehouse_id,source_warehouse_version,target_warehouse_version FROM inventory_transfers
-  WHERE id=? AND company_id=? AND (?::text IS NULL OR source_branch_id=? OR target_branch_id=?)`:
- `${transferDetailHeadSql}d.target_branch_id,d.source_warehouse_id,d.target_warehouse_id,d.transfer_id,d.chart_id,d.inventory_account_id,d.currency
-  FROM inventory_transit d JOIN inventory_transfers t ON t.id=d.transfer_id AND t.company_id=d.company_id
-  AND t.source_warehouse_id=d.source_warehouse_id AND t.target_warehouse_id=d.target_warehouse_id
-  AND t.source_branch_id=d.source_branch_id AND t.target_branch_id=d.target_branch_id AND t.delivery_mode='transit'
-  WHERE d.id=? AND d.company_id=? AND (?::text IS NULL OR d.source_branch_id=? OR d.target_branch_id=?)`;
- const row=await database.prepare(query).bind(target.id,actor.companyId,actor.branchId,actor.branchId,actor.branchId).first<Source>();
+export async function transferPurchaseSource(database:SqlDatabase,actor:Actor,target:TransferPurchaseTarget){
+ const kind=target.kind==="transfer"?INVENTORY_RD_TRANSFER_PURCHASE_SOURCE:INVENTORY_RD_TRANSIT_PURCHASE_SOURCE;
+ const row=await nativeInventoryReadFirst<Source>(kind,[target.id,actor.companyId,actor.branchId,actor.branchId,actor.branchId],database);
  if(!row)throw new ApiError(404,target.kind==="transfer"?"TRANSFER_NOT_FOUND":"TRANSIT_NOT_FOUND","This warehouse movement is unavailable in the current workspace.");
  return row;
 }
@@ -55,7 +50,7 @@ export async function transferPurchaseControls(actor:WorkContext){return transfe
 export async function requireTransferPurchasedRead(database:SqlDatabase,actor:Actor,target?:TransferPurchaseTarget){
  const access=await transferSourceAccess(database,actor);
  if(access&&!access.history)throw new ApiError(403,"PACKAGE_REQUIRED","Warehouse transfers require the Supply purchase or retained history.");
- if(access&&target)await source(database,actor,target);
+ if(access&&target)await transferPurchaseSource(database,actor,target);
  return access;
 }
 export async function transferDocumentFlow(database:SqlDatabase,actor:Actor,view:FlowView){
@@ -71,7 +66,7 @@ export async function withTransferPurchasedCommand<Result>(owner:SqlDatabase,act
  try{return await owner.transaction(async database=>{
   await database.batch(companyPurchaseReadLocks(database,actor.companyId));
   const replay=await purchaseReplayExists(database,command.key,command.operation,command.target.id,actor.userId,actor.companyId);
-  const before=command.existing||replay?await source(database,actor,command.target):null;
+  const before=command.existing||replay?await transferPurchaseSource(database,actor,command.target):null;
   const flow=command.flowStep?await transferStatus(database,command.target.id,actor.companyId):null;
   const flowNew=command.flowStep&&(command.saveDefault||["draft","rejected"].includes(flow?.status??"")||command.flowStep==="draft");
   const purpose=replay?"history" as const:flowNew?"new-work" as const:command.purpose;
@@ -82,7 +77,7 @@ export async function withTransferPurchasedCommand<Result>(owner:SqlDatabase,act
   await database.batch(boundaries.flatMap(item=>item.boundary.before));
   const result=await run(database);
   await flushFinanceDeferredEffects(database);
-  const after=await source(database,actor,command.target);
+  const after=await transferPurchaseSource(database,actor,command.target);
   if(before&&Object.keys(before).filter(field=>!field.endsWith("_warehouse_version") && !(command.refreshRoute && ["source_branch_id","target_branch_id"].includes(field))).some(field=>before[field as keyof Source]!==after[field as keyof Source]))throw new ApiError(409,"TRANSFER_SOURCE_CHANGED","The original source, target or custody ownership changed.");
   await current(database,actor,key,command.permissions);
   const locations=command.warehousePolicy==="both"?["source","target"] as const:command.warehousePolicy?[command.warehousePolicy]:[];

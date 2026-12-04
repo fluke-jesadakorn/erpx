@@ -1,6 +1,17 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {INVENTORY_RD_ATTACHMENT_LOT_IMAGE,INVENTORY_RD_ATTACHMENT_QUALITY_IMAGE,INVENTORY_RD_COUNT_ATTACHMENT_IMAGE,INVENTORY_RD_COUNT_ATTACHMENT_QUALITY_IMAGE,INVENTORY_RD_COUNT_RECORD_EXISTS,INVENTORY_RD_LOT_BALANCE_VERSION,INVENTORY_RD_STOCK_HISTORY_EXISTS,INVENTORY_RD_TRANSFER_STATUS,nativeInventoryReadFirst} from './native-inventory-read';
+import {INVENTORY_RD_ATTACHMENT_LOT_IMAGE,INVENTORY_RD_ATTACHMENT_QUALITY_IMAGE,INVENTORY_RD_COUNT_ATTACHMENT_IMAGE,INVENTORY_RD_COUNT_ATTACHMENT_QUALITY_IMAGE,INVENTORY_RD_COUNT_RECORD_EXISTS,INVENTORY_RD_LOT_BALANCE_VERSION,INVENTORY_RD_STOCK_HISTORY_EXISTS,INVENTORY_RD_TRANSFER_STATUS,INVENTORY_RD_SCHEMA_READY_INITIAL,INVENTORY_RD_SCHEMA_READY_MANUFACTURING,INVENTORY_RD_SCHEMA_READY_POS,INVENTORY_RD_RECORD_EXISTS_TRANSFER,INVENTORY_RD_RECORD_EXISTS_TRANSIT,INVENTORY_RD_RECORD_EXISTS_LANDED_COST,nativeInventoryReadFirst} from './native-inventory-read';
+const schemaKinds={initial:INVENTORY_RD_SCHEMA_READY_INITIAL,manufacturing:INVENTORY_RD_SCHEMA_READY_MANUFACTURING,pos:INVENTORY_RD_SCHEMA_READY_POS} as const;
+const recordKinds={transfer:INVENTORY_RD_RECORD_EXISTS_TRANSFER,transit:INVENTORY_RD_RECORD_EXISTS_TRANSIT,"landed-cost":INVENTORY_RD_RECORD_EXISTS_LANDED_COST} as const;
+/** Owner-native r49 readiness probe. The Rust plan owns the whitelisted
+ * `to_regclass` text; the caller selects only the fixed source kind. */
+export async function schemaReady(database:SqlDatabase,source:keyof typeof schemaKinds):Promise<boolean>{
+  return (await nativeInventoryReadFirst<{ready:boolean}>(schemaKinds[source],[],database))?.ready===true;
+}
+/** Owner-native r49 record-existence probe used before a purchased read. */
+export async function inventoryRecordExists(database:SqlDatabase,kind:keyof typeof recordKinds,id:string):Promise<boolean>{
+  return !!(await nativeInventoryReadFirst<Record<string,unknown>>(recordKinds[kind],[id],database));
+}
 
 /** Owner-native successors of the r33 scoped-field point reads. The Rust
  * registry owns every byte-identical statement; these bridges emit no SQL and

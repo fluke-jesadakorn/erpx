@@ -5,8 +5,8 @@ import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {initialEntryClockAssignmentsSql,mfgInitialPhysicalSchemaReadySql} from './read-tail-sql';
-import {stockHistoryExists} from './native-scoped-field';
+import {initialEntryClockAssignmentsSql} from './read-tail-sql';
+import {stockHistoryExists,schemaReady} from './native-scoped-field';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {manufacturingInitialPhysicalStockCommerceSource,initialPhysicalStockMasterChoices,initialPhysicalStockMasterSource} from '@erpx/commerce-server/public/manufacturing-initial-physical-stock-sources';
@@ -28,7 +28,7 @@ const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).d
 const authorityImage=(actor:WorkContext)=>[actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam?.queuedAssignmentVersion,actor.iam?.identityVersion,actor.iam?.roleRevision,actor.iam?.hrAppointmentVersion];
 function empty(actor:WorkContext,reason:ManufacturingInitialPhysicalStockCountView['unavailableReason']):ManufacturingInitialPhysicalStockCountView{return {companyId:actor.companyId,available:false,currency:null,documentCurrency:null,contextKey:null,unavailableReason:reason,canPrepare:false,canCreateWarehouse:false,canCreateProduct:false,selection:{warehouseId:null,productId:null,countDate:null},readiness:{schemaAvailable:false,postingConfigured:false,varianceAccountAvailable:false,postingPeriodAvailable:false},warehouses:[],branches:[],products:[],record:null};}
 async function owner(actor:WorkContext){return (await holdingResources(actor.holdingId)).write;}
-async function schema(database:SqlDatabase){if(!await database.prepare(mfgInitialPhysicalSchemaReadySql).first<boolean>('ready'))throw new ApiError(503,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SCHEMA_REQUIRED','Install the reviewed Initial Physical Stock Count schema before using this command.');}
+async function schema(database:SqlDatabase){if(!await schemaReady(database,'manufacturing'))throw new ApiError(503,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SCHEMA_REQUIRED','Install the reviewed Initial Physical Stock Count schema before using this command.');}
 async function history(database:SqlDatabase,companyId:string,warehouseId:string,productId:string,except:string|null=null){
  return await manufacturingInitialPhysicalStockHistory(database,companyId,warehouseId,productId)||await stockHistoryExists(database,warehouseId,productId,except);
 }
@@ -54,7 +54,7 @@ export async function manufacturingInitialPhysicalStockCountWorkspace(actor:Work
  const selection=manufacturingInitialPhysicalStockCountSelectionSchema.parse(raw);
  if(actor.departmentId||!hasPermission(actor,'inventory.read'))return empty(actor,'stock-authority-required');
  return withManufacturingInitialPhysicalStockCountUnit(await owner(actor),actor,{key:`manufacturing-initial-stock-read:${randomUUID()}`,operation:'inventory.count.read',id:selection.countId,purpose:'history',readOnly:true},async(database,_proof,_replay,current)=>{
-  const base=empty(actor,null);base.available=true;base.readiness.schemaAvailable=!!await database.prepare(mfgInitialPhysicalSchemaReadySql).first<boolean>('ready');
+  const base=empty(actor,null);base.available=true;base.readiness.schemaAvailable=await schemaReady(database,'manufacturing');
   if(selection.countId){base.record=await record(database,current,selection.countId);base.currency=(JSON.parse(_proof!) as ManufacturingInitialPhysicalStockProof).currency;return base;}
   const access=await readPurchasedAccesses(database,'enforced',actor.companyId,manufacturingInitialPhysicalStockCapabilities),newWork=manufacturingInitialPhysicalStockCapabilities.every(cap=>access[cap].newWork),prepare=canPrepareCounts(current)&&newWork;
   const goods=await manufacturingInitialPhysicalStockCommerceSource(database,actor.companyId);base.documentCurrency=goods?String(goods.currency):null;base.currency=goods?String((await initialPhysicalStockCountFinanceSource(database,actor.companyId,selection.countDate??new Date().toISOString().slice(0,10))).config?.currency??'')||null:null;

@@ -14,19 +14,13 @@ export const noLotBalanceSql="NOT EXISTS(SELECT 1 FROM inventory_lot_balances WH
  * watermark, or the full optimistic-concurrency tuple). Only the literal text
  * is shared; every caller still prepares its own statement with its own binds. */
 export const lotBalanceGuardSql = (predicate:string) => `EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?${predicate})`;
-export const jsonbImageSql='SELECT jsonb_build_object(';
 /** r11: the reservations rollup and the single-count-line marker are each
  * byte-identical across their consumers; only the literal text is shared. */
 export const reservedWarehouseProductQtySql='SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli';
 export const singleCountLineMarkerSql='(SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1';
-/** r12: byte-identical schema-readiness checks, each repeated within one command.
- * Only the literal text is shared; every caller prepares its own statement. */
-/** r46: the three reviewed to_regclass schema probes share one whitelisted
- * builder. Only the table varies; every caller keeps its own prepare/bind. */
-const schemaReadyTables=new Set(['inventory_initial_physical_stock_sources','inventory_pos_initial_physical_sources','inventory_mfg_initial_physical_sources']);
-export const schemaReadySql=(table:string)=>{if(!schemaReadyTables.has(table))throw new Error(`INVENTORY_SCHEMA_READY_TABLE_NOT_ALLOWED:${table}`);return `SELECT to_regclass('${table}') IS NOT NULL ready`;};
-export const posInitialPhysicalSchemaReadySql=schemaReadySql('inventory_pos_initial_physical_sources');
-export const mfgInitialPhysicalSchemaReadySql=schemaReadySql('inventory_mfg_initial_physical_sources');
+/** r12-r49: the initial/POS/manufacturing schema-readiness probes are planned by
+ * the native read registry (`inventory_rd_schema_ready_*`); their former shared
+ * builder and statement literal are retired. */
 /** r13: byte-identical read-tail fragments. Only the literal text is shared;
  * every consumer issues its own statement with its own rows, binds and scope. */
 export const countMarkedExistsSql=(rows:string)=>`SELECT 1 FROM (${rows}) marker WHERE id=?`;
@@ -117,14 +111,6 @@ export const sourceExistsSql = (rows: string, alias: string, id: string, company
  * and independent statement. r11-r21 helpers above are left untouched. */
 export const journalLineSumSql = (column: string) =>
   `(SELECT sum(${column}) FROM finance_journal_lines WHERE journal_id=j.id)`;
-/** r23: parameterized child-line ownership EXISTS guard. A child composite row
- * (count/landed/transit/transfer lot, allocation or event) is admitted only
- * while its owning line still belongs to the parent document. The table, row
- * alias, child FK and parent FK vary per consumer; only the SQL text is shared.
- * Every caller keeps its own statement, binds and scope. r11-r22 helpers above
- * are left untouched. */
-export const childLineOwnerExistsSql = (table: string, alias: string, childFk: string, parentFk: string) =>
-  `EXISTS(SELECT 1 FROM ${table} ${alias} WHERE ${alias}.id=child.${childFk} AND ${alias}.${parentFk}=d.id)`;
 /** r24: parameterized native-record identity EXISTS guard. A records-surface
  *  filter admits a row only while its backing native Inventory document still
  *  exists. The table, row alias and id expression vary per consumer; only the
@@ -175,12 +161,9 @@ export const packageObligationDocumentRowsSql = (pending: string) =>
  *  r11-r27 helpers above are left untouched. */
 export const evidencePositionRowsSql = (rows: string, alias: string, conditions: string) =>
   `SELECT * FROM (${rows}) ${alias} WHERE ${conditions} ORDER BY warehouse_id,product_id LIMIT ?`;
-/** r29: parameterized native-record id-existence probe. A workspace record read
- *  checks its backing Inventory table by id before purchased-access enforcement.
- *  Only the table varies; every caller keeps its own bind and independent
- *  statement. r11-r28 helpers above are left untouched. */
-export const recordIdExistsSql = (table: string) =>
-  `SELECT 1 FROM ${table} WHERE id=?`;
+/** r29/r49: the record id-existence probes are planned by the native read
+ * registry (`inventory_rd_record_exists_*`); the former table-parameterized
+ * helper and its statement literal are retired. */
 /** r30: parameterized child-line row selector. The transfer lot-allocation and
  *  transit-lot reads share the same projection, single line-FK predicate and id
  *  order; only the backing table and its FK column vary. Every caller keeps its
@@ -245,23 +228,10 @@ export const inventoryMovementEvidenceRowsSql = (warehouses: string, products: s
  *  r11-r35 helpers above are left unchanged. */
 export const stockSourceColumnsSql = (column: string, table: string) =>
   `SELECT id,company_id,${column} FROM ${table}`;
-/** r37: parameterized attachment-owner version guard. The operational and
- *  service attachment facts share one byte-identical EXISTS guard on the backing
- *  Inventory document's id, company and version; only the relation and an
- *  optional extra predicate vary. Every caller keeps its own binds and
- *  independent assertion statement. The UPDATE version-step statements, locks,
- *  count sources/adapters and native registry stay untouched. r11-r36 helpers
- *  above are left unchanged. */
-export const attachmentOwnerVersionGuardSql = (table: string, extra = '') =>
-  `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?${extra ? ` AND ${extra}` : ''})`;
-/** r38: parameterized attachment child-lot id ARRAY projection. The landed-cost,
- *  transit and transfer attachment reads share one byte-identical projection of
- *  child lot ids through the owning line; only the lot relation, line relation,
- *  child FK and parent FK vary. Every caller keeps its own bind shape and
- *  independent statement. Locks, count sources/adapters, the clock CTE and the
- *  native read registry stay untouched. r11-r37 helpers above are left unchanged. */
-export const attachmentLotIdsSql = (lots: string, lines: string, lineFk: string, parentFk: string) =>
-  `ARRAY(SELECT lot_id FROM ${lots} cl JOIN ${lines} l ON l.id=cl.${lineFk} WHERE l.${parentFk}=d.id) lot_ids`;
+/** r37/r49: the attachment-owner version guards are planned by the native guard
+ *  registry (`inventory_guard_attachment_owner_*`); the former table/fragment
+ *  helper and its condition literal are retired. The version-step UPDATEs stay
+ *  in the attachment owner. r11-r36 helpers above are left unchanged. */
 /** r39: parameterized reserved-stock availability SUM. The production joined
  *  projection's reserved-stock and reserved-availability facts share one
  *  byte-identical SQL head; only the reservation alias and WHERE tail vary.
