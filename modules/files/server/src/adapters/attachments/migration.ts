@@ -1,4 +1,4 @@
-import { nativeWrite, resolveNativeEffects } from '../native-files-command';
+import { nativeFilesRead, nativeFilesReadAll, nativeWrite, resolveNativeEffects } from '../native-files-command';
 import { legacyAttachmentOwnerScope, legacyHoldingBrandCompanies } from '@erpx/files-server/adapters/attachments/migration-owner-sources';
 import type { HoldingIdentity } from '@erpx/records-server/public/attachment-migration-owner';
 import { attachmentMigrationcollaboration } from '@erpx/collaboration-server/public/attachment-migration-facts';
@@ -15,15 +15,13 @@ import { legacyAttachmentPolicy } from "@erpx/files-server/public/attachments/le
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { LegacySource } from '@erpx/files-server/domain/attachments/migration';
 import { createAttachmentMigrationApplication, type AttachmentMigrationRepository } from '@erpx/files-server/application/attachments-migration';
-import { ORPHAN_PRESERVATION_PRESENT_SQL } from '../preservation-presence-dedupe-sql';
-import { orphanReconciliationSql } from '../read-tail-r26-source-sql';
-import { STORAGE_LEDGER_PRESENCE_SQL } from '../read-tail-r29-source-sql';
-import { ledgerBytesSumSql } from '../read-tail-r31-source-sql';
-import { LEDGER_OBJECT_KEY_PROJECTION_HEAD_SQL } from '../read-tail-r42-source-sql';
-import { ORPHAN_PRESERVATION_EVENT_HEAD_SQL } from '../read-tail-r46-source-sql';
-import { PUBLICATION_ID_HEAD_SQL } from '../read-tail-r54-source-sql';
 function application(db: SqlDatabase, context?: HoldingIdentity) {
-    const database = db, repository: AttachmentMigrationRepository<SqlStatement> = { readBackfillSpecializedAttachmentsMessaging() { return attachmentMigrationcollaboration(database).readBackfillSpecializedAttachmentsMessaging(); },
+    const database = db;
+    const native = (kind: string, values: unknown[] = []) => ({
+        first: (column?: string): Promise<any> => nativeFilesRead<Record<string, unknown>>(kind, values, database).then(row => row && column ? row[column] : row),
+        all: <T = Record<string, unknown>>() => nativeFilesReadAll<T>(kind, values, database),
+    });
+    const repository: AttachmentMigrationRepository<SqlStatement> = { readBackfillSpecializedAttachmentsMessaging() { return attachmentMigrationcollaboration(database).readBackfillSpecializedAttachmentsMessaging(); },
         readBackfillSpecializedAttachmentsDocuments() { return attachmentMigrationlegal(database).readBackfillSpecializedAttachmentsDocuments(); },
         readBackfillSpecializedAttachmentsExternal() { return attachmentMigrationlegal(database).readBackfillSpecializedAttachmentsExternal(); },
         readBackfillSpecializedAttachmentsImages() { return attachmentMigrationpos(database).readBackfillSpecializedAttachmentsImages(); },
@@ -54,7 +52,7 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
         },
         stageBackfillSpecializedAttachmentsEffect16(boundAt: number | null, value: string, id: string, linkId: string) { return nativeWrite('MIG_010', [boundAt, value, id, linkId]); },
         stageBackfillSpecializedAttachmentsEffect17(boundAt: number | null, value: string, now: number, setId: string) { return nativeWrite('MIG_011', [boundAt, value, now, setId]); },
-        readBackfillLegacyAttachmentsSources() { return database.prepare("SELECT id,upload_id,owner_type,owner_id,purpose,object_key,original_name,media_type,bytes,checksum_sha256,created_by,created_at FROM attachments WHERE company_id IS NULL AND legacy_sanitized_only=false ORDER BY created_at,id").all<LegacySource>(); },
+        readBackfillLegacyAttachmentsSources() { return native('RD_FILES_MIG_LEGACY_SOURCES').all<LegacySource>(); },
         stageBackfillLegacyAttachmentsEffect(id: string) { return nativeWrite('MIG_012', [id]).run(); },
         stageBackfillLegacyAttachmentsEffect2(id: string) { return nativeWrite('MIG_013', [id]).run(); },
         stageBackfillLegacyAttachmentsEffect3(id: string) { return nativeWrite('MIG_014', [id]).run(); },
@@ -70,7 +68,7 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
         stageBackfillLegacyAttachmentsEffect9(value: string, id: string, now: number) { return nativeWrite('MIG_020', [value, id, now]); },
         stageBackfillLegacyAttachmentsEffect10(value: string, companyId: string, id: string, object_key: string, bytes: number, created_at: number) { return nativeWrite('MIG_021', [value, companyId, id, object_key, bytes, created_at]); },
         stageBackfillLegacyAttachmentsEffect11(value: string, companyId: string, id: string, linkId: string, setId: string, value2: string, now: number) { return nativeWrite('MIG_022', [value, companyId, id, linkId, setId, value2, now]); },
-        readReconcileAttachmentStorageRows() { return database.prepare("SELECT id,object_key,preview_object_key,preview_bytes,preview_checksum_sha256,bytes,checksum_sha256,source_state,company_id,legacy_sanitized_only,owner_type,owner_id,purpose,media_type FROM attachments ORDER BY id").all<{
+        readReconcileAttachmentStorageRows() { return native('RD_FILES_RECONCILE_SOURCES').all<{
             id: string;
             object_key: string;
             preview_object_key: string | null;
@@ -86,7 +84,7 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
             purpose: string;
             media_type: string;
         }>(); },
-        readReconcileAttachmentStorageScanRows() { return database.prepare("SELECT DISTINCT ON (attachment_id) attachment_id,attempt,state,result_code,error_code FROM attachment_scan_attempts ORDER BY attachment_id,attempt DESC").all<{
+        readReconcileAttachmentStorageScanRows() { return native('RD_FILES_RECONCILE_SCANS').all<{
             attachment_id: string;
             attempt: number;
             state: string;
@@ -94,52 +92,28 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
             error_code: string | null;
         }>(); },
         readReconcileAttachmentStorageEffect() {
-            return database.prepare(`SELECT link.id FROM attachment_links link JOIN attachment_sets set_row ON set_row.id=link.set_id
-    LEFT JOIN attachments source ON source.id=link.attachment_id
-    LEFT JOIN upload_intents intent ON intent.id=link.upload_intent_id
-    WHERE (link.attachment_id IS NOT NULL AND (source.id IS NULL OR source.company_id IS DISTINCT FROM set_row.company_id))
-       OR (link.upload_intent_id IS NOT NULL AND (intent.id IS NULL OR intent.company_id IS DISTINCT FROM set_row.company_id))
-    ORDER BY link.id`).all<{
+            return native('RD_FILES_RECONCILE_LINKS').all<{
                 id: string;
             }>();
         },
         readReconcileAttachmentStorageEffect2() {
-            return database.prepare(`SELECT intent.id FROM upload_intents intent
-    LEFT JOIN attachment_sets set_row ON set_row.id=intent.attachment_set_id
-    LEFT JOIN attachment_links link ON link.id=intent.attachment_link_id
-    WHERE intent.attachment_set_id IS NOT NULL AND (
-      set_row.id IS NULL OR intent.company_id IS DISTINCT FROM set_row.company_id
-      OR intent.attachment_link_id IS NULL OR link.id IS NULL OR link.set_id IS DISTINCT FROM set_row.id)
-    ORDER BY intent.id`).all<{
+            return native('RD_FILES_RECONCILE_INTENTS').all<{
                 id: string;
             }>();
         },
-        readReconcileAttachmentStorageEffect3() {
-            return database.prepare(orphanReconciliationSql('attachment_storage_ledger','ledger')).all<{
-                id: string;
-            }>();
-        },
-        readReconcileAttachmentStorageEffect4() {
-            return database.prepare(orphanReconciliationSql('attachment_derivatives','derivative')).all<{
-                id: string;
-            }>();
-        },
+        readReconcileAttachmentStorageEffect3() { return native('RD_FILES_RECONCILE_LEDGER').all(); },
+        readReconcileAttachmentStorageEffect4() { return native('RD_FILES_RECONCILE_DERIVATIVES').all(); },
         readReconcileAttachmentStorageEffect5() {
-            return database.prepare(`${PUBLICATION_ID_HEAD_SQL} FROM attachment_publications publication
-    LEFT JOIN attachment_links link ON link.id=publication.source_link_id
-    LEFT JOIN attachment_sets set_row ON set_row.id=link.set_id
-    WHERE set_row.id IS NULL OR publication.company_id IS DISTINCT FROM set_row.company_id ORDER BY publication.id`).all<{
+            return native('RD_FILES_RECONCILE_PUBLICATIONS').all<{
                 id: string;
             }>();
         },
         readReconcileAttachmentStorageStoredLedgerMatches(companyId: string | null, attachmentId: string | null, variant: string, objectKey: string, bytes: number) {
-            return database.prepare(`${STORAGE_LEDGER_PRESENCE_SQL} AND attachment_id=? AND variant=? AND object_key=? AND bytes=? AND state='stored'`).bind(companyId, attachmentId, variant, objectKey, bytes).first();
+            return native('RD_FILES_RECONCILE_STORED_LEDGER', [companyId, attachmentId, variant, objectKey, bytes]).first();
         },
-        readReconcileAttachmentStorageEffect6() { return database.prepare(ORPHAN_PRESERVATION_PRESENT_SQL).first("present"); },
+        readReconcileAttachmentStorageEffect6() { return native('RD_FILES_ORPHAN_PRESENT').first("present"); },
         readReconcileAttachmentStoragePreserved() {
-            return database.prepare(`SELECT p.* FROM attachment_orphan_preservations p
-      WHERE EXISTS(${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('preserved')})
-        AND NOT EXISTS(${ORPHAN_PRESERVATION_EVENT_HEAD_SQL('restored')})`).all<{
+            return native('RD_FILES_ORPHAN_PRESERVED').all<{
                 id: string;
                 object_key: string;
                 object_sha256: string;
@@ -150,8 +124,7 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
             }>();
         },
         readReconcileAttachmentStoragePublications() {
-            return database.prepare(`${PUBLICATION_ID_HEAD_SQL},publication.company_id,publication.derivative_object_key,publication.derivative_bytes,publication.derivative_checksum_sha256,link.attachment_id
-    FROM attachment_publications publication LEFT JOIN attachment_links link ON link.id=publication.source_link_id`).all<{
+            return native('RD_FILES_RECONCILE_PUBLICATION_ROWS').all<{
                 id: string;
                 company_id: string;
                 derivative_object_key: string;
@@ -161,9 +134,7 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
             }>();
         },
         readReconcileAttachmentStorageDerivatives() {
-            return database.prepare(`SELECT derivative.id,derivative.attachment_id,derivative.company_id,derivative.object_key,derivative.bytes,derivative.checksum_sha256
-    FROM attachment_derivatives derivative JOIN attachments source ON source.id=derivative.attachment_id
-    WHERE source.source_state<>'destroyed' ORDER BY derivative.id`).all<{
+            return native('RD_FILES_RECONCILE_DERIVATIVE_ROWS').all<{
                 id: string;
                 attachment_id: string;
                 company_id: string;
@@ -174,13 +145,13 @@ function application(db: SqlDatabase, context?: HoldingIdentity) {
         },
         readReconcileAttachmentStoragePaymentExports() { return attachmentMigrationpeoplepayroll(database).readReconcileAttachmentStoragePaymentExports(); },
         readReconcileAttachmentStoragePayrollReviewExports() { return attachmentMigrationpeoplepayroll(database).readReconcileAttachmentStoragePayrollReviewExports(); },
-        readReconcileAttachmentStorageIntents() { return database.prepare("SELECT staging_key,quarantine_key,final_key FROM upload_intents WHERE status IN ('pending','uploaded')").all<{
+        readReconcileAttachmentStorageIntents() { return native('RD_FILES_RECONCILE_UPLOAD_INTENTS').all<{
             staging_key: string;
             quarantine_key: string | null;
             final_key: string | null;
         }>(); },
-        readReconcileAttachmentStorageEffect7() { return database.prepare(ledgerBytesSumSql("state='stored'")).first("coalesce"); },
-        readReconcileAttachmentStorageEffect8() { return database.prepare(`SELECT count(*) FROM (${LEDGER_OBJECT_KEY_PROJECTION_HEAD_SQL}state='stored' GROUP BY object_key HAVING count(*)>1) duplicates`).first("count"); } };
+        readReconcileAttachmentStorageEffect7() { return native('RD_FILES_LEDGER_STORED_BYTES').first("coalesce"); },
+        readReconcileAttachmentStorageEffect8() { return native('RD_FILES_LEDGER_DUPLICATE_KEYS').first("count"); } };
     return createAttachmentMigrationApplication<SqlStatement>({ repository, clock: { now: Date.now }, policy: attachmentPolicy, legacyPolicy: legacyAttachmentPolicy, retention: attachmentRetentionSnapshot, ownerScope: source => legacyAttachmentOwnerScope(db, source, context), brandCompanies: () => legacyHoldingBrandCompanies(db), digest: value => createHash('sha256').update(value).digest('hex'), bytesDigest: buffer => sha256(new Uint8Array(buffer).slice().buffer), thumbnailChecksum: async (bytes) => createHash('sha256').update(await sharp(bytes, { limitInputPixels: 25000000, animated: false }).rotate().resize(480, 480, { fit: 'cover' }).webp({ quality: 82 }).toBuffer()).digest('hex'), preservationMetadataDigest: head => requireOrphan().preservationMetadataDigest(head), verifiedPreservedDirectory: (...args) => requireOrphan().verifiedPreservedDirectory(...args), batch: async effects => { const resolved = await resolveNativeEffects(effects, { companyId: '', key: 'files-migration', now: Date.now(), db }); return db.batch(resolved.statements); } });
 }
 import * as orphan from '@erpx/files-server/public/attachments/orphan-preservation';

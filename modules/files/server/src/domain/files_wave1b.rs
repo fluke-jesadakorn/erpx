@@ -324,6 +324,39 @@ pub const RD_FILES_SET_ALIAS: &str = "RD_FILES_SET_ALIAS";
 pub const RD_FILES_DRAFT_SET_COUNT: &str = "RD_FILES_DRAFT_SET_COUNT";
 pub const RD_FILES_SOURCE_STATE: &str = "RD_FILES_SOURCE_STATE";
 pub const RD_FILES_SETS_BOUND: &str = "RD_FILES_SETS_BOUND";
+pub const RD_FILES_MIG_LEGACY_SOURCES: &str = "RD_FILES_MIG_LEGACY_SOURCES";
+const SQL_RD_FILES_MIG_LEGACY_SOURCES: &str = "SELECT id,upload_id,owner_type,owner_id,purpose,object_key,original_name,media_type,bytes,checksum_sha256,created_by,created_at FROM attachments WHERE company_id IS NULL AND legacy_sanitized_only=false ORDER BY created_at,id"; // binds=0
+pub const RD_FILES_RECONCILE_SOURCES: &str = "RD_FILES_RECONCILE_SOURCES";
+const SQL_RD_FILES_RECONCILE_SOURCES: &str = "SELECT id,object_key,preview_object_key,preview_bytes,preview_checksum_sha256,bytes,checksum_sha256,source_state,company_id,legacy_sanitized_only,owner_type,owner_id,purpose,media_type FROM attachments ORDER BY id"; // binds=0
+pub const RD_FILES_RECONCILE_SCANS: &str = "RD_FILES_RECONCILE_SCANS";
+const SQL_RD_FILES_RECONCILE_SCANS: &str = "SELECT DISTINCT ON (attachment_id) attachment_id,attempt,state,result_code,error_code FROM attachment_scan_attempts ORDER BY attachment_id,attempt DESC"; // binds=0
+pub const RD_FILES_RECONCILE_LINKS: &str = "RD_FILES_RECONCILE_LINKS";
+const SQL_RD_FILES_RECONCILE_LINKS: &str = "SELECT link.id FROM attachment_links link JOIN attachment_sets set_row ON set_row.id=link.set_id LEFT JOIN attachments source ON source.id=link.attachment_id LEFT JOIN upload_intents intent ON intent.id=link.upload_intent_id WHERE (link.attachment_id IS NOT NULL AND (source.id IS NULL OR source.company_id IS DISTINCT FROM set_row.company_id)) OR (link.upload_intent_id IS NOT NULL AND (intent.id IS NULL OR intent.company_id IS DISTINCT FROM set_row.company_id)) ORDER BY link.id"; // binds=0
+pub const RD_FILES_RECONCILE_INTENTS: &str = "RD_FILES_RECONCILE_INTENTS";
+const SQL_RD_FILES_RECONCILE_INTENTS: &str = "SELECT intent.id FROM upload_intents intent LEFT JOIN attachment_sets set_row ON set_row.id=intent.attachment_set_id LEFT JOIN attachment_links link ON link.id=intent.attachment_link_id WHERE intent.attachment_set_id IS NOT NULL AND (set_row.id IS NULL OR intent.company_id IS DISTINCT FROM set_row.company_id OR intent.attachment_link_id IS NULL OR link.id IS NULL OR link.set_id IS DISTINCT FROM set_row.id) ORDER BY intent.id"; // binds=0
+pub const RD_FILES_RECONCILE_LEDGER: &str = "RD_FILES_RECONCILE_LEDGER";
+const SQL_RD_FILES_RECONCILE_LEDGER: &str = "SELECT ledger.id FROM attachment_storage_ledger ledger LEFT JOIN attachments source ON source.id=ledger.attachment_id WHERE source.id IS NULL OR (source.company_id IS NOT NULL AND ledger.company_id IS DISTINCT FROM source.company_id) ORDER BY ledger.id"; // binds=0
+pub const RD_FILES_RECONCILE_DERIVATIVES: &str = "RD_FILES_RECONCILE_DERIVATIVES";
+const SQL_RD_FILES_RECONCILE_DERIVATIVES: &str = "SELECT derivative.id FROM attachment_derivatives derivative LEFT JOIN attachments source ON source.id=derivative.attachment_id WHERE source.id IS NULL OR (source.company_id IS NOT NULL AND derivative.company_id IS DISTINCT FROM source.company_id) ORDER BY derivative.id"; // binds=0
+pub const RD_FILES_RECONCILE_PUBLICATIONS: &str = "RD_FILES_RECONCILE_PUBLICATIONS";
+const SQL_RD_FILES_RECONCILE_PUBLICATIONS: &str = "SELECT publication.id FROM attachment_publications publication LEFT JOIN attachment_links link ON link.id=publication.source_link_id LEFT JOIN attachment_sets set_row ON set_row.id=link.set_id WHERE set_row.id IS NULL OR publication.company_id IS DISTINCT FROM set_row.company_id ORDER BY publication.id"; // binds=0
+pub const RD_FILES_RECONCILE_STORED_LEDGER: &str = "RD_FILES_RECONCILE_STORED_LEDGER";
+const SQL_RD_FILES_RECONCILE_STORED_LEDGER: &str = "SELECT 1 FROM attachment_storage_ledger WHERE company_id=$1 AND attachment_id=$2 AND variant=$3 AND object_key=$4 AND bytes=$5 AND state='stored'"; // binds=5
+pub const RD_FILES_ORPHAN_PRESENT: &str = "RD_FILES_ORPHAN_PRESENT";
+const SQL_RD_FILES_ORPHAN_PRESENT: &str = "SELECT to_regclass('attachment_orphan_preservations') present"; // binds=0
+pub const RD_FILES_ORPHAN_PRESERVED: &str = "RD_FILES_ORPHAN_PRESERVED";
+const SQL_RD_FILES_ORPHAN_PRESERVED: &str = "SELECT p.* FROM attachment_orphan_preservations p WHERE EXISTS(SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='preserved') AND NOT EXISTS(SELECT 1 FROM attachment_orphan_preservation_events e WHERE e.preservation_id=p.id AND e.event_kind='restored')"; // binds=0
+pub const RD_FILES_RECONCILE_PUBLICATION_ROWS: &str = "RD_FILES_RECONCILE_PUBLICATION_ROWS";
+const SQL_RD_FILES_RECONCILE_PUBLICATION_ROWS: &str = "SELECT publication.id,publication.company_id,publication.derivative_object_key,publication.derivative_bytes,publication.derivative_checksum_sha256,link.attachment_id FROM attachment_publications publication LEFT JOIN attachment_links link ON link.id=publication.source_link_id"; // binds=0
+pub const RD_FILES_RECONCILE_DERIVATIVE_ROWS: &str = "RD_FILES_RECONCILE_DERIVATIVE_ROWS";
+const SQL_RD_FILES_RECONCILE_DERIVATIVE_ROWS: &str = "SELECT derivative.id,derivative.attachment_id,derivative.company_id,derivative.object_key,derivative.bytes,derivative.checksum_sha256 FROM attachment_derivatives derivative JOIN attachments source ON source.id=derivative.attachment_id WHERE source.source_state<>'destroyed' ORDER BY derivative.id"; // binds=0
+pub const RD_FILES_RECONCILE_UPLOAD_INTENTS: &str = "RD_FILES_RECONCILE_UPLOAD_INTENTS";
+const SQL_RD_FILES_RECONCILE_UPLOAD_INTENTS: &str = "SELECT staging_key,quarantine_key,final_key FROM upload_intents WHERE status IN ('pending','uploaded')"; // binds=0
+pub const RD_FILES_LEDGER_STORED_BYTES: &str = "RD_FILES_LEDGER_STORED_BYTES";
+const SQL_RD_FILES_LEDGER_STORED_BYTES: &str = "SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE state='stored'"; // binds=0
+pub const RD_FILES_LEDGER_DUPLICATE_KEYS: &str = "RD_FILES_LEDGER_DUPLICATE_KEYS";
+const SQL_RD_FILES_LEDGER_DUPLICATE_KEYS: &str = "SELECT count(*) AS count FROM (SELECT object_key FROM attachment_storage_ledger WHERE state='stored' GROUP BY object_key HAVING count(*)>1) duplicates"; // binds=0
+
 const SQL_RD_FILES_SETS_BOUND: &str = "SELECT * FROM attachment_sets WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND state='bound' AND ($4::text IS NULL OR purpose_key=$4) AND ($5::text IS NULL OR component_kind=$5) AND ($6::int IS NULL OR expected_target_version=$6) ORDER BY created_at DESC,id DESC"; // binds=6
 pub const RD_FILES_SETS_OPEN: &str = "RD_FILES_SETS_OPEN";
 const SQL_RD_FILES_SETS_OPEN: &str = "SELECT * FROM attachment_sets WHERE company_id=$1 AND target_type=$2 AND target_id=$3 AND state IN ('draft','bound') AND ($4::text IS NULL OR purpose_key=$4) AND ($5::text IS NULL OR component_kind=$5) AND ($6::int IS NULL OR expected_target_version=$6) ORDER BY created_at DESC,id DESC"; // binds=6
@@ -522,6 +555,22 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_SETS_BOUND, SQL_RD_FILES_SETS_BOUND),
     (RD_FILES_SETS_OPEN, SQL_RD_FILES_SETS_OPEN),
     (RD_FILES_SETS_OWN, SQL_RD_FILES_SETS_OWN),
+    (RD_FILES_MIG_LEGACY_SOURCES, SQL_RD_FILES_MIG_LEGACY_SOURCES),
+    (RD_FILES_RECONCILE_SOURCES, SQL_RD_FILES_RECONCILE_SOURCES),
+    (RD_FILES_RECONCILE_SCANS, SQL_RD_FILES_RECONCILE_SCANS),
+    (RD_FILES_RECONCILE_LINKS, SQL_RD_FILES_RECONCILE_LINKS),
+    (RD_FILES_RECONCILE_INTENTS, SQL_RD_FILES_RECONCILE_INTENTS),
+    (RD_FILES_RECONCILE_LEDGER, SQL_RD_FILES_RECONCILE_LEDGER),
+    (RD_FILES_RECONCILE_DERIVATIVES, SQL_RD_FILES_RECONCILE_DERIVATIVES),
+    (RD_FILES_RECONCILE_PUBLICATIONS, SQL_RD_FILES_RECONCILE_PUBLICATIONS),
+    (RD_FILES_RECONCILE_STORED_LEDGER, SQL_RD_FILES_RECONCILE_STORED_LEDGER),
+    (RD_FILES_ORPHAN_PRESENT, SQL_RD_FILES_ORPHAN_PRESENT),
+    (RD_FILES_ORPHAN_PRESERVED, SQL_RD_FILES_ORPHAN_PRESERVED),
+    (RD_FILES_RECONCILE_PUBLICATION_ROWS, SQL_RD_FILES_RECONCILE_PUBLICATION_ROWS),
+    (RD_FILES_RECONCILE_DERIVATIVE_ROWS, SQL_RD_FILES_RECONCILE_DERIVATIVE_ROWS),
+    (RD_FILES_RECONCILE_UPLOAD_INTENTS, SQL_RD_FILES_RECONCILE_UPLOAD_INTENTS),
+    (RD_FILES_LEDGER_STORED_BYTES, SQL_RD_FILES_LEDGER_STORED_BYTES),
+    (RD_FILES_LEDGER_DUPLICATE_KEYS, SQL_RD_FILES_LEDGER_DUPLICATE_KEYS),
 ];
 
 pub fn is_read(kind: &str) -> bool {
