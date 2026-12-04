@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -184,8 +185,7 @@ export async function nativeMarketingReadAll<T>(
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
   const planned = await nativeMarketingPlan(kind, scope);
-  const statement = db.prepare(planned.sql).bind(...planned.values);
-  const results = await db.batch<T>([statement]);
+  const results = await executeNativeBatch<T>(db, [planned]);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 

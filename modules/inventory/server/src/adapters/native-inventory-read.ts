@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -151,7 +152,7 @@ async function nativeInventoryStatements(
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
   return statements.map((statement: unknown) => {
     if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return db.prepare(statement.sql).bind(...statement.values);
+    return nativeStatement(db, { sql: statement.sql, values: statement.values });
   });
 }
 

@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -130,9 +131,9 @@ export async function nativeProcurementReadAll<T>(
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
   const planned = statements.map((statement: unknown) => {
     if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return db.prepare(statement.sql).bind(...statement.values);
+    return { sql: statement.sql, values: statement.values };
   });
-  const results = await db.batch<T>(planned);
+  const results = await executeNativeBatch<T>(db, planned);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 

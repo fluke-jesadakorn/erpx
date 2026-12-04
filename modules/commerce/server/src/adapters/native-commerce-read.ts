@@ -1,5 +1,6 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /** Allow-listed settings read kinds resolved by the mounted owner command-plan route. */
@@ -303,7 +304,7 @@ export async function nativeCommerceReadAll<T>(
   db: SqlDatabase,
 ): Promise<T[]> {
   const statement = await plan(kind, values);
-  return (await db.prepare(statement.sql).bind(...statement.values).all<T>()).results;
+  return (await executeNativeAll<T>(db, statement)).results;
 }
 
 /** Planned owner read returning a single row (retired `.first()` parity). */
@@ -313,7 +314,7 @@ export async function nativeCommerceReadFirst<T>(
   db: SqlDatabase,
 ): Promise<T | null> {
   const statement = await plan(kind, values);
-  return db.prepare(statement.sql).bind(...statement.values).first<T>();
+  return executeNativeFirst<T>(db, statement);
 }
 
 /** Owner-planned statement for a caller that already owns its unit (for

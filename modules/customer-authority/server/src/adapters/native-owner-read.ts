@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -235,7 +236,7 @@ export async function nativePortalReadStatement(
  * site keeps the transport's SQL evidence auditable while every read kind
  * shares the same caller-unit execution path. */
 function execute(statement: OwnerReadStatement, db: SqlDatabase) {
-  return db.prepare(statement.sql).bind(...statement.values);
+  return nativeStatement(db, statement);
 }
 
 /** Execute one already-planned owner statement on the caller's open unit.

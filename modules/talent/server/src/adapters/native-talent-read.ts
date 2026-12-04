@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -102,7 +103,7 @@ export async function nativeTalentReadAll<T>(
   db: SqlDatabase,
 ): Promise<T[]> {
   const statement = await plan(kind, values);
-  return (await db.prepare(statement.sql).bind(...statement.values).all<T>()).results;
+  return (await executeNativeAll<T>(db, statement)).results;
 }
 
 /** Planned owner read returning a single row (retired `.first()` parity). */
@@ -112,5 +113,5 @@ export async function nativeTalentReadFirst<T>(
   db: SqlDatabase,
 ): Promise<T | null> {
   const statement = await plan(kind, values);
-  return db.prepare(statement.sql).bind(...statement.values).first<T>();
+  return executeNativeFirst<T>(db, statement);
 }

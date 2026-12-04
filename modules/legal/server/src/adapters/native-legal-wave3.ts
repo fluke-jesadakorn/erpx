@@ -1,5 +1,6 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -114,7 +115,7 @@ export async function legalWave3Statement(
       body?.error?.code ?? 'NATIVE_LEGAL_WAVE3_FAILED',
       body?.error?.message ?? 'The native Legal request failed.',
     );
-  return db.prepare(body.data.sql).bind(...body.data.values);
+  return nativeStatement(db, { sql: body.data.sql, values: body.data.values });
 }
 
 /** Fetch an owner-native CTE text from the Rust owner route. The returned SQL

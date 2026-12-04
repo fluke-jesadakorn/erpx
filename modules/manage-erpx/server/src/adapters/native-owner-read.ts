@@ -1,5 +1,6 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /** Closed beta_policy point-read kinds resolved by the mounted owner
@@ -200,7 +201,7 @@ export async function nativeManageOwnerReadFirst<T>(
   db: SqlDatabase,
 ): Promise<T | null> {
   const statement = await plan(kind, values);
-  return db.prepare(statement.sql).bind(...statement.values).first<T>();
+  return executeNativeFirst<T>(db, statement);
 }
 
 /** Closed point-by-key read kinds resolved by the mounted owner plan route.
@@ -324,7 +325,7 @@ export async function nativeCompanyProvisioningAttachmentImage(
 ): Promise<string | null> {
   if (!identifier(id) || !identifier(companyId)) return fail();
   const statement = await plan(ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE, [id, companyId]);
-  const image = await db.prepare(statement.sql).bind(...statement.values).first<string>('image');
+  const image = await executeNativeFirst<string>(db, statement, 'image');
   if (image === null) return null;
   if (typeof image !== 'string' || image.length === 0) return fail();
   return image;

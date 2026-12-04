@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -99,7 +100,7 @@ export async function nativeOrgStatement(
   const data = payload.data!;
   if (typeof data.sql !== 'string' || !Array.isArray(data.values) || data.values.length > 64)
     throw new ApiError(503, 'NATIVE_ORGANIZATION_RESPONSE_INVALID', 'The native owner write was invalid.');
-  return db.prepare(data.sql).bind(...data.values);
+  return nativeStatement(db, { sql: data.sql, values: data.values });
 }
 
 /** Execute a read-only owner statement on the caller's unit (retired `all`
@@ -132,7 +133,7 @@ export async function nativeOrgAll<T = Record<string, unknown>>(
   const data = payload.data!;
   if (typeof data.sql !== 'string' || !Array.isArray(data.values) || data.values.length > 64)
     throw new ApiError(503, 'NATIVE_ORGANIZATION_RESPONSE_INVALID', 'The native owner write was invalid.');
-  return (await db.prepare(data.sql).bind(...data.values).all<T>()).results;
+  return (await executeNativeAll<T>(db, { sql: data.sql, values: data.values })).results;
 }
 
 /** Execute a single-row read-only owner statement on the caller's unit
@@ -160,7 +161,7 @@ export async function nativeOrgOne<T = Record<string, unknown>>(
   const data = payload.data!;
   if (typeof data.sql !== 'string' || !Array.isArray(data.values) || data.values.length > 64)
     throw new ApiError(503, 'NATIVE_ORGANIZATION_RESPONSE_INVALID', 'The native owner statement was invalid.');
-  return (await db.prepare(data.sql).bind(...data.values).first<T>()) ?? null;
+  return (await executeNativeFirst<T>(db, { sql: data.sql, values: data.values })) ?? null;
 }
 
 /** Return the authoritative owner SQL predicate and its positional values for
