@@ -1,5 +1,4 @@
-import {ppRd38SinglePredTail} from './pp-read-tail-r38-sources';
-import {ppRd39NumberedThreePred} from './pp-read-tail-r39-sources';
+import { lifecyclePositionEngagements, lifecyclePreparationTasks, lifecyclePublishedPackage, lifecycleRevisionByKey } from './pp-read-tail-r67-native';
 import {ppRd36SinglePred, ppRd36ThreePred, ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
 import { PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL } from './pp-read-tail-r29-sources';
@@ -83,11 +82,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         },
         readPeopleLifecycleDataCases(...args) { return peopleLifecycleIdentityAccessFacts(database, client).readPeopleLifecycleDataCases(...args); },
         readPeopleLifecycleDataTasks(companyId: string, hrView: boolean) {
-            return database.prepare(hrView
-                ? ppRd38SinglePredTail('*', 'people_preparation_tasks', 'company_id', ' ORDER BY updated_at DESC,id')
-                : "SELECT id,position_id,case_id,kind,title,status,assignee_id,version,updated_at,application_id,clearance_type FROM people_preparation_tasks WHERE company_id=? AND (clearance_type IS NULL OR clearance_type='directory') ORDER BY updated_at DESC,id")
-                .bind(companyId)
-                .all<PreparationTask>();
+            return lifecyclePreparationTasks<PreparationTask>(database, companyId, hrView);
         },
         readPeopleLifecycleDataSettings(companyId: string) {
             return nativePeoplePayrollReadAll<{ version: number; definition: Omit<{ version: number; itAssigneeId: string | null; onboardingTasks: string[]; offboardingTasks: string[] }, "version"> }>(PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS, [companyId], database).then(result => result.results[0] ?? null);
@@ -280,14 +275,14 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         applySavePackageEffect3(companyId: unknown, id: unknown, revision: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_18', [companyId, id, revision]); },
         applyLifecycleOutboxEffect(...args) { return peopleLifecycleWorkflowFacts(database, client).applyLifecycleOutboxEffect(...args); },
         readBindPositionPackageposition(...args) { return peopleLifecycleOrganizationFacts(database, client).readBindPositionPackageposition(...args); },
-        readBindPositionPackagepkg(companyId: unknown, packageId: unknown, revision: unknown) { return client!.query<LifecyclePackageRevisionFact>("SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=$1 AND r.package_id=$2 AND r.revision=$3", [companyId, packageId, revision]); },
-        readBindPositionPackagepeople(companyId: unknown, id: unknown) { return client!.query<LifecyclePersonFact>("SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=$1 AND e.position_id=$2 AND e.status!='ended' ORDER BY e.id", [companyId, id]); },
+        readBindPositionPackagepkg(companyId: unknown, packageId: unknown, revision: unknown) { return lifecyclePublishedPackage<LifecyclePackageRevisionFact>(database, companyId, packageId, revision); },
+        readBindPositionPackagepeople(companyId: unknown, id: unknown) { return lifecyclePositionEngagements<LifecyclePersonFact>(database, companyId, id); },
         applyBindPositionPackageEffect(companyId: unknown, id: unknown, packageId: unknown, revision: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_19', [companyId, id, packageId, revision]); },
         applyBindPositionPackageEffect2(...args) { return peopleLifecycleOrganizationFacts(database, client).applyBindPositionPackageEffect2(...args); },
         applyBindPositionPackageEffect3(companyId: unknown, id: unknown, value: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_20', [companyId, id, value]); },
         readRequestLifecycleAccessrow(companyId: unknown, id: unknown) { return client!.query<LifecycleCase>("SELECT * FROM people_lifecycle_cases WHERE company_id=$1 AND id=$2 FOR UPDATE", [companyId, id]); },
         applyRequestLifecycleAccessEffect(...args) { return peopleLifecycleIdentityAccessFacts(database, client).applyRequestLifecycleAccessEffect(...args); },
-        readRequestLifecycleAccessdefinition(companyId: unknown, package_id: unknown, package_revision: unknown) { return client!.query<LifecyclePackageRevisionFact>(ppRd39NumberedThreePred("definition","people_package_revisions","company_id","package_id","revision"), [companyId, package_id, package_revision]); },
+        readRequestLifecycleAccessdefinition(companyId: unknown, package_id: unknown, package_revision: unknown) { return lifecycleRevisionByKey<LifecyclePackageRevisionFact>(database, companyId, package_id, package_revision); },
         applyRequestLifecycleAccessEffect2(grantId: unknown, companyId: unknown, id: unknown, userId: unknown, index: unknown, value: unknown, id2: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_21', [grantId, companyId, id, userId, index, value, id2]); },
         applyRequestLifecycleAccessEffect3(id: unknown, value: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_22', [id, value]); },
         readApplyLifecycleReviewrow(companyId: unknown, caseId: unknown) { return client!.query<LifecycleCase>("SELECT * FROM people_lifecycle_cases WHERE company_id=$1 AND id=$2 AND status='pending_review' FOR UPDATE", [companyId, caseId]); },

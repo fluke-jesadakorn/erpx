@@ -4,13 +4,8 @@ import 'server-only';
  * byte-identical SQL head formerly repeated in inline literals at this owner's
  * call sites; the callers keep their original status lists, tails, binds and branches
  * unchanged. Pure reads only: no writes, row/table locks, advisory statements,
- * native kinds or cross-owner projection tails. */
-
-/** Expense-claim version/status guard. `statuses` is the exact original status list —
- * a literal at one caller, the caller's ?-placeholder list at the other. The fixed
- * head, owner kind and bind arity stay byte-identical. */
-export const ppRd56ExpenseClaimStatusGuard = (statuses: string) =>
-  `EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN (${statuses}))`;
+ * native kinds or cross-owner projection tails. The r67 native cutover retired
+ * the expense-claim guard. */
 
 /** Current-engagement version guard. `tail` is the exact original predicate tail
  * (version + status list, or branch/department scope); the head stays byte-identical. */

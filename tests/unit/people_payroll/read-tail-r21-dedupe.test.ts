@@ -45,10 +45,10 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
         ['performance-package-obligations.ts', 1], ['project-package-obligations.ts', 1], ['talent-package-obligations.ts', 1],
       ] as [string, number][] },
       { name: 'ppRd21IdCompanyStatusVersionGuard', literal: ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted'), callers: [
-        ['payroll-adjustments.ts', 1], ['payroll-payslips.ts', 1], ['payroll-remittance.ts', 1], ['people-payroll.ts', 3],
+        ['payroll-payslips.ts', 1], ['payroll-remittance.ts', 1],
       ] as [string, number][] },
       { name: 'ppRd21IdVersionStatusGuard', literal: ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft'), callers: [
-        ['expense-ai-source.ts', 1], ['expense-payments.ts', 2], ['people-evaluation.ts', 6],
+        ['expense-ai-source.ts', 1],
       ] as [string, number][] },
     ];
     for (const f of families) {
@@ -60,8 +60,8 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     }
     expect(src('record-purchases.ts')).toContain('MATERIALIZED ${PP_RD21_CLOCK_NOW_MS_SQL}');
     expect(src('package-obligations.ts')).toContain('${PP_RD21_SCOPE_COMPANY_SQL},?::boolean is_base,?::bigint now_ms');
-    expect(src('payroll-adjustments.ts')).toContain("ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted')");
-    expect(src('people-evaluation.ts')).toContain("ppRd21IdVersionStatusGuard('hr_evaluation_assessments', 'confirmed')");
+    expect(src('payroll-payslips.ts')).toContain("ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted')");
+    expect(src('expense-ai-source.ts')).toContain("ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft')");
   });
 
   test('the shared module declares each fragment exactly once', () => {
@@ -85,6 +85,6 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1523);
-    expect(total).toBe(1132);
+    expect(total).toBe(916);
   });
 });

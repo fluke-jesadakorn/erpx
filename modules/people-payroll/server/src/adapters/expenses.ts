@@ -7,7 +7,7 @@ import { ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
 import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1, ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-r49-sources';
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
 import { ppRd51AttachmentListV2, ppRd51AttachmentListV1 } from './pp-read-tail-r51-sources';
-import { ppRd56ExpenseClaimStatusGuard } from './pp-read-tail-r56-sources';
+import { PP_GUARD_EXPENSE_APPROVED_VERSION, PP_GUARD_EXPENSE_CANCEL_VERSION, PP_GUARD_EXPENSE_DRAFT_REJECTED, PP_GUARD_EXPENSE_POSTED_VERSION, PP_GUARD_EXPENSE_REVIEW_VERSION } from './pp-read-tail-r67-native';
 import{canAccountExpenses,canPostExpenses,visibility,currentExpenseReader,approvalFields,expenseSelect,originalNativeExpenseReads,listExpenses,getExpense,expenseFromDatabase,canEditExpense,canReviewExpense,nativeExpenseReads,expensePresentationRows,expenseVisibleRecordIds,type ExpenseRow}from '@erpx/people-payroll-server/adapters/expense-read';
 export{canAccountExpenses,canPostExpenses,visibility,currentExpenseReader,approvalFields,expenseSelect,originalNativeExpenseReads,listExpenses,getExpense,expenseFromDatabase,canEditExpense,canReviewExpense,nativeExpenseReads,expensePresentationRows,expenseVisibleRecordIds};
 export type{ExpenseRow};
@@ -165,20 +165,13 @@ function independentClaimant(
   );
 }
 function versionGuard(
-  write: SqlDatabase,
   key: string,
   id: string,
   actor: WorkContext,
   version: number,
-  states: string[],
+  kind: string,
 ) {
-  return assertion(
-    write,
-    key,
-    "expense-version",
-    ppRd56ExpenseClaimStatusGuard(states.map(() => "?").join(",")),
-    [id, actor.companyId, version, ...states],
-  );
+  return nativePpGuard(kind, key, "expense-version", [id, actor.companyId, version]);
 }
 function originalNativeExpenseLifecycle(write: SqlDatabase) {
   return createTransitionExpense({
@@ -197,16 +190,15 @@ function originalNativeExpenseLifecycle(write: SqlDatabase) {
       const review = action === "approve" || action === "reject", operation = `expense.${action}`, now = Date.now();
       const steps = [
     versionGuard(
-      write,
       key,
       id,
       actor,
       input.expectedVersion,
       review
-        ? ["in_review"]
+        ? PP_GUARD_EXPENSE_REVIEW_VERSION
         : action === "cancel"
-          ? ["draft", "rejected", "in_review"]
-          : ["draft", "rejected"],
+          ? PP_GUARD_EXPENSE_CANCEL_VERSION
+          : PP_GUARD_EXPENSE_DRAFT_REJECTED,
     ),
     ...(opened?.statements ?? []),
     ...(decision?.statements ?? []),
@@ -315,10 +307,7 @@ function originalNativeExpenseReceiptRemoval(write: SqlDatabase) {
     async prepareRemoval(actor, key, id, attachmentId, expectedVersion, expense, canonical) {
       const now = Date.now();
       return expenseMutation({ id, status: expense.status, version: expectedVersion + 1 }, [
-      versionGuard(write, key, id, actor, expectedVersion, [
-        "draft",
-        "rejected",
-      ]),
+      versionGuard(key, id, actor, expectedVersion, PP_GUARD_EXPENSE_DRAFT_REJECTED),
       assertion(
         write,
         key,
@@ -384,14 +373,7 @@ export function nativeExpensePostingPreparation(write: SqlDatabase) {
       invoiceId: invoice,
       journalId: journal.result.id,
     }, [
-      versionGuard(
-        write,
-        key,
-        id,
-        actor,
-        input.expectedVersion,
-        ["approved"],
-      ),
+      versionGuard(key, id, actor, input.expectedVersion, PP_GUARD_EXPENSE_APPROVED_VERSION),
       independentClaimant(key, id, actor),
       assertion(
         write,
@@ -456,7 +438,7 @@ function originalNativeExpenseReversal(write: SqlDatabase) {
       version: input.expectedVersion + 1,
       reversalJournalId: reversal,
     }, [
-      versionGuard(write, key, id, actor, input.expectedVersion, ["posted"]),
+      versionGuard(key, id, actor, input.expectedVersion, PP_GUARD_EXPENSE_POSTED_VERSION),
       independentClaimant(key, id, actor),
       assertion(
         write,

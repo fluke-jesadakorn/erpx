@@ -1,4 +1,4 @@
-import {ppRd37RecoveryGuard} from './pp-read-tail-r37-sources';
+import { PP_GUARD_RECOVERY_OWN_CONSENT, PP_GUARD_RECOVERY_RECOGNITION_VERSION, PP_GUARD_RECOVERY_SOURCE_BOUND, recoveryConsentName, recoveryRecognizeMapping, recoveryRequestEmployee, recoveryRequestPaid } from './pp-read-tail-r67-native';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd26IdCompanyVersionStatusGuard } from './pp-read-tail-r26-sources';
 import { ppRd27IdCompanyVersionStatusLiteralGuard } from './pp-read-tail-r27-sources';
@@ -31,35 +31,33 @@ function application(provided?: SqlDatabase) {
         guard2(...args) { return payrollRecoveryGrant(database).guard2(...args); },
         stageEventEffect(value: string, id: string, companyId: string, action: string, userId: string, version: number, value2: string, key: string, now: number) { return nativePpStatement('pp_payroll_recoveries_stmt_1').bind(value, id, companyId, action, userId, version, value2, key, now); },
         readGetRowRow(id: string, companyId: string) { return database.prepare(ppRd25ByIdCompany('hr_payroll_recoveries')).bind(id, companyId).first<Row>(); },
-        readRequestPayrollRecoveryEmployee(engagement_id: unknown, companyId: string) {
-            return database.prepare("SELECT e.person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND p.user_id IS NOT NULL").bind(engagement_id, companyId).first<{
+        readRequestPayrollRecoveryEmployee(engagement_id: unknown, companyId: string) { return recoveryRequestEmployee<{
                 person_id: string;
                 user_id: string;
                 legal_name: string;
-            }>();
-        },
-        readRequestPayrollRecoveryPaid(companyId: string, runId: string, value: string) { return database.prepare("SELECT b.id batch_id,s.id settlement_id,s.journal_id,i.reference,i.amount_minor,i.settled_at FROM hr_payment_batches b JOIN hr_payment_batch_items i ON i.batch_id=b.id JOIN hr_payroll_payment_settlements s ON s.batch_id=b.id AND s.batch_item_id=i.id WHERE b.company_id=? AND b.source_type='payroll' AND b.source_id=? AND b.status='settled' AND i.person_id=? AND i.status='settled' ORDER BY s.id").bind(companyId, runId, value).all<Row>(); },
+            }>(database, engagement_id, companyId); },
+        readRequestPayrollRecoveryPaid(companyId: string, runId: string, value: string) { return recoveryRequestPaid<Row>(database, companyId, runId, value); },
         stageRequestPayrollRecoveryEffect(value: string) { return database.prepare('SELECT pg_advisory_xact_lock(hashtextextended(?,0))').bind(value); },
-        guard8(key: string, value: "recovery-source-bound", amountMinor: number, originalItemId: string, originalItemId2: string) { return assertion(database, key, value, "?+(SELECT COALESCE(SUM(amount_minor),0) FROM hr_payroll_recoveries WHERE original_item_id=? AND status NOT IN ('declined','rejected','cancelled'))<=(SELECT net_minor FROM hr_payroll_items WHERE id=? AND status='posted')", [amountMinor, originalItemId, originalItemId2]); },
+        guard8(key: string, value: "recovery-source-bound", amountMinor: number, originalItemId: string, originalItemId2: string) { return nativePpGuard(PP_GUARD_RECOVERY_SOURCE_BOUND, key, value, [amountMinor, originalItemId, originalItemId2]); },
         guard9(key: string, value: "recovery-first-period", companyId: string, value2: string, firstDeductionPeriod: string, firstDeductionPeriod2: string) { return nativePpGuard("pp_guard_recovery_first_period", key, value, [companyId, value2, firstDeductionPeriod, firstDeductionPeriod2]); },
         stageRequestPayrollRecoveryEffect2(id: string, companyId: string, runId: string, originalItemId: string, engagement_id: unknown, person_id: string, user_id: string, sourceRef: string, source: string, value: string, policy: string, value2: string, amountMinor: number, installmentCount: number, firstDeductionPeriod: string, reason: string, evidenceRef: string, userId: string, now: number, now2: number) { return nativePpStatement('pp_payroll_recoveries_stmt_2').bind(id, companyId, runId, originalItemId, engagement_id, person_id, user_id, sourceRef, source, value, policy, value2, amountMinor, installmentCount, firstDeductionPeriod, reason, evidenceRef, userId, now, now2); },
-        readConsentPayrollRecoveryName(person_id: unknown, companyId: string, userId: string) { return database.prepare("SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL").bind(person_id, companyId, userId).first<string>('legal_name'); },
-        guard12(key: string, value: "recovery-own-consent", id: string, companyId: string, expectedVersion: number, userId: string) { return assertion(database, key, value, ppRd37RecoveryGuard("consent_pending", "employee_user_id"), [id, companyId, expectedVersion, userId]); },
+        readConsentPayrollRecoveryName(person_id: unknown, companyId: string, userId: string) { return recoveryConsentName(database, person_id, companyId, userId); },
+        guard12(key: string, value: "recovery-own-consent", id: string, companyId: string, expectedVersion: number, userId: string) { return nativePpGuard(PP_GUARD_RECOVERY_OWN_CONSENT, key, value, [id, companyId, expectedVersion, userId]); },
         stageConsentPayrollRecoveryEffect(status: "review_pending" | "declined", value: string | null, value2: number | null, html: string | null, checksum: string | null, now: number, id: string) { return nativePpStatement('pp_payroll_recoveries_stmt_3').bind(status, value, value2, html, checksum, now, id); },
         guard14(key: string, value: "recovery-review-version", id: string, companyId: string, expectedVersion: number, value2: string) { return assertion(database, key, value, ppRd26IdCompanyVersionStatusGuard('hr_payroll_recoveries'), [id, companyId, expectedVersion, value2]); },
         stageReviewPayrollRecoveryEffect(status: "approved" | "rejected" | "cancelled", value: string | null, value2: string | null, now: number, id: string) { return nativePpStatement('pp_payroll_recoveries_stmt_4').bind(status, value, value2, now, id); },
         readRecognizePayrollRecoveryMapping(companyId: string, pay_group_id: unknown) {
-            return database.prepare("SELECT id,version,chart_id,accounts_json FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1").bind(companyId, pay_group_id).first<{
+            return recoveryRecognizeMapping<{
                 id: string;
                 version: number;
                 chart_id: string;
                 accounts_json: string;
-            }>();
+            }>(database, companyId, pay_group_id);
         },
         readRecognizePayrollRecoveryChart(...args) { return payrollRecoveryChart(database).readRecognizePayrollRecoveryChart(...args); },
         stageRecognizePayrollRecoverySteps(value: string) { return database.prepare('SELECT pg_advisory_xact_lock(hashtextextended(?,0))').bind(value); },
         stageRecognizePayrollRecoverySteps2(id: string) { return database.prepare('SELECT id FROM hr_payroll_recoveries WHERE id=? FOR UPDATE').bind(id); },
-        guard20(key: string, value: "recovery-recognition-version", id: string, companyId: string, expectedVersion: number, value2: string) { return assertion(database, key, value, ppRd37RecoveryGuard("approved", "consent_sha256"), [id, companyId, expectedVersion, value2]); },
+        guard20(key: string, value: "recovery-recognition-version", id: string, companyId: string, expectedVersion: number, value2: string) { return nativePpGuard(PP_GUARD_RECOVERY_RECOGNITION_VERSION, key, value, [id, companyId, expectedVersion, value2]); },
         guard21(key: string, value: "recovery-current-mapping", id: string, companyId: string, version: number) { return assertion(database, key, value, ppRd27IdCompanyVersionStatusLiteralGuard('hr_payroll_account_mappings','approved'), [id, companyId, version]); },
         guard22(key: string, value: "recovery-current-schedule", companyId: string, value2: string, value3: string, value4: string) { return nativePpGuard("pp_guard_recovery_first_period", key, value, [companyId, value2, value3, value4]); },
         stageRecognizePayrollRecoverySteps3(advanceId: string, companyId: string, engagement_id: unknown, person_id: unknown, amount: number, count: number, first_deduction_period: unknown, value: string, employee_user_id: unknown, reviewed_by: unknown, legal_basis_ref: unknown, now: number, now2: number, now3: number, id: string) { return nativePpStatement('pp_payroll_recoveries_stmt_5').bind(advanceId, companyId, engagement_id, person_id, amount, count, first_deduction_period, value, employee_user_id, reviewed_by, legal_basis_ref, now, now2, now3, id); },

@@ -82,6 +82,27 @@ import {
   lifecyclePriorPolicy,
   lifecycleCaseActive,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r66-native';
+import {
+  PP_GUARD_EXPENSE_ACCOUNTING_VERSION,
+  PP_GUARD_EXPENSE_APPROVED_VERSION,
+  PP_GUARD_EXPENSE_CANCEL_VERSION,
+  PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION,
+  PP_GUARD_EXPENSE_POSTED_VERSION,
+  PP_GUARD_EXPENSE_REVIEW_VERSION,
+  PP_GUARD_RECOVERY_OWN_CONSENT,
+  PP_GUARD_RECOVERY_RECOGNITION_VERSION,
+  PP_GUARD_RECOVERY_SOURCE_BOUND,
+  drainScheduledEngagements,
+  drainScheduledIncomplete,
+  lifecyclePositionEngagements,
+  lifecyclePreparationTasks,
+  lifecyclePublishedPackage,
+  lifecycleRevisionByKey,
+  recoveryConsentName,
+  recoveryRecognizeMapping,
+  recoveryRequestEmployee,
+  recoveryRequestPaid,
+} from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r67-native';
 
 const src = (name: string) => readFileSync(
   new URL(`../../../modules/people-payroll/server/src/adapters/${name}`, import.meta.url), 'utf8',
@@ -225,7 +246,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 218);');
+    expect(registry).toContain('assert_eq!(READS.len(), 229);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
@@ -237,7 +258,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(start, g.rs).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 94);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 103);');
     expect(registry).toContain('NativeGuardStatement');
   });
 
@@ -347,5 +368,163 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(readiness).toContain('payrollContractorCount<{');
     expect(readiness).not.toContain('PP_RD28_PENDING_TIME_COUNT_SQL');
     expect(readiness).not.toContain('PP_RD28_CONTRACTOR_COUNT_SQL');
+  });
+});
+
+// Verbatim retired literals from payroll-recoveries.ts, payroll-readiness.ts and
+// people-lifecycle.ts. `$n` binds became positional `?` binds. Byte-identity
+// oracles only.
+const R67_EMPLOYEE = "SELECT e.person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND p.user_id IS NOT NULL";
+const R67_PAID = "SELECT b.id batch_id,s.id settlement_id,s.journal_id,i.reference,i.amount_minor,i.settled_at FROM hr_payment_batches b JOIN hr_payment_batch_items i ON i.batch_id=b.id JOIN hr_payroll_payment_settlements s ON s.batch_id=b.id AND s.batch_item_id=i.id WHERE b.company_id=? AND b.source_type='payroll' AND b.source_id=? AND b.status='settled' AND i.person_id=? AND i.status='settled' ORDER BY s.id";
+const R67_CONSENT = "SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL";
+const R67_MAPPING = "SELECT id,version,chart_id,accounts_json FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1";
+const R67_ENGAGEMENTS = "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id\n          FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n            AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL\n            AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) ORDER BY e.id";
+const R67_INCOMPLETE = "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n          AND e.worker_type='employee' AND e.status IN ('active','ended') AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)\n          AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.currency=?\n            AND c.status IN ('active','approved') AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?))";
+const R67_TASKS = 'SELECT * FROM people_preparation_tasks WHERE company_id=? ORDER BY updated_at DESC,id';
+const R67_TASKS_DIRECTORY = "SELECT id,position_id,case_id,kind,title,status,assignee_id,version,updated_at,application_id,clearance_type FROM people_preparation_tasks WHERE company_id=? AND (clearance_type IS NULL OR clearance_type='directory') ORDER BY updated_at DESC,id";
+const R67_PACKAGE = "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?";
+const R67_POSITION = "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id";
+const R67_DEFINITION = "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?";
+
+const r67Cases = [
+  { name: 'recovery-employee', kind: 'people_payroll_rd_recovery_request_employee', rs: 'RECOVERY_REQUEST_EMPLOYEE', sql: R67_EMPLOYEE, values: ['eng-1', 'company'], run: (db: never) => recoveryRequestEmployee(db, 'eng-1', 'company') },
+  { name: 'recovery-paid', kind: 'people_payroll_rd_recovery_request_paid', rs: 'RECOVERY_REQUEST_PAID', sql: R67_PAID, values: ['company', 'run-1', 'person-1'], run: (db: never) => recoveryRequestPaid(db, 'company', 'run-1', 'person-1') },
+  { name: 'recovery-consent', kind: 'people_payroll_rd_recovery_consent_name', rs: 'RECOVERY_CONSENT_NAME', sql: R67_CONSENT, values: ['person-1', 'company', 'user-1'], run: (db: never) => recoveryConsentName(db, 'person-1', 'company', 'user-1') },
+  { name: 'recovery-mapping', kind: 'people_payroll_rd_recovery_recognize_mapping', rs: 'RECOVERY_RECOGNIZE_MAPPING', sql: R67_MAPPING, values: ['company', 'group-1'], run: (db: never) => recoveryRecognizeMapping(db, 'company', 'group-1') },
+  { name: 'drain-engagements', kind: 'people_payroll_rd_drain_scheduled_engagements', rs: 'DRAIN_SCHEDULED_ENGAGEMENTS', sql: R67_ENGAGEMENTS, values: ['company', 'group-1', 'THB', '2026-01-31', '2026-01-01'], run: (db: never) => drainScheduledEngagements(db, 'company', 'group-1', 'THB', '2026-01-31', '2026-01-01') },
+  { name: 'drain-incomplete', kind: 'people_payroll_rd_drain_scheduled_incomplete', rs: 'DRAIN_SCHEDULED_INCOMPLETE', sql: R67_INCOMPLETE, values: ['company', 'group-1', 'THB', '2026-01-31', '2026-01-01', 'THB', '2026-01-01', '2026-01-31'], run: (db: never) => drainScheduledIncomplete(db, 'company', 'group-1', 'THB', '2026-01-31', '2026-01-01', 'THB', '2026-01-01', '2026-01-31') },
+  { name: 'tasks', kind: 'people_payroll_rd_lifecycle_preparation_tasks', rs: 'LIFECYCLE_PREPARATION_TASKS', sql: R67_TASKS, values: ['company'], run: (db: never) => lifecyclePreparationTasks(db, 'company', true) },
+  { name: 'tasks-directory', kind: 'people_payroll_rd_lifecycle_preparation_tasks_directory', rs: 'LIFECYCLE_PREPARATION_TASKS_DIRECTORY', sql: R67_TASKS_DIRECTORY, values: ['company'], run: (db: never) => lifecyclePreparationTasks(db, 'company', false) },
+  { name: 'published-package', kind: 'people_payroll_rd_lifecycle_published_package', rs: 'LIFECYCLE_PUBLISHED_PACKAGE', sql: R67_PACKAGE, values: ['company', 'pkg-1', 2], run: (db: never) => lifecyclePublishedPackage(db, 'company', 'pkg-1', 2) },
+  { name: 'position-engagements', kind: 'people_payroll_rd_lifecycle_position_engagements', rs: 'LIFECYCLE_POSITION_ENGAGEMENTS', sql: R67_POSITION, values: ['company', 'position-1'], run: (db: never) => lifecyclePositionEngagements(db, 'company', 'position-1') },
+  { name: 'revision-by-key', kind: 'people_payroll_rd_lifecycle_revision_by_key', rs: 'LIFECYCLE_REVISION_BY_KEY', sql: R67_DEFINITION, values: ['company', 'pkg-1', 2], run: (db: never) => lifecycleRevisionByKey(db, 'company', 'pkg-1', 2) },
+];
+
+const r67Guards = [
+  { kind: PP_GUARD_RECOVERY_SOURCE_BOUND, rs: 'RECOVERY_SOURCE_BOUND', condition: "?+(SELECT COALESCE(SUM(amount_minor),0) FROM hr_payroll_recoveries WHERE original_item_id=? AND status NOT IN ('declined','rejected','cancelled'))<=(SELECT net_minor FROM hr_payroll_items WHERE id=? AND status='posted')", binds: 3 },
+  { kind: PP_GUARD_RECOVERY_OWN_CONSENT, rs: 'RECOVERY_OWN_CONSENT', condition: "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status='consent_pending' AND employee_user_id=?)", binds: 4 },
+  { kind: PP_GUARD_RECOVERY_RECOGNITION_VERSION, rs: 'RECOVERY_RECOGNITION_VERSION', condition: "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status='approved' AND consent_sha256=?)", binds: 4 },
+  { kind: PP_GUARD_EXPENSE_REVIEW_VERSION, rs: 'EXPENSE_REVIEW_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('in_review'))", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_APPROVED_VERSION, rs: 'EXPENSE_APPROVED_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('approved'))", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_POSTED_VERSION, rs: 'EXPENSE_POSTED_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('posted'))", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_CANCEL_VERSION, rs: 'EXPENSE_CANCEL_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected','in_review'))", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_ACCOUNTING_VERSION, rs: 'EXPENSE_ACCOUNTING_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND workflow_stage='accounts_review' AND cancelled_at IS NULL)", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION, rs: 'EXPENSE_PAYMENT_DRAFT_VERSION', condition: "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')", binds: 2 },
+];
+
+describe('People Payroll r67 native point reads and guards', () => {
+  test('every bridge constant is an allow-listed kind, never SQL', () => {
+    for (const c of r67Cases) {
+      expect(c.kind, c.name).toBe(`people_payroll_rd_${c.rs.toLowerCase()}`);
+      expect(c.kind, c.name).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR\s+UPDATE|FOR\s+SHARE/);
+    }
+  });
+
+  test('the Rust read registry plans each retired literal byte-for-byte with exact binds', () => {
+    const registry = rustReads();
+    for (const c of r67Cases) {
+      expect(c.sql.match(/\?/g) ?? [], c.name).toHaveLength(c.values.length);
+      expect(registry, c.name + ' kind').toContain(`"${c.kind}"`);
+      expect(registry, c.name + ' literal').toContain(`const SQL_${c.rs}: &str = ${JSON.stringify(c.sql)};`);
+      const start = registry.indexOf(`const READ_${c.rs}: NativeReadStatement`);
+      expect(start, c.name + ' statement').toBeGreaterThan(-1);
+      expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
+      expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
+    }
+  });
+
+  test('the Rust guard registry owns each retired condition and bind arity', () => {
+    const registry = rustGuards();
+    for (const g of r67Guards) {
+      expect(registry, g.rs).toContain(`const PP_GUARD_${g.rs}: &str = "${g.kind}";`);
+      expect(registry, g.rs).toContain(`condition: ${JSON.stringify(g.condition)}`);
+      const start = registry.indexOf(`kind: PP_GUARD_${g.rs}`);
+      expect(start, g.rs).toBeGreaterThan(-1);
+      expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
+    }
+  });
+
+  test('each wrapper sends its exact kind and binds and runs the planned statement on the caller unit', async () => {
+    for (const c of r67Cases) {
+      const bodies: { kind: string; values: unknown[] }[] = [];
+      nativeRequest.mockImplementationOnce(async (_url: URL, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
+        bodies.push({ kind: body.kind, values: body.values });
+        return new Response(JSON.stringify({
+          data: { statements: [{ sql: c.sql, values: body.values }] },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      });
+      const { db, prepared, bound } = fakeDb();
+      await c.run(db as never);
+
+      expect(bodies, c.name).toEqual([{ kind: c.kind, values: c.values }]);
+      expect(bound, c.name + ' caller binds').toEqual([c.values]);
+      expect(prepared, c.name + ' planned literal').toEqual([c.sql]);
+      const [url, init] = nativeRequest.mock.calls.at(-1) as unknown as [URL, { headers: Record<string, string> }];
+      expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/people-payroll/command-plan');
+      expect(init.headers.origin).toBe('https://acme.example.com');
+      expect(init.headers['x-erpx-context-company']).toBe('company');
+    }
+  });
+
+  test('the recovery callers keep no retired SQL and route their fixed guards natively', () => {
+    const recovery = src('payroll-recoveries.ts');
+    for (const literal of [R67_EMPLOYEE, R67_PAID, R67_CONSENT, R67_MAPPING]) expect(recovery, literal.slice(0, 40)).not.toContain(literal);
+    expect(recovery).toContain("from './pp-read-tail-r67-native'");
+    expect(recovery).toContain('recoveryRequestEmployee<');
+    expect(recovery).toContain('recoveryRequestPaid<Row>');
+    expect(recovery).toContain('recoveryConsentName(database');
+    expect(recovery).toContain('recoveryRecognizeMapping<');
+    expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_SOURCE_BOUND');
+    expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_OWN_CONSENT');
+    expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_RECOGNITION_VERSION');
+    expect(recovery).not.toContain('ppRd37RecoveryGuard');
+    expect(recovery).toContain('pg_advisory_xact_lock');
+    expect(recovery).toContain('FOR UPDATE');
+  });
+
+  test('the readiness callers keep no retired SQL while schedule locks stay', () => {
+    const readiness = src('payroll-readiness.ts');
+    for (const literal of [R67_ENGAGEMENTS, R67_INCOMPLETE]) expect(readiness, literal.slice(0, 40)).not.toContain(literal);
+    expect(readiness).toContain('drainScheduledEngagements<');
+    expect(readiness).toContain('drainScheduledIncomplete(database');
+    expect(readiness).toContain('ppRd37StatusGuard5("hr_pay_groups"');
+    expect(readiness).not.toContain('PP_GUARD_READINESS_PAY_GROUP_VERSION');
+    expect(readiness).toContain('FOR SHARE');
+    expect(readiness).toContain('FOR UPDATE OF r SKIP LOCKED');
+    expect(readiness).toContain('ppRd44PurchaseClockProbe');
+  });
+
+  test('the lifecycle callers keep no retired SQL while package locks stay', () => {
+    const lifecycle = src('people-lifecycle.ts');
+    for (const literal of [R67_TASKS, R67_TASKS_DIRECTORY, R67_PACKAGE, R67_POSITION, R67_DEFINITION]) expect(lifecycle, literal.slice(0, 40)).not.toContain(literal);
+    expect(lifecycle).toContain('lifecyclePreparationTasks<PreparationTask>');
+    expect(lifecycle).toContain('lifecyclePublishedPackage<LifecyclePackageRevisionFact>');
+    expect(lifecycle).toContain('lifecyclePositionEngagements<LifecyclePersonFact>');
+    expect(lifecycle).toContain('lifecycleRevisionByKey<LifecyclePackageRevisionFact>');
+    expect(lifecycle).not.toContain('ppRd38SinglePredTail');
+    expect(lifecycle).not.toContain('ppRd39NumberedThreePred');
+    expect(lifecycle).toContain('SELECT * FROM people_access_packages WHERE company_id=$1 AND id=$2 FOR UPDATE');
+    expect(lifecycle).toContain('SELECT * FROM people_lifecycle_cases WHERE company_id=$1 AND id=$2 FOR UPDATE');
+  });
+
+  test('the expense callers route their fixed guards natively', () => {
+    const workflow = src('expense-workflow.ts');
+    expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION');
+    expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_CANCEL_VERSION');
+    expect(workflow).not.toContain('ppRd56ExpenseClaimStatusGuard');
+
+    const payments = src('expense-payments.ts');
+    expect(payments.match(/nativePpGuard\(PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION/g) ?? []).toHaveLength(2);
+    expect(payments).not.toContain('ppRd21IdVersionStatusGuard');
+    expect(payments).toContain("ppRd27IdCompanyVersionStatusLiteralGuard('expense_payment_drafts','draft')");
+
+    const expenses = src('expenses.ts');
+    expect(expenses).toContain('PP_GUARD_EXPENSE_REVIEW_VERSION');
+    expect(expenses).toContain('PP_GUARD_EXPENSE_CANCEL_VERSION');
+    expect(expenses).toContain('PP_GUARD_EXPENSE_DRAFT_REJECTED');
+    expect(expenses).toContain('PP_GUARD_EXPENSE_APPROVED_VERSION');
+    expect(expenses).toContain('PP_GUARD_EXPENSE_POSTED_VERSION');
+    expect(expenses).not.toContain('ppRd56ExpenseClaimStatusGuard');
   });
 });

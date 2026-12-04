@@ -2,7 +2,7 @@ import { ppRd29OpenFinancePeriodSql } from './pp-read-tail-r29-sources';
 import { ppRd48FinanceExpenseVersionGuard } from './pp-read-tail-r48-sources';
 import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1 } from './pp-read-tail-r49-sources';
 import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
-import { ppRd56ExpenseClaimStatusGuard } from './pp-read-tail-r56-sources';
+import { PP_GUARD_EXPENSE_ACCOUNTING_VERSION, PP_GUARD_EXPENSE_CANCEL_VERSION } from './pp-read-tail-r67-native';
 import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWorkflowFields}from '@erpx/people-payroll-server/adapters/expense-workflow-read';
 export{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWorkflowFields};
@@ -71,13 +71,7 @@ function originalNativeExpenseAccounting(write: SqlDatabase) {
           actor.userId,
         ],
       ),
-      assertion(
-        write,
-        key,
-        "accounting-version",
-        ppRd48FinanceExpenseVersionGuard("workflow_stage='accounts_review' AND cancelled_at IS NULL"),
-        [id, actor.companyId, input.expectedVersion],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION, key, "accounting-version", [id, actor.companyId, input.expectedVersion]),
       assertion(
         write,
         key,
@@ -187,13 +181,7 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
     async prepareCancel(actor, key, id, input, _row, now) {
 
       return expenseMutation({ id, status: "cancelled", version: input.expectedVersion + 1 }, await Promise.all([
-        assertion(
-          write,
-          key,
-          "expense-version",
-          ppRd56ExpenseClaimStatusGuard("'draft','rejected','in_review'"),
-          [id, actor.companyId, input.expectedVersion],
-        ),
+        nativePpGuard(PP_GUARD_EXPENSE_CANCEL_VERSION, key, "expense-version", [id, actor.companyId, input.expectedVersion]),
         ...closeApprovals(
           write,
           key,

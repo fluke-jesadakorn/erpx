@@ -17,9 +17,6 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
     ['people-iam-purchases.ts', ['*', 'people_package_revisions', 'company_id', 'package_id', 'revision'],
       'SELECT * FROM people_package_revisions WHERE company_id=$1 AND package_id=$2 AND revision=$3',
       'ppRd39NumberedThreePred("*","people_package_revisions","company_id","package_id","revision")'],
-    ['people-lifecycle.ts', ['definition', 'people_package_revisions', 'company_id', 'package_id', 'revision'],
-      'SELECT definition FROM people_package_revisions WHERE company_id=$1 AND package_id=$2 AND revision=$3',
-      'ppRd39NumberedThreePred("definition","people_package_revisions","company_id","package_id","revision")'],
   ];
 
   test('the shared builder owns one byte-identical read-only literal per call', () => {
@@ -33,7 +30,6 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
   test('each caller keeps no local copy and uses the shared builder', () => {
     const expectedCounts: Record<string, number> = {
       'people-iam-purchases.ts': 2,
-      'people-lifecycle.ts': 1,
     };
     for (const [name, , , call] of f) expect(src(name), name).toContain(call);
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
@@ -64,6 +60,6 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1344);
-    expect(total).toBe(1132);
+    expect(total).toBe(916);
   });
 });

@@ -30,13 +30,6 @@ const oracles: Row[] = [
   {
     file: 'expense-workflow.ts',
     sym: 'ppRd48FinanceExpenseVersionGuard',
-    args: ["workflow_stage='accounts_review' AND cancelled_at IS NULL"],
-    literal: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND workflow_stage='accounts_review' AND cancelled_at IS NULL)",
-    call: `ppRd48FinanceExpenseVersionGuard("workflow_stage='accounts_review' AND cancelled_at IS NULL")`,
-  },
-  {
-    file: 'expense-workflow.ts',
-    sym: 'ppRd48FinanceExpenseVersionGuard',
     args: ["status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL"],
     literal: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL)",
     call: `ppRd48FinanceExpenseVersionGuard("status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL")`,
@@ -90,13 +83,13 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(7);
+    expect(oracles.length).toBe(6);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and labels', () => {
     expect((src('pp-read-tail-r48-sources.ts').match(/export const ppRd48/g) ?? []).length).toBe(3);
     const expectedCounts: Record<string, [Sym, number][]> = {
-      'expense-workflow.ts': [['ppRd48FinanceExpenseVersionGuard', 4]],
+      'expense-workflow.ts': [['ppRd48FinanceExpenseVersionGuard', 3]],
       'expense-payments.ts': [['ppRd48IdCompanyVersionPairGuard', 1], ['ppRd48ExpenseClaimInvoice', 1]],
       'expenses.ts': [['ppRd48ExpenseClaimInvoice', 1]],
     };
@@ -109,7 +102,7 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
     }
     const wf = src('expense-workflow.ts');
-    expect(wf).toContain(`"accounting-version",\n        ppRd48FinanceExpenseVersionGuard("workflow_stage='accounts_review' AND cancelled_at IS NULL"),\n        [id, actor.companyId, input.expectedVersion],`);
+    expect(wf).toContain(`nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION, key, "accounting-version", [id, actor.companyId, input.expectedVersion])`);
     expect(wf).toContain(`assertion(write,key,"expense-version",ppRd48FinanceExpenseVersionGuard("status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL"),[id,actor.companyId,input.expectedVersion])`);
     expect(wf).toContain(`assertion(write, key, "expense-version", ppRd48FinanceExpenseVersionGuard("status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL"), [id, actor.companyId, input.expectedVersion])`);
     expect(wf).toContain(`"expense-version",\n        ppRd48FinanceExpenseVersionGuard("status='in_review' AND cancelled_at IS NULL"),\n        [id, actor.companyId, input.expectedVersion],`);
@@ -121,8 +114,8 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
   });
 
   test('locks, advisory, native kinds, cross-owner projections and r1-r47 builders stay untouched', () => {
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('SELECT id FROM hr_time_entries WHERE id=? FOR SHARE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
     expect(src('payroll-statutory.ts')).toContain('lockProfile(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))")');
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))")');
     expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM, key, value, [id, run_id, run_version, input_digest, result_json])');
@@ -130,9 +123,9 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
     expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
     // The expense-claim status guard head now delegates to the r56 renderer; the
-    // caller keeps its ${states.map(() => "?").join(",")} bind construction.
-    expect(src('expenses.ts')).toContain('ppRd56ExpenseClaimStatusGuard(states.map(() => "?").join(","))');
-    expect(src('pp-read-tail-r56-sources.ts')).toContain('EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN (${statuses}))');
+    // The expense-version guards now route through the native guard plan.
+    expect(src('expenses.ts')).toContain('nativePpGuard(kind, key, "expense-version", [id, actor.companyId, version])');
+    expect(src('expense-workflow.ts')).toContain('nativePpGuard(PP_GUARD_EXPENSE_CANCEL_VERSION');
     expect(src('pp-read-tail-r47-sources.ts')).toContain('export const ppRd47GraphSnapshotProjection');
     expect(src('pp-read-tail-r46-sources.ts')).toContain('export const ppRd46OwnerFileProbe');
     expect(src('pp-read-tail-r48-sources.ts')).toContain('hospitalityOwnerProjectionSources as financeProjectionSources');
@@ -155,6 +148,6 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1245);
-    expect(total).toBe(1132);
+    expect(total).toBe(916);
   });
 });

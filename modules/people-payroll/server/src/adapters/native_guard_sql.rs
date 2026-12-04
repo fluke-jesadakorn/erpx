@@ -101,6 +101,18 @@ pub const PP_GUARD_THAI_PROFILE_APPROVED: &str = "pp_guard_thai_profile_approved
 pub const PP_GUARD_THAI_RETAINED_YTD_COUNT: &str = "pp_guard_thai_retained_ytd_count";
 pub const PP_GUARD_THAI_RETAINED_YTD_ITEM: &str = "pp_guard_thai_retained_ytd_item";
 
+/// Native successors of the remaining fixed payroll-recovery and expense guard
+/// conditions. Each keeps the exact retired literal and positional binds.
+pub const PP_GUARD_RECOVERY_SOURCE_BOUND: &str = "pp_guard_recovery_source_bound";
+pub const PP_GUARD_RECOVERY_OWN_CONSENT: &str = "pp_guard_recovery_own_consent";
+pub const PP_GUARD_RECOVERY_RECOGNITION_VERSION: &str = "pp_guard_recovery_recognition_version";
+pub const PP_GUARD_EXPENSE_REVIEW_VERSION: &str = "pp_guard_expense_review_version";
+pub const PP_GUARD_EXPENSE_APPROVED_VERSION: &str = "pp_guard_expense_approved_version";
+pub const PP_GUARD_EXPENSE_POSTED_VERSION: &str = "pp_guard_expense_posted_version";
+pub const PP_GUARD_EXPENSE_CANCEL_VERSION: &str = "pp_guard_expense_cancel_version";
+pub const PP_GUARD_EXPENSE_ACCOUNTING_VERSION: &str = "pp_guard_expense_accounting_version";
+pub const PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION: &str = "pp_guard_expense_payment_draft_version";
+
 pub const PP_GUARD_ADJUSTMENT_ORIGINAL_RUN: &str = "pp_guard_adjustment_original_run";
 pub const PP_GUARD_ADJUSTMENT_ENGAGEMENT: &str = "pp_guard_adjustment_engagement";
 pub const PP_GUARD_ADJUSTMENT_PRIOR_COUNT: &str = "pp_guard_adjustment_prior_count";
@@ -595,6 +607,51 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "EXISTS(SELECT 1 FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE i.id=? AND i.run_id=? AND r.version=? AND r.status='posted' AND r.input_digest=? AND i.result_json=?)",
         bind_count: 5,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_RECOVERY_SOURCE_BOUND,
+        condition: "?+(SELECT COALESCE(SUM(amount_minor),0) FROM hr_payroll_recoveries WHERE original_item_id=? AND status NOT IN ('declined','rejected','cancelled'))<=(SELECT net_minor FROM hr_payroll_items WHERE id=? AND status='posted')",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RECOVERY_OWN_CONSENT,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status='consent_pending' AND employee_user_id=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RECOVERY_RECOGNITION_VERSION,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status='approved' AND consent_sha256=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_REVIEW_VERSION,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('in_review'))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_APPROVED_VERSION,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('approved'))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_POSTED_VERSION,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('posted'))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_CANCEL_VERSION,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected','in_review'))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_ACCOUNTING_VERSION,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND workflow_stage='accounts_review' AND cancelled_at IS NULL)",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION,
+        condition: "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')",
+        bind_count: 2,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -607,7 +664,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 94);
+        assert_eq!(GUARDS.len(), 103);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
@@ -630,6 +687,28 @@ mod tests {
             (PP_GUARD_EXPENSE_INDEPENDENT_CLAIMANT, "EXISTS(SELECT 1 FROM finance_expenses x JOIN hr_people p ON p.id=x.employee_id WHERE x.id=? AND p.user_id IS DISTINCT FROM ?)", 2usize),
             (PP_GUARD_EXPENSE_REQUIRED_INPUTS, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND length(business_purpose)>=5 AND length(receipt_reference)>=2)", 1usize),
             (PP_GUARD_EXPENSE_UNCLAIMED, "NOT EXISTS(SELECT 1 FROM hr_payment_batches WHERE source_type='expense' AND source_id=? AND status!='cancelled')", 1usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.condition, literal);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(guard.condition.matches('?').count(), binds);
+        }
+    }
+
+    #[test]
+    fn r67_retired_recovery_expense_and_readiness_guards_match_retired_literals() {
+        let cases = [
+            (PP_GUARD_RECOVERY_SOURCE_BOUND, "?+(SELECT COALESCE(SUM(amount_minor),0) FROM hr_payroll_recoveries WHERE original_item_id=? AND status NOT IN ('declined','rejected','cancelled'))<=(SELECT net_minor FROM hr_payroll_items WHERE id=? AND status='posted')", 3usize),
+            (PP_GUARD_RECOVERY_OWN_CONSENT, "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status='consent_pending' AND employee_user_id=?)", 4usize),
+            (PP_GUARD_RECOVERY_RECOGNITION_VERSION, "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status='approved' AND consent_sha256=?)", 4usize),
+            (PP_GUARD_EXPENSE_REVIEW_VERSION, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('in_review'))", 3usize),
+            (PP_GUARD_EXPENSE_APPROVED_VERSION, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('approved'))", 3usize),
+            (PP_GUARD_EXPENSE_POSTED_VERSION, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('posted'))", 3usize),
+            (PP_GUARD_EXPENSE_CANCEL_VERSION, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected','in_review'))", 3usize),
+            (PP_GUARD_EXPENSE_ACCOUNTING_VERSION, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND workflow_stage='accounts_review' AND cancelled_at IS NULL)", 3usize),
+            (PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION, "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')", 2usize),
         ];
         for (kind, literal, binds) in cases {
             let guard = guard_statement(kind).expect("guard kind");

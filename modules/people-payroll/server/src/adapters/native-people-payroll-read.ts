@@ -238,6 +238,17 @@ export const PEOPLE_PAYROLL_RD_OVERTIME_RECORD = 'people_payroll_rd_overtime_rec
 export const PEOPLE_PAYROLL_RD_OVERTIME_TIME_CONFLICT = 'people_payroll_rd_overtime_time_conflict';
 export const PEOPLE_PAYROLL_RD_PAYROLL_PENDING_TIME_COUNT = 'people_payroll_rd_payroll_pending_time_count';
 export const PEOPLE_PAYROLL_RD_PAYROLL_CONTRACTOR_COUNT = 'people_payroll_rd_payroll_contractor_count';
+export const PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_EMPLOYEE = 'people_payroll_rd_recovery_request_employee';
+export const PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_PAID = 'people_payroll_rd_recovery_request_paid';
+export const PEOPLE_PAYROLL_RD_RECOVERY_CONSENT_NAME = 'people_payroll_rd_recovery_consent_name';
+export const PEOPLE_PAYROLL_RD_RECOVERY_RECOGNIZE_MAPPING = 'people_payroll_rd_recovery_recognize_mapping';
+export const PEOPLE_PAYROLL_RD_DRAIN_SCHEDULED_ENGAGEMENTS = 'people_payroll_rd_drain_scheduled_engagements';
+export const PEOPLE_PAYROLL_RD_DRAIN_SCHEDULED_INCOMPLETE = 'people_payroll_rd_drain_scheduled_incomplete';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS = 'people_payroll_rd_lifecycle_preparation_tasks';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY = 'people_payroll_rd_lifecycle_preparation_tasks_directory';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PUBLISHED_PACKAGE = 'people_payroll_rd_lifecycle_published_package';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_ENGAGEMENTS = 'people_payroll_rd_lifecycle_position_engagements';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_BY_KEY = 'people_payroll_rd_lifecycle_revision_by_key';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

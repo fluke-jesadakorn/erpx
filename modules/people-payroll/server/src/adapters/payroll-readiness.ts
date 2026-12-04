@@ -4,6 +4,7 @@ import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
 import { payrollContractorCount, payrollPendingTimeCount } from './pp-read-tail-r26-native';
 import { ppRd56EngagementGuard } from './pp-read-tail-r56-sources';
 import {ppRd64TimeEntryIdGuard} from './pp-read-tail-r64-sources';
+import { drainScheduledEngagements, drainScheduledIncomplete } from './pp-read-tail-r67-native';
 import { nativePpGuard, nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME, PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE } from './native-people-payroll-read';
 import {activePayee} from './pp-read-tail-r53-native';
@@ -249,10 +250,7 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
             }>(database, company_id, pay_group_id, period_end, period_start).then(result => result.results[0] ?? null);
         },
         readDrainPayrollScheduledPreviewsEngagements(company_id: string, pay_group_id: string, currency: string, period_end: string, period_start: string) {
-            return database.prepare(`SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id
-          FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?
-            AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL
-            AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) ORDER BY e.id`).bind(company_id, pay_group_id, currency, period_end, period_start).all<{
+            return drainScheduledEngagements<{
                 id: string;
                 version: number;
                 person_id: string;
@@ -263,15 +261,10 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
                 job_title: string;
                 branch_id: string | null;
                 department_id: string | null;
-            }>();
+            }>(database, company_id, pay_group_id, currency, period_end, period_start);
         },
         readDrainPayrollScheduledPreviewsIncomplete(company_id: string, pay_group_id: string, currency: string, period_end: string, period_start: string, currency2: string, period_start2: string, period_end2: string) {
-            return database.prepare(`SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?
-          AND e.worker_type='employee' AND e.status IN ('active','ended') AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)
-          AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.currency=?
-            AND c.status IN ('active','approved') AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?))`).bind(company_id, pay_group_id, currency, period_end, period_start, currency2, period_start2, period_end2).first<{
-                count: number;
-            }>();
+            return drainScheduledIncomplete(database, company_id, pay_group_id, currency, period_end, period_start, currency2, period_start2, period_end2);
         },
         stageDrainPayrollScheduledPreviewsCompleted(value: string, digest: string, timestamp: number, id: string) {
             return nativePpStatement('pp_payroll_readiness_stmt_4')

@@ -1,10 +1,10 @@
-import { ppRd21IdVersionStatusGuard } from './pp-read-tail-r21-sources';
+import { PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION } from './pp-read-tail-r67-native';
 import { ppRd27IdCompanyVersionStatusLiteralGuard } from './pp-read-tail-r27-sources';
 import { ppRd48IdCompanyVersionPairGuard, ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
 import { ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-r49-sources';
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
 import { ppRd55AttachmentPresenceV2, ppRd55AttachmentPresenceV1 } from './pp-read-tail-r55-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase}from '@erpx/people-payroll-server/adapters/expense-payment-read';
 export{paymentDraft,nativeExpensePaymentReader,paymentFromDatabase};
 
@@ -155,13 +155,7 @@ function originalNativeExpensePaymentPreparation(write: SqlDatabase) {
       return expenseMutation({ id, version: input.expectedVersion + 1 }, [
       ...paymentGuards(write, actor, key, expense),
       ...(evidence?.guards ?? []),
-      assertion(
-        write,
-        key,
-        "payment-draft-version",
-        ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft'),
-        [id, input.expectedVersion],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION, key, "payment-draft-version", [id, input.expectedVersion]),
       nativePpStatement('pp_expense_payments_stmt_1')
         .bind(input.date, amount, input.reference, Date.now(), id),
       ...(evidence?.steps ?? []),
@@ -186,13 +180,7 @@ function originalNativeExpensePaymentSlipRemoval(write: SqlDatabase) {
       const now = Date.now();
       return expenseMutation({ id, version: expectedVersion + 1 }, [
       ...paymentGuards(write, actor, key, expense),
-      assertion(
-        write,
-        key,
-        "payment-draft-version",
-        ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft'),
-        [id, expectedVersion],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION, key, "payment-draft-version", [id, expectedVersion]),
       assertion(
         write,
         key,

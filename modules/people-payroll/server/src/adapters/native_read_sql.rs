@@ -1526,6 +1526,90 @@ const READ_PAYROLL_CONTRACTOR_COUNT: NativeReadStatement = NativeReadStatement {
     bind_count: 4,
 };
 
+/// Native successors of the remaining fixed payroll-recovery reads.
+pub const RD_RECOVERY_REQUEST_EMPLOYEE: &str = "people_payroll_rd_recovery_request_employee";
+const SQL_RECOVERY_REQUEST_EMPLOYEE: &str = "SELECT e.person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND p.user_id IS NOT NULL";
+const READ_RECOVERY_REQUEST_EMPLOYEE: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_REQUEST_EMPLOYEE,
+    sql: SQL_RECOVERY_REQUEST_EMPLOYEE,
+    bind_count: 2,
+};
+pub const RD_RECOVERY_REQUEST_PAID: &str = "people_payroll_rd_recovery_request_paid";
+const SQL_RECOVERY_REQUEST_PAID: &str = "SELECT b.id batch_id,s.id settlement_id,s.journal_id,i.reference,i.amount_minor,i.settled_at FROM hr_payment_batches b JOIN hr_payment_batch_items i ON i.batch_id=b.id JOIN hr_payroll_payment_settlements s ON s.batch_id=b.id AND s.batch_item_id=i.id WHERE b.company_id=? AND b.source_type='payroll' AND b.source_id=? AND b.status='settled' AND i.person_id=? AND i.status='settled' ORDER BY s.id";
+const READ_RECOVERY_REQUEST_PAID: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_REQUEST_PAID,
+    sql: SQL_RECOVERY_REQUEST_PAID,
+    bind_count: 3,
+};
+pub const RD_RECOVERY_CONSENT_NAME: &str = "people_payroll_rd_recovery_consent_name";
+const SQL_RECOVERY_CONSENT_NAME: &str = "SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL";
+const READ_RECOVERY_CONSENT_NAME: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_CONSENT_NAME,
+    sql: SQL_RECOVERY_CONSENT_NAME,
+    bind_count: 3,
+};
+pub const RD_RECOVERY_RECOGNIZE_MAPPING: &str = "people_payroll_rd_recovery_recognize_mapping";
+const SQL_RECOVERY_RECOGNIZE_MAPPING: &str = "SELECT id,version,chart_id,accounts_json FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1";
+const READ_RECOVERY_RECOGNIZE_MAPPING: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_RECOGNIZE_MAPPING,
+    sql: SQL_RECOVERY_RECOGNIZE_MAPPING,
+    bind_count: 2,
+};
+
+/// Native successors of the fixed payroll-schedule drain reads.
+pub const RD_DRAIN_SCHEDULED_ENGAGEMENTS: &str = "people_payroll_rd_drain_scheduled_engagements";
+const SQL_DRAIN_SCHEDULED_ENGAGEMENTS: &str = "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id\n          FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n            AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL\n            AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) ORDER BY e.id";
+const READ_DRAIN_SCHEDULED_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_DRAIN_SCHEDULED_ENGAGEMENTS,
+    sql: SQL_DRAIN_SCHEDULED_ENGAGEMENTS,
+    bind_count: 5,
+};
+pub const RD_DRAIN_SCHEDULED_INCOMPLETE: &str = "people_payroll_rd_drain_scheduled_incomplete";
+const SQL_DRAIN_SCHEDULED_INCOMPLETE: &str = "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n          AND e.worker_type='employee' AND e.status IN ('active','ended') AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)\n          AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.currency=?\n            AND c.status IN ('active','approved') AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?))";
+const READ_DRAIN_SCHEDULED_INCOMPLETE: NativeReadStatement = NativeReadStatement {
+    kind: RD_DRAIN_SCHEDULED_INCOMPLETE,
+    sql: SQL_DRAIN_SCHEDULED_INCOMPLETE,
+    bind_count: 8,
+};
+
+/// Native successors of the fixed people-lifecycle preparation, package and
+/// position reads. Row locks stay at their callers.
+pub const RD_LIFECYCLE_PREPARATION_TASKS: &str = "people_payroll_rd_lifecycle_preparation_tasks";
+const SQL_LIFECYCLE_PREPARATION_TASKS: &str = "SELECT * FROM people_preparation_tasks WHERE company_id=? ORDER BY updated_at DESC,id";
+const READ_LIFECYCLE_PREPARATION_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PREPARATION_TASKS,
+    sql: SQL_LIFECYCLE_PREPARATION_TASKS,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY: &str = "people_payroll_rd_lifecycle_preparation_tasks_directory";
+const SQL_LIFECYCLE_PREPARATION_TASKS_DIRECTORY: &str = "SELECT id,position_id,case_id,kind,title,status,assignee_id,version,updated_at,application_id,clearance_type FROM people_preparation_tasks WHERE company_id=? AND (clearance_type IS NULL OR clearance_type='directory') ORDER BY updated_at DESC,id";
+const READ_LIFECYCLE_PREPARATION_TASKS_DIRECTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    sql: SQL_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PUBLISHED_PACKAGE: &str = "people_payroll_rd_lifecycle_published_package";
+const SQL_LIFECYCLE_PUBLISHED_PACKAGE: &str = "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?";
+const READ_LIFECYCLE_PUBLISHED_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PUBLISHED_PACKAGE,
+    sql: SQL_LIFECYCLE_PUBLISHED_PACKAGE,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_POSITION_ENGAGEMENTS: &str = "people_payroll_rd_lifecycle_position_engagements";
+const SQL_LIFECYCLE_POSITION_ENGAGEMENTS: &str = "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id";
+const READ_LIFECYCLE_POSITION_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_POSITION_ENGAGEMENTS,
+    sql: SQL_LIFECYCLE_POSITION_ENGAGEMENTS,
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_REVISION_BY_KEY: &str = "people_payroll_rd_lifecycle_revision_by_key";
+const SQL_LIFECYCLE_REVISION_BY_KEY: &str = "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?";
+const READ_LIFECYCLE_REVISION_BY_KEY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_REVISION_BY_KEY,
+    sql: SQL_LIFECYCLE_REVISION_BY_KEY,
+    bind_count: 3,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1745,6 +1829,17 @@ const READS: &[NativeReadStatement] = &[
     READ_OVERTIME_TIME_CONFLICT,
     READ_PAYROLL_PENDING_TIME_COUNT,
     READ_PAYROLL_CONTRACTOR_COUNT,
+    READ_RECOVERY_REQUEST_EMPLOYEE,
+    READ_RECOVERY_REQUEST_PAID,
+    READ_RECOVERY_CONSENT_NAME,
+    READ_RECOVERY_RECOGNIZE_MAPPING,
+    READ_DRAIN_SCHEDULED_ENGAGEMENTS,
+    READ_DRAIN_SCHEDULED_INCOMPLETE,
+    READ_LIFECYCLE_PREPARATION_TASKS,
+    READ_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    READ_LIFECYCLE_PUBLISHED_PACKAGE,
+    READ_LIFECYCLE_POSITION_ENGAGEMENTS,
+    READ_LIFECYCLE_REVISION_BY_KEY,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2084,7 +2179,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 218);
+        assert_eq!(READS.len(), 229);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2109,7 +2204,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 218);
+        assert_eq!(READS.len(), 229);
     }
 
     #[test]
@@ -2239,6 +2334,38 @@ mod tests {
             assert!(!upper.contains("INSERT"));
             assert!(!upper.contains("UPDATE"));
             assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r67_tail_retired_read_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_RECOVERY_REQUEST_EMPLOYEE, "SELECT e.person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND p.user_id IS NOT NULL", 2usize),
+            (RD_RECOVERY_REQUEST_PAID, "SELECT b.id batch_id,s.id settlement_id,s.journal_id,i.reference,i.amount_minor,i.settled_at FROM hr_payment_batches b JOIN hr_payment_batch_items i ON i.batch_id=b.id JOIN hr_payroll_payment_settlements s ON s.batch_id=b.id AND s.batch_item_id=i.id WHERE b.company_id=? AND b.source_type='payroll' AND b.source_id=? AND b.status='settled' AND i.person_id=? AND i.status='settled' ORDER BY s.id", 3usize),
+            (RD_RECOVERY_CONSENT_NAME, "SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL", 3usize),
+            (RD_RECOVERY_RECOGNIZE_MAPPING, "SELECT id,version,chart_id,accounts_json FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1", 2usize),
+            (RD_DRAIN_SCHEDULED_ENGAGEMENTS, "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id\n          FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n            AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL\n            AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) ORDER BY e.id", 5usize),
+            (RD_DRAIN_SCHEDULED_INCOMPLETE, "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n          AND e.worker_type='employee' AND e.status IN ('active','ended') AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)\n          AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.currency=?\n            AND c.status IN ('active','approved') AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?))", 8usize),
+            (RD_LIFECYCLE_PREPARATION_TASKS, "SELECT * FROM people_preparation_tasks WHERE company_id=? ORDER BY updated_at DESC,id", 1usize),
+            (RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY, "SELECT id,position_id,case_id,kind,title,status,assignee_id,version,updated_at,application_id,clearance_type FROM people_preparation_tasks WHERE company_id=? AND (clearance_type IS NULL OR clearance_type='directory') ORDER BY updated_at DESC,id", 1usize),
+            (RD_LIFECYCLE_PUBLISHED_PACKAGE, "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?", 3usize),
+            (RD_LIFECYCLE_POSITION_ENGAGEMENTS, "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id", 2usize),
+            (RD_LIFECYCLE_REVISION_BY_KEY, "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?", 3usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT "));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE "));
             assert!(!upper.contains("FOR UPDATE"));
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));

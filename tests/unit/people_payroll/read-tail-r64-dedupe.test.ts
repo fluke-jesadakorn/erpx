@@ -41,20 +41,11 @@ const oracles: Row[] = [
     inline: "\"EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND engagement_id=? AND version=? AND status='approved' AND work_date=? AND regular_hours=? AND overtime_hours=? AND cost_assignment_id IS NOT DISTINCT FROM ? AND cost_branch_id IS NOT DISTINCT FROM ? AND cost_department_id IS NOT DISTINCT FROM ?)\"",
     bindExpr: "ppRd64TimeEntryIdGuard(\" AND engagement_id=? AND version=? AND status='approved' AND work_date=? AND regular_hours=? AND overtime_hours=? AND cost_assignment_id IS NOT DISTINCT FROM ? AND cost_branch_id IS NOT DISTINCT FROM ? AND cost_department_id IS NOT DISTINCT FROM ?\"), [id, engagement_id, version, work_date, regular_hours, overtime_hours, cost_assignment_id, cost_branch_id, cost_department_id]",
   },
-  {
-    name: 'editable-time', file: 'people-payroll.ts',
-    original: "EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?)",
-    sha: '84a177b6a01f6c47a4dad4fbd549cc0cd9902ff2500568d76222cffeb7080738', binds: 3,
-    tail: " AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?",
-    call: "ppRd64TimeEntryIdGuard(\" AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?\")",
-    inline: "\"EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?)\"",
-    bindExpr: "ppRd64TimeEntryIdGuard(\" AND version=? AND status IN ('draft','submitted','rejected') AND submitted_by=?\"), [entryId, expectedVersion, userId]",
-  },
 ];
 
 describe('People Payroll read-tail r64 dedupe', () => {
   test('one owner-local builder renders two byte-identical, read-only heads', () => {
-    expect(oracles).toHaveLength(2);
+    expect(oracles).toHaveLength(1);
     for (const o of oracles) {
       const rendered = ppRd64TimeEntryIdGuard(o.tail);
       expect(rendered, o.name + ' byte oracle').toBe(o.original);
@@ -65,9 +56,7 @@ describe('People Payroll read-tail r64 dedupe', () => {
     }
     expect(head).toBe('EXISTS(SELECT 1 FROM hr_time_entries WHERE id=?');
     expect(sha256(head)).toBe('cdc47906e53ab99fe4312d1a9fc859ccc81cb6648c6b62ea7007204ba0b96c2f');
-    expect(oracles[0].original).not.toBe(oracles[1].original);
     expect(oracles[0].original).toContain(head);
-    expect(oracles[1].original).toContain(head);
   });
 
   test('both callers delegate with unchanged binds and no inline copy', () => {
@@ -79,7 +68,7 @@ describe('People Payroll read-tail r64 dedupe', () => {
       expect(src(o.file), o.file + ' no foreign r64 symbol').not.toMatch(/ppRd64(?!TimeEntryIdGuard)/);
     }
     expect(uses('payroll-readiness.ts', 'ppRd64TimeEntryIdGuard')).toBe(1);
-    expect(uses('people-payroll.ts', 'ppRd64TimeEntryIdGuard')).toBe(1);
+    expect(uses('people-payroll.ts', 'ppRd64TimeEntryIdGuard')).toBe(0);
   });
 
   test('helper delegates its SELECT head to the shared round-2d builder', () => {
@@ -110,18 +99,18 @@ describe('People Payroll read-tail r64 dedupe', () => {
     ] as const) {
       expect(src(file), file).toContain('export const ' + symbol);
     }
-    expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
     expect(src('payroll-statutory.ts')).toContain('pg_advisory_xact_lock');
-    expect(src('people-evaluation.ts')).toContain('pg_advisory_xact_lock');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
     // The r57 row-list and people-id heads now delegate to round-2c/2d; r31/r42 stay local.
     expect(src('pp-read-tail-r57-sources.ts')).toContain("ppRdRound2cStarByOnePred('hr_compensation_revisions', 'engagement_id', tail)");
     expect(src('pp-read-tail-r57-sources.ts')).toContain("ppRdRound2dExistsById('hr_people', tail)");
-    expect(src('people-evaluation.ts')).toContain("ppRd31StatusGuard(false, 'hr_compensation_revisions', 'id', 'draft')");
-    expect(src('people-payroll.ts')).toContain('ppRd42IdVersionLiteralGuard("hr_compensation_revisions","status")');
+    expect(src('people-evaluation.ts')).toContain('nativePpGuard("pp_guard_eval_compensation_draft"');
+    expect(src('people-payroll.ts')).toContain('nativePpGuard("pp_guard_compensation_revision_version"');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1195 (before 1196)', () => {
