@@ -86,7 +86,7 @@ describe('commerce read-tail r19 native product kinds', () => {
     }
     // 9 prior kinds (PMS/sales editor/POS startup/settings) + these 6 + 5
     // warehouse kinds added by r20.
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
     for (const { constName } of kinds) {
       expect(plans, constName).toContain(`READ_${constName.slice(3)},`);
     }
@@ -148,11 +148,11 @@ describe('commerce read-tail r19 native product kinds', () => {
     expect(read(adapters('attachment-read-sources.ts'))).toContain('LOCK TABLE');
     const pos = read(adapters('pos-core-facts.ts'));
     expect(pos).toContain('FOR UPDATE');
-    expect(plans).not.toContain('LOCK TABLE');
+    expect(plans).toContain('lock_support_order_attachment_sources');
     for (const { SQL } of kinds) expect(SQL).not.toMatch(/FOR UPDATE|LOCK /);
   });
 
-  it('pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
+  it('pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
     const src = resolve(root, 'modules/commerce/server/src');
     let total = 0;
     const walk = (dir: string) => {
@@ -163,6 +163,6 @@ describe('commerce read-tail r19 native product kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(337);
+    expect(total).toBe(319);
   });
 });

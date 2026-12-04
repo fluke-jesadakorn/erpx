@@ -119,6 +119,30 @@ export const RD_WORKSPACE_ORDER_EXISTS = 'commerce_rd_workspace_order_exists';
 /** Allow-listed order source-id lookup. */
 export const RD_ORDER_BY_SOURCE_ID = 'commerce_rd_order_by_source_id';
 
+/** Allow-listed r16 order/fulfillment/return source reads. */
+export const RD_ORDER_LINE_BY_ORDER = 'commerce_rd_order_line_by_order';
+export const RD_FULFILLMENT_LINE_SOURCE = 'commerce_rd_fulfillment_line_source';
+export const RD_RETURN_FULFILLMENT_LINE_TOTALS = 'commerce_rd_return_fulfillment_line_totals';
+export const RD_RETURN_ALLOCATION_TOTALS = 'commerce_rd_return_allocation_totals';
+export const RD_RETURN_LINES_EVIDENCE = 'commerce_rd_return_lines_evidence';
+export const RD_FULFILLMENT_BY_ORDER = 'commerce_rd_fulfillment_by_order';
+export const RD_ORDER_LINE_PRODUCT = 'commerce_rd_order_line_product';
+export const RD_ORDER_LINE_FULFILLMENT_TOTALS = 'commerce_rd_order_line_fulfillment_totals';
+export const RD_FULFILLMENT = 'commerce_rd_fulfillment';
+export const RD_FULFILLMENT_TOTALS = 'commerce_rd_fulfillment_totals';
+export const RD_FULFILLMENT_ORDER_ID = 'commerce_rd_fulfillment_order_id';
+
+/** Allow-listed r16 production and transfer source reads. */
+export const RD_PRODUCTION_PRODUCTS = 'commerce_rd_production_products';
+export const RD_PRODUCTION_DEMAND_SOURCES = 'commerce_rd_production_demand_sources';
+export const RD_PRODUCTION_DEMAND_SOURCE = 'commerce_rd_production_demand_source';
+export const RD_PRODUCTION_INCOMING_SUPPLY = 'commerce_rd_production_incoming_supply';
+export const RD_TRANSFER_ACTIVE_WAREHOUSES = 'commerce_rd_transfer_active_warehouses';
+
+/** Allow-listed r16 flow-routing owner witnesses. */
+export const RD_FLOW_SERVICE_ORDER = 'commerce_rd_flow_service_order';
+export const RD_FLOW_FULFILLMENT_PENDING = 'commerce_rd_flow_fulfillment_pending';
+
 /** Allow-listed warehouse-config read kinds resolved by the mounted owner command-plan route. */
 export const RD_WAREHOUSE_PAGE_ROWS = 'commerce_rd_warehouse_page_rows';
 export const RD_WAREHOUSE_MASTER_ROWS = 'commerce_rd_warehouse_master_rows';

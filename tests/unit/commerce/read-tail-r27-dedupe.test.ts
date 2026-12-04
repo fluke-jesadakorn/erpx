@@ -97,7 +97,7 @@ describe('Commerce r27 settings-image family native cutover', () => {
       expect(plans).toContain(`"${site.sql}"`);
       expect(plans).toContain(`kind: ${constant},`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(plans).toContain('fn posting_setup_settings_image_reads_keep_their_exact_literals()');
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe('b41fa29dda25eb56b97ddf900caf59512e1d12211e5bca16954a5f844d2706a8');
   });
@@ -117,8 +117,8 @@ describe('Commerce r27 settings-image family native cutover', () => {
     expect(read('supply-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
-    expect(count(src, /SELECT /g)).toBe(337);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
+    expect(count(src, /SELECT /g)).toBe(319);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('manufacturing-existing-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
@@ -188,11 +188,11 @@ describe('Commerce r30 receipt-image family native cutover', () => {
     expect(sha(R30_EXPENSE_TAIL)).not.toBe(sha(R30_MFG_TAIL));
     expect((plans.match(/const SQL_(EXPENSE_RECEIPT_IMAGE|MFG_EXISTING_RECEIPT_IMAGE|EXPENSE_RECEIPT_SOURCE_IMAGE): &str =\s*"SELECT to_jsonb\(r\)::text image FROM command_receipts r WHERE /g) ?? []).length).toBe(3);
     expect(plans).toContain('fn posting_setup_receipt_image_reads_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
-    expect(count(src, /SELECT /g)).toBe(337);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
+    expect(count(src, /SELECT /g)).toBe(319);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\? AND r\.operation=\?/g)).toBe(0);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.operation=\? AND r\.record_id=\?/g)).toBe(0);
   });
@@ -229,14 +229,14 @@ describe('Commerce r31 command-id receipt image guard native cutover', () => {
     expect(plans).toContain('kind: RD_EXPENSE_RECEIPT_SOURCE_IMAGE,');
     expect(plans).toMatch(/\(\s*RD_EXPENSE_RECEIPT_SOURCE_IMAGE,\s*SQL_EXPENSE_RECEIPT_SOURCE_IMAGE,\s*1usize,?\s*\)/);
     expect(plans).toContain('fn expense_receipt_source_image_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect((SQL.match(/SELECT /g) ?? []).length).toBe(1);
     expect((SQL.match(/\?/g) ?? []).length).toBe(1);
     expect(SQL).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|;/);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
-    expect(count(src, /SELECT /g)).toBe(337);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
+    expect(count(src, /SELECT /g)).toBe(319);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\?/g)).toBe(0);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });

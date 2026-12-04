@@ -1,6 +1,5 @@
 import{commercePages,commerceSalesDocuments}from '@erpx/commerce-server/adapters/commerce-pages';
 import {COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL, commerceFulfillmentGuardSql} from "./guarded-source-dedupe-sql";
-import {COMMERCE_FULFILLMENT_ORDER_ID_SQL} from "./projection-source-dedupe-sql";
 
 import { COMMERCE_OWNER_WRITE_NOOP_SQL, nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
 import { nativeWarehouseSave } from "@erpx/commerce-server/adapters/native-wave2";
@@ -22,7 +21,7 @@ import {commerceCommerceStockEffects} from '@erpx/inventory-server/public/commer
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL, COMMERCE_STOCK_VERSION_GUARD_SQL } from "./stock-source-dedupe-sql";
 import { COMMERCE_PRODUCT_ACTIVE_VERSION_GUARD_SQL } from "./guarded-source-dedupe-sql";
-import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
+import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_FULFILLMENT, RD_FULFILLMENT_BY_ORDER, RD_FULFILLMENT_LINE_SOURCE, RD_FULFILLMENT_ORDER_ID, RD_FULFILLMENT_TOTALS, RD_ORDER_LINE_BY_ORDER, RD_ORDER_LINE_FULFILLMENT_TOTALS, RD_ORDER_LINE_PRODUCT, RD_PRODUCT_ACTIVE, RD_PRODUCT_MASTER_ROWS, RD_RETURN_ALLOCATION_TOTALS, RD_RETURN_FULFILLMENT_LINE_TOTALS, RD_RETURN_LINES_EVIDENCE, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSE_MASTER_ROWS } from './native-commerce-read';
 
 /** r19/r20: normalized authority text for owner-planned master reads. The
  * statements execute only in the mounted native command-plan resolver. */
@@ -148,7 +147,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceOrderLines1: (facts: {
             lineId: string;
             id: string;
-        }) => db.prepare('SELECT * FROM commerce_order_lines WHERE id=? AND order_id=?').bind(facts.lineId, facts.id).first<Row>(),
+        }) => nativeCommerceReadFirst<Row>(RD_ORDER_LINE_BY_ORDER, [facts.lineId, facts.id], db),
         prepareInventoryOrderReservations1: facts => CommerceInventoryFacts(db).prepareInventoryOrderReservations1(facts),
         readInventoryOrderReservations2: facts => CommerceInventoryFacts(db).readInventoryOrderReservations2(facts),
         prepareInventoryOrderReservations2: facts => CommerceInventoryFacts(db).prepareInventoryOrderReservations2(facts),
@@ -160,24 +159,24 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceFulfillmentLines1: (facts: {
             lineId: string;
             fulfillmentId: string;
-        }) => db.prepare("SELECT fl.*,ol.product_id,ol.item_type,p.tracking_mode FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id JOIN commerce_products p ON p.id=ol.product_id WHERE fl.id=? AND fl.fulfillment_id=?").bind(facts.lineId, facts.fulfillmentId).first<Row>(),
+        }) => nativeCommerceReadFirst<Row>(RD_FULFILLMENT_LINE_SOURCE, [facts.lineId, facts.fulfillmentId], db),
         readProcurementBillMatchLines1: facts => CommerceProcurementFacts(db).readProcurementBillMatchLines1(facts),
         readCommerceReturnLines2: (facts: {
             id: string | number | null;
-        }) => db.prepare("SELECT COALESCE(SUM(rl.quantity_milli),0) quantity,COALESCE(SUM(rl.value_minor),0) value,COALESCE(SUM(rl.subtotal_minor),0) subtotal,COALESCE(SUM(rl.tax_minor),0) tax,COALESCE(SUM(rl.expected_subtotal_minor),0) expected_subtotal FROM commerce_return_lines rl JOIN commerce_returns r ON r.id=rl.return_id WHERE rl.fulfillment_line_id=? AND r.status!='rejected'").bind(facts.id).first<{
+        }) => nativeCommerceReadFirst<{
             quantity: number;
             value: number;
             subtotal: number;
             tax: number;
             expected_subtotal: number;
-        }>(),
+        }>(RD_RETURN_FULFILLMENT_LINE_TOTALS, [facts.id], db),
         readInventoryFulfillmentLotAllocations1: facts => CommerceInventoryFacts(db).readInventoryFulfillmentLotAllocations1(facts),
         readCommerceReturnLotAllocations3: (facts: {
             id: string | number | null;
-        }) => db.prepare("SELECT COALESCE(SUM(a.quantity_milli),0) quantity,COALESCE(SUM(a.value_minor),0) value FROM commerce_return_lot_allocations a JOIN commerce_return_lines rl ON rl.id=a.return_line_id JOIN commerce_returns r ON r.id=rl.return_id WHERE a.fulfillment_allocation_id=? AND r.status!='rejected'").bind(facts.id).first<{
+        }) => nativeCommerceReadFirst<{
             quantity: number;
             value: number;
-        }>(),
+        }>(RD_RETURN_ALLOCATION_TOTALS, [facts.id], db),
         readInventoryLotBalances1: facts => CommerceInventoryFacts(db).readInventoryLotBalances1(facts),
         prepareCommerceReturns1: async (facts: {
             id: string;
@@ -236,9 +235,9 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         }) => { await nativeOrder('return.reject', [facts.userId, facts.reason, facts.fact2, facts.returnId], facts.returnId, `commerce:owner-write:return.reject:${facts.returnId}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
         readCommerceFulfillments3: facts => commerceFinanceJoinedFacts(db).readCommerceFulfillments3(facts),
         readFinanceJournalLines1: facts => CommerceFinanceFacts(db).readFinanceJournalLines1(facts),
-        readCommerceReturnLines3: (facts: {
+        readCommerceReturnLines3: async (facts: {
             returnId: string;
-        }) => db.prepare("SELECT rl.*,ol.item_type FROM commerce_return_lines rl JOIN commerce_fulfillment_lines fl ON fl.id=rl.fulfillment_line_id JOIN commerce_order_lines ol ON ol.id=fl.order_line_id WHERE rl.return_id=? ORDER BY rl.ordinal").bind(facts.returnId).all<Row>(),
+        }) => ({ results: await nativeCommerceReadAll<Row>(RD_RETURN_LINES_EVIDENCE, [facts.returnId], db) }),
         readProcurementBillMatches1: facts => CommerceProcurementFacts(db).readProcurementBillMatches1(facts),
         prepareCommerceReturns3: (facts: {
             returnId: string;
@@ -372,7 +371,7 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         }) => { await nativeOrder('order.lines-create', [facts.id, facts.record, facts.productId, facts.name, facts.qty, facts.price, facts.taxBps, facts.subtotal, facts.tax, facts.index, facts.listPrice, facts.discountBps, facts.itemType], facts.id, `commerce:owner-write:order.lines-create:${facts.id}:${ownerWriteNonce(facts)}`, (ownerWriteActor(facts)), (ownerWriteCompany(facts, actor))); return db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL); },
         readCommerceFulfillments4: (facts: {
             id: string;
-        }) => db.prepare("SELECT id FROM commerce_fulfillments WHERE order_id=? LIMIT 1").bind(facts.id).first(),
+        }) => nativeCommerceReadFirst<Record<string, unknown>>(RD_FULFILLMENT_BY_ORDER, [facts.id], db),
         prepareInventoryOrderReservations3: facts => CommerceInventoryFacts(db).prepareInventoryOrderReservations3(facts),
         prepareCommerceOrders4: async (facts: {
             state: "draft" | "confirmed" | "cancelled" | "submitted" | "converted";
@@ -406,13 +405,13 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readCommerceOrderLines2: (facts: {
             lineId: string;
             id: string;
-        }) => db.prepare("SELECT l.*,p.tracking_mode,p.unit FROM commerce_order_lines l JOIN commerce_products p ON p.id=l.product_id WHERE l.id=? AND l.order_id=?").bind(facts.lineId, facts.id).first<Row>(),
+        }) => nativeCommerceReadFirst<Row>(RD_ORDER_LINE_PRODUCT, [facts.lineId, facts.id], db),
         readCommerceFulfillmentLines2: (facts: {
             id: string | number | null;
-        }) => db.prepare("SELECT COALESCE(SUM(subtotal_minor),0) subtotal,COALESCE(SUM(tax_minor),0) tax FROM commerce_fulfillment_lines WHERE order_line_id=?").bind(facts.id).first<{
+        }) => nativeCommerceReadFirst<{
             subtotal: number;
             tax: number;
-        }>(),
+        }>(RD_ORDER_LINE_FULFILLMENT_TOTALS, [facts.id], db),
         prepareCommerceStock2: (facts: {
             warehouse_id: string | number | null;
             product_id: string | number | null;
@@ -434,14 +433,14 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         }) => commerceCommerceStockEffects(db).prepareCommerceStockMoves1(facts),
         readCommerceFulfillments5: (facts: {
             fulfillmentId: string;
-        }) => db.prepare("SELECT * FROM commerce_fulfillments WHERE id=?").bind(facts.fulfillmentId).first<Row>(),
+        }) => nativeCommerceReadFirst<Row>(RD_FULFILLMENT, [facts.fulfillmentId], db),
         readFinanceJournals1: facts => CommerceFinanceFacts(db).readFinanceJournals1(facts),
         readCommerceFulfillmentLines3: (facts: {
             fulfillmentId: string;
-        }) => db.prepare("SELECT SUM(subtotal_minor) subtotal,SUM(tax_minor) tax FROM commerce_fulfillment_lines WHERE fulfillment_id=?").bind(facts.fulfillmentId).first<{
+        }) => nativeCommerceReadFirst<{
             subtotal: number;
             tax: number;
-        }>(),
+        }>(RD_FULFILLMENT_TOTALS, [facts.fulfillmentId], db),
         prepareFinanceInvoices4: facts => CommerceFinanceFacts(db).prepareFinanceInvoices4(facts),
         prepareCommerceFulfillments4: async (facts: {
             invoice: string;
@@ -450,9 +449,9 @@ function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null)
         readFinanceInvoices1: facts => CommerceFinanceFacts(db).readFinanceInvoices1(facts),
         readCommerceFulfillments6: (facts: {
             source_id: string | number | null;
-        }) => db.prepare(COMMERCE_FULFILLMENT_ORDER_ID_SQL).bind(facts.source_id).first<{
+        }) => nativeCommerceReadFirst<{
             order_id: string;
-        }>(),
+        }>(RD_FULFILLMENT_ORDER_ID, [facts.source_id], db),
         readFinanceExpenses1: facts => CommerceFinanceFacts(db).readFinanceExpenses1(facts),
         readFinanceSupplierInstructions1: facts => CommerceFinanceFacts(db).readFinanceSupplierInstructions1(facts),
         readAttachmentSets1: facts => CommerceFilesFacts(db).readAttachmentSets1(facts),

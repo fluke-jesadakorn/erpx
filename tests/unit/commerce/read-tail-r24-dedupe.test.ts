@@ -35,7 +35,7 @@ const FAMILY3: Site[] = [
     file: 'workflow-flow-routing-facts.ts',
     before: `SELECT 1 FROM commerce_fulfillments WHERE ${PENDING}`,
     after: commerceFulfillmentGuardSql(PENDING),
-    call: `database.prepare(commerceFulfillmentGuardSql("${PENDING}"))`,
+    call: `nativeCommerceReadFirst<Record<string, unknown>>(RD_FLOW_FULFILLMENT_PENDING,[id],database)`,
     digest: '2becfb6c8c999360586d01d787a87b1a20c25eed865f38d3251940ea962d5b7d',
   },
   {
@@ -178,14 +178,14 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(COMMERCE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
     expect(sha(COMMERCE_OWNER_WRITE_NOOP_SQL)).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 319 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -195,10 +195,10 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(337);
-    expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(22);
+    expect(total).toBe(319);
+    expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(12);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
-    expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(8);
+    expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(7);
     expect((read('attachment-read-sources.ts').match(/SELECT /g) ?? []).length).toBe(15);
   });
 });

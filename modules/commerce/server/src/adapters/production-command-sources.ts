@@ -2,7 +2,7 @@ import {commerceProductionCommandSourcesStockEffects} from '@erpx/inventory-serv
 import { commercialOwnerProjectionSources as inventoryProjectionSources } from "@erpx/inventory-server/public/commercial-owner-projection-sources";
 import { COMMERCE_STOCK_BY_WAREHOUSE_PRODUCT_SQL, COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL } from "./stock-source-dedupe-sql";
 import { COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL } from "./guarded-source-dedupe-sql";
-import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
+import { nativeCommerceReadAll, nativeCommerceReadFirst, RD_PRODUCTION_DEMAND_SOURCE, RD_PRODUCTION_DEMAND_SOURCES, RD_PRODUCTION_INCOMING_SUPPLY, RD_PRODUCTION_PRODUCTS, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
 import { productionReadProjection as productioninventoryProjection } from '@erpx/inventory-server/public/production-read-projections';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import type {Row} from '@erpx/commerce-server/public/commerce';
@@ -16,20 +16,16 @@ export function productionCommandSources(db: SqlDatabase) {
                 version: number;
             }>();
         }, async products(companyId: string) {
-            return db
-                .prepare("SELECT id,sku,name FROM commerce_products WHERE company_id=? AND status='active' ORDER BY name")
-                .bind(companyId)
-                .all<Row>();
+            const results = await nativeCommerceReadAll<Row>(RD_PRODUCTION_PRODUCTS, [companyId], db);
+            return { results };
         },
         async warehouses(companyId: string, branchId: string | null, branchId2: string | null) {
             const results = await nativeCommerceReadAll<Row>(RD_WAREHOUSES_ACTIVE, [companyId, branchId, branchId2], db);
             return { results };
         },
         async demandSources(companyId: string, branchId: string | null, branchId2: string | null) {
-            return db.prepare(`SELECT o.id,o.number,o.version,o.due_date,l.product_id,l.quantity_milli-l.fulfilled_milli remaining_milli
-          FROM commerce_orders o JOIN commerce_order_lines l ON l.order_id=o.id WHERE o.company_id=? AND o.kind='sales'
-          AND o.state IN ('confirmed','partially_fulfilled') AND l.quantity_milli>l.fulfilled_milli AND (?::text IS NULL OR o.branch_id=?) ORDER BY o.due_date,o.number`)
-                .bind(companyId, branchId, branchId2).all<Row>();
+            const results = await nativeCommerceReadAll<Row>(RD_PRODUCTION_DEMAND_SOURCES, [companyId, branchId, branchId2], db);
+            return { results };
         },
         guardOutputProduct(key: string, value: "output", outputProductId: string, companyId: string) {
             return assertion(db, key, value, COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL, [outputProductId, companyId]);
@@ -41,16 +37,11 @@ export function productionCommandSources(db: SqlDatabase) {
             return nativeCommerceReadFirst<Row>(RD_WAREHOUSE_ACTIVE, [warehouseId, companyId, branchId, branchId2], db);
         },
         async demandSource(salesOrderId: string, companyId: string, warehouseId: string, value: number, output_product_id: string | number | null) {
-            return db.prepare(`SELECT o.id,o.version,l.quantity_milli-l.fulfilled_milli remaining_milli
-      FROM commerce_orders o JOIN commerce_order_lines l ON l.order_id=o.id WHERE o.id=? AND o.company_id=? AND o.warehouse_id=?
-      AND o.kind='sales' AND o.version=? AND o.state IN ('confirmed','partially_fulfilled') AND l.product_id=? AND l.quantity_milli>l.fulfilled_milli`)
-                .bind(salesOrderId, companyId, warehouseId, value, output_product_id).first<Row>();
+            return nativeCommerceReadFirst<Row>(RD_PRODUCTION_DEMAND_SOURCE, [salesOrderId, companyId, warehouseId, value, output_product_id], db);
         },
         async incomingSupply(companyId: string, warehouseId: string, dueDate: string, product_id: string | number | null) {
-            return db.prepare(`SELECT o.id,o.version,o.due_date,l.quantity_milli-l.fulfilled_milli incoming_milli
-        FROM commerce_orders o JOIN commerce_order_lines l ON l.order_id=o.id WHERE o.company_id=? AND o.warehouse_id=? AND o.kind='purchase'
-        AND o.state IN ('confirmed','partially_fulfilled') AND o.due_date<=? AND l.product_id=? AND l.quantity_milli>l.fulfilled_milli ORDER BY o.due_date,o.id`)
-                .bind(companyId, warehouseId, dueDate, product_id).all<Row>();
+            const results = await nativeCommerceReadAll<Row>(RD_PRODUCTION_INCOMING_SUPPLY, [companyId, warehouseId, dueDate, product_id], db);
+            return { results };
         },
         lockReserveStock(warehouse_id: string | number | null, product_id: string | number | null) { return db.prepare(COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL).bind(warehouse_id, product_id); },
         guardReserveAvailability(key: string, value: string, warehouse_id: string | number | null, product_id: string | number | null, warehouse_id2: string | number | null, product_id2: string | number | null, required: number) {

@@ -880,6 +880,206 @@ const READ_ORDER_BY_SOURCE_ID: NativeCommerceReadStatement = NativeCommerceReadS
     bind_count: 1,
 };
 
+/// Native successor of the r16 order-line point read. The caller binds
+/// `[line_id, order_id]`.
+pub const RD_ORDER_LINE_BY_ORDER: &str = "commerce_rd_order_line_by_order";
+const SQL_ORDER_LINE_BY_ORDER: &str =
+    "SELECT * FROM commerce_order_lines WHERE id=? AND order_id=?";
+const READ_ORDER_LINE_BY_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_LINE_BY_ORDER,
+    sql: SQL_ORDER_LINE_BY_ORDER,
+    bind_count: 2,
+};
+
+/// Native successor of the r16 fulfillment-line source read. The caller binds
+/// `[line_id, fulfillment_id]`.
+pub const RD_FULFILLMENT_LINE_SOURCE: &str = "commerce_rd_fulfillment_line_source";
+const SQL_FULFILLMENT_LINE_SOURCE: &str =
+    "SELECT fl.*,ol.product_id,ol.item_type,p.tracking_mode FROM commerce_fulfillment_lines fl JOIN commerce_order_lines ol ON ol.id=fl.order_line_id JOIN commerce_products p ON p.id=ol.product_id WHERE fl.id=? AND fl.fulfillment_id=?";
+const READ_FULFILLMENT_LINE_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FULFILLMENT_LINE_SOURCE,
+    sql: SQL_FULFILLMENT_LINE_SOURCE,
+    bind_count: 2,
+};
+
+/// Native successor of the r16 prior-return totals read. The caller binds
+/// `[fulfillment_line_id]`.
+pub const RD_RETURN_FULFILLMENT_LINE_TOTALS: &str =
+    "commerce_rd_return_fulfillment_line_totals";
+const SQL_RETURN_FULFILLMENT_LINE_TOTALS: &str =
+    "SELECT COALESCE(SUM(rl.quantity_milli),0) quantity,COALESCE(SUM(rl.value_minor),0) value,COALESCE(SUM(rl.subtotal_minor),0) subtotal,COALESCE(SUM(rl.tax_minor),0) tax,COALESCE(SUM(rl.expected_subtotal_minor),0) expected_subtotal FROM commerce_return_lines rl JOIN commerce_returns r ON r.id=rl.return_id WHERE rl.fulfillment_line_id=? AND r.status!='rejected'";
+const READ_RETURN_FULFILLMENT_LINE_TOTALS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_RETURN_FULFILLMENT_LINE_TOTALS,
+        sql: SQL_RETURN_FULFILLMENT_LINE_TOTALS,
+        bind_count: 1,
+    };
+
+/// Native successor of the r16 prior return lot-allocation totals read. The
+/// caller binds `[fulfillment_allocation_id]`.
+pub const RD_RETURN_ALLOCATION_TOTALS: &str = "commerce_rd_return_allocation_totals";
+const SQL_RETURN_ALLOCATION_TOTALS: &str =
+    "SELECT COALESCE(SUM(a.quantity_milli),0) quantity,COALESCE(SUM(a.value_minor),0) value FROM commerce_return_lot_allocations a JOIN commerce_return_lines rl ON rl.id=a.return_line_id JOIN commerce_returns r ON r.id=rl.return_id WHERE a.fulfillment_allocation_id=? AND r.status!='rejected'";
+const READ_RETURN_ALLOCATION_TOTALS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_RETURN_ALLOCATION_TOTALS,
+    sql: SQL_RETURN_ALLOCATION_TOTALS,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 return-line evidence read. The caller binds
+/// `[return_id]`.
+pub const RD_RETURN_LINES_EVIDENCE: &str = "commerce_rd_return_lines_evidence";
+const SQL_RETURN_LINES_EVIDENCE: &str =
+    "SELECT rl.*,ol.item_type FROM commerce_return_lines rl JOIN commerce_fulfillment_lines fl ON fl.id=rl.fulfillment_line_id JOIN commerce_order_lines ol ON ol.id=fl.order_line_id WHERE rl.return_id=? ORDER BY rl.ordinal";
+const READ_RETURN_LINES_EVIDENCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_RETURN_LINES_EVIDENCE,
+    sql: SQL_RETURN_LINES_EVIDENCE,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 first-fulfillment-for-order read. The caller
+/// binds `[order_id]`.
+pub const RD_FULFILLMENT_BY_ORDER: &str = "commerce_rd_fulfillment_by_order";
+const SQL_FULFILLMENT_BY_ORDER: &str =
+    "SELECT id FROM commerce_fulfillments WHERE order_id=? LIMIT 1";
+const READ_FULFILLMENT_BY_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FULFILLMENT_BY_ORDER,
+    sql: SQL_FULFILLMENT_BY_ORDER,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 order-line product read. The caller binds
+/// `[line_id, order_id]`.
+pub const RD_ORDER_LINE_PRODUCT: &str = "commerce_rd_order_line_product";
+const SQL_ORDER_LINE_PRODUCT: &str =
+    "SELECT l.*,p.tracking_mode,p.unit FROM commerce_order_lines l JOIN commerce_products p ON p.id=l.product_id WHERE l.id=? AND l.order_id=?";
+const READ_ORDER_LINE_PRODUCT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_ORDER_LINE_PRODUCT,
+    sql: SQL_ORDER_LINE_PRODUCT,
+    bind_count: 2,
+};
+
+/// Native successor of the r16 per-order-line fulfillment totals read. The
+/// caller binds `[order_line_id]`.
+pub const RD_ORDER_LINE_FULFILLMENT_TOTALS: &str =
+    "commerce_rd_order_line_fulfillment_totals";
+const SQL_ORDER_LINE_FULFILLMENT_TOTALS: &str =
+    "SELECT COALESCE(SUM(subtotal_minor),0) subtotal,COALESCE(SUM(tax_minor),0) tax FROM commerce_fulfillment_lines WHERE order_line_id=?";
+const READ_ORDER_LINE_FULFILLMENT_TOTALS: NativeCommerceReadStatement =
+    NativeCommerceReadStatement {
+        kind: RD_ORDER_LINE_FULFILLMENT_TOTALS,
+        sql: SQL_ORDER_LINE_FULFILLMENT_TOTALS,
+        bind_count: 1,
+    };
+
+/// Native successor of the r16 fulfillment point read. The caller binds
+/// `[fulfillment_id]`.
+pub const RD_FULFILLMENT: &str = "commerce_rd_fulfillment";
+const SQL_FULFILLMENT: &str = "SELECT * FROM commerce_fulfillments WHERE id=?";
+const READ_FULFILLMENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FULFILLMENT,
+    sql: SQL_FULFILLMENT,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 per-fulfillment totals read. The caller binds
+/// `[fulfillment_id]`.
+pub const RD_FULFILLMENT_TOTALS: &str = "commerce_rd_fulfillment_totals";
+const SQL_FULFILLMENT_TOTALS: &str =
+    "SELECT SUM(subtotal_minor) subtotal,SUM(tax_minor) tax FROM commerce_fulfillment_lines WHERE fulfillment_id=?";
+const READ_FULFILLMENT_TOTALS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FULFILLMENT_TOTALS,
+    sql: SQL_FULFILLMENT_TOTALS,
+    bind_count: 1,
+};
+
+/// Native successor of the shared fulfillment order-id read. The caller binds
+/// `[fulfillment_id]`.
+pub const RD_FULFILLMENT_ORDER_ID: &str = "commerce_rd_fulfillment_order_id";
+const SQL_FULFILLMENT_ORDER_ID: &str = "SELECT order_id FROM commerce_fulfillments WHERE id=?";
+const READ_FULFILLMENT_ORDER_ID: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FULFILLMENT_ORDER_ID,
+    sql: SQL_FULFILLMENT_ORDER_ID,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 production active-product options read. The
+/// caller binds `[company_id]`.
+pub const RD_PRODUCTION_PRODUCTS: &str = "commerce_rd_production_products";
+const SQL_PRODUCTION_PRODUCTS: &str =
+    "SELECT id,sku,name FROM commerce_products WHERE company_id=? AND status='active' ORDER BY name";
+const READ_PRODUCTION_PRODUCTS: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCTION_PRODUCTS,
+    sql: SQL_PRODUCTION_PRODUCTS,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 production demand-source list read. The caller
+/// binds `[company_id, branch_id, branch_id]`.
+pub const RD_PRODUCTION_DEMAND_SOURCES: &str = "commerce_rd_production_demand_sources";
+const SQL_PRODUCTION_DEMAND_SOURCES: &str =
+    "SELECT o.id,o.number,o.version,o.due_date,l.product_id,l.quantity_milli-l.fulfilled_milli remaining_milli\n          FROM commerce_orders o JOIN commerce_order_lines l ON l.order_id=o.id WHERE o.company_id=? AND o.kind='sales'\n          AND o.state IN ('confirmed','partially_fulfilled') AND l.quantity_milli>l.fulfilled_milli AND (?::text IS NULL OR o.branch_id=?) ORDER BY o.due_date,o.number";
+const READ_PRODUCTION_DEMAND_SOURCES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCTION_DEMAND_SOURCES,
+    sql: SQL_PRODUCTION_DEMAND_SOURCES,
+    bind_count: 3,
+};
+
+/// Native successor of the r16 production demand-source point read. The caller
+/// binds `[order_id, company_id, warehouse_id, version, product_id]`.
+pub const RD_PRODUCTION_DEMAND_SOURCE: &str = "commerce_rd_production_demand_source";
+const SQL_PRODUCTION_DEMAND_SOURCE: &str =
+    "SELECT o.id,o.version,l.quantity_milli-l.fulfilled_milli remaining_milli\n      FROM commerce_orders o JOIN commerce_order_lines l ON l.order_id=o.id WHERE o.id=? AND o.company_id=? AND o.warehouse_id=?\n      AND o.kind='sales' AND o.version=? AND o.state IN ('confirmed','partially_fulfilled') AND l.product_id=? AND l.quantity_milli>l.fulfilled_milli";
+const READ_PRODUCTION_DEMAND_SOURCE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCTION_DEMAND_SOURCE,
+    sql: SQL_PRODUCTION_DEMAND_SOURCE,
+    bind_count: 5,
+};
+
+/// Native successor of the r16 production incoming-supply read. The caller
+/// binds `[company_id, warehouse_id, due_date, product_id]`.
+pub const RD_PRODUCTION_INCOMING_SUPPLY: &str = "commerce_rd_production_incoming_supply";
+const SQL_PRODUCTION_INCOMING_SUPPLY: &str =
+    "SELECT o.id,o.version,o.due_date,l.quantity_milli-l.fulfilled_milli incoming_milli\n        FROM commerce_orders o JOIN commerce_order_lines l ON l.order_id=o.id WHERE o.company_id=? AND o.warehouse_id=? AND o.kind='purchase'\n        AND o.state IN ('confirmed','partially_fulfilled') AND o.due_date<=? AND l.product_id=? AND l.quantity_milli>l.fulfilled_milli ORDER BY o.due_date,o.id";
+const READ_PRODUCTION_INCOMING_SUPPLY: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_PRODUCTION_INCOMING_SUPPLY,
+    sql: SQL_PRODUCTION_INCOMING_SUPPLY,
+    bind_count: 4,
+};
+
+/// Native successor of the r16 transfer active-warehouse options read. The
+/// caller binds `[company_id]`.
+pub const RD_TRANSFER_ACTIVE_WAREHOUSES: &str = "commerce_rd_transfer_active_warehouses";
+const SQL_TRANSFER_ACTIVE_WAREHOUSES: &str =
+    "SELECT id,name,branch_id FROM commerce_warehouses WHERE company_id=? AND status='active' ORDER BY name";
+const READ_TRANSFER_ACTIVE_WAREHOUSES: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_TRANSFER_ACTIVE_WAREHOUSES,
+    sql: SQL_TRANSFER_ACTIVE_WAREHOUSES,
+    bind_count: 1,
+};
+
+/// Native successor of the r16 flow-routing service-order witness. The caller
+/// binds `[order_id, company_id]`.
+pub const RD_FLOW_SERVICE_ORDER: &str = "commerce_rd_flow_service_order";
+const SQL_FLOW_SERVICE_ORDER: &str =
+    "SELECT 1 FROM commerce_order_lines l JOIN commerce_orders o ON o.id=l.order_id WHERE o.id=? AND o.company_id=? AND l.item_type='service' LIMIT 1";
+const READ_FLOW_SERVICE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FLOW_SERVICE_ORDER,
+    sql: SQL_FLOW_SERVICE_ORDER,
+    bind_count: 2,
+};
+
+/// Native successor of the r16 flow-routing pending-fulfillment witness. The
+/// caller binds `[order_id]`.
+pub const RD_FLOW_FULFILLMENT_PENDING: &str = "commerce_rd_flow_fulfillment_pending";
+const SQL_FLOW_FULFILLMENT_PENDING: &str =
+    "SELECT 1 FROM commerce_fulfillments WHERE order_id=? AND invoice_id IS NULL LIMIT 1";
+const READ_FLOW_FULFILLMENT_PENDING: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FLOW_FULFILLMENT_PENDING,
+    sql: SQL_FLOW_FULFILLMENT_PENDING,
+    bind_count: 1,
+};
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -946,6 +1146,24 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_INVENTORY_ATTACHMENT_RECEIPT,
     READ_WORKSPACE_ORDER_EXISTS,
     READ_ORDER_BY_SOURCE_ID,
+    READ_ORDER_LINE_BY_ORDER,
+    READ_FULFILLMENT_LINE_SOURCE,
+    READ_RETURN_FULFILLMENT_LINE_TOTALS,
+    READ_RETURN_ALLOCATION_TOTALS,
+    READ_RETURN_LINES_EVIDENCE,
+    READ_FULFILLMENT_BY_ORDER,
+    READ_ORDER_LINE_PRODUCT,
+    READ_ORDER_LINE_FULFILLMENT_TOTALS,
+    READ_FULFILLMENT,
+    READ_FULFILLMENT_TOTALS,
+    READ_FULFILLMENT_ORDER_ID,
+    READ_PRODUCTION_PRODUCTS,
+    READ_PRODUCTION_DEMAND_SOURCES,
+    READ_PRODUCTION_DEMAND_SOURCE,
+    READ_PRODUCTION_INCOMING_SUPPLY,
+    READ_TRANSFER_ACTIVE_WAREHOUSES,
+    READ_FLOW_SERVICE_ORDER,
+    READ_FLOW_FULFILLMENT_PENDING,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -1133,6 +1351,56 @@ mod tests {
             ),
             (RD_WORKSPACE_ORDER_EXISTS, SQL_WORKSPACE_ORDER_EXISTS, 1usize),
             (RD_ORDER_BY_SOURCE_ID, SQL_ORDER_BY_SOURCE_ID, 1usize),
+            (RD_ORDER_LINE_BY_ORDER, SQL_ORDER_LINE_BY_ORDER, 2usize),
+            (
+                RD_FULFILLMENT_LINE_SOURCE,
+                SQL_FULFILLMENT_LINE_SOURCE,
+                2usize,
+            ),
+            (
+                RD_RETURN_FULFILLMENT_LINE_TOTALS,
+                SQL_RETURN_FULFILLMENT_LINE_TOTALS,
+                1usize,
+            ),
+            (
+                RD_RETURN_ALLOCATION_TOTALS,
+                SQL_RETURN_ALLOCATION_TOTALS,
+                1usize,
+            ),
+            (RD_RETURN_LINES_EVIDENCE, SQL_RETURN_LINES_EVIDENCE, 1usize),
+            (RD_FULFILLMENT_BY_ORDER, SQL_FULFILLMENT_BY_ORDER, 1usize),
+            (RD_ORDER_LINE_PRODUCT, SQL_ORDER_LINE_PRODUCT, 2usize),
+            (
+                RD_ORDER_LINE_FULFILLMENT_TOTALS,
+                SQL_ORDER_LINE_FULFILLMENT_TOTALS,
+                1usize,
+            ),
+            (RD_FULFILLMENT, SQL_FULFILLMENT, 1usize),
+            (RD_FULFILLMENT_TOTALS, SQL_FULFILLMENT_TOTALS, 1usize),
+            (RD_FULFILLMENT_ORDER_ID, SQL_FULFILLMENT_ORDER_ID, 1usize),
+            (RD_PRODUCTION_PRODUCTS, SQL_PRODUCTION_PRODUCTS, 1usize),
+            (
+                RD_PRODUCTION_DEMAND_SOURCES,
+                SQL_PRODUCTION_DEMAND_SOURCES,
+                3usize,
+            ),
+            (
+                RD_PRODUCTION_DEMAND_SOURCE,
+                SQL_PRODUCTION_DEMAND_SOURCE,
+                5usize,
+            ),
+            (
+                RD_PRODUCTION_INCOMING_SUPPLY,
+                SQL_PRODUCTION_INCOMING_SUPPLY,
+                4usize,
+            ),
+            (
+                RD_TRANSFER_ACTIVE_WAREHOUSES,
+                SQL_TRANSFER_ACTIVE_WAREHOUSES,
+                1usize,
+            ),
+            (RD_FLOW_SERVICE_ORDER, SQL_FLOW_SERVICE_ORDER, 2usize),
+            (RD_FLOW_FULFILLMENT_PENDING, SQL_FLOW_FULFILLMENT_PENDING, 1usize),
         ];
         for (kind, sql, bind_count) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
@@ -1151,6 +1419,12 @@ mod tests {
                     || sql.contains("commerce_warehouses")
                     || sql.contains("commerce_settings")
                     || sql.contains("commerce_orders")
+                    || sql.contains("commerce_fulfillments")
+                    || sql.contains("commerce_fulfillment_lines")
+                    || sql.contains("commerce_order_lines")
+                    || sql.contains("commerce_returns")
+                    || sql.contains("commerce_return_lines")
+                    || sql.contains("commerce_return_lot_allocations")
                     || sql.contains("commerce_mfg_existing_posting_confirmations")
                     || sql.contains("command_receipts")
                     || sql.contains("to_regclass("),
@@ -1158,7 +1432,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 66);
+        assert_eq!(STATEMENTS.len(), 83);
     }
 
     /// The order source-id lookup keeps its exact projection and single bind.
@@ -1659,6 +1933,83 @@ mod tests {
             assert!(!statement.sql.contains(';'));
             assert!(!statement.sql.contains("FOR UPDATE"));
         }
+    }
+
+    /// r16 order/fulfillment/return and production source reads keep their
+    /// retired literals, bind order and multiline whitespace.
+    #[test]
+    fn order_fulfillment_and_production_reads_keep_their_exact_literals() {
+        for (kind, sql, binds) in [
+            (RD_ORDER_LINE_BY_ORDER, SQL_ORDER_LINE_BY_ORDER, 2usize),
+            (RD_FULFILLMENT_LINE_SOURCE, SQL_FULFILLMENT_LINE_SOURCE, 2usize),
+            (
+                RD_RETURN_FULFILLMENT_LINE_TOTALS,
+                SQL_RETURN_FULFILLMENT_LINE_TOTALS,
+                1usize,
+            ),
+            (RD_RETURN_ALLOCATION_TOTALS, SQL_RETURN_ALLOCATION_TOTALS, 1usize),
+            (RD_RETURN_LINES_EVIDENCE, SQL_RETURN_LINES_EVIDENCE, 1usize),
+            (RD_FULFILLMENT_BY_ORDER, SQL_FULFILLMENT_BY_ORDER, 1usize),
+            (RD_ORDER_LINE_PRODUCT, SQL_ORDER_LINE_PRODUCT, 2usize),
+            (
+                RD_ORDER_LINE_FULFILLMENT_TOTALS,
+                SQL_ORDER_LINE_FULFILLMENT_TOTALS,
+                1usize,
+            ),
+            (RD_FULFILLMENT, SQL_FULFILLMENT, 1usize),
+            (RD_FULFILLMENT_TOTALS, SQL_FULFILLMENT_TOTALS, 1usize),
+            (RD_FULFILLMENT_ORDER_ID, SQL_FULFILLMENT_ORDER_ID, 1usize),
+            (RD_PRODUCTION_PRODUCTS, SQL_PRODUCTION_PRODUCTS, 1usize),
+            (
+                RD_PRODUCTION_DEMAND_SOURCES,
+                SQL_PRODUCTION_DEMAND_SOURCES,
+                3usize,
+            ),
+            (
+                RD_PRODUCTION_DEMAND_SOURCE,
+                SQL_PRODUCTION_DEMAND_SOURCE,
+                5usize,
+            ),
+            (
+                RD_PRODUCTION_INCOMING_SUPPLY,
+                SQL_PRODUCTION_INCOMING_SUPPLY,
+                4usize,
+            ),
+            (
+                RD_TRANSFER_ACTIVE_WAREHOUSES,
+                SQL_TRANSFER_ACTIVE_WAREHOUSES,
+                1usize,
+            ),
+            (RD_FLOW_SERVICE_ORDER, SQL_FLOW_SERVICE_ORDER, 2usize),
+            (
+                RD_FLOW_FULFILLMENT_PENDING,
+                SQL_FLOW_FULFILLMENT_PENDING,
+                1usize,
+            ),
+        ] {
+            let plan = read_statement(kind).expect("r16 owner read");
+            assert_eq!(plan.sql, sql, "{kind}");
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(sql.matches('?').count(), binds, "{kind}");
+            assert!(sql.starts_with("SELECT "), "{kind}");
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains("FOR UPDATE"), "{kind}");
+        }
+        assert_eq!(
+            SQL_ORDER_LINE_BY_ORDER,
+            "SELECT * FROM commerce_order_lines WHERE id=? AND order_id=?"
+        );
+        assert_eq!(
+            SQL_FULFILLMENT_ORDER_ID,
+            "SELECT order_id FROM commerce_fulfillments WHERE id=?"
+        );
+        assert!(SQL_PRODUCTION_DEMAND_SOURCES.contains(
+            "\n          FROM commerce_orders o JOIN commerce_order_lines l"
+        ));
+        assert!(SQL_PRODUCTION_DEMAND_SOURCE
+            .contains("\n      FROM commerce_orders o JOIN commerce_order_lines l"));
+        assert!(SQL_PRODUCTION_INCOMING_SUPPLY
+            .contains("\n        FROM commerce_orders o JOIN commerce_order_lines l"));
     }
 
     #[test]

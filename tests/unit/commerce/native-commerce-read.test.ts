@@ -431,7 +431,7 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
     for (const file of ['commerce.ts', 'workflow-flow-routing-facts.ts']) {
       const text = await readFile(adapters(file), 'utf8');
       expect(text.split('SELECT order_id FROM commerce_fulfillments WHERE id=?').length - 1, file).toBe(0);
-      expect(text).toContain('COMMERCE_FULFILLMENT_ORDER_ID_SQL');
+      expect(text).toContain('RD_FULFILLMENT_ORDER_ID');
     }
     const finance = await readFile(adapters('finance-record-sources.ts'), 'utf8');
     expect(finance.split('SELECT company_id,id FROM finance_payments WHERE FALSE').length - 1).toBe(1); // shared const only
@@ -477,7 +477,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -514,7 +514,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
