@@ -160,10 +160,16 @@ describe('billing read-tail r33 residual dedupe', () => {
     const target = await src('billing-target.ts');
     for (const oracle of POINTS) {
       const text = oracle.file === 'billing.ts' ? billing : oracle.file === 'billing-jobs.ts' ? jobs : target;
-      expect(text.split(oracle.full).length - 1).toBe(oracle.inlineAfter);
-      expect(text.split(oracle.routed).length - 1).toBe(1);
+      expect(text.split(oracle.full).length - 1).toBe(0);
+      if (oracle.file === 'billing.ts') {
+        expect(text.split(oracle.routed).length - 1).toBe(0);
+      } else {
+        expect(text.split(oracle.routed).length - 1).toBe(1);
+      }
     }
-    expect(billing.split('billingPointReadSql(').length - 1).toBe(7); // r35 effective-month guard; native retry removed selectedJob and native statement removed the provider total
+    expect(billing).toContain('billing_rd_active_enrollment');
+    expect(billing).toContain('billing_rd_automatic_open_invoices');
+    expect(billing.split('billingPointReadSql(').length - 1).toBe(0);
     expect(jobs.split('billingPointReadSql(').length - 1).toBe(8);
     expect(target.split('billingPointReadSql(').length - 1).toBe(4);
   });
@@ -179,8 +185,8 @@ describe('billing read-tail r33 residual dedupe', () => {
   it('keeps FOR UPDATE, advisory and native owner reads untouched', async () => {
     const billing = await src('billing.ts');
     const jobs = await src('billing-jobs.ts');
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('nativeBillingOwnerQuery');
@@ -198,8 +204,8 @@ describe('billing read-tail r33 residual dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(48);
     expect(bare).toBeLessThan(48);
   });

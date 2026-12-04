@@ -24,12 +24,19 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 
 describe('billing read-tail r17 alias-parameterized family dedupe', () => {
-  it('declares each shared SQL text exactly once', async () => {
+  it('declares each shared SQL text exactly once outside the retired command repository', async () => {
     const billing = await src('billing.ts');
-    expect(billing.split(GUARD_ROUTE).length - 1).toBe(1);
+    // The command repository now reads each family through an owner-authored
+    // native kind; its alias-parameterized TS heads are deleted.
+    for (const route of [GUARD_ROUTE, PLAN_ROUTE, PERIOD_ROUTE]) expect(billing).not.toContain(route);
+    for (const kind of [
+      'billing_rd_approved_rollout',
+      'billing_rd_effective_plan',
+      'billing_rd_latest_plan_revision',
+      'billing_rd_latest_enrollment_period',
+      'billing_rd_target_period',
+    ]) expect(billing).toContain(kind);
     expect(billing).not.toContain(GUARD);
-    expect(billing.split(PLAN_ROUTE).length - 1).toBe(1);
-    expect(billing.split(PERIOD_ROUTE).length - 1).toBe(1);
     expect(billing).not.toContain(PLAN_SQL);
     expect(billing).not.toContain(PERIOD_SQL);
     const attachments = await src('billing-attachments.ts');
@@ -40,17 +47,15 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
     expect(jobs).not.toContain(INVOICE_ID);
   });
 
-  it('routes every family call site through the shared fragment with byte-identical SQL', async () => {
+  it('routes every remaining family call site through the shared fragment with byte-identical SQL', async () => {
     const billing = await src('billing.ts');
-    for (const call of [
-      'billingEffectiveMonthGuardSql("billing_target_rollout_approvals")',
-      // The billing_target_assignments guard was retired with the native
-      // approve-target-extra cut; the shared helper itself is still used above.
-      'billingPlanByRevisionSql(" AND effective_month<=$2")',
-      'billingPlanByRevisionSql()',
-      'billingPeriodByEnrollmentSql(" ORDER BY month DESC LIMIT 1")',
-      'billingPeriodByEnrollmentSql(" AND month=$2")',
-    ]) expect(billing.split(call).length - 1).toBe(1);
+    for (const kind of [
+      'billing_rd_approved_rollout',
+      'billing_rd_effective_plan',
+      'billing_rd_latest_plan_revision',
+      'billing_rd_latest_enrollment_period',
+      'billing_rd_target_period',
+    ]) expect(billing.split(kind).length - 1).toBe(1);
     for (const inline of [
       '"SELECT 1 FROM billing_target_rollout_approvals WHERE holding_id=$1 AND effective_month<=$2"',
       '"SELECT 1 FROM billing_target_assignments WHERE holding_id=$1 AND effective_month<=$2"',
@@ -79,7 +84,7 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
       expect(fragment).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
     expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
   });
 

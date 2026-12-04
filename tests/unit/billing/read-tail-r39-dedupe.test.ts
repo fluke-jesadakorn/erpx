@@ -105,23 +105,25 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
       calls += text.split('billingPointReadSql(').length - 1;
     }
     // Native lane 38 removed the watermark adapter's point-read call site;
-    // native retry retired billing.ts selectedJob and native statement retired
-    // the provider-statement-total point read.
-    expect(calls).toBe(32);
+    // native retry retired billing.ts selectedJob, native statement retired
+    // the provider-statement-total point read, and the fixed read family
+    // retired the seven remaining billing.ts point-read call sites.
+    expect(calls).toBe(25);
     const billing = await src('adapters/billing.ts');
     const target = await src('adapters/billing-target.ts');
-    expect(billing).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(billing).toContain('billing_rd_receipt');
     expect(target).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
   });
 
   it('leaves FOR UPDATE, advisory and native owner locks untouched', async () => {
     const billing = await src('adapters/billing.ts');
     const jobs = await src('adapters/billing-jobs.ts');
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain("c.query<Record<string,unknown>>(\"SELECT pg_advisory_xact_lock(hashtextextended('billing-plans',0))\",[])");
+    expect(billing).toContain('billing_rd_plan_revision_lock');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
     expect(jobs).toContain('pg_try_advisory_lock');
     expect(jobs).toContain('nativeBillingOwnerQuery');
@@ -134,8 +136,8 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(10);
     expect(bare).toBeLessThan(10);
   });

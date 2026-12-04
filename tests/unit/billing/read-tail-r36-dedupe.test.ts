@@ -147,8 +147,8 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
 
   it('leaves FOR UPDATE, advisory and native owner reads untouched', async () => {
     const billing = await src('billing.ts');
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('nativeBillingOwnerQuery');
@@ -166,8 +166,8 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(24);
     expect(bare).toBeLessThan(24);
   });

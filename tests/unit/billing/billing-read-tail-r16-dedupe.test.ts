@@ -31,18 +31,27 @@ describe('billing read-tail r16 byte-identical SQL dedupe', () => {
     }
   });
 
-  it('removes every inline family literal from both owner-local repositories', async () => {
-    for (const file of ['billing.ts', 'billing-target.ts']) {
-      const text = await readFile(
-        new URL(`../../../modules/billing/server/src/adapters/${file}`, import.meta.url),
-        'utf8',
-      );
-      expect(text.split("'./billing-read-tail-r16-sql'").length - 1).toBe(1);
-      for (const [name, , literal] of GROUPS) {
-        expect(text.split(literal).length - 1).toBe(0);
-        expect(text.split(name).length - 1).toBe(2);
-      }
+  it('removes every inline family literal from the owner-local repositories', async () => {
+    const target = await readFile(
+      new URL('../../../modules/billing/server/src/adapters/billing-target.ts', import.meta.url),
+      'utf8',
+    );
+    expect(target.split("'./billing-read-tail-r16-sql'").length - 1).toBe(1);
+    for (const [name, , literal] of GROUPS) {
+      expect(target.split(literal).length - 1).toBe(0);
+      expect(target.split(name).length - 1).toBe(2);
     }
+    // The command repository reads these same guards through owner-authored
+    // native kinds; no TypeScript SQL remains there.
+    const billing = await readFile(
+      new URL('../../../modules/billing/server/src/adapters/billing.ts', import.meta.url),
+      'utf8',
+    );
+    expect(billing).not.toContain("'./billing-read-tail-r16-sql'");
+    expect(billing).toContain('billing_rd_target_rollout_eligible');
+    expect(billing).toContain('billing_rd_legacy_enrollment_overlap');
+    expect(billing).toContain('billing_rd_month_invoice_exists');
+    for (const [, , literal] of GROUPS) expect(billing.split(literal).length - 1).toBe(0);
   });
 
   it('shares the byte-identical commercial subscription projection prefix', async () => {

@@ -76,7 +76,7 @@ describe('billing r37 native owner-write reads', () => {
     expect(EXPECTED[KIND.xactLock]).not.toBe(EXPECTED[KIND.unlock]);
   });
 
-  it('allow-lists exactly four r37 kinds and owns each SQL arm in the billing crate', async () => {
+  it('allow-lists the four r37 kinds and owns each SQL arm in the billing crate', async () => {
     const domain = await src('domain/billing_owner_write.rs');
     const adapter = await src('adapters/billing_owner_write.rs');
     for (const kind of Object.keys(KIND) as (keyof typeof KIND)[]) {
@@ -86,8 +86,9 @@ describe('billing r37 native owner-write reads', () => {
       expect(adapter, kind).toContain(`${constant} => `);
       expect(adapter, kind).toContain(EXPECTED[KIND[kind]]);
     }
-    expect(domain.match(/BILLING_RD_/g)?.length).toBe(8); // four const declarations, four list entries
-    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(10); // arms + owner tests
+    // The newer fixed read-family kinds share the prefix; counts include them.
+    expect(domain.match(/BILLING_RD_/g)?.length).toBe(48);
+    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(47);
   });
 
   it('routes the three remaining owner reads through nativeBillingOwnerQuery on the caller PoolClient', async () => {
@@ -104,7 +105,7 @@ describe('billing r37 native owner-write reads', () => {
     }
     // Same client `c` for every read keeps the FOR UPDATE and advisory lock on
     // the caller's serializable unit; no separate client/transport is opened.
-    expect(billing.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(32); // native retry/rollout/statement/provider-cost/operating-cost/capacity/extra cuts retired 17 owner-call members
+    expect(billing.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(51); // native retry/rollout/statement/provider-cost/operating-cost/capacity/extra cuts plus the fixed read/lock/tx family retired 19 owner-call members
     expect(jobs.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(15);
     expect(billing).not.toContain('nativeCommercialOwnerRead');
     expect(billing).not.toContain('COMMERCIAL_RD_USAGE');
@@ -133,7 +134,7 @@ describe('billing r37 native owner-write reads', () => {
     expect(applicationJobs).toContain('await c.unlockHolding(`billing:${id}`)');
     // Session-level try-lock/unlock remain paired; the xact head is distinct.
     expect(jobs).toContain('pg_try_advisory_lock');
-    expect(billing).toContain("lockPlanRevision:()=>c.query<Record<string,unknown>>(\"SELECT pg_advisory_xact_lock(hashtextextended('billing-plans',0))\",[])");
+    expect(billing).toContain('billing_rd_plan_revision_lock');
   });
 
   it('retires the r25 file and lowers the billing owner SELECT KPI from 16 to 13', async () => {
@@ -146,8 +147,8 @@ describe('billing r37 native owner-write reads', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(16);
     expect(bare).toBeLessThan(16);
   });

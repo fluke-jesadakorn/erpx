@@ -392,7 +392,7 @@ impl BillingAccessEventHttpState {
                 .data
                 .get("values")
                 .and_then(Value::as_array)
-                .is_some_and(|values| !values.is_empty() && values.len() <= 64)
+                .is_some_and(|values| values.len() <= 64)
         {
             return Err(source_invalid());
         }

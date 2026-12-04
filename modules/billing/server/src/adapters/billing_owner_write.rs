@@ -214,6 +214,28 @@ fn sql(kind: &str) -> Option<&'static str> {
         BILLING_RD_TARGET_SNAPSHOT_LOCK => TARGET_SNAPSHOT_LOCK_SQL,
         BILLING_RD_ADVISORY_XACT_LOCK => ADVISORY_XACT_LOCK_SQL,
         BILLING_RD_ADVISORY_UNLOCK => ADVISORY_UNLOCK_SQL,
+        BILLING_RD_TX_BEGIN => r####"BEGIN"####,
+        BILLING_RD_TX_COMMIT => r####"COMMIT"####,
+        BILLING_RD_TX_ROLLBACK => r####"ROLLBACK"####,
+        BILLING_RD_ACTIVE_ENROLLMENT_LOCK => r####"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"####,
+        BILLING_RD_LOCKED_ACCOUNT => r####"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"####,
+        BILLING_RD_PLAN_REVISION_LOCK => r####"SELECT pg_advisory_xact_lock(hashtextextended('billing-plans',0))"####,
+        BILLING_RD_RECEIPT => r####"SELECT * FROM billing_receipts WHERE id=$1"####,
+        BILLING_RD_LATEST_ENROLLMENT_PERIOD => r####"SELECT * FROM billing_periods WHERE enrollment_id=$1 ORDER BY month DESC LIMIT 1"####,
+        BILLING_RD_EFFECTIVE_PLAN => r####"SELECT * FROM billing_plans WHERE id=$1 AND effective_month<=$2 ORDER BY revision DESC LIMIT 1"####,
+        BILLING_RD_ACTIVE_ENROLLMENT => r####"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL"####,
+        BILLING_RD_AUTOMATIC_OPEN_INVOICES => r####"SELECT * FROM billing_invoices WHERE holding_id=$1 AND status='open' AND payment_mode='auto'"####,
+        BILLING_RD_LATEST_PLAN_REVISION => r####"SELECT * FROM billing_plans WHERE id=$1 ORDER BY revision DESC LIMIT 1"####,
+        BILLING_RD_SANDBOX_HOLDING => r####"SELECT 1 FROM billing_target_sandbox_holdings WHERE holding_id=$1"####,
+        BILLING_RD_APPROVED_ROLLOUT => r####"SELECT 1 FROM billing_target_rollout_approvals WHERE holding_id=$1 AND effective_month<=$2"####,
+        BILLING_RD_TARGET_ROLLOUT_ELIGIBLE => r####"SELECT 1 FROM billing_target_sandbox_holdings WHERE holding_id=$1
+     UNION ALL SELECT 1 FROM billing_target_rollout_approvals
+     WHERE holding_id=$1 AND effective_month<=$2 LIMIT 1"####,
+        BILLING_RD_LEGACY_ENROLLMENT_OVERLAP => r####"SELECT 1 FROM billing_enrollments WHERE holding_id=$1 AND plan_id<>'platform_usage'
+     AND started_at<$3 AND COALESCE(ended_at,effective_at,9223372036854775807)>$2"####,
+        BILLING_RD_MONTH_INVOICE_EXISTS => r####"SELECT 1 FROM billing_invoices i JOIN billing_periods p ON p.id=i.period_id
+     WHERE i.holding_id=$1 AND p.month=$2 AND i.status<>'void'"####,
+        BILLING_RD_TARGET_PERIOD => r####"SELECT * FROM billing_periods WHERE enrollment_id=$1 AND month=$2"####,
         _ => return None,
     })
 }
@@ -249,13 +271,15 @@ pub fn billing_owner_statement(
     let kind = OwnerWriteKind::parse(&input.kind)?;
     if holding.as_str().is_empty()
         || input.now <= 0
-        || input.values.is_empty()
         || input.values.len() > 64
     {
         return Err(invalid());
     }
     let statement = sql(kind.as_str()).ok_or_else(invalid)?;
-    if input.values.len() != placeholder_count(statement) {
+    let expected = placeholder_count(statement);
+    if input.values.len() != expected
+        || (expected == 0 && !FIXED_STATEMENT_KINDS.contains(&kind.as_str()))
+    {
         return Err(invalid());
     }
     Ok(BillingOwnerStatement {
@@ -272,7 +296,11 @@ mod tests {
     fn every_kind_has_owner_sql_with_matching_placeholder_shape() {
         for kind in OWNER_WRITE_KINDS {
             let statement = sql(kind).unwrap_or_else(|| panic!("missing owner SQL: {kind}"));
-            assert!(placeholder_count(statement) > 0, "write must be parameterized: {kind}");
+            if FIXED_STATEMENT_KINDS.contains(kind) {
+                assert_eq!(placeholder_count(statement), 0, "fixed statement must not bind: {kind}");
+            } else {
+                assert!(placeholder_count(statement) > 0, "write must be parameterized: {kind}");
+            }
             assert!(OwnerWriteKind::parse(kind).is_ok());
         }
     }
@@ -719,6 +747,153 @@ mod tests {
                 now: 1,
             })
             .is_err());
+        }
+    }
+    #[test]
+    fn fixed_transaction_and_plan_lock_kinds_are_owner_authored_and_unbound() {
+        let holding = HoldingId::new("h001").unwrap();
+        for (kind, sql) in [
+            (BILLING_RD_TX_BEGIN, "BEGIN"),
+            (BILLING_RD_TX_COMMIT, "COMMIT"),
+            (BILLING_RD_TX_ROLLBACK, "ROLLBACK"),
+            (
+                BILLING_RD_PLAN_REVISION_LOCK,
+                "SELECT pg_advisory_xact_lock(hashtextextended('billing-plans',0))",
+            ),
+        ] {
+            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: vec![],
+                now: 1,
+            })
+            .unwrap_or_else(|_| panic!("{kind} is a fixed owner statement"));
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert!(statement.values.is_empty(), "{kind}");
+            // A bind on a fixed statement cannot change its shape.
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: vec![serde_json::json!("extra")],
+                now: 1,
+            })
+            .is_err());
+        }
+        // An unbound parameterized read stays rejected.
+        assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+            kind: BILLING_RD_RECEIPT.into(),
+            values: vec![],
+            now: 1,
+        })
+        .is_err());
+    }
+
+    #[test]
+    fn billing_read_family_kinds_are_owner_authored_and_fully_bound() {
+        let holding = HoldingId::new("h001").unwrap();
+        for (kind, sql, values, wrong) in [
+            (
+                BILLING_RD_ACTIVE_ENROLLMENT_LOCK,
+                "SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_LOCKED_ACCOUNT,
+                "SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_RECEIPT,
+                "SELECT * FROM billing_receipts WHERE id=$1",
+                vec![serde_json::json!("receipt-1")],
+                vec![],
+            ),
+            (
+                BILLING_RD_LATEST_ENROLLMENT_PERIOD,
+                "SELECT * FROM billing_periods WHERE enrollment_id=$1 ORDER BY month DESC LIMIT 1",
+                vec![serde_json::json!("enr-1")],
+                vec![],
+            ),
+            (
+                BILLING_RD_EFFECTIVE_PLAN,
+                "SELECT * FROM billing_plans WHERE id=$1 AND effective_month<=$2 ORDER BY revision DESC LIMIT 1",
+                vec![serde_json::json!("plan-1"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("plan-1")],
+            ),
+            (
+                BILLING_RD_ACTIVE_ENROLLMENT,
+                "SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_AUTOMATIC_OPEN_INVOICES,
+                "SELECT * FROM billing_invoices WHERE holding_id=$1 AND status='open' AND payment_mode='auto'",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_LATEST_PLAN_REVISION,
+                "SELECT * FROM billing_plans WHERE id=$1 ORDER BY revision DESC LIMIT 1",
+                vec![serde_json::json!("plan-1")],
+                vec![],
+            ),
+            (
+                BILLING_RD_SANDBOX_HOLDING,
+                "SELECT 1 FROM billing_target_sandbox_holdings WHERE holding_id=$1",
+                vec![serde_json::json!("h001")],
+                vec![],
+            ),
+            (
+                BILLING_RD_APPROVED_ROLLOUT,
+                "SELECT 1 FROM billing_target_rollout_approvals WHERE holding_id=$1 AND effective_month<=$2",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_TARGET_ROLLOUT_ELIGIBLE,
+                "SELECT 1 FROM billing_target_sandbox_holdings WHERE holding_id=$1\n     UNION ALL SELECT 1 FROM billing_target_rollout_approvals\n     WHERE holding_id=$1 AND effective_month<=$2 LIMIT 1",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![],
+            ),
+            (
+                BILLING_RD_LEGACY_ENROLLMENT_OVERLAP,
+                "SELECT 1 FROM billing_enrollments WHERE holding_id=$1 AND plan_id<>'platform_usage'\n     AND started_at<$3 AND COALESCE(ended_at,effective_at,9223372036854775807)>$2",
+                vec![
+                    serde_json::json!("h001"),
+                    serde_json::json!("2027-02"),
+                    serde_json::json!("2027-01"),
+                ],
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+            ),
+            (
+                BILLING_RD_MONTH_INVOICE_EXISTS,
+                "SELECT 1 FROM billing_invoices i JOIN billing_periods p ON p.id=i.period_id\n     WHERE i.holding_id=$1 AND p.month=$2 AND i.status<>'void'",
+                vec![serde_json::json!("h001"), serde_json::json!("2027-02")],
+                vec![],
+            ),
+            (
+                BILLING_RD_TARGET_PERIOD,
+                "SELECT * FROM billing_periods WHERE enrollment_id=$1 AND month=$2",
+                vec![serde_json::json!("enr-1"), serde_json::json!("2027-02")],
+                vec![serde_json::json!("enr-1")],
+            ),
+        ] {
+            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: values.clone(),
+                now: 1,
+            })
+            .unwrap_or_else(|_| panic!("{kind} is an allow-listed owner read kind"));
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert_eq!(statement.values, values, "{kind}");
+            // A missing or widened bind cannot broaden an owner-local read.
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: wrong,
+                now: 1,
+            })
+            .is_err(), "{kind} must reject a wrong bind count");
         }
     }
     #[test]

@@ -45,7 +45,7 @@ describe('billing read-tail r23 parameterized family dedupe', () => {
     }
     const billing = await src('billing.ts');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
@@ -56,7 +56,7 @@ describe('billing read-tail r23 parameterized family dedupe', () => {
     let count = 0;
     for (const file of files) count += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     expect(count).toBeLessThan(63);
-    expect(count).toBe(5); // r36 routed the six residual heads; r40 folded the r22 head; r41 folded the r18 lateral;
+    expect(count).toBe(2); // r36 routed the six residual heads; r40 folded the r22 head; r41 folded the r18 lateral;
     // r42 folded the r33 head; r43 folded the r32 beta_billing head.
   });
 });

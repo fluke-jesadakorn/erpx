@@ -66,8 +66,6 @@ const ORIGINALS = [
 
 /** Exact source text of each rewritten head; every one appears once in its file. */
 const ROUTES = [
-  { file: 'billing.ts', route: "billingPointReadSql('*', 'billing_plans', `id=$1${extra} ORDER BY revision DESC LIMIT 1`)" },
-  { file: 'billing.ts', route: "billingPointReadSql('*', 'billing_periods', `enrollment_id=$1${extra}`)" },
   { file: 'billing-jobs.ts', route: "billingPointReadSql('id', 'billing_invoices', `holding_id=$1${extra}`)" },
   { file: 'billing-read-tail-r19-sql.ts', route: "billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`)" },
   { file: 'billing-target.ts', route: "billingPointReadSql('o.category,o.amount_satang,e.source_state\\n     ','billing_target_operating_costs o\\n      JOIN billing_evidence e ON e.id=o.evidence_id\\n     ','o.holding_id=$1 AND o.month=$2')" },
@@ -121,8 +119,8 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
 
   it('leaves FOR UPDATE, advisory and native reads untouched', async () => {
     const billing = await src('billing.ts');
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     const jobs = await src('billing-jobs.ts');
@@ -137,8 +135,8 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(42);
     expect(bare).toBeLessThan(42);
   });

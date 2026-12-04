@@ -15,8 +15,8 @@ describe('billing native-authoritative view cutover', () => {
     expect(billing).not.toContain('SELECT i.id,\'attention\' AS state,i.last_error FROM stripe_inbox');
     // Advisory locks and FOR UPDATE statements stay untouched.
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
 
     const barrel = await src('public/billing.ts');
     expect(barrel).not.toContain('billingView');

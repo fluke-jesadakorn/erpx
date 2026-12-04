@@ -104,6 +104,33 @@ pub const BILLING_RD_SUCCESSFUL_PLATFORM_METER: &str = "billing_rd_successful_pl
 pub const BILLING_RD_TARGET_SNAPSHOT_LOCK: &str = "billing_rd_target_snapshot_lock";
 pub const BILLING_RD_ADVISORY_XACT_LOCK: &str = "billing_rd_advisory_xact_lock";
 pub const BILLING_RD_ADVISORY_UNLOCK: &str = "billing_rd_advisory_unlock";
+pub const BILLING_RD_TX_BEGIN: &str = "billing_rd_tx_begin";
+pub const BILLING_RD_TX_COMMIT: &str = "billing_rd_tx_commit";
+pub const BILLING_RD_TX_ROLLBACK: &str = "billing_rd_tx_rollback";
+pub const BILLING_RD_ACTIVE_ENROLLMENT_LOCK: &str = "billing_rd_active_enrollment_lock";
+pub const BILLING_RD_LOCKED_ACCOUNT: &str = "billing_rd_locked_account";
+pub const BILLING_RD_PLAN_REVISION_LOCK: &str = "billing_rd_plan_revision_lock";
+pub const BILLING_RD_RECEIPT: &str = "billing_rd_receipt";
+pub const BILLING_RD_LATEST_ENROLLMENT_PERIOD: &str = "billing_rd_latest_enrollment_period";
+pub const BILLING_RD_EFFECTIVE_PLAN: &str = "billing_rd_effective_plan";
+pub const BILLING_RD_ACTIVE_ENROLLMENT: &str = "billing_rd_active_enrollment";
+pub const BILLING_RD_AUTOMATIC_OPEN_INVOICES: &str = "billing_rd_automatic_open_invoices";
+pub const BILLING_RD_LATEST_PLAN_REVISION: &str = "billing_rd_latest_plan_revision";
+pub const BILLING_RD_SANDBOX_HOLDING: &str = "billing_rd_sandbox_holding";
+pub const BILLING_RD_APPROVED_ROLLOUT: &str = "billing_rd_approved_rollout";
+pub const BILLING_RD_TARGET_ROLLOUT_ELIGIBLE: &str = "billing_rd_target_rollout_eligible";
+pub const BILLING_RD_LEGACY_ENROLLMENT_OVERLAP: &str = "billing_rd_legacy_enrollment_overlap";
+pub const BILLING_RD_MONTH_INVOICE_EXISTS: &str = "billing_rd_month_invoice_exists";
+pub const BILLING_RD_TARGET_PERIOD: &str = "billing_rd_target_period";
+
+/// Fixed owner statements that carry no caller binds. Only these kinds may
+/// return an empty values array; every other owner kind stays parameterized.
+pub const FIXED_STATEMENT_KINDS: &[&str] = &[
+    BILLING_RD_TX_BEGIN,
+    BILLING_RD_TX_COMMIT,
+    BILLING_RD_TX_ROLLBACK,
+    BILLING_RD_PLAN_REVISION_LOCK,
+];
 
 /// Every owner write kind. Anything else is rejected before an owner unit opens.
 pub const OWNER_WRITE_KINDS: &[&str] = &[
@@ -204,6 +231,24 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BILLING_RD_TARGET_SNAPSHOT_LOCK,
     BILLING_RD_ADVISORY_XACT_LOCK,
     BILLING_RD_ADVISORY_UNLOCK,
+    BILLING_RD_TX_BEGIN,
+    BILLING_RD_TX_COMMIT,
+    BILLING_RD_TX_ROLLBACK,
+    BILLING_RD_ACTIVE_ENROLLMENT_LOCK,
+    BILLING_RD_LOCKED_ACCOUNT,
+    BILLING_RD_PLAN_REVISION_LOCK,
+    BILLING_RD_RECEIPT,
+    BILLING_RD_LATEST_ENROLLMENT_PERIOD,
+    BILLING_RD_EFFECTIVE_PLAN,
+    BILLING_RD_ACTIVE_ENROLLMENT,
+    BILLING_RD_AUTOMATIC_OPEN_INVOICES,
+    BILLING_RD_LATEST_PLAN_REVISION,
+    BILLING_RD_SANDBOX_HOLDING,
+    BILLING_RD_APPROVED_ROLLOUT,
+    BILLING_RD_TARGET_ROLLOUT_ELIGIBLE,
+    BILLING_RD_LEGACY_ENROLLMENT_OVERLAP,
+    BILLING_RD_MONTH_INVOICE_EXISTS,
+    BILLING_RD_TARGET_PERIOD,
 ];
 
 fn invalid() -> BusinessError {

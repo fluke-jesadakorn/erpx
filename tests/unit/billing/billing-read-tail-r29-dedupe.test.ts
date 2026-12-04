@@ -56,14 +56,18 @@ describe('billing read-tail r29 point-read-by-id dedupe', () => {
   it('removes the inline literals and routes every call site through the helper', async () => {
     const billing = await src('billing.ts');
     const target = await src('billing-target.ts');
-    expect(billing).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     expect(target).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
     for (const oracle of ORIGINALS) {
       const text = await src(oracle.file);
       expect(text.split(oracle.full).length - 1).toBe(0);
-      expect(text.split(oracle.routed).length - 1).toBe(1);
+      if (oracle.file === 'billing.ts') {
+        expect(text).toContain('billing_rd_receipt');
+      } else {
+        expect(text.split(oracle.routed).length - 1).toBe(1);
+      }
     }
-    expect(billing.split('billingPointReadSql(').length - 1).toBe(7); // r35 effective-month guard; native retry removed selectedJob and native statement removed the provider total
+    expect(billing.split('billingPointReadSql(').length - 1).toBe(0);
     expect(target.split('billingPointReadSql(').length - 1).toBe(4);
   });
 
@@ -76,8 +80,8 @@ describe('billing read-tail r29 point-read-by-id dedupe', () => {
     const jobs = await src('billing-jobs.ts');
     expect(jobs.split('BILLING_INVOICE_BY_ID_SQL').length - 1).toBe(3); // import + two calls
     const billing = await src('billing.ts');
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
@@ -92,8 +96,8 @@ describe('billing read-tail r29 point-read-by-id dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(48);
     expect(bare).toBeLessThan(48);
   });

@@ -14,7 +14,9 @@ import { executeNativeQuery, nativeStatement } from "@erpx/platform-runtime-serv
  *
  * The owner route matches an exact registered Holding target from Host/Origin,
  * so callers need only send kind + values; the target Holding is routing, while
- * the real holding id is carried inside the owner-authored SQL values.
+ * the real holding id is carried inside the owner-authored SQL values. Fixed
+ * caller-unit commands (transaction boundaries and the plan advisory lock) are
+ * owner kinds with an empty values array.
  */
 export type BillingOwnerStatement = Readonly<{ sql: string; values: unknown[] }>;
 
@@ -136,8 +138,7 @@ export async function nativeBillingOwnerStatement(
   if (
     typeof statement.sql !== "string" ||
     statement.sql.length === 0 ||
-    !Array.isArray(statement.values) ||
-    statement.values.length === 0
+    !Array.isArray(statement.values)
   )
     throw new ApiError(
       503,

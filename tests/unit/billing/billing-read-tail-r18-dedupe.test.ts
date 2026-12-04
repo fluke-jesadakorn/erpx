@@ -52,7 +52,7 @@ describe('billing read-tail r18 cross-file LATERAL dedupe', () => {
       'utf8',
     );
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
   });
 
   it('lowers the billing owner SELECT KPI strictly below the r17 after=75 baseline', async () => {

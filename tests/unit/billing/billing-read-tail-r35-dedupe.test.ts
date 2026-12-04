@@ -132,7 +132,6 @@ const ROUTES = [
   { file: 'billing-read-tail-r28-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r31-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r16-sql.ts', from: './billing-read-tail-r29-sql' },
-  { file: 'billing.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r27-sql.ts', from: './billing-read-tail-r35-sql' },
   { file: 'billing-read-tail-r30-sql.ts', from: './billing-read-tail-r35-sql' },
 ] as const;
@@ -184,13 +183,14 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
     }
     // r36 routes the r16 UNION ALL rollout guard's two SELECT 1 heads through r29.
     for (const file of ROUTES
-      .filter(({ file }) => file !== 'billing-read-tail-r16-sql.ts' && file !== 'billing.ts')
+      .filter(({ file }) => file !== 'billing-read-tail-r16-sql.ts')
       .map(({ file }) => file)) {
       expect((await src(file)).split('SELECT ').length - 1, file).toBe(0);
     }
-    // billing.ts keeps only its three protected statements (two FOR UPDATE, one
-    // pg_advisory); the r37 meter/snapshot and advisory heads are owner-authored.
-    expect((await src('billing.ts')).split('SELECT ').length - 1).toBe(3);
+    // billing.ts carries no SQL text; its reads, locks and transaction
+    // boundaries are owner-authored kinds resolved by the Rust crate.
+    expect((await src('billing.ts')).split('SELECT ').length - 1).toBe(0);
+    expect(await src('billing.ts')).toContain('billing_rd_active_enrollment_lock');
     expect((await src('billing-read-tail-r16-sql.ts')).split('SELECT').length - 1).toBe(0);
     expect(await src('billing-read-tail-r16-sql.ts')).toContain('BILLING_ROLLOUT_ELIGIBILITY_SQL');
     expect(BILLING_ROLLOUT_ELIGIBILITY_SQL.split('SELECT').length - 1).toBe(2);
@@ -199,16 +199,16 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
     expect(await src('billing-read-tail-r30-sql.ts')).toContain('billingAccountProjectionSql');
   });
 
-  it('keeps the prior per-file head call counts with the two new billing.ts heads', async () => {
-    expect((await src('billing.ts')).split('billingPointReadSql(').length - 1).toBe(7); // native retry removed selectedJob; native statement removed the provider total
+  it('keeps the prior per-file head call counts outside the retired command repository', async () => {
+    expect((await src('billing.ts')).split('billingPointReadSql(').length - 1).toBe(0);
     expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(8);
     expect((await src('billing-target.ts')).split('billingPointReadSql(').length - 1).toBe(4);
   });
 
   it('leaves FOR UPDATE, advisory, native and r37 owner heads intact', async () => {
     const billing = await src('billing.ts');
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
-    expect(billing).toContain('"SELECT * FROM billing_accounts WHERE holding_id=$1 FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
+    expect(billing).toContain('billing_rd_locked_account');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('nativeBillingOwnerQuery');
@@ -226,8 +226,8 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(5);
-    expect(bare).toBe(5);
+    expect(spaced).toBe(2);
+    expect(bare).toBe(2);
     expect(spaced).toBeLessThan(36);
     expect(bare).toBeLessThan(36);
   });

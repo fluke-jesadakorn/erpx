@@ -41,7 +41,7 @@ describe('billing read-tail r19 parameterized family dedupe', () => {
     }
     const billing = await src('billing.ts');
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
-    expect(billing).toContain('"SELECT * FROM billing_enrollments WHERE holding_id=$1 AND ended_at IS NULL FOR UPDATE"');
+    expect(billing).toContain('billing_rd_active_enrollment_lock');
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
   });
