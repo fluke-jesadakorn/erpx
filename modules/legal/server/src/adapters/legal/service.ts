@@ -6,14 +6,10 @@ import {parseItem} from '@erpx/legal-server/domain/model';
 import { finalRootOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/final-root-owner-projection-sources";
 import { legalManagerAvailableSql, legalSettingsEnabledSql } from "../legal-read-tail-r9-sources";
 import { legalItemSelectSql } from "../legal-read-tail-r16-sources";
-import { legalEventsByItemSql } from "../legal-read-tail-r18-sources";
 import { legalHoldTargetGuardPrefix } from "../legal-read-tail-r24-sources";
-import { legalRecentItemListSql } from "../legal-read-tail-r31-sources";
-import { legalItemOrderedSql } from "../legal-read-tail-r35-sources";
 import { legalHoldOwnTargetSql } from "../legal-read-tail-r39-sources";
 import { legalExternalUploadShareJoinHead } from "../legal-read-tail-r44-sources";
-import { legalPointByKeySql } from "../legal-read-tail-r36-sources";
-import { legalOrderedKeyHeadSql } from "../legal-read-tail-r54-sources";
+import {nativeLegalReadAll,LEGAL_RD_SERVICE_COMMENTS,LEGAL_RD_SERVICE_DOCUMENTS,LEGAL_RD_SERVICE_ENVELOPES,LEGAL_RD_SERVICE_EVENTS,LEGAL_RD_SERVICE_MEMBERS,LEGAL_RD_SERVICE_SHARES,LEGAL_RD_SERVICE_SIGNERS} from "../native-legal-read";
 import contract from '../legal-service-sources.json' with {type:'json'};
 import {nativeLegalHoldNotice} from "../native-legal-hold-notice";
 import "server-only";
@@ -80,22 +76,9 @@ counts:async()=>{const purchase=await purchasedRead();return db
       )
       .bind(...v.values)
       .all<{ state: string; count: number }>();},
-documents:(id:string)=>{return db
-        .prepare(
-          legalItemOrderedSql("*","legal_documents","version DESC",100),
-        )
-        .bind(id)
-        .all<DocumentVersion>();},
-events:(id:string)=>{return db
-        .prepare(
-          `${legalEventsByItemSql} DESC,id DESC LIMIT 100`,
-        )
-        .bind(id)
-        .all<LegalDetail["events"][number]>();},
-members:(id:string)=>{return db
-        .prepare(legalPointByKeySql("user_id,access","legal_members","item_id"))
-        .bind(id)
-        .all<LegalDetail["members"][number]>();},
+documents:(id:string)=>nativeLegalReadAll<DocumentVersion>(LEGAL_RD_SERVICE_DOCUMENTS,[id],db),
+events:(id:string)=>nativeLegalReadAll<LegalDetail["events"][number]>(LEGAL_RD_SERVICE_EVENTS,[id],db),
+members:(id:string)=>nativeLegalReadAll<LegalDetail["members"][number]>(LEGAL_RD_SERVICE_MEMBERS,[id],db),
 holds:(id:string)=>{return db
         .prepare(
           fill(contract.holds,{holdScope:holdScope.sql}),
@@ -108,31 +91,11 @@ links:(id:string)=>{return db
         )
         .bind(id, ...linkScope.values)
         .all<LegalDetail["links"][number]>();},
-comments:(id:string)=>{return db
-        .prepare(
-          legalRecentItemListSql("id,body,visibility,created_by,created_at","legal_comments",100),
-        )
-        .bind(id)
-        .all<LegalDetail["comments"][number]>();},
-envelopes:(id:string)=>{return db
-        .prepare(
-          legalRecentItemListSql("id,state,document_id,expires_at,consent","legal_envelopes",20),
-        )
-        .bind(id)
-        .all<Omit<LegalDetail["envelopes"][number], "signers">>();},
-signers:(envelopeId:string)=>{return db
-          .prepare(
-            legalOrderedKeyHeadSql("user_id,ordinal,state,signed_at","legal_signers","envelope_id")+" ORDER BY ordinal",
-          )
-          .bind(envelopeId)
-          .all<LegalDetail["envelopes"][number]["signers"][number]>();},
+comments:(id:string)=>nativeLegalReadAll<LegalDetail["comments"][number]>(LEGAL_RD_SERVICE_COMMENTS,[id],db),
+envelopes:(id:string)=>nativeLegalReadAll<Omit<LegalDetail["envelopes"][number], "signers">>(LEGAL_RD_SERVICE_ENVELOPES,[id],db),
+signers:(envelopeId:string)=>nativeLegalReadAll<LegalDetail["envelopes"][number]["signers"][number]>(LEGAL_RD_SERVICE_SIGNERS,[envelopeId],db),
 recordRead:async(id,identifier,now)=>{await (await nativeSvc.accessEvent({identifier,id,now})).run();},
-shares:(id:string)=>{return db
-          .prepare(
-            legalItemOrderedSql("id,email,document_id,user_id,expires_at,revoked_at","legal_shares","created_at DESC",100),
-          )
-          .bind(id)
-          .all<LegalDetail["shares"][number]>();},
+shares:(id:string)=>nativeLegalReadAll<LegalDetail["shares"][number]>(LEGAL_RD_SERVICE_SHARES,[id],db),
 submissions:(id:string)=>{return db
       .prepare(
         legalExternalUploadShareJoinHead('u.id,u.name,u.checksum,u.created_by,u.created_at','u','s')+'WHERE s.item_id=? ORDER BY u.created_at DESC LIMIT 100',

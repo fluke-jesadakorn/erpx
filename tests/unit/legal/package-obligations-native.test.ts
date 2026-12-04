@@ -8,6 +8,31 @@ import { featureSpecs } from '@erpx/legal-ui/lib/legal/features';
 import contract from '../../../modules/legal/server/src/adapters/package-obligation-plan-sources.json' with {
   type: 'json',
 };
+import reads from '../../../modules/legal/server/src/adapters/legal-read-plan-sources.json' with {
+  type: 'json',
+};
+import {
+  LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,
+  LEGAL_RD_PORTAL_BILLING,
+  LEGAL_RD_PORTAL_COMMENTS,
+  LEGAL_RD_PORTAL_DOCUMENT,
+  LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
+  LEGAL_RD_PORTAL_ENABLED,
+  LEGAL_RD_PORTAL_ENVELOPES,
+  LEGAL_RD_PORTAL_ITEM,
+  LEGAL_RD_PORTAL_RECEIPT,
+  LEGAL_RD_PORTAL_RETENTION_FROZEN,
+  LEGAL_RD_PORTAL_UPLOAD_RECEIPT,
+  LEGAL_RD_SERVICE_COMMENTS,
+  LEGAL_RD_SERVICE_DOCUMENTS,
+  LEGAL_RD_SERVICE_ENVELOPES,
+  LEGAL_RD_SERVICE_EVENTS,
+  LEGAL_RD_SERVICE_MEMBERS,
+  LEGAL_RD_SERVICE_SHARES,
+  LEGAL_RD_SERVICE_SIGNERS,
+  nativeLegalReadAll,
+  nativeLegalReadFirst,
+} from '../../../modules/legal/server/src/adapters/native-legal-read';
 
 vi.mock('server-only', () => ({}));
 
@@ -229,5 +254,181 @@ describe('native Legal package-obligation cutover', () => {
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
     expect(total).toBe(35);
+  });
+});
+
+const fixedKinds = [
+  LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
+  LEGAL_RD_PORTAL_COMMENTS,
+  LEGAL_RD_PORTAL_ENVELOPES,
+  LEGAL_RD_PORTAL_BILLING,
+  LEGAL_RD_PORTAL_DOCUMENT,
+  LEGAL_RD_PORTAL_RECEIPT,
+  LEGAL_RD_PORTAL_ENABLED,
+  LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,
+  LEGAL_RD_PORTAL_UPLOAD_RECEIPT,
+  LEGAL_RD_PORTAL_ITEM,
+  LEGAL_RD_PORTAL_RETENTION_FROZEN,
+  LEGAL_RD_SERVICE_DOCUMENTS,
+  LEGAL_RD_SERVICE_EVENTS,
+  LEGAL_RD_SERVICE_MEMBERS,
+  LEGAL_RD_SERVICE_COMMENTS,
+  LEGAL_RD_SERVICE_ENVELOPES,
+  LEGAL_RD_SERVICE_SIGNERS,
+  LEGAL_RD_SERVICE_SHARES,
+];
+
+describe('native Legal fixed read cutover', () => {
+  it('registers every retired read as one complete read-only kind', () => {
+    expect(Object.keys(reads).sort()).toEqual([...fixedKinds].sort());
+    for (const kind of fixedKinds) {
+      const sql = reads[kind as keyof typeof reads];
+      expect(sql.startsWith('SELECT ')).toBe(true);
+      expect(sql).not.toMatch(
+        /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i,
+      );
+      const binds = (sql.match(/\?/g) ?? []).length;
+      expect(binds).toBeGreaterThanOrEqual(1);
+      expect(binds).toBeLessThanOrEqual(5);
+      expect(sql).not.toContain(';');
+    }
+  });
+
+  it('keeps the retired portal and service statements byte-identical', () => {
+    expect(reads[LEGAL_RD_PORTAL_RETENTION_FROZEN]).toBe(
+      "SELECT 1 FROM legal_destructions WHERE item_id=? AND state IN ('executing','completed')",
+    );
+    expect(reads[LEGAL_RD_PORTAL_DOCUMENT_SUMMARY]).toBe(
+      'SELECT id,name,body,version,checksum,media_type FROM legal_documents WHERE id=?',
+    );
+    expect(reads[LEGAL_RD_PORTAL_COMMENTS]).toBe(
+      "SELECT body,created_at,created_by FROM legal_comments WHERE item_id=? AND document_id=? AND visibility='external' ORDER BY created_at LIMIT 100",
+    );
+    expect(reads[LEGAL_RD_PORTAL_ENVELOPES]).toBe(
+      'SELECT e.id,e.state,e.consent,e.expires_at,s.state signer_state,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.item_id=? AND e.document_id=? AND s.user_id=? ORDER BY e.created_at DESC LIMIT 10',
+    );
+    expect(reads[LEGAL_RD_PORTAL_BILLING]).toBe(
+      'SELECT id,title,state,data,version FROM legal_counsel_entries WHERE item_id=? AND created_by=? ORDER BY updated_at DESC LIMIT 100',
+    );
+    expect(reads[LEGAL_RD_PORTAL_DOCUMENT]).toBe('SELECT * FROM legal_documents WHERE id=?');
+    expect(reads[LEGAL_RD_PORTAL_RECEIPT]).toBe('SELECT * FROM legal_portal_receipts WHERE id=?');
+    expect(reads[LEGAL_RD_PORTAL_ENABLED]).toBe(
+      'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled',
+    );
+    expect(reads[LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE]).toBe(
+      "SELECT e.*,s.ordinal,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.id=? AND e.item_id=? AND e.document_id=? AND s.user_id=? AND e.state='sent' AND s.state='pending' AND e.expires_at>?",
+    );
+    expect(reads[LEGAL_RD_PORTAL_UPLOAD_RECEIPT]).toBe(
+      'SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=? AND user_id=?',
+    );
+    expect(reads[LEGAL_RD_PORTAL_ITEM]).toBe(
+      'SELECT company_id,branch_id,department_id,version FROM legal_items WHERE id=?',
+    );
+    expect(reads[LEGAL_RD_SERVICE_DOCUMENTS]).toBe(
+      'SELECT * FROM legal_documents WHERE item_id=? ORDER BY version DESC LIMIT 100',
+    );
+    expect(reads[LEGAL_RD_SERVICE_EVENTS]).toBe(
+      'SELECT * FROM legal_events WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 100',
+    );
+    expect(reads[LEGAL_RD_SERVICE_MEMBERS]).toBe(
+      'SELECT user_id,access FROM legal_members WHERE item_id=?',
+    );
+    expect(reads[LEGAL_RD_SERVICE_COMMENTS]).toBe(
+      'SELECT id,body,visibility,created_by,created_at FROM legal_comments WHERE item_id=? ORDER BY created_at DESC LIMIT 100',
+    );
+    expect(reads[LEGAL_RD_SERVICE_ENVELOPES]).toBe(
+      'SELECT id,state,document_id,expires_at,consent FROM legal_envelopes WHERE item_id=? ORDER BY created_at DESC LIMIT 20',
+    );
+    expect(reads[LEGAL_RD_SERVICE_SIGNERS]).toBe(
+      'SELECT user_id,ordinal,state,signed_at FROM legal_signers WHERE envelope_id=? ORDER BY ordinal',
+    );
+    expect(reads[LEGAL_RD_SERVICE_SHARES]).toBe(
+      'SELECT id,email,document_id,user_id,expires_at,revoked_at FROM legal_shares WHERE item_id=? ORDER BY created_at DESC LIMIT 100',
+    );
+  });
+
+  it('executes the owner statement on the caller unit with the original binds', async () => {
+    const rows = [{ id: 'row-one' }];
+    const { database, calls } = fake(rows);
+    const all = await nativeLegalReadAll(LEGAL_RD_SERVICE_EVENTS, ['item-one'], database);
+    expect(all.results).toEqual(rows);
+    expect(calls).toEqual([{ sql: reads[LEGAL_RD_SERVICE_EVENTS], binds: ['item-one'] }]);
+
+    const first = await nativeLegalReadFirst(LEGAL_RD_PORTAL_ITEM, ['item-one'], database);
+    expect(first).toEqual(rows[0]);
+    expect(calls[1]).toEqual({ sql: reads[LEGAL_RD_PORTAL_ITEM], binds: ['item-one'] });
+  });
+
+  it('returns null for a missing first row without changing the statement', async () => {
+    const { database, calls } = fake([]);
+    expect(await nativeLegalReadFirst(LEGAL_RD_PORTAL_RECEIPT, ['key-one'], database)).toBeNull();
+    expect(calls).toEqual([{ sql: reads[LEGAL_RD_PORTAL_RECEIPT], binds: ['key-one'] }]);
+  });
+
+  it('fails closed on an unknown kind, wrong arity or invalid value', async () => {
+    const { database, calls } = fake([]);
+    for (const run of [
+      () => nativeLegalReadAll('legal_rd_unknown', [], database),
+      () => nativeLegalReadAll(LEGAL_RD_PORTAL_ITEM, [], database),
+      () => nativeLegalReadAll(LEGAL_RD_PORTAL_ITEM, ['', 1], database),
+      () => nativeLegalReadAll(LEGAL_RD_PORTAL_ITEM, [-1], database),
+      () => nativeLegalReadAll(LEGAL_RD_PORTAL_ITEM, [Number.MAX_SAFE_INTEGER + 1], database),
+    ])
+      await expect(run()).rejects.toMatchObject({
+        status: 500,
+        code: 'NATIVE_LEGAL_READ_PLAN_INVALID',
+      });
+    expect(calls).toEqual([]);
+  });
+
+  it('removes the retired statements from the TypeScript callers', async () => {
+    const [portal, service] = await Promise.all([
+      readFile(
+        new URL('../../../modules/legal/server/src/adapters/legal/portal.ts', import.meta.url),
+        'utf8',
+      ),
+      readFile(
+        new URL('../../../modules/legal/server/src/adapters/legal/service.ts', import.meta.url),
+        'utf8',
+      ),
+    ]);
+    for (const text of [portal, service]) {
+      expect(text).not.toContain('legalPointByIdSql(');
+      expect(text).not.toContain('legalItemKeyHeadSql(');
+      expect(text).not.toContain('legalEnvelopeSignerReadHead(');
+      expect(text).not.toContain('legalRecentItemListSql(');
+      expect(text).not.toContain('legalItemOrderedSql(');
+      expect(text).not.toContain('legalPointByKeySql(');
+      expect(text).not.toContain('legalOrderedKeyHeadSql(');
+      expect(text).not.toContain('legalDocumentByIdSql');
+      expect(text).not.toContain('legalDestructionActiveSql');
+      expect(text).not.toContain('legalEventsByItemSql');
+    }
+    expect(portal).not.toContain('legalSettingsEnabledSql');
+    for (const kind of fixedKinds.slice(0, 11)) expect(portal).toContain(kind.toUpperCase());
+    for (const kind of fixedKinds.slice(11)) expect(service).toContain(kind.toUpperCase());
+  });
+
+  it('keeps the SQL contract in the native owner and out of TypeScript', async () => {
+    const [plan, publicRead, helper] = await Promise.all([
+      readFile(
+        new URL('../../../modules/legal/server/src/adapters/native_read_plan.rs', import.meta.url),
+        'utf8',
+      ),
+      readFile(
+        new URL('../../../modules/legal/server/src/public/legal_read_plan.rs', import.meta.url),
+        'utf8',
+      ),
+      readFile(
+        new URL('../../../modules/legal/server/src/adapters/native-legal-read.ts', import.meta.url),
+        'utf8',
+      ),
+    ]);
+    expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 18]');
+    expect(plan).toContain('pub fn legal_read_plan_sql');
+    expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
+    expect(publicRead).toContain('legal_read_plan_sql');
+    expect(helper).not.toContain('FROM legal_');
   });
 });

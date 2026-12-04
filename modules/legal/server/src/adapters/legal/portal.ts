@@ -15,20 +15,13 @@ import {legalPortalJournal} from "@erpx/workflow-server/public/legal-portal-jour
 import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {hash} from "@erpx/legal-server/adapters/legal/service";
 import {portalAttachmentBytes,stagePortalAttachment} from "@erpx/legal-server/adapters/legal/portal-attachments";
-import { legalEnvelopeSignerReadHead } from '../legal-read-tail-r43-sources';
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,LEGAL_RD_PORTAL_BILLING,LEGAL_RD_PORTAL_COMMENTS,LEGAL_RD_PORTAL_DOCUMENT,LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,LEGAL_RD_PORTAL_ENABLED,LEGAL_RD_PORTAL_ENVELOPES,LEGAL_RD_PORTAL_ITEM,LEGAL_RD_PORTAL_RECEIPT,LEGAL_RD_PORTAL_RETENTION_FROZEN,LEGAL_RD_PORTAL_UPLOAD_RECEIPT} from '../native-legal-read';
 import type {DocumentVersion} from "@erpx/legal-server/domain/model";
 import {legalPortalActor,type PortalActor} from "@erpx/legal-server/domain/portal";
 import {createLegalPortalApplication,type LegalPortalWrite,type LegalPortalUnit,type LegalPortalRepository,type LegalPortalShare,type LegalPortalShareFacts} from "@erpx/legal-server/application/portal";
 import { legalPortalWrites } from '@erpx/collaboration-server/public/native/native-legal-portal-writes';
-import {legalSettingsEnabledSql,legalDocumentByIdSql,legalDestructionActiveSql} from '../legal-read-tail-r9-sources';
-import {legalPointByIdSql} from '../legal-read-tail-r32-sources';
-import {legalPointByIdAndKeySql} from '../legal-read-tail-r34-sources';
 import {legalShareDocumentReadHead} from '../legal-read-tail-r41-sources';
-import {legalItemKeyHeadSql} from '../legal-read-tail-r54-sources';
 export type {PortalActor} from "@erpx/legal-server/domain/portal";
-/** Shared read of a portal idempotency receipt by key and actor; both upload
- * repository methods assert the same authority-bound row. */
-const portalReceiptReadSql=legalPointByIdAndKeySql("request_hash,result_json","legal_portal_receipts","user_id");
 export async function portalContext(slug:string){const {session}=await currentSession();const actor=legalPortalActor(session.user,session.session.id,(status,code,message)=>new ApiError(status,code,message)),binding=await holdingBindingBySlug(slug),resources=await holdingResources(binding.id);return {...resources,actor};}
 async function shareRecord(database:SqlDatabase,facts:LegalPortalShareFacts,strictHistory=false){return database.prepare(`${legalShareDocumentReadHead('s.*,i.company_id,i.branch_id,i.department_id,i.version AS item_version,i.kind')}WHERE ${await legalPortalPurchasePredicate('i',strictHistory)} AND s.id=? AND lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND s.revoked_at IS NULL AND s.expires_at>?`).bind(facts.id,facts.email,facts.actorId,facts.now).first<LegalPortalShare>();}
 function unit(db:SqlDatabase):LegalPortalUnit{const nw=legalPortalWrites(db);const legalNative=legalPortalBindingStatements(db),journal=legalPortalJournal(db),writes=new WeakMap<LegalPortalWrite,SqlStatement>();function stage(statement:SqlStatement):LegalPortalWrite{const write:LegalPortalWrite={owner:"legal"};writes.set(write,statement);return write;}
@@ -37,34 +30,34 @@ shares:async(facts:{email:string;actorId:string;now:number;})=>db.prepare(`SELEC
 share:facts=>shareRecord(db,facts),
 uploadRecoveryShare:facts=>shareRecord(db,facts,true),
 uploadRecoverySource:facts=>legalPortalRepository(db).recoverySource(facts),
-retentionFrozen:(facts:{item_id:string;})=>db.prepare(legalDestructionActiveSql).bind(facts.item_id).first(),
-documentSummary:(facts:{document_id:string;})=>db.prepare(legalPointByIdSql("id,name,body,version,checksum,media_type","legal_documents")).bind(facts.document_id).first(),
-comments:(facts:{item_id:string;document_id:string;})=>db.prepare(legalItemKeyHeadSql("body,created_at,created_by","legal_comments","document_id")+" AND visibility='external' ORDER BY created_at LIMIT 100").bind(facts.item_id,facts.document_id).all(),
-envelopes:(facts:{item_id:string;document_id:string;actorId:string;})=>db.prepare(legalEnvelopeSignerReadHead("e.id,e.state,e.consent,e.expires_at,s.state signer_state,s.viewed_at")+"e.item_id=? AND e.document_id=? AND s.user_id=? ORDER BY e.created_at DESC LIMIT 10").bind(facts.item_id,facts.document_id,facts.actorId).all(),
+retentionFrozen:(facts:{item_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_RETENTION_FROZEN,[facts.item_id],db),
+documentSummary:(facts:{document_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,[facts.document_id],db),
+comments:(facts:{item_id:string;document_id:string;})=>nativeLegalReadAll(LEGAL_RD_PORTAL_COMMENTS,[facts.item_id,facts.document_id],db),
+envelopes:(facts:{item_id:string;document_id:string;actorId:string;})=>nativeLegalReadAll(LEGAL_RD_PORTAL_ENVELOPES,[facts.item_id,facts.document_id,facts.actorId],db),
 viewRead:facts=>(async()=>{await (await nw.accessEvent({...facts,action:facts.fact4})).run();return {results:[]};})(),
-billing:(facts:{item_id:string;actorId:string;})=>db.prepare(legalItemKeyHeadSql("id,title,state,data,version","legal_counsel_entries","created_by")+" ORDER BY updated_at DESC LIMIT 100").bind(facts.item_id,facts.actorId).all<{id:string;title:string;state:string;data:unknown;version:number}>(),
-document:(facts:{document_id:string;})=>db.prepare(legalDocumentByIdSql).bind(facts.document_id).first<DocumentVersion>(),
+billing:(facts:{item_id:string;actorId:string;})=>nativeLegalReadAll<{id:string;title:string;state:string;data:unknown;version:number}>(LEGAL_RD_PORTAL_BILLING,[facts.item_id,facts.actorId],db),
+document:(facts:{document_id:string;})=>nativeLegalReadFirst<DocumentVersion>(LEGAL_RD_PORTAL_DOCUMENT,[facts.document_id],db),
 downloadRead:facts=>(async()=>{await (await nw.accessEvent({companyId:facts.companyId,identifier:facts.identifier,item_id:facts.item_id,document_id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();return {results:[]};})(),
-receipt:(facts:{key:string;})=>db.prepare(legalPointByIdSql("*","legal_portal_receipts")).bind(facts.key).first<{ user_id: string; request_hash: string; result_json: string }>(),
-enabled:(facts:{company_id:string;})=>db.prepare(legalSettingsEnabledSql).bind(facts.company_id).first(),
+receipt:(facts:{key:string;})=>nativeLegalReadFirst<{ user_id: string; request_hash: string; result_json: string }>(LEGAL_RD_PORTAL_RECEIPT,[facts.key],db),
+enabled:(facts:{company_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_ENABLED,[facts.company_id],db),
 acceptShare:facts=>(async()=>{await (await nw.acceptShare(facts)).run();return {results:[]};})(),
 externalComment:facts=>(async()=>{await (await nw.externalComment(facts)).run();return {results:[]};})(),
 counselEntry:facts=>(async()=>{await (await nw.counselEntry(facts)).run();return {results:[]};})(),
 counselHistory:facts=>(async()=>{await (await nw.counselHistory(facts)).run();return {results:[]};})(),
 advanceItem:facts=>(async()=>{await (await nw.advanceItem(facts)).run();return {results:[]};})(),
-actionableEnvelope:(facts:{envelopeId:string | undefined;item_id:string;document_id:string;actorId:string;now:number;})=>db.prepare(legalEnvelopeSignerReadHead("e.*,s.ordinal,s.viewed_at")+"e.id=? AND e.item_id=? AND e.document_id=? AND s.user_id=? AND e.state='sent' AND s.state='pending' AND e.expires_at>?").bind(facts.envelopeId,facts.item_id,facts.document_id,facts.actorId,facts.now).first<{
+actionableEnvelope:(facts:{envelopeId:string | undefined;item_id:string;document_id:string;actorId:string;now:number;})=>nativeLegalReadFirst<{
           id: string;
           ordinal: number;
           viewed_at: number | null;
           consent: string;
           document_hash: string;
-        }>(),
+        }>(LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,[facts.envelopeId??null,facts.item_id,facts.document_id,facts.actorId,facts.now],db),
 viewEnvelope:facts=>(async()=>{await (await nw.viewEnvelope(facts)).run();return {results:[]};})(),
 interactionEvent:facts=>(async()=>{await (await nw.interactionEvent(facts)).run();return {results:[]};})(),
 interactionReceipt:facts=>(async()=>{await (await nw.receipt(facts)).run();return {results:[]};})(),
-uploadReceipt:(facts:{key:string;actorId:string;})=>db.prepare(portalReceiptReadSql).bind(facts.key,facts.actorId).first<{ request_hash: string; result_json: string }>(),
-uploadEnabled:(facts:{company_id:string;})=>db.prepare(legalSettingsEnabledSql).bind(facts.company_id).first(),
-uploadReplay:(facts:{key:string;actorId:string;})=>db.prepare(portalReceiptReadSql).bind(facts.key,facts.actorId).first<{ request_hash: string; result_json: string }>(),
+uploadReceipt:(facts:{key:string;actorId:string;})=>nativeLegalReadFirst<{ request_hash: string; result_json: string }>(LEGAL_RD_PORTAL_UPLOAD_RECEIPT,[facts.key,facts.actorId],db),
+uploadEnabled:(facts:{company_id:string;})=>nativeLegalReadFirst(LEGAL_RD_PORTAL_ENABLED,[facts.company_id],db),
+uploadReplay:(facts:{key:string;actorId:string;})=>nativeLegalReadFirst<{ request_hash: string; result_json: string }>(LEGAL_RD_PORTAL_UPLOAD_RECEIPT,[facts.key,facts.actorId],db),
 externalUpload:facts=>(async()=>{await (await nw.externalUpload(facts)).run();return {results:[]};})(),
 bindLink:async facts=>stage(await legalNative.bindLink(facts)),
 bindSet:async facts=>stage(await legalNative.bindSet(facts)),
@@ -72,12 +65,12 @@ advanceUploadItem:async facts=>stage(await nw.advanceUploadItem({companyId:facts
 bindEvent:async facts=>stage(await legalNative.bindEvent(facts)),
 uploadEvent:facts=>(async()=>{await (await nw.uploadEvent(facts)).run();return {results:[]};})(),
 uploadCommandReceipt:facts=>(async()=>{await (await nw.receipt(facts)).run();return {results:[]};})(),
-item:(facts:{itemId:string;})=>db.prepare(legalPointByIdSql("company_id,branch_id,department_id,version","legal_items")).bind(facts.itemId).first<{
+item:(facts:{itemId:string;})=>nativeLegalReadFirst<{
       company_id: string;
       branch_id: string | null;
       department_id: string | null;
       version: number;
-    }>(),
+    }>(LEGAL_RD_PORTAL_ITEM,[facts.itemId],db),
 audit:facts=>journal.audit(facts),
 outbox:facts=>journal.outbox(facts),lock:companyId=>lock(db,companyId).run(),batch:steps=>db.batch(steps.map(write=>{const statement=writes.get(write);if(!statement)throw new Error("LEGAL_PORTAL_REPOSITORY_MISMATCH");return statement;})),};}
 function application(db:SqlDatabase,a:PortalActor,files?:FileStore,command?:{shareId:string;key:string;assertCurrent?:()=>Promise<void>}){const repository:LegalPortalRepository={...unit(db),transaction:async work=>{if(command&&(command.assertCurrent||await legalPackageEnforcementMode()!=="disabled"))return withLegalPortalPurchasedCommand(db,a,command,tx=>work(unit(tx)),command.assertCurrent);if(!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_TRANSACTION_REQUIRED");return db.transaction(tx=>work(unit(tx)));}};return createLegalPortalApplication({requestUploadReplay:!!command?.assertCurrent,actor:a,repository,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash,decode:bytes=>Buffer.from(bytes).toString(),error:(status,code,message)=>new ApiError(status,code,message),attachments:{read:input=>{if(!files)throw new Error("LEGAL_PORTAL_FILES_REQUIRED");return portalAttachmentBytes(db,files,input);},stage:(actorId,scope,name,mediaType,bytes,key)=>{if(!files||!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_UPLOAD_CONTEXT_REQUIRED");return stagePortalAttachment(db,files,actorId,scope,name,mediaType,bytes,key);}}});}

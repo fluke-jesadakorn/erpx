@@ -33,8 +33,9 @@ describe('legal read-tail r31 parameterized family dedupe', () => {
       src('legal/service.ts'),
     ]);
     expect(shared.match(/export const legalRecentItemListSql/g) ?? []).toHaveLength(1);
-    expect(service).toContain('legalRecentItemListSql("id,body,visibility,created_by,created_at","legal_comments",100)');
-    expect(service).toContain('legalRecentItemListSql("id,state,document_id,expires_at,consent","legal_envelopes",20)');
+    expect(service).toContain('LEGAL_RD_SERVICE_COMMENTS');
+    expect(service).toContain('LEGAL_RD_SERVICE_ENVELOPES');
+    expect(service).not.toContain('legalRecentItemListSql');
     expect(service).not.toMatch(/SELECT id,body,visibility,created_by,created_at FROM legal_comments WHERE item_id=\? ORDER BY created_at DESC LIMIT 100"/);
     expect(service).not.toMatch(/SELECT id,state,document_id,expires_at,consent FROM legal_envelopes WHERE item_id=\? ORDER BY created_at DESC LIMIT 20"/);
   });

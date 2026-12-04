@@ -85,8 +85,9 @@ describe('legal read-tail r68 item-ordered head reuse', () => {
     expect(operations).toContain('legalItemOrderedSql("id,version,name,checksum,bytes,media_type,locked,created_at","legal_documents","version")');
     expect(operations).toContain('legalItemOrderedSql("id,state,manifest,requested_by,approved_by,approved_at,completed_at","legal_destructions","created_at")');
     expect(operations).toContain('legalItemOrderedSql("*","legal_access_events","created_at,id",10001)');
-    expect(service).toContain('legalItemOrderedSql("*","legal_documents","version DESC",100)');
-    expect(service).toContain('legalItemOrderedSql("id,email,document_id,user_id,expires_at,revoked_at","legal_shares","created_at DESC",100)');
+    expect(service).toContain('LEGAL_RD_SERVICE_DOCUMENTS');
+    expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
+    expect(service).not.toContain('legalItemOrderedSql');
     expect(r18).toContain("legalItemOrderedSql('*','legal_events','created_at')");
     expect(r31).toContain('legalItemOrderedSql(columns, table, \'created_at DESC\', limit)');
     for (const text of [operations, service]) {

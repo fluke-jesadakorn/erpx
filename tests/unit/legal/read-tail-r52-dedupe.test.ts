@@ -78,8 +78,10 @@ describe('legal read-tail r52 ordered, point and destruction guard delegation', 
     expect(shared.match(/export const legalDestructionGuardSql/g) ?? []).toHaveLength(1);
     expect(operations).toContain('legalItemOrderedSql("*","legal_access_events","created_at,id",10001)');
     expect(operations).not.toContain(accessesSql);
-    expect(service).toContain('legalItemOrderedSql("id,email,document_id,user_id,expires_at,revoked_at","legal_shares","created_at DESC",100)');
-    expect(service).toContain('legalPointByKeySql("user_id,access","legal_members","item_id")');
+    expect(service).toContain('LEGAL_RD_SERVICE_SHARES');
+    expect(service).toContain('LEGAL_RD_SERVICE_MEMBERS');
+    expect(service).not.toContain('legalItemOrderedSql');
+    expect(service).not.toContain('legalPointByKeySql');
     expect(service).not.toContain(sharesSql);
     expect(service).not.toContain(membersSql);
     expect(r9).toContain("legalPointByIdSql('*','legal_documents')");

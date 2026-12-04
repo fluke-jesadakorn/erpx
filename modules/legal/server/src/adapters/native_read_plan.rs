@@ -1,15 +1,15 @@
-//! Native-owned package-obligation read contract.
+//! Native-owned Legal read contracts.
 //!
-//! The exact statement that retained the company-wide Legal obligations lived
-//! in TypeScript and was built from `featureSpecs` at call time. The SQL now
-//! lives in this owner's JSON contract, bound into Rust with `include_str!` and
-//! imported by the TypeScript adapter as its native contract source. No
-//! statement token remains in TypeScript. The caller still prepares the
-//! returned statement on its own open Holding transaction, so the read keeps
-//! observing uncommitted grants, holds, shares and feature rows under the same
-//! source locks as the retired literal.
+//! The package-obligation statement and the fixed portal/service reads lived in
+//! TypeScript. The SQL now lives in this owner's JSON contracts, bound into Rust
+//! with `include_str!` and imported by the TypeScript adapter as its native
+//! contract source. No statement token remains in TypeScript. The caller still
+//! prepares the returned statement on its own open unit, so every read keeps
+//! observing uncommitted effects under the same caller transaction and locks as
+//! the retired literal.
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 /// Allow-listed package-obligation read kind.
@@ -41,6 +41,81 @@ fn package_obligations() -> &'static PackageObligationSources {
 /// Exact owner statement for the package-obligation read.
 pub fn package_obligation_plan_sql() -> &'static str {
     &package_obligations().sql
+}
+
+/// Native-owned fixed Legal read contract. Each kind is one complete read-only
+/// statement; TypeScript selects the kind and executes the statement on the
+/// caller's already-open unit.
+pub const LEGAL_READ_PLAN_SOURCES_JSON: &str = include_str!("legal-read-plan-sources.json");
+
+/// Allow-listed fixed Legal read kind ids.
+pub const LEGAL_RD_PORTAL_DOCUMENT_SUMMARY: &str = "legal_rd_portal_document_summary";
+pub const LEGAL_RD_PORTAL_COMMENTS: &str = "legal_rd_portal_comments";
+pub const LEGAL_RD_PORTAL_ENVELOPES: &str = "legal_rd_portal_envelopes";
+pub const LEGAL_RD_PORTAL_BILLING: &str = "legal_rd_portal_billing";
+pub const LEGAL_RD_PORTAL_DOCUMENT: &str = "legal_rd_portal_document";
+pub const LEGAL_RD_PORTAL_RECEIPT: &str = "legal_rd_portal_receipt";
+pub const LEGAL_RD_PORTAL_ENABLED: &str = "legal_rd_portal_enabled";
+pub const LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE: &str = "legal_rd_portal_actionable_envelope";
+pub const LEGAL_RD_PORTAL_UPLOAD_RECEIPT: &str = "legal_rd_portal_upload_receipt";
+pub const LEGAL_RD_PORTAL_ITEM: &str = "legal_rd_portal_item";
+pub const LEGAL_RD_PORTAL_RETENTION_FROZEN: &str = "legal_rd_portal_retention_frozen";
+pub const LEGAL_RD_SERVICE_DOCUMENTS: &str = "legal_rd_service_documents";
+pub const LEGAL_RD_SERVICE_EVENTS: &str = "legal_rd_service_events";
+pub const LEGAL_RD_SERVICE_MEMBERS: &str = "legal_rd_service_members";
+pub const LEGAL_RD_SERVICE_COMMENTS: &str = "legal_rd_service_comments";
+pub const LEGAL_RD_SERVICE_ENVELOPES: &str = "legal_rd_service_envelopes";
+pub const LEGAL_RD_SERVICE_SIGNERS: &str = "legal_rd_service_signers";
+pub const LEGAL_RD_SERVICE_SHARES: &str = "legal_rd_service_shares";
+
+/// Every fixed read kind in contract order.
+pub const LEGAL_RD_KINDS: [&str; 18] = [
+    LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
+    LEGAL_RD_PORTAL_COMMENTS,
+    LEGAL_RD_PORTAL_ENVELOPES,
+    LEGAL_RD_PORTAL_BILLING,
+    LEGAL_RD_PORTAL_DOCUMENT,
+    LEGAL_RD_PORTAL_RECEIPT,
+    LEGAL_RD_PORTAL_ENABLED,
+    LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE,
+    LEGAL_RD_PORTAL_UPLOAD_RECEIPT,
+    LEGAL_RD_PORTAL_ITEM,
+    LEGAL_RD_PORTAL_RETENTION_FROZEN,
+    LEGAL_RD_SERVICE_DOCUMENTS,
+    LEGAL_RD_SERVICE_EVENTS,
+    LEGAL_RD_SERVICE_MEMBERS,
+    LEGAL_RD_SERVICE_COMMENTS,
+    LEGAL_RD_SERVICE_ENVELOPES,
+    LEGAL_RD_SERVICE_SIGNERS,
+    LEGAL_RD_SERVICE_SHARES,
+];
+
+static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
+fn legal_reads() -> &'static BTreeMap<String, String> {
+    LEGAL_READS.get_or_init(|| {
+        serde_json::from_str(LEGAL_READ_PLAN_SOURCES_JSON)
+            .expect("legal read-plan SQL contract must be valid JSON")
+    })
+}
+
+/// Exact owner statement for one allow-listed fixed read kind.
+pub fn legal_read_plan_sql(kind: &str) -> Option<&'static str> {
+    legal_reads().get(kind).map(String::as_str)
+}
+
+/// Positional bind count of one allow-listed fixed read kind.
+pub fn legal_read_plan_bind_count(kind: &str) -> Option<usize> {
+    legal_read_plan_sql(kind).map(|sql| sql.matches('?').count())
+}
+
+fn valid_read_value(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(value) => !value.is_empty() && value.len() <= 200,
+        Value::Number(value) => value.as_i64().is_some_and(|value| value >= 0),
+        _ => false,
+    }
 }
 
 /// One planned owner read. `sql` is the exact statement the retired TypeScript
@@ -79,7 +154,16 @@ pub fn plan_legal_read(kind: &str, values: &[Value]) -> Result<LegalReadStatemen
                 values: values.to_vec(),
             })
         }
-        _ => Err(invalid()),
+        _ => {
+            let sql = legal_read_plan_sql(kind).ok_or_else(invalid)?;
+            if values.len() != sql.matches('?').count() || !values.iter().all(valid_read_value) {
+                return Err(invalid());
+            }
+            Ok(LegalReadStatement {
+                sql: sql.to_owned(),
+                values: values.to_vec(),
+            })
+        }
     }
 }
 
@@ -191,5 +275,77 @@ mod tests {
         assert!(
             plan_legal_read(RD_PACKAGE_OBLIGATIONS, &values(json!(["x".repeat(201), 1]))).is_err()
         );
+    }
+
+    #[test]
+    fn fixed_read_contract_is_complete_bounded_and_read_only() {
+        assert_eq!(
+            digest(LEGAL_READ_PLAN_SOURCES_JSON),
+            "451b1a265e3812cfb2c8fd09dd130d1e9253ad10fcbc4db7f12ebb585e7ad3cf"
+        );
+        let reads = legal_reads();
+        assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
+        for kind in LEGAL_RD_KINDS {
+            let sql = legal_read_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
+            assert!(sql.starts_with("SELECT "), "{kind}");
+            assert!(!sql.ends_with(';'), "{kind}");
+            let binds = legal_read_plan_bind_count(kind).unwrap();
+            assert!((1..=5).contains(&binds), "{kind}:{binds}");
+            for write in [
+                "INSERT INTO",
+                "UPDATE ",
+                "DELETE FROM",
+                "LOCK TABLE",
+                "FOR UPDATE",
+                "FOR SHARE",
+                "pg_advisory",
+            ] {
+                assert!(!sql.contains(write), "{kind}:{write}");
+            }
+        }
+        assert_eq!(
+            legal_read_plan_sql(LEGAL_RD_PORTAL_COMMENTS),
+            Some(
+                "SELECT body,created_at,created_by FROM legal_comments WHERE item_id=? AND document_id=? AND visibility='external' ORDER BY created_at LIMIT 100"
+            )
+        );
+        assert_eq!(
+            legal_read_plan_sql(LEGAL_RD_SERVICE_EVENTS),
+            Some(
+                "SELECT * FROM legal_events WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 100"
+            )
+        );
+        assert!(legal_read_plan_sql("legal_rd_unknown").is_none());
+    }
+
+    #[test]
+    fn fixed_read_plan_accepts_exact_payloads_and_rejects_wrong_arity_or_values() {
+        for kind in LEGAL_RD_KINDS {
+            let count = legal_read_plan_bind_count(kind).unwrap();
+            let planned = (0..count)
+                .map(|index| if index == 0 { json!("scope") } else { json!(1) })
+                .collect::<Vec<_>>();
+            let statement = plan_legal_read(kind, &planned).unwrap();
+            assert_eq!(statement.sql, legal_read_plan_sql(kind).unwrap(), "{kind}");
+            assert_eq!(statement.values, planned, "{kind}");
+            let mut missing = planned.clone();
+            missing.pop();
+            assert!(plan_legal_read(kind, &missing).is_err(), "{kind}");
+            let mut extra = planned.clone();
+            extra.push(json!(1));
+            assert!(plan_legal_read(kind, &extra).is_err(), "{kind}");
+            assert!(
+                plan_legal_read(
+                    kind,
+                    &planned.iter().map(|_| json!(true)).collect::<Vec<_>>()
+                )
+                .is_err(),
+                "{kind}"
+            );
+        }
+        assert!(plan_legal_read("legal_rd_unknown", &values(json!(["x"]))).is_err());
+        assert!(plan_legal_read(LEGAL_RD_PORTAL_ITEM, &values(json!([""]))).is_err());
+        assert!(plan_legal_read(LEGAL_RD_PORTAL_ITEM, &values(json!([-1]))).is_err());
+        assert!(plan_legal_read(LEGAL_RD_PORTAL_ITEM, &values(json!([{"x":1}]))).is_err());
     }
 }

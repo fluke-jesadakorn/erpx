@@ -1,0 +1,20 @@
+{
+  "legal_rd_portal_document_summary": "SELECT id,name,body,version,checksum,media_type FROM legal_documents WHERE id=?",
+  "legal_rd_portal_comments": "SELECT body,created_at,created_by FROM legal_comments WHERE item_id=? AND document_id=? AND visibility='external' ORDER BY created_at LIMIT 100",
+  "legal_rd_portal_envelopes": "SELECT e.id,e.state,e.consent,e.expires_at,s.state signer_state,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.item_id=? AND e.document_id=? AND s.user_id=? ORDER BY e.created_at DESC LIMIT 10",
+  "legal_rd_portal_billing": "SELECT id,title,state,data,version FROM legal_counsel_entries WHERE item_id=? AND created_by=? ORDER BY updated_at DESC LIMIT 100",
+  "legal_rd_portal_document": "SELECT * FROM legal_documents WHERE id=?",
+  "legal_rd_portal_receipt": "SELECT * FROM legal_portal_receipts WHERE id=?",
+  "legal_rd_portal_enabled": "SELECT 1 FROM legal_settings WHERE company_id=? AND enabled",
+  "legal_rd_portal_actionable_envelope": "SELECT e.*,s.ordinal,s.viewed_at FROM legal_envelopes e JOIN legal_signers s ON s.envelope_id=e.id WHERE e.id=? AND e.item_id=? AND e.document_id=? AND s.user_id=? AND e.state='sent' AND s.state='pending' AND e.expires_at>?",
+  "legal_rd_portal_upload_receipt": "SELECT request_hash,result_json FROM legal_portal_receipts WHERE id=? AND user_id=?",
+  "legal_rd_portal_item": "SELECT company_id,branch_id,department_id,version FROM legal_items WHERE id=?",
+  "legal_rd_portal_retention_frozen": "SELECT 1 FROM legal_destructions WHERE item_id=? AND state IN ('executing','completed')",
+  "legal_rd_service_documents": "SELECT * FROM legal_documents WHERE item_id=? ORDER BY version DESC LIMIT 100",
+  "legal_rd_service_events": "SELECT * FROM legal_events WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 100",
+  "legal_rd_service_members": "SELECT user_id,access FROM legal_members WHERE item_id=?",
+  "legal_rd_service_comments": "SELECT id,body,visibility,created_by,created_at FROM legal_comments WHERE item_id=? ORDER BY created_at DESC LIMIT 100",
+  "legal_rd_service_envelopes": "SELECT id,state,document_id,expires_at,consent FROM legal_envelopes WHERE item_id=? ORDER BY created_at DESC LIMIT 20",
+  "legal_rd_service_signers": "SELECT user_id,ordinal,state,signed_at FROM legal_signers WHERE envelope_id=? ORDER BY ordinal",
+  "legal_rd_service_shares": "SELECT id,email,document_id,user_id,expires_at,revoked_at FROM legal_shares WHERE item_id=? ORDER BY created_at DESC LIMIT 100"
+}

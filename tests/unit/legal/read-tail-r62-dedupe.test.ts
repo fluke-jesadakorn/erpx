@@ -138,16 +138,17 @@ describe('legal read-tail r62 id-head reuse', () => {
     expect(r36).toContain("'document_id' | 'id' | 'item_id' | 'destruction_id' | 'envelope_id' | 'source_id'");
   });
 
-  it('keeps all 15 call sites and the r49 replace dependency unchanged', async () => {
+  it('keeps the remaining call sites and the r49 replace dependency unchanged', async () => {
     const [portal, r49, r9, r33, r34, r51, r53, r56] = await Promise.all([
       src('legal/portal.ts'), src('legal-read-tail-r49-sources.ts'),
       src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r33-sources.ts'),
       src('legal-read-tail-r34-sources.ts'), src('legal-read-tail-r51-sources.ts'),
       src('legal-read-tail-r53-sources.ts'), src('legal-read-tail-r56-sources.ts'),
     ]);
-    expect(portal).toContain('legalPointByIdSql("id,name,body,version,checksum,media_type","legal_documents")');
-    expect(portal).toContain('legalPointByIdSql("*","legal_portal_receipts")');
-    expect(portal).toContain('legalPointByIdSql("company_id,branch_id,department_id,version","legal_items")');
+    expect(portal).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
+    expect(portal).toContain('LEGAL_RD_PORTAL_RECEIPT');
+    expect(portal).toContain('LEGAL_RD_PORTAL_ITEM');
+    expect(portal).not.toContain('legalPointByIdSql');
     expect(r49).toContain("return legalPointByIdSql('1', table).replace('WHERE id=?', `WHERE ${key}=?`) +");
     expect(r9).toContain("export const legalDocumentByIdSql = legalPointByIdSql('*','legal_documents')");
     for (const text of [r33, r34, r51, r53, r56]) expect(text).toContain('legalPointByIdSql(');

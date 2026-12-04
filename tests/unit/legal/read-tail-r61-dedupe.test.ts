@@ -62,8 +62,9 @@ describe('legal read-tail r61 recent-item list ordered-head reuse', () => {
     expect((r35.match(/SELECT /g) ?? []).length).toBe(0);
     expect(r35.match(/export const legalItemOrderedSql/g) ?? []).toHaveLength(1);
     // The comments/envelopes call sites keep their exact projections, binds and first<T> shapes.
-    expect(service).toContain('legalRecentItemListSql("id,body,visibility,created_by,created_at","legal_comments",100)');
-    expect(service).toContain('legalRecentItemListSql("id,state,document_id,expires_at,consent","legal_envelopes",20)');
+    expect(service).toContain('LEGAL_RD_SERVICE_COMMENTS');
+    expect(service).toContain('LEGAL_RD_SERVICE_ENVELOPES');
+    expect(service).not.toContain('legalRecentItemListSql');
     for (const [, , , , sql] of ORIGINALS) {
       expect(service).not.toContain(sql);
     }

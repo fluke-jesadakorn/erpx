@@ -19,7 +19,7 @@ const members = [
   },
   {
     file: 'portal-purchases.ts',
-    call: 'legalShareDocumentReadHead("jsonb_build_object(\'share\',s.id,\'shareVersion\',s.version,\'item\',i.id,\'company\',i.company_id,\'kind\',i.kind,\'document\',d.id,\'documentVersion\',d.version,\'checksum\',d.checksum,\'bytes\',d.bytes,\'link\',d.attachment_link_id,\'source\',d.attachment_source_id,\'object\',d.object_key)::text image")',
+    call: 'legalShareDocumentImageHead(projection)',
     projection: "jsonb_build_object('share',s.id,'shareVersion',s.version,'item',i.id,'company',i.company_id,'kind',i.kind,'document',d.id,'documentVersion',d.version,'checksum',d.checksum,'bytes',d.bytes,'link',d.attachment_link_id,'source',d.attachment_source_id,'object',d.object_key)::text image",
     tail: 'WHERE s.id=? AND ${predicate}',
     oracle: "SELECT jsonb_build_object('share',s.id,'shareVersion',s.version,'item',i.id,'company',i.company_id,'kind',i.kind,'document',d.id,'documentVersion',d.version,'checksum',d.checksum,'bytes',d.bytes,'link',d.attachment_link_id,'source',d.attachment_source_id,'object',d.object_key)::text image " + JOIN + 'WHERE s.id=? AND ${predicate}',

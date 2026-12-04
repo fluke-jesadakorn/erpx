@@ -109,6 +109,7 @@ pub mod legal_access_sources;
 pub mod legal_approval_sources;
 pub mod legal_attachment_facts_sources;
 pub mod legal_canonical_attachment_sources;
+pub mod legal_read_plan;
 pub mod legal_read_tail_r16;
 pub mod legal_read_tail_r25;
 pub mod legal_read_tail_r38;
