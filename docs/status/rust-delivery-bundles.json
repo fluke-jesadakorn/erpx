@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27231,
+    "revision": 27238,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-f",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T04:56:07.240Z",
-      "heartbeatAt": "2026-12-04T06:33:19.160Z",
-      "expiresAt": "2026-12-04T07:03:19.160Z",
+      "heartbeatAt": "2026-12-04T06:56:45.128Z",
+      "expiresAt": "2026-12-04T07:26:45.128Z",
       "generation": 286,
       "tokenHash": "f12e68abf8ada7cc675c41eda7619864b25432a55455ead606c5d7c34a524e82"
     },
@@ -30150,9 +30150,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "8afb81b3fffeddf2926bf512cbc42f701b65288b",
-        "implementedCommit": "b039aaa62170a29f7cde50b8ad6e40d4664dc4b4",
-        "lastPushedSha": "b039aaa62170a29f7cde50b8ad6e40d4664dc4b4",
+        "baseSha": "30ca1a7624c9c46186b3218df5045d8809570950",
+        "implementedCommit": "93fac74a62d255beff7ebfa6dae76f9997164293",
+        "lastPushedSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30977,6 +30977,96 @@
             "result": "reviewed",
             "sourceSha": "b039aaa62170a29f7cde50b8ad6e40d4664dc4b4",
             "detail": "736 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950",
+            "detail": "277 passed; 0 failed; includes new guard-plan and lock-plan HTTP admission tests."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950",
+            "detail": "39/39 passed after guard/lock plan admission was fixed and 20 more compatibility sites moved to owner plans."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950",
+            "detail": "4161 static sites (was 4181); strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "30ca1a7624c9c46186b3218df5045d8809570950",
+            "detail": "736 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
+            "detail": "277 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
+            "detail": "39/39 passed after scoped summary reads and the cost-repair setting moved to owner plans."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
+            "detail": "4156 static sites (was 4161); strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
+            "detail": "736 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -30994,14 +31084,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "At b039aaa62 the strict audit is 4217 (from 4226), self-service is 39/39, People Payroll lib tests are 275/275, executeCommand is 0 and 736 Next routes remain. Next: remaining people-payroll.ts reads/guards, then files/service-repository.ts and finance.ts.",
+        "nextAction": "At 93fac74a6 the strict audit is 4156 (from 4161), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 Next routes remain. Dependency: two purchase-history reads need a Commercial history-rights read plan. Next independent work: files attachment service-repository reads.",
         "handoff": {
           "runId": "run-20261204-g5-lead-f",
           "agentId": "g5-lead",
-          "at": "2026-12-04T06:33:20.489Z",
+          "at": "2026-12-04T07:01:29.131Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At b039aaa62 the strict audit is 4217 (from 4226), self-service is 39/39, People Payroll lib tests are 275/275, executeCommand is 0 and 736 Next routes remain. Next: remaining people-payroll.ts reads/guards, then files/service-repository.ts and finance.ts."
+          "nextAction": "At 93fac74a6 the strict audit is 4156 (from 4161), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 Next routes remain. Dependency: two purchase-history reads need a Commercial history-rights read plan. Next independent work: files attachment service-repository reads."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -287604,7 +287694,7 @@
       }
     },
     "lastCoordinatorGeneration": 286,
-    "updatedAt": "2026-12-04T06:33:20.494Z",
+    "updatedAt": "2026-12-04T07:01:29.137Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
