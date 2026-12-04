@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27238,
+    "revision": 27242,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-f",
+      "runId": "run-20261204-g5-lead-g",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-04T04:56:07.240Z",
-      "heartbeatAt": "2026-12-04T06:56:45.128Z",
-      "expiresAt": "2026-12-04T07:26:45.128Z",
-      "generation": 286,
-      "tokenHash": "f12e68abf8ada7cc675c41eda7619864b25432a55455ead606c5d7c34a524e82"
+      "startedAt": "2026-12-04T07:38:35.199Z",
+      "heartbeatAt": "2026-12-04T07:38:35.199Z",
+      "expiresAt": "2026-12-04T08:08:35.200Z",
+      "generation": 287,
+      "tokenHash": "18bc964e064edda26b74b6d510984f9aeb4222c58fa5959fec460dca0beb34c6"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -30150,9 +30150,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "30ca1a7624c9c46186b3218df5045d8809570950",
-        "implementedCommit": "93fac74a62d255beff7ebfa6dae76f9997164293",
-        "lastPushedSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
+        "baseSha": "b690a0cacd46b3e933203796e5518546759e3dcf",
+        "implementedCommit": "6293080bc3b73b99a8343693212b516e2e40724a",
+        "lastPushedSha": "6293080bc3b73b99a8343693212b516e2e40724a",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -31067,6 +31067,51 @@
             "result": "reviewed",
             "sourceSha": "93fac74a62d255beff7ebfa6dae76f9997164293",
             "detail": "736 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a",
+            "detail": "277 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a",
+            "detail": "39/39 passed after four lifecycle guards moved to the owner guard plan."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a",
+            "detail": "4141 static sites (was 4145); strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "6293080bc3b73b99a8343693212b516e2e40724a",
+            "detail": "736 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -31084,14 +31129,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "At 93fac74a6 the strict audit is 4156 (from 4161), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 Next routes remain. Dependency: two purchase-history reads need a Commercial history-rights read plan. Next independent work: files attachment service-repository reads.",
+        "nextAction": "At 6293080bc the strict audit is 4141 (from 4145), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: fixed lifecycle reads/guards, then the files attachment cluster.",
         "handoff": {
-          "runId": "run-20261204-g5-lead-f",
+          "runId": "run-20261204-g5-lead-g",
           "agentId": "g5-lead",
-          "at": "2026-12-04T07:01:29.131Z",
+          "at": "2026-12-04T07:38:43.003Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At 93fac74a6 the strict audit is 4156 (from 4161), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 Next routes remain. Dependency: two purchase-history reads need a Commercial history-rights read plan. Next independent work: files attachment service-repository reads."
+          "nextAction": "At 6293080bc the strict audit is 4141 (from 4145), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: fixed lifecycle reads/guards, then the files attachment cluster."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -287693,8 +287738,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 286,
-    "updatedAt": "2026-12-04T07:01:29.137Z",
+    "lastCoordinatorGeneration": 287,
+    "updatedAt": "2026-12-04T07:38:43.009Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -287702,10 +287747,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-e",
-      "runId": "run-20261204-g5-lead-f",
-      "at": "2026-12-04T04:56:07.241Z",
-      "reason": "Take over the stale g5-lead coordinator after the caller-unit ledger milestone was verified at 38/39.",
+      "previousRunId": "run-20261204-g5-lead-f",
+      "runId": "run-20261204-g5-lead-g",
+      "at": "2026-12-04T07:38:35.200Z",
+      "reason": "Reviewed lifecycle guard slice at 6293080bc; no overlapping WIP, unrelated fixtures only.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
