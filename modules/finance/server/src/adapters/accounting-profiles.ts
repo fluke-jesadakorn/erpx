@@ -14,6 +14,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
+import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_PROFILE_LIST, FINANCE_RD_PROFILE_APPROVED_EXISTS, FINANCE_RD_PROFILE_EVENTS } from './native-finance-read';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 export { accountingProfileSchema, accountingProfileDecisionSchema, type AccountingProfile } from '@erpx/finance-server/domain/accounting-profiles';
@@ -29,13 +30,13 @@ export async function financialEvents(actor: WorkContext, query: {
 function profileService(provided?: SqlDatabase) {
     let pending: Promise<SqlDatabase> | undefined = provided ? Promise.resolve(provided) : undefined;
     const db = (actor: WorkContext) => pending ??= holdingResources(actor.holdingId).then(r => r.write);
-    return createAccountingProfiles({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, replay: async <Result>(actor:WorkContext,key:string,operation:string,id:string,input:unknown) => replayCommand<Result>(await db(actor), actor, key, operation, id, input), profiles: async (facts) => { const { actor } = facts; const write = await db(actor); return (await write.prepare("SELECT p.*,c.name chart_name,c.base_currency FROM finance_accounting_profiles p JOIN finance_charts c ON c.id=p.statutory_chart_id WHERE p.company_id=? ORDER BY p.created_at DESC,p.id").bind(actor.companyId).all<AccountingProfile>()).results; }, activeChart: async (facts) => {
+    return createAccountingProfiles({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, replay: async <Result>(actor:WorkContext,key:string,operation:string,id:string,input:unknown) => replayCommand<Result>(await db(actor), actor, key, operation, id, input), profiles: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<AccountingProfile>(FINANCE_RD_PROFILE_LIST, [actor.companyId], write)).results; }, activeChart: async (facts) => {
             const { input, actor } = facts;
             const write = await db(actor);
             return write.prepare(ACTIVE_CHART_BASE_CURRENCY_SQL).bind(input.statutoryChartId, actor.companyId).first<{
                 base_currency: string;
             }>();
-        }, approvedExists: async (facts) => { const { actor } = facts; const write = await db(actor); return !!await write.prepare("SELECT 1 FROM finance_accounting_profiles WHERE company_id=? AND status='approved'").bind(actor.companyId).first(); }, commitPrepareProfile: async (facts) => {
+        }, approvedExists: async (facts) => { const { actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst<Record<string, unknown>>(FINANCE_RD_PROFILE_APPROVED_EXISTS, [actor.companyId], write); }, commitPrepareProfile: async (facts) => {
             const { actor, key, input, id } = facts;
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "finance.profile.prepare", input, id, 1, { id, status: "draft", version: 1 }, 'collab_finance_accounting_profile_create', [
@@ -62,7 +63,6 @@ function profileService(provided?: SqlDatabase) {
         }, chartExists: async (facts) => { const { query, actor } = facts; const write = await db(actor); return !!await write.prepare(CHART_EXISTS_BY_COMPANY_SQL).bind(query.chartId, actor.companyId).first(); }, events: async (facts) => {
             const { actor, query } = facts;
             const write = await db(actor);
-            return (await write.prepare("SELECT * FROM finance_financial_events WHERE company_id=? AND chart_id=? AND (?::text IS NULL OR effective_date>=?) AND (?::text IS NULL OR effective_date<=?) ORDER BY effective_date,id LIMIT 1000")
-                .bind(actor.companyId, query.chartId, query.startDate ?? null, query.startDate ?? null, query.endDate ?? null, query.endDate ?? null).all<AccountingProfile>()).results;
+            return (await nativeFinanceReadAll<AccountingProfile>(FINANCE_RD_PROFILE_EVENTS, [actor.companyId, query.chartId, query.startDate ?? null, query.startDate ?? null, query.endDate ?? null, query.endDate ?? null], write)).results;
         } });
 }

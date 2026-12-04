@@ -25,6 +25,7 @@ import {headers as nextHeaders} from 'next/headers';
 import {nativePeriodCloseWorkspace} from '@erpx/finance-ui/public/server';
 import {financeWorkspaceReturnJoinSql} from '@erpx/commerce-server/public/finance-obligation-sources';
 import {nativeSetupCounts, type SetupCounts} from './native-lane-3/setup-client';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_WORKSPACE_DUE_AMOUNTS, FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS, FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES, FINANCE_RD_WORKSPACE_PARTIES, FINANCE_RD_WORKSPACE_PROFILE_COUNT, FINANCE_RD_WORKSPACE_CONTROL_COUNT } from './native-finance-read';
 export type {FinanceAttention,PaymentObligation,PaymentObligationFilters,ClosePeriodRow} from '@erpx/finance-server/domain/workspace';
 const readinessUnavailable=(status=503,code='NATIVE_FINANCE_PERIOD_CLOSE_UNAVAILABLE'):never=>{throw new ApiError(status,code,'The native Finance period-close readiness is unavailable.');};
 /** Exact native readiness projection. The native owner computes the count; a
@@ -101,18 +102,9 @@ function nativeFinanceWorkspace(provided?:SqlDatabase){let write:SqlDatabase;
     )
     .first<CountRow>(),
 firstCurrency:async(actor)=>{const currency=(await setupFacts(actor)).firstCurrency;return currency===null?null:{base_currency:currency};},
-dueAmounts:async(actor,today)=>(await write.prepare(`SELECT kind,currency,SUM(outstanding_minor) amount_minor FROM finance_invoices
-    WHERE company_id=? AND status IN ('posted','partially_paid') AND outstanding_minor>0
-      AND ((kind='receivable' AND due_date<?) OR (kind='payable' AND due_date<=?))
-    GROUP BY kind,currency ORDER BY kind,currency`).bind(actor.companyId,today,today).all<{kind:string;currency:string;amount_minor:number}>()).results,
-genericPayments:async(actor)=>(await write.prepare(`SELECT p.id,p.payment_number source_id,p.kind,p.payment_date due_date,p.currency,p.outstanding_minor amount_minor,p.status
-      FROM finance_payments p WHERE p.company_id=? AND p.status NOT IN ('settled','voided') AND p.outstanding_minor>0 ORDER BY p.payment_date,p.id`).bind(actor.companyId).all<Record<string,string|number|null>>()).results,
-supplierBatches:async(actor)=>(await write.prepare(`SELECT b.id,b.planned_date due_date,b.currency,b.status,
-      COALESCE(SUM(CASE WHEN i.status IN ('reserved','exported','unknown','failed') THEN i.amount_minor ELSE 0 END),0) amount_minor
-      FROM finance_supplier_batches b LEFT JOIN finance_supplier_instructions i ON i.batch_id=b.id
-      WHERE b.company_id=? AND b.status IN ('draft','approved','exported')
-        AND (b.status IN ('draft','approved') OR EXISTS (SELECT 1 FROM finance_supplier_instructions pending WHERE pending.batch_id=b.id AND pending.status IN ('exported','unknown','failed')))
-      GROUP BY b.id ORDER BY b.planned_date,b.id`).bind(actor.companyId).all<Record<string,string|number|null>>()).results,
+dueAmounts:async(actor,today)=>(await nativeFinanceReadAll<{kind:string;currency:string;amount_minor:number}>(FINANCE_RD_WORKSPACE_DUE_AMOUNTS,[actor.companyId,today,today],write)).results,
+genericPayments:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,[actor.companyId],write)).results,
+supplierBatches:async(actor)=>(await nativeFinanceReadAll<Record<string,string|number|null>>(FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,[actor.companyId],write)).results,
 refunds:async(actor)=>(await write.prepare(`SELECT o.id,o.return_id,o.direction,COALESCE(r.return_date,c.entry_date) due_date,o.currency,o.status,o.outstanding_minor amount_minor
       FROM finance_refund_obligations o ${financeWorkspaceReturnJoinSql} LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id
       WHERE o.company_id=? AND o.status IN ('pending','approved') AND o.outstanding_minor>0 ORDER BY COALESCE(r.return_date,c.entry_date),o.id`).bind(actor.companyId).all<Record<string,string|number|null>>()).results,
@@ -131,9 +123,9 @@ accountCount:async(actor)=>({count:(await setupFacts(actor)).accountCount}),
 periodCount:async(actor)=>({count:(await setupFacts(actor)).periodCount}),
 taxCount:async(actor)=>({count:(await setupFacts(actor)).taxCount}),
 bankCount:async(actor)=>({count:(await setupFacts(actor)).bankCount}),
-parties:async(actor)=>(await write.prepare("SELECT id,kind,code,name,currency,status,version,updated_at FROM finance_parties WHERE company_id=? AND kind IN ('customer','supplier') AND status='active' ORDER BY kind,name").bind(actor.companyId).all<Record<string, string | number | null>>()).results,
-profileCount:async(actor,businessDate)=>write.prepare("SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c ON c.id=p.statutory_chart_id AND c.company_id=p.company_id AND c.status='active' WHERE p.company_id=? AND p.status='approved' AND p.effective_date<=?").bind(actor.companyId,businessDate).first<{count:number}>(),
-controlCount:async(actor)=>write.prepare("SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id AND c.status='active' WHERE a.company_id=? AND a.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.secondary_chart_id=a.chart_id AND r.status='approved') GROUP BY a.chart_id HAVING bool_or(a.control_kind='bank' AND a.category='asset') AND bool_or(a.control_kind='receivable' AND a.category='asset') AND bool_or(a.control_kind='payable' AND a.category='liability')) configured").bind(actor.companyId).first<{count:number}>()});}
+parties:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_WORKSPACE_PARTIES,[actor.companyId],write)).results,
+profileCount:async(actor,businessDate)=>nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_PROFILE_COUNT,[actor.companyId,businessDate],write),
+controlCount:async(actor)=>nativeFinanceReadFirst<{count:number}>(FINANCE_RD_WORKSPACE_CONTROL_COUNT,[actor.companyId],write)});}
 export const paymentRecordsWorkspace=(actor:WorkContext,query:{q?:string;paymentStatus?:string;paymentCursor?:string},limit=30,provided?:SqlDatabase)=>nativeFinanceWorkspace(provided).paymentRecordsWorkspace(actor,query,limit);
 export const financeWorkbench=(actor:WorkContext,asOf?:string,provided?:SqlDatabase)=>nativeFinanceWorkspace(provided).financeWorkbench(actor,asOf);
 export const paymentObligationsWorkspace=(actor:WorkContext,filters:PaymentObligationFilters={},provided?:SqlDatabase)=>nativeFinanceWorkspace(provided).paymentObligationsWorkspace(actor,filters);

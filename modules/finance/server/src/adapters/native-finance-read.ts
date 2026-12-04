@@ -186,6 +186,20 @@ export const FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS = 'finance_rd_tax_reg
 export const FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS = 'finance_rd_tax_register_correction_detail_rows';
 export const FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY = 'finance_rd_tax_register_entry_history';
 export const FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS = 'finance_rd_tax_register_package_events';
+export const FINANCE_RD_MONEY_SCALE = 'finance_rd_money_scale';
+export const FINANCE_RD_MONEY_SETTINGS = 'finance_rd_money_settings';
+export const FINANCE_RD_MONEY_PREFERENCE = 'finance_rd_money_preference';
+export const FINANCE_RD_MONEY_CARRY_SOURCE = 'finance_rd_money_carry_source';
+export const FINANCE_RD_MONEY_REVERSAL_SOURCE = 'finance_rd_money_reversal_source';
+export const FINANCE_RD_PROFILE_LIST = 'finance_rd_profile_list';
+export const FINANCE_RD_PROFILE_APPROVED_EXISTS = 'finance_rd_profile_approved_exists';
+export const FINANCE_RD_PROFILE_EVENTS = 'finance_rd_profile_events';
+export const FINANCE_RD_WORKSPACE_DUE_AMOUNTS = 'finance_rd_workspace_due_amounts';
+export const FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS = 'finance_rd_workspace_generic_payments';
+export const FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES = 'finance_rd_workspace_supplier_batches';
+export const FINANCE_RD_WORKSPACE_PARTIES = 'finance_rd_workspace_parties';
+export const FINANCE_RD_WORKSPACE_PROFILE_COUNT = 'finance_rd_workspace_profile_count';
+export const FINANCE_RD_WORKSPACE_CONTROL_COUNT = 'finance_rd_workspace_control_count';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');

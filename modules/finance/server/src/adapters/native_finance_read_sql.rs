@@ -1759,6 +1759,150 @@ const READ_TAX_REGISTER_PACKAGE_EVENTS: NativeReadStatement = NativeReadStatemen
     scope: "holding",
 };
 
+/// Native successor of the retired company-money scale read. Caller binds `[companyId, currency]`.
+pub const RD_MONEY_SCALE: &str = "finance_rd_money_scale";
+const SQL_RD_MONEY_SCALE: &str =
+    "SELECT scale FROM company_currency_scales WHERE company_id=? AND currency=?";
+const READ_MONEY_SCALE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_SCALE,
+    sql: SQL_RD_MONEY_SCALE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the retired company-money settings read. Caller binds `[companyId]`.
+pub const RD_MONEY_SETTINGS: &str = "finance_rd_money_settings";
+const SQL_RD_MONEY_SETTINGS: &str =
+    "SELECT default_currency FROM company_money_settings WHERE company_id=?";
+const READ_MONEY_SETTINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_SETTINGS,
+    sql: SQL_RD_MONEY_SETTINGS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the retired company-money display-preference read. Caller binds `[companyId, userId]`.
+pub const RD_MONEY_PREFERENCE: &str = "finance_rd_money_preference";
+const SQL_RD_MONEY_PREFERENCE: &str =
+    "SELECT display_currency FROM user_currency_preferences WHERE company_id=? AND user_id=?";
+const READ_MONEY_PREFERENCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_PREFERENCE,
+    sql: SQL_RD_MONEY_PREFERENCE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the retired company-money carried snapshot read. Caller binds `[companyId, sourceType, sourceId, amountKind]`.
+pub const RD_MONEY_CARRY_SOURCE: &str = "finance_rd_money_carry_source";
+const SQL_RD_MONEY_CARRY_SOURCE: &str = "SELECT currency,currency_scale,amount_units::text,usd_units::text,fx_rate_id,used_latest_fallback,original_source_type FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?";
+const READ_MONEY_CARRY_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_CARRY_SOURCE,
+    sql: SQL_RD_MONEY_CARRY_SOURCE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the retired company-money reversal snapshot read. Caller binds `[companyId, sourceType, sourceId, amountKind]`.
+pub const RD_MONEY_REVERSAL_SOURCE: &str = "finance_rd_money_reversal_source";
+const SQL_RD_MONEY_REVERSAL_SOURCE: &str = "SELECT currency,currency_scale,amount_units::text,usd_units::text,fx_rate_id,used_latest_fallback FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?";
+const READ_MONEY_REVERSAL_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_MONEY_REVERSAL_SOURCE,
+    sql: SQL_RD_MONEY_REVERSAL_SOURCE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the retired accounting-profile list. Caller binds `[companyId]`.
+pub const RD_PROFILE_LIST: &str = "finance_rd_profile_list";
+const SQL_RD_PROFILE_LIST: &str = "SELECT p.*,c.name chart_name,c.base_currency FROM finance_accounting_profiles p JOIN finance_charts c ON c.id=p.statutory_chart_id WHERE p.company_id=? ORDER BY p.created_at DESC,p.id";
+const READ_PROFILE_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROFILE_LIST,
+    sql: SQL_RD_PROFILE_LIST,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the retired approved-profile existence read. Caller binds `[companyId]`.
+pub const RD_PROFILE_APPROVED_EXISTS: &str = "finance_rd_profile_approved_exists";
+const SQL_RD_PROFILE_APPROVED_EXISTS: &str =
+    "SELECT 1 FROM finance_accounting_profiles WHERE company_id=? AND status='approved'";
+const READ_PROFILE_APPROVED_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROFILE_APPROVED_EXISTS,
+    sql: SQL_RD_PROFILE_APPROVED_EXISTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the retired financial-event history read. Caller binds `[companyId, chartId, startDate, startDate, endDate, endDate]`.
+pub const RD_PROFILE_EVENTS: &str = "finance_rd_profile_events";
+const SQL_RD_PROFILE_EVENTS: &str = "SELECT * FROM finance_financial_events WHERE company_id=? AND chart_id=? AND (?::text IS NULL OR effective_date>=?) AND (?::text IS NULL OR effective_date<=?) ORDER BY effective_date,id LIMIT 1000";
+const READ_PROFILE_EVENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROFILE_EVENTS,
+    sql: SQL_RD_PROFILE_EVENTS,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the retired workspace due-amount aggregate. Caller binds `[companyId, today, today]`.
+pub const RD_WORKSPACE_DUE_AMOUNTS: &str = "finance_rd_workspace_due_amounts";
+const SQL_RD_WORKSPACE_DUE_AMOUNTS: &str = "SELECT kind,currency,SUM(outstanding_minor) amount_minor FROM finance_invoices\n    WHERE company_id=? AND status IN ('posted','partially_paid') AND outstanding_minor>0\n      AND ((kind='receivable' AND due_date<?) OR (kind='payable' AND due_date<=?))\n    GROUP BY kind,currency ORDER BY kind,currency";
+const READ_WORKSPACE_DUE_AMOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_DUE_AMOUNTS,
+    sql: SQL_RD_WORKSPACE_DUE_AMOUNTS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the retired workspace generic-payment list. Caller binds `[companyId]`.
+pub const RD_WORKSPACE_GENERIC_PAYMENTS: &str = "finance_rd_workspace_generic_payments";
+const SQL_RD_WORKSPACE_GENERIC_PAYMENTS: &str = "SELECT p.id,p.payment_number source_id,p.kind,p.payment_date due_date,p.currency,p.outstanding_minor amount_minor,p.status\n      FROM finance_payments p WHERE p.company_id=? AND p.status NOT IN ('settled','voided') AND p.outstanding_minor>0 ORDER BY p.payment_date,p.id";
+const READ_WORKSPACE_GENERIC_PAYMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_GENERIC_PAYMENTS,
+    sql: SQL_RD_WORKSPACE_GENERIC_PAYMENTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the retired workspace supplier-batch list. Caller binds `[companyId]`.
+pub const RD_WORKSPACE_SUPPLIER_BATCHES: &str = "finance_rd_workspace_supplier_batches";
+const SQL_RD_WORKSPACE_SUPPLIER_BATCHES: &str = "SELECT b.id,b.planned_date due_date,b.currency,b.status,\n      COALESCE(SUM(CASE WHEN i.status IN ('reserved','exported','unknown','failed') THEN i.amount_minor ELSE 0 END),0) amount_minor\n      FROM finance_supplier_batches b LEFT JOIN finance_supplier_instructions i ON i.batch_id=b.id\n      WHERE b.company_id=? AND b.status IN ('draft','approved','exported')\n        AND (b.status IN ('draft','approved') OR EXISTS (SELECT 1 FROM finance_supplier_instructions pending WHERE pending.batch_id=b.id AND pending.status IN ('exported','unknown','failed')))\n      GROUP BY b.id ORDER BY b.planned_date,b.id";
+const READ_WORKSPACE_SUPPLIER_BATCHES: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_SUPPLIER_BATCHES,
+    sql: SQL_RD_WORKSPACE_SUPPLIER_BATCHES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the retired workspace active-party list. Caller binds `[companyId]`.
+pub const RD_WORKSPACE_PARTIES: &str = "finance_rd_workspace_parties";
+const SQL_RD_WORKSPACE_PARTIES: &str = "SELECT id,kind,code,name,currency,status,version,updated_at FROM finance_parties WHERE company_id=? AND kind IN ('customer','supplier') AND status='active' ORDER BY kind,name";
+const READ_WORKSPACE_PARTIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_PARTIES,
+    sql: SQL_RD_WORKSPACE_PARTIES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the retired workspace profile count. Caller binds `[companyId, businessDate]`.
+pub const RD_WORKSPACE_PROFILE_COUNT: &str = "finance_rd_workspace_profile_count";
+const SQL_RD_WORKSPACE_PROFILE_COUNT: &str = "SELECT count(*) count FROM finance_accounting_profiles p JOIN finance_charts c ON c.id=p.statutory_chart_id AND c.company_id=p.company_id AND c.status='active' WHERE p.company_id=? AND p.status='approved' AND p.effective_date<=?";
+const READ_WORKSPACE_PROFILE_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_PROFILE_COUNT,
+    sql: SQL_RD_WORKSPACE_PROFILE_COUNT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the retired workspace configured-control count. Caller binds `[companyId]`.
+pub const RD_WORKSPACE_CONTROL_COUNT: &str = "finance_rd_workspace_control_count";
+const SQL_RD_WORKSPACE_CONTROL_COUNT: &str = "SELECT count(*) count FROM (SELECT a.chart_id FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id AND c.status='active' WHERE a.company_id=? AND a.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.secondary_chart_id=a.chart_id AND r.status='approved') GROUP BY a.chart_id HAVING bool_or(a.control_kind='bank' AND a.category='asset') AND bool_or(a.control_kind='receivable' AND a.category='asset') AND bool_or(a.control_kind='payable' AND a.category='liability')) configured";
+const READ_WORKSPACE_CONTROL_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_CONTROL_COUNT,
+    sql: SQL_RD_WORKSPACE_CONTROL_COUNT,
+    bind_count: 1,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -1936,7 +2080,20 @@ const READS: &[NativeReadStatement] = &[
     READ_TAX_REGISTER_CORRECTION_DETAIL_ROWS,
     READ_TAX_REGISTER_ENTRY_HISTORY,
     READ_TAX_REGISTER_PACKAGE_EVENTS,
-
+    READ_MONEY_SCALE,
+    READ_MONEY_SETTINGS,
+    READ_MONEY_PREFERENCE,
+    READ_MONEY_CARRY_SOURCE,
+    READ_MONEY_REVERSAL_SOURCE,
+    READ_PROFILE_LIST,
+    READ_PROFILE_APPROVED_EXISTS,
+    READ_PROFILE_EVENTS,
+    READ_WORKSPACE_DUE_AMOUNTS,
+    READ_WORKSPACE_GENERIC_PAYMENTS,
+    READ_WORKSPACE_SUPPLIER_BATCHES,
+    READ_WORKSPACE_PARTIES,
+    READ_WORKSPACE_PROFILE_COUNT,
+    READ_WORKSPACE_CONTROL_COUNT,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -2261,6 +2418,20 @@ mod tests {
             RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,
             RD_TAX_REGISTER_ENTRY_HISTORY,
             RD_TAX_REGISTER_PACKAGE_EVENTS,
+            RD_MONEY_SCALE,
+            RD_MONEY_SETTINGS,
+            RD_MONEY_PREFERENCE,
+            RD_MONEY_CARRY_SOURCE,
+            RD_MONEY_REVERSAL_SOURCE,
+            RD_PROFILE_LIST,
+            RD_PROFILE_APPROVED_EXISTS,
+            RD_PROFILE_EVENTS,
+            RD_WORKSPACE_DUE_AMOUNTS,
+            RD_WORKSPACE_GENERIC_PAYMENTS,
+            RD_WORKSPACE_SUPPLIER_BATCHES,
+            RD_WORKSPACE_PARTIES,
+            RD_WORKSPACE_PROFILE_COUNT,
+            RD_WORKSPACE_CONTROL_COUNT,
         ] {
             assert!(is_read(kind), "{kind}");
             let read = read_statement(kind).expect("read kind");
@@ -2275,7 +2446,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 176);
+        assert_eq!(READS.len(), 190);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
