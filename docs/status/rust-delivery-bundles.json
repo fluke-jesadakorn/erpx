@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27178,
+    "revision": 27183,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-e",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T03:39:21.433Z",
-      "heartbeatAt": "2026-12-04T03:39:21.433Z",
-      "expiresAt": "2026-12-04T04:09:21.434Z",
+      "heartbeatAt": "2026-12-04T04:07:39.099Z",
+      "expiresAt": "2026-12-04T04:37:39.099Z",
       "generation": 285,
       "tokenHash": "f8fa809d9d8b1e2a5e2893c7f219146f8650b151cf8d0f07fc01cc3cba7968a1"
     },
@@ -30151,8 +30151,8 @@
         "status": "blocked",
         "claim": null,
         "baseSha": "3fb208fa6d24098d0f28954ca2da170b2143ef86",
-        "implementedCommit": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
-        "lastPushedSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+        "implementedCommit": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+        "lastPushedSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30358,6 +30358,73 @@
             "result": "reviewed",
             "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
             "detail": "884 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a"
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "41 passed; 0 failed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "failed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "35/39 passed (was 32/39). Residual 4: People Payroll receipt ledger still opens a second transaction, so the command_receipts deferred-trigger test deadlocks (and an order-dependent approval flake follows); the deferred attachment-set rollback still resolves; the organization owner-write company map is static so a Company created after the last restart returns 404."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"withdraws actual reviewed Workforce source duties\"",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "1/1 Commercial Preview Apply through the caller-unit grant-save and owner-write plans."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"rolls normal Workforce inactivation back with a late deferred Time source\"",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"retains actual bound Leave certificate bytes\"",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"Workforce direct Flow reads and assignments\"",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "purchase.assertion no longer leaks after a rejected Flow assignment."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "4325 static sites (was 4326); strict --check still exits 1. The shared platform plan executor removed one module SQL site."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "e8b3f57bab9f65529fe41ad419043b5dd47a662a",
+            "detail": "884 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -30375,14 +30442,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Caller-unit inbox/boundary/workflow effects landed at 663d40ef0; suite 32/39. Residual: Commercial caller-unit grant/owner-write plans (3 tests + purchase.assertion leak), deferred attachment-set rollback, foreign-Company organization route NOT_FOUND, and a command_receipts DDL deadlock. The next slice must add Commercial plan routes so grant save/owner writes execute on the caller transaction, then rerun the full suite.",
+        "nextAction": "Commercial caller-unit plans landed at e8b3f57ba (grant-save, owner-write, purchase.assertion); suite 35/39, audit 4325. Residual: PP receipt ledger still opens a second transaction and deadlocks on the command_receipts deferred-trigger oracle (with an order-dependent approval flake), deferred attachment-set rollback resolves instead of rejecting, and the organization owner-write company map is static so mid-test Companies 404. Next: plan the PP ledger on the caller, then dynamic Company targets and the deferred attachment guard.",
         "handoff": {
           "runId": "run-20261204-g5-lead-e",
           "agentId": "g5-lead",
-          "at": "2026-12-04T03:39:22.789Z",
+          "at": "2026-12-04T04:07:40.013Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Caller-unit inbox/boundary/workflow effects landed at 663d40ef0; suite 32/39. Residual: Commercial caller-unit grant/owner-write plans (3 tests + purchase.assertion leak), deferred attachment-set rollback, foreign-Company organization route NOT_FOUND, and a command_receipts DDL deadlock. The next slice must add Commercial plan routes so grant save/owner writes execute on the caller transaction, then rerun the full suite."
+          "nextAction": "Commercial caller-unit plans landed at e8b3f57ba (grant-save, owner-write, purchase.assertion); suite 35/39, audit 4325. Residual: PP receipt ledger still opens a second transaction and deadlocks on the command_receipts deferred-trigger oracle (with an order-dependent approval flake), deferred attachment-set rollback resolves instead of rejecting, and the organization owner-write company map is static so mid-test Companies 404. Next: plan the PP ledger on the caller, then dynamic Company targets and the deferred attachment guard."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -286985,7 +287052,7 @@
       }
     },
     "lastCoordinatorGeneration": 285,
-    "updatedAt": "2026-12-04T03:39:22.796Z",
+    "updatedAt": "2026-12-04T04:07:40.021Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
