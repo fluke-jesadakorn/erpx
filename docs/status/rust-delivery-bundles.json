@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27172,
+    "revision": 27178,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-d",
+      "runId": "run-20261204-g5-lead-e",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-04T02:34:58.415Z",
-      "heartbeatAt": "2026-12-04T02:42:27.230Z",
-      "expiresAt": "2026-12-04T03:12:27.230Z",
-      "generation": 284,
-      "tokenHash": "f241651474ce59e47fb413836c2005ca3602f94cfee39fedde4015f7ae5d0045"
+      "startedAt": "2026-12-04T03:39:21.433Z",
+      "heartbeatAt": "2026-12-04T03:39:21.433Z",
+      "expiresAt": "2026-12-04T04:09:21.434Z",
+      "generation": 285,
+      "tokenHash": "f8fa809d9d8b1e2a5e2893c7f219146f8650b151cf8d0f07fc01cc3cba7968a1"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -30151,8 +30151,8 @@
         "status": "blocked",
         "claim": null,
         "baseSha": "3fb208fa6d24098d0f28954ca2da170b2143ef86",
-        "implementedCommit": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
-        "lastPushedSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
+        "implementedCommit": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+        "lastPushedSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -30307,6 +30307,57 @@
             "result": "passed",
             "sourceSha": "b1073fd7f36f86749fee00b6f00ebc471eb720ff",
             "detail": "executeCommand call sites remain 0"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "failed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+            "detail": "32/39 passed (was 21/39). Residual 7: Commercial caller-unit grant writes (3), purchase.assertion snapshot leak after a rejected Flow assignment (1), deferred attachment-set rollback (1), foreign-Company organization route NOT_FOUND (1), in-suite command_receipts DDL deadlock (1)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"enforces actual Workforce Time Leave and Overtime\"",
+            "result": "passed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+            "detail": "1/1 enforced journey through the caller-unit native plan and ledger."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration -- -t \"keeps approved absence until both cancellation reviews\"",
+            "result": "passed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+            "detail": "1/1; Leave usage reversal now filters usage rows instead of reservation rows."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+            "detail": "4326 static sites; strict --check exits 1. This milestone added no TS SQL site."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "663d40ef018be50fff048b0710a8cf65d1c7b50a",
+            "detail": "884 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -30324,14 +30375,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Caller-unit native write transport landed at b1073fd7f; enforced journey passes, suite 21/39. Next: accrual system ledger and allowCompany finance target, overtime independent-review state, inbox event execution, Files plan batching, Commercial owner-write binding. Do not close this retirement until the registered suite is green and the TS writer is deleted.",
+        "nextAction": "Caller-unit inbox/boundary/workflow effects landed at 663d40ef0; suite 32/39. Residual: Commercial caller-unit grant/owner-write plans (3 tests + purchase.assertion leak), deferred attachment-set rollback, foreign-Company organization route NOT_FOUND, and a command_receipts DDL deadlock. The next slice must add Commercial plan routes so grant save/owner writes execute on the caller transaction, then rerun the full suite.",
         "handoff": {
-          "runId": "run-20261204-g5-lead-d",
+          "runId": "run-20261204-g5-lead-e",
           "agentId": "g5-lead",
-          "at": "2026-12-04T02:42:28.139Z",
+          "at": "2026-12-04T03:39:22.789Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Caller-unit native write transport landed at b1073fd7f; enforced journey passes, suite 21/39. Next: accrual system ledger and allowCompany finance target, overtime independent-review state, inbox event execution, Files plan batching, Commercial owner-write binding. Do not close this retirement until the registered suite is green and the TS writer is deleted."
+          "nextAction": "Caller-unit inbox/boundary/workflow effects landed at 663d40ef0; suite 32/39. Residual: Commercial caller-unit grant/owner-write plans (3 tests + purchase.assertion leak), deferred attachment-set rollback, foreign-Company organization route NOT_FOUND, and a command_receipts DDL deadlock. The next slice must add Commercial plan routes so grant save/owner writes execute on the caller transaction, then rerun the full suite."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -286933,8 +286984,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 284,
-    "updatedAt": "2026-12-04T02:42:28.145Z",
+    "lastCoordinatorGeneration": 285,
+    "updatedAt": "2026-12-04T03:39:22.796Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -286942,10 +286993,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-c",
-      "runId": "run-20261204-g5-lead-d",
-      "at": "2026-12-04T02:34:58.416Z",
-      "reason": "New coordinator after expired lease; reviewed WIP; previous run stopped.",
+      "previousRunId": "run-20261204-g5-lead-d",
+      "runId": "run-20261204-g5-lead-e",
+      "at": "2026-12-04T03:39:21.434Z",
+      "reason": "New coordinator after expired heartbeat during the full self-service suite; caller-unit milestone is committed at 663d40ef0 and reviewed.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
