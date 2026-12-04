@@ -33,6 +33,16 @@ pub const PP_GUARD_EVAL_PROPOSED_SNAPSHOT: &str = "pp_guard_eval_proposed_snapsh
 pub const PP_GUARD_EVAL_NO_PUBLISHED_PAYROLL: &str = "pp_guard_eval_no_published_payroll";
 pub const PP_GUARD_EVAL_NO_OTHER_WAGE: &str = "pp_guard_eval_no_other_wage";
 
+pub const PP_GUARD_READINESS_EMPLOYEE_COUNT: &str = "pp_guard_readiness_employee_count";
+pub const PP_GUARD_READINESS_PEOPLE_ROW: &str = "pp_guard_readiness_people_row";
+pub const PP_GUARD_READINESS_WAGE_ROW: &str = "pp_guard_readiness_wage_row";
+pub const PP_GUARD_READINESS_TIME_COUNT: &str = "pp_guard_readiness_time_count";
+pub const PP_GUARD_READINESS_COST_COUNT: &str = "pp_guard_readiness_cost_count";
+pub const PP_GUARD_READINESS_COST_ROW: &str = "pp_guard_readiness_cost_row";
+pub const PP_GUARD_READINESS_HANDOFF_COUNT: &str = "pp_guard_readiness_handoff_count";
+pub const PP_GUARD_READINESS_HANDOFF_ROW: &str = "pp_guard_readiness_handoff_row";
+pub const PP_GUARD_READINESS_ADVANCE_COUNT: &str = "pp_guard_readiness_advance_count";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -124,6 +134,51 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "NOT EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? AND id NOT IN (?,?) AND status='approved' AND (effective_to IS NULL OR effective_to>=?))",
         bind_count: 4,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_EMPLOYEE_COUNT,
+        condition: "(SELECT COUNT(*) FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?))=?",
+        bind_count: 8,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_PEOPLE_ROW,
+        condition: "EXISTS(SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id WHERE e.id=? AND p.id=? AND p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.version=? AND p.legal_name=? AND p.preferred_name IS NOT DISTINCT FROM ?)",
+        bind_count: 6,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_WAGE_ROW,
+        condition: "EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE id=? AND engagement_id=? AND version=? AND status IN ('active','approved') AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?))",
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_TIME_COUNT,
+        condition: "(SELECT COUNT(*) FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved')=?",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_COST_COUNT,
+        condition: "(SELECT COUNT(*) FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?))=?",
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_COST_ROW,
+        condition: "EXISTS(SELECT 1 FROM hr_payroll_cost_assignments WHERE id=? AND engagement_id=? AND company_id=? AND status='active' AND evidence_status='verified' AND version=? AND effective_from=? AND effective_to IS NOT DISTINCT FROM ? AND branch_id IS NOT DISTINCT FROM ? AND department_id IS NOT DISTINCT FROM ?)",
+        bind_count: 8,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_HANDOFF_COUNT,
+        condition: "(SELECT COUNT(*) FROM overtime_payroll_handoffs WHERE engagement_id=? AND work_date BETWEEN ? AND ?)=?",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_HANDOFF_ROW,
+        condition: "EXISTS(SELECT 1 FROM overtime_payroll_handoffs WHERE id=? AND engagement_id=? AND request_version=? AND minutes=? AND work_date=?)",
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_READINESS_ADVANCE_COUNT,
+        condition: "(SELECT COUNT(*) FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved') AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?))=?",
+        bind_count: 6,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -136,7 +191,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 18);
+        assert_eq!(GUARDS.len(), 27);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
