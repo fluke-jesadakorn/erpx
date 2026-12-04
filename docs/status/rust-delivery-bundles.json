@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27295,
+    "revision": 27300,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T10:13:55.660Z",
-      "expiresAt": "2026-12-04T10:43:55.661Z",
+      "heartbeatAt": "2026-12-04T10:26:57.449Z",
+      "expiresAt": "2026-12-04T10:56:57.449Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112106,11 +112106,18 @@
         "resources": [
           "owner:files"
         ],
-        "status": "blocked",
-        "claim": null,
-        "baseSha": "3e2bd6d235c2a35a37892537a0a837fd4ab32bed",
-        "implementedCommit": "c8acc35fa1609b094d1a59be17a33d0d17234230",
-        "lastPushedSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T10:18:28.793Z",
+          "heartbeatAt": "2026-12-04T10:26:57.449Z",
+          "expiresAt": "2026-12-04T10:56:57.449Z",
+          "generation": 288
+        },
+        "baseSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898",
+        "implementedCommit": "e6b904324798628f1920e61ffecd8245b17c0582",
+        "lastPushedSha": "e6b904324798628f1920e61ffecd8245b17c0582",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -112550,10 +112557,88 @@
             "result": "failed",
             "sourceSha": "c8acc35fa1609b094d1a59be17a33d0d17234230",
             "detail": "3910 static sites; strict --check still exits 1."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-read-postgres.integration",
+            "result": "passed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898",
+            "detail": "26 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
+            "result": "passed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898",
+            "detail": "10 passed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "205db9f60ec2b8cce7d7143a3fd83a0aa8026898",
+            "detail": "3902 static sites (was 3910)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-read-postgres.integration",
+            "result": "passed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582",
+            "detail": "26 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
+            "result": "passed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582",
+            "detail": "10 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "e6b904324798628f1920e61ffecd8245b17c0582",
+            "detail": "3899 static sites (was 3902)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
@@ -112562,7 +112647,7 @@
           "reason": "handoff",
           "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5).",
+        "nextAction": "Private attachment and finance-review reads are native at e6b904324798628f1920e61ffecd8245b17c0582; audit 3902 -> 3899.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -288309,17 +288394,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 24,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 629,
+        "blocked": 628,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T10:13:57.021Z",
+    "updatedAt": "2026-12-04T10:26:57.936Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
