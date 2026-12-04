@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27377,
+    "revision": 27380,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T13:32:45.290Z",
-      "expiresAt": "2026-12-04T14:02:45.290Z",
+      "heartbeatAt": "2026-12-04T13:34:33.473Z",
+      "expiresAt": "2026-12-04T14:04:33.473Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T13:32:45.290Z",
-          "expiresAt": "2026-12-04T14:02:45.290Z",
+          "heartbeatAt": "2026-12-04T13:34:33.473Z",
+          "expiresAt": "2026-12-04T14:04:33.473Z",
           "generation": 288
         },
         "baseSha": "3b97a92fbf18d29ab83543518f48e37d126d688a",
@@ -231943,31 +231943,82 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "828ce57baa56e264feb72fdc43ff7fb7abc79489",
+        "implementedCommit": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+        "lastPushedSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+        "checks": [
+          {
+            "command": "cargo check -p erpx-customer-authority-server",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3"
+          },
+          {
+            "command": "cargo test -p erpx-customer-authority-server --lib",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "68 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.native-owner-read-history.unit",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "36 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.read-tail-r28-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "4 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.read-tail-r31-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "4 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.read-tail-r47-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "8 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.application.unit",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "74ff2dc70202495bac8769d0402b378ecbd3c3e3",
+            "detail": "3698 static sites (was 3708); customer-authority 16 (was 26)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T13:09:12.106Z",
-          "heartbeatAt": "2026-12-04T13:32:45.290Z",
-          "expiresAt": "2026-12-04T14:02:45.290Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-customer-authority",
-          "at": "2026-11-25T18:32:49.159Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T13:34:34.375Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Access sources read 15->14; attachment-link linkScope needs Files native plan"
+          "nextAction": "CA read family native at 74ff2dc70202495bac8769d0402b378ecbd3c3e3; next family queued."
         },
         "scopeRefinementRequired": false,
         "id": "retire.customer_authority.next-read-family",
@@ -231980,7 +232031,7 @@
         "resources": [
           "owner:customer_authority"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Access sources read 15->14; attachment-link linkScope needs Files native plan"
+        "nextAction": "CA read family native at 74ff2dc70202495bac8769d0402b378ecbd3c3e3; next family queued."
       },
       {
         "goalId": "G4",
@@ -289540,8 +289591,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 2,
-        "ready_for_integration": 30,
+        "in_progress": 1,
+        "ready_for_integration": 31,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 621,
@@ -289550,7 +289601,7 @@
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T13:32:45.736Z",
+    "updatedAt": "2026-12-04T13:34:34.383Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
