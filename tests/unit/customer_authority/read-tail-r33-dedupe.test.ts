@@ -33,9 +33,9 @@ describe('Customer Authority read-tail r33 company-scope probe family', () => {
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const obligations = src('package-obligations.ts');
-    expect(obligations.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
-    expect(obligations).toContain('WITH scope AS(${companyScopeSelect()})');
-    expect(obligations).not.toContain('WITH scope AS(SELECT ?::text company_id)');
+    expect(obligations.match(/companyScopeSelect\(/g) ?? []).toHaveLength(0);
+    expect(obligations).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
+    expect(src('owner_read_sql.rs')).toContain('WITH scope AS(SELECT $1::text company_id)');
     expect(obligations).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
 
     const gate = src('portal-release-gate.ts');
@@ -90,6 +90,6 @@ describe('Customer Authority read-tail r33 company-scope probe family', () => {
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(49);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });

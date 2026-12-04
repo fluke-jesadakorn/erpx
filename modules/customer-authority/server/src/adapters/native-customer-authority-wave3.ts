@@ -1,6 +1,7 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { nativeOwnerExecute } from './native-owner-read';
 
 /** Fail-closed transport for the native Customer Authority wf3a13 write slice.
  * Only a typed kind and bounded positional values are sent; the owner Rust
@@ -61,5 +62,5 @@ export async function customerAuthorityWave3Statement(
   const body = (await response.json().catch(() => null)) as { data?: Statement; error?: { code?: string; message?: string } } | null;
   if (!response.ok || !body?.data || typeof body.data.sql !== 'string' || !Array.isArray(body.data.values))
     throw new ApiError(response.ok ? 503 : response.status, body?.error?.code ?? 'NATIVE_CUSTOMER_AUTHORITY_WAVE3_FAILED', body?.error?.message ?? 'The native Customer Authority request failed.');
-  return db.prepare(body.data.sql).bind(...body.data.values);
+  return nativeOwnerExecute(body.data, db);
 }

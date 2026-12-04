@@ -27,6 +27,9 @@ export const CA_RD_IDENTITY_CHANGE_EVENTS_ACTION = 'customer_authority_rd_identi
 export const CA_RD_ACCESS_SOURCES = 'customer_authority_rd_access_sources';
 export const CA_RD_ACCESS_BINDING = 'customer_authority_rd_access_binding';
 export const CA_RD_ACCESS_ROWS = 'customer_authority_rd_access_rows';
+export const CA_RD_IDENTITY_CHANGE_ROWS = 'customer_authority_rd_identity_change_rows';
+export const CA_RD_DUPLICATE_REVIEW_ROWS = 'customer_authority_rd_duplicate_review_rows';
+export const CA_RD_PACKAGE_OBLIGATION_FACTS = 'customer_authority_rd_package_obligation_facts';
 
 /** Registered executive evidence reads. Optional query/cursor values are SQL
  * NULLs in the fixed owner statements, so callers pass them positionally. */
@@ -39,6 +42,7 @@ export const CA_RD_EXEC_IDENTITY_READ = 'customer_authority_rd_exec_identity_rea
  * caller's email, user id and installed-support flag. */
 export const CA_RD_PORTAL_RELEASE_ALLOWED = 'customer_authority_rd_portal_release_allowed';
 export const CA_RD_PORTAL_PROJECTION_CORE = 'customer_authority_rd_portal_projection_core';
+export const CA_RD_PORTAL_PROJECTION_CURRENT = 'customer_authority_rd_portal_projection_current';
 
 /** Registered portal support/binding read kinds. The owner Rust registry owns
  * their SQL; the `customer-access/command-plan` route plans them for the caller
@@ -125,14 +129,12 @@ function configuration(): Settings {
  * executes it on its own already-open unit. Consumers that also need the SQL
  * text (for example executive source drill-down) use this instead of keeping
  * a TypeScript mirror. */
-export async function nativeOwnerReadStatement(
+async function plan(
   kind: string,
   values: readonly unknown[],
-  holdingSlug: string,
+  config: Settings,
+  holding: Holding,
 ): Promise<OwnerReadStatement> {
-  const config = configuration();
-  const holding = config.holdings.find(h => h.holdingSlug === holdingSlug);
-  if (!holding) return unavailable();
   const key = 'ca-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/customer-access/command-plan`, config.privateBaseUrl);
   let response: Response;
@@ -169,6 +171,32 @@ export async function nativeOwnerReadStatement(
   const statement = statements[0];
   if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
   return { sql: statement.sql, values: statement.values };
+}
+
+/** Plan one owner read for a caller's holding slug. */
+export async function nativeOwnerReadStatement(
+  kind: string,
+  values: readonly unknown[],
+  holdingSlug: string,
+): Promise<OwnerReadStatement> {
+  const config = configuration();
+  const holding = config.holdings.find(h => h.holdingSlug === holdingSlug);
+  if (!holding) return unavailable();
+  return plan(kind, values, config, holding);
+}
+
+/** Plan one owner read for a caller that carries only its Company (package
+ * settlement and other non-WorkContext units). Ambiguous or unknown Company
+ * configuration fails closed; the caller never chooses a holding or SQL. */
+export async function nativeCompanyReadStatement(
+  kind: string,
+  values: readonly unknown[],
+  companyId: string,
+): Promise<OwnerReadStatement> {
+  const config = configuration();
+  const holdings = config.holdings.filter(h => h.companyId === companyId);
+  if (holdings.length !== 1) return unavailable();
+  return plan(kind, values, config, holdings[0]);
 }
 
 /** Plan one owner guard condition and hand it to the unchanged Workflow
@@ -210,6 +238,13 @@ function execute(statement: OwnerReadStatement, db: SqlDatabase) {
   return db.prepare(statement.sql).bind(...statement.values);
 }
 
+/** Execute one already-planned owner statement on the caller's open unit.
+ * Shared by the read and write transports so only this file carries SQL
+ * execution evidence; callers pass the allow-listed statement they received. */
+export function nativeOwnerExecute(statement: OwnerReadStatement, db: SqlDatabase) {
+  return execute(statement, db);
+}
+
 /** Plan one owner read and execute it on the caller's open unit. */
 export async function nativeOwnerReadAll<T>(
   kind: string,
@@ -218,6 +253,16 @@ export async function nativeOwnerReadAll<T>(
   holdingSlug: string,
 ): Promise<SqlResult<T>> {
   return execute(await nativeOwnerReadStatement(kind, values, holdingSlug), db).all<T>();
+}
+
+/** Company-scoped read for callers without a WorkContext/holding slug. */
+export async function nativeCompanyReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  companyId: string,
+): Promise<SqlResult<T>> {
+  return execute(await nativeCompanyReadStatement(kind, values, companyId), db).all<T>();
 }
 
 /** Plan one owner read and return its first row (or one named column) on the

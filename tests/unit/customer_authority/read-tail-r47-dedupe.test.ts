@@ -132,7 +132,7 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(19);
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });
 

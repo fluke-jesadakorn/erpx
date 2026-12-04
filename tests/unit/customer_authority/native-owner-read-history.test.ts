@@ -18,6 +18,8 @@ import {
   CA_RD_PORTAL_REQUEST_SOURCE,
   CA_RD_PORTAL_STAFF_BINDING,
   CA_RD_PORTAL_THREADS,
+  nativeCompanyReadAll,
+  nativeOwnerExecute,
   nativeOwnerReadAll,
   nativeOwnerReadStatement,
   nativePortalReadStatement,
@@ -153,6 +155,62 @@ describe('native Customer Authority change-history owner reads', () => {
 
   it('carries the exact pending duplicate-review metric discriminator', () => {
     expect(CA_RD_DUPLICATE_REVIEWS_PENDING).toBe('customer_authority_rd_duplicate_reviews_pending');
+  });
+});
+
+describe('native Customer Authority company-scoped transport', () => {
+  it('resolves the holding from the caller Company and executes on its unit', async () => {
+    process.env[key] = config();
+    const sql = 'WITH scope AS(SELECT ?::text company_id) SELECT 1';
+    const fetchMock = vi.fn(async () => new Response(
+      JSON.stringify({ data: { statements: [{ sql, values: ['company'] }] } }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const seen: { sql: string; values: unknown[] }[] = [];
+    const db = {
+      prepare: (statement: string) => ({
+        bind: (...values: unknown[]) => {
+          seen.push({ sql: statement, values });
+          return { all: async () => ({ results: [{ kind: 'binding' }] }) };
+        },
+      }),
+    };
+    const result = await nativeCompanyReadAll(
+      'customer_authority_rd_package_obligation_facts', ['company'], db as never, 'company',
+    );
+    expect(result.results).toEqual([{ kind: 'binding' }]);
+    expect(seen).toEqual([{ sql, values: ['company'] }]);
+    const url = (fetchMock.mock.calls[0] as unknown as [URL])[0];
+    expect(url.pathname).toBe('/api/v1/holdings/acme/customer-access/command-plan');
+    vi.unstubAllGlobals();
+    delete process.env[key];
+  });
+
+  it('fails closed when the Company maps to more than one holding', async () => {
+    const raw = JSON.parse(config()) as { holdings: unknown[] };
+    raw.holdings.push({ origin: 'https://other.example.test', holdingSlug: 'other', companyId: 'company' });
+    process.env[key] = JSON.stringify(raw);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
+    await expect(nativeCompanyReadAll(
+      'customer_authority_rd_package_obligation_facts', ['company'], { prepare: () => { throw new Error('must not prepare'); } } as never, 'company',
+    )).rejects.toMatchObject({ code: 'CUSTOMER_AUTHORITY_NATIVE_READ_UNAVAILABLE', status: 503 });
+    vi.unstubAllGlobals();
+    delete process.env[key];
+  });
+
+  it('executes one planned owner statement through the single shared transport', () => {
+    const seen: { sql: string; values: unknown[] }[] = [];
+    const db = {
+      prepare: (statement: string) => ({
+        bind: (...values: unknown[]) => {
+          seen.push({ sql: statement, values });
+          return { all: async () => ({ results: [] }) };
+        },
+      }),
+    };
+    void nativeOwnerExecute({ sql: 'SELECT 1', values: ['x'] }, db as never);
+    expect(seen).toEqual([{ sql: 'SELECT 1', values: ['x'] }]);
   });
 });
 

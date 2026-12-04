@@ -95,8 +95,8 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
 
   test('pinned callers keep prepared statements, binds, locks, native kinds and eligibility', () => {
     const obligations = src('package-obligations.ts');
-    expect(obligations.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
-    expect(obligations).toContain('WITH scope AS(${companyScopeSelect()})');
+    expect(obligations.match(/companyScopeSelect\(/g) ?? []).toHaveLength(0);
+    expect(obligations).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
     expect(obligations).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
 
     const gate = src('portal-release-gate.ts');
@@ -184,6 +184,6 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(26);
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });

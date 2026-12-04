@@ -47,7 +47,8 @@ describe('Customer Authority read-tail r34 binding source core family', () => {
     expect(attach).toContain("checkPurchasedCapability(database,await commercePackageEnforcementMode(),scope)");
 
     const unit = src('portal-projection-unit.ts');
-    expect(unit.match(/bindingCommerceOrderSource\(/g) ?? []).toHaveLength(1);
+    expect(unit.match(/bindingCommerceOrderSource\(/g) ?? []).toHaveLength(0);
+    expect(unit).toContain('CA_RD_PORTAL_PROJECTION_CURRENT');
     expect(unit).not.toContain('SELECT count(*)::int n FROM customer_access_reads r JOIN customer_access_bindings b ON');
     expect(unit).toContain('CA_RD_PORTAL_PROJECTION_CORE');
     expect(unit).not.toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
@@ -72,21 +73,27 @@ describe('Customer Authority read-tail r34 union fact row scaffold', () => {
     for (const sql of UNIONS) readOnly(sql);
   });
 
-  test('four pinned callers and intact obligation control plane', () => {
+  test('native fact caller and intact obligation control plane', () => {
     const shared = src('customer-authority-read-tail-r34-sources.ts');
     expect(shared.match(/export const unionFactRow/g) ?? []).toHaveLength(1);
 
     const facts = src('package-obligations.ts');
-    expect(facts.match(/unionFactRow\(/g) ?? []).toHaveLength(4);
+    const rust = src('owner_read_sql.rs');
+    expect(facts.match(/unionFactRow\(/g) ?? []).toHaveLength(0);
     for (const row of ["SELECT 'binding' kind,binding.id", "UNION ALL SELECT 'portal-invitation'", "UNION ALL SELECT 'response'", "UNION ALL SELECT 'closure'"]) {
       expect(facts).not.toContain(row);
     }
-    expect(facts).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
-    expect(facts).toContain('WITH scope AS(${companyScopeSelect()})');
-    expect(facts).toContain('ORDER BY kind,id');
-    for (const helper of ['bindingFactProjection(', 'accessEventEvidenceProbe(', 'factExistenceWitness(', 'companyScopeSelect(']) {
-      expect(facts, helper).toContain(helper);
+    for (const row of ["UNION ALL SELECT 'binding-event'", "UNION ALL SELECT 'identity'", "UNION ALL SELECT 'read'", "UNION ALL SELECT 'portal-invitation'", "UNION ALL SELECT 'portal-invitation-event'", "UNION ALL SELECT 'response'", "UNION ALL SELECT 'closure'"]) {
+      expect(rust, row).toContain(row);
     }
+    expect(facts).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
+    expect(facts).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
+    expect(rust).toContain('ORDER BY kind,id');
+    for (const helper of ['bindingFactProjection(', 'accessEventEvidenceProbe(', 'companyScopeSelect(']) {
+      expect(facts, helper).not.toContain(helper);
+    }
+    // The retained conclusion proof still uses the shared witness builder.
+    expect(facts).toContain('factExistenceWitness(');
   });
 
   test('r21-r33 builders, source locks and native kinds stay untouched', () => {
@@ -129,6 +136,6 @@ describe('Customer Authority read-tail r34 union fact row scaffold', () => {
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(47);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });

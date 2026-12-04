@@ -288,6 +288,15 @@ mod read_plan_tests {
             resolve_read_plan("customer_authority_rd_access_events").unwrap().1,
             1
         );
+        let (facts_sql, facts_binds) =
+            resolve_read_plan("customer_authority_rd_package_obligation_facts").expect("facts plan");
+        assert_eq!(facts_binds, 1);
+        assert!(facts_sql.starts_with("WITH scope AS(SELECT $1::text company_id)"));
+        let (current_sql, current_binds) =
+            resolve_read_plan("customer_authority_rd_portal_projection_current")
+                .expect("projection current plan");
+        assert_eq!(current_binds, 4);
+        assert!(current_sql.starts_with("SELECT count(*)::int n"));
         let (guard_sql, guard_binds) =
             resolve_read_plan(crate::adapters::owner_read_sql::GD_PORTAL_FILE_RELEASE)
                 .expect("guard plan");

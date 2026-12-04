@@ -103,7 +103,8 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     const lastAudit = src('last-audit-owner-projection-sources.ts');
     expect(lastAudit.match(/ownerColumnProjection\(/g) ?? []).toHaveLength(2);
     const facts = src('package-obligations.ts');
-    expect(facts.match(/unionFactRow\(/g) ?? []).toHaveLength(4);
+    expect(facts.match(/unionFactRow\(/g) ?? []).toHaveLength(0);
+    expect(facts).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
     expect(facts).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
   });
 
@@ -119,6 +120,6 @@ describe('Customer Authority read-tail r38 canonical projection/source head fami
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(40);
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });

@@ -79,7 +79,8 @@ describe('Customer Authority read-tail r23 JSONB image projection family', () =>
       'lockScheduledFeatureSources(database)',
       'flushFinanceDeferredEffects(database)',
       'export async function withCustomerPortalRequestProjection',
-      'customerPortalPurchaseScope(database,\'b\')',
+      'CA_RD_PORTAL_PROJECTION_CURRENT',
+      'customerPortalPurchaseAllowed(database,company,\'history\')',
     ]) expect(caller, ref).toContain(ref);
     for (const ref of [
       'export async function portalAuthorityPackageObligations',

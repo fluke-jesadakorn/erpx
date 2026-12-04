@@ -43,19 +43,21 @@ describe('Customer Authority read-tail r29 review-eligibility row family', () =>
 
     const identity = src('identity.ts');
     expect(identity.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(identity).toContain("reviewEligibilityRows('c',");
+    expect(identity).toContain('CA_RD_IDENTITY_CHANGE_ROWS');
+    expect(identity).not.toContain("reviewEligibilityRows('c',");
     expect(identity).not.toContain(ID_ORIGINAL);
 
     const duplicates = src('duplicates.ts');
     expect(duplicates.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(duplicates).toContain("reviewEligibilityRows('r',");
+    expect(duplicates).toContain('CA_RD_DUPLICATE_REVIEW_ROWS');
+    expect(duplicates).not.toContain("reviewEligibilityRows('r',");
     expect(duplicates).not.toContain(DUP_ORIGINAL);
 
-    // Native read kinds and manager-eligibility helpers stay as the callers' arguments.
+    // Both row reads are fixed owner statements; the builders stay test-only.
     expect(identity).toContain('CA_RD_IDENTITY_CHANGE_HISTORY,nativeOwnerReadAll');
     expect(duplicates).toContain('CA_RD_DUPLICATE_REVIEW_HISTORY,nativeOwnerReadAll');
-    expect(identity).toContain("managerEligibilitySql('c')");
-    expect(duplicates).toContain("managerEligibilitySql('r')");
+    expect(identity).not.toContain('managerEligibilitySql');
+    expect(duplicates).not.toContain('managerEligibilitySql');
   });
 
   test('r21-r28 builders, source locks and native kinds stay untouched', () => {

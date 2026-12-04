@@ -12,9 +12,8 @@ import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-fea
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-source-locks';
 import {portalSupportInstalled,portalSupportSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-support-sources';
-import {customerPortalPurchaseScope} from '@erpx/customer-authority-server/adapters/portal-read-purchases';
-import {bindingCommerceOrderSource} from './customer-authority-read-tail-r34-sources';
-import {CA_RD_PORTAL_PROJECTION_CORE,nativePortalReadFirst} from './native-owner-read';
+import {customerPortalPurchaseAllowed} from '@erpx/customer-authority-server/adapters/portal-read-purchases';
+import {CA_RD_PORTAL_PROJECTION_CORE,CA_RD_PORTAL_PROJECTION_CURRENT,nativePortalReadFirst} from './native-owner-read';
 
 type Actor={userId:string;email:string};
 type Projection={items:{binding_id:string;sharedFiles:{linkId:string}[]}[]};
@@ -44,8 +43,7 @@ export async function withCustomerPortalRequestProjection<Result extends Project
    const links=[...new Set(result.items.flatMap(item=>item.sharedFiles.map(file=>file.linkId)))],fileImages=new Map(await Promise.all(links.map(async id=>[id,(await customerPortalSharedPreviewSource(database,actor,id))?.witness] as const)));
    await flushFinanceDeferredEffects(database);
    if(JSON.stringify(actor)!==context||digest(await source(database,actor,installed))!==digest(after))throw changed();
-   const purchase=await customerPortalPurchaseScope(database,'b');
-   if(newReads.length){const current=await database.prepare(`${bindingCommerceOrderSource('count(*)::int n',`customer_access_reads r JOIN customer_access_bindings b ON b.id=r.binding_id AND b.version=r.binding_version JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=r.user_id AND i.email=b.email`,` AND o.party_id=b.customer_id WHERE r.id IN (${newReads.map(()=>'?').join(',')}) AND r.user_id=? AND b.email=? AND b.status='approved' AND b.expires_at>? AND o.kind IN ('quote','sales') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled') AND ${purchase}`)}`).bind(...newReads.map(row=>row.id),actor.userId,actor.email.toLowerCase(),Date.now()).first<number>('n');if(current!==newReads.length)throw changed();}
+   if(newReads.length){const current=await nativePortalReadFirst<{n:number;companies:string}>(CA_RD_PORTAL_PROJECTION_CURRENT,[JSON.stringify(newReads.map(row=>row.id)),actor.userId,actor.email.toLowerCase(),Date.now()],database);if(!current||current.n!==newReads.length)throw changed();for(const company of JSON.parse(current.companies) as string[])if(!await customerPortalPurchaseAllowed(database,company,'history'))throw changed();}
    for(const id of links)if(!fileImages.get(id)||!await customerPortalPreviewRow(database,actor,id,Date.now())||(await customerPortalSharedPreviewSource(database,actor,id))?.witness!==fileImages.get(id))throw changed();
    await assertCurrent();return result;
  });

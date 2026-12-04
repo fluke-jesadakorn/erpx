@@ -54,10 +54,10 @@ describe('Customer Authority read-tail r22 byte-identical / parameterized famili
     for (const sql of [LATEST_ACK, LATEST_CLOSURE, NO_CLOSURE, NO_RESPONSE, NO_ACK, ...RECEIPT_PROBES.map(p => p.head)]) expect(pkg, sql).not.toContain(sql);
     expect(pkg.match(/latestSupportVersion\(/g) ?? []).toHaveLength(2);
     expect(pkg.match(/supportAbsent\(/g) ?? []).toHaveLength(3);
-    expect(pkg.match(/commandAuditProbe\(/g) ?? []).toHaveLength(3);
-    // Independent consumers still prepare and bind their own statements.
+    expect(pkg.match(/commandAuditProbe\(/g) ?? []).toHaveLength(0);
+    // The source lock still prepares on the caller unit; the fact read is native.
     expect(pkg).toContain('database.prepare(');
-    expect(pkg).toContain('.bind(input.companyId)');
+    expect(pkg).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
   });
 
   test('r21 builders, source locks and portal consumers stay untouched', () => {

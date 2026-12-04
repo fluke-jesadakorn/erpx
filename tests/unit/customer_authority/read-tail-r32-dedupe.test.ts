@@ -36,20 +36,20 @@ describe('Customer Authority read-tail r32 fact-existence witness family', () =>
     for (const sql of [ACK, BINDING, INVITATION, CLOSURE]) readOnly(sql);
   });
 
-  test('one shared literal, four pinned callers and intact control plane', () => {
+  test('one shared literal, one conclusion caller and intact control plane', () => {
     const shared = src('customer-authority-read-tail-r32-sources.ts');
     expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(shared).toContain('export const factExistenceWitness');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const caller = src('package-obligations.ts');
-    expect(caller.match(/factExistenceWitness\(/g) ?? []).toHaveLength(4);
+    expect(caller.match(/factExistenceWitness\(/g) ?? []).toHaveLength(1);
     expect(caller).not.toContain('EXISTS(SELECT 1 FROM audit_events audit');
     expect(caller).not.toContain('NOT EXISTS(SELECT 1 FROM customer_access_events event');
     expect(caller).not.toContain('EXISTS(SELECT 1 FROM customer_portal_invitation_events issued');
     expect(caller).not.toContain('FROM (${portalSupportConclusions}) conclusion WHERE');
     expect(caller).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
-    for (const kind of ['acknowledged', 'closed_without_customer_acknowledgement', 'portal-invitation', 'response', 'closure']) {
+    for (const kind of ['acknowledged', 'closed_without_customer_acknowledgement', 'response', 'closure']) {
       expect(caller, kind).toContain(kind);
     }
   });
@@ -92,6 +92,6 @@ describe('Customer Authority read-tail r32 fact-existence witness family', () =>
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(52);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });

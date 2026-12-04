@@ -36,9 +36,10 @@ describe('Customer Authority read-tail r31 support-conclusion identity family', 
     expect(caller).not.toContain(ACK);
     expect(caller).not.toContain(CLOSED);
     expect(caller).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
-    for (const kind of ['acknowledged', 'closed_without_customer_acknowledgement', 'portal-invitation', 'response', 'closure']) {
+    for (const kind of ['acknowledged', 'closed_without_customer_acknowledgement', 'response', 'closure']) {
       expect(caller, kind).toContain(kind);
     }
+    expect(src('owner_read_sql.rs')).toContain("SELECT 'portal-invitation'");
   });
 
   test('r21-r30 builders, source locks, native kinds and manager helpers stay untouched', () => {
@@ -78,6 +79,6 @@ describe('Customer Authority read-tail r31 support-conclusion identity family', 
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(53);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(5);
+    expect(total).toBe(4);
   });
 });

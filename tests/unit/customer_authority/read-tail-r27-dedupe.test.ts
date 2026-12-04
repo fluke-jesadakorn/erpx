@@ -37,12 +37,12 @@ describe('Customer Authority read-tail r27 customer-access event evidence probe 
     const caller = src('package-obligations.ts');
     expect(caller).not.toContain(REQUEST);
     expect(caller).not.toContain(RECEIPT);
-    expect(caller.match(/accessEventEvidenceProbe\(/g) ?? []).toHaveLength(2);
-    expect(caller).toContain(`accessEventEvidenceProbe('customer_portal_actions','request','request_key',`);
-    expect(caller).toContain(`accessEventEvidenceProbe('command_receipts','receipt','command_id',`);
-    // The enclosing binding event chain and every bind stay intact.
-    for (const ref of ["event.action='portal-evidence-bind'", "event.action IN ('request','approve','reject','revoke')", "factExistenceWitness(true, 'customer_access_events event'", '.bind(input.companyId)']) {
-      expect(caller, ref).toContain(ref);
+    expect(caller.match(/accessEventEvidenceProbe\(/g) ?? []).toHaveLength(0);
+    expect(caller).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
+    // The enclosing binding event chain now lives in the fixed owner statement.
+    const rust = src('owner_read_sql.rs');
+    for (const ref of ["event.action='portal-evidence-bind'", "event.action IN ('request','approve','reject','revoke')", 'customer_access_events event']) {
+      expect(rust, ref).toContain(ref);
     }
   });
 
@@ -64,8 +64,9 @@ describe('Customer Authority read-tail r27 customer-access event evidence probe 
     // The existing package-obligation source lock and native fact kinds are unchanged.
     const caller = src('package-obligations.ts');
     expect(caller).toContain("LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE");
+    const rust = src('owner_read_sql.rs');
     for (const kind of ['binding-event', 'identity', 'read', 'portal-invitation-event']) {
-      expect(caller, kind).toContain(`bindingFactProjection('${kind}'`);
+      expect(rust, kind).toContain(`SELECT '${kind}'`);
     }
     expect(caller).toContain('export const portalSupportConclusions');
   });

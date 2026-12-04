@@ -53,19 +53,17 @@ describe('Customer Authority read-tail r24 binding-joined fact family', () => {
     for (const c of cases) readOnly(c.sql);
   });
 
-  test('one shared literal, no inline copies, and the caller keeps its binds', () => {
+  test('one shared literal, no inline copies, and the caller routes through the native read', () => {
     const shared = src('customer-authority-read-tail-r24-sources.ts');
     expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
 
     const caller = src('package-obligations.ts');
     for (const c of cases) {
       expect(caller, `${c.label} literal is gone`).not.toContain(c.sql);
-      // Closed arguments are pinned so caller drift cannot silently change the
-      // emitted SQL while the byte-identity oracle stays green.
-      expect(caller, c.label).toContain(`bindingFactProjection(${c.call})`);
+      expect(caller, c.label).not.toContain(`bindingFactProjection(${c.call})`);
     }
-    expect(caller.match(/bindingFactProjection\(/g) ?? []).toHaveLength(4);
-    expect(caller).toContain('.bind(input.companyId)');
+    expect(caller.match(/bindingFactProjection\(/g) ?? []).toHaveLength(0);
+    expect(caller).toContain('CA_RD_PACKAGE_OBLIGATION_FACTS');
     expect(caller).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
   });
 
@@ -93,14 +91,14 @@ describe('Customer Authority read-tail r24 binding-joined fact family', () => {
       'assertPortalAuthorityPackageObligationSources',
       'export const portalSupportConclusions',
       'portalFilePackageObligationFacts',
-      'commandAuditProbe(',
       'latestSupportVersion(',
       'supportAbsent(',
       'LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE',
     ]) expect(caller, ref).toContain(ref);
-    // Every fact kind is preserved; no lock or native-owned kind was altered.
+    // Every fact kind moved to the fixed owner statement; no TS copy remains.
+    const rust = src('owner_read_sql.rs');
     for (const kind of ['binding-event', 'identity', 'read', 'portal-invitation-event', 'response', 'closure', 'portal-invitation']) {
-      expect(caller, kind).toContain(`'${kind}'`);
+      expect(rust, kind).toContain(`SELECT '${kind}'`);
     }
     expect(caller).not.toMatch(/FOR\s+UPDATE|pg_advisory/i);
   });

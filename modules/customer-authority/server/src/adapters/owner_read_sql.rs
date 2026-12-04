@@ -419,6 +419,54 @@ const READ_PORTAL_WITHDRAW_LINK: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 
+/// Native successor of the TypeScript `package-obligations.ts` fact UNION.
+/// The caller binds `[companyId]` on its already-open settlement unit; every
+/// nested witness, projection and source is owner-inlined verbatim. The
+/// statement shape is fixed and the caller only supplies its Company value.
+pub const RD_PACKAGE_OBLIGATION_FACTS: &str = "customer_authority_rd_package_obligation_facts";
+
+const SQL_RD_PACKAGE_OBLIGATION_FACTS: &str = r#"WITH scope AS(SELECT $1::text company_id),bindings AS MATERIALIZED(SELECT binding.* FROM customer_access_bindings binding,scope WHERE binding.company_id=scope.company_id)
+ SELECT 'binding' kind,binding.id,to_jsonb(binding) fact,binding.status='pending' OR binding.status='approved' AND binding.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint OR original.id IS NULL OR original.company_id<>binding.company_id OR original.party_id<>binding.customer_id OR original.kind NOT IN ('quote','sales') OR NOT EXISTS(SELECT 1 FROM command_receipts receipt JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=binding.id AND audit.action=receipt.operation WHERE receipt.record_id=binding.id AND receipt.operation='customer.access.request' AND receipt.actor_id=binding.created_by AND receipt.authority_json::jsonb->>'companyId'=binding.company_id AND receipt.result_json::jsonb->>'id'=binding.id) OR NOT EXISTS(SELECT 1 FROM customer_access_events event WHERE event.binding_id=binding.id AND event.version=binding.version AND (event.action='portal-evidence-bind' AND EXISTS(SELECT 1 FROM customer_portal_actions request WHERE event.id='customer-access-event-'||request.request_key AND request.binding_id=binding.id AND request.action='request_support') OR event.action IN ('request','approve','reject','revoke') AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE event.id='customer-access-event-'||receipt.command_id AND receipt.record_id=binding.id AND receipt.operation='customer.access.'||event.action AND receipt.actor_id=event.actor_id AND receipt.authority_json::jsonb->>'companyId'=binding.company_id AND receipt.result_json::jsonb->>'status'=binding.status AND receipt.result_json::jsonb->>'version'=binding.version::text))) pending FROM bindings binding LEFT JOIN commerce_orders original ON original.id=binding.order_id
+ UNION ALL SELECT 'binding-event',event.id,to_jsonb(event),false FROM customer_access_events event JOIN bindings binding ON binding.id=event.binding_id
+ UNION ALL SELECT 'identity',identity.binding_id,to_jsonb(identity),identity.email<>binding.email FROM customer_access_identities identity JOIN bindings binding ON binding.id=identity.binding_id
+ UNION ALL SELECT 'read',read.id,to_jsonb(read),false FROM customer_access_reads read JOIN bindings binding ON binding.id=read.binding_id
+ UNION ALL SELECT 'portal-invitation',invitation.id,jsonb_build_object('id',invitation.id,'binding_id',invitation.binding_id,'holding_slug',invitation.holding_slug,'generation',invitation.generation,'state',invitation.state,'token_expires_at',invitation.token_expires_at,'created_by',invitation.created_by,'created_at',invitation.created_at,'sent_at',invitation.sent_at,'accepted_at',invitation.accepted_at,'accepted_user_id',invitation.accepted_user_id),invitation.state IN ('queued','running','sent') AND invitation.token_expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint OR NOT EXISTS(SELECT 1 FROM command_receipts receipt JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=invitation.binding_id AND audit.action=receipt.operation AND audit.actor_id=receipt.actor_id WHERE receipt.command_id=invitation.command_id AND receipt.record_id=invitation.binding_id AND receipt.operation IN ('customer.access.invite','customer.access.resend') AND receipt.actor_id=invitation.created_by AND receipt.authority_json::jsonb->>'companyId'=binding.company_id AND receipt.result_json::jsonb->>'id'=invitation.binding_id AND receipt.result_json::jsonb->>'invitationId'=invitation.id AND receipt.result_json::jsonb->>'bindingId'=invitation.binding_id AND receipt.result_json::jsonb->>'generation'=invitation.generation::text AND EXISTS(SELECT 1 FROM customer_portal_invitation_events issued WHERE issued.id='customer-portal-invite-event-'||receipt.command_id AND issued.invitation_id=invitation.id AND issued.action='issued' AND issued.actor_id=receipt.actor_id)) FROM customer_portal_invitations invitation JOIN bindings binding ON binding.id=invitation.binding_id
+ UNION ALL SELECT 'portal-invitation-event',event.id,to_jsonb(event),false FROM customer_portal_invitation_events event JOIN customer_portal_invitations invitation ON invitation.id=event.invitation_id JOIN bindings binding ON binding.id=invitation.binding_id
+ UNION ALL SELECT 'response',response.id,to_jsonb(response),NOT COALESCE(response.company_id=binding.company_id AND response.order_id=binding.order_id AND response.customer_id=binding.customer_id AND response.customer_user_id=request.user_id AND response.source_version=request.source_version AND response.binding_version<=binding.version AND response.actor_id<>binding.created_by AND request.binding_id=binding.id AND request.action='request_support' AND EXISTS(SELECT 1 FROM command_receipts receipt JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=response.request_id AND audit.record_version=response.response_version AND audit.action=receipt.operation AND audit.actor_id=response.actor_id WHERE receipt.command_id=response.command_id AND receipt.operation='customer.portal.support.respond' AND receipt.record_id=response.request_id AND receipt.actor_id=response.actor_id AND receipt.authority_json::jsonb->>'companyId'=response.company_id AND receipt.result_json::jsonb->>'id'=response.id AND receipt.result_json::jsonb->>'requestId'=response.request_id AND receipt.result_json::jsonb->>'bindingId'=response.binding_id AND receipt.result_json::jsonb->>'version'=response.response_version::text AND receipt.result_json::jsonb->>'status'='published' AND receipt.result_json::jsonb->>'message'=response.message),false) FROM customer_portal_support_responses response LEFT JOIN customer_access_bindings binding ON binding.id=response.binding_id LEFT JOIN customer_portal_actions request ON request.id=response.request_id CROSS JOIN scope WHERE response.company_id=scope.company_id OR binding.company_id=scope.company_id
+ UNION ALL SELECT 'closure',closure.id,to_jsonb(closure),NOT EXISTS(SELECT 1 FROM (
+ SELECT ack.request_id,ack.company_id,ack.id,'acknowledged' outcome FROM customer_portal_support_acknowledgements ack JOIN customer_portal_support_responses response ON response.id=ack.response_id AND response.request_id=ack.request_id AND response.response_version=ack.response_version AND response.company_id=ack.company_id AND response.binding_id=ack.binding_id AND response.order_id=ack.order_id AND response.customer_id=ack.customer_id AND response.customer_user_id=ack.user_id JOIN customer_portal_actions request ON request.id=ack.request_id AND request.company_id=ack.company_id AND request.binding_id=ack.binding_id AND request.order_id=ack.order_id AND request.customer_id=ack.customer_id AND request.user_id=ack.user_id AND request.action='request_support'
+ WHERE response.response_version=(SELECT max(latest.response_version) FROM customer_portal_support_responses latest WHERE latest.request_id=ack.request_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_closures closure WHERE closure.request_id=ack.request_id) AND EXISTS(SELECT 1 FROM audit_events audit JOIN outbox_events event ON event.command_id=audit.command_id AND event.event_type=audit.action AND event.aggregate_id=audit.record_id AND event.aggregate_version=audit.record_version WHERE audit.command_id=ack.request_key AND audit.actor_id=ack.user_id AND audit.assignment_id='external-customer' AND audit.action='customer.portal.support.acknowledge' AND audit.record_id=ack.request_id AND audit.record_version=ack.response_version AND audit.authority_json::jsonb->>'bindingId'=ack.binding_id AND event.payload_json::jsonb->>'responseId'=ack.response_id AND event.payload_json::jsonb->>'bindingId'=ack.binding_id AND event.payload_json::jsonb->>'userId'=ack.user_id)
+ UNION ALL SELECT closure.request_id,closure.company_id,closure.id,closure.outcome FROM customer_portal_support_closures closure JOIN customer_portal_actions request ON request.id=closure.request_id AND request.company_id=closure.company_id AND request.binding_id=closure.binding_id AND request.action='request_support' JOIN customer_access_bindings binding ON binding.id=closure.binding_id AND binding.company_id=closure.company_id AND binding.version=closure.binding_version JOIN command_receipts receipt ON receipt.command_id=closure.command_id AND receipt.record_id=closure.request_id AND receipt.operation='customer.portal.support.close' AND receipt.actor_id=closure.actor_id AND receipt.authority_json::jsonb->>'companyId'=closure.company_id JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=closure.request_id AND audit.record_version=closure.response_version+1 AND audit.action=receipt.operation AND audit.actor_id=closure.actor_id
+ WHERE closure.outcome='closed_without_customer_acknowledgement' AND closure.actor_id<>binding.created_by AND (binding.status IN ('revoked','rejected') OR binding.expires_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND closure.response_version=COALESCE((SELECT max(response.response_version) FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id),0) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id AND response.response_version=closure.response_version AND response.actor_id=closure.actor_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_acknowledgements ack WHERE ack.request_id=closure.request_id) AND receipt.result_json::jsonb->>'id'=closure.id AND receipt.result_json::jsonb->>'status'=closure.outcome AND receipt.result_json::jsonb->>'requestId'=closure.request_id AND receipt.result_json::jsonb->>'bindingId'=closure.binding_id AND receipt.result_json::jsonb->>'version'=(closure.response_version+1)::text) conclusion WHERE conclusion.id=closure.id AND conclusion.company_id=scope.company_id) FROM customer_portal_support_closures closure CROSS JOIN scope LEFT JOIN customer_access_bindings binding ON binding.id=closure.binding_id WHERE closure.company_id=scope.company_id OR binding.company_id=scope.company_id ORDER BY kind,id"#;
+
+const READ_PACKAGE_OBLIGATION_FACTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PACKAGE_OBLIGATION_FACTS,
+    sql: SQL_RD_PACKAGE_OBLIGATION_FACTS,
+    bind_count: 1,
+};
+
+/// Native successors of the TypeScript review-workspace row reads. The caller
+/// binds `[userId, companyId]` on its own unit; the manager-eligibility
+/// predicate and the closed finance-party projection are owner-inlined.
+pub const RD_IDENTITY_CHANGE_ROWS: &str = "customer_authority_rd_identity_change_rows";
+pub const RD_DUPLICATE_REVIEW_ROWS: &str = "customer_authority_rd_duplicate_review_rows";
+
+const SQL_RD_IDENTITY_CHANGE_ROWS: &str = r#"SELECT c.*,p.name customer_name,p.code customer_code,p.version current_customer_version,CASE WHEN EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=c.company_id AND a.user_id=$1 AND a.scope_kind='holding' AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'commerce.approve') AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) THEN 1 ELSE 0 END actor_eligible FROM customer_identity_changes c JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=c.customer_id AND p.company_id=c.company_id WHERE c.company_id=$2 ORDER BY c.updated_at DESC,c.id"#;
+
+const SQL_RD_DUPLICATE_REVIEW_ROWS: &str = r#"SELECT r.*,l.name left_name,l.code left_code,l.tax_registration left_tax,l.status left_status,l.merged_into_id left_merged_into_id,q.name right_name,q.code right_code,q.tax_registration right_tax,q.status right_status,q.merged_into_id right_merged_into_id,CASE WHEN EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=r.company_id AND a.user_id=$1 AND a.scope_kind='holding' AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'commerce.approve') AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) THEN 1 ELSE 0 END actor_eligible FROM customer_duplicate_reviews r JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) l ON l.id=r.left_customer_id JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) q ON q.id=r.right_customer_id WHERE r.company_id=$2 ORDER BY r.updated_at DESC,r.id"#;
+
+const READ_IDENTITY_CHANGE_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IDENTITY_CHANGE_ROWS,
+    sql: SQL_RD_IDENTITY_CHANGE_ROWS,
+    bind_count: 2,
+};
+
+const READ_DUPLICATE_REVIEW_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_DUPLICATE_REVIEW_ROWS,
+    sql: SQL_RD_DUPLICATE_REVIEW_ROWS,
+    bind_count: 2,
+};
+
 /// Native successors of the TypeScript `access.ts` binding detail and
 /// workspace row reads. The caller binds `[userId, bindingId, companyId,
 /// branchId, branchId, departmentId, departmentId]` for the detail and
@@ -670,6 +718,27 @@ const READ_PORTAL_RELEASE_ALLOWED: NativeReadStatement = NativeReadStatement {
     bind_count: 1,
 };
 
+/// Native successor of the TypeScript portal projection `current` fence. The
+/// caller binds the new read ids as one JSON text array, its user id, email and
+/// clock; the statement stays fixed while the owner list is a single value.
+/// Purchase entitlement remains a separate owner read per returned company.
+pub const RD_PORTAL_PROJECTION_CURRENT: &str = "customer_authority_rd_portal_projection_current";
+
+const SQL_RD_PORTAL_PROJECTION_CURRENT: &str = concat!(
+    "SELECT count(*)::int n,COALESCE(jsonb_agg(DISTINCT b.company_id),'[]'::jsonb)::text companies\n",
+    " FROM customer_access_reads r JOIN customer_access_bindings b ON b.id=r.binding_id AND b.version=r.binding_version JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=r.user_id AND i.email=b.email JOIN (",
+    commerce_orders!(),
+    ") o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id",
+    " WHERE r.id IN (SELECT jsonb_array_elements_text($1::jsonb)) AND r.user_id=$2 AND b.email=$3 AND b.status='approved' AND b.expires_at>$4",
+    " AND o.kind IN ('quote','sales') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')",
+);
+
+const READ_PORTAL_PROJECTION_CURRENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PORTAL_PROJECTION_CURRENT,
+    sql: SQL_RD_PORTAL_PROJECTION_CURRENT,
+    bind_count: 4,
+};
+
 const READ_PORTAL_PROJECTION_CORE: NativeReadStatement = NativeReadStatement {
     kind: RD_PORTAL_PROJECTION_CORE,
     sql: SQL_RD_PORTAL_PROJECTION_CORE,
@@ -862,6 +931,10 @@ const READS: &[NativeReadStatement] = &[
     READ_EXEC_IDENTITY_READ,
     READ_PORTAL_RELEASE_ALLOWED,
     READ_PORTAL_PROJECTION_CORE,
+    READ_PORTAL_PROJECTION_CURRENT,
+    READ_PACKAGE_OBLIGATION_FACTS,
+    READ_IDENTITY_CHANGE_ROWS,
+    READ_DUPLICATE_REVIEW_ROWS,
 ];
 
 /// Resolve an owner read kind. `None` for every unregistered discriminator.
@@ -1039,6 +1112,18 @@ mod tests {
                 "SELECT TRUE allowed FROM (SELECT $1::text company_id) portal_release_gate",
             ),
             (RD_PORTAL_PROJECTION_CORE, 3, "WITH bindings AS("),
+            (RD_PORTAL_PROJECTION_CURRENT, 4, "SELECT count(*)::int n"),
+            (RD_PACKAGE_OBLIGATION_FACTS, 1, "WITH scope AS(SELECT $1::text company_id)"),
+            (
+                RD_IDENTITY_CHANGE_ROWS,
+                2,
+                "SELECT c.*,p.name customer_name",
+            ),
+            (
+                RD_DUPLICATE_REVIEW_ROWS,
+                2,
+                "SELECT r.*,l.name left_name",
+            ),
         ] {
             let read = read_statement(kind).expect("read kind");
             assert!(is_read(kind));
@@ -1055,6 +1140,15 @@ mod tests {
         let projection = read_statement(RD_PORTAL_PROJECTION_CORE).expect("projection");
         assert!(projection.sql.contains("CASE WHEN $3::boolean THEN jsonb_build_array("));
         assert!(projection.sql.contains("WHERE r.user_id=$2"));
+        let current = read_statement(RD_PORTAL_PROJECTION_CURRENT).expect("projection current");
+        assert!(current.sql.contains("r.id IN (SELECT jsonb_array_elements_text($1::jsonb))"));
+        assert!(current.sql.contains("r.user_id=$2 AND b.email=$3 AND b.status='approved' AND b.expires_at>$4"));
+        assert!(current.sql.ends_with("o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')"));
+        assert!(!current.sql.contains("sales.portal"));
+        let facts = read_statement(RD_PACKAGE_OBLIGATION_FACTS).expect("package facts");
+        assert!(facts.sql.contains("UNION ALL SELECT 'closure'"));
+        assert!(facts.sql.contains("ORDER BY kind,id"));
+        assert!(facts.sql.contains("customer_portal_support_closures"));
     }
 
     #[test]
