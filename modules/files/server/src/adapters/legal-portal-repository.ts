@@ -5,7 +5,7 @@ import {legalPortalStorageAllowance} from "@erpx/manage-erpx-server/public/legal
 import type {PortalAttachmentWrite,PortalAttachmentUnit,PortalAttachmentRepository,PortalAttachmentStageScope,PortalAttachmentRecoverySource} from "@erpx/legal-server/public/portal-attachment-contracts";
 import { legalAccessEvents } from '@erpx/collaboration-server/public/native/native-legal-access-events';
 import { legalPortalStagedStatements } from '@erpx/collaboration-server/public/native/native-legal-portal-staged';
-import {usedStorageSql,pendingStorageSql} from './attachments/service-repository';
+import {nativeFilesRead} from './native-files-command';
 import {PRIVATE_IMAGE_COLUMNS_SQL} from './read-tail-r28-source-sql';
 function unit(db:SqlDatabase):PortalAttachmentUnit{const nativeAccess=legalAccessEvents(db),nativeStaged=legalPortalStagedStatements(db);const writes=new WeakMap<PortalAttachmentWrite,SqlStatement>();function stage(statement:SqlStatement):PortalAttachmentWrite{const write:PortalAttachmentWrite={owner:"files"};writes.set(write,statement);return write;}
 function stagedSource(facts:PortalAttachmentStageScope){return db.prepare(`${PRIVATE_IMAGE_COLUMNS_SQL},s.expected_target_version,
@@ -25,8 +25,8 @@ function stagedSource(facts:PortalAttachmentStageScope){return db.prepare(`${PRI
 return {
 existing:stagedSource,
 recoverySource:stagedSource,
-usedStorage:(facts:{companyId:string;})=>db.prepare(usedStorageSql).bind(facts.companyId).first<number>("coalesce"),
-pendingStorage:(facts:{companyId:string;now:number;})=>db.prepare(pendingStorageSql).bind(facts.companyId,facts.now).first<number>("coalesce"),
+usedStorage:(facts:{companyId:string;})=>nativeFilesRead<{coalesce:number}>('RD_FILES_USED_STORAGE',[facts.companyId],db,facts.companyId).then(row=>row?.coalesce??0),
+pendingStorage:(facts:{companyId:string;now:number;})=>nativeFilesRead<{coalesce:number}>('RD_FILES_PENDING_STORAGE',[facts.companyId,facts.now],db,facts.companyId).then(row=>row?.coalesce??0),
 storageAllowance:facts=>legalPortalStorageAllowance(db,facts.companyId),
 raced:stagedSource,
 async draftSet(facts){return stage(await nativeStaged.draftSet(facts));},

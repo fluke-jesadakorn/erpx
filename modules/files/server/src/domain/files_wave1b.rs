@@ -311,6 +311,11 @@ const SQL_RD_PMS_BOOKING_PUBLICATIONS: &str = "SELECT id FROM attachment_publica
 /// static for any caller cardinality; no receipt/audit/outbox write ledger is
 /// planned. Company isolation stays in the owner SQL via the company bind.
 pub const RD_RECORDS_EVIDENCE_SETS: &str = "RD_RECORDS_EVIDENCE_SETS";
+pub const RD_FILES_USED_STORAGE: &str = "RD_FILES_USED_STORAGE";
+const SQL_RD_FILES_USED_STORAGE: &str = "SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE company_id=$1 AND state IN ('reserved','stored')"; // binds=1
+pub const RD_FILES_PENDING_STORAGE: &str = "RD_FILES_PENDING_STORAGE";
+const SQL_RD_FILES_PENDING_STORAGE: &str = "SELECT COALESCE(sum(declared_bytes),0) FROM upload_intents WHERE company_id=$1 AND status='pending' AND expires_at>$2"; // binds=2
+
 const SQL_RD_RECORDS_EVIDENCE_SETS: &str = "SELECT target_type FROM attachment_sets WHERE company_id=$1 AND id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb)))"; // binds=2
 
 /// Owner-owned read: the Legal law-corpus clean-source link fact. Native
@@ -336,6 +341,8 @@ pub fn is_read(kind: &str) -> bool {
         || kind == RD_FRONT_LOGO_PUBLICATION
         || kind == RD_PMS_BOOKING_PUBLICATIONS
         || kind == RD_RECORDS_EVIDENCE_SETS
+        || kind == RD_FILES_USED_STORAGE
+        || kind == RD_FILES_PENDING_STORAGE
         || kind == RD_LEGAL_CORPUS_SOURCE_LINK
 }
 
@@ -458,6 +465,8 @@ const KINDS: &[&str] = &[
     RD_FRONT_LOGO_PUBLICATION,
     RD_PMS_BOOKING_PUBLICATIONS,
     RD_RECORDS_EVIDENCE_SETS,
+    RD_FILES_USED_STORAGE,
+    RD_FILES_PENDING_STORAGE,
     RD_LEGAL_CORPUS_SOURCE_LINK,
     COMMAND_RECEIPT_KIND,
 ];
@@ -580,6 +589,8 @@ pub fn sql(kind: &str) -> Option<&'static str> { Some(match kind {
     RD_FRONT_LOGO_PUBLICATION => SQL_RD_FRONT_LOGO_PUBLICATION,
     RD_PMS_BOOKING_PUBLICATIONS => SQL_RD_PMS_BOOKING_PUBLICATIONS,
     RD_RECORDS_EVIDENCE_SETS => SQL_RD_RECORDS_EVIDENCE_SETS,
+    RD_FILES_USED_STORAGE => SQL_RD_FILES_USED_STORAGE,
+    RD_FILES_PENDING_STORAGE => SQL_RD_FILES_PENDING_STORAGE,
     RD_LEGAL_CORPUS_SOURCE_LINK => SQL_RD_LEGAL_CORPUS_SOURCE_LINK,
     COMMAND_RECEIPT_KIND => SQL_COMMAND_RECEIPT,
     _ => return None,

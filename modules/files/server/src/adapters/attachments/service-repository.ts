@@ -1,4 +1,4 @@
-import { nativeWrite } from '../native-files-command';
+import { nativeFilesRead, nativeWrite } from '../native-files-command';
 import { hospitalityOwnerProjectionSources as legalProjectionSources } from "@erpx/legal-server/public/hospitality-owner-projection-sources";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -24,8 +24,6 @@ import {DISTINCT_SET_ROW_HEAD_SQL} from "../read-tail-r50-source-sql";
 import {LINK_STATE_EXISTS_HEAD_SQL} from "../read-tail-r51-source-sql";
 import {SOURCE_STATE_HEAD_SQL} from "../read-tail-r53-source-sql";
 const setByIdSql = ATTACHMENT_SETS_STAR_WHERE_HEAD_SQL + "id=? AND company_id=?";
-export const usedStorageSql = "SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE company_id=? AND state IN ('reserved','stored')";
-export const pendingStorageSql = "SELECT COALESCE(sum(declared_bytes),0) FROM upload_intents WHERE company_id=? AND status='pending' AND expires_at>?";
 const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
 const attachmentChecksumSql = attachmentsByIdCompanySql('checksum_sha256,source_state');
 const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=? FOR UPDATE";
@@ -201,11 +199,11 @@ export function repository(db: SqlDatabase) {
         }) => { return db.prepare(SET_DRAFT_BOUND_COUNT_SQL(true)).bind(facts.setId, facts.companyId).first("count"); },
         readAttachmentStorageLedger18: (facts: {
             companyId: string;
-        }) => { return db.prepare(usedStorageSql).bind(facts.companyId).first("coalesce"); },
+        }) => { return nativeFilesRead<Record<string,unknown>>('RD_FILES_USED_STORAGE',[facts.companyId],db,facts.companyId); },
         readUploadIntents19: (facts: {
             companyId: string;
             now: number;
-        }) => { return db.prepare(pendingStorageSql).bind(facts.companyId, facts.now).first("coalesce"); },
+        }) => { return nativeFilesRead<Record<string,unknown>>('RD_FILES_PENDING_STORAGE',[facts.companyId,facts.now],db,facts.companyId); },
         stepAttachmentLinks21: (facts: {
             linkId: string;
             setId: string;
