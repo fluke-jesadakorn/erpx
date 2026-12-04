@@ -19,13 +19,6 @@ const HEAD = 'SELECT l.*,p.sku,p.tracking_mode,';
 const HEAD_SHA = '6e72a82aa95691118354cd6d5420a9f890e43487eb53f66d5d06ea6c171ea749';
 const SITES = [
   {
-    file: 'inventory-counts.ts',
-    // SHA of the full pre-r58 literal body (head + tail, no quotes).
-    BODY_SHA: '2797d5dabbe8e209850d1ea6772ce9f01465f756c262a363f6c1673c21ef491d',
-    TAIL_SHA: '6d8f8ecabef8704fbcefc5cfe56571231f9973940bb434c7d29538aa30b6b8c5',
-    binds: 1,
-  },
-  {
     file: 'inventory-transfers.ts',
     BODY_SHA: '0fb7f9ac500123b952c410c51738684b4abcde310cc16be1c52a97bf69600631',
     TAIL_SHA: '41c653c5a03f2775fe8ef597127fb020a6c2dd2f1db9ba4932de207741705cda',
@@ -56,13 +49,12 @@ describe('Inventory read-tail r58 count-line stock head dedupe', () => {
     expect(adapter('read-tail-sql.ts').split('export const countLineStockHeadSql').length - 1).toBe(1);
   });
 
-  test('f2: both owner-local call sites delegate once and no inline head remains', () => {
+  test('f2: the transfer call site delegates once and no inline head remains', () => {
     for (const site of SITES) {
       const text = adapter(site.file);
       expect(text.split(MARKER).length - 1, site.file).toBe(1);
       expect(text, site.file).not.toContain(HEAD);
     }
-    expect(adapter('inventory-counts.ts')).toContain('countSelectHeadSql,decisionActorRowsSql,countLineStockHeadSql');
     expect(adapter('inventory-transfers.ts')).toContain('lotBalanceRowsHeadSql,countLineStockHeadSql');
   });
 
@@ -76,7 +68,6 @@ describe('Inventory read-tail r58 count-line stock head dedupe', () => {
       expect((HEAD + tails[0]).match(/\?/g)?.length ?? 0, site.file).toBe(site.binds);
       expect(HEAD + tails[0], site.file).not.toMatch(lockRe);
     }
-    expect(adapter('inventory-counts.ts')).toContain('WHERE l.count_id=? ORDER BY l.ordinal`).bind(warehouse_id,id).all<CountRow>()');
     expect(adapter('inventory-transfers.ts')).toContain('WHERE l.transfer_id=? ORDER BY l.ordinal`).bind(transfer.source_warehouse_id,id).all<TransferRow>()');
   });
 
@@ -115,7 +106,7 @@ describe('Inventory read-tail r58 count-line stock head dedupe', () => {
     // into one owner-local renderer: 2 source tokens -> 1, i.e. 295 -> 294.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(261);
+    expect(total).toBe(256);
     expect(total).toBeLessThan(294);
   });
 });

@@ -16,9 +16,9 @@ import {countSourcePurchasePredicate} from "@erpx/inventory-server/adapters/coun
 import {countSourceAccess} from "@erpx/inventory-server/adapters/count-purchases";
 import {inventoryReadProjection as inventorycommerceProjection} from '@erpx/commerce-server/public/inventory-read-projections';
 import {inventoryReadProjection as inventoryfinanceProjection} from '@erpx/finance-server/public/inventory-read-projections';
-import {inventoryReadProjection as inventorypeople_payrollProjection} from '@erpx/people-payroll-server/public/inventory-read-projections';
 import {readListPage} from "@erpx/work-projection-server/public/list-page";
-import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialPhysicalSourceMarkersSql,countSelectHeadSql,decisionActorRowsSql,countLineStockHeadSql} from './read-tail-sql';
+import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialPhysicalSourceMarkersSql,countSelectHeadSql} from './read-tail-sql';
+import {INVENTORY_RD_COUNT_SCOPED,INVENTORY_RD_COUNT_LINES,INVENTORY_RD_COUNT_DECISIONS,nativeInventoryReadAll,nativeInventoryReadFirst} from './native-inventory-read';
 import {readLane17CountRows,LANE17_RD_COUNT_LOT_LINES} from './native-lane-17/client';
 
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -60,10 +60,10 @@ function repository(db:SqlDatabase,context?:WorkContext){
    args:[actor.companyId,actor.branchId,actor.branchId,query.status??'',query.status??'',query.q??'',query.q??''],
    cursor:query.cursor,descending:true,scope:[actor.companyId,actor.branchId,'counts',query.q??'',query.status??''],
  });},
- async scopedCount(id:string,companyId:string,branchId:string | null,branchId2:string | null){return db.prepare(`${countSelectHeadSql}chart.base_currency currency FROM inventory_counts c ${inventorycommerceProjection.countWarehouse} ${inventorycommerceProjection.countSettings} ${inventoryfinanceProjection.countCurrency} WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?)`).bind(id,companyId,branchId,branchId2).first<CountRow>();},
- async countLines(warehouse_id:string | number | null,id:string){return db.prepare(`${countLineStockHeadSql}s.quantity_milli current_quantity_milli,s.value_minor current_value_minor,COALESCE(s.version,0) current_version FROM inventory_count_lines l ${inventorycommerceProjection.lineProduct} ${inventorycommerceProjection.lineStock} WHERE l.count_id=? ORDER BY l.ordinal`).bind(warehouse_id,id).all<CountRow>();},
+ async scopedCount(id:string,companyId:string,branchId:string | null,branchId2:string | null){return nativeInventoryReadFirst<CountRow>(INVENTORY_RD_COUNT_SCOPED,[id,companyId,branchId,branchId2],db);},
+ async countLines(warehouse_id:string | number | null,id:string){return nativeInventoryReadAll<CountRow>(INVENTORY_RD_COUNT_LINES,[warehouse_id,id],db);},
  async countLotLines(warehouse_id:string | number | null,id:string,actor:WorkContext){return readLane17CountRows<CountRow>(LANE17_RD_COUNT_LOT_LINES,[warehouse_id,id],actor);},
- async countDecisions(companyId:string,id:string){return db.prepare(decisionActorRowsSql('inventory_count_decisions','count_id',inventorypeople_payrollProjection.decisionActor)).bind(companyId,id).all<CountRow>();},
+ async countDecisions(companyId:string,id:string){return nativeInventoryReadAll<CountRow>(INVENTORY_RD_COUNT_DECISIONS,[companyId,id],db);},
  ...owner0(db),...owner1(db),...owner2(db)};
 }
 function readable(actor:WorkContext){if(!canReadCounts(actor))throw new BusinessRuleError(403,"INVENTORY_SCOPE_REQUIRED","Use a branch or holding inventory or finance assignment.");}

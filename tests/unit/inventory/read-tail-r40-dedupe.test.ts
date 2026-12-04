@@ -53,9 +53,10 @@ describe('Inventory read-tail r40 dedupe', () => {
     const counts = src('inventory-counts.ts');
     const transfers = src('inventory-transfers.ts');
     for (const [table, fk] of sites) expect(counts).not.toContain(head(table, fk));
-    expect(counts).toContain(
+    expect(counts).not.toContain(
       "decisionActorRowsSql('inventory_count_decisions','count_id',inventorypeople_payrollProjection.decisionActor)",
     );
+    expect(counts).toContain('INVENTORY_RD_COUNT_DECISIONS');
     expect(transfers).toContain(
       "decisionActorRowsSql('inventory_transfer_decisions','transfer_id',inventorypeople_payrollProjection.decisionActor)",
     );

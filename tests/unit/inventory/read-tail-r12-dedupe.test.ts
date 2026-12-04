@@ -42,7 +42,7 @@ describe('Inventory read-tail r12 byte-identical dedupe', () => {
   test('guard literals are composed, never inlined, in the named adapters', () => {
     // Each identifier appears once in the import plus once per composed caller.
     const cases = [
-      ['commerce-facts.ts', { noLaterLedgerMovementSql: 2, noLotBalanceSql: 2 }],
+      ['commerce-facts.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
       ['inventory-transit.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
       ['production-command-sources.ts', { noLaterLedgerMovementSql: 3, noLotBalanceSql: 0 }],
     ] as const;
@@ -53,6 +53,10 @@ describe('Inventory read-tail r12 byte-identical dedupe', () => {
       expect(text.match(/noLaterLedgerMovementSql/g) ?? [], name).toHaveLength(counts.noLaterLedgerMovementSql);
       expect(text.match(/noLotBalanceSql/g) ?? [], name).toHaveLength(counts.noLotBalanceSql);
     }
+    // The commerce return guards are owner-planned now; the adapter carries
+    // their fixed kind ids instead of composing the shared literals.
+    expect(src('commerce-facts.ts')).toContain('INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT');
+    expect(src('commerce-facts.ts')).toContain('INVENTORY_GUARD_NO_LOT_BALANCE');
   });
 
   test('jsonb image prefix has one owner literal and five composed callers', () => {

@@ -33,12 +33,10 @@ const HEAD_SHA = '9a9cb7fd535dc38f08adbfd981d042bcd8e59438029892ca1a7c9b8115f6fd
 const BODY_SHAS: Record<number, string> = {
   53: '94651bcfb319815b3779efe597a8ec142a22be5b80bd2f00a2acdeeea6c6a074',
   55: 'b4d86f7fd39d551019f63549840fa3ae38349bf4f9f3da3bf676b90c064a40cd',
-  62: 'c5d567852a30c0f4808f61964fdc770e36bbe79a2a94813822e18d1539f0c831',
 };
 const TAIL_SHAS: Record<number, string> = {
   53: '5c27336a8a1707c0aed5be7b151b3754a129da7826be11d37a121df0ee656bbe',
   55: '5d2312293aa4a2f6c84813f6960ce3e9be222d52600bd2e7bf7c476913919668',
-  62: 'c120ea4e901dfcb6688dc56006fd76d4c02dc0b174991105f9c9a0dc1ee60587',
 };
 
 describe('Inventory read-tail r53 dedupe', () => {
@@ -52,15 +50,15 @@ describe('Inventory read-tail r53 dedupe', () => {
     expect(shared.split('export const countSelectHeadSql').length - 1).toBe(1);
   });
 
-  test('f2: three count reads share the head with byte-identical SQL and untouched tails', () => {
+  test('f2: two count reads share the head with byte-identical SQL and untouched tails', () => {
     const ic = adapter('inventory-counts.ts');
-    expect(ic.split('${countSelectHeadSql}').length - 1).toBe(3);
+    expect(ic.split('${countSelectHeadSql}').length - 1).toBe(2);
     expect(ic).not.toContain('`SELECT c.*,w.name warehouse_name,');
-    expect(ic).toContain("countInitialPhysicalSourceMarkersSql,countSelectHeadSql,decisionActorRowsSql");
+    expect(ic).toContain("countInitialPhysicalSourceMarkersSql,countSelectHeadSql");
 
     // Restoring the head into each call site reproduces the exact pre-r53 body.
     const tails = tailsAfter(ic, '${countSelectHeadSql}');
-    expect(tails.map((tail) => HEAD + tail)).toHaveLength(3);
+    expect(tails.map((tail) => HEAD + tail)).toHaveLength(2);
     // Line numbers are labels only; the call sites are not consecutive lines,
     // so pair each keyed oracle with the tail at its sequential position.
     Object.entries(BODY_SHAS).forEach(([line, bodySha], idx) => {
@@ -70,7 +68,6 @@ describe('Inventory read-tail r53 dedupe', () => {
     });
     // Binds and ORDER/GROUP tails stay in their original callers, in order.
     expect(ic).toContain('.bind(companyId,branchId,branchId2).all<CountRow>()');
-    expect(ic).toContain('.bind(id,companyId,branchId,branchId2).first<CountRow>()');
     expect(ic).toContain('ORDER BY c.updated_at DESC LIMIT 250');
     expect(ic).toContain('args:[actor.companyId,actor.branchId,actor.branchId,query.status??\'\',query.status??\'\',query.q??\'\',query.q??\'\']');
   });
@@ -110,7 +107,7 @@ describe('Inventory read-tail r53 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(261);
+    expect(total).toBe(256);
     expect(total).toBeLessThan(299);
   });
 });

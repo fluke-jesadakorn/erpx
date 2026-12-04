@@ -120,7 +120,7 @@ describe('Inventory read-tail r56 lot-allocation head dedupe', () => {
     // renderer: 2 source tokens -> 1, i.e. 297 -> 296.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(261);
+    expect(total).toBe(256);
     expect(total).toBeLessThan(296);
   });
 });

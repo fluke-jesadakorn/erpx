@@ -1,5 +1,5 @@
 import 'server-only';
-import {countMarkedExistsSql,countSourceProofSql} from './read-tail-sql';
+import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF,nativeInventoryReadFirst} from './native-inventory-read';
 import {serviceInitialCountExists,nativeServiceCountPersistedMarker} from './native-service-count-source';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
@@ -11,7 +11,7 @@ import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-a
 import {type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {holdingResources} from '@erpx/platform-runtime-server/public/runtime';
-import {serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockMarkedRows} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
+import {serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockMarker} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
 export {serviceInitialPhysicalStockCapabilities,serviceInitialPhysicalStockMarker,serviceInitialPhysicalStockCountSourceRows,serviceInitialPhysicalStockMarkedRows,type ServiceInitialPhysicalStockProof} from '@erpx/inventory-server/adapters/service-initial-physical-stock-count-source-sql';
 /** Routing hint only: current authorization and full source evidence are rechecked by Rust. */
 export async function serviceCountWriterOwner(actor:WorkContext,id:string):Promise<'service'|'other'>{
@@ -30,8 +30,8 @@ export async function serviceCountWriterOwnerInDatabase(database:SqlDatabase,act
 export async function serviceCountPersistedMarker(database:SqlDatabase,id:string):Promise<boolean>{
  return nativeServiceCountPersistedMarker(database,id);
 }
-export async function serviceInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!await database.prepare(countMarkedExistsSql(serviceInitialPhysicalStockMarkedRows)).bind(id).first();}
-export async function serviceInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){return database.prepare(countSourceProofSql(serviceInitialPhysicalStockCountSourceRows)).bind(id,scope.companyId,scope.branchId,scope.branchId).first<string>('proof');}
+export async function serviceInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst(INVENTORY_RD_COUNT_MARKED_EXISTS,[serviceInitialPhysicalStockMarker,id],database));}
+export async function serviceInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>(INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF,[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
 export function serviceInitialPhysicalStockSourceLeases(database:SqlDatabase){return [database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE inventory_ledger,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE'),...serviceInitialPhysicalStockCommerceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
 export async function requireServiceInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){
  if(actor.departmentId)throw new ApiError(403,'INVENTORY_SCOPE_REQUIRED','Use a current Company or Branch Stock assignment.');

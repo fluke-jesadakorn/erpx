@@ -20,13 +20,10 @@ const readOnly = (sql: string) => {
 // owner now owns reservedStockAggSql and qualityHeldExistsSql for that read, so
 // pos-facts.ts is no longer a composed-SQL caller.
 const reservedOwners = [
-  ['commerce-facts.ts', 2],
   ['commerce-page-sources.ts', 1],
   ['commerce-joined-facts.ts', 1],
 ] as const;
-const qualityOwners = [
-  ['commerce-facts.ts', 2],
-] as const;
+const qualityOwners: readonly (readonly [string, number])[] = [];
 const imageOwners = [
   'manufacturing-initial-physical-stock-count-source.ts',
   'pos-initial-physical-stock-count-source.ts',

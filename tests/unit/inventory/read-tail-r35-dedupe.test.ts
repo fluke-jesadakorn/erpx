@@ -46,10 +46,11 @@ describe('Inventory read-tail r35 parameterized lot-balance guard dedupe', () =>
     expect(shared.split('export const lotBalanceGuardSql').length - 1).toBe(1);
   });
 
-  test('former inline literals are gone and both call sites compose the helper with unchanged binds', () => {
+  test('former inline literals are gone and the retired call site uses the owner guard kind', () => {
     const cf = src('commerce-facts.ts');
     expect(cf).not.toContain(`${prefix} AND version=? AND quantity_milli=? AND value_minor=?)`);
-    expect(cf).toContain(`lotBalanceGuardSql(' AND version=? AND quantity_milli=? AND value_minor=?')`);
+    expect(cf).not.toContain(`lotBalanceGuardSql(' AND version=? AND quantity_milli=? AND value_minor=?')`);
+    expect(cf).toContain('INVENTORY_GUARD_LOT_BALANCE_TUPLE');
     expect(cf).toContain('guardRule12:');
     expect(cf).toContain('facts.values');
 

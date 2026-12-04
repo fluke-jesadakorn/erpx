@@ -75,12 +75,13 @@ describe('Inventory read-tail r44 head dedupe', () => {
     expect(lotBalanceRowsHeadSql).not.toMatch(lockRe);
     const shared = adapter('read-tail-sql.ts');
     expect(shared.split('export const lotBalanceRowsHeadSql').length - 1).toBe(1);
-    for (const file of ['commerce-facts.ts', 'inventory-transfers.ts']) {
+    for (const file of ['inventory-transfers.ts']) {
       const text = adapter(file);
       expect(text).toContain('${lotBalanceRowsHeadSql}');
       expect(text).not.toContain(LOT_ROWS_HEAD);
     }
     // Binds and tails are unchanged.
+    expect(adapter('commerce-facts.ts')).toContain('INVENTORY_RD_COMMERCE_LOT_AVAILABILITY');
     expect(adapter('commerce-facts.ts')).toContain('facts.id,facts.warehouse_id');
     expect(adapter('inventory-transfers.ts')).toContain('transfer.source_warehouse_id,id');
   });

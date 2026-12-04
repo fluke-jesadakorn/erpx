@@ -17,12 +17,13 @@ import {financialConstraintError} from '@erpx/workflow-server/public/command-gua
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
-import {posInitialPhysicalStockCapabilities,posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockMarkedRows,posInitialPhysicalStockSourceImages} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source-sql';
+import {posInitialPhysicalStockCapabilities,posInitialPhysicalStockSourceImages,posInitialPhysicalStockMarker} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source-sql';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 export {posInitialPhysicalStockCapabilities,posInitialPhysicalStockMarker,posInitialPhysicalStockCountSourceRows,posInitialPhysicalStockMarkedRows,type PosInitialPhysicalStockProof} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source-sql';
-import {countMarkedExistsSql,countSourceProofSql,initialPhysicalCountImageSql} from './read-tail-sql';
-export async function posInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!await database.prepare(countMarkedExistsSql(posInitialPhysicalStockMarkedRows)).bind(id).first();}
-export async function posInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){return database.prepare(countSourceProofSql(posInitialPhysicalStockCountSourceRows)).bind(id,scope.companyId,scope.branchId,scope.branchId).first<string>('proof');}
+import {initialPhysicalCountImageSql} from './read-tail-sql';
+import {INVENTORY_RD_COUNT_MARKED_EXISTS,INVENTORY_RD_POS_COUNT_SOURCE_PROOF,nativeInventoryReadFirst} from './native-inventory-read';
+export async function posInitialPhysicalStockCountMarked(database:SqlDatabase,id:string){return !!(await nativeInventoryReadFirst(INVENTORY_RD_COUNT_MARKED_EXISTS,[posInitialPhysicalStockMarker,id],database));}
+export async function posInitialPhysicalStockCountSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){const row=await nativeInventoryReadFirst<{proof:string}>(INVENTORY_RD_POS_COUNT_SOURCE_PROOF,[id,scope.companyId,scope.branchId,scope.branchId],database);return row?.proof??null;}
 export async function posInitialPhysicalStockCountImage(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string){return database.prepare(initialPhysicalCountImageSql(posInitialPhysicalStockSourceImages)).bind(id,scope.companyId,scope.branchId,scope.branchId).first<string>('image');}
 export function posInitialPhysicalStockSourceLeases(database:SqlDatabase){return [database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE inventory_ledger,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_order_reservations,inventory_quality_holds IN SHARE ROW EXCLUSIVE MODE'),...posInitialPhysicalStockCommerceLocks(database),...initialPhysicalStockCountFinanceLeases(database)];}
 export async function requirePosInitialPhysicalStockAuthority(database:SqlDatabase,actor:WorkContext,permission='inventory.read'){

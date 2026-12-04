@@ -70,6 +70,23 @@ export const INVENTORY_RD_LANDED_COST_DETAIL_LOTS = 'inventory_rd_landed_cost_de
 export const INVENTORY_RD_LANDED_COST_DETAIL_EVENTS = 'inventory_rd_landed_cost_detail_events';
 export const INVENTORY_RD_TRANSIT_DETAIL_LOTS = 'inventory_rd_transit_detail_lots';
 export const INVENTORY_RD_SELECTABLE_TRANSIT_LOTS = 'inventory_rd_selectable_transit_lots';
+export const INVENTORY_RD_COUNT_MARKED_EXISTS = 'inventory_rd_count_marked_exists';
+export const INVENTORY_RD_INITIAL_COUNT_SOURCE_PROOF = 'inventory_rd_initial_count_source_proof';
+export const INVENTORY_RD_POS_COUNT_SOURCE_PROOF = 'inventory_rd_pos_count_source_proof';
+export const INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_PROOF = 'inventory_rd_manufacturing_count_source_proof';
+export const INVENTORY_RD_SERVICE_COUNT_SOURCE_PROOF = 'inventory_rd_service_count_source_proof';
+export const INVENTORY_RD_COUNT_SCOPED = 'inventory_rd_count_scoped';
+export const INVENTORY_RD_COUNT_LINES = 'inventory_rd_count_lines';
+export const INVENTORY_RD_COUNT_DECISIONS = 'inventory_rd_count_decisions';
+export const INVENTORY_RD_COMMERCE_STOCK_RESERVATIONS = 'inventory_rd_commerce_stock_reservations';
+export const INVENTORY_RD_COMMERCE_LEDGER_HEAD = 'inventory_rd_commerce_ledger_head';
+export const INVENTORY_RD_COMMERCE_ORDER_LINE_STOCK = 'inventory_rd_commerce_order_line_stock';
+export const INVENTORY_RD_COMMERCE_ORDER_RESERVATIONS = 'inventory_rd_commerce_order_reservations';
+export const INVENTORY_RD_COMMERCE_LOT_AVAILABILITY = 'inventory_rd_commerce_lot_availability';
+export const INVENTORY_RD_COMMERCE_QUALITY_HOLD_LINES = 'inventory_rd_commerce_quality_hold_lines';
+export const INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT = 'inventory_guard_no_later_ledger_movement';
+export const INVENTORY_GUARD_NO_LOT_BALANCE = 'inventory_guard_no_lot_balance';
+export const INVENTORY_GUARD_LOT_BALANCE_TUPLE = 'inventory_guard_lot_balance_tuple';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'INVENTORY_NATIVE_READ_UNAVAILABLE', 'The native Inventory read service is unavailable.');
