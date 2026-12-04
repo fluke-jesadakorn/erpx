@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27395,
+    "revision": 27398,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T14:06:08.014Z",
-      "expiresAt": "2026-12-04T14:36:08.015Z",
+      "heartbeatAt": "2026-12-04T14:18:16.697Z",
+      "expiresAt": "2026-12-04T14:48:16.697Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T14:06:08.014Z",
-          "expiresAt": "2026-12-04T14:36:08.015Z",
+          "heartbeatAt": "2026-12-04T14:18:16.697Z",
+          "expiresAt": "2026-12-04T14:48:16.697Z",
           "generation": 288
         },
         "baseSha": "e3762e5108bc5826a472079be8b27756eb2f3f4d",
@@ -145605,8 +145605,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T13:56:41.165Z",
-          "heartbeatAt": "2026-12-04T14:06:08.014Z",
-          "expiresAt": "2026-12-04T14:36:08.015Z",
+          "heartbeatAt": "2026-12-04T14:18:16.697Z",
+          "expiresAt": "2026-12-04T14:48:16.697Z",
           "generation": 288
         },
         "baseSha": null,
@@ -178855,7 +178855,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178867,28 +178867,21 @@
         "resources": [
           "owner:commercial"
         ],
-        "claim": {
-          "runId": "run-20261204-g5-lead-h",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T13:56:41.613Z",
-          "heartbeatAt": "2026-12-04T14:06:08.014Z",
-          "expiresAt": "2026-12-04T14:36:08.015Z",
-          "generation": 288
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/commercial/server/src/adapters/commercial-read-tail-r10-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked by cross-owner cutover: packageSourceProbe is a catalogue-parameterized EXISTS builder used by ~40 TS adapters, not a fixed SELECT. Rust already owns the equivalent predicate in purchased_capability_sql.rs. Retire only after those consumers move to a typed native purchase decision, then delete r10.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMcom2",
-          "at": "2026-11-24T07:24:55.669Z",
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T14:18:17.353Z",
           "previousStatus": "in_progress",
-          "reason": "released with work preserved",
-          "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=28."
+          "reason": "handoff",
+          "nextAction": "Blocked by cross-owner cutover: packageSourceProbe is a catalogue-parameterized EXISTS builder used by ~40 TS adapters, not a fixed SELECT. Rust already owns the equivalent predicate in purchased_capability_sql.rs. Retire only after those consumers move to a typed native purchase decision, then delete r10."
         },
         "scopeRefinementRequired": false
       },
@@ -289734,17 +289727,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 3,
+        "in_progress": 2,
         "ready_for_integration": 33,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 617,
+        "blocked": 618,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T14:06:10.208Z",
+    "updatedAt": "2026-12-04T14:18:17.363Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
