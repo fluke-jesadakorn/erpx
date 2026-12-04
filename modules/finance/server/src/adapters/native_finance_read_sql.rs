@@ -1970,6 +1970,29 @@ const GUARD_FINANCE_GUARD_PAYMENT_NOT_REVERSED: NativeFinanceGuard = NativeFinan
 pub const FINANCE_GUARD_PAYMENT_CREDITED_SOURCE: &str = "finance_guard_payment_credited_source";
 const GUARD_FINANCE_GUARD_PAYMENT_CREDITED_SOURCE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_CREDITED_SOURCE, condition: "NOT EXISTS(SELECT 1 FROM finance_billing_corrections c JOIN finance_allocations a ON a.invoice_id=c.invoice_id WHERE a.payment_id=? AND c.company_id=? AND c.status='posted')", bind_count: 2 };
 
+pub const FINANCE_GUARD_JOURNAL_ACTIVE_ACCOUNTS: &str = "finance_guard_journal_active_accounts";
+const GUARD_FINANCE_GUARD_JOURNAL_ACTIVE_ACCOUNTS: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_ACTIVE_ACCOUNTS, condition: "NOT EXISTS(SELECT 1 FROM finance_journal_lines l LEFT JOIN finance_accounts a ON a.id=l.account_id AND a.company_id=? AND a.chart_id=? LEFT JOIN finance_charts c ON c.id=a.chart_id WHERE l.journal_id=? AND (a.id IS NULL OR a.status!='active' OR a.currency NOT IN (?,c.base_currency)))", bind_count: 4 };
+pub const FINANCE_GUARD_JOURNAL_OPENING_SUBLEDGERS: &str = "finance_guard_journal_opening_subledgers";
+const GUARD_FINANCE_GUARD_JOURNAL_OPENING_SUBLEDGERS: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_JOURNAL_OPENING_SUBLEDGERS, condition: "NOT EXISTS(SELECT 1 FROM finance_invoices WHERE company_id=? AND source_type='opening_import' AND source_id=? AND (status!='draft' OR journal_id!=?))", bind_count: 3 };
+pub const FINANCE_GUARD_INVOICE_DRAFT_STANDALONE: &str = "finance_guard_invoice_draft_standalone";
+const GUARD_FINANCE_GUARD_INVOICE_DRAFT_STANDALONE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_DRAFT_STANDALONE, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND status='draft' AND version=? AND source_type='standalone')", bind_count: 3 };
+pub const FINANCE_GUARD_INVOICE_DRAFT_STATUS: &str = "finance_guard_invoice_draft_status";
+const GUARD_FINANCE_GUARD_INVOICE_DRAFT_STATUS: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INVOICE_DRAFT_STATUS, condition: "EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
+pub const FINANCE_GUARD_PAYMENT_RELEASED_VERSION: &str = "finance_guard_payment_released_version";
+const GUARD_FINANCE_GUARD_PAYMENT_RELEASED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PAYMENT_RELEASED_VERSION, condition: "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND version=? AND status='released' AND released_by=? AND created_by!=? AND approved_by!=?)", bind_count: 6 };
+pub const FINANCE_GUARD_FX_JOURNAL_POSTED: &str = "finance_guard_fx_journal_posted";
+const GUARD_FINANCE_GUARD_FX_JOURNAL_POSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_FX_JOURNAL_POSTED, condition: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted')", bind_count: 2 };
+pub const FINANCE_GUARD_BANK_DUPLICATE_STATEMENT: &str = "finance_guard_bank_duplicate_statement";
+const GUARD_FINANCE_GUARD_BANK_DUPLICATE_STATEMENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_DUPLICATE_STATEMENT, condition: "NOT EXISTS(SELECT 1 FROM finance_bank_statements WHERE company_id=? AND bank_account=? AND (statement_number=? OR source_hash=?))", bind_count: 4 };
+pub const FINANCE_GUARD_BANK_ALREADY_MATCHED: &str = "finance_guard_bank_already_matched";
+const GUARD_FINANCE_GUARD_BANK_ALREADY_MATCHED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_BANK_ALREADY_MATCHED, condition: "NOT EXISTS(SELECT 1 FROM finance_bank_transactions WHERE company_id=? AND matched_type='payment' AND matched_id=? AND match_status='matched')", bind_count: 2 };
+pub const FINANCE_GUARD_PERIOD_OPEN_END_DATE: &str = "finance_guard_period_open_end_date";
+const GUARD_FINANCE_GUARD_PERIOD_OPEN_END_DATE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_PERIOD_OPEN_END_DATE, condition: "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND end_date=?)", bind_count: 3 };
+pub const FINANCE_GUARD_FX_RUN_POSTED: &str = "finance_guard_fx_run_posted";
+const GUARD_FINANCE_GUARD_FX_RUN_POSTED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_FX_RUN_POSTED, condition: "NOT EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE period_id=? AND chart_id=? AND status='posted')", bind_count: 2 };
+pub const FINANCE_GUARD_FX_RUN_PREPARED: &str = "finance_guard_fx_run_prepared";
+const GUARD_FINANCE_GUARD_FX_RUN_PREPARED: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_FX_RUN_PREPARED, condition: "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs r JOIN finance_periods p ON p.id=r.period_id WHERE r.id=? AND r.company_id=? AND r.status='prepared' AND r.version=1 AND r.created_by!=? AND p.state='open')", bind_count: 3 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -1980,6 +2003,17 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_PAYMENT_BANK_MATCH,
     GUARD_FINANCE_GUARD_PAYMENT_NOT_REVERSED,
     GUARD_FINANCE_GUARD_PAYMENT_CREDITED_SOURCE,
+    GUARD_FINANCE_GUARD_JOURNAL_ACTIVE_ACCOUNTS,
+    GUARD_FINANCE_GUARD_JOURNAL_OPENING_SUBLEDGERS,
+    GUARD_FINANCE_GUARD_INVOICE_DRAFT_STANDALONE,
+    GUARD_FINANCE_GUARD_INVOICE_DRAFT_STATUS,
+    GUARD_FINANCE_GUARD_PAYMENT_RELEASED_VERSION,
+    GUARD_FINANCE_GUARD_FX_JOURNAL_POSTED,
+    GUARD_FINANCE_GUARD_BANK_DUPLICATE_STATEMENT,
+    GUARD_FINANCE_GUARD_BANK_ALREADY_MATCHED,
+    GUARD_FINANCE_GUARD_PERIOD_OPEN_END_DATE,
+    GUARD_FINANCE_GUARD_FX_RUN_POSTED,
+    GUARD_FINANCE_GUARD_FX_RUN_PREPARED,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
