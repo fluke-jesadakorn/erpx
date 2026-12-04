@@ -1478,6 +1478,79 @@ const READ_FIN3_OTHER_ACCOUNTS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_FIN4_CUSTOMER_PARTY: &str = "finance_rd_fin4_customer_party";
+const SQL_RD_FIN4_CUSTOMER_PARTY: &str = "SELECT id FROM finance_parties WHERE id=? AND company_id=? AND kind='customer'";
+const READ_FIN4_CUSTOMER_PARTY: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_CUSTOMER_PARTY,
+    sql: SQL_RD_FIN4_CUSTOMER_PARTY,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_FIN4_REVENUE_CONTRACT_ROW: &str = "finance_rd_fin4_revenue_contract_row";
+const SQL_RD_FIN4_REVENUE_CONTRACT_ROW: &str = "SELECT id FROM finance_revenue_contracts WHERE id=? AND company_id=?";
+const READ_FIN4_REVENUE_CONTRACT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_REVENUE_CONTRACT_ROW,
+    sql: SQL_RD_FIN4_REVENUE_CONTRACT_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_FIN4_PAYMENT_ROW: &str = "finance_rd_fin4_payment_row";
+const SQL_RD_FIN4_PAYMENT_ROW: &str = "SELECT * FROM finance_payments WHERE id=? AND company_id=?";
+const READ_FIN4_PAYMENT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_PAYMENT_ROW,
+    sql: SQL_RD_FIN4_PAYMENT_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_FIN4_ACTIVE_CHART_ROW: &str = "finance_rd_fin4_active_chart_row";
+const SQL_RD_FIN4_ACTIVE_CHART_ROW: &str = "SELECT id,base_currency FROM finance_charts WHERE id=? AND company_id=? AND status='active'";
+const READ_FIN4_ACTIVE_CHART_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_ACTIVE_CHART_ROW,
+    sql: SQL_RD_FIN4_ACTIVE_CHART_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_FIN4_PERIOD_ROW: &str = "finance_rd_fin4_period_row";
+const SQL_RD_FIN4_PERIOD_ROW: &str = "SELECT * FROM finance_periods WHERE id=? AND company_id=?";
+const READ_FIN4_PERIOD_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_PERIOD_ROW,
+    sql: SQL_RD_FIN4_PERIOD_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_FIN4_BANK_TXN_ROW: &str = "finance_rd_fin4_bank_txn_row";
+const SQL_RD_FIN4_BANK_TXN_ROW: &str = "SELECT t.*,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=?";
+const READ_FIN4_BANK_TXN_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_BANK_TXN_ROW,
+    sql: SQL_RD_FIN4_BANK_TXN_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const RD_FIN4_CONTROL_ACCOUNTS: &str = "finance_rd_fin4_control_accounts";
+const SQL_RD_FIN4_CONTROL_ACCOUNTS: &str = "SELECT a.id,a.code,a.name,a.currency,a.control_kind,c.name chart_name,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.status='active' AND c.status='active' AND a.control_kind IN ('receivable','payable','bank') ORDER BY c.name,a.code";
+const READ_FIN4_CONTROL_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_CONTROL_ACCOUNTS,
+    sql: SQL_RD_FIN4_CONTROL_ACCOUNTS,
+    bind_count: 1,
+    scope: "holding",
+};
+pub const RD_FIN4_BANK_CLOSING: &str = "finance_rd_fin4_bank_closing";
+const SQL_RD_FIN4_BANK_CLOSING: &str = "SELECT id,statement_number,statement_date,closing_minor,closing_fx_rate_micros,base_closing_minor,status FROM finance_bank_statements WHERE company_id=? AND bank_account=? AND statement_date<=? ORDER BY statement_date DESC,created_at DESC LIMIT 1";
+const READ_FIN4_BANK_CLOSING: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_BANK_CLOSING,
+    sql: SQL_RD_FIN4_BANK_CLOSING,
+    bind_count: 3,
+    scope: "holding",
+};
+pub const RD_FIN4_LEDGER_SIGNED: &str = "finance_rd_fin4_ledger_signed";
+const SQL_RD_FIN4_LEDGER_SIGNED: &str = "SELECT COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0) value FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND l.account_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=?";
+const READ_FIN4_LEDGER_SIGNED: NativeReadStatement = NativeReadStatement {
+    kind: RD_FIN4_LEDGER_SIGNED,
+    sql: SQL_RD_FIN4_LEDGER_SIGNED,
+    bind_count: 3,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -1626,6 +1699,16 @@ const READS: &[NativeReadStatement] = &[
     READ_FIN3_PERIOD_BY_ID,
     READ_FIN3_BOOK_MAPPING,
     READ_FIN3_OTHER_ACCOUNTS,
+    READ_FIN4_CUSTOMER_PARTY,
+    READ_FIN4_REVENUE_CONTRACT_ROW,
+    READ_FIN4_PAYMENT_ROW,
+    READ_FIN4_ACTIVE_CHART_ROW,
+    READ_FIN4_PERIOD_ROW,
+    READ_FIN4_BANK_TXN_ROW,
+    READ_FIN4_CONTROL_ACCOUNTS,
+    READ_FIN4_BANK_CLOSING,
+    READ_FIN4_LEDGER_SIGNED,
+
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -1806,7 +1889,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 147);
+        assert_eq!(READS.len(), 156);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

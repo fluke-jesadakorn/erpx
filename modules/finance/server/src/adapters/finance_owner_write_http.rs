@@ -644,6 +644,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn command_plan_serves_the_fin4_read_family() {
+        let backend = Arc::new(FakeBackend::default());
+        let cases: &[(&str, &str)] = &[
+            ("finance_rd_fin4_customer_party", r#"["party-1","company-1"]"#),
+            ("finance_rd_fin4_revenue_contract_row", r#"["contract-1","company-1"]"#),
+            ("finance_rd_fin4_payment_row", r#"["payment-1","company-1"]"#),
+            ("finance_rd_fin4_active_chart_row", r#"["chart-1","company-1"]"#),
+            ("finance_rd_fin4_period_row", r#"["period-1","company-1"]"#),
+            ("finance_rd_fin4_bank_txn_row", r#"["txn-1","company-1"]"#),
+            ("finance_rd_fin4_control_accounts", r#"["company-1"]"#),
+            ("finance_rd_fin4_bank_closing", r#"["company-1","bank-1","2026-01-31"]"#),
+            ("finance_rd_fin4_ledger_signed", r#"["company-1","account-1","2026-01-31"]"#),
+        ];
+        for (kind, values) in cases {
+            let state = state(FinanceOwnerWriteTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend: backend.clone(),
+            });
+            let body = format!(r#"{{"kind":"{kind}","values":{values}}}"#);
+            let response = plan_read(
+                State(state),
+                Path("acme".into()),
+                post(Some("https://acme.example.test"), None, &body),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK, "{kind}");
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let payload: Value = serde_json::from_slice(&bytes).unwrap();
+            let expected = crate::adapters::native_finance_read_sql::read_statement(kind)
+                .expect("registered read")
+                .sql;
+            assert_eq!(payload["data"]["statements"][0]["sql"], expected, "{kind}");
+        }
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn command_plan_rejects_write_kinds_wrong_binds_and_foreign_origin() {
         let backend = Arc::new(FakeBackend::default());
         let state = state(FinanceOwnerWriteTarget {

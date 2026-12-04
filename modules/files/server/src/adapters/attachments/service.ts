@@ -190,8 +190,6 @@ function unit(db: SqlDatabase, inheritedHospitality: readonly HospitalityAttachm
         readAttachmentLinks42: facts => repository(db).readAttachmentLinks42(facts),
         writeAttachmentAccessEvents43: facts => repository(db).writeAttachmentAccessEvents43(facts),
         writeAttachmentAccessEvents44: facts => repository(db).writeAttachmentAccessEvents44(facts),
-        readAttachmentLinks45: facts => repository(db).readAttachmentLinks45(facts),
-        readAttachmentLinks46: facts => repository(db).readAttachmentLinks46(facts),
         lock49: facts => repository(db).lock49(facts),
         readAttachmentEvents50: facts => repository(db).readAttachmentEvents50(facts),
         readAttachmentSets51: facts => repository(db).readAttachmentSets51(facts),

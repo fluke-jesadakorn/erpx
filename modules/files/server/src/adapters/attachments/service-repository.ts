@@ -32,7 +32,6 @@ const setLockSql = "SELECT state FROM attachment_sets WHERE id=? AND company_id=
 const publicationByIdSql = attachmentPublicationByIdSql(true);
 const publicationOrderVersionSql = "SELECT version FROM attachment_publication_orders WHERE company_id=? AND target_type=? AND target_id=?";
 const uploadIntentForSetSql = UPLOAD_INTENT_STAR_WHERE_HEAD_SQL + "id=? AND attachment_set_id IS NOT NULL AND created_by=? AND company_id=?";
-const attachmentLinkSql = `${ATTACHMENT_LINK_PROJECTION_HEAD_SQL}s.state set_state,s.company_id FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=? AND s.company_id=?`;
 /** Byte-identical latest-change witness shared by the attested sanitization
  * read and its command assertion. The rendered SQL and binds are unchanged;
  * each site still prepares its own statement. */
@@ -417,14 +416,6 @@ export function repository(db: SqlDatabase) {
             arg7: string;
             arg8: number;
         }) => { return nativeWrite('SR_015', [facts.arg1, facts.companyId, facts.attachment_id, facts.linkId, facts.userId, facts.variant, facts.arg7, facts.arg8]).run(); },
-        readAttachmentLinks45: (facts: {
-            linkId: string;
-            companyId: string;
-        }) => { return db.prepare(attachmentLinkSql).bind(facts.linkId, facts.companyId).first<Record<string, unknown>>(); },
-        readAttachmentLinks46: (facts: {
-            linkId: string;
-            companyId: string;
-        }) => { return db.prepare(`${attachmentLinkSql} FOR UPDATE`).bind(facts.linkId, facts.companyId).first<Record<string, unknown>>(); },
         lock49: (facts: {
             arg1: string;
         }) => { return db.prepare(advisoryLockSql).bind(facts.arg1).run(); },

@@ -1124,7 +1124,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1302,7 +1302,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1346,7 +1346,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1391,7 +1391,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1437,7 +1437,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1512,7 +1512,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1561,7 +1561,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1638,7 +1638,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1692,7 +1692,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1805,7 +1805,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -1923,7 +1923,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -2047,7 +2047,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1533);
+    expect(total).toBe(1530);
   });
 });
 
@@ -2063,7 +2063,7 @@ describe('finance native bank-automation imported-file read-port cutover', () =>
     expect(rust).toContain('pub const RD_BANK_IMPORTED_FILE: &str = "finance_rd_bank_imported_file"');
     expect(rust).toContain(`const SQL_RD_BANK_IMPORTED_FILE: &str = "${SQL}"`);
     expect(rust).toContain('READ_BANK_IMPORTED_FILE,');
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates the duplicate probe to the native plan with no TypeScript SQL', async () => {
@@ -2102,7 +2102,7 @@ describe('finance native tax-identity read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('removes all six literals from the TS adapter while keeping its command guards', async () => {
@@ -2150,7 +2150,7 @@ describe('finance native assets point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping locks and command guards in TS', async () => {
@@ -2194,7 +2194,7 @@ describe('finance native reporting point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping locks, guards and other owners in TS', async () => {
@@ -2238,7 +2238,7 @@ describe('finance native withholding point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping guards and larger projections in TS', async () => {
@@ -2281,7 +2281,7 @@ describe('finance native withholding-remittance point/list read family cutover',
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping assertions and row locks in TS', async () => {
@@ -2324,7 +2324,7 @@ describe('finance native planning point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping dynamic ledger projections in TS', async () => {
@@ -2366,7 +2366,7 @@ describe('finance native business-contracts point/list read family cutover', () 
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping guards and dynamic projections in TS', async () => {
@@ -2407,7 +2407,7 @@ describe('finance native invoice-read point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates the remaining first-family reads while keeping field-invoice ownership reads in TS', async () => {
@@ -2448,7 +2448,7 @@ describe('finance native invoice-read second point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates the remaining reads while keeping ownership helpers in TS', async () => {
@@ -2491,7 +2491,7 @@ describe('finance native AI point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping owner writes and quota helpers in TS', async () => {
@@ -2532,7 +2532,7 @@ describe('finance native asset-policy point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping owner writes and guards in TS', async () => {
@@ -2572,19 +2572,19 @@ describe('finance native finance.ts point/list read family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance.ts', import.meta.url), 'utf8');
     expect(adapter).toContain("from './native-finance-read'");
     for (const [kind] of FAMILY) expect(adapter).toContain(kind);
-    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(4);
-    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(20);
+    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(5);
+    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(27);
     for (const [, sql] of FAMILY) expect(adapter.split(sql).length - 1).toBe(0);
     expect(adapter).toContain('withFinancePurchasedCommand');
     expect(adapter).toContain('financeTransaction');
-    expect(adapter.match(/\.prepare\(["'`]SELECT/g)?.length ?? 0).toBe(14);
+    expect(adapter.match(/\.prepare\(["'`]SELECT/g)?.length ?? 0).toBe(11);
   });
 });
 
@@ -2613,18 +2613,18 @@ describe('finance native finance.ts second point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance.ts', import.meta.url), 'utf8');
     expect(adapter).toContain("from './native-finance-read'");
     for (const [kind] of FAMILY) expect(adapter).toContain(kind);
-    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(4);
-    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(20);
+    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(5);
+    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(27);
     for (const [, sql] of FAMILY) expect(adapter.split(sql).length - 1).toBe(0);
     expect(adapter).toContain('withFinancePurchasedCommand');
-    expect(adapter.match(/\.prepare\(["'`]SELECT/g)?.length ?? 0).toBe(14);
+    expect(adapter.match(/\.prepare\(["'`]SELECT/g)?.length ?? 0).toBe(11);
   });
 });
 
@@ -2653,15 +2653,15 @@ describe('finance native finance.ts third point/list family cutover', () => {
       expect(rust).toContain(`const SQL_${rustConst}: &str = "${sql.replace(/\n/g, '\\n')}"`);
       expect(rust).toContain(`READ_${kind.slice('FINANCE_RD_'.length)},`);
     }
-    expect(rust).toContain('assert_eq!(READS.len(), 147);');
+    expect(rust).toContain('assert_eq!(READS.len(), 156);');
   });
 
   it('delegates all eight reads while keeping owner writes and locks in TS', async () => {
     const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/finance.ts', import.meta.url), 'utf8');
     expect(adapter).toContain("from './native-finance-read'");
     for (const [kind] of FAMILY) expect(adapter).toContain(kind);
-    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(4);
-    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(20);
+    expect(adapter.match(/nativeFinanceReadAll[<(]/g)?.length).toBe(5);
+    expect(adapter.match(/nativeFinanceReadFirst[<(]/g)?.length).toBe(27);
     for (const [, sql] of FAMILY) {
       expect(adapter.split(sql.split('\n')[0]).length - 1).toBeLessThanOrEqual(1);
     }
