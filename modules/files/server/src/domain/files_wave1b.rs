@@ -335,6 +335,9 @@ pub const RD_FILES_MARKETING_CREATIVE: &str = "RD_FILES_MARKETING_CREATIVE";
 pub const RD_FILES_APP_PORTAL_RESERVATION: &str = "RD_FILES_APP_PORTAL_RESERVATION";
 pub const RD_FILES_COMMERCE_DELIVERY_ROWS: &str = "RD_FILES_COMMERCE_DELIVERY_ROWS";
 pub const RD_FILES_PRIVATE_READ_ROUTE: &str = "RD_FILES_PRIVATE_READ_ROUTE";
+pub const RD_FILES_OBJECT_REFERENCED: &str = "RD_FILES_OBJECT_REFERENCED";
+const SQL_RD_FILES_OBJECT_REFERENCED: &str = "SELECT 1 WHERE EXISTS(SELECT 1 FROM attachments WHERE object_key=? OR preview_object_key=?) OR EXISTS(SELECT 1 FROM upload_intents WHERE quarantine_key=? OR staging_key=?) OR EXISTS(SELECT 1 FROM attachment_storage_ledger WHERE object_key=?) OR EXISTS(SELECT 1 FROM attachment_publications WHERE derivative_object_key=?) OR EXISTS(SELECT 1 FROM attachment_orphan_preservations WHERE object_key=?)"; // binds=7
+
 const SQL_RD_FILES_PRIVATE_READ_ROUTE: &str = "SELECT s.id \"setId\",s.target_type \"targetType\",s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\",s.component_ref \"componentRef\" FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
 pub const RD_FILES_PRIVATE_READ_SOURCE: &str = "RD_FILES_PRIVATE_READ_SOURCE";
 const SQL_RD_FILES_PRIVATE_READ_SOURCE: &str = "SELECT s.id \"setId\",s.target_type \"targetType\",s.target_id \"targetId\",s.purpose_key \"purposeKey\",s.component_kind \"componentKind\",s.component_ref \"componentRef\",jsonb_build_object('link',to_jsonb(l),'set',to_jsonb(s),'source',to_jsonb(a),'intent',to_jsonb(u),'scans',(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id) FROM attachment_scan_attempts scan WHERE scan.attachment_id=a.id))::text witness FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id LEFT JOIN upload_intents u ON u.id=coalesce(l.upload_intent_id,a.upload_id) AND u.company_id=s.company_id WHERE l.id=$1 AND s.company_id=$2"; // binds=2
@@ -773,6 +776,7 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_PRIVATE_READ_ROUTE, SQL_RD_FILES_PRIVATE_READ_ROUTE),
     (RD_FILES_PRIVATE_READ_SOURCE, SQL_RD_FILES_PRIVATE_READ_SOURCE),
     (RD_FILES_FINANCE_REVIEW_SOURCES, SQL_RD_FILES_FINANCE_REVIEW_SOURCES),
+    (RD_FILES_OBJECT_REFERENCED, SQL_RD_FILES_OBJECT_REFERENCED),
 ];
 
 pub fn is_read(kind: &str) -> bool {

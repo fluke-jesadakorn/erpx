@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFilesRead} from './native-files-command';
 import type {FileMetadata,FileStore,SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {runtimePreservationAuthority} from '@erpx/legal-server/public/runtime-preservation-authority';
@@ -20,10 +21,10 @@ export async function withMessagingUploadRollback<Result>(owner:SqlDatabase,stor
    // All native metadata leases precede the first advisory/data SELECT. A
    // competing normal reservation/source must finish before absence is read.
    await database.prepare('LOCK TABLE attachments,upload_intents,attachment_links,attachment_sets,attachment_scan_attempts,attachment_storage_ledger,attachment_publications,attachment_orphan_preservations IN SHARE ROW EXCLUSIVE MODE').run();
-   for(const intent of [...new Set([...created.values()].map(item=>item.intent))].sort())await database.prepare('SELECT pg_advisory_xact_lock(hashtextextended(?,0))').bind(`attachment-upload:${scope.companyId}:${intent}`).run();
+   for(const intent of [...new Set([...created.values()].map(item=>item.intent))].sort())await nativeFilesRead('RD_FILES_ADVISORY', [`attachment-upload:${scope.companyId}:${intent}`], database);
    const preservation=runtimePreservationAuthority(database);
    for(const [key,item] of created){
-    const referenced=await database.prepare(`${ATTACHMENT_REFERENCE_HEAD_SQL}object_key=? OR preview_object_key=?) OR ${UPLOAD_INTENTS_EXISTS_HEAD_SQL}quarantine_key=? OR staging_key=?) OR EXISTS(${STORAGE_LEDGER_OBJECT_KEY_HEAD_SQL}) OR ${PUBLICATION_EXISTS_SQL} WHERE derivative_object_key=?) OR EXISTS(SELECT 1 FROM attachment_orphan_preservations WHERE object_key=?)`).bind(key,key,key,key,key,key,key).first();
+    const referenced=await nativeFilesRead<Record<string,unknown>>('RD_FILES_OBJECT_REFERENCED',[key,key,key,key,key,key,key],database);
     if(referenced)continue;
     const current=await store.head(key);if(!current||current.key!==key||current.etag!==item.metadata.etag||current.size!==item.metadata.size)continue;
     await preservation.assertMutation([key]);
