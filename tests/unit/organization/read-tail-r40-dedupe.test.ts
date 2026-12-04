@@ -98,9 +98,11 @@ describe('Organization read-tail r40 byte-identical families', () => {
     expect(peopleEval).toContain('nativeLane24WorkspaceLevels');
     expect(pws.split('activePositionList(').length - 1).toBe(1);
     expect(pws.split('activeStaffLevels(').length - 1).toBe(1);
-    expect(staffDefaults.split('recommendedPayDefault(').length - 1).toBe(1);
+    expect(staffDefaults.split('recommendedPayDefault(').length - 1).toBe(0);
+    expect(staffDefaults).toContain("'staff_default_pay_default',[actor.companyId,id,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
     expect(lifecycle.split('recommendedPayDefault(').length - 1).toBe(1);
-    expect(org.split('nodeChangeByIdCompany(').length - 1).toBe(1);
+    expect(org.split('nodeChangeByIdCompany(').length - 1).toBe(0);
+    expect(org).toContain("nativeOrgOne<OrganizationNodeChange>(db,companyId,'org_read_change_by_id',[id,companyId])");
     expect(finance.split('nodeChangeByIdCompany(').length - 1).toBe(1);
     expect(member.split('memberProfileByUser(').length - 1).toBe(2);
 

@@ -52,8 +52,10 @@ describe('Organization read-tail r45 parameterized head', () => {
   test('inline head literals are gone, call sites delegate, locks and native stay untouched', () => {
     const org = read('organization.ts');
     for (const [, , oracle] of CHILD_CHECKS) expect(org).not.toContain(oracle);
-    expect(org.split("nodeChildExists(\"status<>'archived'\")").length - 1).toBe(1);
-    expect(org.split("nodeChildExists('slug=?')").length - 1).toBe(1);
+    expect(org.split("nodeChildExists(\"status<>'archived'\")").length - 1).toBe(0);
+    expect(org.split("nodeChildExists('slug=?')").length - 1).toBe(0);
+    expect(org).toContain("'org_read_node_child_exists',[companyId,id]");
+    expect(org).toContain("'org_read_node_child_slug',[companyId,branchId,slug]");
 
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
@@ -76,7 +78,7 @@ describe('Organization read-tail r45 parameterized head', () => {
     };
     walk(srcRoot);
     // r45 collapses two organization child-existence reads into one shared source (-1).
-    expect(space).toBe(176);
+    expect(space).toBe(167);
     expect(space).toBeLessThan(241);
   });
 });

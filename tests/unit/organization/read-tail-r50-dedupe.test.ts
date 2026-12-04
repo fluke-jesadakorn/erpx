@@ -99,9 +99,10 @@ describe('Organization read-tail r50 dedupe', () => {
       expect(read(file)).toBe(source);
     }
     for (const [file, , , source] of POS_SITES) {
-      expect(source.split('activePositionLookup(').length - 1).toBe(1);
+      expect(source.split('activePositionLookup(').length - 1).toBe(0);
       expect(read(file)).toBe(source);
     }
+    expect(staff).toContain("'staff_default_position_active',[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
     // Lane 24: the evaluation site is now a strict native-client read, with no
     // helper call and no local statement in the adapter.
     expect(evaluation).not.toContain('activePositionLookup(');
@@ -112,7 +113,7 @@ describe('Organization read-tail r50 dedupe', () => {
     expect(org).toContain("[change.target_node_id,actor.companyId,change.expected_node_version!,change.node_kind,change.action==='relocate'?change.source_branch_id:change.branch_id]");
     expect(planning).toContain('[branchId, companyId]');
     expect(placement).toContain('[branch_id, companyId, department_id, department_id2, companyId2, branch_id2]');
-    expect(staff).toContain('.bind(id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).first()');
+    expect(staff).toContain("'staff_default_position_active',[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
     expect(evaluation).toContain('nativeLane24PositionByLevel(target, companyId, positionId, levelId)');
 
     // The r50 intentional remainders are gone; their exact bodies are now

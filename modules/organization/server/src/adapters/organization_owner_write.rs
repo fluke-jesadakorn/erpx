@@ -100,6 +100,45 @@ pub const ORG_ACCESS_READ_LEVELS: &str = "org_access_read_levels";
 /// `organization_templates` table; the caller keeps every permission check.
 pub const ORG_ACCESS_READ_TEMPLATES: &str = "org_access_read_templates";
 
+// -- organization.ts: fixed node, change and relocation reads ----------------
+// The fixed `SELECT` reads retired from the `portsFor` readers and relocation
+// snapshots of `adapters/organization.ts`. All are Company-keyed reads of
+// owner-local tables (`organization_nodes`, `organization_node_changes`,
+// `authority_seats`, `department_heads`, `department_flow_versions`,
+// `staff_levels`); the caller keeps every permission check and transport never
+// substitutes for it. The `iam_same_person` guard reads an owner-owned scalar
+// function, not a cross-owner relation.
+pub const ORG_READ_SAME_PERSON: &str = "org_read_same_person";
+pub const ORG_READ_BRANCH_ACTIVE: &str = "org_read_branch_active";
+pub const ORG_READ_DEPARTMENT_ACTIVE: &str = "org_read_department_active";
+/// Full branch/department node projection retired from the `node` port. The
+/// shape is exactly `OrganizationNode`; the caller keeps its Company authority.
+pub const ORG_ACCESS_READ_NODE: &str = "org_access_read_node";
+pub const ORG_READ_NODE_CHILD_EXISTS: &str = "org_read_node_child_exists";
+pub const ORG_READ_NODE_CHILD_SLUG: &str = "org_read_node_child_slug";
+pub const ORG_READ_CHANGE_BY_ID: &str = "org_read_change_by_id";
+pub const ORG_READ_NODE_TARGET: &str = "org_read_node_target";
+/// Latest relocation authority-seat snapshot (`version,position_id,person_id,
+/// effective_at`). Read-only; the relocation command keeps its own guards.
+pub const ORG_READ_RELOCATION_HEAD: &str = "org_read_relocation_head";
+/// Legacy department-head snapshot (`version,person_id`). Read-only.
+pub const ORG_READ_RELOCATION_LEGACY_HEAD: &str = "org_read_relocation_legacy_head";
+/// Latest department-flow snapshot (`id,version,steps_json`). Read-only.
+pub const ORG_READ_RELOCATION_FLOW: &str = "org_read_relocation_flow";
+/// Deferred relocation/change version assertion. SELECT-only predicate stored
+/// verbatim by the caller's command-assertion layer.
+pub const ORG_GUARD_CHANGE_VERSION_EDITABLE: &str = "org_guard_change_version_editable";
+
+// -- staff-defaults.ts: fixed owner reads ------------------------------------
+// The fixed `SELECT` reads retired from `adapters/staff-defaults.ts`. All are
+// Company-keyed reads over owner tables (`organization_positions`,
+// `position_pay_defaults`, `staff_levels`) or a join to the owner position
+// table; the caller keeps its permission and scope checks.
+pub const STAFF_DEFAULT_POSITION_ACTIVE: &str = "staff_default_position_active";
+pub const STAFF_DEFAULT_PAY_VERSION: &str = "staff_default_pay_version";
+pub const STAFF_DEFAULT_LEVEL: &str = "staff_default_level";
+pub const STAFF_DEFAULT_PAY_DEFAULT: &str = "staff_default_pay_default";
+
 // -- operations-level-history-effects / people-placement-level-history -------
 pub const STAFF_LEVEL_HISTORY_INSERT: &str = "staff_level_history_insert";
 
@@ -329,6 +368,22 @@ pub const KINDS: &[&str] = &[
     ORG_ACCESS_READ_NODES,
     ORG_ACCESS_READ_LEVELS,
     ORG_ACCESS_READ_TEMPLATES,
+    ORG_READ_SAME_PERSON,
+    ORG_READ_BRANCH_ACTIVE,
+    ORG_READ_DEPARTMENT_ACTIVE,
+    ORG_ACCESS_READ_NODE,
+    ORG_READ_NODE_CHILD_EXISTS,
+    ORG_READ_NODE_CHILD_SLUG,
+    ORG_READ_CHANGE_BY_ID,
+    ORG_READ_NODE_TARGET,
+    ORG_READ_RELOCATION_HEAD,
+    ORG_READ_RELOCATION_LEGACY_HEAD,
+    ORG_READ_RELOCATION_FLOW,
+    ORG_GUARD_CHANGE_VERSION_EDITABLE,
+    STAFF_DEFAULT_POSITION_ACTIVE,
+    STAFF_DEFAULT_PAY_VERSION,
+    STAFF_DEFAULT_LEVEL,
+    STAFF_DEFAULT_PAY_DEFAULT,
     STAFF_LEVEL_HISTORY_INSERT,
     STAFF_LEVEL_UPDATE,
     STAFF_LEVEL_INSERT,
@@ -540,6 +595,54 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         ORG_ACCESS_READ_TEMPLATES => {
             "SELECT id,name,version,positions_json FROM organization_templates WHERE company_id=? ORDER BY name"
+        }
+        ORG_READ_SAME_PERSON => {
+            "SELECT iam_same_person(?,?,?) same_person"
+        }
+        ORG_READ_BRANCH_ACTIVE => {
+            "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active'"
+        }
+        ORG_READ_DEPARTMENT_ACTIVE => {
+            "SELECT 1 FROM organization_nodes WHERE company_id=? AND id=? AND kind='department' AND status='active' AND branch_id IS NOT DISTINCT FROM ?"
+        }
+        ORG_ACCESS_READ_NODE => {
+            "SELECT id,kind,slug,display_name,branch_id,status,hierarchy_revision FROM organization_nodes WHERE id=? AND company_id=? AND kind IN ('branch','department')"
+        }
+        ORG_READ_NODE_CHILD_EXISTS => {
+            "SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND status<>'archived' LIMIT 1"
+        }
+        ORG_READ_NODE_CHILD_SLUG => {
+            "SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND slug=? LIMIT 1"
+        }
+        ORG_READ_CHANGE_BY_ID => {
+            "SELECT * FROM organization_node_changes WHERE id=? AND company_id=?"
+        }
+        ORG_READ_NODE_TARGET => {
+            "SELECT branch_id,slug FROM organization_nodes WHERE id=? AND company_id=?"
+        }
+        ORG_READ_RELOCATION_HEAD => {
+            "SELECT version,position_id,person_id,effective_at FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=?"
+        }
+        ORG_READ_RELOCATION_LEGACY_HEAD => {
+            "SELECT version,person_id FROM department_heads WHERE company_id=? AND department_id=?"
+        }
+        ORG_READ_RELOCATION_FLOW => {
+            "SELECT id,version,steps_json FROM department_flow_versions WHERE company_id=? AND department_id=? ORDER BY version DESC LIMIT 1"
+        }
+        ORG_GUARD_CHANGE_VERSION_EDITABLE => {
+            "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=? AND state IN ('draft','rejected'))"
+        }
+        STAFF_DEFAULT_POSITION_ACTIVE => {
+            "SELECT id FROM organization_positions WHERE id=? AND company_id=? AND active=1 AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"
+        }
+        STAFF_DEFAULT_PAY_VERSION => {
+            "SELECT coalesce(max(version),0) version FROM position_pay_defaults WHERE company_id=? AND position_id=?"
+        }
+        STAFF_DEFAULT_LEVEL => {
+            "SELECT level_number FROM staff_levels WHERE id=? AND company_id=? AND active=1"
+        }
+        STAFF_DEFAULT_PAY_DEFAULT => {
+            "SELECT d.* FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND d.position_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) ORDER BY d.version DESC LIMIT 1"
         }
         STAFF_LEVEL_HISTORY_INSERT => {
             "INSERT INTO staff_level_history(id,engagement_id,previous_level_id,level_id,actor_id,reason,command_id,created_at) VALUES(?,?,?,?,?,?,?,?)"
@@ -1297,6 +1400,69 @@ mod tests {
                 statement.matches('?').count(),
                 1,
                 "roster read binds exactly the Company: {kind}"
+            );
+        }
+    }
+
+    /// The fixed node, change, relocation and staff-default reads retired from
+    /// `organization.ts` and `staff-defaults.ts` are native-owned, SELECT-only
+    /// and parameterized. The TypeScript application keeps every permission
+    /// and scope check; transport only selects the statement text.
+    #[test]
+    fn organization_and_staff_default_read_kinds_are_select_only() {
+        let kinds = [
+            (ORG_READ_SAME_PERSON, "SELECT iam_same_person(?,?,?) same_person"),
+            (ORG_READ_BRANCH_ACTIVE, "SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active'"),
+            (ORG_READ_DEPARTMENT_ACTIVE, "SELECT 1 FROM organization_nodes WHERE company_id=? AND id=? AND kind='department' AND status='active' AND branch_id IS NOT DISTINCT FROM ?"),
+            (ORG_ACCESS_READ_NODE, "SELECT id,kind,slug,display_name,branch_id,status,hierarchy_revision FROM organization_nodes WHERE id=? AND company_id=? AND kind IN ('branch','department')"),
+            (ORG_READ_NODE_CHILD_EXISTS, "SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND status<>'archived' LIMIT 1"),
+            (ORG_READ_NODE_CHILD_SLUG, "SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND slug=? LIMIT 1"),
+            (ORG_READ_CHANGE_BY_ID, "SELECT * FROM organization_node_changes WHERE id=? AND company_id=?"),
+            (ORG_READ_NODE_TARGET, "SELECT branch_id,slug FROM organization_nodes WHERE id=? AND company_id=?"),
+            (ORG_READ_RELOCATION_HEAD, "SELECT version,position_id,person_id,effective_at FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=?"),
+            (ORG_READ_RELOCATION_LEGACY_HEAD, "SELECT version,person_id FROM department_heads WHERE company_id=? AND department_id=?"),
+            (ORG_READ_RELOCATION_FLOW, "SELECT id,version,steps_json FROM department_flow_versions WHERE company_id=? AND department_id=? ORDER BY version DESC LIMIT 1"),
+            (ORG_GUARD_CHANGE_VERSION_EDITABLE, "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=? AND state IN ('draft','rejected'))"),
+            (STAFF_DEFAULT_POSITION_ACTIVE, "SELECT id FROM organization_positions WHERE id=? AND company_id=? AND active=1 AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"),
+            (STAFF_DEFAULT_PAY_VERSION, "SELECT coalesce(max(version),0) version FROM position_pay_defaults WHERE company_id=? AND position_id=?"),
+            (STAFF_DEFAULT_LEVEL, "SELECT level_number FROM staff_levels WHERE id=? AND company_id=? AND active=1"),
+            (STAFF_DEFAULT_PAY_DEFAULT, "SELECT d.* FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND d.position_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) ORDER BY d.version DESC LIMIT 1"),
+        ];
+        for (kind, expected) in kinds {
+            assert!(supported(kind), "read kind must be allow listed: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(
+                statement, expected,
+                "read SQL must match the retired literal byte for byte: {kind}"
+            );
+            assert!(
+                statement.starts_with("SELECT ") || statement.starts_with("EXISTS(SELECT "),
+                "read kind must be SELECT-only: {kind}"
+            );
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE"] {
+                assert!(
+                    !statement.contains(forbidden),
+                    "read kind must not mutate or lock: {kind} contains {forbidden}"
+                );
+            }
+            assert!(
+                kind == ORG_READ_SAME_PERSON || statement.contains("company_id=?"),
+                "read kind must be Company scoped: {kind}"
+            );
+            let binds = statement.matches('?').count();
+            assert_eq!(
+                binds,
+                expected.matches('?').count(),
+                "read kind parameter count: {kind}"
+            );
+            let values = vec![Value::from("company"); binds];
+            assert!(
+                owner_statement(kind, &values).is_ok(),
+                "owner statement must bind every placeholder: {kind}"
+            );
+            assert!(
+                owner_statement(kind, &values[..binds - 1]).is_err(),
+                "owner statement must reject a partial bind: {kind}"
             );
         }
     }

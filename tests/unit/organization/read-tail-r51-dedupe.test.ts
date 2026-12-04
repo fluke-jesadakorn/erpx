@@ -94,19 +94,25 @@ describe('Organization read-tail r51 dedupe', () => {
     for (const tail of PROFILE_TAILS) expect(profile).not.toContain(profileOracle(tail));
 
     expect(helper.split('SELECT ').length - 1).toBe(3);
-    for (const [file, , , source] of SEAT_SITES) {
+    for (const [file, , , source] of SEAT_SITES.filter(([file]) => file !== 'organization.ts')) {
       expect(source.split('authoritySeatCompanyRead(').length - 1).toBe(1);
       expect(read(file)).toBe(source);
     }
-    for (const [file, , source] of DEPT_SITES) {
+    for (const [file, , source] of DEPT_SITES.filter(([file]) => file !== 'organization.ts')) {
       expect(source.split('activeDepartmentNode(').length - 1).toBe(1);
       expect(read(file)).toBe(source);
     }
+    expect(org.split('authoritySeatCompanyRead(').length - 1).toBe(0);
+    expect(org.split('activeDepartmentNode(').length - 1).toBe(0);
+    for (const kind of ['org_read_relocation_head', 'org_read_relocation_legacy_head', 'org_read_relocation_flow']) {
+      expect(org.split(`'${kind}'`).length - 1).toBe(2);
+    }
+    expect(org).toContain("'org_read_department_active',[companyId,id,branchId]");
     expect(profile.split('memberProfileVersionGuard(').length - 1).toBe(2);
 
-    // Bind arrays stay byte-identical at every replaced call site.
-    expect(org).toContain('.bind(companyId,departmentId).first()');
-    expect(org).toContain('.bind(companyId,id,branchId).first()');
+    // Bind arrays stay byte-identical at every retained replaced call site.
+    expect(org).not.toContain('.bind(companyId,departmentId).first()');
+    expect(org).not.toContain('.bind(companyId,id,branchId).first()');
     expect(companies).toContain('.bind(companyId, companyId, observedAt).first<{ deadline: number | null }>()');
     expect(approvals).toContain('.bind(companyId,person_id,now).first()');
     expect(profile).toContain('[actor.userId, input.expectedVersion]');

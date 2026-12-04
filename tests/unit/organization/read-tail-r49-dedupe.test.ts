@@ -95,14 +95,17 @@ describe('Organization read-tail r49 dedupe', () => {
     expect(helper.split(NODE_HEAD).length - 1).toBe(1);
     expect(helper.split(EXISTS_HEAD).length - 1).toBe(1);
 
-    for (const [call] of NODE_SITES) expect(org.split(call).length - 1).toBe(1);
+    for (const [call] of NODE_SITES.slice(0, 1)) expect(org.split(call).length - 1).toBe(1);
+    expect(org).not.toContain(NODE_SITES[1][0]);
+    expect(org).toContain("nativeOrgOne<OrganizationNode>(db,companyId,'org_access_read_node',[id,companyId])");
     for (const [call] of MESSAGE_SITES) expect(messaging.split(call).length - 1).toBe(1);
 
     // Bind arrays stay byte-identical at every replaced call site.
     expect(pms).toContain('nativeLane24BranchOptions(facts.actor, facts.companyId, facts.actor.branchId)');
     expect(pos).toContain('nativeLane24PosBranchOptions(target, facts.company, facts.branch, facts.branch2)');
     expect(org).toContain('.bind(actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId)');
-    expect(org).toContain('.bind(id,companyId).first<OrganizationNode>()');
+    expect(org).toContain("'org_read_branch_active',[id,companyId]");
+    expect(org).toContain("'org_read_department_active',[companyId,id,branchId]");
 
     // FOR SHARE at pms-command-facts.ts:21 is untouched.
     expect(pms).toContain("SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active' FOR SHARE");
@@ -145,7 +148,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59 folds two executive-metric count heads (-2 literals, +1 renderer): 209 - 1 = 208.
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
-    expect(space).toBe(176);
+    expect(space).toBe(167);
     expect(space).toBeLessThan(237);
   });
 });

@@ -25,7 +25,7 @@ import type { OrganizationPerson, OrganizationNode, OrganizationNodeChange } fro
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {canReadOrganizationChanges} from '@erpx/organization-server/adapters/organization-work';
 import {nativeOrganizationChangeNotice} from './native-organization-change-notice';
-import { nativeOrgAll, nativeOrgStatement } from './native-organization-owner-write';
+import { nativeOrgAll, nativeOrgOne, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';
 import {organizationMemberSql} from '@erpx/organization-server/adapters/organization-channels';
 import {canSeeDefaultPay,defaultCatalog} from '@erpx/organization-server/adapters/staff-defaults';
 import {createOrganizationApplication,type OrganizationPorts,type RelocationAuthority} from '@erpx/organization-server/application/organization';
@@ -33,24 +33,16 @@ import type {ChangeFilters,NodeChangeInput,NodeDecisionInput} from '@erpx/organi
 export {positionSchema,organizationNodeChangeSchema,organizationNodeDecisionSchema} from '@erpx/organization-server/domain/organization';
 import {organizationGuard}from '@erpx/organization-server/public/organization-graph-guard';
 import {organizationRoster}from '@erpx/organization-server/public/organization-roster-read';
-import {NODE_BRANCH_ACTIVE,NODE_BRANCH_ACTIVE_EXISTS,departmentSnapshotMissing} from './organization-read-tail-sources';
-import {changeVersionGuardSource} from './organization-read-tail-sources-r39';
-import {nodeChangeByIdCompany} from './organization-read-tail-sources-r40';
+import {NODE_BRANCH_ACTIVE_EXISTS,departmentSnapshotMissing} from './organization-read-tail-sources';
 import {relocationVersionSnapshot} from './organization-read-tail-sources-r41';
 import {latestDepartmentFlow,organizationChangeRows} from './organization-read-tail-sources-r42';
-import {nodeChildExists} from './organization-read-tail-sources-r45';
 import {fullNodeSelection} from './organization-read-tail-sources-r49';
 import {nodeExistsGuard} from './organization-read-tail-sources-r50';
-import {authoritySeatCompanyRead,activeDepartmentNode} from './organization-read-tail-sources-r51';
 import {notExistsOrgNodeSql} from './organization-read-tail-sources-r56';
 import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';
-import {snapshotProjection,staffLevelNumberSource} from './organization-column-alias-families';
+import {changeVersionGuardSource} from './organization-read-tail-sources-r39';
+import {staffLevelNumberSource} from './organization-column-alias-families';
 import {impactCount} from './organization-column-alias-families-r29';
-const HEAD_SEAT_SNAPSHOT_SOURCE =
-  authoritySeatCompanyRead('version,position_id,person_id,effective_at', "kind='head' AND scope_id=?");
-const DEPARTMENT_HEAD_SNAPSHOT_SOURCE =
-  snapshotProjection('version,person_id','department_heads','company_id','department_id');
-const DEPARTMENT_FLOW_SNAPSHOT_SOURCE = latestDepartmentFlow('id,version,steps_json');
 const nodeImpactSql=`SELECT
  ${impactCount('organization_nodes',"parent_id=? AND status='active'")} child_nodes,
  ${impactCount(`(${people_payrollPlatformSources.hr_engagements}) hr_engagements`,"status='active' AND (branch_id=? OR department_id=?)")} staff,
@@ -66,16 +58,16 @@ async function relocationSnapshot(db:SqlDatabase,companyId:string,departmentId:s
     db.prepare(relocationVersionSnapshot('organization_positions','department_id=? AND active=1')).bind(companyId,departmentId).all(),
     db.prepare(relocationVersionSnapshot(`(${identity_accessPlatformSources.assignments}) assignments`, "scope_kind='department' AND scope_node_id=? AND revoked_at IS NULL")).bind(companyId,departmentId).all(),
     db.prepare(relocationVersionSnapshot(`(${identity_accessPlatformSources.organization_gpo_rules}) organization_gpo_rules`, "target_kind='department' AND target_id=?")).bind(companyId,departmentId).all(),
-    db.prepare(HEAD_SEAT_SNAPSHOT_SOURCE).bind(companyId,departmentId).first(),
-    db.prepare(DEPARTMENT_HEAD_SNAPSHOT_SOURCE).bind(companyId,departmentId).first(),
-    db.prepare(DEPARTMENT_FLOW_SNAPSHOT_SOURCE).bind(companyId,departmentId).first(),
+    nativeOrgOne(db,companyId,'org_read_relocation_head',[companyId,departmentId]),
+    nativeOrgOne(db,companyId,'org_read_relocation_legacy_head',[companyId,departmentId]),
+    nativeOrgOne(db,companyId,'org_read_relocation_flow',[companyId,departmentId]),
   ]);
   return sha256(JSON.stringify({engagements:engagements.results,positions:positions.results,assignments:assignments.results,rules:rules.results,head,legacyHead,flow}));
 }
 function changeSelection(companyId:string,filters:ChangeFilters){const state=filters.changeState==='open'?"state IN ('draft','submitted','rejected')":filters.changeState==='all'?'TRUE':'state=?',predicate=`company_id=? ${filters.changeId?'AND id=?':''} AND ${state} AND (display_name ILIKE ? OR reason ILIKE ?)`,search=`%${filters.changeQuery.replace(/[\\%_]/g,"\\$&")}%`;return {predicate,args:[companyId,...(filters.changeId?[filters.changeId]:[]),...(['open','all'].includes(filters.changeState)?[]:[filters.changeState]),search,search]};}
 function portsFor(db:SqlDatabase):OrganizationPorts<SqlStatement>{return {
 clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organization.manage'),hasPermission,samePerson,canManageUnits:actor=>canReadOrganizationChanges(db,actor),canSeeDefaultPay,defaults:actor=>defaultCatalog(db,actor),spendingTemplate:companyId=>spendingTemplate(db,companyId),monthlyPayGroups:actor=>organizationMonthlyPayGroups(db,actor),roster:companyId=>organizationRoster(db,companyId),
- independentReviewer:async(actor,id)=>!(await db.prepare('SELECT iam_same_person(?,?,?) same_person').bind(actor.userId,id,actor.companyId).first<{same_person:boolean}>())?.same_person,
+ independentReviewer:async(actor,id)=>!(await nativeOrgOne<{same_person:boolean}>(db,actor.companyId,'org_read_same_person',[actor.userId,id,actor.companyId]))?.same_person,
  nodes:async(actor)=>(await db.prepare(fullNodeSelection("company_id=? AND kind IN ('company','branch','department') AND (?::text IS NULL OR id=? OR branch_id=?) AND (?::text IS NULL OR kind!='department' OR id=?) ORDER BY status,display_name")).bind(actor.companyId,actor.branchId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).all<OrganizationNode>()).results,
  levels:async(companyId)=>nativeOrgAll<{id:string;name:string;level_number:number}>(db,companyId,'org_access_read_levels',[companyId]),
  templates:async(companyId)=>nativeOrgAll<{id:string;name:string;version:number;positions_json:string}>(db,companyId,'org_access_read_templates',[companyId]),
@@ -85,20 +77,20 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  changes:async(actor,filters,page,pageSize)=>{const {predicate,args}=changeSelection(actor.companyId,filters);return (await db.prepare(`${organizationChangeRows('*,NOT iam_same_person(requested_by,?,company_id) independent_reviewer')}${predicate} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).bind(actor.userId,...args,pageSize,(page-1)*pageSize).all<OrganizationNodeChange&{independent_reviewer:boolean}>()).results;},
  events:async(companyId,ids)=>(await db.prepare(`SELECT e.change_id,e.action,e.version,e.created_at,e.snapshot_json,COALESCE(p.legal_name,e.actor_id) actor_name FROM organization_node_change_events e LEFT JOIN (${people_payrollPlatformSources.hr_people}) p ON p.user_id=e.actor_id AND p.company_id=e.company_id AND p.merged_into_id IS NULL WHERE e.company_id=? AND e.change_id IN (${ids.map(()=>'?').join(',')}) ORDER BY e.version,e.created_at,e.id`).bind(companyId,...ids).all<{change_id:string;action:string;version:number;created_at:number;snapshot_json:string;actor_name:string}>()).results,
  graphGuard:(companyId,key)=>organizationGuard(db,companyId,key),replay:(actor,key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),
- branchActive:async(companyId,id)=>!!await db.prepare(NODE_BRANCH_ACTIVE).bind(id,companyId).first(),
- departmentActive:async(companyId,id,branchId)=>!!await db.prepare(`${activeDepartmentNode('1')} AND branch_id IS NOT DISTINCT FROM ?`).bind(companyId,id,branchId).first(),
- node:(companyId,id)=>db.prepare(fullNodeSelection("id=? AND company_id=? AND kind IN ('branch','department')")).bind(id,companyId).first<OrganizationNode>(),
+ branchActive:async(companyId,id)=>!!await nativeOrgOne(db,companyId,'org_read_branch_active',[id,companyId]),
+ departmentActive:async(companyId,id,branchId)=>!!await nativeOrgOne(db,companyId,'org_read_department_active',[companyId,id,branchId]),
+ node:(companyId,id)=>nativeOrgOne<OrganizationNode>(db,companyId,'org_access_read_node',[id,companyId]),
  reservedDepartment:async(companyId,id)=>!!await db.prepare(`SELECT 1 FROM organization_draft_reservations r WHERE r.company_id=? AND ((r.kind='position' AND EXISTS(SELECT 1 FROM organization_positions p WHERE p.id=r.entity_id AND p.company_id=r.company_id AND p.department_id=?)) OR (r.kind='person' AND EXISTS(SELECT 1 FROM (${people_payrollPlatformSources.hr_engagements}) e WHERE e.id=r.entity_id AND e.company_id=r.company_id AND e.department_id=?))) LIMIT 1`).bind(companyId,id,id).first(),
- hasChildren:async(companyId,id)=>!!await db.prepare(nodeChildExists("status<>'archived'")).bind(companyId,id).first(),
- slugConflict:async(companyId,branchId,slug)=>!!await db.prepare(nodeChildExists('slug=?')).bind(companyId,branchId,slug).first(),
- change:(companyId,id)=>db.prepare(nodeChangeByIdCompany('*')).bind(id,companyId).first<OrganizationNodeChange>(),
- target:(companyId,id)=>db.prepare(snapshotProjection('branch_id,slug','organization_nodes','id','company_id')).bind(id,companyId).first<{branch_id:string|null;slug:string}>(),
+ hasChildren:async(companyId,id)=>!!await nativeOrgOne(db,companyId,'org_read_node_child_exists',[companyId,id]),
+ slugConflict:async(companyId,branchId,slug)=>!!await nativeOrgOne(db,companyId,'org_read_node_child_slug',[companyId,branchId,slug]),
+ change:(companyId,id)=>nativeOrgOne<OrganizationNodeChange>(db,companyId,'org_read_change_by_id',[id,companyId]),
+ target:(companyId,id)=>nativeOrgOne<{branch_id:string|null;slug:string}>(db,companyId,'org_read_node_target',[id,companyId]),
  relocationSnapshot:(companyId,id)=>relocationSnapshot(db,companyId,id),impact:(companyId,id)=>organizationNodeImpact(db,companyId,id),submittedSnapshot:async(companyId,id)=>(await nativeOrgAll<{snapshot_json:string}>(db,companyId,'change_event_snapshot_submitted',[id]).then(rows=>rows[0]??null))?.snapshot_json??null,
  attachmentSets:(companyId,ids)=>attachmentPurposeFacts(db,companyId,ids),prepareReviewBinding:(actor,id,attachmentSetIds,version,key,decision)=>prepareAttachmentBinding(db,actor,{attachmentSetIds,bindingContract:{targetType:'organization_change',bindingType:'organization_change_review',contexts:[{purposeKey:'org_change_proof',componentKind:'action',componentRef:'organization-change-review'}]},targetId:id,expectedTargetVersion:version,commandId:key,bindingId:`${id}:${decision}:${version+1}`}),
  reviewGuards:(actor,id,version,key,requesterId)=>[assertion(db,key,'change-version',changeVersionGuardSource("state='submitted'"),[id,actor.companyId,version]),assertion(db,key,'independent-review','NOT iam_same_person(?,?,?)',[actor.userId,requesterId,actor.companyId])],
  stageCreateNode:async(actor,change,nodeId)=>[await nativeOrgStatement(db,actor.companyId,'node_create',[nodeId,change.node_kind,change.slug,change.display_name,change.node_kind==='branch'?actor.companyId:change.branch_id,actor.companyId,change.branch_id],`org-node:${change.id}`,Date.now())],
  stageNodeVersion:(actor,change,key)=>[assertion(db,key,'node-version',nodeExistsGuard('hierarchy_revision=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?'),[change.target_node_id,actor.companyId,change.expected_node_version!,change.node_kind,change.action==='relocate'?change.source_branch_id:change.branch_id])],
- relocationAuthority:async(companyId,id)=>{const [head,legacyHead,flow]=await Promise.all([db.prepare(HEAD_SEAT_SNAPSHOT_SOURCE).bind(companyId,id).first<RelocationAuthority['head']&{}>(),db.prepare(DEPARTMENT_HEAD_SNAPSHOT_SOURCE).bind(companyId,id).first<RelocationAuthority['legacyHead']&{}>(),db.prepare(DEPARTMENT_FLOW_SNAPSHOT_SOURCE).bind(companyId,id).first<RelocationAuthority['flow']&{}>()]);return {head,legacyHead,flow};},
+ relocationAuthority:async(companyId,id)=>{const [head,legacyHead,flow]=await Promise.all([nativeOrgOne<RelocationAuthority['head']&{}>(db,companyId,'org_read_relocation_head',[companyId,id]),nativeOrgOne<RelocationAuthority['legacyHead']&{}>(db,companyId,'org_read_relocation_legacy_head',[companyId,id]),nativeOrgOne<RelocationAuthority['flow']&{}>(db,companyId,'org_read_relocation_flow',[companyId,id])]);return {head,legacyHead,flow};},
 stageRelocate:async (actor,change,id,appliedNodeId,key,{head,legacyHead,flow},now)=>{
         return [
           assertion(db,key,"relocation-destination-active",NODE_BRANCH_ACTIVE_EXISTS,[change.branch_id,actor.companyId]),
@@ -135,9 +127,9 @@ commitReview:async(actor,id,input,key,_change,state,version,appliedNodeId,stages
     await nativeOrganizationChangeNotice(db,actor,id,key,state),
   );
   return nativeOrganizationCommandCommit(db,actor,key,operation,input,id,version,{id,version,state,nodeId:appliedNodeId},stages);
-},saveChange:async(actor,id,input,key,submit,sourceBranchId,slug,now)=>{const recordId=id??`org-change-${key}`,operation=`organization.node-change.${submit?'submit':'save'}`,version=input.expectedVersion+1,state=submit?'submitted':'draft',result={id:recordId,version,state};
+},saveChange:async(actor,id,input,key,submit,sourceBranchId,slug,now)=>{const recordId=id??`org-change-${key}`,operation=`organization.node-change.${submit?'submit':'save'}`,version=input.expectedVersion+1,state=submit?'submitted':'draft',result={id:recordId,version,state},guard=id?await nativeOrgSql(actor.companyId,'org_guard_change_version_editable',[id,actor.companyId,input.expectedVersion]):null;
   return nativeOrganizationCommandCommit(db,actor,key,operation,input,recordId,version,result,[
-    ...(id?[assertion(db,key,"change-version",changeVersionGuardSource("state IN ('draft','rejected')"),[id,actor.companyId,input.expectedVersion])]:[]),
+    ...(guard?[assertion(db,key,"change-version",guard.query,guard.args)]:[]),
     await nativeOrgStatement(db,actor.companyId,'change_save',[recordId,actor.companyId,input.targetNodeId,input.action,input.kind,slug,input.displayName,input.branchId,sourceBranchId,input.expectedNodeVersion,state,version,actor.userId,input.reason,now,now],key,now),
     await nativeOrgStatement(db,actor.companyId,'change_event_insert',[`org-change-event-${key}`,recordId,actor.companyId,submit?"submitted":"drafted",actor.userId,version,JSON.stringify({...input,state}),now],key,now),
     ...(submit?[await nativeOrganizationChangeNotice(db,actor,recordId,key,"submitted")]:[]),
