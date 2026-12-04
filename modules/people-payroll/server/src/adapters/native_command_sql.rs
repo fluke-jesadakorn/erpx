@@ -871,8 +871,8 @@ const STATEMENTS: &[NativeStatement] = &[
         kind: "pp_leave_stmt_8",
         sql: r#"INSERT INTO leave_balance_entries(id,company_id,engagement_id,leave_type_id,request_id,kind,units,effective_date,entitlement_year,command_key,note,created_by,created_at)
  SELECT $1||':'||entitlement_year,company_id,engagement_id,leave_type_id,request_id,$2,sum(units)*$3,entitlement_year||'-01-01',entitlement_year,$4||':'||entitlement_year,$5,$6,$7
- FROM leave_balance_entries WHERE request_id=$8 AND company_id=$9 AND kind IN ('usage','usage_reversal','reservation','reservation_release') GROUP BY company_id,engagement_id,leave_type_id,request_id,entitlement_year HAVING sum(units)<0"#,
-        bind_count: 9,
+ FROM leave_balance_entries WHERE request_id=$8 AND company_id=$9 AND CASE WHEN $10 THEN kind IN ('usage','usage_reversal') ELSE kind IN ('reservation','reservation_release') END GROUP BY company_id,engagement_id,leave_type_id,request_id,entitlement_year HAVING sum(units)<0"#,
+        bind_count: 10,
     }, // native-pp_leave-sql
     NativeStatement {
         kind: "pp_operations_people_directory_facts_stmt_1",
@@ -951,8 +951,8 @@ const STATEMENTS: &[NativeStatement] = &[
     }, // native-pp_overtime-sql
     NativeStatement {
         kind: "pp_overtime_stmt_3",
-        sql: r#"UPDATE overtime_requests SET planned_snapshot=$1::jsonb,decision_note='' WHERE id=$2"#,
-        bind_count: 2,
+        sql: r#"UPDATE overtime_requests SET planned_snapshot=CASE WHEN $3 THEN $1::jsonb ELSE planned_snapshot END,actuals_snapshot=CASE WHEN $3 THEN actuals_snapshot ELSE $1::jsonb END,decision_note='' WHERE id=$2"#,
+        bind_count: 3,
     }, // native-pp_overtime-sql
     NativeStatement {
         kind: "pp_overtime_stmt_4",

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { CommandActor } from '@erpx/workflow-server/domain/commands';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 
 type Settings = Readonly<{
   privateBaseUrl: string;
@@ -127,14 +128,15 @@ export async function nativeWorkflowCommand<Result>(
   });
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: 'POST', headers, body, cache: 'no-store',
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-  } catch {
+    response = await nativeRequest(url, {
+      method: 'POST', headers: Object.fromEntries(headers.entries()), body,
+    }, config.timeoutMs);
+  } catch (error) {
+    console.error('WF_CMD_FETCH', (error as Error).message);
     throw unavailable();
   }
   if (response.status !== 200 || response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
+    console.error('WF_CMD_STATUS', response.status, kind, (await response.clone().text().catch(() => '')).slice(0,300));
     if (response.status >= 400 && response.status < 500) {
       const payload = await response.json().catch((): unknown => null);
       const error = payload && typeof payload === 'object' ? (payload as Reply).error : undefined;

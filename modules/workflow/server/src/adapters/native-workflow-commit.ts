@@ -6,31 +6,28 @@ import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
 import { clearWorkflowCommandAssertions } from '@erpx/workflow-server/public/command-assertion-effects';
-import { workContextGuards, financialConstraintError } from '@erpx/workflow-server/public/command-guards';
+import { financialConstraintError } from '@erpx/workflow-server/public/command-guards';
 import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
 import { createWorkflowCommandGuards, workflowActiveContext, workflowActiveGrant } from '@erpx/identity-access-server/public/workflow-command-authority';
 import {
+  executeWithNativeEffects,
   isNativeWorkflowWrite,
+  nativeWorkflowWrite,
   type NativeWorkflowWrite,
 } from './native-workflow-write';
-import {
-  nativeWorkflowCommand,
-  type NativeWorkflowReceipt,
-  type NativeWorkflowStatement,
-} from './native-workflow-command';
 
 const { workflowWorkContextGuards, workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 const errorCode = (error: unknown): string | undefined =>
   error && typeof error === 'object' ? (error as { code?: unknown }).code as string | undefined : undefined;
 
 /**
- * Workflow-native commit boundary. Replay, work-context/IAM/assignment guards
- * and code-owned guard statements stay on the caller's serializable unit; the
- * owner statement family and the workflow receipt/audit/outbox ledger execute
- * together in one native Workflow command. No TypeScript `executeCommand`
- * fallback remains at any adapter that routes through here.
+ * Workflow-native commit boundary. Replay, work-context/IAM/assignment guards,
+ * the owner statement family and the workflow receipt/audit/outbox ledger all
+ * execute on the caller's serializable unit from fixed native plans. No
+ * TypeScript `executeCommand` fallback remains at any adapter that routes
+ * through here.
  */
 export async function nativeWorkflowCommit<Result>(
   database: SqlDatabase,
@@ -50,22 +47,19 @@ export async function nativeWorkflowCommit<Result>(
   const prior = await replayCommand<Result>(database, actor, key, operation, recordId, input);
   if (prior) return prior;
 
-  const prepared = await prepareOwnerCommandStatements(
+  const now = Date.now();
+  const prepared = await Promise.all(await prepareOwnerCommandStatements(
     database, actor, key, operation, input, recordId, version, effects,
-  );
-  const writes: NativeWorkflowStatement[] = [];
+  ));
+  const writes: NativeWorkflowWrite[] = [];
   const guards: SqlStatement[] = [];
   for (const effect of prepared) {
-    if (isNativeWorkflowWrite(effect)) {
-      const write = effect as NativeWorkflowWrite;
-      writes.push({ kind: write.kind, values: [...write.values] });
+    if (isNativeWorkflowWrite(effect) && (effect as NativeWorkflowWrite).kind !== 'wf_native_command_assertions_3') {
+      writes.push(effect as NativeWorkflowWrite);
     } else {
       guards.push(effect);
     }
   }
-  if (!writes.length)
-    throw new BusinessRuleError(422, 'WORKFLOW_NATIVE_WRITE_REQUIRED', 'The Workflow owner write is unavailable.');
-
   const requestHash = await sha256(JSON.stringify({
     actor: actor.userId,
     assignment: actor.assignmentId,
@@ -87,41 +81,27 @@ export async function nativeWorkflowCommit<Result>(
     branchId: (eventScope ?? actor).branchId,
     departmentId: (eventScope ?? actor).departmentId,
   };
-  const receipt: NativeWorkflowReceipt = {
-    operation,
-    recordId,
-    requestHash,
-    result,
-    authority,
-    version: Number.isSafeInteger(version) && version > 0 ? version : 1,
-  };
-
-  const primary = writes[0];
-  const followups = writes.slice(1);
+  const context = { db: database, companyId: actor.companyId, key, now };
+  const recordType = operation.split('.')[0] || operation;
+  const ledger = (kind: string, values: readonly unknown[]) => nativeWorkflowWrite(kind, values).withContext(context);
   try {
-    await database.batch([
+    // Owner writes and the receipt/audit/outbox ledger share the caller's open
+    // serializable unit, so late source changes inside deferred triggers roll
+    // the whole command back before any receipt is visible.
+    await executeWithNativeEffects(database, [
       ...workflowWorkContextGuards(database, actor, key),
       ...iamMutationGuards(database, actor, key),
       workflowAssignmentGuard(database, actor, key),
       ...guards,
-    ]);
-  } catch (error) {
-    throw financialConstraintError(error) ?? error;
-  }
-
-  try {
-    return await nativeWorkflowCommand<Result>(
-      actor,
-      primary.kind,
-      primary.values,
-      key,
-      Date.now(),
-      receipt,
-      followups,
-    );
+      ...writes.map(write => write.withContext(context)),
+      ledger('wf_command_receipt', [key, operation, actor.userId, requestHash, recordId, JSON.stringify(result), now, JSON.stringify(authority)]),
+      ledger('wf_command_audit', [`wf-native-audit-${key}`, key, actor.userId, actor.assignmentId, operation, recordType, recordId, Math.max(version, 1), operation, now, key]),
+      ledger('wf_command_outbox', [`wf-native-outbox-${key}`, key, operation, recordType, recordId, Math.max(version, 1), JSON.stringify({ ok: true, rows: 0, result }), now]),
+    ], context);
+    return result;
   } catch (error) {
     const code = errorCode(error);
-    if (code === '40001' || code === '40P01') throw error;
+    if (code === '40001' || code === '40P01' || code === '23514') throw error;
     try {
       if (actor.authority) {
         const active = await workflowActiveContext(database, actor);

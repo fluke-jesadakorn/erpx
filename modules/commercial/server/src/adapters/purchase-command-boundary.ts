@@ -13,6 +13,23 @@ import { purchaseObservationAgg } from "./commercial-read-tail-r6-sources";
 import { purchaseScopeRead } from "./commercial-read-tail-r12-sources";
 import type { PackageEnforcementMode } from "@erpx/commercial-server/adapters/development-package-enforcement";
 
+/** Execute a purchase boundary in order. Owner-authored executable guards run
+ * on the caller unit; real SQL statements batch on the same unit in order. */
+export async function runPurchaseBoundary(database: SqlDatabase, statements: readonly SqlStatement[]): Promise<SqlResult[]> {
+  const results: SqlResult[] = [];
+  let pending: SqlStatement[] = [];
+  const flush = async () => { if (!pending.length) return; results.push(...await database.batch(pending)); pending = []; };
+  for (const statement of statements) {
+    const candidate = statement as SqlStatement & { sql?: unknown };
+    if (typeof candidate.run === 'function' && typeof candidate.sql !== 'string') {
+      await flush();
+      results.push(await candidate.run());
+    } else pending.push(statement);
+  }
+  await flush();
+  return results;
+}
+
 type Scope = { companyId: string; capability: string; purpose: CapabilityPurpose };
 export type PurchasedAccess = { newWork: boolean; settleExisting: boolean; history: boolean; revision: string;
   codes: Record<CapabilityPurpose, ReturnType<typeof purchasedCapability>["code"]> };

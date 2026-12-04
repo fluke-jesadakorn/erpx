@@ -5,6 +5,7 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
+import {resolveNativeEffects} from '@erpx/workflow-server/public/native-workflow-evidence';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -41,7 +42,15 @@ export function assertAttachmentReadRoute(selected:AttachmentReadRoute|null,actu
 }
 export async function requirePrivateAttachmentReaderCurrent(database:SqlDatabase,actor:WorkContext){
  const key=`private-file-byte-read:${randomUUID()}`;
- try{await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);}
+ try{
+  // Workflow guards are native descriptors, not SQL statements; execute them
+  // on the caller's open unit before batching the remaining owner SQL.
+  const resolved=await resolveNativeEffects(
+   [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key)],
+   {db:database,companyId:actor.companyId,key,now:Date.now()},
+  );
+  await database.batch([...resolved.statements,await nativeClearCommandAssertions(database, actor.companyId, key)]);
+ }
  catch(error){let cause=error;for(let depth=0;depth<5&&cause&&typeof cause==='object';depth++){const item=cause as {code?:string;cause?:unknown};if(item.code==='23514')throw attachmentReadChanged();cause=item.cause;}throw error;}
 }
 /** Called only after a lazy FileStore object was consumed inside the owned

@@ -9,9 +9,10 @@ import {participantSql} from '@erpx/workflow-server/public/approval-participant-
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
+import {executeWithNativeEffects} from '@erpx/workflow-server/public/native-workflow-evidence';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {peoplePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,purchaseCommandBoundary,purchaseCommandFailure,companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {peoplePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary,companyPurchaseReadLocks} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {workforceSourceReadLocks} from '@erpx/people-payroll-server/adapters/workforce-purchases';
@@ -86,9 +87,9 @@ export async function withWorkforceFlowAssignment<Result>(owner:SqlDatabase,acto
   const locks=companyPurchaseReadLocks(database,actor.companyId);await database.batch([locks[0],...workforceSourceReadLocks(database),database.prepare('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE'),...locks.slice(1)]);
   const before=await read(database,actor,'leave',id,false);if(!before)throw new ApiError(404,'WORKFORCE_SOURCE_NOT_FOUND','The original Leave source is unavailable in the current role.');
   const replay=await database.prepare("SELECT 1 FROM command_receipts WHERE command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?").bind(command.key,id,actor.userId,actor.companyId).first(),purpose=replay?'history' as const:command.saveDefault||['draft','rejected'].includes(before.state)||command.stepKey==='draft'?'new-work' as const:'settle-existing' as const,scope={companyId:actor.companyId,capability:'people.workforce',purpose},key=`workforce-flow:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
-  await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);const result=await run(database);await flushFinanceDeferredEffects(database);
+  await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database, boundary.before);const result=await run(database);await flushFinanceDeferredEffects(database);
   const after=await read(database,actor,'leave',id,false);if(!after||after.image!==before.image)throw new ApiError(409,'WORKFORCE_SOURCE_CHANGED','The actual Leave source or current role changed before routing committed.');
-  const final=queries(actor,['leave'],'workforce_input.id','workforce_input.company_id',false);const observations=await database.batch([...boundary.after,assertion(database,key,'workforce-flow-source',`EXISTS(SELECT 1 FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(${final.sql})visible WHERE visible.image=?)`,[id,actor.companyId,...final.args,before.image]),clearWorkflowCommandAssertions(database, key)]);boundary.observe?.(observations);return result;
+  const final=queries(actor,['leave'],'workforce_input.id','workforce_input.company_id',false);const observations=await executeWithNativeEffects(database,[...boundary.after,assertion(database,key,'workforce-flow-source',`EXISTS(SELECT 1 FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(${final.sql})visible WHERE visible.image=?)`,[id,actor.companyId,...final.args,before.image]),clearWorkflowCommandAssertions(database, key)],{db:database,companyId:actor.companyId,key,now:Date.now()});boundary.observe?.(observations);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
 

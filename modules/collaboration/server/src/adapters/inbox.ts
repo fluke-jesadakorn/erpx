@@ -55,31 +55,34 @@ async function exposed<T>(action: () => Promise<T>) {
         throw error;
     }
 }
+/** Execute an owner-planned write on the caller's open unit. The native
+ * statement route returns SQL, never a result; the caller owns the write. */
+const exec = async (planned: Promise<SqlStatement>): Promise<unknown> => (await planned).run();
 function application(db: SqlDatabase, failedScope?: InboxFailedScope) {
     const repository: InboxRepository = { async publishEvent(id: string, companyId: string, key: string, sourceType: string, sourceId: string, sourceVersion: number, value: string | null, category: InboxCategory, preview: string, now: number) {
-            return await nativeInboxStatements(db, companyId).eventInsert([id, companyId, key, sourceType, sourceId, sourceVersion, value, category, preview, now]);
+            return await exec(nativeInboxStatements(db, companyId).eventInsert([id, companyId, key, sourceType, sourceId, sourceVersion, value, category, preview, now]));
         }, async publishedEvent(companyId: string, key: string) {
             return (await nativeInboxStatements(db, companyId).eventByKey(companyId, key)).first<{
                 id: string;
             }>();
         }, async deliverEvent(value: string, id: string, companyId: string, userId: string, now: number) {
-            return await nativeInboxStatements(db, companyId).deliveryInsert([value, id, companyId, userId, now]);
+            return await exec(nativeInboxStatements(db, companyId).deliveryInsert([value, id, companyId, userId, now]));
         }, async noticeExists(source_id: string, companyId: string) {
             return (await nativeInboxStatements(db, companyId).noticeExists(companyId, source_id)).first();
         }, async candidate(id: string, companyId: string, userId: string) {
             return (await nativeInboxStatements(db, companyId).candidate(companyId, id, userId)).first<Candidate>();
         }, async changeDeliveryState(readAt: number | null, archivedAt: number | null, id: string, companyId: string, userId: string) {
-            return await nativeInboxStatements(db, companyId).deliveryState([readAt, archivedAt, id, companyId, userId]);
+            return await exec(nativeInboxStatements(db, companyId).deliveryState([readAt, archivedAt, id, companyId, userId]));
         }, async changeLegacyState(readAt: number | null, id: string, companyId: string, userId: string) {
-            return await nativeInboxStatements(db, companyId).staffNotificationRead([readAt, id, companyId, userId]);
+            return await exec(nativeInboxStatements(db, companyId).staffNotificationRead([readAt, id, companyId, userId]));
         }, async recentNoticeCount(companyId: string, userId: string, value: number) {
             return (await nativeInboxStatements(db, companyId).recentNoticeCount(companyId, userId, value)).first<{
                 n: number;
             }>();
         }, async insertNotice(id: string, companyId: string, userId: string, title: string, body: string, value: string, length: number, now: number) {
-            return await nativeInboxStatements(db, companyId).noticeInsert([id, companyId, userId, title, body, value, length, now]);
+            return await exec(nativeInboxStatements(db, companyId).noticeInsert([id, companyId, userId, title, body, value, length, now]));
         }, async targetNotice(id: string, companyId: string, userId: string) {
-            return await nativeInboxStatements(db, companyId).noticeTargetInsert([id, companyId, userId]);
+            return await exec(nativeInboxStatements(db, companyId).noticeTargetInsert([id, companyId, userId]));
         }, async pendingTargets() {
             return (await nativeInboxStatements(db, SYSTEM_COMPANY).pendingTargets()).all<{
                 notice_id: string;
@@ -91,9 +94,9 @@ function application(db: SqlDatabase, failedScope?: InboxFailedScope) {
                 id: string;
             }>();
         }, async deliverNotice(value: string, id: string, company_id: string, user_id: string, now: number) {
-            return await nativeInboxStatements(db, company_id).deliveryInsert([value, id, company_id, user_id, now]);
+            return await exec(nativeInboxStatements(db, company_id).deliveryInsert([value, id, company_id, user_id, now]));
         }, async completeNoticeTarget(now: number, notice_id: string, user_id: string, companyId: string) {
-            return await nativeInboxStatements(db, companyId).noticeTargetComplete([now, notice_id, user_id]);
+            return await exec(nativeInboxStatements(db, companyId).noticeTargetComplete([now, notice_id, user_id]));
         }, async pendingMetrics() {
             return (await nativeInboxStatements(db, SYSTEM_COMPANY).pendingMetrics()).first<{
                 count: number;
@@ -161,7 +164,7 @@ export function changeInboxState(db: SqlDatabase, actor: WorkContext, id: string
 export function markStaffNotificationRead(db:SqlDatabase,actor:WorkContext,id:string,key:string,now=Date.now()){
     return exposed(async()=>{
         if(await nativeInboxDelivery(db,actor,id))return nativeFieldInboxState(actor,id,'{"read":true}',key);
-        return await nativeInboxStatements(db, actor.companyId).staffNotificationRead([now,id,actor.companyId,actor.userId]);
+        return await exec(nativeInboxStatements(db, actor.companyId).staffNotificationRead([now,id,actor.companyId,actor.userId]));
     });
 }
 export function drainInboxNotices(db: SqlDatabase) { return exposed(() => application(db).drainInboxNotices()); }

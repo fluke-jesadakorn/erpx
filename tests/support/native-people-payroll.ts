@@ -61,6 +61,9 @@ function applyNativeEnv(baseUrl: string) {
   const ids = [...companies];
   process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG = peoplePayrollConfig(baseUrl, ids);
   process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG = JSON.stringify({ privateBaseUrl: baseUrl, timeoutMs: 10_000, systemHoldingId: 'h001', holdings: [{ origin: ORIGIN, holdingSlug: 'test', holdingId: 'h001' }] });
+  process.env.ERPX_NATIVE_WORKFLOW_COMMAND_CONFIG = JSON.stringify({
+    privateBaseUrl: baseUrl, timeoutMs: 10_000, holdingId: 'h001', holdingSlug: 'test', origin: ORIGIN,
+  });
   process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = JSON.stringify({
     privateBaseUrl: baseUrl, timeoutMs: 10_000,
     holdings: ids.map(companyId => ({ origin: ORIGIN, holdingSlug: 'test', holdingId: 'h001', companyId })),
@@ -78,6 +81,9 @@ function applyNativeEnv(baseUrl: string) {
   process.env.ERPX_NATIVE_COMMERCIAL_OWNER_READ_CONFIG = JSON.stringify({
     privateBaseUrl: baseUrl, timeoutMs: 10_000,
     holdings: [{ origin: ORIGIN, holdingSlug: 'test' }],
+  });
+  process.env.ERPX_NATIVE_BENEFITS_LANE32_CONFIG = JSON.stringify({
+    privateBaseUrl: baseUrl, host: HOST, holdingSlug: 'test', origin: ORIGIN, timeoutMs: 10_000, companyId: ids[0],
   });
   process.env.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG = JSON.stringify({
     privateBaseUrl: baseUrl, timeoutMs: 10_000,
@@ -122,13 +128,12 @@ async function start(mode: Mode): Promise<StartedPeoplePayroll> {
   const port = await freePort();
   const root = process.env.ERPX_DATA_DIR ?? process.cwd();
   const path = join(root, `native-people-payroll-${mode}-${process.pid}-${port}.json`);
-  const companiesFor = (id: string) => id === 'h001' ? [...companies] : ['acme-co'];
   const configuration = {
     version: 1, mode: 'test', environment: 'development', transport: 'direct-loopback', listen: `127.0.0.1:${port}`,
     accountHost: ACCOUNT_HOST, requireEmailVerification: false, passwordWorkers: 1, maximumRequests: 64, requestTimeoutMs: 10_000,
     control: { url: control }, holdings,
     productOrigins: [],
-    financeJournalReads: all.flatMap(s => companiesFor(s.id).map(companyId => ({ holdingId: s.id, companyId }))),
+    financeJournalReads: all.flatMap(s => [{ holdingId: s.id, companyId: [...companies][0]! }]),
     operationsCompanies: all.flatMap(s => [{ holdingId: s.id, companyId: [...companies][0]! }]),
     accountSecurityKeys: { current: 'native-people-payroll-current', keys: [{ id: 'native-people-payroll-current', keyHex: '33'.repeat(32) }, { id: 'native-people-payroll-previous', keyHex: '44'.repeat(32) }] },
     accountBootstrap: true,

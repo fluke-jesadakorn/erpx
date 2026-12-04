@@ -1067,5 +1067,5 @@ export function directHttp(
   });
 }
 
-export { nativeWorkflowWrite, isNativeWorkflowWrite, resolveNativeEffects } from '../adapters/native-workflow-write';
+export { nativeWorkflowWrite, isNativeWorkflowWrite, resolveNativeEffects, executeWithNativeEffects } from '../adapters/native-workflow-write';
 export type { NativeWorkflowWrite, NativeWorkflowContext } from '../adapters/native-workflow-write';

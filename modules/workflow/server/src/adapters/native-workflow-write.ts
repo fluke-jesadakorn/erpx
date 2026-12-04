@@ -44,10 +44,10 @@ async function executeNative(
 ): Promise<{ row?: unknown; changes: number }> {
   const config = configuration();
   const ctx = descriptor.context ?? {};
-  // Assertions are pre-write guards: they must observe the caller's open
-  // unit, so plan the owner SQL natively and execute it on the caller's
-  // connection instead of a separate server transaction.
-  if (descriptor.kind === 'wf_native_command_assertions_3' && ctx.companyId && ctx.db) {
+  // Owner effects and guards must observe the caller's open unit, so plan the
+  // fixed owner SQL natively and execute it on the caller's connection instead
+  // of a separate server transaction.
+  if (ctx.companyId && ctx.db) {
     const now = ctx.now || Date.now();
     const key = ctx.key || `wf-owner-${descriptor.kind}-${now}`;
     let response: Response;
@@ -74,7 +74,8 @@ async function executeNative(
       | null;
     if (!response.ok || !payload?.data || typeof payload.data.sql !== 'string' || !Array.isArray(payload.data.values))
       throw new ApiError(response.status, payload?.error?.code ?? 'NATIVE_WORKFLOW_WAVE3_FAILED', payload?.error?.message ?? 'The native Workflow write failed.');
-    const result = await ctx.db.prepare(payload.data.sql).bind(...payload.data.values).run();
+    const values = payload.data.values.map(value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value);
+    const result = await ctx.db.prepare(payload.data.sql).bind(...values).run();
     return { changes: Number(result.meta?.changes ?? 1) };
   }
   const holdingId = ctx.holdingId || config.systemHoldingId;
@@ -82,7 +83,6 @@ async function executeNative(
     throw new ApiError(503, 'NATIVE_WORKFLOW_WAVE3_AUTHORITY_INVALID', 'No native Workflow authority is configured.');
   const key = ctx.key || `wf-owner-${descriptor.kind}-${Date.now()}`;
   const now = ctx.now || Date.now();
-  if (descriptor.kind === 'wf_native_payroll_owner_facts_13') console.error('WF13_KEY', key, JSON.stringify(descriptor.values).slice(0,200));
   const headers = new Headers({
     'content-type': 'application/json',
     'idempotency-key': key,
@@ -145,6 +145,32 @@ export function nativeWorkflowWrite(kind: string, values: readonly unknown[]): N
 
 export function isNativeWorkflowWrite(value: unknown): value is NativeWorkflowWrite {
   return !!value && typeof value === 'object' && (value as NativeWorkflowWrite).__nativeWrite === true;
+}
+
+/** Execute a boundary in order on the caller's unit: workflow descriptors and
+ * other executable guards run at their position, real SQL batches between. */
+export async function executeWithNativeEffects(
+  db: SqlDatabase,
+  effects: readonly SqlStatement[],
+  context: NativeWorkflowContext,
+): Promise<SqlResult[]> {
+  const results: SqlResult[] = [];
+  let pending: SqlStatement[] = [];
+  const flush = async () => {
+    if (!pending.length) return;
+    results.push(...await db.batch(pending));
+    pending = [];
+  };
+  for (const item of effects) {
+    const effect = isNativeWorkflowWrite(item) ? item.withContext(context) : item;
+    const candidate = effect as SqlStatement & { sql?: unknown };
+    if (typeof candidate.run === 'function' && typeof candidate.sql !== 'string') {
+      await flush();
+      results.push(await candidate.run());
+    } else pending.push(effect);
+  }
+  await flush();
+  return results;
 }
 
 /** Resolve descriptors at a caller-owned batch boundary; keep real statements. */

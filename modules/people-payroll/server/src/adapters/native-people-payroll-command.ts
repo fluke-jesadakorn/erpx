@@ -181,7 +181,7 @@ function receiptFields(receipt: NativePpReceiptEnvelope): Record<string, unknown
     !/^[A-Za-z0-9_.-]{1,180}$/.test(receipt.operation) ||
     typeof receipt.recordId !== 'string' || receipt.recordId.length < 1 || receipt.recordId.length > 200 ||
     /\x00|[\x00-\x1f]/.test(receipt.recordId) ||
-    !/^[0-9a-f]{64}$/.test(receipt.requestHash) ||
+    !/^(pp-native:)?[0-9a-f]{64}$/.test(receipt.requestHash) ||
     !record(receipt.authority) ||
     new TextEncoder().encode(JSON.stringify(receipt.result)).length > 64 * 1024 ||
     new TextEncoder().encode(JSON.stringify(receipt.authority)).length > 16 * 1024
@@ -246,8 +246,8 @@ export async function nativePpPlanSystem(
   const resolved =
     identifier(companyId)
       ? companyId
-      : config.holdings.find((item) => item.holdingId === scoped)?.companyId ??
-        config.holdings.find((item) => values.some((value) => value === item.companyId))?.companyId ??
+      : config.holdings.find((item) => values.some((value) => value === item.companyId))?.companyId ??
+        config.holdings.find((item) => item.holdingId === scoped)?.companyId ??
         (config.holdings.length === 1 ? config.holdings[0]!.companyId : undefined);
   if (!resolved) return unavailable();
   const holding = config.holdings.find(item => item.companyId === resolved);
@@ -264,12 +264,10 @@ async function planRequest(url: URL, headers: Record<string, string>, body: stri
   let response: Response;
   try {
     response = await nativeRequest(url, { method: 'POST', headers, body }, timeoutMs);
-  } catch (error) {
-    console.error('PP_PLAN_FETCH',(error as Error).message);
+  } catch {
     return unavailable();
   }
   if (response.status !== 200) {
-    console.error('PP_PLAN_STATUS',response.status,url.pathname);
     if (response.status >= 400 && response.status < 500) {
       const payload = await response.json().catch((): unknown => null);
       const error = record(payload) ? (payload as Reply).error : undefined;
@@ -334,8 +332,8 @@ export async function nativePpCommandSystem(
   const resolved =
     identifier(companyId)
       ? companyId
-      : config.holdings.find((item) => item.holdingId === scoped)?.companyId ??
-        config.holdings.find((item) => values.some((value) => value === item.companyId))?.companyId ??
+      : config.holdings.find((item) => values.some((value) => value === item.companyId))?.companyId ??
+        config.holdings.find((item) => item.holdingId === scoped)?.companyId ??
         (config.holdings.length === 1 ? config.holdings[0]!.companyId : undefined);
   if (!resolved) return unavailable();
   const holding = config.holdings.find(item => item.companyId === resolved);
@@ -362,8 +360,8 @@ export async function nativePpLedger(
   const scoped = currentHoldingId();
   const resolved = identifier(companyId)
     ? companyId
-    : config.holdings.find(item => item.holdingId === scoped)?.companyId ??
-      config.holdings.find(item => values.some(value => value === item.companyId))?.companyId ??
+    : config.holdings.find(item => values.some(value => value === item.companyId))?.companyId ??
+      config.holdings.find(item => item.holdingId === scoped)?.companyId ??
       (config.holdings.length === 1 ? config.holdings[0]!.companyId : undefined);
   const holding = actor
     ? config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId && item.companyId === actor.companyId) ??
@@ -421,8 +419,15 @@ async function nativePpReceipt(
   const actor = context.actor;
   const operation = kind;
   const recordId = kind;
-  const requestHash = key;
+  // The receipt fingerprint is always 64 hex; the idempotency key may carry a
+  // deterministic prefix for worker-generated effects.
+  const requestHash = /^[0-9a-f]{64}$/.test(key)
+    ? key
+    : createHash('sha256').update(key).digest('hex');
   const result = { kind, rows };
+  const companyId = context.companyId ||
+    configuration().holdings.find(item => values.some(value => value === item.companyId))?.companyId ||
+    '';
   const authority = actor
     ? {
         companyId: actor.companyId,
@@ -430,10 +435,10 @@ async function nativePpReceipt(
         revision: actor.authority?.revision ?? 0,
         assignmentVersion: actor.authority?.assignmentVersion ?? 0,
       }
-    : { companyId: context.companyId ?? '', assignmentId: '', revision: 0, assignmentVersion: 0 };
+    : { companyId, assignmentId: '', revision: 0, assignmentVersion: 0 };
   const receipt = { operation, recordId, requestHash, result, authority };
   const receiptValues = [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), '1', actor?.userId ?? 'system', key];
-  await nativePpLedger(actor, context.companyId ?? '', receiptValues, key, context.now ?? Date.now(), receipt);
+  await nativePpLedger(actor, companyId, receiptValues, key, context.now ?? Date.now(), receipt);
 }
 
 type ShmContext = Readonly<{ companyId?: string; actor?: WorkContext; key?: string; now?: number }>;
