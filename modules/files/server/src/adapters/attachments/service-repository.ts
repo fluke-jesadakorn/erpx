@@ -377,7 +377,7 @@ export function repository(db: SqlDatabase) {
         },
         readAttachmentScanAttempts40: (facts: {
             attachment_id: unknown;
-        }) => { return db.prepare("SELECT attempt,state,result_code,error_code,scanner_signature,scanner_definition_at,completed_at FROM attachment_scan_attempts WHERE attachment_id=? ORDER BY attempt DESC LIMIT 1").bind(facts.attachment_id).first<Record<string, unknown>>(); },
+        }) => { return nativeFilesRead<Record<string, unknown>>('RD_FILES_SCAN_ATTEMPT', [facts.attachment_id], db); },
         writeAttachmentAccessEvents41: (facts: {
             arg1: string;
             companyId: string;

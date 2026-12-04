@@ -317,6 +317,9 @@ pub const RD_FILES_PENDING_STORAGE: &str = "RD_FILES_PENDING_STORAGE";
 pub const RD_FILES_SET_BY_ID: &str = "RD_FILES_SET_BY_ID";
 const SQL_RD_FILES_SET_BY_ID: &str = "SELECT * FROM attachment_sets WHERE id=$1 AND company_id=$2"; // binds=2
 pub const RD_FILES_PUBLICATION_ORDER_VERSION: &str = "RD_FILES_PUBLICATION_ORDER_VERSION";
+pub const RD_FILES_SCAN_ATTEMPT: &str = "RD_FILES_SCAN_ATTEMPT";
+const SQL_RD_FILES_SCAN_ATTEMPT: &str = "SELECT attempt,state,result_code,error_code,scanner_signature,scanner_definition_at,completed_at FROM attachment_scan_attempts WHERE attachment_id=$1 ORDER BY attempt DESC LIMIT 1"; // binds=1
+
 const SQL_RD_FILES_PUBLICATION_ORDER_VERSION: &str = "SELECT version FROM attachment_publication_orders WHERE company_id=$1 AND target_type=$2 AND target_id=$3"; // binds=3
 
 const SQL_RD_FILES_PENDING_STORAGE: &str = "SELECT COALESCE(sum(declared_bytes),0) FROM upload_intents WHERE company_id=$1 AND status='pending' AND expires_at>$2"; // binds=2
@@ -350,6 +353,7 @@ pub fn is_read(kind: &str) -> bool {
         || kind == RD_FILES_PENDING_STORAGE
         || kind == RD_FILES_SET_BY_ID
         || kind == RD_FILES_PUBLICATION_ORDER_VERSION
+        || kind == RD_FILES_SCAN_ATTEMPT
         || kind == RD_LEGAL_CORPUS_SOURCE_LINK
 }
 
@@ -476,6 +480,7 @@ const KINDS: &[&str] = &[
     RD_FILES_PENDING_STORAGE,
     RD_FILES_SET_BY_ID,
     RD_FILES_PUBLICATION_ORDER_VERSION,
+    RD_FILES_SCAN_ATTEMPT,
     RD_LEGAL_CORPUS_SOURCE_LINK,
     COMMAND_RECEIPT_KIND,
 ];
@@ -602,6 +607,7 @@ pub fn sql(kind: &str) -> Option<&'static str> { Some(match kind {
     RD_FILES_PENDING_STORAGE => SQL_RD_FILES_PENDING_STORAGE,
     RD_FILES_SET_BY_ID => SQL_RD_FILES_SET_BY_ID,
     RD_FILES_PUBLICATION_ORDER_VERSION => SQL_RD_FILES_PUBLICATION_ORDER_VERSION,
+    RD_FILES_SCAN_ATTEMPT => SQL_RD_FILES_SCAN_ATTEMPT,
     RD_LEGAL_CORPUS_SOURCE_LINK => SQL_RD_LEGAL_CORPUS_SOURCE_LINK,
     COMMAND_RECEIPT_KIND => SQL_COMMAND_RECEIPT,
     _ => return None,
