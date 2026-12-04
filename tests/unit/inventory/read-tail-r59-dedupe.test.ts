@@ -136,7 +136,7 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
     // i.e. 294 -> 293.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(272);
+    expect(total).toBe(261);
     expect(total).toBeLessThan(293);
   });
 });

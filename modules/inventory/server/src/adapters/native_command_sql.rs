@@ -671,6 +671,187 @@ const READ_WORKFLOW_DOCUMENT_PAGE_TRANSFER: NativeStatement = NativeStatement {
     scope: "holding",
 };
 
+/// Native successors of the `count-attachment-purchases` and `attachment-read-sources`
+/// caller-unit point reads. The owner plans each byte-identical owner SELECT and the
+/// caller executes it on its already-open Holding unit with the same binds.
+macro_rules! count_attachment_image_sql {
+    () => {
+        r#"SELECT jsonb_build_object('count',to_jsonb(count_file_source)-'version'-'updated_at','lines',COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=count_file_source.id),'[]'::jsonb),'lots',COALESCE((SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=count_file_source.id),'[]'::jsonb))::text image FROM inventory_counts count_file_source WHERE id=? AND company_id=?"#
+    };
+}
+pub const RD_COUNT_ATTACHMENT_IMAGE: &str = "inventory_rd_count_attachment_image";
+const SQL_RD_COUNT_ATTACHMENT_IMAGE: &str = count_attachment_image_sql!();
+const READ_COUNT_ATTACHMENT_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_COUNT_ATTACHMENT_IMAGE,
+    sql: SQL_RD_COUNT_ATTACHMENT_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// The Quality disposal projection is the byte-identical source of both the
+/// count-attachment witness and the attachment-read witness; only the outer
+/// column alias and the customer-return predicate differ.
+macro_rules! quality_disposal_count_rows_sql {
+    () => {
+        r#"SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,c.quality_hold_id,source.kind,source.stock_capability,source.finance_capability,source.witness source_witness,receipt.command_id source_command_id
+ FROM inventory_counts c JOIN inventory_quality_holds h ON h.id=c.quality_hold_id AND h.company_id=c.company_id AND h.branch_id=c.branch_id AND h.warehouse_id=c.warehouse_id
+ JOIN inventory_quality_disposition_events e ON e.hold_id=h.id AND e.count_id=c.id AND e.action='request' AND e.actor_id=c.created_by
+ JOIN command_receipts receipt ON receipt.operation='quality.hold.disposition.scrap' AND receipt.record_id=h.id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id AND receipt.result_json::jsonb->>'countId'=c.id AND e.id='quality-disposition-'||receipt.command_id AND c.id='quality-scrap-'||receipt.command_id
+ JOIN (WITH RECURSIVE lineage AS (
+ SELECT id hold_id,id root_id,0 depth FROM inventory_quality_holds
+ UNION ALL SELECT walk.hold_id,parent.id,walk.depth+1 FROM lineage walk JOIN inventory_quality_holds child ON child.id=walk.root_id JOIN inventory_quality_holds parent ON parent.company_id=child.company_id AND parent.branch_id=child.branch_id AND parent.warehouse_id=child.warehouse_id AND parent.product_id=child.product_id AND parent.lot_id IS NOT DISTINCT FROM child.lot_id AND parent.created_by=child.created_by AND parent.spec_id IS NOT DISTINCT FROM child.spec_id AND parent.spec_version IS NOT DISTINCT FROM child.spec_version AND parent.source_type IS NOT DISTINCT FROM child.source_type AND parent.status='disposed'
+ JOIN inventory_counts c ON c.id=parent.disposition_count_id AND c.quality_hold_id=parent.id AND c.company_id=parent.company_id AND c.branch_id=parent.branch_id AND c.warehouse_id=parent.warehouse_id AND c.status='posted'
+ JOIN inventory_quality_disposition_events e ON e.hold_id=parent.id AND e.count_id=c.id AND e.action='post'
+ WHERE walk.depth<64 AND child.id=parent.id||'-remaining-'||c.id AND child.source_id=parent.source_id||':remaining:'||c.id AND child.held_quantity_milli=parent.held_quantity_milli-parent.disposition_quantity_milli AND child.held_quantity_milli>0
+ ), roots AS (SELECT DISTINCT ON(hold_id) hold_id,root_id FROM lineage ORDER BY hold_id,depth DESC)
+ SELECT h.id,h.company_id,h.branch_id,h.warehouse_id,h.product_id,h.lot_id,root.id root_id,
+ COALESCE(origin.kind,'advanced') kind,CASE WHEN origin.kind='customer-return' THEN 'inventory.stock-core' ELSE 'supply.stock' END stock_capability,
+ CASE WHEN origin.kind='customer-return' THEN 'finance.sales-posting' ELSE 'finance.inventory-valuation' END finance_capability,
+ jsonb_build_array(jsonb_build_object('id',h.id,'company',h.company_id,'branch',h.branch_id,'warehouse',h.warehouse_id,'product',h.product_id,'lot',h.lot_id,'sourceType',h.source_type,'sourceId',h.source_id,'spec',h.spec_id,'specVersion',h.spec_version,'creator',h.created_by,'quantity',h.held_quantity_milli),jsonb_build_object('id',root.id,'company',root.company_id,'branch',root.branch_id,'warehouse',root.warehouse_id,'product',root.product_id,'lot',root.lot_id,'sourceType',root.source_type,'sourceId',root.source_id,'spec',root.spec_id,'specVersion',root.spec_version,'creator',root.created_by,'quantity',root.held_quantity_milli),to_jsonb(origin)) witness
+ FROM roots JOIN inventory_quality_holds h ON h.id=roots.hold_id JOIN inventory_quality_holds root ON root.id=roots.root_id
+ LEFT JOIN (SELECT 'receipt'::text kind,a.quality_hold_id hold_id,o.company_id,o.branch_id,o.warehouse_id,ol.product_id,a.lot_id,a.id source_id,o.id owner_id,a.quantity_milli,a.value_minor,NULL::text created_by
+ FROM inventory_fulfillment_lot_allocations a JOIN commerce_fulfillment_lines line ON line.id=a.fulfillment_line_id
+ JOIN commerce_order_lines ol ON ol.id=line.order_line_id AND ol.item_type<>'service'
+ JOIN commerce_fulfillments f ON f.id=line.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id AND o.id=ol.order_id AND o.kind='purchase'
+ WHERE a.quality_hold_id IS NOT NULL AND a.disposition='quarantine' UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,NULL::text lot_id,line.id source_id,r.id owner_id,line.quantity_milli,line.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted') AND NOT EXISTS(SELECT 1 FROM commerce_return_lot_allocations allocation WHERE allocation.return_line_id=line.id) UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text||'-'||allocation.lot_ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,allocation.lot_id,allocation.id source_id,r.id owner_id,allocation.quantity_milli,allocation.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ JOIN (SELECT *,row_number() OVER (PARTITION BY return_line_id ORDER BY id)-1 lot_ordinal FROM commerce_return_lot_allocations) allocation ON allocation.return_line_id=line.id
+ JOIN inventory_fulfillment_lot_allocations original ON original.id=allocation.fulfillment_allocation_id AND original.fulfillment_line_id=fl.id AND original.lot_id=allocation.lot_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted')) origin ON root.spec_id IS NULL AND origin.hold_id=root.id AND origin.company_id=root.company_id AND origin.branch_id=root.branch_id AND origin.warehouse_id=root.warehouse_id AND origin.product_id=root.product_id AND origin.lot_id IS NOT DISTINCT FROM root.lot_id AND origin.quantity_milli=root.held_quantity_milli
+ AND ((origin.kind='receipt' AND root.source_type='goods_receipt') OR (origin.kind='customer-return' AND root.source_type='customer_return' AND origin.source_id=root.source_id AND origin.created_by=root.created_by))) source ON source.id=h.id AND source.company_id=h.company_id
+ WHERE c.created_by=c.prepared_by AND EXISTS(SELECT 1 FROM inventory_count_lines line WHERE line.count_id=c.id AND line.product_id=h.product_id AND line.snapshot_quantity_milli>line.counted_quantity_milli)
+ AND NOT EXISTS(SELECT 1 FROM inventory_count_lines line WHERE line.count_id=c.id AND line.product_id<>h.product_id)
+ AND (c.status IN ('rejected','cancelled') OR (h.disposition_count_id=c.id AND h.disposition_kind='scrap' AND h.disposition_quantity_milli>0 AND h.last_result='fail' AND h.status IN ('disposition_pending','disposed')))"#
+    };
+}
+macro_rules! count_attachment_quality_image_sql {
+    () => {
+        concat!(
+            "SELECT to_jsonb(disposal)::text image FROM (",
+            quality_disposal_count_rows_sql!(),
+            ") disposal WHERE id=? AND company_id=? AND kind='customer-return'"
+        )
+    };
+}
+pub const RD_COUNT_ATTACHMENT_QUALITY_IMAGE: &str = "inventory_rd_count_attachment_quality_image";
+const SQL_RD_COUNT_ATTACHMENT_QUALITY_IMAGE: &str = count_attachment_quality_image_sql!();
+const READ_COUNT_ATTACHMENT_QUALITY_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_COUNT_ATTACHMENT_QUALITY_IMAGE,
+    sql: SQL_RD_COUNT_ATTACHMENT_QUALITY_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+macro_rules! attachment_quality_image_sql {
+    () => {
+        concat!(
+            "SELECT to_jsonb(source)::text image FROM (",
+            quality_disposal_count_rows_sql!(),
+            ") source WHERE id=? AND company_id=?"
+        )
+    };
+}
+pub const RD_ATTACHMENT_QUALITY_IMAGE: &str = "inventory_rd_attachment_quality_image";
+const SQL_RD_ATTACHMENT_QUALITY_IMAGE: &str = attachment_quality_image_sql!();
+const READ_ATTACHMENT_QUALITY_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_QUALITY_IMAGE,
+    sql: SQL_RD_ATTACHMENT_QUALITY_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_ATTACHMENT_LOT_IMAGE: &str = "inventory_rd_attachment_lot_image";
+const SQL_RD_ATTACHMENT_LOT_IMAGE: &str = r#"SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id)::text image FROM inventory_lots lot WHERE lot.company_id=? AND lot.id IN (SELECT jsonb_array_elements_text(?::jsonb))"#;
+const READ_ATTACHMENT_LOT_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_LOT_IMAGE,
+    sql: SQL_RD_ATTACHMENT_LOT_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the retired `stockHistoryExistsSql` owner probe. The
+/// caller executes the byte-identical six-source existence read on its unit.
+pub const RD_STOCK_HISTORY_EXISTS: &str = "inventory_rd_stock_history_exists";
+const SQL_RD_STOCK_HISTORY_EXISTS: &str = r#"SELECT EXISTS(SELECT 1 FROM commerce_stock s WHERE s.warehouse_id=? AND s.product_id=?) OR EXISTS(SELECT 1 FROM inventory_ledger m WHERE m.warehouse_id=? AND m.product_id=?) OR EXISTS(SELECT 1 FROM inventory_lot_balances b JOIN inventory_lots l ON l.id=b.lot_id WHERE b.warehouse_id=? AND l.product_id=?) OR EXISTS(SELECT 1 FROM inventory_order_reservations r WHERE r.warehouse_id=? AND r.product_id=?) OR EXISTS(SELECT 1 FROM (SELECT "id", "company_id", "branch_id", "warehouse_id", "product_id", "reason", "due_date", "status", "created_by", "last_inspector", "last_result", "released_by", "release_reason", "released_at", "version", "created_at", "updated_at", "cancel_requested_by", "cancel_reason", "cancelled_by", "cancelled_at", "lot_id", "held_quantity_milli", "source_type", "source_id", "disposition_kind", "disposition_reason", "disposition_requested_by", "disposition_count_id", "disposed_by", "disposed_at", "spec_id", "spec_version", "quantity_scope", "disposition_quantity_milli" FROM inventory_quality_holds) inventory_quality_holds WHERE warehouse_id=? AND product_id=?) OR EXISTS(SELECT 1 FROM inventory_count_lines l JOIN inventory_counts c ON c.id=l.count_id WHERE c.warehouse_id=? AND l.product_id=? AND (?::text IS NULL OR c.id<>?) AND (c.status<>'cancelled' OR c.posted_at IS NOT NULL OR c.journal_id IS NOT NULL)) history"#;
+const READ_STOCK_HISTORY_EXISTS: NativeStatement = NativeStatement {
+    kind: RD_STOCK_HISTORY_EXISTS,
+    sql: SQL_RD_STOCK_HISTORY_EXISTS,
+    bind_count: 14,
+    scope: "holding",
+};
+
+/// Native successor of the `recordIdExistsSql("inventory_counts")` point probe.
+pub const RD_COUNT_RECORD_EXISTS: &str = "inventory_rd_count_record_exists";
+const SQL_RD_COUNT_RECORD_EXISTS: &str = "SELECT 1 FROM inventory_counts WHERE id=?";
+const READ_COUNT_RECORD_EXISTS: NativeStatement = NativeStatement {
+    kind: RD_COUNT_RECORD_EXISTS,
+    sql: SQL_RD_COUNT_RECORD_EXISTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Owner-owned caller-unit command-assertion conditions. A guard is a fixed
+/// boolean condition, never a business write; the axum guard route wraps it in
+/// the transaction-local `command_assertions` INSERT for the caller's key and
+/// step and executes it on the caller's already-open unit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeGuardStatement {
+    pub kind: &'static str,
+    pub condition: &'static str,
+    pub bind_count: usize,
+}
+
+pub const GUARD_COUNT_FILE_QUALITY_SOURCE: &str = "inventory_guard_count_file_quality_source";
+pub const GUARD_COUNT_FILE_OWNER: &str = "inventory_guard_count_file_owner";
+
+const GUARDS: &[NativeGuardStatement] = &[
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_QUALITY_SOURCE,
+        condition: concat!("(", count_attachment_quality_image_sql!(), ")=?"),
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COUNT_FILE_OWNER,
+        condition: concat!("(", count_attachment_image_sql!(), ")=?"),
+        bind_count: 3,
+    },
+];
+
+pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
+    GUARDS.iter().find(|guard| guard.kind == kind)
+}
+
+/// Owner-owned caller-unit lock statements. The axum lock route returns the
+/// fixed statement; the caller executes it on its already-open unit, so the
+/// lock and every scoped lease stay in the caller's transaction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeLockStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+pub const LOCK_COMPANY_PACKAGE_GRANTS: &str = "inventory_lock_company_package_grants";
+
+const LOCKS: &[NativeLockStatement] = &[NativeLockStatement {
+    kind: LOCK_COMPANY_PACKAGE_GRANTS,
+    sql: "LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE",
+    bind_count: 0,
+}];
+
+pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
+    LOCKS.iter().find(|lock| lock.kind == kind)
+}
+
+
 pub fn is_read(kind: &str) -> bool {
     matches!(
         kind,
@@ -717,6 +898,12 @@ pub fn is_read(kind: &str) -> bool {
             | RD_LANDED_COST_DETAIL_EVENTS
             | RD_TRANSIT_DETAIL_LOTS
             | RD_SELECTABLE_TRANSIT_LOTS
+            | RD_COUNT_ATTACHMENT_IMAGE
+            | RD_COUNT_ATTACHMENT_QUALITY_IMAGE
+            | RD_ATTACHMENT_QUALITY_IMAGE
+            | RD_ATTACHMENT_LOT_IMAGE
+            | RD_STOCK_HISTORY_EXISTS
+            | RD_COUNT_RECORD_EXISTS
     )
 }
 
@@ -765,6 +952,12 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_LANDED_COST_DETAIL_EVENTS => Some(&READ_LANDED_COST_DETAIL_EVENTS),
         RD_TRANSIT_DETAIL_LOTS => Some(&READ_TRANSIT_DETAIL_LOTS),
         RD_SELECTABLE_TRANSIT_LOTS => Some(&READ_SELECTABLE_TRANSIT_LOTS),
+        RD_COUNT_ATTACHMENT_IMAGE => Some(&READ_COUNT_ATTACHMENT_IMAGE),
+        RD_COUNT_ATTACHMENT_QUALITY_IMAGE => Some(&READ_COUNT_ATTACHMENT_QUALITY_IMAGE),
+        RD_ATTACHMENT_QUALITY_IMAGE => Some(&READ_ATTACHMENT_QUALITY_IMAGE),
+        RD_ATTACHMENT_LOT_IMAGE => Some(&READ_ATTACHMENT_LOT_IMAGE),
+        RD_STOCK_HISTORY_EXISTS => Some(&READ_STOCK_HISTORY_EXISTS),
+        RD_COUNT_RECORD_EXISTS => Some(&READ_COUNT_RECORD_EXISTS),
         _ => None,
     }
 }
@@ -849,6 +1042,12 @@ mod tests {
             RD_LANDED_COST_DETAIL_EVENTS,
             RD_TRANSIT_DETAIL_LOTS,
             RD_SELECTABLE_TRANSIT_LOTS,
+            RD_COUNT_ATTACHMENT_IMAGE,
+            RD_COUNT_ATTACHMENT_QUALITY_IMAGE,
+            RD_ATTACHMENT_QUALITY_IMAGE,
+            RD_ATTACHMENT_LOT_IMAGE,
+            RD_STOCK_HISTORY_EXISTS,
+            RD_COUNT_RECORD_EXISTS,
         ] {
             assert!(is_read(kind));
             let read = read_statement(kind).expect("read kind");
@@ -1310,5 +1509,88 @@ mod tests {
             assert_eq!(read.scope, "holding", "{kind}");
             assert!(is_read(kind), "{kind}");
         }
+    }
+
+    /// Parity witness for the count-attachment and attachment-source point
+    /// reads: each native plan is the exact statement the retired TypeScript
+    /// adapters bound, with the caller-unit binds intact and the same row shape.
+    #[test]
+    fn count_attachment_point_read_plans_match_retired_owner_statements() {
+        let image = read_statement(RD_COUNT_ATTACHMENT_IMAGE).expect("read kind");
+        assert_eq!(image.bind_count, 2);
+        assert!(image.sql.starts_with("SELECT jsonb_build_object('count',to_jsonb(count_file_source)"));
+        assert!(image.sql.ends_with("FROM inventory_counts count_file_source WHERE id=? AND company_id=?"));
+        let quality = read_statement(RD_COUNT_ATTACHMENT_QUALITY_IMAGE).expect("read kind");
+        assert_eq!(quality.bind_count, 2);
+        assert!(quality.sql.starts_with("SELECT to_jsonb(disposal)::text image FROM ("));
+        assert!(quality.sql.ends_with("WHERE id=? AND company_id=? AND kind='customer-return'"));
+        assert_eq!(
+            quality.sql,
+            count_attachment_quality_image_sql!(),
+            "guard and read share one projection"
+        );
+        let lots = read_statement(RD_ATTACHMENT_LOT_IMAGE).expect("read kind");
+        assert_eq!(lots.bind_count, 2);
+        assert_eq!(
+            lots.sql,
+            "SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id)::text image FROM inventory_lots lot WHERE lot.company_id=? AND lot.id IN (SELECT jsonb_array_elements_text(?::jsonb))"
+        );
+        let attachment_quality = read_statement(RD_ATTACHMENT_QUALITY_IMAGE).expect("read kind");
+        assert_eq!(attachment_quality.bind_count, 2);
+        assert_eq!(
+            attachment_quality.sql,
+            attachment_quality_image_sql!(),
+            "attachment witness keeps the owner projection"
+        );
+        let history = read_statement(RD_STOCK_HISTORY_EXISTS).expect("read kind");
+        assert_eq!(history.bind_count, 14);
+        assert!(history.sql.ends_with("history"));
+        let record = read_statement(RD_COUNT_RECORD_EXISTS).expect("read kind");
+        assert_eq!(record.bind_count, 1);
+        assert_eq!(record.sql, "SELECT 1 FROM inventory_counts WHERE id=?");
+    }
+
+    /// Guards are bounded boolean conditions, never business writes, and the
+    /// owner guard wraps the same image literal the read kind returns.
+    #[test]
+    fn count_attachment_guards_are_fixed_select_conditions() {
+        assert_eq!(GUARDS.len(), 2);
+        for guard in GUARDS {
+            let upper = guard.condition.to_ascii_uppercase();
+            assert!(upper.contains("SELECT"), "{}", guard.kind);
+            assert!(!upper.contains("INSERT"), "{}", guard.kind);
+            assert!(!upper.contains(" UPDATE "), "{}", guard.kind);
+            assert!(!upper.contains("DELETE"), "{}", guard.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", guard.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", guard.kind);
+            assert!(!upper.contains("LOCK TABLE"), "{}", guard.kind);
+            assert_eq!(guard.condition.matches('?').count(), guard.bind_count, "{}", guard.kind);
+            assert_eq!(guard_statement(guard.kind).map(|item| item.kind), Some(guard.kind));
+        }
+        assert_eq!(
+            guard_statement(GUARD_COUNT_FILE_OWNER).map(|item| item.condition),
+            Some(concat!("(", count_attachment_image_sql!(), ")=?")),
+        );
+        assert_eq!(
+            guard_statement(GUARD_COUNT_FILE_QUALITY_SOURCE).map(|item| item.condition),
+            Some(concat!("(", count_attachment_quality_image_sql!(), ")=?")),
+        );
+        assert!(guard_statement("inventory_guard_unknown").is_none());
+    }
+
+    /// The caller-unit lock registry keeps the exact shared table lock.
+    #[test]
+    fn count_attachment_lock_statements_are_fixed() {
+        assert_eq!(LOCKS.len(), 1);
+        for lock in LOCKS {
+            assert!(lock.sql.starts_with("LOCK TABLE "), "{}", lock.kind);
+            assert_eq!(lock.sql.matches('?').count(), lock.bind_count, "{}", lock.kind);
+            assert_eq!(lock_statement(lock.kind).map(|item| item.kind), Some(lock.kind));
+        }
+        assert_eq!(
+            lock_statement(LOCK_COMPANY_PACKAGE_GRANTS).map(|item| item.sql),
+            Some("LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE"),
+        );
+        assert!(lock_statement("inventory_lock_unknown").is_none());
     }
 }

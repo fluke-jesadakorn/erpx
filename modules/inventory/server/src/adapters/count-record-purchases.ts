@@ -15,7 +15,8 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {qualityDisposalCountRows} from "@erpx/inventory-server/adapters/quality-count-purchases";
 import {requireCountPurchasedRead} from "@erpx/inventory-server/adapters/count-purchases";
-import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialMarkedExistsSql,sourceRowsExistsSql,nativeRecordExistsSql,branchScopeTupleSql,recordIdExistsSql,countAuthorityScopeSql} from './read-tail-sql';
+import {allInitialPhysicalStockMarkedRowsSql,clockCteSql,countInitialMarkedExistsSql,sourceRowsExistsSql,nativeRecordExistsSql,branchScopeTupleSql,countAuthorityScopeSql} from './read-tail-sql';
+import {countRecordExists} from './native-scoped-field';
 
 /** Filter actual physical-count identities before the consumer limit. Other
  * Inventory records, shared Stock facts and durable deliveries retain owners. */
@@ -43,7 +44,7 @@ export async function countSourceReadScope(database:SqlDatabase,actor:WorkContex
 }
 export async function requireCountWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  if(moduleId!=="inventory")return;
- if(await database.prepare(recordIdExistsSql("inventory_counts")).bind(id).first())await requireCountPurchasedRead(database,actor,id);
+ if(await countRecordExists(database,id))await requireCountPurchasedRead(database,actor,id);
 }
 
 /** Resolve only native validated owner destinations after the shared reader's

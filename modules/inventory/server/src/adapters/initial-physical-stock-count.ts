@@ -5,7 +5,8 @@ import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {initialEntryClockAssignmentsSql,stockHistoryExistsSql,schemaReadySql} from './read-tail-sql';
+import {initialEntryClockAssignmentsSql,schemaReadySql} from './read-tail-sql';
+import {stockHistoryExists} from './native-scoped-field';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {initialPhysicalStockCommerceSource,initialPhysicalStockMasterChoices,initialPhysicalStockMasterSource} from '@erpx/commerce-server/public/initial-physical-stock-count-sources';
@@ -28,7 +29,7 @@ function empty(actor:WorkContext,reason:InitialPhysicalStockCountView['unavailab
 async function owner(actor:WorkContext){return (await holdingResources(actor.holdingId)).write;}
 async function schema(database:SqlDatabase){if(!await database.prepare(schemaReadySql('inventory_initial_physical_stock_sources')).first<boolean>('ready'))throw new ApiError(503,'INITIAL_PHYSICAL_STOCK_SCHEMA_REQUIRED','Install the reviewed Initial Physical Stock Count schema before using this command.');}
 async function history(database:SqlDatabase,warehouseId:string,productId:string,except:string|null=null){
- return !!await database.prepare(stockHistoryExistsSql).bind(warehouseId,productId,warehouseId,productId,warehouseId,productId,warehouseId,productId,warehouseId,productId,warehouseId,productId,except,except).first<boolean>('history');
+ return stockHistoryExists(database,warehouseId,productId,except);
 }
 async function selectionSource(database:SqlDatabase,actor:WorkContext,warehouseId:string,productId:string,date:string){
  const goods=await initialPhysicalStockCommerceSource(database,actor.companyId),masters=await initialPhysicalStockMasterSource(database,actor,warehouseId,productId),finance=await initialPhysicalStockCountFinanceSource(database,actor.companyId,date);

@@ -360,6 +360,118 @@ async fn company_plan_read(
     }
 }
 
+/// Plan a caller-unit command assertion. The owner returns the fixed
+/// `command_assertions` INSERT for the guard kind and the caller's key/step;
+/// the caller executes it on its already-open unit. No SQL crosses the wire.
+async fn plan_guard(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let t = target(&state, &headers, &slug)?;
+        if unique(&headers, ORIGIN_HEADER)?.is_some_and(|v| v != t.origin) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        let key = unique(&headers, KEY_HEADER)?
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| {
+                BusinessError::invalid("COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.")
+            })
+            .and_then(CommandKey::new)?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let command: NativeCommand = serde_json::from_slice(&body).map_err(|_| invalid())?;
+        if !command.kind.starts_with("inventory_guard_") {
+            return Err(invalid());
+        }
+        let guard = crate::adapters::native_command_sql::guard_statement(&command.kind)
+            .ok_or_else(invalid)?;
+        if command.values.len() != guard.bind_count {
+            return Err(invalid());
+        }
+        let step = command
+            .operation
+            .as_deref()
+            .filter(|value| !value.is_empty() && value.len() <= 180)
+            .filter(|value| {
+                value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+            })
+            .ok_or_else(invalid)?;
+        let sql = format!(
+            "INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)",
+            guard.condition
+        );
+        let mut values = Vec::with_capacity(command.values.len() + 2);
+        values.push(Value::String(key.as_str().to_owned()));
+        values.push(Value::String(step.to_owned()));
+        values.extend(command.values.iter().cloned());
+        Ok(serde_json::json!({
+            "statements": [{ "sql": sql, "values": values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({"data": data})),
+        Err(e) => error_response(e),
+    }
+}
+
+/// Plan a fixed caller-unit lock. The owner returns the registered statement
+/// and the caller executes it on its already-open unit, preserving the caller's
+/// transaction and lock order.
+async fn plan_lock(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let t = target(&state, &headers, &slug)?;
+        if unique(&headers, ORIGIN_HEADER)?.is_some_and(|v| v != t.origin) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let command: NativeCommand = serde_json::from_slice(&body).map_err(|_| invalid())?;
+        if !command.kind.starts_with("inventory_lock_") {
+            return Err(invalid());
+        }
+        let lock = crate::adapters::native_command_sql::lock_statement(&command.kind)
+            .ok_or_else(invalid)?;
+        if command.values.len() != lock.bind_count {
+            return Err(invalid());
+        }
+        Ok(serde_json::json!({
+            "statements": [{ "sql": lock.sql, "values": command.values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({"data": data})),
+        Err(e) => error_response(e),
+    }
+}
+
 pub fn native_company_command_router(
     companies: Vec<String>,
     backend: Arc<dyn NativeCommandHttpBackend>,
@@ -421,6 +533,14 @@ pub fn native_command_router(
         .route(
             "/api/v1/holdings/{holding_slug}/inventory/command-plan",
             post(plan_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/inventory/guard-plan",
+            post(plan_guard),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/inventory/lock-plan",
+            post(plan_lock),
         )
         .with_state(Arc::new(AppState {
             targets: cfg,

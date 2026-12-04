@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native Inventory `command-plan` read route.
@@ -42,6 +42,15 @@ export const INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSFER = 'inventory_rd_attachm
 export const INVENTORY_RD_ATTACHMENT_DESCRIPTOR_TRANSIT = 'inventory_rd_attachment_descriptor_transit';
 export const INVENTORY_RD_ATTACHMENT_DESCRIPTOR_LOT = 'inventory_rd_attachment_descriptor_lot';
 export const INVENTORY_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE = 'inventory_rd_commerce_attachment_stock_image';
+export const INVENTORY_RD_COUNT_ATTACHMENT_IMAGE = 'inventory_rd_count_attachment_image';
+export const INVENTORY_RD_COUNT_ATTACHMENT_QUALITY_IMAGE = 'inventory_rd_count_attachment_quality_image';
+export const INVENTORY_RD_ATTACHMENT_QUALITY_IMAGE = 'inventory_rd_attachment_quality_image';
+export const INVENTORY_RD_ATTACHMENT_LOT_IMAGE = 'inventory_rd_attachment_lot_image';
+export const INVENTORY_RD_STOCK_HISTORY_EXISTS = 'inventory_rd_stock_history_exists';
+export const INVENTORY_RD_COUNT_RECORD_EXISTS = 'inventory_rd_count_record_exists';
+export const INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE = 'inventory_guard_count_file_quality_source';
+export const INVENTORY_GUARD_COUNT_FILE_OWNER = 'inventory_guard_count_file_owner';
+export const INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS = 'inventory_lock_company_package_grants';
 export const INVENTORY_RD_IN_TRANSIT_CURRENCY_TOTALS = 'inventory_rd_in_transit_currency_totals';
 export const INVENTORY_RD_FULFILLMENT_LOT_ALLOCATION = 'inventory_rd_fulfillment_lot_allocation';
 export const INVENTORY_RD_POS_STARTUP_INVENTORY_STATE = 'inventory_rd_pos_startup_inventory_state';
@@ -95,17 +104,20 @@ function configuration(): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
- * the kind selects the SQL; only routing-scoped values cross the wire. */
-export async function nativeInventoryReadAll<T>(
+/** Plan one owner statement route in Rust and prepare it for the caller's open
+ * unit. The kind selects the SQL; only routing-scoped values cross the wire.
+ * Reads, guards and locks share this single prepare site. */
+async function nativeInventoryStatements(
+  route: 'command-plan' | 'guard-plan' | 'lock-plan',
   kind: string,
   values: readonly unknown[],
   db: SqlDatabase,
-): Promise<SqlResult<T>> {
+  context?: Readonly<{ operation?: string; key?: string }>,
+): Promise<SqlStatement[]> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'inv-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/inventory/command-plan`, config.privateBaseUrl);
+  const key = context?.key ?? 'inv-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/inventory/${route}`, config.privateBaseUrl);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -119,7 +131,7 @@ export async function nativeInventoryReadAll<T>(
         'idempotency-key': key,
         'x-erpx-context-company': holding.companyId,
       },
-      body: JSON.stringify({ kind, values, now: Date.now() }),
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(context?.operation ? { operation: context.operation } : {}) }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -137,12 +149,72 @@ export async function nativeInventoryReadAll<T>(
   const payload = await response.json().catch((): unknown => null);
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
-  const planned = statements.map((statement: unknown) => {
+  return statements.map((statement: unknown) => {
     if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
     return db.prepare(statement.sql).bind(...statement.values);
   });
-  const results = await db.batch<T>(planned);
+}
+
+/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
+ * the kind selects the SQL; only routing-scoped values cross the wire. */
+export async function nativeInventoryReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const results = await db.batch<T>(await nativeInventoryStatements('command-plan', kind, values, db));
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
+ * unit. The caller batches the returned statement, preserving lock order. */
+export async function nativeInventoryLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  if (!/^inventory_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return nativeInventoryStatements('lock-plan', kind, values, db);
+}
+
+/** Plan and run a fixed caller-unit command assertion on the caller's unit. */
+export async function nativeInventoryGuardEffect<T>(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const results = await db.batch<T>(await nativeInventoryStatements('guard-plan', kind, values, db, { operation: step, key }));
+  return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+}
+
+/** Owner-planned transaction-local assertion descriptor. The Rust guard route
+ * returns the fixed `command_assertions` INSERT for the caller's key and step;
+ * this descriptor executes it on the caller's already-open unit. */
+export function nativeInventoryGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+): SqlStatement & { __nativeWrite: true; withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }): SqlStatement } {
+  const bound = [...values];
+  const context: { companyId?: string; now?: number; db?: SqlDatabase } = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const database = context.db;
+    if (!database || !/^inventory_guard_[a-z0-9_]{1,100}$/.test(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) || !/^[A-Za-z0-9:_.-]{1,180}$/.test(step)) return unavailable();
+    return nativeInventoryGuardEffect<Record<string, unknown>>(kind, key, step, bound, database);
+  };
+  const statement: SqlStatement & { __nativeWrite: true; withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }): SqlStatement } = {
+    __nativeWrite: true,
+    withContext(next) { Object.assign(context, next); return statement; },
+    bind(...extra: unknown[]) { bound.push(...extra); return statement; },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await run(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> { return await run() as SqlResult<T>; },
+    async run<T = Record<string, unknown>>(): Promise<SqlResult<T>> { return await run() as SqlResult<T>; },
+    async raw<T = unknown[]>(): Promise<T[]> { await run(); return [] as T[]; },
+  };
+  return statement;
 }
 
 /** Planned owner read returning a single row. The retired TypeScript

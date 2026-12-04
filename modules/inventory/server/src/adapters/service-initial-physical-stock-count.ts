@@ -1,7 +1,7 @@
 import 'server-only';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {initialEntryClockAssignmentsSql,stockHistoryExistsSql} from './read-tail-sql';
+import {initialEntryClockAssignmentsSql} from './read-tail-sql';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {scheduledFeaturePredicate} from '@erpx/pms-server/public/feature-availability';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';

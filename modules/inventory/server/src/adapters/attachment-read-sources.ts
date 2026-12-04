@@ -1,11 +1,11 @@
 import {manufacturingInitialPhysicalStockSourceImages} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source-sql';
 import 'server-only';
-import {jsonbImageSql,childLineOwnerExistsSql,attachmentLotIdsSql,inList} from './read-tail-sql';
+import {jsonbImageSql,childLineOwnerExistsSql,attachmentLotIdsSql} from './read-tail-sql';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {inventoryAttachmentCommerceSourceLocks,inventoryAttachmentCommerceSourceImage} from '@erpx/commerce-server/public/inventory-attachment-sources';
 import {inventoryAttachmentFinanceSourceLocks,inventoryAttachmentFinanceSourceImage} from '@erpx/finance-server/public/inventory-attachment-sources';
 import {qualityPurchaseSourceReadLocks} from '@erpx/quality-server/public/purchase-sources';
-import {qualityDisposalCountRows} from '@erpx/inventory-server/adapters/quality-count-purchases';
+import {attachmentLotImage,attachmentQualityImage} from './native-scoped-field';
 const targets=['stock_count','inventory_stock_count','stock_transfer','inventory_transfer','inventory_transit','landed_cost','inventory_lot'] as const;
 export type InventoryAttachmentReadTarget=typeof targets[number];
 export function isInventoryAttachmentReadTarget(target:string):target is InventoryAttachmentReadTarget{return (targets as readonly string[]).includes(target);}
@@ -26,11 +26,11 @@ function statement(target:InventoryAttachmentReadTarget){
  * Missing optional legacy relations are absence witnesses, never new grants. */
 export async function inventoryAttachmentReadSourceImage(database:SqlDatabase,companyId:string,target:InventoryAttachmentReadTarget,id:string){
  const native=await database.prepare(statement(target)).bind(id,companyId).first<Native>();if(!native)return null;
- const lotImage=await database.prepare(`SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id)::text image FROM inventory_lots lot WHERE lot.company_id=? AND ${inList('lot.id')}`).bind(companyId,JSON.stringify(native.lot_ids)).first<string>('image');
+ const lotImage=await attachmentLotImage(database,companyId,native.lot_ids);
  const commerce=await inventoryAttachmentCommerceSourceImage(database,{companyId,warehouseIds:native.warehouse_ids,productIds:native.product_ids,receiptId:native.receipt_id});
  const journals=[...new Set([...native.journal_ids,commerce.journalId].filter((value):value is string=>!!value))].sort();
  const finance=await inventoryAttachmentFinanceSourceImage(database,companyId,journals);
- const quality=native.quality_hold_id?await database.prepare(`SELECT to_jsonb(source)::text image FROM (${qualityDisposalCountRows}) source WHERE source.id=? AND source.company_id=?`).bind(id,companyId).first<string>('image'):null;
+ const quality=native.quality_hold_id?await attachmentQualityImage(database,id,companyId):null;
  const manufacturing=target==='stock_count'||target==='inventory_stock_count'?await database.prepare(`SELECT image FROM (${manufacturingInitialPhysicalStockSourceImages}) source WHERE id=? AND company_id=?`).bind(id,companyId).first<string>('image'):null;
  return JSON.stringify([native.image,lotImage,commerce.image,finance,quality,manufacturing]);
 }

@@ -4,8 +4,9 @@ import {manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysica
 import {initialPhysicalStockCountMarked,initialPhysicalStockCountSource,initialPhysicalStockCapabilities,initialPhysicalStockCountSourceRows} from '@erpx/inventory-server/adapters/initial-physical-stock-count-source';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import "server-only";
-import {childJsonAggSql,childJoinJsonAggSql,attachmentSourceProofExistsSql,countAuthorityScopeSql} from './read-tail-sql';
-import {serviceInitialCountExists} from './native-service-count-source';
+import {attachmentSourceProofExistsSql,countAuthorityScopeSql} from './read-tail-sql';import {serviceInitialCountExists} from './native-service-count-source';
+import {countAttachmentImage,countAttachmentQualityImage} from './native-scoped-field';
+import {INVENTORY_GUARD_COUNT_FILE_OWNER,INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,nativeInventoryGuard,nativeInventoryLock} from './native-inventory-read';
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
@@ -18,25 +19,22 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import type {AttachmentOperation} from "@erpx/files-server/public/attachments/types";
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {qualityDisposalCountRows} from "@erpx/inventory-server/adapters/quality-count-purchases";
 import {qualityPurchaseSourceReadLocks} from "@erpx/quality-server/public/purchase-sources";
 import {requireCountPurchasedRead} from "@erpx/inventory-server/adapters/count-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
 export type CountAttachmentPurchase={companyId:string;capability:string;additionalCapabilities:readonly string[];qualityWitness:string|null;initialWitness:string|null;manufacturingWitness:string|null;posWitness:string|null;serviceWitness:string|null;purpose:CapabilityPurpose;actor:WorkContext;targetId:string;witness:string};
 const target=(type:string)=>type==="stock_count"||type==="inventory_stock_count";
-const image="SELECT jsonb_build_object('count',to_jsonb(count_file_source)-'version'-'updated_at','lines',COALESCE(${childJsonAggSql('inventory_count_lines','l','l.count_id=count_file_source.id')},'[]'::jsonb),'lots',COALESCE(${childJoinJsonAggSql('inventory_count_lot_lines','lot','inventory_count_lines l ON l.id=lot.count_line_id','l.count_id=count_file_source.id')},'[]'::jsonb))::text image FROM inventory_counts count_file_source WHERE id=? AND company_id=?";
-const disposalImage=`SELECT to_jsonb(disposal)::text image FROM (${qualityDisposalCountRows}) disposal WHERE id=? AND company_id=? AND kind='customer-return'`;
 export async function countAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,purpose:CapabilityPurpose="settle-existing"):Promise<CountAttachmentPurchase|null>{
  if(!target(type))return null;
  const service=await serviceCountPersistedMarker(database,id),pos=await posInitialPhysicalStockCountMarked(database,id),manufacturing=await manufacturingInitialPhysicalStockCountMarked(database,id),initial=await initialPhysicalStockCountMarked(database,id);if(!initial&&!manufacturing&&!pos&&!service&&await commercePackageEnforcementMode()==='disabled')return null;
- const witness=await database.prepare(image).bind(id,actor.companyId).first<string>("image");
+ const witness=await countAttachmentImage(database,id,actor.companyId);
  if(!witness)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original physical count source is unavailable.");
  if(service){const native=await serviceInitialCountExists(database,id,actor.companyId);const serviceWitness=await serviceInitialPhysicalStockCountSource(database,actor,id);if(!native||!serviceWitness)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Service physical Count source is unavailable.');return {companyId:actor.companyId,capability:serviceInitialPhysicalStockCapabilities[0],additionalCapabilities:serviceInitialPhysicalStockCapabilities.slice(1),qualityWitness:null,initialWitness:null,manufacturingWitness:null,serviceWitness,posWitness:null,purpose,actor,targetId:id,witness};}
  if(pos){const posWitness=await posInitialPhysicalStockCountSource(database,actor,id);if(!posWitness)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original POS physical Count source is unavailable.');return {companyId:actor.companyId,capability:posInitialPhysicalStockCapabilities[0],additionalCapabilities:posInitialPhysicalStockCapabilities.slice(1),qualityWitness:null,initialWitness:null,manufacturingWitness:null,posWitness,serviceWitness:null,purpose,actor,targetId:id,witness};}
  if(manufacturing){const manufacturingWitness=await manufacturingInitialPhysicalStockCountSource(database,actor,id);if(!manufacturingWitness)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Manufacturing physical Count source is unavailable.');return {companyId:actor.companyId,capability:manufacturingInitialPhysicalStockCapabilities[0],additionalCapabilities:manufacturingInitialPhysicalStockCapabilities.slice(1),qualityWitness:null,initialWitness:null,manufacturingWitness,posWitness:null,serviceWitness:null,purpose,actor,targetId:id,witness};}
  if(initial){const initialWitness=await initialPhysicalStockCountSource(database,actor,id);if(!initialWitness)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Initial Physical Stock Count source is unavailable.');return {companyId:actor.companyId,capability:initialPhysicalStockCapabilities[0],additionalCapabilities:initialPhysicalStockCapabilities.slice(1),qualityWitness:null,initialWitness,manufacturingWitness:null,posWitness:null,serviceWitness:null,purpose,actor,targetId:id,witness};}
- const base=await readPurchasedAccesses(database,await commercePackageEnforcementMode(),actor.companyId,["supply.counts"]),qualityWitness=base["supply.counts"].codes[purpose]!=="GRANTED"?await database.prepare(disposalImage).bind(id,actor.companyId).first<string>("image"):null;
+ const base=await readPurchasedAccesses(database,await commercePackageEnforcementMode(),actor.companyId,["supply.counts"]),qualityWitness=base["supply.counts"].codes[purpose]!=="GRANTED"?await countAttachmentQualityImage(database,id,actor.companyId):null;
  return {companyId:actor.companyId,capability:qualityWitness?"sales.orders":"supply.counts",additionalCapabilities:qualityWitness?["inventory.stock-core"]:[],qualityWitness,initialWitness:null,manufacturingWitness:null,posWitness:null,serviceWitness:null,purpose,actor,targetId:id,witness};
 }
 /** The original Files policy authorizes first, including review phase and Legal
@@ -49,8 +47,8 @@ export async function authorizeCountAttachmentPurchase(database:SqlDatabase,acto
 }
 export async function countAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly CountAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==="disabled"&&!scopes.some(scope=>scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness))return [];
- const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(id=>companyPurchaseReadLocks(database,id));
- return [...(scopes.some(scope=>scope.serviceWitness)?[database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),...serviceInitialPhysicalStockSourceLeases(database)]:[]),...(scopes.some(scope=>scope.posWitness)?[database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),...posInitialPhysicalStockSourceLeases(database)]:[]),...(scopes.some(scope=>scope.manufacturingWitness)?[database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),...manufacturingInitialPhysicalStockSourceLeases(database)]:[]),...locks.map(items=>items[0]),...qualityPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
+ const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(id=>companyPurchaseReadLocks(database,id)),packageGrants=scopes.some(scope=>scope.serviceWitness||scope.posWitness||scope.manufacturingWitness)?await nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],database):[];
+ return [...(scopes.some(scope=>scope.serviceWitness)?[...packageGrants,...serviceInitialPhysicalStockSourceLeases(database)]:[]),...(scopes.some(scope=>scope.posWitness)?[...packageGrants,...posInitialPhysicalStockSourceLeases(database)]:[]),...(scopes.some(scope=>scope.manufacturingWitness)?[...packageGrants,...manufacturingInitialPhysicalStockSourceLeases(database)]:[]),...locks.map(items=>items[0]),...qualityPurchaseSourceReadLocks(database),...locks.flatMap(items=>items.slice(1))];
 }
 export async function countAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly CountAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(!scopes.length||mode==="disabled"&&!scopes.some(scope=>scope.initialWitness||scope.manufacturingWitness||scope.posWitness||scope.serviceWitness))return undefined;
@@ -63,8 +61,8 @@ export async function countAttachmentCommandBoundary(database:SqlDatabase,scopes
    ...(scope.serviceWitness?[assertion(database,key,'count-file-service-source',attachmentSourceProofExistsSql(serviceInitialPhysicalStockCountSourceRows,'service_source',['field_service','inventory','finance'].map(module=>scheduledFeaturePredicate('service_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.serviceWitness])]:[]),
    ...(scope.posWitness?[assertion(database,key,'count-file-pos-source',attachmentSourceProofExistsSql(posInitialPhysicalStockCountSourceRows,'pos_source',['pos','inventory','finance'].map(module=>scheduledFeaturePredicate('pos_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.posWitness])]:[]),
    ...(scope.manufacturingWitness?[assertion(database,key,'count-file-manufacturing-source',attachmentSourceProofExistsSql(manufacturingInitialPhysicalStockCountSourceRows,'manufacturing_source',['manufacturing','inventory','finance'].map(module=>scheduledFeaturePredicate('manufacturing_source.company_id',module)).join(' AND ')),[scope.targetId,scope.companyId,scope.manufacturingWitness])]:[]),
-   ...(scope.qualityWitness?[assertion(database,key,"count-file-quality-source",`(${disposalImage})=?`,[scope.targetId,scope.companyId,scope.qualityWitness])]:[]),
-   assertion(database,key,"count-file-owner",`(${image})=?`,[scope.targetId,scope.companyId,scope.witness]),
+   ...(scope.qualityWitness?[nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE,key,"count-file-quality-source",[scope.targetId,scope.companyId,scope.qualityWitness])]:[]),
+   nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,key,"count-file-owner",[scope.targetId,scope.companyId,scope.witness]),
    assertion(database,key,"count-file-authority",`EXISTS(SELECT 1 FROM ${countAuthorityScopeSql('count_file_scope')} WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND ?::text IS NULL AND (${assignmentReadSql("count_file_scope","inventory.prepare")} OR ${assignmentReadSql("count_file_scope","inventory.approve")}))`,[scope.targetId,scope.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role]),
    clearWorkflowCommandAssertions(database, key)];
  });

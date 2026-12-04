@@ -77,11 +77,12 @@ describe('Inventory read-tail r46 dedupe', () => {
     expect(cal.match(/inList\(/g) ?? []).toHaveLength(2);
     expect(cal).toContain("import {clockCteSql,inList} from './read-tail-sql'");
     const att = adapter('attachment-read-sources.ts');
-    expect(att).toContain("${inList('lot.id')}");
+    expect(att).toContain('attachmentLotImage(database,companyId,native.lot_ids)');
+    expect(att).not.toContain("${inList('lot.id')}");
     expect(att).not.toContain('lot.id IN(SELECT jsonb_array_elements_text(?::jsonb))');
-    expect(att).toContain('.bind(companyId,JSON.stringify(native.lot_ids))');
+    expect(att).not.toContain('.bind(companyId,JSON.stringify(native.lot_ids))');
     const native = readFileSync(resolve(srcRoot, 'adapters/native_command_sql.rs'), 'utf8');
-    expect(native).toContain('l.id IN(SELECT jsonb_array_elements_text(?::jsonb))');
+    expect(native).toContain('lot.id IN (SELECT jsonb_array_elements_text(?::jsonb))');
   });
 
   test('f4: locks, count sources/adapters, native registry and r11-r45 helpers stay untouched', () => {
@@ -138,7 +139,7 @@ describe('Inventory read-tail r46 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(272);
+    expect(total).toBe(261);
     expect(total).toBeLessThan(299);
   });
 });

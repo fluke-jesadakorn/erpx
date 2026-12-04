@@ -34,7 +34,6 @@ describe('Inventory read-tail r29 parameterized record-id existence dedupe', () 
     const sites: [file: string, table: string][] = [
       ['transfer-record-purchases.ts', 'inventory_transfers'],
       ['transfer-record-purchases.ts', 'inventory_transit'],
-      ['count-record-purchases.ts', 'inventory_counts'],
       ['landed-cost-record-purchases.ts', 'inventory_landed_costs'],
     ];
     for (const [file, table] of sites) {
@@ -43,10 +42,14 @@ describe('Inventory read-tail r29 parameterized record-id existence dedupe', () 
       expect(text).toContain(`database.prepare(recordIdExistsSql("${table}"))`);
       expect(text).not.toMatch(lockRe);
     }
+    const countRecord = src('count-record-purchases.ts');
+    expect(countRecord).not.toContain('database.prepare(recordIdExistsSql("inventory_counts"))');
+    expect(countRecord).toContain('countRecordExists(database,id)');
+    expect(countRecord).not.toMatch(lockRe);
     const transfer = src('transfer-record-purchases.ts');
     expect((transfer.match(/recordIdExistsSql\(/g) ?? []).length).toBe(2); // 2 calls + 1 import
     expect((transfer.match(/\.bind\(id\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    for (const file of ['count-record-purchases.ts', 'landed-cost-record-purchases.ts']) {
+    for (const file of ['landed-cost-record-purchases.ts']) {
       expect((src(file).match(/recordIdExistsSql\(/g) ?? []).length).toBeGreaterThanOrEqual(1);
     }
   });

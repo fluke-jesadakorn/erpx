@@ -47,7 +47,7 @@ describe('Inventory read-tail r15 parameterized-family dedupe', () => {
       expect(text, name).not.toMatch(inline);
       calls += (text.match(/\$\{child(?:Join)?JsonAggSql\(/g) ?? []).length;
     }
-    expect(calls).toBe(37);
+    expect(calls).toBe(35);
   });
 
   test('retirement:ts-statements stays strictly below the r15 BEFORE=463 baseline', () => {

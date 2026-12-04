@@ -115,7 +115,7 @@ describe('Inventory read-tail r58 count-line stock head dedupe', () => {
     // into one owner-local renderer: 2 source tokens -> 1, i.e. 295 -> 294.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(272);
+    expect(total).toBe(261);
     expect(total).toBeLessThan(294);
   });
 });

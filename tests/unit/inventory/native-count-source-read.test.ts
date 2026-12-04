@@ -2,8 +2,9 @@ import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 vi.mock('server-only',()=>({}));
-import {INVENTORY_RD_COUNT_SOURCE_ROW,INVENTORY_RD_SERVICE_INITIAL_COUNT_ROW,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
+import {INVENTORY_RD_COUNT_SOURCE_ROW,INVENTORY_RD_SERVICE_INITIAL_COUNT_ROW,INVENTORY_GUARD_COUNT_FILE_OWNER,INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,nativeInventoryGuard,nativeInventoryLock,nativeInventoryReadFirst} from '../../../modules/inventory/server/src/adapters/native-inventory-read';
 import {serviceInitialCountExists,nativeServiceCountPersistedMarker} from '../../../modules/inventory/server/src/adapters/native-service-count-source';
+import {attachmentLotImage,countAttachmentImage,countAttachmentQualityImage,countRecordExists,stockHistoryExists} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
 import {countStatus} from '../../../modules/inventory/server/src/adapters/native-count-status';
 import {purchaseReplayExists,commandReplayExists} from '../../../modules/inventory/server/src/adapters/native-replay-probe';
 import {lotBalanceVersion,transferStatus} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
@@ -377,5 +378,121 @@ describe('native Inventory scoped-field point reads',()=>{
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
     expect(rust).toContain(`"${LOT_VERSION}"`);
     expect(rust).toContain(`"${TRANSFER_STATUS}"`);
+  });
+});
+
+const ATTACHMENT_IMAGE='SELECT jsonb_build_object(\'count\',to_jsonb(count_file_source)-\'version\'-\'updated_at\')::text image FROM inventory_counts count_file_source WHERE id=? AND company_id=?';
+const ATTACHMENT_QUALITY_IMAGE='SELECT to_jsonb(disposal)::text image FROM (quality_rows) disposal WHERE id=? AND company_id=? AND kind=\'customer-return\'';
+const LOTS_IMAGE='SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id)::text image FROM inventory_lots lot WHERE lot.company_id=? AND lot.id IN (SELECT jsonb_array_elements_text(?::jsonb))';
+const STOCK_HISTORY='SELECT false history';
+const COUNT_RECORD='SELECT 1 FROM inventory_counts WHERE id=?';
+const PACKAGE_GRANT_LOCK='LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE';
+
+describe('native Inventory count-attachment reads, guards and locks',()=>{
+  const envKey='ERPX_NATIVE_INVENTORY_CONFIG';
+  const original=process.env[envKey];
+  beforeEach(()=>{
+    process.env[envKey]=JSON.stringify({privateBaseUrl:'http://127.0.0.1:44991',timeoutMs:1000,
+      holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001',companyId:'company'}]});
+  });
+  afterEach(()=>{
+    if(original===undefined)delete process.env[envKey]; else process.env[envKey]=original;
+    vi.unstubAllGlobals();
+  });
+  const fakeDb=(rows:unknown[])=>{
+    const prepared:{sql:string;values:unknown[]}[]=[];
+    const db={
+      prepare(sql:string){return {bind(...values:unknown[]){prepared.push({sql,values});return this;},async first(){return rows[0]??null;},async all(){return {results:rows,success:true,meta:{changes:0,duration:0}};},async run(){return {results:[],success:true,meta:{changes:1,duration:0}};},async raw(){return [];}};},
+      async batch(){return [{results:rows,success:true,meta:{changes:0,duration:0}}];},
+      async exec(){return {count:0,duration:0};},
+    };
+    return {db,prepared};
+  };
+  const stub=(sql:string,captured:{kind:string;values:unknown[];operation?:string}[]=[])=>{
+    vi.stubGlobal('fetch',vi.fn(async (_url:URL,init:RequestInit)=>{
+      const body=JSON.parse(String(init.body)) as {kind:string;values:unknown[];operation?:string};
+      captured.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql,values:body.operation?['key-1',body.operation,...body.values]:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    }));
+    return captured;
+  };
+
+  it('plans each owner image/probe read in Rust and executes it on the caller unit',async()=>{
+    const image=stub(ATTACHMENT_IMAGE),{db:imageDb,prepared:imagePrepared}=fakeDb([{image:'count-image'}]);
+    expect(await countAttachmentImage(imageDb as never,'count-1','company')).toBe('count-image');
+    expect(image.map(x=>x.kind)).toEqual(['inventory_rd_count_attachment_image']);
+    expect(image.map(x=>x.values)).toEqual([['count-1','company']]);
+    expect(imagePrepared).toEqual([{sql:ATTACHMENT_IMAGE,values:['count-1','company']}]);
+
+    const quality=stub(ATTACHMENT_QUALITY_IMAGE),{db:qualityDb}=fakeDb([{image:'quality-image'}]);
+    expect(await countAttachmentQualityImage(qualityDb as never,'count-1','company')).toBe('quality-image');
+    expect(quality.map(x=>x.kind)).toEqual(['inventory_rd_count_attachment_quality_image']);
+
+    const lots=stub(LOTS_IMAGE),{db:lotsDb,prepared:lotsPrepared}=fakeDb([{image:'lots-image'}]);
+    expect(await attachmentLotImage(lotsDb as never,'company',['lot-1','lot-2'])).toBe('lots-image');
+    expect(lots.map(x=>x.kind)).toEqual(['inventory_rd_attachment_lot_image']);
+    expect(lots.map(x=>x.values)).toEqual([['company',JSON.stringify(['lot-1','lot-2'])]]);
+    expect(lotsPrepared).toEqual([{sql:LOTS_IMAGE,values:['company',JSON.stringify(['lot-1','lot-2'])]}]);
+
+    const history=stub(STOCK_HISTORY),{db:historyDb}=fakeDb([{history:true}]);
+    expect(await stockHistoryExists(historyDb as never,'w1','p1','count-x')).toBe(true);
+    expect(history.map(x=>x.kind)).toEqual(['inventory_rd_stock_history_exists']);
+    expect(history.map(x=>x.values)).toEqual([['w1','p1','w1','p1','w1','p1','w1','p1','w1','p1','w1','p1','count-x','count-x']]);
+
+    const record=stub(COUNT_RECORD),{db:recordDb}=fakeDb([{1:1}]);
+    expect(await countRecordExists(recordDb as never,'count-1')).toBe(true);
+    expect(record.map(x=>x.kind)).toEqual(['inventory_rd_count_record_exists']);
+    expect(record.map(x=>x.values)).toEqual([['count-1']]);
+  });
+
+  it('plans the owner assertion and lock in Rust and runs them on the caller unit',async()=>{
+    const guard=stub('INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (owner_image)=? THEN 1 ELSE 0 END)');
+    const {db:guardDb,prepared:guardPrepared}=fakeDb([]);
+    await nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,'count-file-before:key-1','count-file-owner',['count-1','company','witness']).withContext({db:guardDb as never,companyId:'company'}).run();
+    expect(guard.map(x=>x.kind)).toEqual([INVENTORY_GUARD_COUNT_FILE_OWNER]);
+    expect(guard.map(x=>x.operation)).toEqual(['count-file-owner']);
+    expect(guard.map(x=>x.values)).toEqual([['count-1','company','witness']]);
+    expect(guardPrepared).toEqual([{sql:'INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN (owner_image)=? THEN 1 ELSE 0 END)',values:['key-1','count-file-owner','count-1','company','witness']}]);
+
+    const lock=stub(PACKAGE_GRANT_LOCK);
+    const {db:lockDb,prepared:lockPrepared}=fakeDb([]);
+    expect((await nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],lockDb as never)).length).toBe(1);
+    expect(lock.map(x=>x.kind)).toEqual([INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS]);
+    expect(lockPrepared).toEqual([{sql:PACKAGE_GRANT_LOCK,values:[]}]);
+  });
+
+  it('fails closed when the native guard or lock plan is unavailable',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async ()=>new Response('down',{status:503})));
+    const {db}=fakeDb([]);
+    await expect(nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS,[],db as never)).rejects.toMatchObject({status:503});
+    await expect(nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER,'count-file-before:key-1','count-file-owner',['count-1','company','witness']).run()).rejects.toMatchObject({status:503});
+  });
+
+  it('deleted the retired SQL and pinned the Rust plans and guard/lock kinds',()=>{
+    const source=readFileSync(`${root}/modules/inventory/server/src/adapters/count-attachment-purchases.ts`,'utf8');
+    expect(source).not.toContain('const image="SELECT jsonb_build_object');
+    expect(source).not.toContain('disposalImage');
+    expect(source).not.toContain('LOCK TABLE company_package_grants');
+    expect(source).toContain('nativeInventoryLock(INVENTORY_LOCK_COMPANY_PACKAGE_GRANTS');
+    expect(source).toContain('nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_OWNER');
+    expect(source).toContain('nativeInventoryGuard(INVENTORY_GUARD_COUNT_FILE_QUALITY_SOURCE');
+    const attachment=readFileSync(`${root}/modules/inventory/server/src/adapters/attachment-read-sources.ts`,'utf8');
+    expect(attachment).toContain('attachmentLotImage(database,companyId,native.lot_ids)');
+    expect(attachment).toContain('attachmentQualityImage(database,id,companyId)');
+    const formals=readFileSync(`${root}/modules/inventory/server/src/adapters/initial-physical-stock-count.ts`,'utf8');
+    expect(formals).not.toContain('stockHistoryExistsSql');
+    expect(formals).toContain('stockHistoryExists(database,warehouseId,productId,except)');
+    expect(readFileSync(`${root}/modules/inventory/server/src/adapters/read-tail-sql.ts`,'utf8')).not.toContain('stockHistoryExistsSql');
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    for(const kind of [
+      'inventory_rd_count_attachment_image','inventory_rd_count_attachment_quality_image',
+      'inventory_rd_attachment_quality_image','inventory_rd_attachment_lot_image',
+      'inventory_rd_stock_history_exists','inventory_rd_count_record_exists',
+      'inventory_guard_count_file_quality_source','inventory_guard_count_file_owner',
+      'inventory_lock_company_package_grants',
+    ]) expect(rust).toContain(`"${kind}"`);
+    expect(rust).toContain('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE');
+    expect(rust).toContain("SELECT to_jsonb(disposal)::text image FROM (");
+    expect(rust).toContain('SELECT 1 FROM inventory_counts WHERE id=?');
   });
 });
