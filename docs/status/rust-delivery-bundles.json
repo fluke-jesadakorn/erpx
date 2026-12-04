@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27380,
+    "revision": 27385,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T13:34:33.473Z",
-      "expiresAt": "2026-12-04T14:04:33.473Z",
+      "heartbeatAt": "2026-12-04T13:43:05.648Z",
+      "expiresAt": "2026-12-04T14:13:05.648Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,13 +112111,13 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T13:34:33.473Z",
-          "expiresAt": "2026-12-04T14:04:33.473Z",
+          "heartbeatAt": "2026-12-04T13:43:05.648Z",
+          "expiresAt": "2026-12-04T14:13:05.648Z",
           "generation": 288
         },
-        "baseSha": "3b97a92fbf18d29ab83543518f48e37d126d688a",
-        "implementedCommit": "8514bb15acd605839f2a44ff3d916658e01eda53",
-        "lastPushedSha": "8514bb15acd605839f2a44ff3d916658e01eda53",
+        "baseSha": "e3762e5108bc5826a472079be8b27756eb2f3f4d",
+        "implementedCommit": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
+        "lastPushedSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -113278,6 +113278,35 @@
             "result": "failed",
             "sourceSha": "8514bb15acd605839f2a44ff3d916658e01eda53",
             "detail": "3708 static sites; Files 20."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-portal-support-evidence-postgres.integration",
+            "result": "passed",
+            "sourceSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
+            "detail": "2 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=customer_authority.portal-read-parity-postgres.integration",
+            "result": "passed",
+            "sourceSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "b5ce0217ad5fdae495d0591c179672a835e2cb98",
+            "detail": "3696 static sites; Files 18."
           }
         ],
         "retainedLegacy": [],
@@ -113290,7 +113319,7 @@
           "reason": "handoff",
           "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "Collaboration message source read native at 8514bb15acd605839f2a44ff3d916658e01eda53; Files 21 -> 20.",
+        "nextAction": "Portal file rows use fixed reads plus purchase-allowed checks at b5ce0217ad5fdae495d0591c179672a835e2cb98; audit 3698 -> 3696, Files 18.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -235729,17 +235758,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T13:39:03.420Z",
+          "heartbeatAt": "2026-12-04T13:43:05.648Z",
+          "expiresAt": "2026-12-04T14:13:05.648Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-finance",
@@ -238743,17 +238779,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T13:39:04.030Z",
+          "heartbeatAt": "2026-12-04T13:43:05.648Z",
+          "expiresAt": "2026-12-04T14:13:05.648Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-customer_authority",
@@ -289591,17 +289634,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 1,
+        "in_progress": 3,
         "ready_for_integration": 31,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 621,
+        "blocked": 619,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T13:34:34.383Z",
+    "updatedAt": "2026-12-04T13:43:06.112Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
