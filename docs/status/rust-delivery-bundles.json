@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27266,
+    "revision": 27270,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-g",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T07:38:35.199Z",
-      "heartbeatAt": "2026-12-04T08:21:18.916Z",
-      "expiresAt": "2026-12-04T08:51:18.916Z",
+      "heartbeatAt": "2026-12-04T08:31:52.839Z",
+      "expiresAt": "2026-12-04T09:01:52.839Z",
       "generation": 287,
       "tokenHash": "18bc964e064edda26b74b6d510984f9aeb4222c58fa5959fec460dca0beb34c6"
     },
@@ -30150,9 +30150,9 @@
         ],
         "status": "blocked",
         "claim": null,
-        "baseSha": "ae89be7d1fe94b0ade901da0ddc103cf070b0813",
-        "implementedCommit": "b4941582549324fe84c476b30a343c18d20beb60",
-        "lastPushedSha": "b4941582549324fe84c476b30a343c18d20beb60",
+        "baseSha": "e5a3b58a3cde6cd85f7daf6437a79c86cd0fd7c7",
+        "implementedCommit": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+        "lastPushedSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --offline",
@@ -31382,6 +31382,51 @@
             "result": "reviewed",
             "sourceSha": "b4941582549324fe84c476b30a343c18d20beb60",
             "detail": "736 Next API route files remain."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+            "detail": "277 passed; 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=people_payroll.self-service-journeys.integration",
+            "result": "passed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+            "detail": "39/39 passed after the evaluation guards, compensation reads and advisory lock moved to owner plans."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+            "detail": "4037 static sites (was 4065); strict --check still exits 1."
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+            "detail": "executeCommand call sites remain 0."
+          },
+          {
+            "command": "find apps -path '*/src/app/api/*' -name route.ts | wc -l",
+            "result": "reviewed",
+            "sourceSha": "28d9472ad953a1e401b12a7eb86aa719ea8f6985",
+            "detail": "736 Next API route files remain."
           }
         ],
         "retainedLegacy": [
@@ -31399,14 +31444,14 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "At b49415825 the strict audit is 4070 (from 4084), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: remaining dynamic adjustment sites, then people-evaluation and files clusters.",
+        "nextAction": "At 28d9472ad the strict audit is 4037 (from 4065), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: the next reachable owner cluster and route retirement.",
         "handoff": {
           "runId": "run-20261204-g5-lead-g",
           "agentId": "g5-lead",
-          "at": "2026-12-04T08:21:20.241Z",
+          "at": "2026-12-04T08:31:54.152Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "At b49415825 the strict audit is 4070 (from 4084), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: remaining dynamic adjustment sites, then people-evaluation and files clusters."
+          "nextAction": "At 28d9472ad the strict audit is 4037 (from 4065), self-service is 39/39, People Payroll lib tests are 277/277, executeCommand is 0 and 736 routes remain. Next: the next reachable owner cluster and route retirement."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -288009,7 +288054,7 @@
       }
     },
     "lastCoordinatorGeneration": 287,
-    "updatedAt": "2026-12-04T08:21:20.247Z",
+    "updatedAt": "2026-12-04T08:31:54.158Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
