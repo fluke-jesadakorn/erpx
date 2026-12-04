@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27152,
+    "revision": 27158,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261204-g5-lead-b",
-      "agentId": "lead",
-      "startedAt": "2026-12-03T22:10:37.296Z",
-      "heartbeatAt": "2026-12-03T22:10:37.296Z",
-      "expiresAt": "2026-12-03T22:40:37.297Z",
-      "generation": 282,
-      "tokenHash": "2157c5dc4e1a93283b8f652d39e171ff3dee99921b876db7011dbb06d05dd87f"
+      "runId": "run-20261204-g5-lead-c",
+      "agentId": "g5-lead",
+      "startedAt": "2026-12-04T01:40:25.573Z",
+      "heartbeatAt": "2026-12-04T01:49:18.628Z",
+      "expiresAt": "2026-12-04T02:19:18.628Z",
+      "generation": 283,
+      "tokenHash": "184d4737d152e379ef696d13d181172774352a8654f8bfb4da1d728eab32d222"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -286274,15 +286274,127 @@
         "resources": [
           "owner:identity_access"
         ],
-        "status": "pending",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "750e85476fe442d46f75636cec8475d4357f2f63",
+        "implementedCommit": "168c857d8643615726c49a0d80e40705a5233448",
+        "lastPushedSha": "168c857d8643615726c49a0d80e40705a5233448",
+        "checks": [
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "tsc --noEmit and tests/config/tsconfig.json"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t \"provider context\"",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "7/7 provider-context tests including the 0036 old-schema oracle"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "before": 1,
+            "after": 0,
+            "detail": "Deleted provider-context-selection.ts and its package export; authorization consumes the native selectedId"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "4327 -> 4326; strict --check still red at 4326 reachable sites, G5 remains open"
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "executeCommand call sites remain 0"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "tsc --noEmit and tests/config/tsconfig.json"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t \"provider context\"",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "7/7 provider-context tests including the 0036 old-schema oracle"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "before": 1,
+            "after": 0,
+            "detail": "Deleted provider-context-selection.ts and its package export; authorization consumes the native selectedId"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "4327 -> 4326; strict --check still red at 4326 reachable sites, G5 remains open"
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "executeCommand call sites remain 0"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "tsc --noEmit and tests/config/tsconfig.json"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=identity_access.product-sso.integration -- -t \"provider context\"",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "7/7 provider-context tests including the 0036 old-schema oracle"
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "before": 1,
+            "after": 0,
+            "detail": "Deleted provider-context-selection.ts and its package export; authorization consumes the native selectedId"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "4327 -> 4326; strict --check still red at 4326 reachable sites, G5 remains open"
+          },
+          {
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448",
+            "detail": "executeCommand call sites remain 0"
+          },
+          {
+            "command": "bun scripts/testing/rust-migration-work.ts validate",
+            "result": "passed",
+            "sourceSha": "168c857d8643615726c49a0d80e40705a5233448"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Add a native selected-assignment read to the provider-context owner, switch authorization.ts and the old-schema oracle to it, delete provider-context-selection.ts, and rerun the identity-focused suites plus the strict SQL audit.",
+        "nextAction": "Native provider-context selectedId is the only Admin selection source; strict audit remains 4326 and G5 stays open.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -286758,20 +286870,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2632,
-      "migratedPackets": 1961,
+      "migratedPackets": 1962,
       "statusCounts": {
-        "pending": 18,
+        "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 24,
         "integrating": 0,
-        "migrated": 1961,
+        "migrated": 1962,
         "blocked": 629,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 282,
-    "updatedAt": "2026-12-03T22:26:55.819Z",
+    "lastCoordinatorGeneration": 283,
+    "updatedAt": "2026-12-04T01:49:44.717Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
@@ -286779,10 +286891,10 @@
       "summary": "Restored the private API Finance purchase-mode callers, rebuilt the feature-enabled erpx-server, and isolated the provider-context P0: the TS select holds Control locks while calling the native identity write, which opens a second transaction and times out at 10s (IDENTITY_OWNER_WRITE_UNAVAILABLE). retire.identity_access.next-read-family-2 now carries the native read/select transaction plan and expanded paths. Quick-access SSR remains retired (audit 4344). A1 acceptance and production traffic remain deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261204-g5-lead-a",
-      "runId": "run-20261204-g5-lead-b",
-      "at": "2026-12-03T22:10:37.297Z",
-      "reason": "Coordinator lease expired during the Leave HTTP transport proof; reviewed WIP (d220cd49d pushed, scratch proof complete) and no competing coordinator process",
+      "previousRunId": "run-20261204-g5-lead-b",
+      "runId": "run-20261204-g5-lead-c",
+      "at": "2026-12-04T01:40:25.574Z",
+      "reason": "Stale coordinator expired; reviewed WIP; previous run stopped.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
