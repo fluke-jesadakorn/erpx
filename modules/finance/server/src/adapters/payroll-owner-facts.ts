@@ -10,7 +10,7 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES} from './native-finance-read';
 export function payrollFinanceFacts(database: SqlDatabase) {
-    return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return nativeFinanceReadAll(FINANCE_RD_BOOK_ACTIVE_CHARTS,[companyId],database); },
+    return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_BOOK_ACTIVE_CHARTS,[companyId],database); },
         readPayrollPostingOptionsChartsperiodsmappingsgroups2(companyId: string) { return database.prepare(OPEN_PERIOD_LIST_SQL).bind(companyId).all(); },
         readPayrollPostingOptionsAccounts(companyId: string, chartIds: string[]) { return database.prepare(`SELECT id,chart_id,code,name,category,currency FROM finance_accounts WHERE company_id=? AND status='active' AND chart_id IN (${chartIds.map(() => "?").join(",")}) ORDER BY code`).bind(companyId, ...chartIds).all(); },
         readResolvePayrollPostPeriods(companyId: string, dateHint: string, dateHint2: string) {
