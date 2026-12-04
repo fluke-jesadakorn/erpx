@@ -28,23 +28,22 @@ describe('Projects read-tail r33 point-read head and owner-or-member dedupe', ()
     }
   });
 
-  test('all three call sites compose the helper and keep their tails, binds and locks unchanged', () => {
+  test('the three retired call sites delegate to native reads and the fixed guard', () => {
     const entry = src('product-entry.ts');
-    expect(entry).toContain("import {projectPointReadHead} from './read-tail-r33';");
-    expect(entry).toContain("${projectPointReadHead('version','assignments','user_id')} AND company_id=? AND role=?");
+    expect(entry).toContain('PROJECTS_RD_ASSIGNMENT_VERSION');
+    expect(entry).not.toContain("projectPointReadHead('version','assignments','user_id')");
     expect(entry).not.toContain('SELECT version FROM assignments WHERE id=? AND user_id=?');
-    expect(entry).toContain('.bind(actor.assignmentId,actor.userId,actor.companyId,actor.role)');
 
     const descriptor = src('attachments-policy-facts.ts');
-    expect(descriptor).toContain("import {projectPointReadHead} from './read-tail-r33';");
-    expect(descriptor).toContain("projectPointReadHead(`company_id,${branch} AS branch_id,${department} AS department_id,${version} AS version`,descriptor.table,'company_id')");
+    expect(descriptor).toContain('PROJECTS_RD_ATTACHMENT_PROJECT_DESCRIPTOR');
+    expect(descriptor).toContain('PROJECTS_RD_ATTACHMENT_PROJECT_OWNER');
+    expect(descriptor).not.toContain('projectPointReadHead(');
     expect(descriptor).not.toContain('FROM ${descriptor.table} WHERE id=? AND company_id=?${extra}');
-    expect(descriptor).toContain('.bind(facts.targetId,facts.companyId)');
-    expect(descriptor).toContain('${projectMemberExistsSql()}');
 
     const service = src('attachments-service-facts.ts');
-    expect(service).toContain("import { projectPointReadHead } from './read-tail-r33';");
-    expect(service).toContain("EXISTS(${projectPointReadHead('1',item.table,'company_id')} AND version=?${item.extra ? ` AND ${item.extra}` : \"\"})");
+    expect(service).toContain('PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION');
+    expect(service).toContain('nativeProjectGuard');
+    expect(service).not.toContain('projectPointReadHead(');
     expect(service).not.toContain('EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?');
     expect(service).toContain('[targetId, companyId, version]');
     expect(service).toContain('versionStep');
@@ -94,6 +93,6 @@ describe('Projects read-tail r33 point-read head and owner-or-member dedupe', ()
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
   });
 });

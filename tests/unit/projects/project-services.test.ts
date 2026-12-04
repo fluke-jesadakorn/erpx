@@ -662,14 +662,14 @@ it('keeps one shared definition per byte-identical Projects collaboration-home S
  expect(count('WITH project_audience_clock AS MATERIALIZED(${clockNowMsHead()})')).toBe(1);
  expect(count('WITH project_audience_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)')).toBe(0);
  expect(source).toContain("import {clockNowMsHead} from './read-tail-r41';");
- expect(count('${projectMemberScopeSql}')).toBe(2);
+ expect(count('${projectMemberScopeSql}')).toBe(1);
  expect(count('${workforceActorScope}')).toBe(2);
  expect(count('${projectAudienceClock}')).toBe(2);
  expect(count('${membersJsonSql}')).toBe(1);
  expect(count("projectAssignmentScopeSql('workforce_actor_scope')")).toBe(1);
  expect(source).toContain("const projectsIdTitleOptions = 'SELECT p.id,p.title FROM staff_projects p';");
  expect(count('SELECT p.id,p.title FROM staff_projects p')).toBe(1);
- expect(count('${projectsIdTitleOptions}')).toBe(2);
+ expect(count('${projectsIdTitleOptions}')).toBe(1);
 });
 it('keeps one byte-identical member-scope guard for the Projects assertion readers',async()=>{
  const {readFile}=await import('node:fs/promises');

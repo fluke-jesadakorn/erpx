@@ -59,20 +59,21 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
     expect(tp).toContain("staffTaskPointHead('id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version')}${lock?' FOR UPDATE':''}");
     expect(tp).toContain('${lock?\' FOR UPDATE\':\'\'}');
     expect(tp).toContain('.bind(id,actor.companyId).first<TaskSource>()');
-    expect(tp).toContain('staffTaskPointHead("(to_jsonb(t)-\'updated_at\')::text image",\'t\')');
-    expect(tp).toContain('.bind(command.id,actor.companyId).first<string>(\'image\')');
+    expect(tp).toContain('PROJECTS_RD_TASK_IMAGE');
+    expect(tp).not.toContain('staffTaskPointHead("(to_jsonb(t)-\'updated_at\')::text image"');
+    expect(tp).not.toContain('.bind(command.id,actor.companyId).first<string>(\'image\')');
     expect(tp).not.toContain('FROM staff_tasks WHERE id=? AND company_id=?${lock?');
 
     const st = src('scheduled-tasks.ts');
     expect(st).toContain('staffTaskPointHead,staffProjectByRefHead');
-    expect(st).toContain("staffProjectByRefHead('to_jsonb(p)','p','t.project_id','t.company_id')");
     expect(st).toContain("staffProjectByRefHead('p.owner_user_id','p','t.project_id','t.company_id')");
-    expect(st).toContain("::text image`,'t','t.')}");
+    expect(st).toContain('PROJECTS_RD_TASK_ALERT_IMAGE');
+    expect(st).not.toContain("staffProjectByRefHead('to_jsonb(p)','p','t.project_id','t.company_id')");
+    expect(st).not.toContain("::text image`,'t','t.')}");
     expect(st).toContain("'t','t.')} FOR UPDATE OF t");
-    expect(st).not.toContain(`::text image FROM staff_tasks t WHERE t.id=? AND t.company_id=?\`;`);
     expect(st).toContain(' FOR UPDATE OF t`)');
     expect(st).toContain('.bind(target.id,target.companyId).first<{project_id:string|null;version:number;');
-    expect(st).toContain('.bind(target.id,target.companyId).first<string>(\'image\')');
+    expect(st).not.toContain('.bind(target.id,target.companyId).first<string>(\'image\')');
     expect(st).toContain('FOR SHARE');
   });
 
@@ -126,6 +127,6 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
     };
     walk(srcRoot);
     // r33 left 105. Family A 4->1 removes 3; Family B 7->1 removes 6: 105-9 = 96.
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
   });
 });

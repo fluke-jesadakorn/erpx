@@ -109,18 +109,15 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     expect(pr).toContain("export const projectMemberScopeGuard = (scope: string) => projectPointReadSql('existence','member-guard',scope);");
     expect(pr).not.toContain('`EXISTS(SELECT 1 FROM staff_projects p WHERE p.id=?');
     const pu = src('purchases.ts');
-    expect(pu).toContain("import {projectPointReadSql} from './read-tail-r39';");
-    expect(pu).toContain("projectPointReadSql('purchase-source','purchase',`(NOT ?::boolean OR p.owner_user_id=? OR ${projectMemberExistsSql()})`)");
+    expect(pu).toContain('PROJECTS_RD_PURCHASE_SOURCE');
+    expect(pu).not.toContain("projectPointReadSql('purchase-source'");
     expect(pu).not.toContain('`SELECT p.id,p.company_id,p.branch_id,p.department_id,p.owner_user_id FROM staff_projects p');
-    expect(pu).toContain('.bind(id,actor.companyId,member,actor.userId,actor.userId).first<Source>()');
+    expect(pu).not.toContain('.bind(id,actor.companyId,member,actor.userId,actor.userId).first<Source>()');
     const at = src('attachments-policy-facts.ts');
-    expect(at).toContain("import {projectPointReadSql} from './read-tail-r39';");
-    expect(at).toContain("projectPointReadSql('attachment-owner','attachment',`(iam_same_person(p.owner_user_id,?,p.company_id) OR ${projectMemberExistsSql()})`)");
+    expect(at).toContain('PROJECTS_RD_ATTACHMENT_PROJECT_OWNER');
+    expect(at).not.toContain("projectPointReadSql('attachment-owner'");
     expect(at).not.toContain('`SELECT p.company_id,p.branch_id,p.department_id,p.version,p.lifecycle_status,');
-    expect(at).toContain('.bind(facts.userId,facts.targetId,facts.companyId,facts.userId,facts.userId)');
-    // r33 point-read head is untouched: only readDescriptor still uses it.
-    expect(at).toContain("import {projectPointReadHead} from './read-tail-r33';");
-    expect(at).toContain('${projectPointReadHead(');
+    expect(at).not.toContain('${projectPointReadHead(');
   });
 
   test('S3 SKIP: assignment-viewer authority tail is not a byte-identical closed family', () => {
@@ -193,7 +190,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     // r38 left 81. r39 folds four scope bind heads into one closed helper (-3)
     // and three aliased point-read tails into one closed helper (-2): 81-5 = 76.
     // The assignment-viewer authority tail (S3) is not a byte-identical family.
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(81);
   });
 });

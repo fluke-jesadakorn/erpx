@@ -12,7 +12,7 @@ use super::domain::{
 use super::postgres::PgProjectActualsRead;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, header, routing::get, serde_json,
+    StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
@@ -145,7 +145,92 @@ fn router_from_state(state: LaneState) -> Router {
             "/api/v1/holdings/{holding_slug}/projects/visible-projects",
             get(visible_projects),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/projects/command-plan",
+            post(plan_read),
+        )
         .with_state(Arc::new(state))
+}
+
+const PLAN_BODY_LIMIT: usize = 64 * 1024;
+
+fn plan_target(state: &LaneState, headers: &HeaderMap, slug: &str) -> Result<(), BusinessError> {
+    let host = unique_header(headers, header::HOST)?
+        .filter(|host| !host.is_empty())
+        .ok_or_else(missing)?;
+    if !state
+        .targets
+        .contains_key(&(host.to_owned(), slug.to_owned()))
+    {
+        return Err(missing());
+    }
+    Ok(())
+}
+
+/// Resolve an allow-listed owner statement. Reads and guard conditions share
+/// the plan route; fragments, locks and unknown kinds are never resolvable.
+fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
+    if let Some(read) = crate::adapters::native_read_sql::read_statement(kind) {
+        return Some((read.sql, read.bind_count));
+    }
+    crate::adapters::native_guard_sql::guard_statement(kind)
+        .map(|guard| (guard.condition, guard.bind_count))
+}
+
+/// Browser-facing caller-unit plan. The kind selects the exact owner SQL; the
+/// caller prepares and executes it on its own already-open unit. No SQL is
+/// accepted from the wire, no write ledger is touched and nothing is executed
+/// here.
+async fn plan_read(
+    State(state): State<Arc<LaneState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        plan_target(&state, &headers, &slug)?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        if !unique_header(&headers, header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), PLAN_BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        let object = value.as_object().ok_or_else(invalid)?;
+        let kind = object
+            .get("kind")
+            .and_then(|value| value.as_str())
+            .filter(|kind| !kind.is_empty() && kind.len() <= 120)
+            .ok_or_else(invalid)?;
+        let values = object
+            .get("values")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .ok_or_else(invalid)?;
+        if values.len() > 64 {
+            return Err(invalid());
+        }
+        let (sql, bind_count) = planned_statement(kind).ok_or_else(invalid)?;
+        if values.len() != bind_count {
+            return Err(invalid());
+        }
+        Ok(serde_json::json!({
+            "statements": [{ "sql": sql, "values": values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({ "data": data })),
+        Err(error) => error_response(error),
+    }
 }
 
 /// Build the native read router with one shared pool. The lead mounts it; no
@@ -450,6 +535,21 @@ mod tests {
         ) -> ActualsFuture<'a, Vec<ProjectRow>> {
             Box::pin(async { Ok(vec![]) })
         }
+    }
+
+    #[test]
+    fn plan_route_resolves_only_registered_reads_and_guards() {
+        let (sql, binds) =
+            planned_statement(crate::adapters::native_read_sql::RD_TASK_ALERT_IMAGE).unwrap();
+        assert!(sql.starts_with("SELECT "));
+        assert_eq!(binds, 2);
+        let (condition, binds) =
+            planned_statement(crate::adapters::native_guard_sql::GUARD_ATTACHMENT_PROJECT_VERSION)
+                .unwrap();
+        assert!(condition.starts_with("EXISTS(SELECT 1"));
+        assert_eq!(binds, 3);
+        assert!(planned_statement("projects_rd_unknown").is_none());
+        assert!(planned_statement("projects_guard_unknown").is_none());
     }
 
     #[test]

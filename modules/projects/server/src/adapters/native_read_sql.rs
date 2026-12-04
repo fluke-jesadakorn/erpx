@@ -40,7 +40,115 @@ const READ_FINAL_ROOT_PROJECTS: NativeReadStatement = NativeReadStatement {
     bind_count: 0,
 };
 
-const READS: &[NativeReadStatement] = &[READ_FINAL_ROOT_MEMBERS, READ_FINAL_ROOT_PROJECTS];
+/// Native successors of the static Projects task-alert, purchase and attachment
+/// point reads. Each statement keeps the exact retired TypeScript literal and
+/// positional bind count; locks and caller-varying fragments stay with their
+/// callers.
+pub const RD_TASK_ALERT_IMAGE: &str = "projects_rd_task_alert_image";
+const SQL_TASK_ALERT_IMAGE: &str = "SELECT jsonb_build_object('task',to_jsonb(t),'project',(SELECT to_jsonb(p) FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id),'delegations',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM staff_task_delegations d WHERE d.task_id=t.id AND d.company_id=t.company_id),'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_type='task' AND i.record_id=t.id AND i.company_id=t.company_id),'origin',(SELECT jsonb_agg(jsonb_build_object('origin',to_jsonb(o),'post',to_jsonb(p)) ORDER BY o.post_id) FROM social_task_origins o LEFT JOIN social_posts p ON p.id=o.post_id WHERE o.task_id=t.id))::text image FROM staff_tasks t WHERE t.id=? AND t.company_id=?";
+const READ_TASK_ALERT_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_TASK_ALERT_IMAGE,
+    sql: SQL_TASK_ALERT_IMAGE,
+    bind_count: 2,
+};
+
+pub const RD_ALERT_RECIPIENT_ASSIGNMENTS: &str = "projects_rd_alert_recipient_assignments";
+const SQL_ALERT_RECIPIENT_ASSIGNMENTS: &str = "SELECT id,version FROM assignments WHERE user_id=? AND company_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(role,company_id,'records.read') ORDER BY id";
+const READ_ALERT_RECIPIENT_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ALERT_RECIPIENT_ASSIGNMENTS,
+    sql: SQL_ALERT_RECIPIENT_ASSIGNMENTS,
+    bind_count: 2,
+};
+
+pub const RD_PURCHASE_SOURCE: &str = "projects_rd_purchase_source";
+const SQL_PURCHASE_SOURCE: &str = "SELECT p.id,p.company_id,p.branch_id,p.department_id,p.owner_user_id FROM staff_projects p\n WHERE p.id=? AND p.company_id=?\n AND (NOT ?::boolean OR p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))";
+const READ_PURCHASE_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PURCHASE_SOURCE,
+    sql: SQL_PURCHASE_SOURCE,
+    bind_count: 5,
+};
+
+pub const RD_COMMAND_RECEIPT_OPERATION: &str = "projects_rd_command_receipt_operation";
+const SQL_COMMAND_RECEIPT_OPERATION: &str = "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_COMMAND_RECEIPT_OPERATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMAND_RECEIPT_OPERATION,
+    sql: SQL_COMMAND_RECEIPT_OPERATION,
+    bind_count: 3,
+};
+
+pub const RD_PROJECT_MEMBER_ROWS: &str = "projects_rd_project_member_rows";
+const SQL_PROJECT_MEMBER_ROWS: &str = "SELECT user_id FROM staff_project_members WHERE project_id=? ORDER BY user_id";
+const READ_PROJECT_MEMBER_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_MEMBER_ROWS,
+    sql: SQL_PROJECT_MEMBER_ROWS,
+    bind_count: 1,
+};
+
+pub const RD_TASK_IMAGE: &str = "projects_rd_task_image";
+const SQL_TASK_IMAGE: &str = "SELECT (to_jsonb(t)-'updated_at')::text image FROM staff_tasks t WHERE id=? AND company_id=?";
+const READ_TASK_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_TASK_IMAGE,
+    sql: SQL_TASK_IMAGE,
+    bind_count: 2,
+};
+
+pub const RD_ATTACHMENT_PROJECT_DESCRIPTOR: &str = "projects_rd_attachment_project_descriptor";
+const SQL_ATTACHMENT_PROJECT_DESCRIPTOR: &str = "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM staff_projects WHERE id=? AND company_id=?";
+const READ_ATTACHMENT_PROJECT_DESCRIPTOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PROJECT_DESCRIPTOR,
+    sql: SQL_ATTACHMENT_PROJECT_DESCRIPTOR,
+    bind_count: 2,
+};
+
+pub const RD_ATTACHMENT_PROJECT_OWNER: &str = "projects_rd_attachment_project_owner";
+const SQL_ATTACHMENT_PROJECT_OWNER: &str = "SELECT p.company_id,p.branch_id,p.department_id,p.version,p.lifecycle_status,\n      CASE WHEN iam_same_person(p.owner_user_id,?,p.company_id) THEN 1 ELSE 0 END is_owner\n      FROM staff_projects p WHERE p.id=? AND p.company_id=? AND\n      (iam_same_person(p.owner_user_id,?,p.company_id) OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))";
+const READ_ATTACHMENT_PROJECT_OWNER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PROJECT_OWNER,
+    sql: SQL_ATTACHMENT_PROJECT_OWNER,
+    bind_count: 5,
+};
+
+pub const RD_COLLABORATION_HOME_PROJECTS: &str = "projects_rd_collaboration_home_projects";
+const SQL_COLLABORATION_HOME_PROJECTS: &str = "SELECT p.id,p.title FROM staff_projects p WHERE p.company_id=?\n      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))\n      ORDER BY p.title,p.id LIMIT 100";
+const READ_COLLABORATION_HOME_PROJECTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLABORATION_HOME_PROJECTS,
+    sql: SQL_COLLABORATION_HOME_PROJECTS,
+    bind_count: 3,
+};
+
+pub const RD_ASSIGNMENT_VERSION: &str = "projects_rd_assignment_version";
+const SQL_ASSIGNMENT_VERSION: &str =
+    "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?";
+const READ_ASSIGNMENT_VERSION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ASSIGNMENT_VERSION,
+    sql: SQL_ASSIGNMENT_VERSION,
+    bind_count: 4,
+};
+
+pub const RD_TASK_PROJECT_ID: &str = "projects_rd_task_project_id";
+const SQL_TASK_PROJECT_ID: &str =
+    "SELECT project_id FROM staff_tasks WHERE id=? AND company_id=?";
+const READ_TASK_PROJECT_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_TASK_PROJECT_ID,
+    sql: SQL_TASK_PROJECT_ID,
+    bind_count: 2,
+};
+
+const READS: &[NativeReadStatement] = &[
+    READ_FINAL_ROOT_MEMBERS,
+    READ_FINAL_ROOT_PROJECTS,
+    READ_TASK_ALERT_IMAGE,
+    READ_ALERT_RECIPIENT_ASSIGNMENTS,
+    READ_PURCHASE_SOURCE,
+    READ_COMMAND_RECEIPT_OPERATION,
+    READ_PROJECT_MEMBER_ROWS,
+    READ_TASK_IMAGE,
+    READ_ATTACHMENT_PROJECT_DESCRIPTOR,
+    READ_ATTACHMENT_PROJECT_OWNER,
+    READ_COLLABORATION_HOME_PROJECTS,
+    READ_ASSIGNMENT_VERSION,
+    READ_TASK_PROJECT_ID,
+];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
 pub fn is_read(kind: &str) -> bool {
@@ -65,17 +173,18 @@ mod tests {
 
     #[test]
     fn read_plans_are_read_only_and_bounded() {
-        for kind in [RD_FINAL_ROOT_MEMBERS, RD_FINAL_ROOT_PROJECTS] {
-            let read = read_statement(kind).expect("read kind");
+        assert!(READS.len() >= 13);
+        for read in READS {
+            let kind = read.kind;
             let upper = read.sql.to_ascii_uppercase();
             assert!(upper.starts_with("SELECT"), "{kind}");
             assert!(!upper.contains("INSERT"), "{kind}");
             assert!(!upper.contains("UPDATE "), "{kind}");
             assert!(!upper.contains("DELETE"), "{kind}");
             assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
             assert!(!upper.contains("LOCK TABLE"), "{kind}");
-            assert_eq!(read.bind_count, 0, "{kind}");
-            assert_eq!(read.sql.matches('?').count(), 0, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert!(is_read(kind));
         }
         assert!(!is_read("projects_stmt_1"));
@@ -92,6 +201,74 @@ mod tests {
             read_statement(RD_FINAL_ROOT_PROJECTS).expect("projects").sql,
             "SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"title\",\"description\",\"owner_user_id\",\"version\",\"created_at\",\"updated_at\",\"lifecycle_status\" FROM staff_projects"
         );
+    }
+
+    #[test]
+    fn retired_read_statements_match_literals_and_binds() {
+        let cases = [
+            (
+                RD_TASK_ALERT_IMAGE,
+                "SELECT jsonb_build_object('task',to_jsonb(t),'project',(SELECT to_jsonb(p) FROM staff_projects p WHERE p.id=t.project_id AND p.company_id=t.company_id),'delegations',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM staff_task_delegations d WHERE d.task_id=t.id AND d.company_id=t.company_id),'approval',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_type='task' AND i.record_id=t.id AND i.company_id=t.company_id),'origin',(SELECT jsonb_agg(jsonb_build_object('origin',to_jsonb(o),'post',to_jsonb(p)) ORDER BY o.post_id) FROM social_task_origins o LEFT JOIN social_posts p ON p.id=o.post_id WHERE o.task_id=t.id))::text image FROM staff_tasks t WHERE t.id=? AND t.company_id=?",
+                2usize,
+            ),
+            (
+                RD_ALERT_RECIPIENT_ASSIGNMENTS,
+                "SELECT id,version FROM assignments WHERE user_id=? AND company_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(role,company_id,'records.read') ORDER BY id",
+                2,
+            ),
+            (
+                RD_PURCHASE_SOURCE,
+                "SELECT p.id,p.company_id,p.branch_id,p.department_id,p.owner_user_id FROM staff_projects p\n WHERE p.id=? AND p.company_id=?\n AND (NOT ?::boolean OR p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))",
+                5,
+            ),
+            (
+                RD_COMMAND_RECEIPT_OPERATION,
+                "SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
+                3,
+            ),
+            (
+                RD_PROJECT_MEMBER_ROWS,
+                "SELECT user_id FROM staff_project_members WHERE project_id=? ORDER BY user_id",
+                1,
+            ),
+            (
+                RD_TASK_IMAGE,
+                "SELECT (to_jsonb(t)-'updated_at')::text image FROM staff_tasks t WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                RD_ATTACHMENT_PROJECT_DESCRIPTOR,
+                "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM staff_projects WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                RD_ATTACHMENT_PROJECT_OWNER,
+                "SELECT p.company_id,p.branch_id,p.department_id,p.version,p.lifecycle_status,\n      CASE WHEN iam_same_person(p.owner_user_id,?,p.company_id) THEN 1 ELSE 0 END is_owner\n      FROM staff_projects p WHERE p.id=? AND p.company_id=? AND\n      (iam_same_person(p.owner_user_id,?,p.company_id) OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))",
+                5,
+            ),
+            (
+                RD_COLLABORATION_HOME_PROJECTS,
+                "SELECT p.id,p.title FROM staff_projects p WHERE p.company_id=?\n      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))\n      ORDER BY p.title,p.id LIMIT 100",
+                3,
+            ),
+            (
+                RD_ASSIGNMENT_VERSION,
+                "SELECT version FROM assignments WHERE id=? AND user_id=? AND company_id=? AND role=?",
+                4,
+            ),
+            (
+                RD_TASK_PROJECT_ID,
+                "SELECT project_id FROM staff_tasks WHERE id=? AND company_id=?",
+                2,
+            ),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+        }
     }
 
     #[test]

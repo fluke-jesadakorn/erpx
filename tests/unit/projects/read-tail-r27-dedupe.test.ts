@@ -23,17 +23,18 @@ describe('Projects read-tail r27 member EXISTS family dedupe', () => {
     expect(guardHead).toContain('m.project_id=p.id AND m.user_id=?');
   });
 
-  test('both call sites compose the helper and keep their outer predicates unchanged', () => {
+  test('purchase and attachment point reads delegate to native kinds while the shared helper remains', () => {
     const purchases = src('purchases.ts');
-    expect(purchases).toContain("import {projectMemberExistsSql} from './read-tail-r27';");
-    expect(purchases).toContain("NOT ?::boolean OR p.owner_user_id=? OR ${projectMemberExistsSql()}");
-    expect(purchases).not.toContain('NOT ?::boolean OR p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m');
+    expect(purchases).toContain('PROJECTS_RD_PURCHASE_SOURCE');
+    expect(purchases).not.toContain("projectPointReadSql('purchase-source'");
+    expect(purchases).not.toContain('NOT ?::boolean OR p.owner_user_id=? OR ${projectMemberExistsSql()}');
 
     const attachments = src('attachments-policy-facts.ts');
-    expect(attachments).toContain("import {projectMemberExistsSql} from './read-tail-r27';");
-    expect(attachments).toContain('iam_same_person(p.owner_user_id,?,p.company_id) OR ${projectMemberExistsSql()}');
-    expect(attachments).not.toContain('iam_same_person(p.owner_user_id,?,p.company_id) OR EXISTS(SELECT 1 FROM staff_project_members m');
+    expect(attachments).toContain('PROJECTS_RD_ATTACHMENT_PROJECT_OWNER');
+    expect(attachments).not.toContain("projectPointReadSql('attachment-owner'");
+    expect(attachments).not.toContain('iam_same_person(p.owner_user_id,?,p.company_id) OR ${projectMemberExistsSql()}');
 
+    expect(src('read-tail-r27.ts')).toContain('export const projectMemberExistsSql');
     expect(untouchedInvariants()).toBe(true);
   });
 
@@ -75,7 +76,7 @@ describe('Projects read-tail r27 member EXISTS family dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
   });
 });
 

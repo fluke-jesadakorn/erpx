@@ -81,6 +81,6 @@ describe('Projects read-tail r25 byte-identical FROM/JOIN family dedupe', () => 
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
   });
 });

@@ -13,6 +13,7 @@ import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {deferProjectOwnerCheck,inProjectOwnerUnit,projectPurchaseControls,readReceiptOperation,requireProjectPurchasedRead,withProjectPurchasedCommand} from "@erpx/projects-server/adapters/purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativeProjectReadFirst,PROJECTS_RD_TASK_IMAGE} from './native-projects-read';
 
 type TaskSource={id:string;company_id:string;branch_id:string|null;department_id:string|null;creator_user_id:string;assignee_user_id:string;project_id:string|null;template_id:string|null;schedule_id:string|null;state:string;version:number};
 const taskCommands=new WeakMap<SqlDatabase,{id:string;userId:string}>();
@@ -53,7 +54,7 @@ export async function withProjectTaskPurchasedCommand<Result>(owner:SqlDatabase,
   const expectedAssignee=replay||!command.configure?before?.assignee_user_id:command.assigneeUserId;
   const projects=[...new Set([before?.project_id,expectedProject].filter((id):id is string=>!!id))];
   let acknowledgement:Record<string,unknown>|undefined,completedImage:string|null=null;
-  const taskImage=()=>database.prepare(staffTaskPointHead("(to_jsonb(t)-'updated_at')::text image",'t')).bind(command.id,actor.companyId).first<string>('image');
+  const taskImage=async()=>(await nativeProjectReadFirst<{image:string}>(PROJECTS_RD_TASK_IMAGE,[command.id,actor.companyId],database))?.image??null;
   const key=`project-task-source:${randomUUID()}`;
   deferProjectOwnerCheck(database,actor.companyId,async()=>{
    const after=await taskSource(database,actor,command.id);

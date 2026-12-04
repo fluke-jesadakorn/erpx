@@ -20,7 +20,7 @@ describe('Projects read-tail r35 point-read family merge', () => {
     }
   });
 
-  test('the standalone literal is gone and both call sites compose the shared head', () => {
+  test('the standalone literal is gone and the task entry read is native', () => {
     const id = src('project-id-source.ts');
     expect(id).toContain("import {projectPointReadHead} from './read-tail-r33';");
     expect(id).toContain("projectPointReadHead('project_id',table,'company_id')");
@@ -28,9 +28,10 @@ describe('Projects read-tail r35 point-read family merge', () => {
     expect(id).not.toContain('`SELECT project_id FROM ${table} WHERE id=? AND company_id=?`');
 
     const entry = src('product-entry.ts');
-    expect(entry).toContain("import {projectIdSql} from './project-id-source';");
-    expect(entry).toContain("projectIdSql('staff_tasks')");
-    expect(entry).toContain('.bind(target.id,actor.companyId)');
+    expect(entry).toContain('PROJECTS_RD_TASK_PROJECT_ID');
+    expect(entry).not.toContain("import {projectIdSql} from './project-id-source';");
+    expect(entry).not.toContain("projectIdSql('staff_tasks')");
+    expect(entry).not.toContain('.bind(target.id,actor.companyId)');
 
     const structure = src('project-structure-sources.ts');
     expect(structure).not.toContain("projectIdSql('staff_project_handoffs')");
@@ -73,7 +74,7 @@ describe('Projects read-tail r35 point-read family merge', () => {
     walk(srcRoot);
     // r34 left 96. r35 removes the standalone projectIdSql literal (1->0) by
     // composing the r33 point-read head; its two call sites emit unchanged SQL.
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

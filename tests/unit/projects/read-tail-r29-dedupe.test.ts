@@ -25,11 +25,11 @@ describe('Projects read-tail r29 ordered image aggregate head dedupe', () => {
     }
   });
 
-  test('all three call sites compose the helper and keep their outer SQL unchanged', () => {
+  test('the native alert image retires the scheduled call site and the social call site keeps the helper', () => {
     const alert = src('scheduled-tasks.ts');
-    expect(alert).toContain("import {orderedImageAggregateHead} from './read-tail-r29';");
-    expect(alert).toContain("(${orderedImageAggregateHead('d','id')} FROM staff_task_delegations d WHERE d.task_id=t.id");
-    expect(alert).toContain("(${orderedImageAggregateHead('s','id')} FROM approval_steps s WHERE s.instance_id=i.id");
+    expect(alert).toContain('PROJECTS_RD_TASK_ALERT_IMAGE');
+    expect(alert).not.toContain("orderedImageAggregateHead('d','id')");
+    expect(alert).not.toContain("orderedImageAggregateHead('s','id')");
     expect(alert).not.toContain('(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM staff_task_delegations');
     expect(alert).not.toContain('(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps');
 
@@ -87,7 +87,7 @@ describe('Projects read-tail r29 ordered image aggregate head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
   });
 });
 

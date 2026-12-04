@@ -1,9 +1,8 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { projectPointReadHead } from './read-tail-r33';
+import {nativeProjectGuard,PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION} from './native-projects-read';
 const allowedTargets = new Set<string>(["project"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -20,7 +19,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
     const item = aliases[targetType];
     if (!item)
         throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, `EXISTS(${projectPointReadHead('1',item.table,'company_id')} AND version=?${item.extra ? ` AND ${item.extra}` : ""})`, [targetId, companyId, version]);
+    return nativeProjectGuard(PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION, commandId, `attachment-owner-${index}`, [targetId, companyId, version], db, companyId);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))

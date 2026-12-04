@@ -18,8 +18,7 @@ import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/comma
 import {isNativeWorkflowWrite} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {projectMemberRows} from "@erpx/projects-server/adapters/work-ui-staff-facts";
 import {projectAssignmentAuthorityReadSql} from './read-tail-r23';
-import {projectMemberExistsSql} from './read-tail-r27';
-import {projectPointReadSql} from './read-tail-r39';
+import {nativeProjectReadFirst,PROJECTS_RD_COMMAND_RECEIPT_OPERATION,PROJECTS_RD_PURCHASE_SOURCE} from './native-projects-read';
 
 export type ProjectCapability="projects.wbs"|"projects.tasks"|"projects.time"|"projects.handover"|"projects.costs";
 export type ProjectPurchaseTarget={kind:"milestone"|"work_log"|"allocation"|"handoff";id:string}|{kind:"work_date";date:string}|{kind:"cost_line";id:string};
@@ -34,8 +33,7 @@ async function targetImage(database:SqlDatabase,actor:StaffActor,projectId:strin
  return row;
 }
 async function source(database:SqlDatabase,actor:StaffActor,id:string,member:boolean){
- const row=await database.prepare(projectPointReadSql('purchase-source','purchase',`(NOT ?::boolean OR p.owner_user_id=? OR ${projectMemberExistsSql()})`))
-  .bind(id,actor.companyId,member,actor.userId,actor.userId).first<Source>();
+ const row=await nativeProjectReadFirst<Source>(PROJECTS_RD_PURCHASE_SOURCE,[id,actor.companyId,member,actor.userId,actor.userId],database);
  if(!row)throw new ApiError(404,"PROJECT_NOT_FOUND","Project not found in the current workspace.");
  return row;
 }
@@ -100,8 +98,7 @@ async function workerReferences(database:SqlDatabase,companyId:string,users:read
 }
 async function memberUsers(database:SqlDatabase,id:string){return (await projectMemberRows(database,id)).results.map(row=>row.user_id);}
 export function readReceiptOperation(database:SqlDatabase,actor:StaffActor,key:string){
- return database.prepare(`SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?`)
-  .bind(key,actor.userId,actor.companyId).first<{operation:string}>();
+ return nativeProjectReadFirst<{operation:string}>(PROJECTS_RD_COMMAND_RECEIPT_OPERATION,[key,actor.userId,actor.companyId],database);
 }
 export async function withProjectPurchasedCommand<Result>(owner:SqlDatabase,actor:StaffActor,
  command:{key:string;operations:readonly string[];projectId:string;purpose:CapabilityPurpose;capability?:ProjectCapability;permission?:string;existing?:boolean;member?:boolean;target?:ProjectPurchaseTarget;memberUserIds?:readonly string[]},run:(database:SqlDatabase)=>Promise<Result>){

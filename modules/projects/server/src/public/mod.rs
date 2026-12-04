@@ -23,5 +23,6 @@ pub mod project_members_http;
 
 pub mod staff_facts;
 pub mod evaluation_read_sources;
+pub mod native_guard_sql;
 pub mod native_read_sql;
 pub mod native_lane_27;

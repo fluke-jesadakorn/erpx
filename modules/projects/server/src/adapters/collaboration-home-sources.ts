@@ -14,6 +14,7 @@ import {projectAssignmentScopeSql} from '@erpx/projects-server/adapters/package-
 import {membersJsonSql} from '@erpx/projects-server/adapters/social-purchase-sources';
 import {staffProjectByRefHead} from './read-tail-r34';
 import {clockNowMsHead} from './read-tail-r41';
+import {nativeProjectReadAll,PROJECTS_RD_COLLABORATION_HOME_PROJECTS} from './native-projects-read';
 
 /** Owner-local fixed SQL for the Projects collaboration-home read family. The
  * selected-audience and home reads reuse the owner's shared membership,
@@ -78,13 +79,10 @@ export function socialProjectAudienceReadPredicate(){
 
 export function collaborationHomeSources(db: SqlDatabase) {
     return { async projects(companyId: string, userId: string, userId2: string) {
-            return db.prepare(`${projectsIdTitleOptions} WHERE p.company_id=?
-      AND ${projectMemberScopeSql}
-      ORDER BY p.title,p.id LIMIT 100`)
-                .bind(companyId, userId, userId2).all<{
+            return nativeProjectReadAll<{
                 id: string;
                 title: string;
-            }>();
+            }>(PROJECTS_RD_COLLABORATION_HOME_PROJECTS,[companyId,userId,userId2],db);
         }, guardProjectAudience(key: string, value: "audience-project", id: string, companyId: string, userId: string, userId2: string) {
             return assertion(db, key, value, projectMemberScopeGuard(projectMemberScopeSql), [id, companyId, userId, userId2]);
         } };
