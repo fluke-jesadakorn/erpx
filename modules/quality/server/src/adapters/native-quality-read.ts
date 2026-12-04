@@ -3,7 +3,7 @@ import {Agent, request as httpRequest} from "node:http";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
 import type {SqlDatabase,SqlResult,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 
 /** Allow-listed read kinds resolved by the mounted owner routes. */
 export const RD_ALERT_HOLD_ID = "quality_rd_alert_hold_id";
@@ -168,7 +168,7 @@ export function nativeQualityGuardAssertion(
   let context:GuardContext|undefined;
   const execute=async():Promise<SqlResult<Record<string,unknown>>>=>{
    const statement=await nativeQualityReadSql(kind,values);
-   const guard=assertion(db,commandId,step,statement.sql,statement.values as (string|number|null)[]);
+   const guard=assertionPlan(db,commandId,step,{sql:statement.sql,values:statement.values});
    return (context?guard.withContext(context):guard).run();
   };
   const descriptor={

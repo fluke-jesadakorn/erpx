@@ -231,9 +231,9 @@ fn read_command(value: Value) -> Result<NativeCommand, BusinessError> {
 }
 
 /// Browser-facing caller-unit read plan. The kind is resolved against the
-/// owner's native read registry; the exact SQL is returned for the caller to
-/// prepare and run on its own already-open unit. No SQL is accepted from the
-/// wire, no write ledger is touched and nothing is executed here.
+/// owner's native read and guard registries; the exact SQL is returned for the
+/// caller to prepare and run on its own already-open unit. No SQL is accepted
+/// from the wire, no write ledger is touched and nothing is executed here.
 async fn plan_read(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
@@ -250,16 +250,12 @@ async fn plan_read(
             .map_err(|_| invalid())?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         let command = read_command(value)?;
-        if !crate::adapters::native_read_sql::is_read(&command.kind) {
-            return Err(invalid());
-        }
-        let statement = crate::adapters::native_read_sql::read_statement(&command.kind)
-            .ok_or_else(invalid)?;
-        if command.values.len() != statement.bind_count {
+        let (sql, bind_count) = planned_statement(&command.kind).ok_or_else(invalid)?;
+        if command.values.len() != bind_count {
             return Err(invalid());
         }
         Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": command.values }]
+            "statements": [{ "sql": sql, "values": command.values }]
         }))
     }
     .await;
@@ -267,6 +263,16 @@ async fn plan_read(
         Ok(data) => bounded(serde_json::json!({ "data": data })),
         Err(error) => error_response(error),
     }
+}
+
+/// Resolve an allow-listed owner statement. Reads and guard conditions share
+/// the plan route; unknown kinds are never resolvable.
+fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
+    if let Some(read) = crate::adapters::native_read_sql::read_statement(kind) {
+        return Some((read.sql, read.bind_count));
+    }
+    crate::adapters::native_guard_sql::guard_statement(kind)
+        .map(|guard| (guard.condition, guard.bind_count))
 }
 
 /// Private Company-keyed router for workers with no browser WorkContext.

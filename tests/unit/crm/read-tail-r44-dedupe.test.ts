@@ -112,7 +112,8 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
     expect(m).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
     expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
     expect(r).toContain('.bind(id,actor.companyId).first<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>()');
-    expect(r).toContain('`)}`).bind(id).first())');
+    expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
+    expect(r).not.toContain('`)}`).bind(id).first())');
   });
 
   test('keeps kind, cross-owner and nested interpolations intact', () => {

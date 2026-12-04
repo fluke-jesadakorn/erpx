@@ -1,17 +1,18 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the native CRM `command-plan` read route.
  *
- * The axum owner plans the exact statement for a registered read kind; this
- * bridge emits no SQL, accepts no SQL from a caller, and executes the returned
- * statement on the caller's already-open unit so the read observes uncommitted
- * effects in the caller's serializable transaction. Read kinds carry no
- * receipt/audit/outbox ledger. Missing configuration or any configured failure
- * fails closed with no TypeScript fallback.
+ * The axum owner plans the exact statement for a registered read or guard kind;
+ * this bridge emits no SQL, accepts no SQL from a caller, and executes the
+ * returned statement on the caller's already-open unit so the read observes
+ * uncommitted effects in the caller's serializable transaction. Read kinds
+ * carry no receipt/audit/outbox ledger. Missing configuration or any configured
+ * failure fails closed with no TypeScript fallback.
  */
 type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
@@ -37,6 +38,20 @@ export const CRM_RD_MARKETING_CANDIDATE_SCOPED = 'crm_rd_marketing_candidate_sco
 export const CRM_RD_CASE_EVENT_CREATE_SNAPSHOT = 'crm_rd_case_event_create_snapshot';
 export const CRM_RD_MARKETING_CANDIDATE = 'crm_rd_marketing_candidate';
 export const CRM_RD_MARKETING_CAMPAIGN_EXISTS = 'crm_rd_marketing_campaign_exists';
+export const CRM_RD_ATTACHMENT_ACCOUNT_IMAGE = 'crm_rd_attachment_account_image';
+export const CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE = 'crm_rd_attachment_opportunity_image';
+export const CRM_RD_ATTACHMENT_ACCOUNT_SOURCE = 'crm_rd_attachment_account_source';
+export const CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE = 'crm_rd_attachment_opportunity_source';
+export const CRM_RD_ANALYTICS_PROPERTY_OPTIONS = 'crm_rd_analytics_property_options';
+export const CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED = 'crm_rd_analytics_property_options_scoped';
+export const CRM_RD_NATIVE_IDENTITY_EXISTS = 'crm_rd_native_identity_exists';
+
+/** Guard-kind ids shared with the Rust guard registry in `native_guard_sql.rs`. */
+export const CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION = 'crm_guard_attachment_account_version';
+export const CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION = 'crm_guard_attachment_opportunity_version';
+export const CRM_GUARD_ATTACHMENT_FILE_AUTHORITY = 'crm_guard_attachment_file_authority';
+export const CRM_GUARD_ATTACHMENT_FILE_ACCOUNT_SOURCE = 'crm_guard_attachment_file_account_source';
+export const CRM_GUARD_ATTACHMENT_FILE_OPPORTUNITY_SOURCE = 'crm_guard_attachment_file_opportunity_source';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'CRM_NATIVE_READ_UNAVAILABLE', 'The native CRM read service is unavailable.');
@@ -73,13 +88,9 @@ function configuration(): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
- * the kind selects the SQL; only routing-scoped values cross the wire. */
-export async function nativeCrmReadAll<T>(
-  kind: string,
-  values: readonly unknown[],
-  db: SqlDatabase,
-): Promise<SqlResult<T>> {
+/** Plan an owner statement (read or guard condition) in Rust. Only the kind and
+ * routing-scoped values cross the wire; no caller SQL is accepted. */
+async function plan(kind: string, values: readonly unknown[]): Promise<Readonly<{ sql: string; values: readonly unknown[] }>> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = 'crm-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
@@ -115,11 +126,20 @@ export async function nativeCrmReadAll<T>(
   const payload = await response.json().catch((): unknown => null);
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
-  const planned = statements.map((statement: unknown) => {
-    if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return db.prepare(statement.sql).bind(...statement.values);
-  });
-  const results = await db.batch<T>(planned);
+  const statement = statements[0];
+  if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
+  return { sql: statement.sql, values: statement.values };
+}
+
+/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
+ * the kind selects the SQL; only routing-scoped values cross the wire. */
+export async function nativeCrmReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const planned = await plan(kind, values);
+  const results = await db.batch<T>([db.prepare(planned.sql).bind(...planned.values)]);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -131,4 +151,47 @@ export async function nativeCrmReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeCrmReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+/**
+ * Plan one owner guard condition and hand it to the unchanged Workflow
+ * assertion path on the caller's open unit. The condition is selected by the
+ * Rust allow-list; this bridge accepts no SQL from a caller.
+ */
+export function nativeCrmGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  companyId: string,
+): SqlStatement {
+  const bound = [...values];
+  const context: { companyId?: string; now?: number } = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound);
+    const effect = assertionPlan(db, key, step, planned);
+    return effect
+      .withContext({ db, companyId: context.companyId ?? companyId, key, now: context.now ?? Date.now() })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: { companyId?: string; now?: number }) {
+      Object.assign(context, next);
+      return descriptor;
+    },
+    bind(...extra: unknown[]) {
+      bound.push(...extra);
+      return descriptor;
+    },
+    async run() { return run(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await run(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      const result = await run();
+      return result as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }

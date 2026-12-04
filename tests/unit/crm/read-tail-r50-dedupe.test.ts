@@ -55,11 +55,12 @@ describe('crm read-tail r50 byte-identical parenthesized-select head', () => {
     );
   });
 
-  test('the attachment witness keeps the renderer while the purchase guard moved native', () => {
+  test('the attachment witness and the purchase guard moved native', () => {
     const a = src('attachment-purchases.ts');
-    expect(a).toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");
-    expect(a).toContain('database.prepare(crmSelectExprSql(`${sourceQuery(target.kind)}) witness`))');
-    expect(a).toContain('.bind(...sourceArgs(actor,target)).first<{witness:string|null}>()');
+    expect(a).not.toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");
+    expect(a).toContain('CRM_RD_ATTACHMENT_ACCOUNT_SOURCE');
+    expect(a).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE');
+    expect(a).toContain('nativeCrmReadFirst<{witness:string|null}>');
     expect(a).not.toContain('`SELECT (${sourceQuery(target.kind)}) witness`');
     const p = src('purchases.ts');
     expect(p).not.toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");

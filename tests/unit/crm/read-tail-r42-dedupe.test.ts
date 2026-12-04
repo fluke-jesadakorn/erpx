@@ -106,9 +106,8 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
   test('every retired site uses the renderer and keeps its wrapper', () => {
     for (const [file, count] of [
       ['purchases.ts', 6],
-      ['record-purchases.ts', 3],
+      ['record-purchases.ts', 2],
       ['analytics.ts', 2],
-      ['attachments-service-facts.ts', 1],
       ['marketing-package-obligations.ts', 2],
       ['sales-package-obligations.ts', 4],
     ] as const) {
@@ -132,7 +131,6 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
         'EXISTS(SELECT 1 FROM (${crmSharedHotelAnalyticsSources})',
         'EXISTS(SELECT 1 FROM (${touch.sql})',
       ]],
-      ['attachments-service-facts.ts', ['EXISTS(SELECT 1 FROM ${item.table}']],
       ['marketing-package-obligations.ts', [
         'EXISTS(SELECT 1 FROM (${marketing.touches})',
         'EXISTS(SELECT 1 FROM candidates c',
@@ -151,8 +149,8 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     expect(p).toContain('EXISTS(${crmSelectOneSql(');
     expect(p).toContain('NOT EXISTS(${crmSelectOneSql(');
     const r = src('record-purchases.ts');
-    expect(r).toContain('database.prepare(`${crmSelectOneSql(');
-    expect(src('attachments-service-facts.ts')).toContain('EXISTS(${crmSelectOneSql(');
+    expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS');
+    expect(src('attachments-service-facts.ts')).not.toContain('crmSelectOneSql');
   });
 
   test('keeps every caller bind order unchanged', () => {
@@ -161,9 +159,11 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     expect(p).toContain('(kind===\'lead\'?` AND (NOT EXISTS(${crmSelectOneSql(');
     expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
     expect(r).toContain('.bind(id,actor.companyId).first<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>()');
-    expect(r).toContain('`)}`).bind(id).first())');
+    expect(r).not.toContain('`)}`).bind(id).first())');
+    expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
     expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,f.ownerId??null,f.ownerId??null,f.propertyId??null,f.propertyId??null,f.campaignId??null,...touch.args,f.campaignId??null,...crm.args)');
-    expect(s).toContain('[targetId, companyId, version]);');
+    expect(s).toContain('[targetId, companyId, version, actor.userId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId]');
+    expect(s).toContain('[targetId, companyId, version, actor.branchId, actor.userId, actor.branchId, actor.departmentId, actor.departmentId]');
     expect(m).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
     expect(sales).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean}>()).results;');
   });

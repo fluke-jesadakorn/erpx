@@ -121,8 +121,8 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     expect(leads).not.toContain('SELECT lead_id FROM crm_opportunities WHERE id=?');
     expect(purchases).not.toContain('SELECT 1 FROM crm_opportunities WHERE lead_id=?');
 
-    expect(src('attachment-purchases.ts')).toContain('crmOpportunitySourceAnchorSql(');
-    expect(src('attachment-read.ts')).toContain('crmOpportunitySourceAnchorSql(');
+    expect(src('attachment-purchases.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE');
+    expect(src('attachment-read.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
     expect(purchases).toContain('crmSalesOpportunitySql(');
     expect(src('sales-projection.ts')).toContain('crmSalesOpportunitySql(');
     expect(src('record-purchases.ts')).toContain('crmSalesOpportunitySql(');

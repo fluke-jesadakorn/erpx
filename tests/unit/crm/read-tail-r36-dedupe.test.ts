@@ -46,20 +46,20 @@ describe('crm read-tail r36 byte-identical opportunity source anchor', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const purchase = src('attachment-purchases.ts'), image = src('attachment-read.ts');
-    expect(purchase.match(/crmOpportunitySourceAnchorSql\(/g)).toHaveLength(1);
-    expect(image.match(/crmOpportunitySourceAnchorSql\(/g)).toHaveLength(1);
+    expect(purchase).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE');
+    expect(image).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
+    expect(purchase).not.toContain('crmOpportunitySourceAnchorSql(');
+    expect(image).not.toContain('crmOpportunitySourceAnchorSql(');
     expect(purchase).not.toContain("SELECT jsonb_build_object('opportunity',to_jsonb(opportunity)-'version'");
     expect(image).not.toContain("SELECT jsonb_build_object('opportunity',to_jsonb(opportunity),");
   });
 
   test('keeps bind order unchanged at every retired site', () => {
     const purchase = src('attachment-purchases.ts'), image = src('attachment-read.ts');
-    expect(purchase).toContain('database.prepare(crmSelectExprSql(`${sourceQuery(target.kind)}) witness`))');
-    expect(purchase).toContain('.bind(...sourceArgs(actor,target)).first<{witness:string|null}>()');
-    expect(purchase).toContain("import {crmSelectExprSql} from './read-tail-r50-sql';");
-    expect(purchase).toContain('`(${sourceQuery(scope.target.kind)})::jsonb=?::jsonb`,[...sourceArgs(actor,scope.target),scope.witness]');
-    expect(image).toContain('crmOpportunitySourceAnchorSql(');
-    expect(image).toContain(')).bind(id,companyId).first<Source>();');
+    expect(purchase).toContain('sourceArgs(actor,target),database)');
+    expect(purchase).toContain('[...sourceArgs(actor,scope.target),scope.witness]');
+    expect(purchase).toContain('CRM_GUARD_ATTACHMENT_FILE_OPPORTUNITY_SOURCE');
+    expect(image).toContain('nativeCrmReadFirst<Source>(target===\'crm_account\'?CRM_RD_ATTACHMENT_ACCOUNT_IMAGE:CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE,[id,companyId],database)');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r35 helpers untouched', () => {

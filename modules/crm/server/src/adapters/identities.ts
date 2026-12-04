@@ -1,5 +1,5 @@
 import { nativeCrmExecute } from './native-crm-command';
-import { activeCustomerPartiesSql } from './active-customer-parties';
+import { nativeCrmReadAll, CRM_RD_ACTIVE_CUSTOMER_PARTIES } from './native-crm-read';
 import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
 import { commercialOwnerProjectionSources as pmsProjectionSources } from "@erpx/pms-server/public/commercial-owner-projection-sources";
 import 'server-only';
@@ -31,7 +31,7 @@ replay:async(key,operation,id,input)=>replayCommand(await database(),a,key,opera
 async identities(){const write=await database(); const [accounts,contacts,customers]=await Promise.all([
   write.prepare(crmScopedDescListSql(`a.id,a.kind,a.name,a.finance_party_id,a.review_evidence,a.version,p.name finance_customer_name FROM crm_accounts a LEFT JOIN (${financeProjectionSources.finance_parties}) p ON p.id=a.finance_party_id AND p.company_id=a.company_id WHERE a.company_id=? AND ${await crmNativeReadFilter('account','a')} AND ${accountOrContactLeadScopeSql('account_id','a.id','a.company_id')}`,'a.updated_at DESC LIMIT 200')).bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>(),
   write.prepare(crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version','a',`WHERE c.company_id=? AND ${await crmNativeReadFilter('contact','c')} AND ${accountOrContactLeadScopeSql('contact_id','c.id','c.company_id')} ORDER BY c.updated_at DESC LIMIT 300`)).bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>(),
-  write.prepare(activeCustomerPartiesSql).bind(a.companyId).all<Row>()
+  nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)
  ]);
  const guestLinks=hasPermission(a,'pms.read')&&await crmReferenceHistory(write,a,'pms.reservations')?(await write.prepare(crmScopedDescListSql(`g.id,g.contact_id,g.guest_id,g.property_id,g.sharing_state,g.sharing_evidence,g.version,p.name property_name
   FROM crm_guest_links g JOIN (${pmsProjectionSources.pms_properties}) p ON p.id=g.property_id AND p.company_id=g.company_id

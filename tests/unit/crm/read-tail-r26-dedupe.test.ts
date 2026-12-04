@@ -68,7 +68,8 @@ describe('crm read-tail r26 byte-identical read families', () => {
 
   test('leaves r8-r25 helpers, locks and native kinds untouched', () => {
     const leads = src('leads.ts'), identities = src('identities.ts'), analytics = src('analytics.ts');
-    for (const token of ['crmCreatorLeadScopeSql', 'activeCustomerPartiesSql', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
+    expect(identities).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
+    for (const token of ['crmCreatorLeadScopeSql', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
       expect(leads + identities).toContain(token);
     }
     for (const token of ['crmLeadProjectionScope', 'crmClockCteSql', 'crmAssignmentScopeExistsSql']) {

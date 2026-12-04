@@ -1,7 +1,8 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 
@@ -293,7 +294,7 @@ async function planAndRun<T>(
   db: SqlDatabase,
 ): Promise<{ plan: PlannedSupportRead; result: SqlResult<T> }> {
   const { plan: planned } = await plan(kind, values, false);
-  const results = await db.batch<T>([db.prepare(planned.sql).bind(...planned.values)]);
+  const results = await executeNativeBatch<T>(db, [planned]);
   return {
     plan: planned,
     result: results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } },
@@ -346,7 +347,7 @@ export async function nativeSupportGuard(
   db: SqlDatabase,
 ): Promise<SqlStatement> {
   const { plan: planned } = await plan(kind, values, false, true);
-  return assertion(db, key, step, planned.sql, planned.values as (string | number | null)[]);
+  return assertionPlan(db, key, step, planned);
 }
 
 /** Same strict native plan, but also returns the owner-planned SQL for the

@@ -50,11 +50,17 @@ describe('crm read-tail r49 byte-identical JSONB-aggregate read head', () => {
     expect(crmJsonbAggregateSql('a) ORDER BY a.id) FROM F')).toBe('SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM F');
   });
 
-  test('both consumer sites route their former inline head through the renderer', () => {
+  test('both image consumer sites moved to the native owner registry', () => {
     const a = src('attachment-read.ts');
-    expect(a).toContain("import {crmJsonbAggregateSql} from './read-tail-r49-sql';");
-    expect(a).toContain("const nativeImageSql=(rows:string,predicate:string)=>`'native',(${crmJsonbAggregateSql(`native)) FROM (${rows}) native WHERE ${predicate}`)})`;");
-    expect(a).toContain('const crmRelatedAggSql=(alias:string,from:string)=>`${crmJsonbAggregateSql(`${alias}) ORDER BY ${alias}.id) FROM ${from}`)}`;');
+    expect(a).not.toContain("import {crmJsonbAggregateSql} from './read-tail-r49-sql';");
+    expect(a).not.toContain('nativeImageSql');
+    expect(a).not.toContain('crmRelatedAggSql');
+    expect(a).toContain('CRM_RD_ATTACHMENT_ACCOUNT_IMAGE');
+    expect(a).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
+    const workspace = src('native_read_workspace_sql.rs');
+    expect(workspace).toContain('SELECT jsonb_agg(to_jsonb(contact) ORDER BY contact.id) FROM crm_contacts contact');
+    expect(workspace).toContain('SELECT jsonb_agg(to_jsonb(lead) ORDER BY lead.id) FROM crm_leads lead');
+    expect(workspace).toContain('SELECT jsonb_agg(to_jsonb(link) ORDER BY link.id) FROM crm_guest_links link');
     expect(a).not.toContain("`'native',(SELECT jsonb_agg(to_jsonb(native)) FROM (${rows}) native WHERE ${predicate})`");
     expect(a).not.toContain('`SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${from}`');
   });

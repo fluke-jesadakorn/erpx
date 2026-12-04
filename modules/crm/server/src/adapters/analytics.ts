@@ -25,6 +25,7 @@ import {crmRevenueJournalHeadSql} from './read-tail-r31-sql';
 import {crmClockedReadSql} from './read-tail-r39-sql';
 import {crmDistinctOwnerSql,crmScopedDescListSql} from './read-tail-r40-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
+import {nativeCrmReadAll,CRM_RD_ANALYTICS_PROPERTY_OPTIONS,CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 export type {AnalyticsFilters} from '@erpx/crm-server/domain/analytics';
 const clock=`report_clock${crmClockCteSql}`;
@@ -43,7 +44,7 @@ function application(a:WorkContext,access?:CRMAnalyticsAccess){
   async options(){const write=await database(),crm=await crmLeadProjectionScope(write,a,'l'),marketing=await marketingAnalyticsSource(write,a,'campaign');
    const [branches,properties,campaigns,owners]=await Promise.all([
     write.prepare(crmBranchOptionsSql(' name',false)).bind(a.companyId,a.branchId,a.branchId).all<Row>(),
-    access&&!access.hotel?Promise.resolve({results:[] as Row[]}):write.prepare(crmClockedReadSql(clock,`property.id,property.name FROM pms_properties property CROSS JOIN report_clock WHERE property.company_id=? AND (?::text IS NULL OR property.branch_id=?) ${access?`AND ${purchasedCapabilityPredicate('property.company_id','pms.reservations','history','report_clock.now_ms')} AND ${crmAssignmentScopeExistsSql('property.company_id,property.branch_id,?::text department_id','hotel_scope','pms.read')}`:''} ORDER BY property.name`)).bind(a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])).all<Row>(),
+    access&&!access.hotel?Promise.resolve({results:[] as Row[]}):nativeCrmReadAll<Row>(access?CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED:CRM_RD_ANALYTICS_PROPERTY_OPTIONS,[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])],write),
     access&&!access.marketing?Promise.resolve({results:[] as Row[]}):write.prepare(crmCampaignOptionsSql(marketing.sql,'campaign',true)).bind(...marketing.args,a.companyId).all<Row>(),
     access&&!access.crm?Promise.resolve({results:[] as Row[]}):write.prepare(crmDistinctOwnerSql(`l.owner_id id,COALESCE(person.legal_name,l.owner_id) name FROM crm_leads l LEFT JOIN (${peopleProjectionSources.hr_people}) person ON person.user_id=l.owner_id AND person.company_id=l.company_id AND person.merged_into_id IS NULL WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND ${crm.where} ORDER BY name`)).bind(a.companyId,a.branchId,a.branchId,...crm.args).all<Row>()
    ]);return {branches:branches.results,properties:properties.results,campaigns:campaigns.results,owners:owners.results};

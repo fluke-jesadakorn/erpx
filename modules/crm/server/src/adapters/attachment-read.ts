@@ -14,40 +14,14 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {actorScopeSql,crmPurchaseAccountRows,crmPurchaseOpportunityRows,crmPurchaseSourceReadLocks} from '@erpx/crm-server/adapters/purchases';
-import {crmAccountImageReadSql} from './read-tail-r29-sql';
-import {crmOpportunitySourceAnchorSql} from './read-tail-r36-sql';
-import {crmJsonbAggregateSql} from './read-tail-r49-sql';
-
-/** One parameterized native-source image fragment for both CRM attachment
- * witnesses; callers pass the owned row projection and their alias predicate so
- * the rendered SQL stays byte-identical to the retired inline pair. */
-const nativeImageSql=(rows:string,predicate:string)=>`'native',(${crmJsonbAggregateSql(`native)) FROM (${rows}) native WHERE ${predicate}`)})`;
-/** r17: one parameterized related-image aggregate shared by the three CRM
- * attachment witness lists. Callers pass only the row alias and its owned
- * FROM/WHERE tail, so every rendered subquery stays byte-identical to the
- * retired inline form. */
-const crmRelatedAggSql=(alias:string,from:string)=>`${crmJsonbAggregateSql(`${alias}) ORDER BY ${alias}.id) FROM ${from}`)}`;
+import {actorScopeSql,crmPurchaseSourceReadLocks} from '@erpx/crm-server/adapters/purchases';
+import {nativeCrmReadFirst,CRM_RD_ATTACHMENT_ACCOUNT_IMAGE,CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE} from './native-crm-read';
 
 type Target='crm_account'|'crm_opportunity';
 export function isCRMAttachmentReadTarget(target:string):target is Target{return target==='crm_account'||target==='crm_opportunity';}
 type Source={image:string;customer_id:string|null;quote_id:string|null;sales_id:string|null;reservation_id:string|null};
 async function image(database:SqlDatabase,companyId:string,target:Target,id:string){
- const row=target==='crm_account'?await database.prepare(crmAccountImageReadSql(
-  crmRelatedAggSql('contact','crm_contacts contact WHERE contact.account_id=account.id AND contact.company_id=account.company_id'),
-  crmRelatedAggSql('lead','crm_leads lead WHERE lead.account_id=account.id AND lead.company_id=account.company_id'),
-  nativeImageSql(crmPurchaseAccountRows,'native.id=account.id AND native.company_id=account.company_id'),
- )).bind(id,companyId).first<Source>()
- :await database.prepare(crmOpportunitySourceAnchorSql(
-  `jsonb_build_object('opportunity',to_jsonb(opportunity),'lead',to_jsonb(lead),'account',to_jsonb(account),'contact',to_jsonb(contact),
-  'guestLinks',(${crmRelatedAggSql('link','crm_guest_links link WHERE link.company_id=lead.company_id AND link.contact_id=lead.contact_id')}),
-  ${nativeImageSql(crmPurchaseOpportunityRows,'native.id=lead.id AND native.company_id=lead.company_id')})::text image,
-  opportunity.customer_id,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id`,
-  `
-  LEFT JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
-  LEFT JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
-  WHERE opportunity.id=? AND lead.company_id=?`,
- )).bind(id,companyId).first<Source>();
+ const row=await nativeCrmReadFirst<Source>(target==='crm_account'?CRM_RD_ATTACHMENT_ACCOUNT_IMAGE:CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE,[id,companyId],database);
  if(!row)return null;
  return JSON.stringify([row.image,row.customer_id?await crmAttachmentCustomerSourceImage(database,companyId,row.customer_id):null,row.quote_id?await crmAttachmentOrderSourceImage(database,companyId,row.quote_id):null,row.sales_id?await crmAttachmentOrderSourceImage(database,companyId,row.sales_id):null,row.reservation_id?await crmAttachmentHotelSourceImage(database,companyId,row.reservation_id):null]);
 }

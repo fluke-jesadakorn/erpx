@@ -2,9 +2,27 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
+const workflow = vi.hoisted(() => ({ assertion: vi.fn() }));
+vi.mock('@erpx/workflow-server/public/command-assertions', () => ({ assertion: workflow.assertion }));
+import { purchasedCapabilityPredicate } from '@erpx/commercial-server/public/purchased-capability-sql';
+import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
+import { salesRecipientEligibility } from '@erpx/sales-server/public/sales-recipient';
 import {
   nativeCrmReadAll,
   nativeCrmReadFirst,
+  nativeCrmGuard,
+  CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION,
+  CRM_GUARD_ATTACHMENT_FILE_ACCOUNT_SOURCE,
+  CRM_GUARD_ATTACHMENT_FILE_AUTHORITY,
+  CRM_GUARD_ATTACHMENT_FILE_OPPORTUNITY_SOURCE,
+  CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION,
+  CRM_RD_ANALYTICS_PROPERTY_OPTIONS,
+  CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED,
+  CRM_RD_ATTACHMENT_ACCOUNT_IMAGE,
+  CRM_RD_ATTACHMENT_ACCOUNT_SOURCE,
+  CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE,
+  CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE,
+  CRM_RD_NATIVE_IDENTITY_EXISTS,
   CRM_RD_ACTIVE_CUSTOMER_PARTIES,
   CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,
   CRM_RD_COLLAB_NOTIFICATION_LEAD,
@@ -26,6 +44,14 @@ import {
   CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,
 } from '../../../modules/crm/server/src/adapters/native-crm-read';
 import { collaborationNotificationLead } from '../../../modules/crm/server/src/adapters/collaboration-notification-lead';
+import { actorScopeSql, crmAccountCreatedByScopeSql, crmAssignmentScopeExistsSql, crmClockCteSql, crmPurchaseAccountRows, crmPurchaseOpportunityRows } from '../../../modules/crm/server/src/adapters/purchases';
+import { crmClockedReadSql } from '../../../modules/crm/server/src/adapters/read-tail-r39-sql';
+import { crmJsonbAggregateSql } from '../../../modules/crm/server/src/adapters/read-tail-r49-sql';
+import { crmOpportunityOwnerGuardSql } from '../../../modules/crm/server/src/adapters/read-tail-r27-sql';
+import { crmAccountAttachmentSourceSql, crmAccountImageReadSql, crmAccountVersionGuardSql } from '../../../modules/crm/server/src/adapters/read-tail-r29-sql';
+import { crmOpportunitySourceAnchorSql } from '../../../modules/crm/server/src/adapters/read-tail-r36-sql';
+import { crmScalarSubquerySql } from '../../../modules/crm/server/src/adapters/read-tail-r43-sql';
+import { crmSelectExprSql } from '../../../modules/crm/server/src/adapters/read-tail-r50-sql';
 
 const owner = resolve(__dirname, '../../../modules/crm/server/src');
 const src = (name: string) => readFileSync(resolve(owner, 'adapters', name), 'utf8');
@@ -178,5 +204,145 @@ describe('native CRM caller-unit read plan', () => {
       const declaration = rust.split('\n').find(line => line.includes(`kind: ${name},`));
       expect(declaration, kind).toContain(`bind_count: ${binds} }`);
     }
+  });
+});
+
+/* ------------------------------------------------------------------------- *
+ * Workspace read and guard family (identities, records, attachments, analytics)
+ * ------------------------------------------------------------------------- */
+
+const relatedAgg = (alias: string, from: string) =>
+  `${crmJsonbAggregateSql(`${alias}) ORDER BY ${alias}.id) FROM ${from}`)}`;
+const nativeImage = (rows: string, predicate: string) =>
+  `'native',(${crmJsonbAggregateSql(`native)) FROM (${rows}) native WHERE ${predicate}`)})`;
+const accountImage = crmAccountImageReadSql(
+  relatedAgg('contact', 'crm_contacts contact WHERE contact.account_id=account.id AND contact.company_id=account.company_id'),
+  relatedAgg('lead', 'crm_leads lead WHERE lead.account_id=account.id AND lead.company_id=account.company_id'),
+  nativeImage(crmPurchaseAccountRows, 'native.id=account.id AND native.company_id=account.company_id'),
+);
+const opportunityImage = crmOpportunitySourceAnchorSql(
+  `jsonb_build_object('opportunity',to_jsonb(opportunity),'lead',to_jsonb(lead),'account',to_jsonb(account),'contact',to_jsonb(contact),
+  'guestLinks',(${relatedAgg('link', 'crm_guest_links link WHERE link.company_id=lead.company_id AND link.contact_id=lead.contact_id')}),
+  ${nativeImage(crmPurchaseOpportunityRows, 'native.id=lead.id AND native.company_id=lead.company_id')})::text image,
+  opportunity.customer_id,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id`,
+  `
+  LEFT JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+  LEFT JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+  WHERE opportunity.id=? AND lead.company_id=?`,
+);
+const opportunitySource = crmOpportunitySourceAnchorSql(
+  `jsonb_build_object('opportunity',to_jsonb(opportunity)-'version'-'updated_at','lead',to_jsonb(lead)-'version'-'updated_at','native',native.witness)::text\n`,
+  ` JOIN (${crmPurchaseOpportunityRows}) native ON native.id=lead.id AND native.company_id=lead.company_id
+ WHERE opportunity.id=? AND lead.company_id=? AND (?::text IS NULL OR lead.branch_id=?) AND (?::text IS NULL OR lead.department_id=?)`,
+);
+const accountSource = crmAccountAttachmentSourceSql(crmPurchaseAccountRows, `${crmAccountCreatedByScopeSql}`);
+const clock = `report_clock${crmClockCteSql}`;
+const propertyOptions = (access: boolean) => crmClockedReadSql(clock, `property.id,property.name FROM pms_properties property CROSS JOIN report_clock WHERE property.company_id=? AND (?::text IS NULL OR property.branch_id=?) ${access ? `AND ${purchasedCapabilityPredicate('property.company_id', 'pms.reservations', 'history', 'report_clock.now_ms')} AND ${crmAssignmentScopeExistsSql('property.company_id,property.branch_id,?::text department_id', 'hotel_scope', 'pms.read')}` : ''} ORDER BY property.name`);
+const nativeIdentity = 'SELECT 1 FROM (SELECT id FROM crm_leads UNION ALL SELECT id FROM crm_lead_activities UNION ALL SELECT id FROM crm_opportunities UNION ALL SELECT id FROM crm_accounts UNION ALL SELECT id FROM crm_contacts UNION ALL SELECT id FROM crm_guest_links) actual WHERE id=?';
+const opportunityGuard = crmOpportunityOwnerGuardSql(salesRecipientEligibility('l', 'l.owner_id'));
+const accountGuard = crmAccountVersionGuardSql(`${crmAccountCreatedByScopeSql}`);
+const authorityGuard = crmScalarSubquerySql(assignmentReadSql('crm_file_scope', 'commerce.sales'), `${actorScopeSql} crm_file_scope`);
+
+const workspaceReads = [
+  ['ATTACHMENT_ACCOUNT_IMAGE', CRM_RD_ATTACHMENT_ACCOUNT_IMAGE, accountImage, 2],
+  ['ATTACHMENT_OPPORTUNITY_IMAGE', CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE, opportunityImage, 2],
+  ['ATTACHMENT_ACCOUNT_SOURCE', CRM_RD_ATTACHMENT_ACCOUNT_SOURCE, crmSelectExprSql(`${accountSource}) witness`), 7],
+  ['ATTACHMENT_OPPORTUNITY_SOURCE', CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE, crmSelectExprSql(`${opportunitySource}) witness`), 6],
+  ['ANALYTICS_PROPERTY_OPTIONS', CRM_RD_ANALYTICS_PROPERTY_OPTIONS, propertyOptions(false), 3],
+  ['ANALYTICS_PROPERTY_OPTIONS_SCOPED', CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED, propertyOptions(true), 7],
+  ['NATIVE_IDENTITY_EXISTS', CRM_RD_NATIVE_IDENTITY_EXISTS, nativeIdentity, 1],
+] as const;
+const workspaceGuards = [
+  ['ATTACHMENT_ACCOUNT_VERSION', CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION, accountGuard, 8],
+  ['ATTACHMENT_OPPORTUNITY_VERSION', CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION, opportunityGuard, 8],
+  ['ATTACHMENT_FILE_AUTHORITY', CRM_GUARD_ATTACHMENT_FILE_AUTHORITY, authorityGuard, 6],
+  ['ATTACHMENT_FILE_ACCOUNT_SOURCE', CRM_GUARD_ATTACHMENT_FILE_ACCOUNT_SOURCE, `(${accountSource})::jsonb=?::jsonb`, 8],
+  ['ATTACHMENT_FILE_OPPORTUNITY_SOURCE', CRM_GUARD_ATTACHMENT_FILE_OPPORTUNITY_SOURCE, `(${opportunitySource})::jsonb=?::jsonb`, 7],
+] as const;
+
+const readLiteral = (suffix: string) =>
+  src('native_read_workspace_sql.rs').match(new RegExp(`const SQL_${suffix}: &str = r#"([\\s\\S]*?)"#;`))?.[1] ?? '';
+const guardLiteral = (suffix: string) =>
+  src('native_guard_sql.rs').match(new RegExp(`kind: CRM_GUARD_${suffix},[\\s\\S]*?condition: r#"([\\s\\S]*?)"#,`))?.[1] ?? '';
+
+describe('native CRM workspace read registry', () => {
+  beforeEach(() => {
+    workflow.assertion.mockReset();
+    workflow.assertion.mockReturnValue({
+      withContext() { return this; },
+      async run() { return { results: [], success: true, meta: { changes: 1, duration: 0 } }; },
+    });
+  });
+
+  it('registers every workspace read kind with its exact bind count', () => {
+    const registry = src('native_read_workspace_sql.rs');
+    for (const [suffix, kind, , binds] of workspaceReads) {
+      expect(kind).toBe(`crm_rd_${suffix.toLowerCase()}`);
+      expect(registry).toContain(`pub const CRM_RD_${suffix}: &str = "${kind}";`);
+      expect(registry).toMatch(new RegExp(`kind: CRM_RD_${suffix}, sql: SQL_${suffix}, bind_count: ${binds} \\};`));
+      expect(readLiteral(suffix).split('?').length - 1).toBe(binds);
+    }
+  });
+
+  it('registers every workspace guard kind with its exact bind count', () => {
+    const registry = src('native_guard_sql.rs');
+    for (const [suffix, kind, , binds] of workspaceGuards) {
+      expect(kind).toBe(`crm_guard_${suffix.toLowerCase()}`);
+      expect(registry).toContain(`pub const CRM_GUARD_${suffix}: &str = "${kind}";`);
+      expect(registry).toMatch(new RegExp(`kind: CRM_GUARD_${suffix},[\\s\\S]*?bind_count: ${binds},`));
+      expect(guardLiteral(suffix).split('?').length - 1).toBe(binds);
+    }
+  });
+
+  it('keeps every retired literal byte-identical to the TypeScript renderer', () => {
+    for (const [suffix, , sql, binds] of workspaceReads) {
+      expect(readLiteral(suffix), suffix).toBe(sql);
+      expect(readLiteral(suffix).split('?').length - 1).toBe(binds);
+    }
+    for (const [suffix, , sql, binds] of workspaceGuards) {
+      expect(guardLiteral(suffix), suffix).toBe(sql);
+      expect(guardLiteral(suffix).split('?').length - 1).toBe(binds);
+    }
+  });
+
+  it('plans the owner read in Rust and runs it on the caller unit with the same binds', async () => {
+    const values = ['company', 'branch', 'branch', 'department', 'assignment', 'user', 'role'];
+    const fetchMock = stubFetch({ data: { statements: [{ sql: plannedSql, values }] } });
+    const { db, prepared, bound } = fakeDb();
+    await nativeCrmReadAll(CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED, values, db as never);
+    expect(prepared).toEqual([plannedSql]);
+    expect(bound).toEqual([values]);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toContain('/api/v1/holdings/acme/crm/command-plan');
+    expect(JSON.parse(init.body as string)).toEqual({ kind: CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED, values, now: expect.any(Number) });
+    expect(JSON.stringify(init.body)).not.toContain('SELECT');
+  });
+
+  it('plans the guard condition and hands it to the caller-unit assertion path', async () => {
+    const values = ['account-1', 'company', 3, 'branch', 'user', 'branch', 'department', 'department'];
+    const planned = 'EXISTS(SELECT 1 FROM crm_accounts account WHERE account.id=? AND account.company_id=? AND account.version=?)';
+    const fetchMock = stubFetch({ data: { statements: [{ sql: planned, values }] } });
+    const { db } = fakeDb();
+    const guard = nativeCrmGuard(CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION, 'command-1', 'attachment-owner-0', values, db as never, 'company');
+    await guard.run();
+    expect(workflow.assertion).toHaveBeenCalledWith(db, 'command-1', 'attachment-owner-0', planned, values);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toContain('/api/v1/holdings/acme/crm/command-plan');
+    expect(JSON.parse(init.body as string)).toEqual({ kind: CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION, values, now: expect.any(Number) });
+  });
+
+  it('leaves no retired attachment, identity or analytics SQL in the adapters', () => {
+    const read = src('attachment-read.ts');
+    const purchase = src('attachment-purchases.ts');
+    const service = src('attachments-service-facts.ts');
+    const identities = src('identities.ts');
+    const analytics = src('analytics.ts');
+    expect(read).not.toContain('crmAccountImageReadSql');
+    expect(read).not.toContain('crmOpportunitySourceAnchorSql');
+    expect(purchase).not.toContain('database.prepare(crmSelectExprSql');
+    expect(service).not.toContain('assertion(');
+    expect(service).not.toContain('crmSelectOneSql');
+    expect(identities).not.toContain('activeCustomerPartiesSql');
+    expect(analytics).not.toContain('crmClockedReadSql(clock,`property.id');
   });
 });

@@ -78,12 +78,6 @@ describe('crm read-tail r39 byte-identical head composition', () => {
     expect((src('read-tail-r39-sql.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((src('read-tail-r27-sql.ts').match(/SELECT /g) ?? []).length).toBe(0);
 
-    const parties = src('active-customer-parties.ts');
-    expect(parties.match(/crmSingleKeySourceSql\(/g)).toHaveLength(1);
-    expect(parties).toContain('export const activeCustomerPartiesSql = crmSingleKeySourceSql(');
-    expect(parties).toContain("crmSingleKeySourceSql('id,name',financeProjectionSources.finance_parties,'finance_parties',\" AND kind='customer' AND status='active' ORDER BY name\")");
-    expect(parties).not.toContain('`SELECT id,name FROM (');
-
     const r27 = src('read-tail-r27-sql.ts');
     expect(r27.match(/crmSingleKeySourceSql\(/g)).toHaveLength(1);
     expect(r27).toContain("crmCampaignOptionsSql = (source: string, alias: string, aliasCode = false) =>");
@@ -96,11 +90,11 @@ describe('crm read-tail r39 byte-identical head composition', () => {
     expect(p).not.toContain('`SELECT id,display_name${nameAlias} FROM (');
 
     const a = src('analytics.ts');
-    expect(a.match(/crmClockedReadSql\(/g)).toHaveLength(3);
+    expect(a.match(/crmClockedReadSql\(/g)).toHaveLength(2);
     expect(a).toContain("import {crmClockedReadSql} from './read-tail-r39-sql';");
     expect(a).not.toContain('`WITH ${clock} SELECT ');
     expect(a.split('`WITH ${clock},source_journals AS(')).toHaveLength(2);
-    expect(a).toContain('crmClockedReadSql(clock,`property.id,property.name FROM pms_properties property');
+    expect(a).toContain("nativeCrmReadAll<Row>(access?CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED:CRM_RD_ANALYTICS_PROPERTY_OPTIONS,[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])],write)");
     expect(a).toContain('crmClockedReadSql(clock,`l.id,l.account_id,l.contact_id,l.created_at,l.owner_id,l.status,l.due_date,v.id opportunity_id,');
     expect(a).toContain('crmClockedReadSql(clock,`cost.campaign_id,COALESCE(SUM(line.debit_minor-line.credit_minor),0) amount');
     expect(a).toContain('(SELECT MIN(stay.checked_in_at) FROM (${crmHotelAnalyticsStays}) stay');
@@ -112,10 +106,10 @@ describe('crm read-tail r39 byte-identical head composition', () => {
     expect(l).toContain("crmBranchOptionsSql('',true)).bind(a.companyId,a.branchId,a.branchId)");
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_CAMPAIGN_OPTIONS,[a.companyId],write)');
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
-    expect(src('identities.ts')).toContain('write.prepare(activeCustomerPartiesSql).bind(a.companyId)');
+    expect(src('identities.ts')).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(a).toContain("crmBranchOptionsSql(' name',false)).bind(a.companyId,a.branchId,a.branchId)");
     expect(a).toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)).bind(...marketing.args,a.companyId)");
-    expect(a).toContain('.bind(a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[]))');
+    expect(a).toContain('[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])');
     expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,');
     expect(a).toContain('.bind(...marketing.args,a.companyId,f.from,f.to,');
   });

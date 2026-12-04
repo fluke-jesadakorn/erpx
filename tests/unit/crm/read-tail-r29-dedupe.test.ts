@@ -75,10 +75,10 @@ describe('crm read-tail r29 byte-identical read families', () => {
     }
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
-    expect(src('attachment-purchases.ts')).toContain('crmAccountAttachmentSourceSql(crmPurchaseAccountRows,`${crmAccountCreatedByScopeSql}`)');
+    expect(src('attachment-purchases.ts')).toContain('CRM_RD_ATTACHMENT_ACCOUNT_SOURCE');
     expect(src('attachments-policy-facts.ts')).toContain('crmAccountPolicyReadSql(`${crmAccountCreatedByScopeSql}`)');
-    expect(src('attachments-service-facts.ts')).toContain('crmAccountVersionGuardSql(`${crmAccountCreatedByScopeSql}`)');
-    expect(src('attachment-read.ts')).toContain('crmAccountImageReadSql(');
+    expect(src('attachments-service-facts.ts')).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
+    expect(src('attachment-read.ts')).toContain('CRM_RD_ATTACHMENT_ACCOUNT_IMAGE');
     expect(src('sales-package-obligations.ts')).toContain('crmAccountContactProbeSql()');
     expect(src('leads.ts')).not.toContain('crmLeadOwnerGuardSql(scope,eligible)');
     expect(src('purchases.ts')).toContain("crmLeadEligibleOwnerSql(salesRecipientEligibility('l','l.owner_id'))");
@@ -107,12 +107,13 @@ describe('crm read-tail r29 byte-identical read families', () => {
     expect(leads).not.toContain('crmOpportunityProbeSql(');
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
     expect(policy).toContain('crmOpportunityOwnerReadSql(');
-    expect(service).toContain('crmOpportunityOwnerGuardSql(');
+    expect(service).toContain('CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION');
     expect(policy).toContain('${crmAccountCreatedByScopeSql}');
-    expect(service).toContain('${crmAccountCreatedByScopeSql}');
+    expect(service).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
     expect(service).toContain('UPDATE ${descriptor.table} SET version=version+1');
-    expect(read).toContain('crmRelatedAggSql(');
-    expect(read).toContain('nativeImageSql(');
+    expect(read).not.toContain('crmRelatedAggSql(');
+    expect(read).not.toContain('nativeImageSql(');
+    expect(read).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
     for (const token of ['crmOpportunityLeadSql', 'crmCaseEventReceiptWitnessSql', 'financeCustomerMissingSql(']) {
       expect(obligations).toContain(token);
     }

@@ -63,7 +63,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   test('every retired site uses the renderer and keeps its wrapper', () => {
     for (const file of [
       'lead-owner-name.ts', 'executive-metric-projections.ts', 'purchases.ts',
-      'record-purchases.ts', 'analytics.ts', 'attachment-purchases.ts',
+      'record-purchases.ts', 'analytics.ts',
     ]) {
       const text = src(file);
       expect(text).toContain("read-tail-r43-sql");
@@ -74,7 +74,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     expect(src('purchases.ts')).toContain('?crmScalarSubquerySql(');
     expect(src('record-purchases.ts')).toContain('lead.id=${crmScalarSubquerySql(');
     expect(src('analytics.ts')).toContain('journal.id=${crmScalarSubquerySql(');
-    expect(src('attachment-purchases.ts')).toContain('"crm-file-authority",crmScalarSubquerySql(');
+    expect(src('attachment-purchases.ts')).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
     /** Only the six retired literals are gone; the excluded families remain. */
     const retiredSites: Array<[string, string[]]> = [
       ['lead-owner-name.ts', ['`(SELECT legal_name FROM']],
@@ -106,8 +106,8 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     expect(src('analytics.ts')).toContain('JOIN (${crmAnalyticsPostedJournals}) journal ON journal.id=');
     expect(src('analytics.ts')).toContain('FROM (${marketing.sql}) cost');
     const a = src('attachment-purchases.ts');
-    expect(a).toContain('crmScalarSubquerySql(assignmentReadSql("crm_file_scope","commerce.sales"),`${actorScopeSql} crm_file_scope`)');
-    expect(a).toContain('import {actorScopeSql,');
+    expect(a).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
+    expect(a).not.toContain('import {actorScopeSql,');
   });
 
   test('leaves locks, receipt reads, native kinds, the stay aggregate and r8-r42 helpers untouched (r45 routes the three purchase probes)', () => {

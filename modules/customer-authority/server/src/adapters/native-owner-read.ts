@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -213,7 +213,7 @@ export async function nativeOwnerGuard(
   holdingSlug: string,
 ): Promise<SqlStatement> {
   const statement = await nativeOwnerReadStatement(kind, values, holdingSlug);
-  return assertion(db, key, step, statement.sql, statement.values as (string | number | null)[]);
+  return assertionPlan(db, key, step, statement);
 }
 
 /** Plan a portal read for a caller that only holds a holding-scoped unit and

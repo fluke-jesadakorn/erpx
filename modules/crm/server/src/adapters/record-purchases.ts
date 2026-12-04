@@ -15,6 +15,7 @@ import {crmOwnedSourceRowSql} from './read-tail-r34-sql';
 import {crmLeadRowSourceSql} from './read-tail-r40-sql';
 import {crmSalesOpportunitySql} from './read-tail-r37-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
+import {nativeCrmReadFirst,CRM_RD_NATIVE_IDENTITY_EXISTS} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 import {crmUnionAllSql} from './read-tail-r44-sql';
 const crmNativeIdSql=(table:string)=>`SELECT id FROM ${table}`;
@@ -44,7 +45,7 @@ export async function requireCRMWorkspaceRecordRead(database:SqlDatabase,actor:W
  if(await commercePackageEnforcementMode()==='disabled')return;
  const row=await database.prepare(crmOwnedSourceRowSql('kind,target_id',recordRows,'actual')).bind(id,actor.companyId).first<{kind:CRMPurchaseTarget['kind'];target_id:string}>();
  if(row){await requireCRMPurchasedRead(database,actor,{kind:row.kind,id:row.target_id});if(row.kind==='guest-link'&&!await crmReferenceHistory(database,actor,'pms.reservations'))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original Hotel identity source is unavailable.');}
- else if(await database.prepare(`${crmSelectOneSql(`(${nativeIds}) actual WHERE id=?`)}`).bind(id).first())throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original CRM source is unavailable in this workspace.');
+ else if(await nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database))throw new ApiError(404,'CRM_SOURCE_NOT_FOUND','The original CRM source is unavailable in this workspace.');
 }
 /** Calendar and Sales customer readers retain their original scopes and apply
  * current CRM source/authority/purchase before grouping or limiting rows. */
