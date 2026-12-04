@@ -74,6 +74,11 @@ pub const PP_GUARD_RUN_EVIDENCE_REVISION: &str = "pp_guard_run_evidence_revision
 pub const PP_GUARD_POSTED_PAYROLL_RUN: &str = "pp_guard_posted_payroll_run";
 pub const PP_GUARD_POSTED_PAYROLL_ITEM: &str = "pp_guard_posted_payroll_item";
 
+pub const PP_GUARD_LIFECYCLE_LEGACY_CASE: &str = "pp_guard_lifecycle_legacy_case";
+pub const PP_GUARD_LIFECYCLE_OPEN_CASE: &str = "pp_guard_lifecycle_open_case";
+pub const PP_GUARD_ENGAGEMENT_ACTIVE_FOR_PERSON: &str = "pp_guard_engagement_active_for_person";
+pub const PP_GUARD_LIFECYCLE_SETTINGS_VERSION: &str = "pp_guard_lifecycle_settings_version";
+
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
         kind: PP_GUARD_CONTRACTOR_BATCH_UNIQUE,
@@ -305,6 +310,26 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_LIFECYCLE_LEGACY_CASE,
+        condition: "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND company_id=? AND person_id=? AND workflow='legacy' AND kind IN ('onboarding','transfer') AND version=? AND status IN ('waiting_it','pending_review','scheduled') AND (status!='scheduled' OR effective_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_LIFECYCLE_OPEN_CASE,
+        condition: "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND company_id=? AND version=? AND status NOT IN ('completed','cancelled') AND (status!='scheduled' OR effective_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_ENGAGEMENT_ACTIVE_FOR_PERSON,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_engagements WHERE company_id=? AND person_id=? AND status!='ended')",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_LIFECYCLE_SETTINGS_VERSION,
+        condition: "COALESCE((SELECT version FROM people_lifecycle_settings WHERE company_id=?),0)=?",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_POSTED_PAYROLL_ITEM,
         condition: "EXISTS(SELECT 1 FROM hr_payroll_items WHERE id=? AND run_id=? AND status='posted' AND net_minor=? AND input_snapshot_json=?)",
         bind_count: 4,
@@ -366,7 +391,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 56);
+        assert_eq!(GUARDS.len(), 60);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));

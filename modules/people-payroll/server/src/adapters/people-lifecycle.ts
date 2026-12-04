@@ -1,7 +1,6 @@
 import {ppRd38SinglePredTail} from './pp-read-tail-r38-sources';
 import {ppRd39NumberedThreePred} from './pp-read-tail-r39-sources';
 import {ppRd36SinglePred, ppRd36ThreePred, ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
-import { PP_RD23_HR_ENGAGEMENTS_ACTIVE_FOR_PERSON_NOT_EXISTS } from './pp-read-tail-r23-sources';
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
 import { PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL } from './pp-read-tail-r29-sources';
 import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
@@ -9,7 +8,7 @@ import { PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, PP_RD24_PEOPLE_PERSON_USER_OK_SQL 
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
 import { ppRd33StarByTwoPredicates } from './pp-read-tail-r33-sources';
-import { nativePpStatement, nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpGuard, nativePpStatement, nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {filterPeopleLifecycleWork} from "@erpx/people-payroll-server/adapters/record-purchases";
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -226,7 +225,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         },
         readSaveLifecyclePosition(...args) { return peopleLifecycleOrganizationFacts(database, client).readSaveLifecyclePosition(...args); },
         guard31(key: string, value: "legacy-case-version", id: string, companyId: string, personId: string, version: number) {
-            return assertion(database, key, value, "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND company_id=? AND person_id=? AND workflow='legacy' AND kind IN ('onboarding','transfer') AND version=? AND status IN ('waiting_it','pending_review','scheduled') AND (status!='scheduled' OR effective_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))", [id, companyId, personId, version]);
+            return nativePpGuard("pp_guard_lifecycle_legacy_case", key, value, [id, companyId, personId, version]);
         },
         stageSaveLifecycleEffect(now: number, id: string, companyId: string) {
             return nativePpStatement('people_lifecycle_stmt_1')
@@ -292,7 +291,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
                 .first<LifecycleCase>();
         },
         guard51(key: string, value: "case-version", id: string, companyId: string, expectedVersion: number) {
-            return assertion(database, key, value, "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND company_id=? AND version=? AND status NOT IN ('completed','cancelled') AND (status!='scheduled' OR effective_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))", [id, companyId, expectedVersion]);
+            return nativePpGuard("pp_guard_lifecycle_open_case", key, value, [id, companyId, expectedVersion]);
         },
         stageCancelLifecycleEffect(now: number, id: string) {
             return nativePpStatement('people_lifecycle_stmt_9')
@@ -342,7 +341,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         },
         readCreateRehireEngagementPosition(...args) { return peopleLifecycleOrganizationFacts(database, client).readCreateRehireEngagementPosition(...args); },
         guard61(key: string, value: "new-engagement", companyId: string, personId: string) {
-            return assertion(database, key, value, PP_RD23_HR_ENGAGEMENTS_ACTIVE_FOR_PERSON_NOT_EXISTS, [companyId, personId]);
+            return nativePpGuard("pp_guard_engagement_active_for_person", key, value, [companyId, personId]);
         },
         stageCreateRehireEngagementEffect(id: string, personId: string, companyId: string, value: string | null, value2: string | null, positionId: string, level_id: string, worker_type: string, employment_type: string, startDate: string, title: string, currency: string, userId: string, now: number, now2: number) {
             return nativePpStatement('people_lifecycle_stmt_12')
@@ -353,7 +352,7 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
                 .bind(now, companyId, personId);
         },
         guard64(key: string, value: "settings-version", companyId: string, expectedVersion: number) {
-            return assertion(database, key, value, "COALESCE((SELECT version FROM people_lifecycle_settings WHERE company_id=?),0)=?", [companyId, expectedVersion]);
+            return nativePpGuard("pp_guard_lifecycle_settings_version", key, value, [companyId, expectedVersion]);
         },
         guard65(...args) { return peopleLifecycleIdentityAccessFacts(database, client).guard65(...args); },
         stageSaveLifecycleSettingsEffect(companyId: string, value: number, value2: string) {
