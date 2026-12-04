@@ -12,16 +12,12 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,attachmentReadChanged,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-source-locks';
-import {bindingIdentityCurrentSql} from '@erpx/customer-authority-server/adapters/attachment-withdraw-proof';
 import {existenceProbe} from './customer-authority-read-tail-r30-sources';
 import {companyScopeSelect} from './customer-authority-read-tail-r33-sources';
-import {portalPurchaseBindingSource} from './portal-purchase-binding-source';
-import {jsonbAggregateHead} from './customer-authority-read-tail-r45-sources';
+import {CA_RD_PORTAL_ATTACHMENT_WITNESS,CA_RD_PORTAL_IDENTITY_CURRENT,nativeOwnerReadFirst} from './native-owner-read';
 
 export async function portalAttachmentSourceWitness(database:SqlDatabase,actor:WorkContext,id:string){
- return database.prepare(`${portalPurchaseBindingSource(`jsonb_build_object('binding',to_jsonb(b),'order',to_jsonb(o),
- 'identities',${jsonbAggregateHead('i) ORDER BY i.user_id) FROM customer_access_identities i WHERE i.binding_id=b.id)')})::text image`)}
- WHERE b.id=? AND b.company_id=?`).bind(id,actor.companyId).first<string>('image');
+ return nativeOwnerReadFirst<string>(CA_RD_PORTAL_ATTACHMENT_WITNESS,[id,actor.companyId],database,actor.holdingSlug,'image');
 }
 /** Verified external customers keep binding/identity/expiry policy; scoped
  * staff keep retained history policy. Neither receives fabricated authority.
@@ -40,7 +36,7 @@ export async function withPortalAttachmentContentRead<Result extends {object:Sto
   const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selectedRoute,before);if(!before)throw attachmentReadChanged();
   const image=await portalAttachmentSourceWitness(database,actor,before.targetId);if(!image)throw new ApiError(404,'PORTAL_ATTACHMENT_TARGET_NOT_FOUND','The original Portal evidence owner is unavailable.');
   const external=actor.role==='external_customer'&&actor.assignmentId===`customer-portal:${before.targetId}`,current=currentAssignmentReadScope(actor,'workforce_actor_scope');
-  const initiallyCurrent=external?!!await database.prepare(bindingIdentityCurrentSql).bind(before.targetId,actor.companyId,actor.userId,actor.email.toLowerCase(),actor.email.toLowerCase()).first():!!await database.prepare(existenceProbe(`FROM(${companyScopeSelect(',?::text branch_id,?::text department_id')})workforce_actor_scope`,current.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
+  const initiallyCurrent=external?!!await nativeOwnerReadFirst(CA_RD_PORTAL_IDENTITY_CURRENT,[before.targetId,actor.companyId,actor.userId,actor.email.toLowerCase(),actor.email.toLowerCase()],database,actor.holdingSlug):!!await database.prepare(existenceProbe(`FROM(${companyScopeSelect(',?::text branch_id,?::text department_id')})workforce_actor_scope`,current.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
   const invalidAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor);
   const check=async(authorizeSource:boolean)=>{
    await assertRequestAuthority?.();

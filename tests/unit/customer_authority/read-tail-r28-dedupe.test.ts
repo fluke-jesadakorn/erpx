@@ -62,13 +62,18 @@ describe('Customer Authority read-tail r28 release-gate read family', () => {
       expect(helper, name).toContain(symbol);
     }
 
-    // Both consumers still prepare/bind and the assertion stays a command guard.
+    // Both consumers call the canonical release-gate helper; the single
+    // prepare/bind stays in the owner gate module and the assertion stays a
+    // command guard.
     const purchases = src('portal-purchases.ts');
-    expect(purchases).toContain('portalReleaseGateSql()');
-    expect(purchases).toContain(".first<boolean>('allowed')");
+    expect(purchases).toContain('portalReleaseAllowed(database,actor.companyId)');
+    expect(purchases).not.toContain('database.prepare(portalReleaseGateSql())');
     const attachments = src('attachment-purchases.ts');
     expect(attachments).toContain('assertion(database,key,\'portal-file-release\',portalReleaseAssertionSql()');
-    expect(attachments).toContain('portalReleaseGateSql()');
+    expect(attachments).toContain('portalReleaseAllowed(database,scope.companyId)');
+    const gate = src('portal-release-gate.ts');
+    expect(gate).toContain('database.prepare(portalReleaseGateSql())');
+    expect(gate).toContain(".first<boolean>('allowed')");
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=58', () => {

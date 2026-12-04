@@ -34,7 +34,7 @@ describe('Customer Authority read-tail r36 point-read family', () => {
 
     const access = src('portal-access.ts');
     expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
-    expect(access).toContain('nativePortalReadStatement');
+    expect(access).toContain('nativePortalReadFirst');
     expect(access).not.toContain('pointRead');
     const eligibility = src('assignment-eligibility-source.ts');
     expect(eligibility).toContain('export const');

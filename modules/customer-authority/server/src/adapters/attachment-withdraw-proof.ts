@@ -5,15 +5,7 @@ import {
   type SqlDatabase,
 } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { existenceProbe } from './customer-authority-read-tail-r30-sources';
-
-/** One approved, unexpired binding bound to its exact external identity. Shared
- * by the private attachment read and this Files withdraw proof so both owner
- * fences execute identical SQL instead of drifting into separate text. */
-export const bindingIdentityCurrentSql = existenceProbe(
-  'FROM customer_access_bindings binding JOIN customer_access_identities identity ON identity.binding_id=binding.id',
-  "binding.id=? AND binding.company_id=? AND binding.status='approved' AND binding.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND identity.user_id=? AND identity.email=? AND binding.email=?",
-);
+import { CA_RD_PORTAL_IDENTITY_CURRENT, CA_RD_PORTAL_WITHDRAW_LINK, nativePortalReadFirst } from './native-owner-read';
 
 /** Stable owner scope a Customer Authority proof grants for one Files withdraw.
  * A native Files command consumes this value instead of trusting a header, a
@@ -80,14 +72,11 @@ function requireOwner(
  * link are the same 404 so the external customer cannot probe another
  * Company's evidence. */
 async function linkScope(database: SqlDatabase, companyId: string, linkId: string) {
-  const row = await database
-    .prepare(
-      "SELECT s.id set_id,s.company_id,s.target_id binding_id FROM attachment_links l \
-       JOIN attachment_sets s ON s.id=l.set_id \
-       WHERE l.id=? AND s.company_id=? AND s.target_type=?",
-    )
-    .bind(linkId, companyId, TARGET)
-    .first<{ set_id: string; company_id: string; binding_id: string }>();
+  const row = await nativePortalReadFirst<{ set_id: string; company_id: string; binding_id: string }>(
+    CA_RD_PORTAL_WITHDRAW_LINK,
+    [linkId, companyId, TARGET],
+    database,
+  );
   if (!row) throw notFound();
   return row;
 }
@@ -100,10 +89,11 @@ async function bindingCurrent(
   >,
 ) {
   const email = proof.email.toLowerCase();
-  const current = await database
-    .prepare(bindingIdentityCurrentSql)
-    .bind(proof.bindingId, proof.companyId, proof.userId, email, email)
-    .first();
+  const current = await nativePortalReadFirst(
+    CA_RD_PORTAL_IDENTITY_CURRENT,
+    [proof.bindingId, proof.companyId, proof.userId, email, email],
+    database,
+  );
   if (!current) throw bindingChanged();
 }
 

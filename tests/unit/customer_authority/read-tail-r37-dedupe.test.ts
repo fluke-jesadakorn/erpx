@@ -44,7 +44,7 @@ describe('Customer Authority read-tail r37 full-row projection family', () => {
 
     const access = src('portal-access.ts');
     expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
-    expect(access).toContain('nativePortalReadStatement');
+    expect(access).toContain('nativePortalReadFirst');
     expect(access).not.toContain('allColumnsProjection');
     const eligibility = src('assignment-eligibility-source.ts');
     expect(eligibility).toContain('export const');

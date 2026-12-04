@@ -42,11 +42,12 @@ describe('Customer Authority read-tail r30 owner existence-probe family', () => 
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const withdraw = src('attachment-withdraw-proof.ts');
-    // The link-scope SELECT is a separate untouched read, not part of this family.
-    expect(withdraw.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
-    expect(withdraw).toContain('existenceProbe(\n  \'FROM customer_access_bindings binding');
+    // The link scope and binding-current fences are fixed owner reads now.
+    expect(withdraw.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
+    expect(withdraw).not.toContain('existenceProbe');
     expect(withdraw).not.toContain(BINDING_ORIGINAL);
-    expect(withdraw).toContain('bindingIdentityCurrentSql');
+    expect(withdraw).toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
+    expect(withdraw).toContain('CA_RD_PORTAL_WITHDRAW_LINK');
 
     const facts = src('attachments-portal-facts.ts');
     expect(facts.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
@@ -58,9 +59,10 @@ describe('Customer Authority read-tail r30 owner existence-probe family', () => 
     expect(read).not.toContain(WORKFORCE_ORIGINAL);
 
     const access = src('portal-access.ts');
-    // The FOR UPDATE binding lock is now planned by the native portal read port.
+    // Every portal-access read is planned by the native portal read port.
     expect(access.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(access).toContain("existenceProbe('FROM customer_access_identities','binding_id=? AND user_id=? AND email=?')");
+    expect(access).toContain('CA_RD_PORTAL_IDENTITY_EXISTS');
+    expect(access).not.toContain('existenceProbe');
     expect(access).not.toContain(IDENTITY_ORIGINAL);
   });
 

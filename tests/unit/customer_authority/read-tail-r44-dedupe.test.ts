@@ -67,13 +67,17 @@ describe('Customer Authority read-tail r44 binding-order core family', () => {
   test('pinned callers keep prepared statements, locks, native kinds and eligibility', () => {
     const access = src('portal-access.ts');
     expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
-    expect(access).toContain('nativePortalReadStatement');
-    expect(access).toContain("db.prepare(`${portalBindingSource('b.id,')}");
+    expect(access).toContain('nativePortalReadFirst');
+    expect(access).toContain('CA_RD_PORTAL_BINDING_SCOPE');
     const facts = src('attachments-portal-facts.ts');
-    expect(facts).toContain('db.prepare(`${portalBindingSource()}');
-    for (const name of ['portal-purchases.ts', 'attachment-purchases.ts', 'attachment-read.ts']) {
-      expect(src(name), name).toContain('${portalPurchaseBindingSource(');
-    }
+    expect(facts).toContain('CA_RD_PORTAL_BINDING_FACTS_STAFF');
+    expect(facts).toContain('CA_RD_PORTAL_BINDING_FACTS_EXTERNAL');
+    // Portal purchases and the attachment witness are fixed owner reads; the
+    // remaining attachment-purchase command assertion still uses the shared
+    // binding/order core.
+    expect(src('portal-purchases.ts')).toContain('CA_RD_PORTAL_PURCHASE_SOURCE');
+    expect(src('attachment-purchases.ts')).toContain('${portalPurchaseBindingSource(');
+    expect(src('attachment-read.ts')).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
     // r21-r43 builders, the row-locked reader and native/eligibility helpers untouched.
     for (const name of [
       'customer-authority-read-tail-r40-sources.ts',

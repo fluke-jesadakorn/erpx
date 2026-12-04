@@ -358,11 +358,11 @@ describe('customer authority portal native read port cutover', () => {
     const access = await readFile(new URL('../../../modules/customer-authority/server/src/adapters/portal-access.ts', import.meta.url), 'utf8');
     expect(sources).not.toContain('to_regclass(');
     expect(sources).toContain('CA_RD_PORTAL_INSTALLED');
-    expect(sources).toContain('nativePortalReadStatement');
+    expect(sources).toContain('nativePortalReadFirst');
     expect(access).not.toContain('FOR UPDATE');
     expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
-    expect(access).toContain('nativePortalReadStatement');
-    expect(access).toContain('db.prepare(plan.sql).bind(...plan.values)');
+    expect(access).toContain('nativePortalReadFirst');
+    expect(access).not.toContain('.prepare(');
   });
 });
 
@@ -388,18 +388,17 @@ describe('customer authority access-sources native read cutover', () => {
 describe('customer authority portal attachment binding-current read family', () => {
   const adapter = (name: string) => new URL(`../../../modules/customer-authority/server/src/adapters/${name}`, import.meta.url);
 
-  it('keeps one fixed-SQL binding/identity literal shared by the read and withdraw fences', async () => {
+  it('keeps one fixed owner read shared by the read and withdraw fences', async () => {
     const proof = await readFile(adapter('attachment-withdraw-proof.ts'), 'utf8');
     const read = await readFile(adapter('attachment-read.ts'), 'utf8');
-    // One canonical declaration; the other surface reuses it by import so the
-    // private read and the Files withdraw proof cannot drift into separate SQL.
-    expect(proof).toContain('export const bindingIdentityCurrentSql = existenceProbe(');
-    expect(proof).toContain("'FROM customer_access_bindings binding JOIN customer_access_identities identity ON identity.binding_id=binding.id'");
-    expect(proof.match(/binding\.email=\?/g)).toHaveLength(1);
-    expect(read).not.toContain('binding.email=?');
-    expect(read).toContain("import {bindingIdentityCurrentSql} from '@erpx/customer-authority-server/adapters/attachment-withdraw-proof'");
-    expect(read).toContain('.prepare(bindingIdentityCurrentSql)');
-    expect(proof).toContain('.prepare(bindingIdentityCurrentSql)');
+    // One canonical owner read kind; both surfaces plan it through the native
+    // transport so the private read and the Files withdraw proof cannot drift.
+    for (const source of [proof, read]) {
+      expect(source).toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
+      expect(source).not.toContain('FROM customer_access_bindings binding JOIN');
+    }
+    expect(proof).toContain('nativePortalReadFirst');
+    expect(read).toContain('nativeOwnerReadFirst');
   });
 });
 
@@ -491,9 +490,12 @@ describe('customer authority portal/access binding source dedupe', () => {
     expect(src).toContain('commerceProjectionSources.commerce_orders,');
     expect(src).toContain("from './customer-authority-read-tail-r44-sources'");
     expect(src.match(/SELECT/g) ?? []).toHaveLength(0);
-    expect(accessSrc).toContain("db.prepare(`${portalBindingSource('b.id,')}");
+    expect(accessSrc).toContain('CA_RD_PORTAL_BINDING_SCOPE');
+    expect(accessSrc).not.toContain('portalBindingSource');
     expect(accessSrc).not.toContain('SELECT b.id,b.company_id,o.branch_id,o.department_id,b.version');
-    expect(factsSrc).toContain('db.prepare(`${portalBindingSource()}');
+    expect(factsSrc).toContain('CA_RD_PORTAL_BINDING_FACTS_EXTERNAL');
+    expect(factsSrc).toContain('CA_RD_PORTAL_BINDING_FACTS_STAFF');
+    expect(factsSrc).not.toContain('portalBindingSource');
     expect(factsSrc).not.toContain('SELECT b.company_id,o.branch_id,o.department_id,b.version');
   });
 });
@@ -545,13 +547,15 @@ describe('customer authority portal purchase binding read core dedupe', () => {
     expect(after).toBe(before);
   });
 
-  it('routes all three readers through the shared core', async () => {
+  it('routes the point reads through fixed owner kinds and keeps the assertion core', async () => {
     const portalSrc = await readFile(portal(), 'utf8');
     const attachSrc = await readFile(attach(), 'utf8');
     const readSrc = await readFile(read(), 'utf8');
-    expect(portalSrc).toContain('${portalPurchaseBindingSource(');
+    expect(portalSrc).toContain('CA_RD_PORTAL_PURCHASE_SOURCE');
+    expect(attachSrc).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_STAFF');
+    expect(attachSrc).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL');
     expect(attachSrc).toContain('${portalPurchaseBindingSource(');
-    expect(readSrc).toContain('${portalPurchaseBindingSource(');
+    expect(readSrc).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
     expect(portalSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');
     expect(attachSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');
     expect(readSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');

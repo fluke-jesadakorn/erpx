@@ -319,8 +319,13 @@ async fn plan_read(
         if body.values.len() != bind_count {
             return Err(malformed());
         }
+        // The owner registry stores fixed `$n` statements. The caller dialect
+        // is `?`, so convert here without accepting any caller-supplied SQL.
+        let (sql, values) =
+            crate::adapters::owner_read_sql::question_placeholders(sql, &body.values)
+                .ok_or_else(malformed)?;
         Ok(serde_json::json!({
-            "statements": [{ "sql": sql, "values": body.values }]
+            "statements": [{ "sql": sql, "values": values }]
         }))
     }
     .await;

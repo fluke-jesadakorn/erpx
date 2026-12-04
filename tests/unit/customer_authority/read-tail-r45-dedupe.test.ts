@@ -49,7 +49,7 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     readOnly(after);
   });
 
-  test('one owner-local renderer and two delegating call sites', () => {
+  test('one owner-local renderer with delegating call sites', () => {
     const head = src('customer-authority-read-tail-r45-sources.ts');
     expect(head.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(head).toContain('export const jsonbAggregateHead');
@@ -65,26 +65,28 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     const read = src('attachment-read.ts');
     expect(read.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(read).not.toContain(AGG_HEAD);
-    expect(read).toContain('jsonbAggregateHead(');
-    expect(read).toContain("from './customer-authority-read-tail-r45-sources'");
-    expect(read).toContain('${portalPurchaseBindingSource(');
+    expect(read).not.toContain('jsonbAggregateHead(');
+    expect(read).not.toContain('${portalPurchaseBindingSource(');
+    expect(read).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
   });
 
   test('prepared statements, binds, locks, native kinds and eligibility stay pinned', () => {
     const read = src('attachment-read.ts');
-    expect(read).toContain('.bind(id,actor.companyId)');
+    expect(read).toContain('nativeOwnerReadFirst');
+    expect(read).toContain('CA_RD_PORTAL_IDENTITY_CURRENT');
+    expect(read).not.toContain('.bind(id,actor.companyId)');
     expect(read).toContain('PORTAL_ATTACHMENT_TARGET_NOT_FOUND');
     expect(read).toContain('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE');
     expect(read).toContain('customerPortalSourceReadLocks(database)');
     expect(read).toContain('privateFileDenialAuthorityWitness(database,actor)');
-    expect(read).toContain("import {bindingIdentityCurrentSql} from '@erpx/customer-authority-server/adapters/attachment-withdraw-proof'");
+    expect(read).not.toContain('bindingIdentityCurrentSql');
 
     const projection = src('portal-projection-unit.ts');
     expect(projection.match(/jsonbAggFact\(/g) ?? []).toHaveLength(7);
     expect(projection).toContain('.bind(actor.email.toLowerCase(),actor.userId)');
 
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
-    expect(src('portal-access.ts')).toContain('nativePortalReadStatement');
+    expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
     expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
     expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
     expect(src('manager-eligibility.ts')).toContain('export const');
@@ -108,6 +110,6 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(21);
-    expect(total).toBe(8);
+    expect(total).toBe(7);
   });
 });

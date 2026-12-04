@@ -37,6 +37,22 @@ export const CA_RD_PORTAL_STAFF_BINDING = 'portal-support.staff-binding';
 export const CA_RD_PORTAL_BINDING_LOCK = 'portal-binding.lock';
 export const CA_RD_PORTAL_IDENTITY_EXISTS = 'portal-binding.identity-exists';
 
+/** Registered portal purchase/binding read kinds. Their fixed SQL lives in the
+ * owner Rust registry; callers pass only a kind and positional values. */
+export const CA_RD_PORTAL_PURCHASE_WITNESS_STAFF = 'customer_authority_rd_portal_purchase_witness_staff';
+export const CA_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL = 'customer_authority_rd_portal_purchase_witness_external';
+export const CA_RD_PORTAL_ATTACHMENT_WITNESS = 'customer_authority_rd_portal_attachment_witness';
+export const CA_RD_PORTAL_ATTACHMENT_STAFF_AUTHORITY = 'customer_authority_rd_portal_attachment_staff_authority';
+export const CA_RD_PORTAL_PURCHASE_SOURCE = 'customer_authority_rd_portal_purchase_source';
+export const CA_RD_PORTAL_BINDING_SCOPE = 'customer_authority_rd_portal_binding_scope';
+export const CA_RD_PORTAL_BINDING_FACTS_STAFF = 'customer_authority_rd_portal_binding_facts_staff';
+export const CA_RD_PORTAL_BINDING_FACTS_EXTERNAL = 'customer_authority_rd_portal_binding_facts_external';
+export const CA_RD_PORTAL_IDENTITY_CURRENT = 'customer_authority_rd_portal_identity_current';
+export const CA_RD_PORTAL_PURCHASE_HISTORY = 'customer_authority_rd_portal_purchase_history';
+export const CA_RD_PORTAL_PURCHASE_SETTLE_EXISTING = 'customer_authority_rd_portal_purchase_settle_existing';
+export const CA_RD_PORTAL_PURCHASE_NEW_WORK = 'customer_authority_rd_portal_purchase_new_work';
+export const CA_RD_PORTAL_WITHDRAW_LINK = 'customer_authority_rd_portal_withdraw_link';
+
 /** An exact owner-planned statement: native SQL and its positional values. */
 export type OwnerReadStatement = Readonly<{ sql: string; values: readonly unknown[] }>;
 
@@ -148,6 +164,13 @@ export async function nativePortalReadStatement(
   return nativeOwnerReadStatement(kind, values, holdingSlug);
 }
 
+/** Bind one owner-planned statement on the caller's open unit. One prepare
+ * site keeps the transport's SQL evidence auditable while every read kind
+ * shares the same caller-unit execution path. */
+function execute(statement: OwnerReadStatement, db: SqlDatabase) {
+  return db.prepare(statement.sql).bind(...statement.values);
+}
+
 /** Plan one owner read and execute it on the caller's open unit. */
 export async function nativeOwnerReadAll<T>(
   kind: string,
@@ -155,6 +178,27 @@ export async function nativeOwnerReadAll<T>(
   db: SqlDatabase,
   holdingSlug: string,
 ): Promise<SqlResult<T>> {
-  const statement = await nativeOwnerReadStatement(kind, values, holdingSlug);
-  return db.prepare(statement.sql).bind(...statement.values).all<T>();
+  return execute(await nativeOwnerReadStatement(kind, values, holdingSlug), db).all<T>();
+}
+
+/** Plan one owner read and return its first row (or one named column) on the
+ * caller's open unit. Used by point reads that previously prepared SQL inline. */
+export async function nativeOwnerReadFirst<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  holdingSlug: string,
+  column?: string,
+): Promise<T | null> {
+  return execute(await nativeOwnerReadStatement(kind, values, holdingSlug), db).first<T>(column);
+}
+
+/** Portal-scoped point read for callers that hold only a holding-scoped unit. */
+export async function nativePortalReadFirst<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  column?: string,
+): Promise<T | null> {
+  return execute(await nativePortalReadStatement(kind, values), db).first<T>(column);
 }
