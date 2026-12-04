@@ -267,6 +267,9 @@ fn resolve_read_plan(kind: &str) -> Option<(&'static str, usize)> {
     if let Some(read) = crate::adapters::owner_read_sql::read_statement(kind) {
         return Some((read.sql, read.bind_count));
     }
+    if let Some(guard) = crate::adapters::owner_read_sql::guard_statement(kind) {
+        return Some((guard.condition, guard.bind_count));
+    }
     crate::public::portal_read::plan(kind).map(|plan| (plan.sql, plan.binds.len()))
 }
 
@@ -285,6 +288,11 @@ mod read_plan_tests {
             resolve_read_plan("customer_authority_rd_access_events").unwrap().1,
             1
         );
+        let (guard_sql, guard_binds) =
+            resolve_read_plan(crate::adapters::owner_read_sql::GD_PORTAL_FILE_RELEASE)
+                .expect("guard plan");
+        assert_eq!(guard_binds, 1);
+        assert!(guard_sql.starts_with("(SELECT TRUE FROM"));
     }
 
     #[test]

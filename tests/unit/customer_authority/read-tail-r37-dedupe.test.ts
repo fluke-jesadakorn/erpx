@@ -31,7 +31,8 @@ describe('Customer Authority read-tail r37 full-row projection family', () => {
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const unit = src('portal-projection-unit.ts');
-    expect(unit).toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
+    expect(unit).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(unit).not.toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
     expect(unit).not.toContain(PROJECTION_BINDINGS);
 
     const support = src('portal-support-sources.ts');

@@ -73,10 +73,11 @@ describe('Customer Authority read-tail r44 binding-order core family', () => {
     expect(facts).toContain('CA_RD_PORTAL_BINDING_FACTS_STAFF');
     expect(facts).toContain('CA_RD_PORTAL_BINDING_FACTS_EXTERNAL');
     // Portal purchases and the attachment witness are fixed owner reads; the
-    // remaining attachment-purchase command assertion still uses the shared
-    // binding/order core.
+    // attachment-purchase command guards are fixed owner conditions.
     expect(src('portal-purchases.ts')).toContain('CA_RD_PORTAL_PURCHASE_SOURCE');
-    expect(src('attachment-purchases.ts')).toContain('${portalPurchaseBindingSource(');
+    expect(src('attachment-purchases.ts')).toContain('CA_GD_PORTAL_FILE_SOURCE_STAFF');
+    expect(src('attachment-purchases.ts')).toContain('nativeOwnerGuard');
+    expect(src('attachment-purchases.ts')).not.toContain('portalPurchaseBindingSource');
     expect(src('attachment-read.ts')).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
     // r21-r43 builders, the row-locked reader and native/eligibility helpers untouched.
     for (const name of [

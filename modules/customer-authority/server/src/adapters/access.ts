@@ -1,6 +1,3 @@
-import { finalRootOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/final-root-owner-projection-sources";
-import {assignmentEligibilityExists,assignmentSource} from './assignment-eligibility-source';
-import {accessBindingOrderProjection} from './customer-authority-read-tail-r26-sources';
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -9,9 +6,8 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {salesRecipientEligibility} from "@erpx/sales-server/public/sales-recipient";
 import {createCustomerAccessApplication,type AccessRepository} from "@erpx/customer-authority-server/application/access";
-import {CA_RD_ACCESS_IDENTITIES,CA_RD_ACCESS_SOURCES,nativeOwnerReadAll} from './native-owner-read';
+import {CA_RD_ACCESS_BINDING,CA_RD_ACCESS_IDENTITIES,CA_RD_ACCESS_ROWS,CA_RD_ACCESS_SOURCES,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 import {requireCustomerAccessPurchasedRead,customerAccessPurchaseControls} from '@erpx/customer-authority-server/adapters/portal-purchases';
 /**
  * Retained read projections only. The customer access request/change commands
@@ -19,15 +15,11 @@ import {requireCustomerAccessPurchasedRead,customerAccessPurchaseControls} from 
  * keeps the bounded binding/workspace/work reads consumed by presenters,
  * Work projection and staff notifications until their native read survives.
  */
-const scope="o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)";
 const args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];
-const eligible=salesRecipientEligibility().replaceAll('c.owner_id','m.user_id');
-const reviewers=`m.company_id=o.company_id AND m.user_id<>b.created_by AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.company_id,'commerce.approve') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_node_id=o.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=o.department_id)) AND ${eligible}`;
-const actorEligible=`CASE WHEN ${assignmentEligibilityExists(`m WHERE ${reviewers} AND m.user_id=?`)} THEN 1 ELSE 0 END actor_eligible`;
 function ports(a:WorkContext) { return {actorId:a.userId,companyScope:!a.branchId&&!a.departmentId,require:(permission:"commerce.read"|"commerce.sales"|"commerce.approve")=>requirePermission(a,permission),canApprove:()=>hasPermission(a,'commerce.approve'),canSales:()=>hasPermission(a,'commerce.sales'),canRead:()=>hasPermission(a,'commerce.read'),clock:{now:()=>Date.now()},error:(status:number,code:string,message:string)=>new ApiError(status,code,message)}; }
 function repository(a:WorkContext,write:SqlDatabase):AccessRepository { return {
- binding:id=>write.prepare(accessBindingOrderProjection(commerceProjectionSources.commerce_orders,`o.branch_id,o.department_id,${actorEligible}`,`WHERE b.id=? AND ${scope}`)).bind(a.userId,id,...args(a)).first<Row>(),
- rows:async()=> (await write.prepare(accessBindingOrderProjection(commerceProjectionSources.commerce_orders,`${actorEligible},(${assignmentSource('COUNT(DISTINCT m.user_id)')} m WHERE ${reviewers}) reviewers`,`WHERE ${scope} ORDER BY b.updated_at DESC,b.id`)).bind(a.userId,...args(a)).all<Row>()).results,
+ binding:id=>nativeOwnerReadFirst<Row>(CA_RD_ACCESS_BINDING,[a.userId,id,...args(a)],write,a.holdingSlug),
+ rows:async()=> (await nativeOwnerReadAll<Row>(CA_RD_ACCESS_ROWS,[a.userId,...args(a)],write,a.holdingSlug)).results,
  sources:async()=> (await nativeOwnerReadAll<Row>(CA_RD_ACCESS_SOURCES,args(a),write,a.holdingSlug)).results,
  }; }
 function application(a:WorkContext,write?:SqlDatabase) { return createCustomerAccessApplication({...ports(a),repository:async()=>repository(a,write??(await holdingResources(a.holdingId)).write)}); }

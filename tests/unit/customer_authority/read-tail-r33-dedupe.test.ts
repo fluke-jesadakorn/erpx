@@ -39,10 +39,10 @@ describe('Customer Authority read-tail r33 company-scope probe family', () => {
     expect(obligations).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
 
     const gate = src('portal-release-gate.ts');
-    expect(gate.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
-    expect(gate).toContain('const gateSource=`(${companyScopeSelect()}) ${gateAlias}`;');
+    expect(gate).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
+    expect(gate).not.toContain('companyScopeSelect');
     expect(gate).not.toContain('(SELECT ?::text company_id)');
-    expect(gate.match(/releaseGateRead\(/g) ?? []).toHaveLength(2);
+    expect(gate).not.toContain('releaseGateRead(');
 
     const read = src('attachment-read.ts');
     expect(read.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
@@ -90,6 +90,6 @@ describe('Customer Authority read-tail r33 company-scope probe family', () => {
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(49);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });

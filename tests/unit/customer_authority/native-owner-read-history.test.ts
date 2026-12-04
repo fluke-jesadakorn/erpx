@@ -417,14 +417,14 @@ describe('customer authority assignment-projection existence core dedupe', () =>
     expect(src).toContain('export const assignmentEligibilityExists = (body: string) => `EXISTS(${assignmentSource()} ${body})`;');
     expect(src.match(/SELECT \$\{projection\} FROM/g)).toHaveLength(1);
     expect(src.match(/SELECT/g)).toHaveLength(1);
-    expect(accessSrc).toContain('const actorEligible=`CASE WHEN ${assignmentEligibilityExists(`m WHERE ${reviewers} AND m.user_id=?`)} THEN 1 ELSE 0 END actor_eligible`;');
-    expect(accessSrc.match(/actor_eligible/g)).toHaveLength(1);
-    expect(accessSrc.match(/\$\{actorEligible\}/g)).toHaveLength(2);
+    expect(accessSrc).toContain('CA_RD_ACCESS_BINDING');
+    expect(accessSrc).toContain('CA_RD_ACCESS_ROWS');
+    expect(accessSrc).not.toContain('actorEligible');
+    expect(accessSrc).not.toContain('assignmentSource(');
     expect(managerSrc).toContain('assignmentEligibilityExists(`a JOIN (${people_payrollProjectionSources.hr_people}) p ON p.user_id=a.user_id');
     expect(managerSrc).not.toContain('EXISTS(SELECT 1 FROM (${identity_accessProjectionSources.assignments}) a JOIN');
-    // The distinct reviewers COUNT reuses the same projection-parameterized
-    // source, so only one literal SELECT remains in the owner TS read tail.
-    expect(accessSrc).toContain("(${assignmentSource('COUNT(DISTINCT m.user_id)')} m WHERE ${reviewers}) reviewers");
+    // The access binding/row reads are native; the manager-only eligibility
+    // core remains the single TypeScript assignment-projection SELECT.
     expect(accessSrc).not.toContain('SELECT COUNT(DISTINCT m.user_id) FROM (${identity_accessProjectionSources.assignments})');
   });
 
@@ -452,9 +452,11 @@ describe('customer authority portal release gate dedupe', () => {
     // Company alias from drifting. r28 further shares the outer SELECT template
     // across the aliased read and the wrapped command assertion.
     expect(src.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(src).toContain('const gateSource=`(${companyScopeSelect()}) ${gateAlias}`;');
-    expect(src).toContain("releaseGateRead(predicate(),gateSource,' allowed')");
-    expect(src).toContain("releaseGateRead(predicate(),gateSource,'')");
+    expect(src).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
+    expect(src).toContain('nativePortalReadFirst');
+    expect(src).toContain('nativeOwnerReadFirst');
+    expect(src).not.toContain('releaseGateRead');
+    expect(src).not.toContain('gateSource');
     const builder = await readFile(shared(), 'utf8');
     expect(builder).toContain('export const releaseGateRead');
     expect(builder.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
@@ -554,7 +556,10 @@ describe('customer authority portal purchase binding read core dedupe', () => {
     expect(portalSrc).toContain('CA_RD_PORTAL_PURCHASE_SOURCE');
     expect(attachSrc).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_STAFF');
     expect(attachSrc).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL');
-    expect(attachSrc).toContain('${portalPurchaseBindingSource(');
+    expect(attachSrc).toContain('CA_GD_PORTAL_FILE_SOURCE_STAFF');
+    expect(attachSrc).toContain('CA_GD_PORTAL_FILE_SOURCE_EXTERNAL');
+    expect(attachSrc).toContain('nativeOwnerGuard');
+    expect(attachSrc).not.toContain('portalPurchaseBindingSource');
     expect(readSrc).toContain('CA_RD_PORTAL_ATTACHMENT_WITNESS');
     expect(portalSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');
     expect(attachSrc).not.toContain('o.party_id=b.customer_id AND o.kind IN (');

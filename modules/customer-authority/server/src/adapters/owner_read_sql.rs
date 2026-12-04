@@ -419,6 +419,378 @@ const READ_PORTAL_WITHDRAW_LINK: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 
+/// Native successors of the TypeScript `access.ts` binding detail and
+/// workspace row reads. The caller binds `[userId, bindingId, companyId,
+/// branchId, branchId, departmentId, departmentId]` for the detail and
+/// `[userId, companyId, branchId, branchId, departmentId, departmentId]` for
+/// the rows on its open unit; the closed commerce-order projection and the
+/// eligibility/reviewer predicates are owner-inlined.
+pub const RD_ACCESS_BINDING: &str = "customer_authority_rd_access_binding";
+pub const RD_ACCESS_ROWS: &str = "customer_authority_rd_access_rows";
+
+const SQL_RD_ACCESS_BINDING: &str = concat!(
+    "SELECT b.*,o.number,o.state order_state,o.branch_id,o.department_id,CASE WHEN EXISTS(SELECT 1 FROM (SELECT \"id",
+    "\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"",
+    "scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) m WHERE m.company_id=o.company_",
+    "id AND m.user_id<>b.created_by AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000",
+    ")::bigint) AND iam_role_allows(m.role,m.company_id,'commerce.approve') AND (m.scope_kind='holding' OR (m.scope",
+    "_kind='branch' AND m.scope_node_id=o.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=o.department",
+    "_id)) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_fr",
+    "om\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM as",
+    "signments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_c",
+    "ode\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM",
+    " hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",",
+    "\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_i",
+    "d\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position",
+    "_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a",
+    ".company_id=o.company_id AND a.user_id=m.user_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock",
+    "_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_ti",
+    "mestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'commerce.sales') AND iam_role_allows(a.role",
+    ",a.company_id,'commerce.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=o.bra",
+    "nch_id) OR (a.scope_kind='department' AND a.scope_node_id=o.department_id)) AND p.status='active' AND p.merged",
+    "_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM",
+    "-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) AND ",
+    "m.user_id=$1) THEN 1 ELSE 0 END actor_eligible FROM customer_access_bindings b JOIN (SELECT \"id\",\"company_id\",",
+    "\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note",
+    "\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_",
+    "at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\"",
+    ",\"discount_approved_at\" FROM commerce_orders) o ON o.id=b.order_id AND o.company_id=b.company_id WHERE b.id=$2",
+    " AND o.company_id=$3 AND ($4::text IS NULL OR o.branch_id=$5) AND ($6::text IS NULL OR o.department_id=$7)\n",
+);
+
+const SQL_RD_ACCESS_ROWS: &str = concat!(
+    "SELECT b.*,o.number,o.state order_state,CASE WHEN EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_",
+    "json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",",
+    "\"parent_id\",\"source\",\"source_id\" FROM assignments) m WHERE m.company_id=o.company_id AND m.user_id<>b.created_",
+    "by AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allo",
+    "ws(m.role,m.company_id,'commerce.approve') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_n",
+    "ode_id=o.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=o.department_id)) AND EXISTS(SELECT 1 FR",
+    "OM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_a",
+    "t\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"i",
+    "d\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"cre",
+    "ated_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a",
+    ".user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",",
+    "\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"v",
+    "ersion\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level",
+    "\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=o.company_id AND",
+    " a.user_id=m.user_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+    " AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AN",
+    "D iam_role_allows(a.role,a.company_id,'commerce.sales') AND iam_role_allows(a.role,a.company_id,'commerce.read",
+    "') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=o.branch_id) OR (a.scope_kind='de",
+    "partment' AND a.scope_node_id=o.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.statu",
+    "s='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NUL",
+    "L OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) AND m.user_id=$1) THEN 1 ELSE 0 ",
+    "END actor_eligible,(SELECT COUNT(DISTINCT m.user_id) FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"compan",
+    "y_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"",
+    "source\",\"source_id\" FROM assignments) m WHERE m.company_id=o.company_id AND m.user_id<>b.created_by AND iam_as",
+    "signment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.c",
+    "ompany_id,'commerce.approve') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_node_id=o.bran",
+    "ch_id) OR (m.scope_kind='department' AND m.scope_node_id=o.department_id)) AND EXISTS(SELECT 1 FROM (SELECT \"i",
+    "d\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",",
+    "\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",",
+    "\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"cre",
+    "ated_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND ",
+    "p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\"",
+    ",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"crea",
+    "ted_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_eng",
+    "agements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=o.company_id AND a.user_id=m.",
+    "user_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_prin",
+    "cipal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_al",
+    "lows(a.role,a.company_id,'commerce.sales') AND iam_role_allows(a.role,a.company_id,'commerce.read') AND (a.sco",
+    "pe_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=o.branch_id) OR (a.scope_kind='department' AND",
+    " a.scope_node_id=o.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AN",
+    "D e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_da",
+    "te>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))) reviewers FROM customer_access_bindings b JO",
+    "IN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",",
+    "\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approv",
+    "ed_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_req",
+    "uired\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=b.order_id AND o.company_",
+    "id=b.company_id WHERE o.company_id=$2 AND ($3::text IS NULL OR o.branch_id=$4) AND ($5::text IS NULL OR o.depa",
+    "rtment_id=$6) ORDER BY b.updated_at DESC,b.id\n",
+);
+
+
+/// Native successors of the TypeScript `executive-main-evidence-sources.ts`
+/// duplicate-review and identity-change evidence reads. Search callers bind the
+/// Company, the optional query (twice), the optional cursor triple and the row
+/// limit; point callers bind the Company plus the row identity. Optional filters
+/// are SQL NULLs, so the statement stays fixed while preserving the retired
+/// predicate semantics and result shape.
+pub const RD_EXEC_DUPLICATE_SEARCH: &str = "customer_authority_rd_exec_duplicate_search";
+pub const RD_EXEC_DUPLICATE_READ: &str = "customer_authority_rd_exec_duplicate_read";
+pub const RD_EXEC_IDENTITY_SEARCH: &str = "customer_authority_rd_exec_identity_search";
+pub const RD_EXEC_IDENTITY_READ: &str = "customer_authority_rd_exec_identity_read";
+
+const SQL_RD_EXEC_DUPLICATE_SEARCH: &str = concat!(
+    "SELECT r.id,l.name left_name,l.code left_code,q.name right_name,q.code right_code,r.status,r.created_at,r.upda",
+    "ted_at,r.version\n",
+    "    FROM customer_duplicate_reviews r\n",
+    "    JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"cr",
+    "edit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_",
+    "consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) l ON l.id=r.lef",
+    "t_customer_id AND l.company_id=r.company_id AND l.kind='customer'\n",
+    "    JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"cr",
+    "edit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_",
+    "consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) q ON q.id=r.rig",
+    "ht_customer_id AND q.company_id=r.company_id AND q.kind='customer'\n",
+    "    WHERE r.company_id=$1 AND r.status='pending' AND ($2::text IS NULL OR position(lower($3::text) in lower(co",
+    "ncat_ws(' ',r.id,r.status,l.name,l.code,q.name,q.code)))>0) AND ($4::bigint IS NULL OR (r.updated_at<$5 OR (r.",
+    "updated_at=$6 AND r.id>$7))) ORDER BY r.updated_at DESC,r.id ASC LIMIT $8\n",
+);
+
+const SQL_RD_EXEC_DUPLICATE_READ: &str = concat!(
+    "SELECT r.id,l.name left_name,l.code left_code,q.name right_name,q.code right_code,r.status,r.created_at,r.upda",
+    "ted_at,r.version\n",
+    "    FROM customer_duplicate_reviews r\n",
+    "    JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"cr",
+    "edit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_",
+    "consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) l ON l.id=r.lef",
+    "t_customer_id AND l.company_id=r.company_id AND l.kind='customer'\n",
+    "    JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"cr",
+    "edit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_",
+    "consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) q ON q.id=r.rig",
+    "ht_customer_id AND q.company_id=r.company_id AND q.kind='customer'\n",
+    "    WHERE r.company_id=$1 AND r.status='pending' AND r.id=$2 LIMIT 1\n",
+);
+
+const SQL_RD_EXEC_IDENTITY_SEARCH: &str = concat!(
+    "SELECT e.id,e.change_id,e.action,e.customer_version,e.created_at,e.version,c.status change_status,c.version ch",
+    "ange_version,p.name customer_name,p.code customer_code\n",
+    "  FROM customer_identity_change_events e\n",
+    "  JOIN customer_identity_changes c ON c.id=e.change_id\n",
+    "  JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"cred",
+    "it_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_co",
+    "nsent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) p ON p.id=c.custo",
+    "mer_id AND p.company_id=c.company_id AND p.kind='customer'\n",
+    "  WHERE c.company_id=$1 AND e.created_at>=$2 AND e.created_at<$3 AND ($4::text IS NULL OR position(lower($5::t",
+    "ext) in lower(concat_ws(' ',e.id,e.action,c.status,p.name,p.code)))>0) AND ($6::bigint IS NULL OR (e.created_a",
+    "t<$7 OR (e.created_at=$8 AND e.id>$9))) ORDER BY e.created_at DESC,e.id ASC LIMIT $10\n",
+);
+
+const SQL_RD_EXEC_IDENTITY_READ: &str = concat!(
+    "SELECT e.id,e.change_id,e.action,e.customer_version,e.created_at,e.version,c.status change_status,c.version ch",
+    "ange_version,p.name customer_name,p.code customer_code\n",
+    "  FROM customer_identity_change_events e\n",
+    "  JOIN customer_identity_changes c ON c.id=e.change_id\n",
+    "  JOIN (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"cred",
+    "it_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_co",
+    "nsent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) p ON p.id=c.custo",
+    "mer_id AND p.company_id=c.company_id AND p.kind='customer'\n",
+    "  WHERE c.company_id=$1 AND e.created_at>=$2 AND e.created_at<$3 AND e.id=$4 LIMIT 1\n",
+);
+
+
+/// Native successor of the TypeScript `portal-release-gate.ts` scheduled
+/// release read. The caller binds `[companyId]` on its open unit. The owner
+/// predicate and gate source stay native; no TypeScript mirror remains.
+pub const RD_PORTAL_RELEASE_ALLOWED: &str = "customer_authority_rd_portal_release_allowed";
+
+const SQL_RD_PORTAL_RELEASE_ALLOWED: &str = concat!(
+    "SELECT TRUE allowed FROM (SELECT $1::text company_id) portal_release_gate\n",
+);
+
+
+/// Native successor of the TypeScript `portal-projection-unit.ts` customer
+/// document projection core. The caller binds `[email, userId, supportInstalled]`
+/// on its open unit; the support aggregate is selected by the owner statement
+/// rather than interpolated by the caller. The identity and read image columns
+/// remain byte-identical to the retired projection.
+pub const RD_PORTAL_PROJECTION_CORE: &str = "customer_authority_rd_portal_projection_core";
+
+const SQL_RD_PORTAL_PROJECTION_CORE: &str = concat!(
+    "WITH bindings AS(SELECT * FROM customer_access_bindings WHERE email=$1)\n",
+    " SELECT jsonb_build_array(\n",
+    " (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id) FROM bindings b),\n",
+    " (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind",
+    "\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_m",
+    "inor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_v",
+    "ersion\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM comm",
+    "erce_orders) o WHERE EXISTS(SELECT 1 FROM bindings b WHERE b.order_id=o.id AND b.company_id=o.company_id)),\n",
+    " (SELECT jsonb_agg(to_jsonb(f) ORDER BY f.id) FROM (SELECT \"id\",\"order_id\",\"number\",\"fulfillment_date\",\"create",
+    "d_by\",\"created_at\",\"journal_id\",\"invoice_id\",\"version\",\"evidence_note\" FROM commerce_fulfillments) f JOIN (SEL",
+    "ECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_",
+    "date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",",
+    "\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",",
+    "\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=f.order_id WHERE EXISTS(SELECT 1",
+    " FROM bindings b WHERE b.order_id=f.order_id AND b.company_id=o.company_id)),\n",
+    " (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM customer_portal_actions a WHERE EXISTS(SELECT 1 FROM bindin",
+    "gs b WHERE b.id=a.binding_id)),CASE WHEN $3::boolean THEN jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDE",
+    "R BY r.id) FROM customer_portal_support_responses r JOIN bindings b ON b.id=r.binding_id,(SELECT jsonb_agg(to_",
+    "jsonb(a) ORDER BY a.id) FROM customer_portal_support_acknowledgements a JOIN bindings b ON b.id=a.binding_id,(",
+    "SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM customer_portal_support_closures c JOIN bindings b ON b.id=c.",
+    "binding_id)) ELSE NULL END)::text core,\n",
+    " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',i.binding_id,'image',to_jsonb(i)::text,'userId',i.user_id,",
+    "'email',i.email) ORDER BY i.binding_id) FROM customer_access_identities i JOIN bindings b ON b.id=i.binding_id",
+    "),'[]'::jsonb) identities,\n",
+    " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',r.id,'image',to_jsonb(r)::text,'bindingId',r.binding_id,'u",
+    "serId',r.user_id,'bindingVersion',r.binding_version,'projectionVersion',r.projection_version) ORDER BY r.id) F",
+    "ROM customer_access_reads r JOIN bindings b ON b.id=r.binding_id WHERE r.user_id=$2),'[]'::jsonb) reads\n",
+);
+
+
+const READ_ACCESS_BINDING: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACCESS_BINDING,
+    sql: SQL_RD_ACCESS_BINDING,
+    bind_count: 7,
+};
+
+const READ_ACCESS_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACCESS_ROWS,
+    sql: SQL_RD_ACCESS_ROWS,
+    bind_count: 6,
+};
+
+const READ_EXEC_DUPLICATE_SEARCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_DUPLICATE_SEARCH,
+    sql: SQL_RD_EXEC_DUPLICATE_SEARCH,
+    bind_count: 8,
+};
+
+const READ_EXEC_DUPLICATE_READ: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_DUPLICATE_READ,
+    sql: SQL_RD_EXEC_DUPLICATE_READ,
+    bind_count: 2,
+};
+
+const READ_EXEC_IDENTITY_SEARCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_IDENTITY_SEARCH,
+    sql: SQL_RD_EXEC_IDENTITY_SEARCH,
+    bind_count: 10,
+};
+
+const READ_EXEC_IDENTITY_READ: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_IDENTITY_READ,
+    sql: SQL_RD_EXEC_IDENTITY_READ,
+    bind_count: 4,
+};
+
+const READ_PORTAL_RELEASE_ALLOWED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PORTAL_RELEASE_ALLOWED,
+    sql: SQL_RD_PORTAL_RELEASE_ALLOWED,
+    bind_count: 1,
+};
+
+const READ_PORTAL_PROJECTION_CORE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PORTAL_PROJECTION_CORE,
+    sql: SQL_RD_PORTAL_PROJECTION_CORE,
+    bind_count: 3,
+};
+
+/// A fixed owner command-assertion condition. Unlike a read, a guard returns a
+/// scalar predicate that the caller passes to the existing Workflow assertion
+/// path on its own open unit; it never executes as a standalone statement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeGuardStatement {
+    pub kind: &'static str,
+    pub condition: &'static str,
+    pub bind_count: usize,
+}
+
+/// Native successors of the TypeScript portal file purchase/support/source
+/// guards. The caller binds the exact positional payload on its open unit and
+/// passes the owner condition to the unchanged `assertion` path.
+pub const GD_PORTAL_FILE_SOURCE_STAFF: &str = "customer_authority_gd_portal_file_source_staff";
+pub const GD_PORTAL_FILE_SOURCE_EXTERNAL: &str = "customer_authority_gd_portal_file_source_external";
+pub const GD_PORTAL_FILE_STAFF_AUTHORITY: &str = "customer_authority_gd_portal_file_staff_authority";
+pub const GD_PORTAL_FILE_RELEASE: &str = "customer_authority_gd_portal_file_release";
+
+const SQL_GD_PORTAL_FILE_SOURCE_STAFF: &str = concat!(
+    "(SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.k",
+    "ind,o.party_id,o.version,o.state)::text\n",
+    " FROM customer_access_bindings b JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"p",
+    "arty_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source",
+    "_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"disc",
+    "ount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) ",
+    "o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote'",
+    ") \n",
+    " \n",
+    " WHERE b.id=$1 AND b.company_id=$2 AND ($3::text IS NULL OR o.branch_id=$4) AND ($5::text IS NULL OR o.departm",
+    "ent_id=$6))::jsonb=$7::jsonb\n",
+);
+
+const SQL_GD_PORTAL_FILE_SOURCE_EXTERNAL: &str = concat!(
+    "(SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at',o.id,o.company_id,o.branch_id,o.department_id,o.k",
+    "ind,o.party_id,o.version,o.state,i.binding_id,i.user_id,i.email,i.bound_at)::text\n",
+    " FROM customer_access_bindings b JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"p",
+    "arty_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source",
+    "_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"disc",
+    "ount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) ",
+    "o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id AND o.kind IN ('sales','quote'",
+    ") AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')\n",
+    " JOIN customer_access_identities i ON i.binding_id=b.id AND i.user_id=$1 AND i.email=$2\n",
+    " WHERE b.id=$3 AND b.company_id=$4 AND b.status='approved' AND b.expires_at>floor(extract(epoch FROM clock_tim",
+    "estamp())*1000)::bigint AND b.email=$5)::jsonb=$6::jsonb\n",
+);
+
+const SQL_GD_PORTAL_FILE_STAFF_AUTHORITY: &str = concat!(
+    "(SELECT (EXISTS(SELECT 1 FROM assignments g WHERE g.id=$1 AND g.user_id=$2 AND g.role=$3 AND g.company_id=port",
+    "al_file_staff.company_id\n",
+    "    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n",
+    "    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n",
+    "    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n",
+    "    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=portal_file_staff.branch_id OR g.",
+    "scope_kind='department' AND g.scope_node_id=portal_file_staff.department_id)) OR EXISTS(SELECT 1 FROM assignme",
+    "nts g WHERE g.id=$4 AND g.user_id=$5 AND g.role=$6 AND g.company_id=portal_file_staff.company_id\n",
+    "    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n",
+    "    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n",
+    "    AND iam_role_allows(g.role,g.company_id,'support.read')\n",
+    "    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=portal_file_staff.branch_id OR g.",
+    "scope_kind='department' AND g.scope_node_id=portal_file_staff.department_id))) FROM (SELECT o.company_id,o.bra",
+    "nch_id,o.department_id FROM customer_access_bindings b JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_",
+    "id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_mino",
+    "r\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"pri",
+    "ce_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" ",
+    "FROM commerce_orders) o ON o.id=b.order_id AND o.company_id=b.company_id WHERE b.id=$7 AND b.company_id=$8) po",
+    "rtal_file_staff)\n",
+);
+
+const SQL_GD_PORTAL_FILE_RELEASE: &str = concat!(
+    "(SELECT TRUE FROM (SELECT $1::text company_id) portal_release_gate)\n",
+);
+
+
+const GUARD_PORTAL_FILE_SOURCE_STAFF: NativeGuardStatement = NativeGuardStatement {
+    kind: GD_PORTAL_FILE_SOURCE_STAFF,
+    condition: SQL_GD_PORTAL_FILE_SOURCE_STAFF,
+    bind_count: 7,
+};
+
+const GUARD_PORTAL_FILE_SOURCE_EXTERNAL: NativeGuardStatement = NativeGuardStatement {
+    kind: GD_PORTAL_FILE_SOURCE_EXTERNAL,
+    condition: SQL_GD_PORTAL_FILE_SOURCE_EXTERNAL,
+    bind_count: 6,
+};
+
+const GUARD_PORTAL_FILE_STAFF_AUTHORITY: NativeGuardStatement = NativeGuardStatement {
+    kind: GD_PORTAL_FILE_STAFF_AUTHORITY,
+    condition: SQL_GD_PORTAL_FILE_STAFF_AUTHORITY,
+    bind_count: 8,
+};
+
+const GUARD_PORTAL_FILE_RELEASE: NativeGuardStatement = NativeGuardStatement {
+    kind: GD_PORTAL_FILE_RELEASE,
+    condition: SQL_GD_PORTAL_FILE_RELEASE,
+    bind_count: 1,
+};
+
+const GUARDS: &[NativeGuardStatement] = &[
+    GUARD_PORTAL_FILE_SOURCE_STAFF,
+    GUARD_PORTAL_FILE_SOURCE_EXTERNAL,
+    GUARD_PORTAL_FILE_STAFF_AUTHORITY,
+    GUARD_PORTAL_FILE_RELEASE,
+];
+
+/// Resolve an owner guard condition. `None` for every unregistered
+/// discriminator; guards are never reported as reads.
+pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
+    GUARDS.iter().find(|guard| guard.kind == kind)
+}
+
+/// Whether a discriminator is an owner guard kind (never a read or write kind).
+pub fn is_guard(kind: &str) -> bool {
+    guard_statement(kind).is_some()
+}
+
 /// Convert owner `$n` placeholders to the caller's `?` dialect. Repeated
 /// placeholders expand into one value per occurrence so the caller binds the
 /// exact positional payload. Any out-of-range or malformed index is rejected.
@@ -482,6 +854,14 @@ const READS: &[NativeReadStatement] = &[
     READ_PORTAL_PURCHASE_SETTLE_EXISTING,
     READ_PORTAL_PURCHASE_NEW_WORK,
     READ_PORTAL_WITHDRAW_LINK,
+    READ_ACCESS_BINDING,
+    READ_ACCESS_ROWS,
+    READ_EXEC_DUPLICATE_SEARCH,
+    READ_EXEC_DUPLICATE_READ,
+    READ_EXEC_IDENTITY_SEARCH,
+    READ_EXEC_IDENTITY_READ,
+    READ_PORTAL_RELEASE_ALLOWED,
+    READ_PORTAL_PROJECTION_CORE,
 ];
 
 /// Resolve an owner read kind. `None` for every unregistered discriminator.
@@ -623,6 +1003,95 @@ mod tests {
     fn unregistered_kinds_are_rejected() {
         assert!(read_statement("unknown_read_kind").is_none());
         assert!(!is_read("portal_access_audit"));
+        assert!(guard_statement("unknown_guard_kind").is_none());
+        assert!(!is_read(GD_PORTAL_FILE_RELEASE));
+        assert!(!is_guard(RD_PORTAL_RELEASE_ALLOWED));
+    }
+
+    #[test]
+    fn new_reads_are_fixed_selects_with_exact_binds() {
+        for (kind, binds, head) in [
+            (RD_ACCESS_BINDING, 7, "SELECT b.*,o.number,o.state order_state"),
+            (RD_ACCESS_ROWS, 6, "SELECT b.*,o.number,o.state order_state"),
+            (
+                RD_EXEC_DUPLICATE_SEARCH,
+                8,
+                "SELECT r.id,l.name left_name,l.code left_code",
+            ),
+            (
+                RD_EXEC_DUPLICATE_READ,
+                2,
+                "SELECT r.id,l.name left_name,l.code left_code",
+            ),
+            (
+                RD_EXEC_IDENTITY_SEARCH,
+                10,
+                "SELECT e.id,e.change_id,e.action,e.customer_version",
+            ),
+            (
+                RD_EXEC_IDENTITY_READ,
+                4,
+                "SELECT e.id,e.change_id,e.action,e.customer_version",
+            ),
+            (
+                RD_PORTAL_RELEASE_ALLOWED,
+                1,
+                "SELECT TRUE allowed FROM (SELECT $1::text company_id) portal_release_gate",
+            ),
+            (RD_PORTAL_PROJECTION_CORE, 3, "WITH bindings AS("),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert!(is_read(kind));
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('$').count(), binds, "{kind}");
+            assert!(read.sql.starts_with(head), "{kind}");
+            for banned in ["INSERT", "DELETE", "UPDATE ", "LOCK TABLE", "pg_advisory"] {
+                assert!(!read.sql.contains(banned), "{kind} contains {banned}");
+            }
+        }
+        let search = read_statement(RD_EXEC_IDENTITY_SEARCH).expect("identity search");
+        assert!(search.sql.contains("($4::text IS NULL OR position(lower($5::text)"));
+        assert!(search.sql.contains("ORDER BY e.created_at DESC,e.id ASC LIMIT $10"));
+        let projection = read_statement(RD_PORTAL_PROJECTION_CORE).expect("projection");
+        assert!(projection.sql.contains("CASE WHEN $3::boolean THEN jsonb_build_array("));
+        assert!(projection.sql.contains("WHERE r.user_id=$2"));
+    }
+
+    #[test]
+    fn guards_are_fixed_conditions_with_exact_binds() {
+        for (kind, binds, head) in [
+            (
+                GD_PORTAL_FILE_SOURCE_STAFF,
+                7,
+                "(SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at'",
+            ),
+            (
+                GD_PORTAL_FILE_SOURCE_EXTERNAL,
+                6,
+                "(SELECT jsonb_build_array(to_jsonb(b)-'version'-'updated_at'",
+            ),
+            (
+                GD_PORTAL_FILE_STAFF_AUTHORITY,
+                8,
+                "(SELECT (EXISTS(SELECT 1 FROM assignments g",
+            ),
+            (
+                GD_PORTAL_FILE_RELEASE,
+                1,
+                "(SELECT TRUE FROM (SELECT $1::text company_id) portal_release_gate)",
+            ),
+        ] {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert!(is_guard(kind));
+            assert!(!is_read(kind));
+            assert_eq!(guard.bind_count, binds, "{kind}");
+            assert_eq!(guard.condition.matches('$').count(), binds, "{kind}");
+            assert!(guard.condition.starts_with(head), "{kind}");
+            assert!(!guard.condition.contains('?'), "{kind} must use $n");
+            for banned in ["INSERT", "DELETE", "UPDATE ", "LOCK TABLE", "pg_advisory"] {
+                assert!(!guard.condition.contains(banned), "{kind} contains {banned}");
+            }
+        }
     }
 
     #[test]
@@ -636,6 +1105,21 @@ mod tests {
             assert!(!read.sql.contains('?'), "{} must use $n", read.kind);
             for banned in ["INSERT", "DELETE", "UPDATE ", "LOCK TABLE", "pg_advisory"] {
                 assert!(!read.sql.contains(banned), "{} contains {banned}", read.kind);
+            }
+        }
+        for guard in GUARDS {
+            assert!(
+                guard.condition.matches('$').count() == guard.bind_count,
+                "{} placeholder count",
+                guard.kind
+            );
+            assert!(!guard.condition.contains('?'), "{} must use $n", guard.kind);
+            for banned in ["INSERT", "DELETE", "UPDATE ", "LOCK TABLE", "pg_advisory"] {
+                assert!(
+                    !guard.condition.contains(banned),
+                    "{} contains {banned}",
+                    guard.kind
+                );
             }
         }
     }

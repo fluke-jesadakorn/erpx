@@ -1,24 +1,13 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
-import {scheduledFeaturePredicate} from '@erpx/pms-server/public/feature-availability';
-import {releaseGateRead} from './customer-authority-read-tail-r28-sources';
-import {companyScopeSelect} from './customer-authority-read-tail-r33-sources';
-
-const gateAlias='portal_release_gate';
-const predicate=()=>scheduledFeaturePredicate(`${gateAlias}.company_id`,'customer_authority');
-/** One canonical source so the gate Company alias cannot drift between the
- * purchase/access read and its wrapped command-assertion form. */
-const gateSource=`(${companyScopeSelect()}) ${gateAlias}`;
-
-/** Aliased release-gate read shared by portal purchase/support/file commands. */
-export const portalReleaseGateSql=()=>releaseGateRead(predicate(),gateSource,' allowed');
-
-/** Wrapped scalar form for command assertions; keeps the gate inside the assertion. */
-export const portalReleaseAssertionSql=()=>`(${releaseGateRead(predicate(),gateSource,'')})`;
+import {CA_RD_PORTAL_RELEASE_ALLOWED,nativeOwnerReadFirst,nativePortalReadFirst} from './native-owner-read';
 
 /** Execute the canonical scheduled-release gate on the caller's open unit.
- * Environment release policy stays in this owner predicate; callers receive
- * only a boolean and never construct the gate SQL themselves. */
-export async function portalReleaseAllowed(database:SqlDatabase,companyId:string){
-  return !!await database.prepare(portalReleaseGateSql()).bind(companyId).first<boolean>('allowed');
+ * The owner plans the fixed read; callers supply only the Company and the
+ * Holding scope and receive a boolean. No TypeScript gate SQL remains. */
+export async function portalReleaseAllowed(database:SqlDatabase,companyId:string,holdingSlug?:string){
+  const row=holdingSlug
+    ? await nativeOwnerReadFirst<boolean>(CA_RD_PORTAL_RELEASE_ALLOWED,[companyId],database,holdingSlug,'allowed')
+    : await nativePortalReadFirst<boolean>(CA_RD_PORTAL_RELEASE_ALLOWED,[companyId],database,'allowed');
+  return !!row;
 }

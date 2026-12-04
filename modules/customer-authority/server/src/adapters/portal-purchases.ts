@@ -18,7 +18,7 @@ async function source(database:SqlDatabase,actor:WorkContext,id:string){
 }
 async function current(database:SqlDatabase,actor:WorkContext,review=false){
  const bound=await requireQueuedCommandAuthority(database,actor,'commerce.read');await requireQueuedCommandAuthority(database,bound,'commerce.sales');if(review)await requireQueuedCommandAuthority(database,bound,'commerce.approve');
- if(!await portalReleaseAllowed(database,actor.companyId))throw new ApiError(403,'FEATURE_COMING_SOON','Customer access is not released for this Company.');return bound;
+ if(!await portalReleaseAllowed(database,actor.companyId,actor.holdingSlug))throw new ApiError(403,'FEATURE_COMING_SOON','Customer access is not released for this Company.');return bound;
 }
 export async function customerAccessPurchaseControls(database:SqlDatabase,actor:WorkContext){
  const mode=await commercePackageEnforcementMode();if(mode==='disabled')return undefined;await current(database,actor);const access=(await readPurchasedAccesses(database,mode,actor.companyId,['sales.portal']))['sales.portal'];return {newWork:access.newWork,settleExisting:access.settleExisting,history:access.history,revision:access.revision};

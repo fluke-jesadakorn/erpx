@@ -53,18 +53,16 @@ describe('Customer Authority read-tail r21 byte-identical families', () => {
     const caller = src('portal-projection-unit.ts');
     expect(caller).not.toContain('(SELECT jsonb_agg(to_jsonb(');
     expect(caller).not.toContain('EXISTS(SELECT 1 FROM bindings b WHERE');
-    expect(caller.match(/jsonbAggFact\(/g) ?? []).toHaveLength(7);
-    expect(caller.match(/bindingsExists\(/g) ?? []).toHaveLength(3);
+    expect(caller).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(caller).toContain('nativePortalReadFirst');
+    expect(caller).not.toContain('jsonbAggFact(');
+    expect(caller).not.toContain('bindingsExists(');
   });
 
-  test('caller suffixes keep the composed projection byte-identical', () => {
+  test('caller delegates the composed projection to the owner read', () => {
     const caller = src('portal-projection-unit.ts');
-    // Source holds the interpolation verbatim; builder output + suffix together
-    // reproduce the exact pre-dedupe projection text from HEAD.
-    expect(caller).toContain("${jsonbAggFact('b')} FROM bindings b)");
-    expect(caller).toContain("${jsonbAggFact('o')} FROM (${commerce.commerce_orders}) o WHERE ${bindingsExists('b.order_id=o.id AND b.company_id=o.company_id')})");
-    expect(caller).toContain("${jsonbAggFact('f')} FROM (${commerce.commerce_fulfillments}) f");
-    expect(caller).toContain("${jsonbAggFact('a')} FROM customer_portal_actions a WHERE ${bindingsExists('b.id=a.binding_id')}),${support})::text core");
+    expect(caller).toContain("nativePortalReadFirst<{core:string;identities:string;reads:string}>(CA_RD_PORTAL_PROJECTION_CORE,[actor.email.toLowerCase(),actor.userId,installed],database)");
+    expect(caller).not.toContain('jsonbAggFact(');
     for (const key of Object.keys(headExists) as (keyof typeof headExists)[]) readOnly(headExists[key]);
   });
 });

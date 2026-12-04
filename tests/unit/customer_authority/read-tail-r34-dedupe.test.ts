@@ -40,15 +40,17 @@ describe('Customer Authority read-tail r34 binding source core family', () => {
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const attach = src('attachment-purchases.ts');
-    expect(attach.match(/bindingCommerceOrderSource\(/g) ?? []).toHaveLength(1);
+    expect(attach).not.toContain('bindingCommerceOrderSource(');
     expect(attach).not.toContain('SELECT o.company_id,o.branch_id,o.department_id FROM customer_access_bindings b JOIN');
-    expect(attach).toContain('${portalPurchaseBindingSource(');
+    expect(attach).toContain('CA_GD_PORTAL_FILE_SOURCE_STAFF');
+    expect(attach).toContain('nativeOwnerGuard');
     expect(attach).toContain("checkPurchasedCapability(database,await commercePackageEnforcementMode(),scope)");
 
     const unit = src('portal-projection-unit.ts');
     expect(unit.match(/bindingCommerceOrderSource\(/g) ?? []).toHaveLength(1);
     expect(unit).not.toContain('SELECT count(*)::int n FROM customer_access_reads r JOIN customer_access_bindings b ON');
-    expect(unit).toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
+    expect(unit).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(unit).not.toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
     expect(unit).not.toContain('WITH bindings AS(SELECT * FROM customer_access_bindings WHERE email=?)');
 
     const access = src('portal-access.ts');
@@ -127,6 +129,6 @@ describe('Customer Authority read-tail r34 union fact row scaffold', () => {
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(47);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });

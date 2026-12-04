@@ -1,7 +1,8 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the mounted Customer Authority `command-plan`
@@ -24,6 +25,20 @@ export const CA_RD_DUPLICATE_REVIEWS_PENDING = 'customer_authority_rd_duplicate_
 export const CA_RD_IDENTITY_CHANGE_EVENTS_MONTH = 'customer_authority_rd_identity_change_events_month';
 export const CA_RD_IDENTITY_CHANGE_EVENTS_ACTION = 'customer_authority_rd_identity_change_events_action';
 export const CA_RD_ACCESS_SOURCES = 'customer_authority_rd_access_sources';
+export const CA_RD_ACCESS_BINDING = 'customer_authority_rd_access_binding';
+export const CA_RD_ACCESS_ROWS = 'customer_authority_rd_access_rows';
+
+/** Registered executive evidence reads. Optional query/cursor values are SQL
+ * NULLs in the fixed owner statements, so callers pass them positionally. */
+export const CA_RD_EXEC_DUPLICATE_SEARCH = 'customer_authority_rd_exec_duplicate_search';
+export const CA_RD_EXEC_DUPLICATE_READ = 'customer_authority_rd_exec_duplicate_read';
+export const CA_RD_EXEC_IDENTITY_SEARCH = 'customer_authority_rd_exec_identity_search';
+export const CA_RD_EXEC_IDENTITY_READ = 'customer_authority_rd_exec_identity_read';
+
+/** Registered portal release/projection reads. The projection core binds the
+ * caller's email, user id and installed-support flag. */
+export const CA_RD_PORTAL_RELEASE_ALLOWED = 'customer_authority_rd_portal_release_allowed';
+export const CA_RD_PORTAL_PROJECTION_CORE = 'customer_authority_rd_portal_projection_core';
 
 /** Registered portal support/binding read kinds. The owner Rust registry owns
  * their SQL; the `customer-access/command-plan` route plans them for the caller
@@ -52,6 +67,14 @@ export const CA_RD_PORTAL_PURCHASE_HISTORY = 'customer_authority_rd_portal_purch
 export const CA_RD_PORTAL_PURCHASE_SETTLE_EXISTING = 'customer_authority_rd_portal_purchase_settle_existing';
 export const CA_RD_PORTAL_PURCHASE_NEW_WORK = 'customer_authority_rd_portal_purchase_new_work';
 export const CA_RD_PORTAL_WITHDRAW_LINK = 'customer_authority_rd_portal_withdraw_link';
+
+/** Registered portal file command guards. The owner plans the fixed scalar
+ * condition; the caller passes it to the unchanged Workflow assertion path on
+ * its own open unit. No guard SQL is composed in TypeScript. */
+export const CA_GD_PORTAL_FILE_SOURCE_STAFF = 'customer_authority_gd_portal_file_source_staff';
+export const CA_GD_PORTAL_FILE_SOURCE_EXTERNAL = 'customer_authority_gd_portal_file_source_external';
+export const CA_GD_PORTAL_FILE_STAFF_AUTHORITY = 'customer_authority_gd_portal_file_staff_authority';
+export const CA_GD_PORTAL_FILE_RELEASE = 'customer_authority_gd_portal_file_release';
 
 /** An exact owner-planned statement: native SQL and its positional values. */
 export type OwnerReadStatement = Readonly<{ sql: string; values: readonly unknown[] }>;
@@ -146,6 +169,22 @@ export async function nativeOwnerReadStatement(
   const statement = statements[0];
   if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
   return { sql: statement.sql, values: statement.values };
+}
+
+/** Plan one owner guard condition and hand it to the unchanged Workflow
+ * assertion path on the caller's open unit. The condition is selected by the
+ * Rust allow-list; this bridge accepts no SQL from a caller and keeps no
+ * TypeScript guard mirror. */
+export async function nativeOwnerGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  holdingSlug: string,
+): Promise<SqlStatement> {
+  const statement = await nativeOwnerReadStatement(kind, values, holdingSlug);
+  return assertion(db, key, step, statement.sql, statement.values as (string | number | null)[]);
 }
 
 /** Plan a portal read for a caller that only holds a holding-scoped unit and

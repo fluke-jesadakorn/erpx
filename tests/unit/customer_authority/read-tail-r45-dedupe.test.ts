@@ -82,8 +82,10 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     expect(read).not.toContain('bindingIdentityCurrentSql');
 
     const projection = src('portal-projection-unit.ts');
-    expect(projection.match(/jsonbAggFact\(/g) ?? []).toHaveLength(7);
-    expect(projection).toContain('.bind(actor.email.toLowerCase(),actor.userId)');
+    expect(projection).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(projection).toContain('[actor.email.toLowerCase(),actor.userId,installed]');
+    expect(projection).not.toContain('jsonbAggFact(');
+    expect(projection).not.toContain('.bind(actor.email.toLowerCase(),actor.userId)');
 
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadFirst');
@@ -110,6 +112,6 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(21);
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });

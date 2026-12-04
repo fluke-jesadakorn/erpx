@@ -46,8 +46,9 @@ describe('Customer Authority read-tail r26 binding/order row projection family',
 
     const caller = src('access.ts');
     expect(caller).not.toContain(`SELECT b.*,o.number,o.state order_state,o.branch_id`);
-    expect(caller.match(/accessBindingOrderProjection\(/g) ?? []).toHaveLength(2);
-    expect(caller).toContain('accessBindingOrderProjection(commerceProjectionSources.commerce_orders,');
+    expect(caller).toContain('CA_RD_ACCESS_BINDING');
+    expect(caller).toContain('CA_RD_ACCESS_ROWS');
+    expect(caller).not.toContain('accessBindingOrderProjection(');
   });
 
   test('r21-r25 builders, source locks and native kinds stay untouched', () => {
@@ -75,9 +76,9 @@ describe('Customer Authority read-tail r26 binding/order row projection family',
     expect(r25.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r25).toContain('export const ownerColumnProjection');
 
-    // Both original repository reads preserve their trailing clauses and binds.
+    // Both repository reads now bind the native owner kinds positionally.
     const caller = src('access.ts');
-    for (const ref of ['WHERE b.id=? AND ${scope}', 'ORDER BY b.updated_at DESC,b.id', '.bind(a.userId', 'function repository']) {
+    for (const ref of ['nativeOwnerReadFirst<Row>(CA_RD_ACCESS_BINDING,[a.userId,id,...args(a)]', 'nativeOwnerReadAll<Row>(CA_RD_ACCESS_ROWS,[a.userId,...args(a)]', 'function repository']) {
       expect(caller, ref).toContain(ref);
     }
     expect(caller).not.toMatch(/FOR\s+UPDATE|LOCK\s+TABLE|pg_advisory/i);

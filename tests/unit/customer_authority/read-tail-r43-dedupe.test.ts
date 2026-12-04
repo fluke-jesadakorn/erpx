@@ -100,9 +100,9 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     expect(obligations).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
 
     const gate = src('portal-release-gate.ts');
-    expect(gate.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
-    expect(gate).toContain('const gateSource=`(${companyScopeSelect()}) ${gateAlias}`;');
-    expect(gate.match(/releaseGateRead\(/g) ?? []).toHaveLength(2);
+    expect(gate).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
+    expect(gate).not.toContain('companyScopeSelect');
+    expect(gate).not.toContain('releaseGateRead(');
 
     const read = src('attachment-read.ts');
     expect(read.match(/companyScopeSelect\(/g) ?? []).toHaveLength(1);
@@ -110,17 +110,18 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     expect(read).toContain('existenceProbe(');
 
     const unit = src('portal-projection-unit.ts');
-    expect(unit).toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
+    expect(unit).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(unit).not.toContain("allColumnsProjection('customer_access_bindings',' WHERE email=?')");
     const support = src('portal-support-sources.ts');
     expect(support).toContain('allColumnsProjection(`customer_portal_support_${table}`)');
     expect(support).toContain('LOCK TABLE customer_portal_support_responses,customer_portal_support_acknowledgements,customer_portal_support_closures IN SHARE ROW EXCLUSIVE MODE');
     expect(support).toContain('export function portalSupportSourceReadLocks');
 
     const exec = src('executive-main-evidence-sources.ts');
-    expect(exec.match(/evidenceSource\(/g) ?? []).toHaveLength(2);
-    expect(exec.match(/\.bind\(/g) ?? []).toHaveLength(4);
-    expect(exec).toContain('.bind(...values, input.limit + 1)');
-    expect(exec).toContain('.bind(actor.companyId, Date.parse(filters.from), Date.parse(filters.to) + 86400000, id)');
+    expect(exec).not.toContain('evidenceSource(');
+    expect(exec).not.toContain('.bind(');
+    expect(exec).toContain('CA_RD_EXEC_DUPLICATE_SEARCH');
+    expect(exec).toContain('CA_RD_EXEC_IDENTITY_SEARCH');
 
     // The portal support thread command plane is native-owned; its former
     // TypeScript adapter is retired.
@@ -183,6 +184,6 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(26);
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });

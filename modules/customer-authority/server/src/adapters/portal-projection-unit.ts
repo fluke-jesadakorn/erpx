@@ -5,7 +5,6 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {commerceCompleteOwnerSourceReadLocks} from '@erpx/commerce-server/public/owner-source-locks';
-import {finalRootOwnerProjectionSources as commerce} from '@erpx/commerce-server/public/final-root-owner-projection-sources';
 import {portalPreviewSupportSourceReadLocks} from '@erpx/support-server/public/portal-preview-sources';
 import {attachmentPrivateReadSourceLocks} from '@erpx/files-server/public/private-attachment-reads';
 import {customerPortalPreviewRow,customerPortalSharedPreviewSource} from '@erpx/files-server/public/customer-portal-files';
@@ -14,10 +13,8 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-source-locks';
 import {portalSupportInstalled,portalSupportSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-support-sources';
 import {customerPortalPurchaseScope} from '@erpx/customer-authority-server/adapters/portal-read-purchases';
-import {jsonbAggFact,bindingsExists} from './customer-authority-read-sql';
-import {jsonbImageProjection} from './customer-authority-read-tail-r23-sources';
 import {bindingCommerceOrderSource} from './customer-authority-read-tail-r34-sources';
-import {allColumnsProjection} from './customer-authority-read-tail-r37-sources';
+import {CA_RD_PORTAL_PROJECTION_CORE,nativePortalReadFirst} from './native-owner-read';
 
 type Actor={userId:string;email:string};
 type Projection={items:{binding_id:string;sharedFiles:{linkId:string}[]}[]};
@@ -28,15 +25,7 @@ const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value))
 const changed=()=>new ApiError(409,'CUSTOMER_PORTAL_PROJECTION_CHANGED','The verified customer document projection changed before its read committed.');
 
 async function source(database:SqlDatabase,actor:Actor,installed:boolean):Promise<SourceImage>{
- const support=installed?`jsonb_build_array(${jsonbAggFact('r')} FROM customer_portal_support_responses r JOIN bindings b ON b.id=r.binding_id,${jsonbAggFact('a')} FROM customer_portal_support_acknowledgements a JOIN bindings b ON b.id=a.binding_id,${jsonbAggFact('c')} FROM customer_portal_support_closures c JOIN bindings b ON b.id=c.binding_id))`:'NULL';
- const row=await database.prepare(`WITH bindings AS(${allColumnsProjection('customer_access_bindings',' WHERE email=?')})
- SELECT jsonb_build_array(
- ${jsonbAggFact('b')} FROM bindings b),
- ${jsonbAggFact('o')} FROM (${commerce.commerce_orders}) o WHERE ${bindingsExists('b.order_id=o.id AND b.company_id=o.company_id')}),
- ${jsonbAggFact('f')} FROM (${commerce.commerce_fulfillments}) f JOIN (${commerce.commerce_orders}) o ON o.id=f.order_id WHERE ${bindingsExists('b.order_id=f.order_id AND b.company_id=o.company_id')}),
- ${jsonbAggFact('a')} FROM customer_portal_actions a WHERE ${bindingsExists('b.id=a.binding_id')}),${support})::text core,
- COALESCE(${jsonbImageProjection("'id',i.binding_id,'image',to_jsonb(i)::text,'userId',i.user_id,'email',i.email",'i.binding_id','FROM customer_access_identities i JOIN bindings b ON b.id=i.binding_id')},'[]'::jsonb) identities,
- COALESCE(${jsonbImageProjection("'id',r.id,'image',to_jsonb(r)::text,'bindingId',r.binding_id,'userId',r.user_id,'bindingVersion',r.binding_version,'projectionVersion',r.projection_version",'r.id','FROM customer_access_reads r JOIN bindings b ON b.id=r.binding_id WHERE r.user_id=?')},'[]'::jsonb) reads`).bind(actor.email.toLowerCase(),actor.userId).first<{core:string;identities:string;reads:string}>();
+ const row=await nativePortalReadFirst<{core:string;identities:string;reads:string}>(CA_RD_PORTAL_PROJECTION_CORE,[actor.email.toLowerCase(),actor.userId,installed],database);
  if(!row)throw changed();return sourceSchema.parse({core:row.core,identities:JSON.parse(row.identities),reads:JSON.parse(row.reads)});
 }
 

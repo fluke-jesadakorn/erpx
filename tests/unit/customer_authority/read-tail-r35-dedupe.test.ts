@@ -33,13 +33,15 @@ describe('Customer Authority read-tail r35 scalar projection family', () => {
     expect(attach).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_STAFF');
     expect(attach).toContain('CA_RD_PORTAL_PURCHASE_WITNESS_EXTERNAL');
     expect(attach).toContain('CA_RD_PORTAL_ATTACHMENT_STAFF_AUTHORITY');
+    expect(attach).toContain('CA_GD_PORTAL_FILE_STAFF_AUTHORITY');
+    expect(attach).toContain('nativeOwnerGuard');
     expect(attach).not.toContain('SELECT (${sourceQuery(external)}) witness');
     expect(attach).not.toContain('SELECT ${authority.where} allowed');
     // Locks, native kinds and eligibility helpers stay byte-identical.
     expect(attach).toContain('companyPurchaseReadLocks(database,company)');
     expect(attach).toContain('commerceCompleteOwnerSourceReadLocks(database)');
     expect(attach).toContain('customerPortalSourceReadLocks(database)');
-    expect(attach).toContain("assignmentReadSql('portal_file_staff','commerce.read')");
+    expect(attach).not.toContain("assignmentReadSql('portal_file_staff','commerce.read')");
 
     const access = src('portal-access.ts');
     expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');
@@ -93,6 +95,6 @@ describe('Customer Authority read-tail r35 scalar projection family', () => {
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(43);
     // r43 further reduced the tail (26 -> 22); keep the current exact pin.
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });

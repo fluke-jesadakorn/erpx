@@ -37,12 +37,13 @@ describe('Customer Authority read-tail r28 release-gate read family', () => {
     const gate = src('portal-release-gate.ts');
     expect(gate).not.toContain(GATE);
     expect(gate).not.toContain(ASSERTION);
-    expect(gate.match(/releaseGateRead\(/g) ?? []).toHaveLength(2);
-    expect(gate).toContain(`releaseGateRead(predicate(),gateSource,' allowed')`);
-    expect(gate).toContain(`releaseGateRead(predicate(),gateSource,'')`);
-    // The gate-source company scope now comes from the r33 shared probe; no inline SELECT.
+    expect(gate).not.toContain('releaseGateRead(');
+    expect(gate).toContain('CA_RD_PORTAL_RELEASE_ALLOWED');
+    expect(gate).toContain('nativePortalReadFirst');
+    expect(gate).toContain('nativeOwnerReadFirst');
+    // No gate SQL remains in the caller; the owner plans the fixed read.
     expect(gate.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(gate).toContain('`(${companyScopeSelect()}) ${gateAlias}`');
+    expect(gate).not.toContain('gateSource');
     expect(gate).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
@@ -66,14 +67,16 @@ describe('Customer Authority read-tail r28 release-gate read family', () => {
     // prepare/bind stays in the owner gate module and the assertion stays a
     // command guard.
     const purchases = src('portal-purchases.ts');
-    expect(purchases).toContain('portalReleaseAllowed(database,actor.companyId)');
+    expect(purchases).toContain('portalReleaseAllowed(database,actor.companyId,actor.holdingSlug)');
     expect(purchases).not.toContain('database.prepare(portalReleaseGateSql())');
     const attachments = src('attachment-purchases.ts');
-    expect(attachments).toContain('assertion(database,key,\'portal-file-release\',portalReleaseAssertionSql()');
-    expect(attachments).toContain('portalReleaseAllowed(database,scope.companyId)');
+    expect(attachments).toContain('CA_GD_PORTAL_FILE_RELEASE');
+    expect(attachments).toContain('nativeOwnerGuard');
+    expect(attachments).toContain('portalReleaseAllowed(database,scope.companyId,scope.actor.holdingSlug)');
     const gate = src('portal-release-gate.ts');
-    expect(gate).toContain('database.prepare(portalReleaseGateSql())');
-    expect(gate).toContain(".first<boolean>('allowed')");
+    expect(gate).toContain('nativePortalReadFirst');
+    expect(gate).toContain('nativeOwnerReadFirst<boolean>(CA_RD_PORTAL_RELEASE_ALLOWED');
+    expect(gate).not.toContain('database.prepare(');
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=58', () => {

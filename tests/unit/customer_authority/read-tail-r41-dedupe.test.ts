@@ -53,15 +53,17 @@ describe('Customer Authority read-tail r41 executive-evidence family', () => {
 
     const exec = src('executive-main-evidence-sources.ts');
     expect(exec.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(exec.match(/evidenceSource\(/g) ?? []).toHaveLength(2);
-    expect(exec).toContain('customer-authority-read-tail-r41-sources');
+    expect(exec).not.toContain('evidenceSource(');
+    expect(exec).not.toContain('customer-authority-read-tail-r41-sources');
+    expect(exec).toContain('CA_RD_EXEC_DUPLICATE_SEARCH');
+    expect(exec).toContain('CA_RD_EXEC_DUPLICATE_READ');
+    expect(exec).toContain('CA_RD_EXEC_IDENTITY_SEARCH');
+    expect(exec).toContain('CA_RD_EXEC_IDENTITY_READ');
     expect(exec).toContain('factsSearchDuplicateReviewEvidence');
     expect(exec).toContain('factsReadDuplicateReviewEvidence');
     expect(exec).toContain('factsSearchIdentityChangeEvidence');
     expect(exec).toContain('factsReadIdentityChangeEvidence');
-    expect(exec.match(/\.bind\(/g) ?? []).toHaveLength(4);
-    expect(exec).toContain('.bind(...values, input.limit + 1)');
-    expect(exec).toContain('.bind(actor.companyId, Date.parse(filters.from), Date.parse(filters.to) + 86400000, id)');
+    expect(exec).not.toContain('.bind(');
   });
 
   test('r21-r40 helpers, locks, native kinds and eligibility stay untouched', () => {
@@ -119,6 +121,6 @@ describe('Customer Authority read-tail r41 executive-evidence family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(28);
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });

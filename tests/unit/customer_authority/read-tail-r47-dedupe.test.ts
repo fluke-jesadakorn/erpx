@@ -105,9 +105,10 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
 
     // Caller binds, lock references and the two image subselect call sites stay intact.
     const caller = src('portal-projection-unit.ts');
-    expect(caller.match(/jsonbImageProjection\(/g) ?? []).toHaveLength(2);
-    expect(caller).toContain('COALESCE(${jsonbImageProjection(');
-    expect(caller).toContain('.bind(actor.email.toLowerCase(),actor.userId)');
+    expect(caller).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(caller).toContain('nativePortalReadFirst');
+    expect(caller).not.toContain('jsonbImageProjection(');
+    expect(caller).not.toContain('.bind(actor.email.toLowerCase(),actor.userId)');
     for (const ref of ['customerPortalSourceReadLocks(database)', 'portalSupportSourceReadLocks(database)']) {
       expect(caller, ref).toContain(ref);
     }
@@ -131,7 +132,7 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(19);
-    expect(total).toBe(7);
+    expect(total).toBe(5);
   });
 });
 

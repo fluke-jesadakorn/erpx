@@ -46,13 +46,11 @@ describe('Customer Authority read-tail r23 JSONB image projection family', () =>
 
     const caller = src('portal-projection-unit.ts');
     for (const literal of [IDENTITIES, READS]) expect(caller).not.toContain(literal);
-    expect(caller.match(/jsonbImageProjection\(/g) ?? []).toHaveLength(2);
-    expect(caller, 'COALESCE wrapper preserved').toContain('COALESCE(${jsonbImageProjection(');
-    // The closed arguments themselves are pinned so caller drift cannot
-    // silently change the emitted SQL while the builder oracle stays green.
-    for (const arg of [...identityArgs, ...readArgs]) expect(caller, arg).toContain(arg);
-    expect(caller).toContain(".bind(actor.email.toLowerCase(),actor.userId)");
-    expect(caller).toContain("first<{core:string;identities:string;reads:string}>()");
+    expect(caller).toContain('CA_RD_PORTAL_PROJECTION_CORE');
+    expect(caller).toContain('nativePortalReadFirst');
+    expect(caller).not.toContain('jsonbImageProjection(');
+    expect(caller).not.toContain('.bind(actor.email.toLowerCase(),actor.userId)');
+    expect(caller).not.toContain('first<{core:string;identities:string;reads:string}>()');
   });
 
   test('r21/r22 builders, source locks and portal consumers stay untouched', () => {
