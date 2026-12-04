@@ -82,13 +82,13 @@ describe('Identity access read-tail r41 wiring', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
       ['adapters/iam-inspector.ts', '3e7eaf5cb35a28d1063e1f259aec031d01e00f1ae3df09278fc37388e451fc64'],
-      ['adapters/people-lifecycle-facts.ts', '3879c1e915aed19ea67b2b913e790de134e42031b298240a43206f180eaea525'],
+      ['adapters/people-lifecycle-facts.ts', 'ee978ff2c87aab75a2ab54f380e0885bc56c09e6c4238736265decc8f098c444'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
       ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
       ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
-      ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
+      ['adapters/workflow-command-authority.ts', 'e5a716fb8c03d059629ce32f86384a217a4400926838fa28de4d4ba45cb23787'],
       ['public/iam-inspector.ts', '9def3f569df74a77249387054346c6da725f0336fbc2ccaea6ca3811f029745d'],
       ['public/people-lifecycle-facts.ts', 'ae51117d08b43e0a381cf9338261b2d6ba8a22d9d32b3804b12f7dbde15711eb'],
     ];
@@ -111,6 +111,6 @@ describe('Identity access read-tail r41 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(357);
+    expect(total).toBe(339);
   });
 });

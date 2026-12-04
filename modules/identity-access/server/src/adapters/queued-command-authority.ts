@@ -9,6 +9,7 @@ import {workflowActiveContext,workflowActiveGrant} from '@erpx/identity-access-s
 import {lockQueuedOrganizationAuthority} from '@erpx/organization-server/public/queued-command-authority';
 import {lockQueuedPeopleAuthority} from '@erpx/people-payroll-server/public/queued-command-authority';
 import {revokedSessionHeadSql} from './read-tail-family-r36';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import {planIdentityControlRead,PC_QUEUED_ASSIGNMENT_VERSION} from './native-control-read-plan';
 /** Cover inserted and changed authority sources before any owner snapshot. */
 export async function lockQueuedCommandAuthority(database:SqlDatabase){
@@ -26,7 +27,7 @@ async function queuedAuthority(database:SqlDatabase,actor:WorkContext,permission
  for(const field of ['identityVersion','roleRevision','hrAppointmentVersion','emergencyUntil'] as const)if(actor.iam?.[field]!==undefined&&actor.iam[field]!==current[field])throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original queued IAM authority changed.');
  if(permission&&!hasPermission({...actor,iam:current},permission))throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original queued permission is unavailable.');
  const versionPlan=await planIdentityControlRead(PC_QUEUED_ASSIGNMENT_VERSION,[actor.assignmentId,actor.companyId,actor.userId,actor.role]);
- const version=await database.prepare(versionPlan.sql).bind(...versionPlan.values).first<number>('version');
+ const version=await executeNativeFirst<number>(database, versionPlan, 'version');
  if(!version)throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original queued assignment is unavailable.');
  return {...actor,iam:{...current,queuedAssignmentVersion:version}};
 }

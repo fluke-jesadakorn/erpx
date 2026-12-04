@@ -11,7 +11,8 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {planIdentityControlRead,PC_MFA_ENABLED} from './native-control-read-plan';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_MFA_ENABLED} from './native-control-read-plan';
 import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
@@ -76,11 +77,9 @@ function readService(database: PostgresDatabase) {
         mfaStatus: async (actor) => {
             const env = await control();
             const plan = await planIdentityControlRead(PC_MFA_ENABLED,[actor.userId]);
-            return await env.CONTROL_DB.prepare(plan.sql)
-                .bind(...plan.values)
-                .first<{
+            return await executeNativeFirst<{
                 enabled: boolean;
-            }>();
+            }>(env.CONTROL_DB, plan);
         },
         campaigns: async (actor) => { return (await db.prepare(newestPageSql('iam_access_review_campaigns', 50)).bind(actor.companyId).all<Record<string, unknown>>()).results; },
         campaignItems: async (actor, accessReviewCampaigns) => { return (await db.prepare(`SELECT i.* FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id WHERE c.company_id=? AND c.id IN (${accessReviewCampaigns.map(() => "?").join(",")}) ORDER BY c.created_at DESC,i.user_id,i.role`).bind(actor.companyId, ...accessReviewCampaigns.map(c => String(c.id))).all<Record<string, unknown>>()).results; },
@@ -124,11 +123,9 @@ function readService(database: PostgresDatabase) {
                 .all()).results;
         },
         active: async (r, now) => {
-            return await db
-                .prepare("SELECT iam_assignment_active(?,?) active")
-                .bind(r.id, now)
-                .first<{
+            const plan = await planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_PROBE, [r.id, now]);
+            return await executeNativeFirst<{
                 active: boolean;
-            }>();
+            }>(db, plan);
         } });
 }

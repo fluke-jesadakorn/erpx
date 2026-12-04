@@ -174959,6 +174959,36 @@
     "@erpx/platform-contracts",
     "@erpx/platform-native-sdk"
    ]
+  },
+  {
+   "id": "identity_access.read-tail-r36-native-retirement.unit",
+   "lane": "unit",
+   "owner": "identity_access",
+   "modules": [
+    "identity_access"
+   ],
+   "files": [
+    "tests/unit/identity_access/read-tail-r36-native-retirement.test.ts"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Identity Access control reads and guards keep byte parity and closed bind schemas."
+   },
+   "framework": "vitest",
+   "apps": [
+    "account",
+    "admin"
+   ],
+   "packages": [
+    "@erpx/identity-access-ui",
+    "@erpx/platform-contracts",
+    "@erpx/platform-native-sdk"
+   ]
   }
  ]
 }

@@ -46,6 +46,24 @@ pub const PC_UM_GROUP_TECHNOLOGY: &str = "pc_um_group_technology";
 pub const PC_UM_GROUP_LIFECYCLE: &str = "pc_um_group_lifecycle";
 pub const PC_PROTECTED_PERSON_OWNER: &str = "pc_protected_person_owner";
 pub const PC_PROTECTED_PERSON_GUARD: &str = "pc_protected_person_guard";
+pub const PC_MIGRATION_BATCH_LOCK: &str = "pc_migration_batch_lock";
+pub const PC_FRESH_REVIEWED_CONNECTION: &str = "pc_fresh_reviewed_connection";
+pub const PC_RECOVERY_ADMINISTRATORS: &str = "pc_recovery_administrators";
+pub const PC_PLATFORM_IDENTITY_PROBE: &str = "pc_platform_identity_probe";
+pub const PC_LIFECYCLE_PREVIEW_ASSIGNMENTS: &str = "pc_lifecycle_preview_assignments";
+pub const PC_LIFECYCLE_WORK_REVIEWS: &str = "pc_lifecycle_work_reviews";
+pub const PC_LIFECYCLE_ROLE_REVISION: &str = "pc_lifecycle_role_revision";
+pub const PC_LIFECYCLE_CONNECTION_PROBE: &str = "pc_lifecycle_connection_probe";
+pub const PC_TECHNOLOGY_CONNECTION_INVENTORY: &str = "pc_technology_connection_inventory";
+pub const PC_TECHNOLOGY_DIRECTORY_MEMBERS: &str = "pc_technology_directory_members";
+pub const PC_TECHNOLOGY_OPERATOR_AUTHORITY: &str = "pc_technology_operator_authority";
+pub const PC_COMMERCIAL_SESSION_BINDING: &str = "pc_commercial_session_binding";
+pub const PC_COMMERCIAL_PROVIDER_SELECTION: &str = "pc_commercial_provider_selection";
+pub const PC_INDEPENDENT_REVIEW_LOCK: &str = "pc_independent_review_lock";
+pub const PC_ROLE_POLICY_LOCK: &str = "pc_role_policy_lock";
+pub const PC_ASSIGNMENT_ACTIVE_PROBE: &str = "pc_assignment_active_probe";
+pub const PC_DIRECTORY_STATE_LOCK: &str = "pc_directory_state_lock";
+pub const PC_DIRECTORY_STATE: &str = "pc_directory_state";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -127,6 +145,45 @@ pub const SQL_PROTECTED_PERSON_OWNER: &str =
     "SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id WHERE a.company_id=? AND people_person_user(?,?,a.user_id) AND a.revoked_at IS NULL AND (a.role='holding_owner' OR m.login_policy='emergency')";
 pub const SQL_PROTECTED_PERSON_GUARD: &str =
     "NOT people_person_user(?,?,?) AND NOT EXISTS(SELECT 1 FROM assignments a LEFT JOIN iam_members m ON m.company_id=a.company_id AND m.user_id=a.user_id WHERE a.company_id=? AND people_person_user(?,?,a.user_id) AND a.revoked_at IS NULL AND (a.role='holding_owner' OR m.login_policy='emergency'))";
+/// r36 read-tail retirement: complete fixed SELECTs whose TypeScript literals
+/// were deleted. Each caller still opens its own unit, binds in the original
+/// order, and executes the reply there; locks travel with their statement.
+pub const SQL_MIGRATION_BATCH_LOCK: &str =
+    "SELECT * FROM iam_migrations WHERE id=$1 AND company_id=$2 FOR UPDATE";
+pub const SQL_FRESH_REVIEWED_CONNECTION: &str =
+    "SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status='active' AND last_sync_at>$3 FOR SHARE";
+pub const SQL_RECOVERY_ADMINISTRATORS: &str =
+    "SELECT m.user_id FROM iam_members m JOIN assignments a ON a.user_id=m.user_id AND a.company_id=m.company_id WHERE m.company_id=$1 AND m.login_policy='emergency' AND m.status='active' AND a.role='holding_owner' AND iam_assignment_active(a.id,$2)";
+pub const SQL_PLATFORM_IDENTITY_PROBE: &str =
+    "SELECT 1 FROM platform_assignments WHERE user_id=? AND revoked_at IS NULL";
+pub const SQL_LIFECYCLE_PREVIEW_ASSIGNMENTS: &str =
+    "SELECT a.id,a.role,a.source,a.version FROM assignments a WHERE a.company_id=? AND people_person_user(?, ?,a.user_id) AND a.revoked_at IS NULL ORDER BY a.id";
+pub const SQL_LIFECYCLE_WORK_REVIEWS: &str =
+    "SELECT id,reason,created_at FROM iam_reviews WHERE company_id=? AND status='pending' ";
+pub const SQL_LIFECYCLE_ROLE_REVISION: &str =
+    "SELECT r.published_revision,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.id=$2 AND r.status='active'";
+pub const SQL_LIFECYCLE_CONNECTION_PROBE: &str =
+    "SELECT 1 FROM iam_connections WHERE company_id=$1 AND id=$2 AND status='active' AND ($3='local' OR provider=$3)";
+pub const SQL_TECHNOLOGY_CONNECTION_INVENTORY: &str =
+    "SELECT c.version,s.inventory,s.write_enabled,s.tested_version,c.status FROM iam_connections c JOIN people_directory_state s ON s.connection_id=c.id WHERE c.id=$1 AND c.company_id=$2";
+pub const SQL_TECHNOLOGY_DIRECTORY_MEMBERS: &str =
+    "SELECT DISTINCT i.external_id FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE i.connection_id=$1 AND m.company_id=$2 AND m.person_id=$3 AND m.status='active' ORDER BY i.external_id";
+pub const SQL_TECHNOLOGY_OPERATOR_AUTHORITY: &str =
+    "SELECT 1 FROM assignments WHERE id=$1 AND user_id=$2 AND company_id=$3 AND scope_kind='holding' AND iam_assignment_active(id,$4) AND iam_role_allows(role,company_id,'iam.directory.apply')";
+pub const SQL_COMMERCIAL_SESSION_BINDING: &str =
+    "SELECT b.parent_session_id FROM sso_session_bindings b WHERE b.session_id=$1\n      AND b.audience='admin' AND b.environment='development'";
+pub const SQL_COMMERCIAL_PROVIDER_SELECTION: &str =
+    "SELECT user_id,assignment_id FROM admin_provider_contexts WHERE session_id=$1";
+pub const SQL_INDEPENDENT_REVIEW_LOCK: &str =
+    "SELECT * FROM iam_reviews WHERE id=$1 AND company_id=$2 FOR UPDATE";
+pub const SQL_ROLE_POLICY_LOCK: &str =
+    "SELECT r.published_revision,v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2) AND r.status='active' FOR SHARE OF r";
+pub const SQL_ASSIGNMENT_ACTIVE_PROBE: &str =
+    "SELECT iam_assignment_active(?,?) active";
+pub const SQL_DIRECTORY_STATE_LOCK: &str =
+    "SELECT * FROM people_directory_state WHERE connection_id=$1 FOR UPDATE";
+pub const SQL_DIRECTORY_STATE: &str =
+    "SELECT * FROM people_directory_state WHERE connection_id=$1";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -261,6 +318,48 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
                 Bind::Text,
             ],
         ),
+        PC_MIGRATION_BATCH_LOCK => (SQL_MIGRATION_BATCH_LOCK, &[Bind::Text, Bind::Text]),
+        PC_FRESH_REVIEWED_CONNECTION => (
+            SQL_FRESH_REVIEWED_CONNECTION,
+            &[Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_RECOVERY_ADMINISTRATORS => (SQL_RECOVERY_ADMINISTRATORS, &[Bind::Text, Bind::Int]),
+        PC_PLATFORM_IDENTITY_PROBE => (SQL_PLATFORM_IDENTITY_PROBE, &[Bind::Text]),
+        PC_LIFECYCLE_PREVIEW_ASSIGNMENTS => (
+            SQL_LIFECYCLE_PREVIEW_ASSIGNMENTS,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_LIFECYCLE_WORK_REVIEWS => (SQL_LIFECYCLE_WORK_REVIEWS, &[Bind::Text]),
+        PC_LIFECYCLE_ROLE_REVISION => (
+            SQL_LIFECYCLE_ROLE_REVISION,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_LIFECYCLE_CONNECTION_PROBE => (
+            SQL_LIFECYCLE_CONNECTION_PROBE,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_TECHNOLOGY_CONNECTION_INVENTORY => (
+            SQL_TECHNOLOGY_CONNECTION_INVENTORY,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_TECHNOLOGY_DIRECTORY_MEMBERS => (
+            SQL_TECHNOLOGY_DIRECTORY_MEMBERS,
+            &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_TECHNOLOGY_OPERATOR_AUTHORITY => (
+            SQL_TECHNOLOGY_OPERATOR_AUTHORITY,
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+        ),
+        PC_COMMERCIAL_SESSION_BINDING => (SQL_COMMERCIAL_SESSION_BINDING, &[Bind::Text]),
+        PC_COMMERCIAL_PROVIDER_SELECTION => (SQL_COMMERCIAL_PROVIDER_SELECTION, &[Bind::Text]),
+        PC_INDEPENDENT_REVIEW_LOCK => (
+            SQL_INDEPENDENT_REVIEW_LOCK,
+            &[Bind::Text, Bind::Text],
+        ),
+        PC_ROLE_POLICY_LOCK => (SQL_ROLE_POLICY_LOCK, &[Bind::Text, Bind::Text]),
+        PC_ASSIGNMENT_ACTIVE_PROBE => (SQL_ASSIGNMENT_ACTIVE_PROBE, &[Bind::Text, Bind::Int]),
+        PC_DIRECTORY_STATE_LOCK => (SQL_DIRECTORY_STATE_LOCK, &[Bind::Text]),
+        PC_DIRECTORY_STATE => (SQL_DIRECTORY_STATE, &[Bind::Text]),
         _ => return Err(invalid()),
     };
     if values.len() != binds.len()
@@ -698,6 +797,178 @@ mod tests {
         guard[0] = Value::from(7_i64);
         assert!(plan(PC_PROTECTED_PERSON_GUARD, &guard).is_err());
         assert!(plan(PC_UM_GROUP_LIFECYCLE, &[Value::from("company-1")]).is_err());
+    }
+
+    #[test]
+    fn read_tail_r36_native_plans_pin_complete_fixed_selects() {
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 18] = [
+            (
+                PC_MIGRATION_BATCH_LOCK,
+                SQL_MIGRATION_BATCH_LOCK,
+                "a0414accd1b8a42eccee0b9ba3a06b037fdd838e4a105ce0b9998232c38f6bf2",
+                69,
+                vec![Value::from("migration-1"), Value::from("company-1")],
+            ),
+            (
+                PC_FRESH_REVIEWED_CONNECTION,
+                SQL_FRESH_REVIEWED_CONNECTION,
+                "93e7bc88907b840fb0dbb075374f607d8e91bcda71cce9f554abebc73aea0127",
+                109,
+                vec![
+                    Value::from("connection-1"),
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_RECOVERY_ADMINISTRATORS,
+                SQL_RECOVERY_ADMINISTRATORS,
+                "76a7a1d2e4a681b8ba2a2acad68be1dcefc8f928279660bcad70f8f541e2d11f",
+                244,
+                vec![Value::from("company-1"), Value::from(1_700_000_000_000_i64)],
+            ),
+            (
+                PC_PLATFORM_IDENTITY_PROBE,
+                SQL_PLATFORM_IDENTITY_PROBE,
+                "984b3ce47bf79410da53d6e882db1ab1189aeada5b57e64dff3cecb23a6afc19",
+                73,
+                vec![Value::from("user-1")],
+            ),
+            (
+                PC_LIFECYCLE_PREVIEW_ASSIGNMENTS,
+                SQL_LIFECYCLE_PREVIEW_ASSIGNMENTS,
+                "220c8c27d5a86a4a690787ec30eb5460057a4ed8326a63640e734934527db096",
+                155,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("company-1"),
+                    Value::from("person-1"),
+                ],
+            ),
+            (
+                PC_LIFECYCLE_WORK_REVIEWS,
+                SQL_LIFECYCLE_WORK_REVIEWS,
+                "6ad410202dddecb7d8ef06b4184221f2f4cf7f7a415dee4bc15e24201f5fb6c3",
+                85,
+                vec![Value::from("company-1")],
+            ),
+            (
+                PC_LIFECYCLE_ROLE_REVISION,
+                SQL_LIFECYCLE_ROLE_REVISION,
+                "0048fb7bc1378f1356ce9be12b91dc1547e298c14832f0516bee761f298837d6",
+                233,
+                vec![Value::from("company-1"), Value::from("role-1")],
+            ),
+            (
+                PC_LIFECYCLE_CONNECTION_PROBE,
+                SQL_LIFECYCLE_CONNECTION_PROBE,
+                "b5f2c2ecf18c4049b95241f22db79b4188e176e0f9b7ce00ea4973ea90f14f25",
+                111,
+                vec![
+                    Value::from("company-1"),
+                    Value::from("connection-1"),
+                    Value::from("local"),
+                ],
+            ),
+            (
+                PC_TECHNOLOGY_CONNECTION_INVENTORY,
+                SQL_TECHNOLOGY_CONNECTION_INVENTORY,
+                "5f87dc5971f14c23e1045176ac27220cc2c7ff825c5ab2339f085c71eac13b17",
+                181,
+                vec![Value::from("connection-1"), Value::from("company-1")],
+            ),
+            (
+                PC_TECHNOLOGY_DIRECTORY_MEMBERS,
+                SQL_TECHNOLOGY_DIRECTORY_MEMBERS,
+                "fce0910fc81edc7eb183bd3bb5564d1077f4cb7a2aad62a4828a4f8dd431295e",
+                255,
+                vec![
+                    Value::from("connection-1"),
+                    Value::from("company-1"),
+                    Value::from("person-1"),
+                ],
+            ),
+            (
+                PC_TECHNOLOGY_OPERATOR_AUTHORITY,
+                SQL_TECHNOLOGY_OPERATOR_AUTHORITY,
+                "bd9482bde739ade7ea47e0561e67a48dc78b90b61337b9c9eb4dad854f0e899e",
+                187,
+                vec![
+                    Value::from("assignment-1"),
+                    Value::from("user-1"),
+                    Value::from("company-1"),
+                    Value::from(1_700_000_000_000_i64),
+                ],
+            ),
+            (
+                PC_COMMERCIAL_SESSION_BINDING,
+                SQL_COMMERCIAL_SESSION_BINDING,
+                "96f5de947e868414b29a4a002f5669a6cd823df7fe10100ac83e2e2fb53daf5a",
+                137,
+                vec![Value::from("session-1")],
+            ),
+            (
+                PC_COMMERCIAL_PROVIDER_SELECTION,
+                SQL_COMMERCIAL_PROVIDER_SELECTION,
+                "48eab09f8f6214bedd24a969c459ef37b51d3fd5935819f1d606fd2427c5cb15",
+                77,
+                vec![Value::from("session-1")],
+            ),
+            (
+                PC_INDEPENDENT_REVIEW_LOCK,
+                SQL_INDEPENDENT_REVIEW_LOCK,
+                "1d8bd4fa1c7e322c81d0d927a6c4ae83f4d58d966645f4b8348cb7b974f6a314",
+                66,
+                vec![Value::from("review-1"), Value::from("company-1")],
+            ),
+            (
+                PC_ROLE_POLICY_LOCK,
+                SQL_ROLE_POLICY_LOCK,
+                "a2e376c239c2ac91cfd7937229d3fb9d7dd9e12292530f98d11f5ac7f4f2d846",
+                251,
+                vec![Value::from("role-1"), Value::from("company-1")],
+            ),
+            (
+                PC_ASSIGNMENT_ACTIVE_PROBE,
+                SQL_ASSIGNMENT_ACTIVE_PROBE,
+                "43c9f0f092c2e8aa2ce77cd327ab6fe42bed08fbf95ef59f85da0156b048c928",
+                40,
+                vec![Value::from("assignment-1"), Value::from(1_700_000_000_000_i64)],
+            ),
+            (
+                PC_DIRECTORY_STATE_LOCK,
+                SQL_DIRECTORY_STATE_LOCK,
+                "40deb5c35c1f85426f951640b94355c28c16f5b80345c4558938f99566335be2",
+                70,
+                vec![Value::from("connection-1")],
+            ),
+            (
+                PC_DIRECTORY_STATE,
+                SQL_DIRECTORY_STATE,
+                "f87ecb09e25ad9d4115de4b5d817f25fb0de5ba7f5b891103fa62438951187bc",
+                59,
+                vec![Value::from("connection-1")],
+            ),
+        ];
+        for (kind, sql, sha, bytes, values) in &cases {
+            let planned = plan(kind, values).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+            assert!(planned.sql.starts_with("SELECT "), "{kind}");
+            assert!(!planned.sql.contains("INSERT INTO"), "{kind}");
+            assert!(!planned.sql.contains("DELETE FROM"), "{kind}");
+            assert!(!planned.sql.contains("UPDATE "), "{kind}");
+        }
+        assert!(plan(PC_MIGRATION_BATCH_LOCK, &[Value::from("migration-1")]).is_err());
+        assert!(plan(PC_FRESH_REVIEWED_CONNECTION, &[
+            Value::from("connection-1"),
+            Value::from("company-1"),
+            Value::from("later"),
+        ])
+        .is_err());
+        assert!(plan(PC_ASSIGNMENT_ACTIVE_PROBE, &[Value::from("assignment-1"), Value::from(-1_i64)]).is_err());
     }
 
     #[test]

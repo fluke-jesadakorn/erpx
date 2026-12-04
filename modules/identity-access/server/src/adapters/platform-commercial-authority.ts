@@ -1,9 +1,12 @@
 import "server-only";
+import type { QueryResult } from "pg";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { transactionDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
+import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { iamRole, loadIamAuthority } from "@erpx/identity-access-server/adapters/iam-store";
 import { sessionLifetime } from "@erpx/identity-access-server/domain/product-sso";
+import { PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, planIdentityControlRead } from "./native-control-read-plan";
 
 export type PlatformCommercialActor = { userId: string; sessionId: string; assignmentId: string; role: string; roleRevision: number };
 export type PlatformCommercialLease = { actor: PlatformCommercialActor; canManage: boolean; operation: "preview" | "apply"; assertCurrent(): Promise<{ userId: string }> };
@@ -35,8 +38,8 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
     }
     await client.query(`LOCK TABLE platform_assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
       iam_revoked_sessions,iam_emergency_sessions,iam_mfa,iam_mfa_sessions,sso_session_bindings IN SHARE MODE`);
-    const binding = (await client.query(`SELECT b.parent_session_id FROM sso_session_bindings b WHERE b.session_id=$1
-      AND b.audience='admin' AND b.environment='development'`, [actor.sessionId])).rows[0];
+    const bindingPlan = await planIdentityControlRead(PC_COMMERCIAL_SESSION_BINDING, [actor.sessionId]);
+    const binding = (await executeNativeQuery<QueryResult<any>>(client, bindingPlan)).rows[0];
     if (!binding?.parent_session_id) throw new ApiError(401, "PRODUCT_SESSION_REQUIRED", "Sign in to Administration through ERPX Account.");
     // Ordered row locks also serialize family/all-device deletion and expiry edits.
     await client.query('SELECT id FROM session WHERE id=ANY($1::text[]) ORDER BY id FOR SHARE', [[actor.sessionId, binding.parent_session_id]]);
@@ -66,7 +69,8 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
         throw new ApiError(401, "SESSION_REVOKED", "Sign in again to continue.");
       if (!row.assignment_active || row.role !== actor.role) throw new ApiError(403, "PLATFORM_AUTHORITY_REQUIRED", "Your selected Platform assignment is unavailable.");
       if (providerContextAvailable) {
-        const selected = (await client.query('SELECT user_id,assignment_id FROM admin_provider_contexts WHERE session_id=$1', [actor.sessionId])).rows[0];
+        const selection = await planIdentityControlRead(PC_COMMERCIAL_PROVIDER_SELECTION, [actor.sessionId]);
+        const selected = (await executeNativeQuery<QueryResult<any>>(client, selection)).rows[0];
         if (selected && (selected.user_id !== actor.userId || selected.assignment_id !== actor.assignmentId))
           throw new ApiError(409, 'PROVIDER_CONTEXT_CHANGED', 'Your selected Platform context changed. Reload and review before continuing.');
       }

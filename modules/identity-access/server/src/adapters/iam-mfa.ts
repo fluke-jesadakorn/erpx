@@ -5,6 +5,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {IamActor} from "@erpx/identity-access-server/domain/iam-actor";
 export {encodeBase32} from "@erpx/identity-access-server/domain/mfa";
 import {createRequireFreshMfa} from "@erpx/identity-access-server/application/mfa";
+import { executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import {planIdentityControlRead,PC_FRESH_MFA} from "./native-control-read-plan";
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const error=(status:number,code:string,message:string)=>new ApiError(status,code,message);
@@ -55,5 +56,5 @@ export async function openSecret(secret: string) {
 }
 export async function requireFreshMfa(actor:Pick<IamActor,'userId'|'sessionId'>){let env:Awaited<ReturnType<typeof runtimeEnv>>;return createRequireFreshMfa({ready:async()=>{env=await runtimeEnv();},now:Date.now,isoNow:()=>new Date().toISOString(),error,verified:async(actor,cutoff,isoNow)=>{
     const plan=await planIdentityControlRead(PC_FRESH_MFA,[actor.userId,actor.sessionId,cutoff,isoNow]);
-    return Boolean(await env.CONTROL_DB.prepare(plan.sql).bind(...plan.values).first());
+    return Boolean(await executeNativeFirst(env.CONTROL_DB, plan));
   }})(actor);}

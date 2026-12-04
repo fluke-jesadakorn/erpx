@@ -155,9 +155,9 @@ describe('Identity access read-tail r33 wiring', () => {
       ['adapters/payroll-recovery-grant.ts', '54ccdb69efd993766c43a6a03facae4b986ef8b47d243df24eca4fa2871517b2'],
       ['adapters/workflow-approvals-facts.ts', 'eb3dae127dce78d60383c69e9a4038e1460f1625485d8c96b5718592092bd518'],
       ['adapters/collaboration-messaging-authorization.ts', '72475ba07267100661fa3a522918a1bbd3b09f1447e57b6f8d81472dadfd4712'],
-      ['adapters/project-worker-startup-subject.ts', 'e9a20d3bd8e5469cfb3436c7578fed18a0c9f64ec6d47a758355c044a5348c2f'],
+      ['adapters/project-worker-startup-subject.ts', 'd0b598dae7a03fd2e66d5e82d7d58edbf091007a8779afd273efa41acb9b89dd'],
       ['adapters/legal-ai-actor-facts.ts', 'fd84f0bff18f6e9cc1af670a52830528d608c52413b88144f5893038831b3042'],
-      ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
+      ['adapters/workflow-command-authority.ts', 'e5a716fb8c03d059629ce32f86384a217a4400926838fa28de4d4ba45cb23787'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
@@ -175,6 +175,6 @@ describe('Identity access read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(357);
+    expect(total).toBe(339);
   });
 });

@@ -6,17 +6,18 @@ import {userAttributeByIdExtendedSql} from './identity-user-projection-family-r2
 import {userIdNameEmailInSql} from './read-tail-family-r28';
 import {assignmentCompanyUsersSql} from './read-tail-family-r33';
 import {revokedSessionHeadSql} from './read-tail-family-r36';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import {planIdentityControlRead,PC_WORKER_STARTUP_EVIDENCE,PC_WORKER_STARTUP_LINKAGE,PC_WORKER_STARTUP_MEMBERS,PC_WORKER_STARTUP_RETAINED} from './native-control-read-plan';
 const accountNameSql = userAttributeByIdExtendedSql('id,name,email,"updatedAt"');
 /** Explicit already-authorized Company account only. A name/email never
  * chooses a Person, creates an account or grants Company membership. */
 export async function projectWorkerStartupSubject(database:SqlDatabase,companyId:string,accountId:string){
  const membersPlan=await planIdentityControlRead(PC_WORKER_STARTUP_MEMBERS,[companyId,accountId]);
- const members=(await database.prepare(membersPlan.sql).bind(...membersPlan.values).all<Record<string,unknown>>()).results;
+ const members=(await executeNativeAll<Record<string,unknown>>(database, membersPlan)).results;
  if(!members.length)return null;
  const control=(await runtimeEnv()).CONTROL_DB,account=await control.prepare(accountNameSql).bind(accountId).first<{id:string;name:string;email:string;updatedAt:unknown}>();if(!account)return null;
  const linkagePlan=await planIdentityControlRead(PC_WORKER_STARTUP_LINKAGE,[companyId,accountId]);
- const linkage=(await database.prepare(linkagePlan.sql).bind(...linkagePlan.values).all()).results;
+ const linkage=(await executeNativeAll(database, linkagePlan)).results;
  return {active:true,personIds:linkage.flatMap(row=>typeof row.person_id==='string'?[row.person_id]:[]),id:account.id,name:account.name,email:account.email,image:JSON.stringify({account,members,linkage})};
 }
 
@@ -48,7 +49,7 @@ export async function projectWorkerStartupRetainedSubject(database:SqlDatabase,c
  const current=await projectWorkerStartupSubject(database,companyId,accountId);if(current)return current;
  const control=(await runtimeEnv()).CONTROL_DB,account=await control.prepare(accountNameSql).bind(accountId).first<{id:string;name:string;email:string;updatedAt:unknown}>();if(!account)return null;
  const retainedPlan=await planIdentityControlRead(PC_WORKER_STARTUP_RETAINED,[companyId,accountId]);
- const assignments=(await database.prepare(retainedPlan.sql).bind(...retainedPlan.values).all()).results;
+ const assignments=(await executeNativeAll(database, retainedPlan)).results;
  return {active:false,personIds:[] as string[],id:account.id,name:account.name,email:account.email,image:JSON.stringify({account,assignments})};
 }
-export async function projectWorkerAppliedEvidenceImage(database:SqlDatabase,companyId:string,caseId:string){const plan=await planIdentityControlRead(PC_WORKER_STARTUP_EVIDENCE,[companyId,caseId]);return database.prepare(plan.sql).bind(...plan.values).first<string>('image');}
+export async function projectWorkerAppliedEvidenceImage(database:SqlDatabase,companyId:string,caseId:string){const plan=await planIdentityControlRead(PC_WORKER_STARTUP_EVIDENCE,[companyId,caseId]);return executeNativeFirst<string>(database, plan, 'image');}

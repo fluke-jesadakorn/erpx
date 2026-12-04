@@ -7,16 +7,17 @@ import { redirect } from 'next/navigation';
 import { currentSession, requireWorkContext, requirePlatformContext, resolveWorkspaceScope } from '@erpx/identity-access-server/public/authorization';
 import { holdingResources, runtimeEnv, type HoldingId } from '../../../../../platform/runtime/server/src/public/runtime';
 import { createAccessDiagnosis } from '@erpx/identity-access-server/application/access-diagnosis';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import { planIdentityControlRead, PC_DIAGNOSIS_ASSIGNMENTS, PC_DIAGNOSIS_MEMBER_PROBE, PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS } from './native-control-read-plan';
 export const accessDiagnosis = createAccessDiagnosis({ session: currentSession, platform: requirePlatformContext, work: requireWorkContext, scope: resolveWorkspaceScope, now: Date.now, apiError: (error): error is ApiError => error instanceof ApiError, redirect,
-    platformAssignments: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead(PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS, [userId]); return (await env.CONTROL_DB.prepare(plan.sql).bind(...plan.values).all<{
+    platformAssignments: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead(PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS, [userId]); return (await executeNativeAll<{
         role: string;
         valid_from: number;
         valid_until: number;
         revoked_at: number | null;
-    }>()).results; },
+    }>(env.CONTROL_DB, plan)).results; },
     binding: async (slug) => { const env = await runtimeEnv(); return diagnosedHoldingBinding(env.CONTROL_DB, slug); },
-    member: async (holdingId, userId) => { const { write } = await holdingResources(holdingId as HoldingId); const plan = await planIdentityControlRead(PC_DIAGNOSIS_MEMBER_PROBE, [userId]); return !!await write.prepare(plan.sql).bind(...plan.values).first(); },
+    member: async (holdingId, userId) => { const { write } = await holdingResources(holdingId as HoldingId); const plan = await planIdentityControlRead(PC_DIAGNOSIS_MEMBER_PROBE, [userId]); return !!await executeNativeFirst(write, plan); },
     scopedNode: async (holdingId, kind, slug, branchSlug, userId) => {
         const { write } = await holdingResources(holdingId as HoldingId);
         type Node = {
@@ -45,5 +46,5 @@ export const accessDiagnosis = createAccessDiagnosis({ session: currentSession, 
         valid_from: number;
         valid_until: number;
         revoked_at: number | null;
-    }; const plan = await planIdentityControlRead(PC_DIAGNOSIS_ASSIGNMENTS, [userId]); return (await write.prepare(plan.sql).bind(...plan.values).all<AssignmentRow>()).results; }
+    }; const plan = await planIdentityControlRead(PC_DIAGNOSIS_ASSIGNMENTS, [userId]); return (await executeNativeAll<AssignmentRow>(write, plan)).results; }
 });

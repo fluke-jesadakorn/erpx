@@ -1,7 +1,7 @@
 import 'server-only';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryResult } from 'pg';
 import type { PostgresDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { IamActor } from '@erpx/identity-access-server/domain/iam-actor';
@@ -11,6 +11,8 @@ import { validateObjectTarget } from '@erpx/identity-access-server/public/direct
 import { createDirectoryOperations, type OperationTransaction } from '@erpx/identity-access-server/application/directory-operations';
 import type { DirectoryChangeInput } from '@erpx/identity-access-ui/lib/directory-operations';
 import {iamConnectionByIdSql} from './read-tail-family-r27';
+import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import {PC_DIRECTORY_STATE,PC_DIRECTORY_STATE_LOCK,planIdentityControlRead} from './native-control-read-plan';
 
 const exec = promisify(execFile);
 
@@ -33,12 +35,16 @@ function operationTx(c: PoolClient): OperationTransaction {
     connection: async ({ id, actor }) =>
       (await c.query(iamConnectionByIdSql('id=$1 AND company_id=$2'), [id, actor.companyId])).rows[0] ?? null,
     recordInventory: readOnly,
-    lockState: async ({ row }) =>
-      (await c.query('SELECT * FROM people_directory_state WHERE connection_id=$1 FOR UPDATE', [row.id])).rows[0] ?? null,
+    lockState: async ({ row }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_STATE_LOCK, [row.id]);
+      return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
+    },
     ownedAttribute: readOnly,
     configureState: readOnly,
-    state: async ({ row }) =>
-      (await c.query('SELECT * FROM people_directory_state WHERE connection_id=$1', [row.id])).rows[0] ?? null,
+    state: async ({ row }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_STATE, [row.id]);
+      return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
+    },
     identityLinks: async ({ row, ids }) =>
       (await c.query(
         "SELECT i.*,c.company_id,c.config FROM iam_identities i JOIN iam_connections c ON c.id=i.connection_id WHERE c.config->>'authority'=$1 AND i.external_id=ANY($2::text[]) ORDER BY c.company_id,i.id",

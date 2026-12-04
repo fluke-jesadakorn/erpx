@@ -95,8 +95,9 @@ describe('Identity access read-tail r28 seven parameterized families', () => {
     // Lock statements keep their byte identity.
     expect(hash('adapters/product-sso-store.ts')).toBe('5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452');
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
-    expect(hash('adapters/workflow-command-authority.ts')).toBe('317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0');
-    expect(read('adapters/iam-migrations.ts')).toContain('SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status=\'active\' AND last_sync_at>$3 FOR SHARE');
+    expect(hash('adapters/workflow-command-authority.ts')).toBe('e5a716fb8c03d059629ce32f86384a217a4400926838fa28de4d4ba45cb23787');
+    expect(read('adapters/iam-migrations.ts')).not.toContain('SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status=\'active\' AND last_sync_at>$3 FOR SHARE');
+    expect(read('adapters/iam-migrations.ts')).toContain('PC_FRESH_REVIEWED_CONNECTION');
     // Session authority families keep their byte identity.
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/native-session.ts')).toBe('03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563');

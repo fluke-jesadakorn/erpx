@@ -3,6 +3,8 @@ import { samePersonQuerySql } from "./iam-probe-sql";
 import { iamMembersPairSql } from "./read-tail-family-r32";
 import { userAttributeByIdExtendedSql } from "./identity-user-projection-family-r21";
 import { iamRoleAllowsAliasSql } from "./read-tail-family-r35";
+import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_INDEPENDENT_REVIEW_LOCK, planIdentityControlRead } from "./native-control-read-plan";
 import { grantTransaction } from '@erpx/identity-access-server/adapters/iam-grant-transaction';
 import {preparePeopleLifecycleIamReview} from "@erpx/people-payroll-server/public/iam-purchases";
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -12,7 +14,7 @@ const extensionClients = new WeakMap<IamServiceTransaction, PoolClient>();
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import "server-only";
 import { z } from "zod";
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResult } from "pg";
 import { iamCommand } from "@erpx/identity-access-server/public/iam-transactions";
 import { type IamActor, iamPermission, assertCompanyScope } from "@erpx/identity-access-server/public/iam-context";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -88,7 +90,8 @@ clearRevokedWorkSelection: async (facts) => {
         },
 lockIndependentReview: async (facts) => {
             const { id } = facts;
-            return (await c.query("SELECT * FROM iam_reviews WHERE id=$1 AND company_id=$2 FOR UPDATE", [id, actor.companyId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_INDEPENDENT_REVIEW_LOCK, [id, actor.companyId]);
+            return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
         },
 independentSamePerson: async (facts) => {
             const { r } = facts;

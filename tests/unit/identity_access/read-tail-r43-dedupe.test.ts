@@ -85,7 +85,8 @@ describe('Identity access read-tail r43 plan wiring', () => {
     const source = read('adapters/access-diagnosis.ts');
     for (const o of ORACLES) expect(source, o.name).not.toContain(o.sql);
     expect((source.match(/planIdentityControlRead\(/g) ?? []).length).toBe(3);
-    expect((source.match(/prepare\(plan\.sql\)\.bind\(\.\.\.plan\.values\)/g) ?? []).length).toBe(3);
+    expect((source.match(/executeNativeAll</g) ?? []).length).toBe(2);
+    expect((source.match(/executeNativeFirst\(/g) ?? []).length).toBe(1);
     for (const symbol of ['PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS', 'PC_DIAGNOSIS_MEMBER_PROBE', 'PC_DIAGNOSIS_ASSIGNMENTS'])
       expect(source, symbol).toContain(symbol);
     // The cross-owner organization-node reads are recorded blockers and stay.
@@ -141,6 +142,6 @@ describe('Identity access read-tail r43 retirement check', () => {
     // its TypeScript unit and public re-export were deleted, so the owner
     // SELECT count falls from the stale recorded 367 to 361.
     expect(total).toBeLessThan(372);
-    expect(total).toBe(357);
+    expect(total).toBe(339);
   });
 });

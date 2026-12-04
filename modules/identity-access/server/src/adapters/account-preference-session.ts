@@ -3,13 +3,14 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { bindingIsCurrent, type SsoSessionBinding } from "@erpx/identity-access-server/domain/product-sso";
 import {deviceSessionSelected} from '@erpx/identity-access-server/adapters/device-account-store';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import {planIdentityControlRead,PC_PREF_BINDING_PROBE,PC_PREF_SESSION_SHARE,PC_PREF_SESSION_IMAGE,PC_PREF_BINDING_SHARE,PC_PREF_PARENT_BINDING_SHARE} from './native-control-read-plan';
 /** The native owner plans the exact (possibly FOR SHARE) statement; the caller
  * binds and executes it on its own transaction so parent-first lock order and
  * the session authority check remain unchanged. */
 async function planned(transaction:SqlDatabase,kind:string,value:string){
  const plan=await planIdentityControlRead(kind,[value]);
- return transaction.prepare(plan.sql).bind(...plan.values);
+ return nativeStatement(transaction, plan);
 }
 
 type Binding = { session_id: string; audience: string; environment: string; parent_session_id: string | null; authenticated_at: number; absolute_expires_at: number };

@@ -1,9 +1,11 @@
 import 'server-only';
 import { assignmentActiveQuerySql, memberForShareSql, revokedSessionProbeSql } from "./iam-probe-sql";
 import { iamRoleAllowsAliasSql } from "./read-tail-family-r35";
+import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_ROLE_POLICY_LOCK, planIdentityControlRead } from "./native-control-read-plan";
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import {createHash} from 'node:crypto';
-import type {PoolClient} from 'pg';
+import type {PoolClient,QueryResult} from 'pg';
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {requireFreshMfa} from "@erpx/identity-access-server/public/iam-mfa";
@@ -34,12 +36,7 @@ export async function iamCommand<T>(db:PostgresDatabase,actor:IamActor,key:strin
           role,
           companyId,
           permission,
-        ])).rows[0].ok),rolePolicy:async(role,companyId)=>(
-      await client.query(
-        "SELECT r.published_revision,v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2) AND r.status='active' FOR SHARE OF r",
-        [role, companyId],
-      )
-    ).rows[0],member:async actor=>(
+        ])).rows[0].ok),rolePolicy:async(role,companyId)=>{const plan=await planIdentityControlRead(PC_ROLE_POLICY_LOCK,[role,companyId]);return (await executeNativeQuery<QueryResult<any>>(client, plan)).rows[0];},member:async actor=>(
       await client.query(
         memberForShareSql,
         [actor.companyId, actor.userId],

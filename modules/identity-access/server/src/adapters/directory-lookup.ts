@@ -7,6 +7,7 @@ import {holdingResources,runtimeEnv} from '@erpx/platform-runtime-server/public/
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import type {ConnectionRow} from '@erpx/identity-access-server/domain/directories';
 import {requireDirectoryRoute} from '@erpx/identity-access-server/application/directory-lookup';
+import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import {planIdentityControlRead,PC_CONNECTION_ROUTE} from './native-control-read-plan';
 
 /**
@@ -187,12 +188,10 @@ export async function nativeConnectionRead(
 async function resolveRoute(id: string) {
     const env = await runtimeEnv();
     const plan = await planIdentityControlRead(PC_CONNECTION_ROUTE,[id]);
-    return requireDirectoryRoute(await env.CONTROL_DB.prepare(plan.sql)
-        .bind(...plan.values)
-        .first<{
+    return requireDirectoryRoute(await executeNativeFirst<{
         holding_id: string | null;
         company_id: string;
-    }>(),(...args)=>new ApiError(...args));
+    }>(env.CONTROL_DB, plan),(...args)=>new ApiError(...args));
 }
 
 /** Narrow native-only read for public consumers such as the login page. */

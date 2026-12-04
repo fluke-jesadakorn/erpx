@@ -152,8 +152,8 @@ describe('Identity access read-tail r36 wiring', () => {
       ['adapters/iam-store.ts', 'e2e3136755f5d0dd9a1df5338edc68336ed0f175af63703925604dce7d3be7a0'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/iam-directory-refresh.ts', 'a2c9f46cea58bf5772cff2604b659a7b110b257dae14621158289b39efa6191b'],
-      ['adapters/project-worker-startup-subject.ts', 'e9a20d3bd8e5469cfb3436c7578fed18a0c9f64ec6d47a758355c044a5348c2f'],
-      ['adapters/queued-command-authority.ts', 'd0f6cf78ff65e12386de0b701f6b0b051ababdcee8205ab4239ae16a3a9b3160'],
+      ['adapters/project-worker-startup-subject.ts', 'd0b598dae7a03fd2e66d5e82d7d58edbf091007a8779afd273efa41acb9b89dd'],
+      ['adapters/queued-command-authority.ts', '97fe93b2547d30ba739b4e2ca8dc9b3e8613ec7df29eac3f52be448eda705146'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/collaboration-push-session.ts', '7885de7ab0de6438e0bb4f281ceffea7e7eaac06beec67e9f82e664bc630ff36'],
     ];
@@ -326,7 +326,7 @@ describe('Identity access fresh-MFA native plan cut', () => {
     expect(source).not.toMatch(/SELECT /);
     expect(source).toContain('PC_FRESH_MFA');
     expect(source).toContain('planIdentityControlRead');
-    expect(source).toContain('prepare(plan.sql).bind(...plan.values)');
+    expect(source).toContain('executeNativeFirst(env.CONTROL_DB, plan)');
     const port = read('adapters/control_read_plan.rs');
     expect(port).toContain(SQL.replace(/"/g, '\\"'));
     expect(read('adapters/native-control-read-plan.ts')).toContain(SHA);
@@ -385,7 +385,7 @@ describe('Identity access lock-aware preference plan cut', () => {
     ])
       expect(source, kind).toContain(kind);
     expect(source).toContain('planIdentityControlRead');
-    expect(source).toContain('transaction.prepare(plan.sql).bind(...plan.values)');
+    expect(source).toContain('nativeStatement(transaction, plan)');
   });
 
   test('lock suffixes stay pinned on the caller unit', () => {
@@ -424,7 +424,7 @@ describe('Identity access workflow and queued authorization plan cut', () => {
     expect(sources[1]).toContain('PC_QUEUED_ASSIGNMENT_VERSION');
     for (const source of sources) {
       expect(source).toContain('planIdentityControlRead');
-      expect(source).toMatch(/prepare\((?:versionPlan|plan)\.sql\)\.bind\(\.\.\.(?:versionPlan|plan)\.values\)/);
+      expect(source).toMatch(/executeNativeFirst</);
     }
   });
 });
@@ -461,7 +461,8 @@ describe('Identity access project-worker startup native plan cutover', () => {
     ])
       expect(source, kind).toContain(kind);
     expect(source).toContain('planIdentityControlRead');
-    expect(source).toContain('database.prepare(plan.sql).bind(...plan.values)');
+    expect(source).toContain('executeNativeAll');
+    expect(source).toContain("executeNativeFirst<string>(database, plan, 'image')");
   });
 });
 
@@ -477,6 +478,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(357);
+    expect(total).toBe(339);
   });
 });

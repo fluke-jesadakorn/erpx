@@ -2,6 +2,8 @@ import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-
 import { samePersonQuerySql, memberForShareSql, protectedMigrationIdentitySql } from "./iam-probe-sql";
 import { iamConnectionByIdSql } from "./read-tail-family-r27";
 import { iamMfaProbeSql } from "./read-tail-family-r28";
+import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_FRESH_REVIEWED_CONNECTION, PC_MIGRATION_BATCH_LOCK, PC_PLATFORM_IDENTITY_PROBE, PC_RECOVERY_ADMINISTRATORS, planIdentityControlRead } from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
@@ -12,7 +14,7 @@ import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResult } from "pg";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -72,15 +74,18 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         lockMigrationBatch: async (facts) => {
             const { p } = facts;
-            return (await c.query("SELECT * FROM iam_migrations WHERE id=$1 AND company_id=$2 FOR UPDATE", [p.id, actor.companyId])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_MIGRATION_BATCH_LOCK, [p.id, actor.companyId]);
+            return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
         },
         freshReviewedConnection: async (facts) => {
             const { batch, observedNow } = facts;
-            return (await c.query("SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 AND status='active' AND last_sync_at>$3 FOR SHARE", [batch.connection_id, actor.companyId, observedNow - 300000])).rows[0] ?? null;
+            const plan = await planIdentityControlRead(PC_FRESH_REVIEWED_CONNECTION, [batch.connection_id, actor.companyId, observedNow - 300000]);
+            return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
         },
         recoveryAdministrators: async (facts) => {
             const { observedNow } = facts;
-            return (await c.query("SELECT m.user_id FROM iam_members m JOIN assignments a ON a.user_id=m.user_id AND a.company_id=m.company_id WHERE m.company_id=$1 AND m.login_policy='emergency' AND m.status='active' AND a.role='holding_owner' AND iam_assignment_active(a.id,$2)", [actor.companyId, observedNow])).rows;
+            const plan = await planIdentityControlRead(PC_RECOVERY_ADMINISTRATORS, [actor.companyId, observedNow]);
+            return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows;
         },
         migrationReviewerSamePerson: async (facts) => {
             const { u } = facts;
@@ -170,7 +175,7 @@ function migrationService(raw?: PostgresDatabase) {
     const db = raw ? iamDb(raw) : undefined;
     let environment: Awaited<ReturnType<typeof runtimeEnv>>;
     const control = async () => environment ??= await runtimeEnv();
-    return createMigrationService({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), digest: (value) => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, fresh: requireFreshMfa, platformIdentity: async (userId) => !!await (await control()).CONTROL_DB.prepare('SELECT 1 FROM platform_assignments WHERE user_id=? AND revoked_at IS NULL').bind(userId).first(), readyControl: async () => { await control(); }, localRecoveryReady, controlIdentity: async (connection, identity, userId, email, now) => {
+    return createMigrationService({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), digest: (value) => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, fresh: requireFreshMfa, platformIdentity: async (userId) => { const plan = await planIdentityControlRead(PC_PLATFORM_IDENTITY_PROBE, [userId]); return !!await executeNativeFirst((await control()).CONTROL_DB, plan); }, readyControl: async () => { await control(); }, localRecoveryReady, controlIdentity: async (connection, identity, userId, email, now) => {
             const env = await control();
             await nativePrepare("w_bccf47b0a2b9")
                 .bind(userId, identity.name, email, now, now)

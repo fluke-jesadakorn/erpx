@@ -2,16 +2,17 @@ import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-
 import { samePersonQuerySql } from "./iam-probe-sql";
 import { iamGroupProbeSql, iamReviewProbeSql } from "./read-tail-family-r28";
 import { assignmentCompanyUserProbeSql } from './read-tail-family-r32';
-import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
+import { PC_ASSIGNMENT_LIFECYCLE_CLEARANCE, PC_LIFECYCLE_CONNECTION_PROBE, PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, PC_LIFECYCLE_ROLE_REVISION, PC_LIFECYCLE_WORK_REVIEWS, PC_PROTECTED_PERSON_GUARD, PC_PROTECTED_PERSON_OWNER, PC_UM_GROUP_LIFECYCLE, planIdentityControlRead, planIdentityGuard } from './native-control-read-plan';
 import { verifiedLifecycleAccountSql } from './read-tail-family-r39';
 import { iamMemberByCompanyPersonSql } from './read-tail-family-r41';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 const peoplepayrollSources=peoplepayrollSnapshotSources();
 import "server-only";
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResult } from "pg";
 import { type LifecycleCase, type LifecycleCaseStatus, type PeopleLifecycleData } from "@erpx/people-payroll-ui/lib/people-lifecycle";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import { executeNativeAll, executeNativeFirst, executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { type LifecycleRoleFact } from '@erpx/people-payroll-server/public/people-lifecycle-contract';
 export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client?: PoolClient) {
@@ -49,21 +50,18 @@ export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client
                 user_id: string;
             }>();
         },
-        readPreviewLifecycleOld(companyId: string, companyId2: string, personId: string) {
-            return database.prepare("SELECT a.id,a.role,a.source,a.version FROM assignments a WHERE a.company_id=? AND people_person_user(?, ?,a.user_id) AND a.revoked_at IS NULL ORDER BY a.id")
-                .bind(companyId, companyId2, personId)
-                .all<{
+        async readPreviewLifecycleOld(companyId: string, companyId2: string, personId: string) {
+            const plan = await planIdentityControlRead(PC_LIFECYCLE_PREVIEW_ASSIGNMENTS, [companyId, companyId2, personId]);
+            return executeNativeAll<{
                 id: string;
                 role: string;
                 source: string;
                 version: number;
-            }>();
+            }>(database, plan);
         },
         async readSaveLifecycleEffect2(companyId: string, companyId2: string, personId: string) {
             const plan = await planIdentityControlRead(PC_PROTECTED_PERSON_OWNER, [companyId, companyId2, personId]);
-            return database.prepare(plan.sql)
-                .bind(...plan.values)
-                .first();
+            return executeNativeFirst(database, plan);
         },
         stageSaveLifecycleEffect2(now: number, id: string) {
             return nativePrepare("w_lifecycle_revoke_case")
@@ -92,21 +90,20 @@ export function peopleLifecycleIdentityAccessFacts(database: SqlDatabase, client
             return nativePrepare("w_lifecycle_fail_review_case")
                 .bind(id);
         },
-        readPeopleLifecycleWorkReviews(companyId: string) {
-            return database.prepare("SELECT id,reason,created_at FROM iam_reviews WHERE company_id=? AND status='pending' ")
-                .bind(companyId)
-                .all<{
+        async readPeopleLifecycleWorkReviews(companyId: string) {
+            const plan = await planIdentityControlRead(PC_LIFECYCLE_WORK_REVIEWS, [companyId]);
+            return executeNativeAll<{
                 id: string;
                 reason: string;
                 created_at: number;
-            }>();
+            }>(database, plan);
         },
         guard65(key: string, value: "it-assignee", itAssigneeId: string | null, companyId: string, itAssigneeId2: string | null) {
             return assertion(database, key, value, "?::text IS NULL OR EXISTS(" + assignmentCompanyUserProbeSql("scope_kind='holding' AND iam_role_allows(role,company_id,'iam.directory.manage') AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)") + ")", [itAssigneeId, companyId, itAssigneeId2]);
         },
-        async applyValidatePackageEffect(companyId: unknown, id: unknown) { const plan = await planIdentityControlRead(PC_UM_GROUP_LIFECYCLE, [companyId, id]); return client!.query<Record<string, unknown>>(plan.sql, [...plan.values]); },
-        readValidatePackagerole(companyId: unknown, roleId: unknown) { return client!.query<LifecycleRoleFact>("SELECT r.published_revision,v.scopes_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.company_id IN ('*',$1) AND r.id=$2 AND r.status='active'", [companyId, roleId]); },
-        applyValidatePackageEffect3(companyId: unknown, connectionId: unknown, account: unknown) { return client!.query<Record<string, unknown>>("SELECT 1 FROM iam_connections WHERE company_id=$1 AND id=$2 AND status='active' AND ($3='local' OR provider=$3)", [companyId, connectionId, account]); },
+        async applyValidatePackageEffect(companyId: unknown, id: unknown) { const plan = await planIdentityControlRead(PC_UM_GROUP_LIFECYCLE, [companyId, id]); return executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, plan); },
+        async readValidatePackagerole(companyId: unknown, roleId: unknown) { const plan = await planIdentityControlRead(PC_LIFECYCLE_ROLE_REVISION, [companyId as string, roleId as string]); return executeNativeQuery<QueryResult<LifecycleRoleFact>>(client!, plan); },
+        async applyValidatePackageEffect3(companyId: unknown, connectionId: unknown, account: unknown) { const plan = await planIdentityControlRead(PC_LIFECYCLE_CONNECTION_PROBE, [companyId as string, connectionId as string, account as string]); return executeNativeQuery<QueryResult<Record<string, unknown>>>(client!, plan); },
         applyValidatePackageEffect4(connectionId: unknown, id: unknown) { return client!.query<Record<string, unknown>>(iamGroupProbeSql("WHERE connection_id=$1 AND external_id=$2"), [connectionId, id]); },
         applyRequestLifecycleAccessEffect(companyId: unknown, id: unknown) { return client!.query<Record<string, unknown>>(iamReviewProbeSql("company_id=$1 AND payload->>'caseId'=$2 AND status IN ('pending','approved')"), [companyId, id]); },
         applyApplyLifecycleReviewEffect2(id: unknown, value: unknown) { return nativeIdentityWrite("w_lifecycle_revoke_case_pg", [id, value]); },
