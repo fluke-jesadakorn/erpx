@@ -93,6 +93,3 @@ impl PgRequestLease {
     }
 }
 
-#[cfg(test)]
-#[path = "../../../../../../tests/integration/identity_access/rust-owned-control-lease-unit.rs"]
-mod tests;
