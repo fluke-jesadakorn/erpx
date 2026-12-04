@@ -3,7 +3,7 @@ import { ppRd26IdCompanyVersionStatusGuard, ppRd26RunIdGuard } from './pp-read-t
 import { nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {activePayee} from './pp-read-tail-r53-native';
 import { countryPacks, payrollPostingAccountMappings } from './pp-read-tail-r65-native';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENT_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY, PEOPLE_PAYROLL_RD_PAYROLL_COMMAND_RECEIPT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_REVISIONS, PEOPLE_PAYROLL_RD_PAYROLL_COUNTRY_PACK, PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_LEAVE, PEOPLE_PAYROLL_RD_PAYROLL_LEAVE_ASSIGNMENT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_DRAFT, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_ROW, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_CALC_TIME, PEOPLE_PAYROLL_RD_PAYROLL_CALC_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS, PEOPLE_PAYROLL_RD_PAYROLL_FINAL_PAY_TASK, PEOPLE_PAYROLL_RD_PAYROLL_RUNS_OPEN_COUNT, PEOPLE_PAYROLL_RD_PAYROLL_TIME_ENTRY_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_ROW, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_RUN, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_DUPLICATE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FAILED_COUNT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FILE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_OPTIONS_GROUPS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_ASSIGNMENT_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_COST_HISTORY, PEOPLE_PAYROLL_RD_PAYROLL_COMMAND_RECEIPT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_REVISIONS, PEOPLE_PAYROLL_RD_PAYROLL_COUNTRY_PACK, PEOPLE_PAYROLL_RD_PAYROLL_POST_RUN, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_PAY, PEOPLE_PAYROLL_RD_PAYROLL_RECOMMENDED_LEAVE, PEOPLE_PAYROLL_RD_PAYROLL_LEAVE_ASSIGNMENT, PEOPLE_PAYROLL_RD_PAYROLL_PERSON_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_DRAFT, PEOPLE_PAYROLL_RD_PAYROLL_COMPENSATION_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_ROW, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_PRIV, PEOPLE_PAYROLL_RD_PAYROLL_ADVANCE_OPTIONS_OWN, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_CALC_TIME, PEOPLE_PAYROLL_RD_PAYROLL_CALC_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_CALC_ADVANCE_REPAYMENTS, PEOPLE_PAYROLL_RD_PAYROLL_FINAL_PAY_TASK, PEOPLE_PAYROLL_RD_PAYROLL_RUNS_OPEN_COUNT, PEOPLE_PAYROLL_RD_PAYROLL_TIME_ENTRY_SCOPED, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID, PEOPLE_PAYROLL_RD_PAYROLL_ACTIVE_PAY_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_ACCOUNT_MAPPING_ROW, PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_PEOPLE, PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_ACTIVE, PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_CONTRACTOR, PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_PENDING_LEAVE, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_RUN, PEOPLE_PAYROLL_RD_PAYROLL_ACCRUAL_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_APPROVE_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_RUN, PEOPLE_PAYROLL_RD_PAYROLL_CORRECTION_DETAIL, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_RUN, PEOPLE_PAYROLL_RD_PAYROLL_EXPORT_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_ITEMS, PEOPLE_PAYROLL_RD_PAYROLL_REVIEW_FILE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_DUPLICATE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_SOURCE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_RETRY, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FAILED_COUNT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_APPROVE, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_EXPORT_POSTED, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEMS, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_CONFIRM_ITEM, PEOPLE_PAYROLL_RD_PAYMENT_BATCH_FILE } from './native-people-payroll-read';
 import { nativePayGroupOptions } from './native-pay-group-options';
 import {hireHandoffPayGroupSchema,type HireHandoffPayGroupResult} from '@erpx/people-payroll-server/domain/hire-handoff-pay-group';
 import {withHireHandoffPayGroupCommand,hireHandoffPayGroupEnvelope} from '@erpx/people-payroll-server/adapters/hire-handoff-pay-group';
@@ -63,7 +63,7 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
         guard5(commandId: string, value: "assignment-version", assignmentId: string, companyId: string, expectedVersion: number) { return nativePpGuard("pp_guard_cost_assignment_version", commandId, value, [assignmentId, companyId, expectedVersion]); },
         stageVerifyPayrollCostAssignmentEffect(now: number, assignmentId: string, companyId: string, expectedVersion: number) { return nativePpStatement('people_payroll_stmt_1').bind(now, assignmentId, companyId, expectedVersion); },
         stageVerifyPayrollCostAssignmentEffect2(value: string, companyId: string, assignmentId: string, userId: string, evidenceRef: string, expectedVersion: number, now: number) { return nativePpStatement('people_payroll_stmt_2').bind(value, companyId, assignmentId, userId, evidenceRef, expectedVersion, now); },
-        stageVerifyPayrollCostAssignmentEffect3(assignmentId: string) { return database.prepare("SELECT set_config('erpx.payroll_cost_repair',?,true)").bind(assignmentId); },
+        stageVerifyPayrollCostAssignmentEffect3(assignmentId: string) { return nativePpStatement('people_payroll_stmt_46').bind(assignmentId); },
         stageVerifyPayrollCostAssignmentEffect4(now: number, assignmentId: string, companyId: string) {
             return nativePpStatement('people_payroll_stmt_3').bind(now, assignmentId, companyId);
         },
@@ -88,31 +88,19 @@ function context(provided?: SqlDatabase, actor?: WorkContext): PeoplePayrollPort
             return one<{ name: string; version: number; effective_from: string; effective_to: string | null }>(PEOPLE_PAYROLL_RD_PAYROLL_LEAVE_ASSIGNMENT, [companyId, engagement_id]);
         },
         readPeopleSummaryPeopleactivecontractorsrunspending(actor: WorkContext) {
-            const scope = scopeWhere(actor, 'e');
-            return database.prepare(`SELECT COUNT(DISTINCT p.id) AS count FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id WHERE ${scope.sql} AND p.status!='archived' AND p.merged_into_id IS NULL`).bind(...scope.args).first<{
-                count: number;
-            }>();
+            return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_PEOPLE, scopeRead(actor));
         },
         readPeopleSummaryPeopleactivecontractorsrunspending2(actor: WorkContext) {
-            const scope = scopeWhere(actor, 'e');
-            return database.prepare(`SELECT COUNT(*) AS count FROM hr_engagements e WHERE ${scope.sql} AND e.status='active'`).bind(...scope.args).first<{
-                count: number;
-            }>();
+            return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_ACTIVE, scopeRead(actor));
         },
         readPeopleSummaryPeopleactivecontractorsrunspending3(actor: WorkContext) {
-            const scope = scopeWhere(actor, 'e');
-            return database.prepare(`SELECT COUNT(*) AS count FROM hr_engagements e WHERE ${scope.sql} AND e.worker_type='contractor' AND e.status='active'`).bind(...scope.args).first<{
-                count: number;
-            }>();
+            return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_CONTRACTOR, scopeRead(actor));
         },
         readPeopleSummaryPeopleactivecontractorsrunspending4(companyId: string) {
             return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_RUNS_OPEN_COUNT, [companyId]);
         },
         readPeopleSummaryPeopleactivecontractorsrunspending5(actor: WorkContext, value: 0 | 1, userId: string) {
-            const scope = scopeWhere(actor, 'e');
-            return database.prepare(`SELECT COUNT(*) AS count FROM leave_requests e WHERE ${scope.sql} AND e.state='pending_approval' AND (?=1 OR e.created_by=?)`).bind(...scope.args, value, userId).first<{
-                count: number;
-            }>();
+            return one<{ count: number }>(PEOPLE_PAYROLL_RD_PAYROLL_SUMMARY_PENDING_LEAVE, [...scopeRead(actor), value, userId]);
         },
         stageCreatePersonEffect(personId: string, value: null, companyId: string, legalName: string, value2: string | null, value3: string | null, value4: string | null, countryCode: string, userId: string, now: number, now2: number) { return nativePpStatement('people_payroll_stmt_5').bind(personId, value, companyId, legalName, value2, value3, value4, countryCode, userId, now, now2); },
         readCreateEngagementPerson(personId: string, companyId: string) { return one(PEOPLE_PAYROLL_RD_PAYROLL_PERSON_ENGAGEMENT, [personId, companyId]); },
@@ -461,12 +449,9 @@ export async function calculatePayrollItemForSystem(write: SqlDatabase, run: Pay
     prorationMethod: "calendar_days" | "none";
 }, useSimulationAdapter: boolean) { return invoke(() => createPeoplePayrollApplication(context(write)).calculateItem(run, engagement, policy, useSimulationAdapter)); }
 export async function payrollRunsPage(actor:WorkContext,cursor?:string){return withPayrollPurchasedRead(actor,tx=>invoke(()=>createPeoplePayrollApplication(context(tx)).payrollRunsPage(actor,cursor)));}
-function scopeWhere(actor: WorkContext, alias = "p") {
-    if (actor.departmentId)
-        return { sql: `${alias}.company_id=? AND ${alias}.department_id=?`, args: [actor.companyId, actor.departmentId] };
-    if (actor.branchId)
-        return { sql: `${alias}.company_id=? AND ${alias}.branch_id=?`, args: [actor.companyId, actor.branchId] };
-    return { sql: `${alias}.company_id=?`, args: [actor.companyId] };
+function scopeRead(actor: WorkContext): unknown[] {
+    const id = actor.departmentId ?? actor.branchId ?? actor.companyId;
+    return [actor.companyId, actor.departmentId ? 'department' : actor.branchId ? 'branch' : 'company', id];
 }
 
 /** Accepted-hire prerequisite only. The original application retains its SQL,

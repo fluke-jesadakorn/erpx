@@ -852,6 +852,31 @@ const READ_PAYROLL_ACCOUNT_MAPPING_ROW: NativeReadStatement = NativeReadStatemen
     bind_count: 2,
 };
 
+pub const RD_PAYROLL_SUMMARY_PEOPLE: &str = "people_payroll_rd_payroll_summary_people";
+const READ_PAYROLL_SUMMARY_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_PEOPLE,
+    sql: "SELECT COUNT(DISTINCT p.id) AS count FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND p.status!='archived' AND p.merged_into_id IS NULL",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SUMMARY_ACTIVE: &str = "people_payroll_rd_payroll_summary_active";
+const READ_PAYROLL_SUMMARY_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_ACTIVE,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND e.status='active'",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SUMMARY_CONTRACTOR: &str = "people_payroll_rd_payroll_summary_contractor";
+const READ_PAYROLL_SUMMARY_CONTRACTOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_CONTRACTOR,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND e.worker_type='contractor' AND e.status='active'",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SUMMARY_PENDING_LEAVE: &str = "people_payroll_rd_payroll_summary_pending_leave";
+const READ_PAYROLL_SUMMARY_PENDING_LEAVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_PENDING_LEAVE,
+    sql: "SELECT COUNT(*) AS count FROM leave_requests e WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND e.state='pending_approval' AND (?=1 OR e.created_by=?)",
+    bind_count: 5,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -969,6 +994,10 @@ const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID,
     READ_PAYROLL_ACTIVE_PAY_GROUP,
     READ_PAYROLL_ACCOUNT_MAPPING_ROW,
+    READ_PAYROLL_SUMMARY_PEOPLE,
+    READ_PAYROLL_SUMMARY_ACTIVE,
+    READ_PAYROLL_SUMMARY_CONTRACTOR,
+    READ_PAYROLL_SUMMARY_PENDING_LEAVE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1308,7 +1337,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 116);
+        assert_eq!(READS.len(), 120);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1333,7 +1362,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 116);
+        assert_eq!(READS.len(), 120);
     }
 
     #[test]

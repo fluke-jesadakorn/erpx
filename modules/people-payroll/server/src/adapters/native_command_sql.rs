@@ -530,6 +530,11 @@ const STATEMENTS: &[NativeStatement] = &[
         bind_count: 4,
     }, // native-people-payroll-sql
     NativeStatement {
+        kind: "people_payroll_stmt_46",
+        sql: r#"SELECT set_config('erpx.payroll_cost_repair',$1,true)"#,
+        bind_count: 1,
+    }, // native-people-payroll-sql
+    NativeStatement {
         kind: "people_roster_stmt_1",
         sql: r#"INSERT INTO people_roster_assignments(id,shift_id,person_id,engagement_id) VALUES($1,$2,$3,$4)"#,
         bind_count: 4,
@@ -1450,7 +1455,7 @@ mod tests {
 
     #[test]
     fn every_statement_is_well_formed() {
-        assert_eq!(statement_count(), 279);
+        assert_eq!(statement_count(), 280);
         for item in STATEMENTS {
             assert!(!item.kind.is_empty() && !item.sql.is_empty());
             assert_eq!(
