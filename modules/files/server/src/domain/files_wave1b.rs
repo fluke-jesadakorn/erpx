@@ -339,6 +339,15 @@ pub const RD_FILES_OBJECT_REFERENCED: &str = "RD_FILES_OBJECT_REFERENCED";
 pub const RD_FILES_ORPHAN_PENDING: &str = "RD_FILES_ORPHAN_PENDING";
 pub const RD_FILES_LEGACY_SOURCE_ALLOWED: &str = "RD_FILES_LEGACY_SOURCE_ALLOWED";
 pub const RD_FILES_PORTAL_TARGET_SET: &str = "RD_FILES_PORTAL_TARGET_SET";
+pub const RD_FILES_PUBLICATION_IMAGE: &str = "RD_FILES_PUBLICATION_IMAGE";
+const SQL_RD_FILES_PUBLICATION_IMAGE: &str = "SELECT to_jsonb(publication)::text image FROM attachment_publications publication WHERE id=$1"; // binds=1
+pub const RD_FILES_PMS_APPROVED_PUBLICATION: &str = "RD_FILES_PMS_APPROVED_PUBLICATION";
+const SQL_RD_FILES_PMS_APPROVED_PUBLICATION: &str = "SELECT id FROM attachment_publications WHERE id=$1 AND company_id=$2 AND target_type=$3 AND target_id=$4 AND state='approved'"; // binds=4
+pub const RD_FILES_AGENT_LEGACY_POST_IMAGES: &str = "RD_FILES_AGENT_LEGACY_POST_IMAGES";
+const SQL_RD_FILES_AGENT_LEGACY_POST_IMAGES: &str = "SELECT a.id FROM attachments a JOIN social_post_drafts d ON d.id=a.owner_id WHERE (d.published_post_id=$1 OR (d.edit_post_id=$2 AND d.edit_saved_version IS NOT NULL)) AND d.company_id=$3 AND a.owner_type='social_draft' AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp') ORDER BY a.created_at,a.id"; // binds=3
+pub const RD_FILES_AGENT_IMAGE_SOURCE: &str = "RD_FILES_AGENT_IMAGE_SOURCE";
+const SQL_RD_FILES_AGENT_IMAGE_SOURCE: &str = "SELECT a.object_key,a.checksum_sha256,a.media_type,a.bytes FROM attachments a JOIN social_post_drafts d ON d.id=a.owner_id WHERE a.id=$1 AND d.company_id=$2 AND a.owner_type='social_draft' AND (d.published_post_id=$3 OR (d.edit_post_id=$4 AND d.edit_saved_version IS NOT NULL) OR (d.comment_parent_post_id=$5 AND d.published_comment_id=$6)) AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp')"; // binds=6
+
 pub const RD_FILES_FINANCE_FIELD_JOURNAL_OWNED: &str = "RD_FILES_FINANCE_FIELD_JOURNAL_OWNED";
 const SQL_RD_FILES_FINANCE_FIELD_JOURNAL_OWNED: &str = "SELECT erpx_finance_field_journal_owned($1,NULL) marker"; // binds=1
 pub const RD_FILES_FINANCE_FIELD_PAYMENT_OWNED: &str = "RD_FILES_FINANCE_FIELD_PAYMENT_OWNED";
@@ -827,6 +836,10 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_PORTAL_PREVIEW_AUDITS, SQL_RD_FILES_PORTAL_PREVIEW_AUDITS),
     (RD_FILES_FINANCE_FIELD_JOURNAL_OWNED, SQL_RD_FILES_FINANCE_FIELD_JOURNAL_OWNED),
     (RD_FILES_FINANCE_FIELD_PAYMENT_OWNED, SQL_RD_FILES_FINANCE_FIELD_PAYMENT_OWNED),
+    (RD_FILES_PUBLICATION_IMAGE, SQL_RD_FILES_PUBLICATION_IMAGE),
+    (RD_FILES_PMS_APPROVED_PUBLICATION, SQL_RD_FILES_PMS_APPROVED_PUBLICATION),
+    (RD_FILES_AGENT_LEGACY_POST_IMAGES, SQL_RD_FILES_AGENT_LEGACY_POST_IMAGES),
+    (RD_FILES_AGENT_IMAGE_SOURCE, SQL_RD_FILES_AGENT_IMAGE_SOURCE),
 ];
 
 pub fn is_read(kind: &str) -> bool {

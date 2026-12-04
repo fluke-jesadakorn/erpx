@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFilesRead} from './native-files-command';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { attachmentSetPurposeSql } from "./read-tail-dedupe-sql";
 import { PUBLICATION_ID_PREFIX_SQL } from "./read-tail-r29-source-sql";
@@ -18,6 +19,6 @@ export function pmsFilesFacts(db: SqlDatabase) {
             companyId: string;
             targetType: string;
             targetId: string;
-        }) => db.prepare(`${PUBLICATION_ID_PREFIX_SQL} WHERE id=? AND company_id=? AND target_type=? AND target_id=? AND state='approved'`).bind(facts.publicationId, facts.companyId, facts.targetType, facts.targetId).first()
+        }) => nativeFilesRead<Record<string,unknown>>('RD_FILES_PMS_APPROVED_PUBLICATION',[facts.publicationId, facts.companyId, facts.targetType, facts.targetId],db,facts.companyId)
     };
 }
