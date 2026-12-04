@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27552,
+    "revision": 27565,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-j",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T19:03:24.827Z",
-      "heartbeatAt": "2026-12-04T20:18:04.349Z",
-      "expiresAt": "2026-12-04T20:48:04.349Z",
+      "heartbeatAt": "2026-12-04T20:21:57.645Z",
+      "expiresAt": "2026-12-04T20:51:57.646Z",
       "generation": 290,
       "tokenHash": "e71e9a25ed99d5bad92a8c141872b4825a3121c18008c54aa94e7069bd247fd4"
     },
@@ -18920,8 +18920,8 @@
           "runId": "run-20261205-g5-lead-j",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T19:21:28.115Z",
-          "heartbeatAt": "2026-12-04T20:18:04.349Z",
-          "expiresAt": "2026-12-04T20:48:04.349Z",
+          "heartbeatAt": "2026-12-04T20:21:57.645Z",
+          "expiresAt": "2026-12-04T20:51:57.646Z",
           "generation": 290
         },
         "baseSha": "e252fc776b6d86a3ec86dc6c9befa0af4afee26d",
@@ -145110,7 +145110,7 @@
         "owner": "projects",
         "title": "projects TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145122,17 +145122,10 @@
         "resources": [
           "owner:projects"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-j",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T19:05:47.356Z",
-          "heartbeatAt": "2026-12-04T20:18:04.349Z",
-          "expiresAt": "2026-12-04T20:48:04.349Z",
-          "generation": 290
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "claim": null,
+        "baseSha": "57b6f22da0d838daf46cb569f07d6479e7cb87b4",
+        "implementedCommit": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
+        "lastPushedSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-projects/src/**/*.ts'",
@@ -145148,18 +145141,41 @@
             "result": "passed",
             "sourceSha": "90a927a03",
             "note": "broader suite blocked by concurrent benefits WIP export; zero projects errors."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
+            "detail": "60 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/projects/*.test.ts",
+            "result": "passed",
+            "sourceSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
+            "detail": "28 files, 288 tests."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "180e2c192f11d3ae2ae885126a2a0149664bdcca",
+            "detail": "Projects 31 -> 21 sites."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Integrated; claim released",
+        "blocker": "handoff",
+        "nextAction": "Projects reads native at 180e2c192f11d3ae2ae885126a2a0149664bdcca; remaining metric evidence, policy scopes and async cross-owner locks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAIpro",
-          "at": "2026-11-24T01:48:18.582Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T20:21:34.888Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Projects reads native at 180e2c192f11d3ae2ae885126a2a0149664bdcca; remaining metric evidence, policy scopes and async cross-owner locks."
         },
         "scopeRefinementRequired": false
       },
@@ -161193,7 +161209,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (r26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161205,7 +161221,14 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:21:58.593Z",
+          "heartbeatAt": "2026-12-04T20:21:58.593Z",
+          "expiresAt": "2026-12-04T20:51:58.593Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -161226,7 +161249,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r26-sources.ts (4 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261123-j",
@@ -210523,7 +210546,7 @@
         "owner": "identity_access",
         "title": "identity_access read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210535,7 +210558,14 @@
         "resources": [
           "owner:identity_access"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:21:59.042Z",
+          "heartbeatAt": "2026-12-04T20:21:59.042Z",
+          "expiresAt": "2026-12-04T20:51:59.042Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -210556,7 +210586,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/identity-access/server/src/adapters/read-tail-family-r36.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261125-a",
@@ -234746,17 +234776,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:22:01.433Z",
+          "heartbeatAt": "2026-12-04T20:22:01.433Z",
+          "expiresAt": "2026-12-04T20:52:01.433Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-collaboration",
@@ -234816,17 +234853,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:22:00.010Z",
+          "heartbeatAt": "2026-12-04T20:22:00.010Z",
+          "expiresAt": "2026-12-04T20:52:00.010Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-legal",
@@ -235590,17 +235634,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:22:00.936Z",
+          "heartbeatAt": "2026-12-04T20:22:00.936Z",
+          "expiresAt": "2026-12-04T20:52:00.936Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-inventory",
@@ -236693,17 +236744,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:22:02.103Z",
+          "heartbeatAt": "2026-12-04T20:22:02.103Z",
+          "expiresAt": "2026-12-04T20:52:02.103Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-crm",
@@ -237022,17 +237080,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:22:00.474Z",
+          "heartbeatAt": "2026-12-04T20:22:00.474Z",
+          "expiresAt": "2026-12-04T20:52:00.474Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-organization",
@@ -238131,17 +238196,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:21:58.120Z",
+          "heartbeatAt": "2026-12-04T20:21:58.120Z",
+          "expiresAt": "2026-12-04T20:51:58.120Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-finance",
@@ -238720,17 +238792,24 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-j",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T20:21:59.560Z",
+          "heartbeatAt": "2026-12-04T20:21:59.560Z",
+          "expiresAt": "2026-12-04T20:51:59.560Z",
+          "generation": 290
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-commerce",
@@ -290638,17 +290717,17 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 1,
-        "ready_for_integration": 60,
+        "in_progress": 9,
+        "ready_for_integration": 61,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 592,
+        "blocked": 583,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 290,
-    "updatedAt": "2026-12-04T20:18:05.381Z",
+    "updatedAt": "2026-12-04T20:22:02.112Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
