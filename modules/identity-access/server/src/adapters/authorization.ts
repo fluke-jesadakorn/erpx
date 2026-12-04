@@ -2,8 +2,8 @@ import {readNativeAccountContext,nativeWorkReadModel} from './native-account-con
 import {createNativeAccountCompaniesReader} from './native-account-companies';
 import{requestedHoldingScope}from '@erpx/identity-access-server/public/requested-holding-scope';
 export{requestedHoldingScope};
-import {providerContextSelectedAssignment} from '@erpx/identity-access-server/adapters/provider-context-selection';
-import {productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
+import {nativeProviderContextRead} from '@erpx/identity-access-server/adapters/provider-context-native';
+import {productHostForHost,ssoAudienceForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import { accountAuthoritySnapshot } from '@erpx/identity-access-server/adapters/account-authority-snapshot';
 import { memoizeInRequest } from "@erpx/platform-runtime-server/public/runtime/request-memo";
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -11,6 +11,7 @@ const organizationSources=organizationSnapshotSources();
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
 import { loadIamAuthority, iamRoles } from "@erpx/identity-access-server/public/iam-store";
 import { revokedSessionProbeSql } from "./iam-probe-sql";
+import { cookieValue } from '@erpx/identity-access-server/domain/authorization';
 import { readWorkspacePreference } from "@erpx/work-projection-server/public/workspace-preferences";
 import { cache } from "react";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -101,7 +102,7 @@ export async function requirePlatformContext(): Promise<PlatformContext> {
             id: string;
             role: string;
             modules_json: string;
-        }>()).results, revoked: async (sessionId, userId) => Boolean(await env.CONTROL_DB.prepare(revokedSessionProbeSql('?', "'platform'", '?')).bind(sessionId, userId).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: (userId,sessionId,requestHeaders) => productHostForHost(requestHeaders.get('host'))==='admin'?providerContextSelectedAssignment(env.CONTROL_DB,userId,sessionId):Promise.resolve(null), authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
+        }>()).results, revoked: async (sessionId, userId) => Boolean(await env.CONTROL_DB.prepare(revokedSessionProbeSql('?', "'platform'", '?')).bind(sessionId, userId).first()), preference: userId => readWorkspacePreference(env.CONTROL_DB, userId), selection: async (userId,sessionId,requestHeaders) => { if(productHostForHost(requestHeaders.get('host'))!=='admin')return null; const seed=await nativeProviderContextRead({userId,sessionId,publicHost:requestHeaders.get('host')??undefined,selectedCookie:cookieValue(requestHeaders.get('cookie'),'erpx_assignment_platform'),audience:ssoAudienceForHost(requestHeaders.get('host'))??undefined}); return seed.selectedId; }, authority: (userId, role, sessionId) => loadIamAuthority(env.CONTROL_DB, 'platform', userId, role, sessionId) })();
 }
 export async function canEnterManageErpx() {
     let write: SqlDatabase;

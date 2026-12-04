@@ -114,7 +114,6 @@
     "./adapters/iam-transactions": "./src/adapters/iam-transactions.ts",
     "./adapters/project-structure-sources": "./src/adapters/project-structure-sources.ts",
     "./adapters/legal-people-source": "./src/adapters/legal-people-source.ts",
-    "./adapters/provider-context-selection": "./src/adapters/provider-context-selection.ts",
     "./adapters/account-preference-session": "./src/adapters/account-preference-session.ts",
     "./adapters/work-cache-management-deadlines": "./src/adapters/work-cache-management-deadlines.ts",
     "./adapters/operations-operations-exceptions-facts": "./src/adapters/operations-operations-exceptions-facts.ts",
