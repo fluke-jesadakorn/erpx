@@ -1,5 +1,5 @@
 import "server-only";
-import {quotedProjection} from './read-tail-r33';
+import {quotedProjection} from './read-tail-r33.ts';
 /** Closed native projections for Legal, Asset, Maintenance and Customer joins. Callers retain their original scope/authority filters and execute the composed statement in their supplied transaction. No SQL or relation name is accepted from a caller. */
 export const commerceFinalOwnerProjectionSources = {
   procurement_bill_match_receipts: quotedProjection("\"id\",\"match_id\",\"fulfillment_id\",\"captured_version\",\"active\"","procurement_bill_match_receipts"),

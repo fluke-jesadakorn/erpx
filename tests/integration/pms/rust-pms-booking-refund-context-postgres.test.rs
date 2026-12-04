@@ -119,9 +119,16 @@ async fn call(port: u16, path: &str, cookie: Option<&str>) -> (u16, serde_json::
 async fn refund_context_end_to_end_against_native_service() {
     let admin_url = std::env::var("ERPX_TEST_ADMIN_URL")
         .expect("ERPX_TEST_ADMIN_URL required for isolated native Postgres tests");
-    // Test-profile database URLs require a non-empty password; mint a random
-    // one for this run on the pre-created erpx_test_admin role.
-    let db_password: String = uuid::Uuid::new_v4().simple().to_string()[..16].to_string();
+    // Test-profile database URLs require a non-empty password. Reuse the
+    // configured admin credential instead of rotating the shared role, so a
+    // failed test cannot lock other suites out of the pre-created admin.
+    let db_password = admin_url
+        .strip_prefix("postgresql://")
+        .and_then(|rest| rest.split('@').next())
+        .and_then(|auth| auth.split_once(':'))
+        .map(|(_, password)| password.to_owned())
+        .filter(|password| !password.is_empty())
+        .expect("ERPX_TEST_ADMIN_URL password required");
     let token: String = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
     let control_name = format!("erpx_test_{token}_control_db");
     let holding_name = format!("erpx_test_{token}_h001_db");
@@ -129,13 +136,6 @@ async fn refund_context_end_to_end_against_native_service() {
     let mut admin = sqlx::PgConnection::connect_with(&admin_options)
         .await
         .unwrap();
-    sqlx::raw_sql(AssertSqlSafe(format!(
-        "ALTER ROLE erpx_test_admin WITH PASSWORD '{}'",
-        db_password.replace('\'', "''")
-    )))
-    .execute(&mut admin)
-    .await
-    .unwrap();
     for name in [&control_name, &holding_name] {
         sqlx::raw_sql(AssertSqlSafe(format!("CREATE DATABASE \"{name}\" TEMPLATE template0")))
             .execute(&mut admin)
@@ -192,7 +192,7 @@ async fn refund_context_end_to_end_against_native_service() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
     let binary = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/debug/erpx-server");
+        .join("../../../target/debug/erpx-server");
     let mut child = std::process::Command::new(&binary)
         .arg("private-api")
         .arg("--test-config")
