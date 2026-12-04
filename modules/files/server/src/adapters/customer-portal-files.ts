@@ -5,7 +5,7 @@ import "server-only";
 import {createHash} from 'node:crypto';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {CustomerPortalSessionActor} from "@erpx/customer-360-server/public/portal-contract";
-import {customerPortalPurchaseScope} from '@erpx/customer-authority-server/public/portal-read-purchases';
+import {customerPortalPurchaseAllowed} from '@erpx/customer-authority-server/public/portal-read-purchases';
 import { recordCustomerPortalFileAccess as nativeRecordCustomerPortalFileAccess } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 import {scansAggSql} from './read-tail-dedupe-sql';
 import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
@@ -18,39 +18,15 @@ export async function customerPortalFileTarget(db:SqlDatabase,kind:"set"|"link"|
   return row?.target_id??null;
 }
 export async function customerPortalSharedFileRows(db:SqlDatabase,actor:Pick<CustomerPortalSessionActor,"userId"|"email">,bindingIds:string[],now:number) {
-  const purchase=await customerPortalPurchaseScope(db,'b');
-  return (await db.prepare(`SELECT b.id AS binding_id,l.id AS link_id,
-      COALESCE(NULLIF(l.caption,''),'Shared support document') AS label
-    FROM (${customer_authorityLastAuditProjectionSources.customer_access_bindings}) b
-    JOIN (${customer_authorityLastAuditProjectionSources.customer_access_identities}) i ON i.binding_id=b.id AND i.user_id=? AND i.email=?
-    JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id
-      AND o.kind IN ('sales','quote') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')
-    JOIN (${supportProjectionSources.support_tickets}) t ON t.order_id=b.order_id AND t.company_id=b.company_id AND t.source_kind='sales_order'
-    JOIN attachment_sets s ON s.company_id=t.company_id AND s.target_type='support_ticket'
-      AND s.target_id=t.id AND s.purpose_key='customer_shareable' AND s.state='bound'
-    JOIN attachment_links l ON l.set_id=s.id AND l.state='bound'
-    JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-      AND a.source_state='available' AND a.preview_object_key IS NOT NULL
-    WHERE b.id IN (${bindingIds.map(() => "?").join(",")}) AND b.email=?
-      AND b.status='approved' AND b.expires_at>? AND ${purchase}
-    ORDER BY b.id,l.bound_at,l.id`).bind(actor.userId,actor.email.toLowerCase(),...bindingIds,actor.email.toLowerCase(),now).all<{binding_id:string;link_id:string;label:string}>()).results;
+  if(!bindingIds.length)return [];
+  const rows=(await nativeFilesReadAll<{company_id:string;binding_id:string;link_id:string;label:string}>('RD_FILES_PORTAL_SHARED_FILE_ROWS',[actor.userId,actor.email.toLowerCase(),JSON.stringify(bindingIds),actor.email.toLowerCase(),now],db)).results;
+  const allowed=new Map<string,boolean>();
+  for(const company of new Set(rows.map(row=>row.company_id)))allowed.set(company,await customerPortalPurchaseAllowed(db,company,'history'));
+  return rows.filter(row=>allowed.get(row.company_id)).map(({company_id:_company,...row})=>row);
 }
 export async function customerPortalPreviewRow(db:SqlDatabase,actor:Pick<CustomerPortalSessionActor,"userId"|"email">,linkId:string,now:number) {
-  const purchase=await customerPortalPurchaseScope(db,'b');
-  return db.prepare(`SELECT s.company_id,l.id AS link_id,a.id AS attachment_id,
-      a.preview_object_key,a.preview_media_type
-    FROM attachment_links l
-    JOIN attachment_sets s ON s.id=l.set_id AND s.target_type='support_ticket'
-      AND s.purpose_key='customer_shareable' AND s.state='bound'
-    JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
-      AND a.source_state='available' AND a.preview_object_key IS NOT NULL
-    JOIN (${supportProjectionSources.support_tickets}) t ON t.id=s.target_id AND t.company_id=s.company_id AND t.source_kind='sales_order'
-    JOIN (${customer_authorityLastAuditProjectionSources.customer_access_bindings}) b ON b.order_id=t.order_id AND b.company_id=t.company_id
-      AND b.email=? AND b.status='approved' AND b.expires_at>?
-    JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=b.order_id AND o.company_id=b.company_id AND o.party_id=b.customer_id
-      AND o.kind IN ('sales','quote') AND o.state IN ('confirmed','converted','partially_fulfilled','fulfilled')
-    JOIN (${customer_authorityLastAuditProjectionSources.customer_access_identities}) i ON i.binding_id=b.id AND i.user_id=? AND i.email=?
-    WHERE l.id=? AND l.state='bound' AND ${purchase}`).bind(actor.email.toLowerCase(),now,actor.userId,actor.email.toLowerCase(),linkId).first<{company_id:string;link_id:string;attachment_id:string;preview_object_key:string;preview_media_type:string}>();
+  const row=await nativeFilesRead<{company_id:string;link_id:string;attachment_id:string;preview_object_key:string;preview_media_type:string}>('RD_FILES_PORTAL_PREVIEW_ROW',[actor.email.toLowerCase(),now,actor.userId,actor.email.toLowerCase(),linkId],db);
+  return row&&await customerPortalPurchaseAllowed(db,row.company_id,'history')?row:null;
 }
 export async function recordCustomerPortalFileAccess(db:SqlDatabase,event:{id:string;companyId:string;attachmentId:string;linkId:string;userId:string;now:number}) {
   const statement = await nativeRecordCustomerPortalFileAccess(db, event);
