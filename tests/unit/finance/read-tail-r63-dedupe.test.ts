@@ -63,18 +63,17 @@ describe('Finance read-tail r63 recognition-run existence renderer', () => {
     expect(sha(HEAD)).toBe(HEAD_SHA);
   });
 
-  test('callers delegate with unchanged tails, binds and result types', () => {
+  test('the retired caller no longer binds the renderer', () => {
+    const src = read('finance-business-contracts.ts');
     for (const cs of CASES) {
-      const src = read(cs.file);
-      expect(norm(src), cs.label).toContain(norm(cs.call));
-      expect(norm(src), cs.label).toContain(norm(cs.binds));
-      expect(src, cs.label).toContain('"' + cs.tail + '"');
+      expect(norm(src), cs.label).not.toContain(norm(cs.call));
+      expect(src, cs.label).not.toContain('"' + cs.tail + '"');
       for (const q of ['"', "'", '`']) expect(src, cs.label).not.toContain(q + cs.expected + q);
     }
   });
 
-  test('delegation counts match the 1+1 anchor', () => {
-    expect(count(read('finance-business-contracts.ts'), 'recognitionRunExistsSql(')).toBe(2);
+  test('delegation count is now zero', () => {
+    expect(count(read('finance-business-contracts.ts'), 'recognitionRunExistsSql(')).toBe(0);
   });
 });
 
@@ -140,9 +139,9 @@ describe('Finance read-tail r63 protected families and retirement', () => {
     walk(srcRoot);
     // 2 head literals collapse into one renderer (-2 literals, +1 declaration: 1703 -> 1702).
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
-    expect(total).toBe(1555);
+    expect(total).toBe(1401);
+    expect(total).toBe(1401);
+    expect(total).toBe(1401);
     expect(total).toBeLessThan(1704);
   });
 });

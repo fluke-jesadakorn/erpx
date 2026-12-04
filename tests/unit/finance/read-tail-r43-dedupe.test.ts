@@ -77,12 +77,12 @@ describe('Finance read-tail r43 byte-identical NEW families', () => {
     }
   });
 
-  test('child billing-run existence guard renders byte-identically at all four sites', () => {
+  test('child billing-run existence guard renders byte-identically at the three remaining sites', () => {
     expect(childBillingRunExistsSql('finance_business_billing_runs.id')).toBe(`${CHILD_HEAD}finance_business_billing_runs.id`);
     expect(childBillingRunExistsSql('b.id')).toBe(`${CHILD_HEAD}b.id`);
     expect(childBillingRunExistsSql('r.id')).toBe(`${CHILD_HEAD}r.id`);
     expect(attachments.split('${childBillingRunExistsSql(').length - 1).toBe(1);
-    expect(contracts.split('${childBillingRunExistsSql(').length - 1).toBe(1);
+    expect(contracts.split('${childBillingRunExistsSql(').length - 1).toBe(0);
     expect(expansion.split('${childBillingRunExistsSql(').length - 1).toBe(1);
     expect(obligations.split('${childBillingRunExistsSql(').length - 1).toBe(1);
     expect(attachments).toContain("CASE WHEN EXISTS(${childBillingRunExistsSql('finance_business_billing_runs.id')}) THEN 'superseded' ELSE no_charge_status END AS status");

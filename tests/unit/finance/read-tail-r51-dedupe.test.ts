@@ -15,9 +15,6 @@ const RANK1: RefCase[] = [
   { file: 'finance-asset-policies.ts', table: 'finance_asset_policy_editions', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 500', expected: 'SELECT * FROM finance_asset_policy_editions WHERE company_id=? ORDER BY created_at DESC LIMIT 500' },
   { file: 'finance-asset-policies.ts', table: 'finance_asset_policy_runs', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 500', expected: 'SELECT * FROM finance_asset_policy_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 500' },
   { file: 'finance-book-adjustments.ts', table: 'finance_book_adjustments', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 200', expected: 'SELECT * FROM finance_book_adjustments WHERE company_id=? ORDER BY created_at DESC LIMIT 200' },
-  { file: 'finance-business-contracts.ts', table: 'finance_business_contracts', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 200', expected: 'SELECT * FROM finance_business_contracts WHERE company_id=? ORDER BY created_at DESC LIMIT 200' },
-  { file: 'finance-business-contracts.ts', table: 'finance_recognition_runs', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 500', expected: 'SELECT * FROM finance_recognition_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 500' },
-  { file: 'finance-business-contracts.ts', table: 'finance_billing_corrections', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 500', expected: 'SELECT * FROM finance_billing_corrections WHERE company_id=? ORDER BY created_at DESC LIMIT 500' },
   { file: 'finance-engines.ts', table: 'finance_calculation_runs', predicate: 'company_id=?', orderBy: 'created_at DESC LIMIT 50', expected: 'SELECT * FROM finance_calculation_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 50' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_editions', predicate: 'company_id=?', orderBy: 'created_at DESC,id LIMIT 500', expected: 'SELECT * FROM finance_instrument_editions WHERE company_id=? ORDER BY created_at DESC,id LIMIT 500' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_runs', predicate: 'company_id=?', orderBy: 'created_at DESC,id LIMIT 500', expected: 'SELECT * FROM finance_instrument_runs WHERE company_id=? ORDER BY created_at DESC,id LIMIT 500' },
@@ -35,14 +32,13 @@ type AccountCase = { file: string; projection: string; orderBy: string; expected
 const RANK2: AccountCase[] = [
   { file: 'finance-accruals.ts', projection: 'id,code,name,currency', orderBy: 'code', expected: "SELECT id,code,name,currency FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
   { file: 'finance-books.ts', projection: 'id,chart_id,code,name', orderBy: 'chart_id,code', expected: "SELECT id,chart_id,code,name FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY chart_id,code" },
-  { file: 'finance-business-contracts.ts', projection: 'id,chart_id,code,name,category,currency,control_kind', orderBy: 'code', expected: "SELECT id,chart_id,code,name,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
   { file: 'pos-facts.ts', projection: 'id,code,name,chart_id,category,currency,control_kind', orderBy: 'code', expected: "SELECT id,code,name,chart_id,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
   { file: 'pms-hospitality-setup-facts.ts', projection: 'id,code,name,category,currency,chart_id', orderBy: 'code', expected: "SELECT id,code,name,category,currency,chart_id FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code" },
 ];
 
 describe('Finance read-tail r51 Rank1 ordered company lists', () => {
-  test('all 17 r42 reference-list calls render byte-identically to the retired literals', () => {
-    expect(RANK1).toHaveLength(17);
+  test('all 14 r42 reference-list calls render byte-identically to the retired literals', () => {
+    expect(RANK1).toHaveLength(14);
     for (const c of RANK1) {
       expect(financeReferenceListSql(c.table, c.predicate, c.orderBy)).toBe(c.expected);
       expect(read(c.file)).not.toContain(JSON.stringify(c.expected));
@@ -53,7 +49,7 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
     const expected: Record<string, number> = {
       'finance-asset-policies.ts': 2,
       'finance-book-adjustments.ts': 1,
-      'finance-business-contracts.ts': 3,
+      'finance-business-contracts.ts': 0,
       'finance-engines.ts': 1,
       'finance-instruments.ts': 2,
       'finance-workspace.ts': 1,
@@ -72,8 +68,8 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
 });
 
 describe('Finance read-tail r51 Rank2 active account lists', () => {
-  test('all five projection/order variants render byte-identically to the retired literals', () => {
-    expect(RANK2).toHaveLength(5);
+  test('all four retained projection/order variants render byte-identically to the retired literals', () => {
+    expect(RANK2).toHaveLength(4);
     for (const c of RANK2) {
       expect(activeAccountListSql(c.projection, c.orderBy)).toBe(c.expected);
       const src = read(c.file);
@@ -132,7 +128,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1555);
+    expect(total).toBe(1401);
     expect(total).toBeLessThan(1805);
   });
 });

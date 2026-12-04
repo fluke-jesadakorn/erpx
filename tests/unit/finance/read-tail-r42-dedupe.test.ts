@@ -91,7 +91,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(billingCorrectionPointSql('')).toBe(BILLING_POINT);
     expect(billingCorrectionPointSql(" AND status='posted' AND reviewed_by=? AND replacement_bill_id=?")).toBe(`${BILLING_POINT} AND status='posted' AND reviewed_by=? AND replacement_bill_id=?`);
     expect(count(read('finance-billing-corrections.ts'), 'billingCorrectionPointSql(')).toBe(1);
-    expect(count(read('finance-business-contracts.ts'), 'billingCorrectionPointSql(')).toBe(1);
+    expect(count(read('finance-business-contracts.ts'), 'billingCorrectionPointSql(')).toBe(0);
 
     expect(intercompanyPairPointSql(' AND company_id=?')).toBe(`${PAIR_POINT} AND company_id=?`);
     expect(intercompanyPairPointSql(" AND status='confirmed'")).toBe(`${PAIR_POINT} AND status='confirmed'`);
@@ -100,7 +100,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
 
     expect(chartPointSql('')).toBe(CHART_POINT);
     expect(chartPointSql(" AND status='active'")).toBe(`${CHART_POINT} AND status='active'`);
-    expect(count(read('finance-business-contracts.ts'), 'chartPointSql(')).toBe(1);
+    expect(count(read('finance-business-contracts.ts'), 'chartPointSql(')).toBe(0);
     expect(count(read('finance-instruments.ts'), 'chartPointSql(')).toBe(1);
 
     expect(bankImportMarkerExistsSql("result_json::jsonb->'marker'->>'instructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->'marker'->>'instructionId'=?`);

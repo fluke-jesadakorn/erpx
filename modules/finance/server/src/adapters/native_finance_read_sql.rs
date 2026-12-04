@@ -958,6 +958,213 @@ const READ_CONTRACT_POSTED_CORRECTION: NativeReadStatement = NativeReadStatement
     scope: "holding",
 };
 
+pub const RD_CONTRACT_POINT: &str = "finance_rd_contract_point";
+const SQL_RD_CONTRACT_POINT: &str = "SELECT * FROM finance_business_contracts WHERE id=? AND company_id=?";
+const READ_CONTRACT_POINT: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_POINT,
+    sql: SQL_RD_CONTRACT_POINT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_CHART_POINT: &str = "finance_rd_contract_chart_point";
+const SQL_RD_CONTRACT_CHART_POINT: &str = "SELECT id,base_currency,status FROM finance_charts WHERE id=? AND company_id=?";
+const READ_CONTRACT_CHART_POINT: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_CHART_POINT,
+    sql: SQL_RD_CONTRACT_CHART_POINT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_SECONDARY_RULE: &str = "finance_rd_contract_secondary_rule";
+const SQL_RD_CONTRACT_SECONDARY_RULE: &str = "SELECT 1 FROM finance_book_rules WHERE company_id=? AND secondary_chart_id=? AND status='approved'";
+const READ_CONTRACT_SECONDARY_RULE: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_SECONDARY_RULE,
+    sql: SQL_RD_CONTRACT_SECONDARY_RULE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_BILLED_WINDOW: &str = "finance_rd_contract_billed_window";
+const SQL_RD_CONTRACT_BILLED_WINDOW: &str = "SELECT 1 FROM finance_business_billing_runs WHERE root_id=? AND service_to>=?";
+const READ_CONTRACT_BILLED_WINDOW: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_BILLED_WINDOW,
+    sql: SQL_RD_CONTRACT_BILLED_WINDOW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_POSTED_CREDIT: &str = "finance_rd_contract_posted_credit";
+const SQL_RD_CONTRACT_POSTED_CREDIT: &str = "SELECT * FROM finance_billing_corrections WHERE id=? AND company_id=? AND status='posted' AND reviewed_by=? AND replacement_bill_id=?";
+const READ_CONTRACT_POSTED_CREDIT: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_POSTED_CREDIT,
+    sql: SQL_RD_CONTRACT_POSTED_CREDIT,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_CHILD_BILL: &str = "finance_rd_contract_child_bill";
+const SQL_RD_CONTRACT_CHILD_BILL: &str = "SELECT 1 FROM finance_business_billing_runs WHERE parent_run_id=?";
+const READ_CONTRACT_CHILD_BILL: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_CHILD_BILL,
+    sql: SQL_RD_CONTRACT_CHILD_BILL,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_RECOGNITION_EXISTS: &str = "finance_rd_contract_recognition_exists";
+const SQL_RD_CONTRACT_RECOGNITION_EXISTS: &str = "SELECT 1 FROM finance_recognition_runs WHERE billing_run_id=? AND status IN ('draft','posted')";
+const READ_CONTRACT_RECOGNITION_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_RECOGNITION_EXISTS,
+    sql: SQL_RD_CONTRACT_RECOGNITION_EXISTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_BILL_CONTRACT_ID: &str = "finance_rd_contract_bill_contract_id";
+const SQL_RD_CONTRACT_BILL_CONTRACT_ID: &str = "SELECT contract_id FROM finance_business_billing_runs WHERE id=? AND company_id=?";
+const READ_CONTRACT_BILL_CONTRACT_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_BILL_CONTRACT_ID,
+    sql: SQL_RD_CONTRACT_BILL_CONTRACT_ID,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_RECOGNITION_INVOICE: &str = "finance_rd_contract_recognition_invoice";
+const SQL_RD_CONTRACT_RECOGNITION_INVOICE: &str = "SELECT i.id,i.status,i.line_revision,i.subtotal_minor,i.tax_minor,i.currency,i.debit_account_id,i.credit_account_id,j.id journal_id,j.version journal_version,j.status journal_status,j.entry_date posted_date FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.id=? AND i.company_id=?";
+const READ_CONTRACT_RECOGNITION_INVOICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_RECOGNITION_INVOICE,
+    sql: SQL_RD_CONTRACT_RECOGNITION_INVOICE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_OPEN_PERIOD: &str = "finance_rd_contract_open_period";
+const SQL_RD_CONTRACT_OPEN_PERIOD: &str = "SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?";
+const READ_CONTRACT_OPEN_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_OPEN_PERIOD,
+    sql: SQL_RD_CONTRACT_OPEN_PERIOD,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_RECOGNITION_ITEM_EXISTS: &str = "finance_rd_contract_recognition_item_exists";
+const SQL_RD_CONTRACT_RECOGNITION_ITEM_EXISTS: &str = "SELECT 1 FROM finance_recognition_runs WHERE billing_run_id=? AND item_key=? AND status IN ('draft','posted')";
+const READ_CONTRACT_RECOGNITION_ITEM_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_RECOGNITION_ITEM_EXISTS,
+    sql: SQL_RD_CONTRACT_RECOGNITION_ITEM_EXISTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_RECOGNITION_ROW: &str = "finance_rd_contract_recognition_row";
+const SQL_RD_CONTRACT_RECOGNITION_ROW: &str = "SELECT * FROM finance_recognition_runs WHERE id=? AND company_id=?";
+const READ_CONTRACT_RECOGNITION_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_RECOGNITION_ROW,
+    sql: SQL_RD_CONTRACT_RECOGNITION_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_POSTED_RECOGNITION_ROW: &str = "finance_rd_contract_posted_recognition_row";
+const SQL_RD_CONTRACT_POSTED_RECOGNITION_ROW: &str = "SELECT * FROM finance_recognition_runs WHERE id=? AND company_id=? AND status='posted'";
+const READ_CONTRACT_POSTED_RECOGNITION_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_POSTED_RECOGNITION_ROW,
+    sql: SQL_RD_CONTRACT_POSTED_RECOGNITION_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_ZERO_BILL_ROW: &str = "finance_rd_contract_zero_bill_row";
+const SQL_RD_CONTRACT_ZERO_BILL_ROW: &str = "SELECT * FROM finance_business_billing_runs WHERE id=? AND company_id=? AND invoice_id IS NULL";
+const READ_CONTRACT_ZERO_BILL_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_ZERO_BILL_ROW,
+    sql: SQL_RD_CONTRACT_ZERO_BILL_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_PARENT_BILL_ROW: &str = "finance_rd_contract_parent_bill_row";
+const SQL_RD_CONTRACT_PARENT_BILL_ROW: &str = "SELECT * FROM finance_business_billing_runs WHERE id=? AND company_id=?";
+const READ_CONTRACT_PARENT_BILL_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_PARENT_BILL_ROW,
+    sql: SQL_RD_CONTRACT_PARENT_BILL_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_CONTRACTS: &str = "finance_rd_contract_workspace_contracts";
+const SQL_RD_CONTRACT_WORKSPACE_CONTRACTS: &str = "SELECT * FROM finance_business_contracts WHERE company_id=? ORDER BY created_at DESC LIMIT 200";
+const READ_CONTRACT_WORKSPACE_CONTRACTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_CONTRACTS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_CONTRACTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_BILLS: &str = "finance_rd_contract_workspace_bills";
+const SQL_RD_CONTRACT_WORKSPACE_BILLS: &str = "SELECT b.*,COALESCE(b.contract_content_json,c.content_json) effective_contract_content_json,COALESCE(i.status,b.no_charge_status) invoice_status,i.invoice_number,i.version current_invoice_version,CASE WHEN EXISTS(SELECT 1 FROM finance_business_billing_runs child WHERE child.parent_run_id=b.id) THEN 0 ELSE 1 END is_current FROM finance_business_billing_runs b JOIN finance_business_contracts c ON c.id=b.contract_id AND c.company_id=b.company_id LEFT JOIN finance_invoices i ON i.id=b.invoice_id WHERE b.company_id=? ORDER BY b.created_at DESC LIMIT 500";
+const READ_CONTRACT_WORKSPACE_BILLS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_BILLS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_BILLS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_RECOGNITIONS: &str = "finance_rd_contract_workspace_recognitions";
+const SQL_RD_CONTRACT_WORKSPACE_RECOGNITIONS: &str = "SELECT * FROM finance_recognition_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 500";
+const READ_CONTRACT_WORKSPACE_RECOGNITIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_RECOGNITIONS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_RECOGNITIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_ACCOUNTS: &str = "finance_rd_contract_workspace_accounts";
+const SQL_RD_CONTRACT_WORKSPACE_ACCOUNTS: &str = "SELECT id,chart_id,code,name,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code";
+const READ_CONTRACT_WORKSPACE_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_ACCOUNTS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_ACCOUNTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_CUSTOMERS: &str = "finance_rd_contract_workspace_customers";
+const SQL_RD_CONTRACT_WORKSPACE_CUSTOMERS: &str = "SELECT id,name,currency FROM finance_parties WHERE company_id=? AND kind='customer' AND status='active' AND person_id IS NULL ORDER BY name";
+const READ_CONTRACT_WORKSPACE_CUSTOMERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_CUSTOMERS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_CUSTOMERS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_CHARTS: &str = "finance_rd_contract_workspace_charts";
+const SQL_RD_CONTRACT_WORKSPACE_CHARTS: &str = "SELECT c.id,c.name,c.base_currency FROM finance_charts c WHERE c.company_id=? AND c.status='active' AND NOT EXISTS(SELECT 1 FROM finance_book_rules r WHERE r.company_id=c.company_id AND r.secondary_chart_id=c.id AND r.status='approved') ORDER BY c.name";
+const READ_CONTRACT_WORKSPACE_CHARTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_CHARTS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_CHARTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_PERIODS: &str = "finance_rd_contract_workspace_periods";
+const SQL_RD_CONTRACT_WORKSPACE_PERIODS: &str = "SELECT id,name,start_date,end_date FROM finance_periods WHERE company_id=? AND state='open' ORDER BY start_date DESC";
+const READ_CONTRACT_WORKSPACE_PERIODS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_PERIODS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_PERIODS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_CONTRACT_WORKSPACE_CORRECTIONS: &str = "finance_rd_contract_workspace_corrections";
+const SQL_RD_CONTRACT_WORKSPACE_CORRECTIONS: &str = "SELECT * FROM finance_billing_corrections WHERE company_id=? ORDER BY created_at DESC LIMIT 500";
+const READ_CONTRACT_WORKSPACE_CORRECTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_CONTRACT_WORKSPACE_CORRECTIONS,
+    sql: SQL_RD_CONTRACT_WORKSPACE_CORRECTIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
 /// Native successors of the static `finance-invoice-read` point/list reads.
 /// Owner-write helpers, assertion guards and dynamic field-invoice projections
 /// stay in the caller's transaction; these plans are byte-identical reads.
@@ -2326,6 +2533,29 @@ const READS: &[NativeReadStatement] = &[
     READ_CONTRACT_BILLING_EXISTS,
     READ_CONTRACT_BILL_SOURCE,
     READ_CONTRACT_POSTED_CORRECTION,
+    READ_CONTRACT_POINT,
+    READ_CONTRACT_CHART_POINT,
+    READ_CONTRACT_SECONDARY_RULE,
+    READ_CONTRACT_BILLED_WINDOW,
+    READ_CONTRACT_POSTED_CREDIT,
+    READ_CONTRACT_CHILD_BILL,
+    READ_CONTRACT_RECOGNITION_EXISTS,
+    READ_CONTRACT_BILL_CONTRACT_ID,
+    READ_CONTRACT_RECOGNITION_INVOICE,
+    READ_CONTRACT_OPEN_PERIOD,
+    READ_CONTRACT_RECOGNITION_ITEM_EXISTS,
+    READ_CONTRACT_RECOGNITION_ROW,
+    READ_CONTRACT_POSTED_RECOGNITION_ROW,
+    READ_CONTRACT_ZERO_BILL_ROW,
+    READ_CONTRACT_PARENT_BILL_ROW,
+    READ_CONTRACT_WORKSPACE_CONTRACTS,
+    READ_CONTRACT_WORKSPACE_BILLS,
+    READ_CONTRACT_WORKSPACE_RECOGNITIONS,
+    READ_CONTRACT_WORKSPACE_ACCOUNTS,
+    READ_CONTRACT_WORKSPACE_CUSTOMERS,
+    READ_CONTRACT_WORKSPACE_CHARTS,
+    READ_CONTRACT_WORKSPACE_PERIODS,
+    READ_CONTRACT_WORKSPACE_CORRECTIONS,
     READ_INVOICE_REPORT_CHARTS,
     READ_INVOICE_ACCOUNTS,
     READ_INVOICE_LINE_HISTORY,
@@ -2716,6 +2946,29 @@ mod tests {
             RD_CONTRACT_BILLING_EXISTS,
             RD_CONTRACT_BILL_SOURCE,
             RD_CONTRACT_POSTED_CORRECTION,
+            RD_CONTRACT_POINT,
+            RD_CONTRACT_CHART_POINT,
+            RD_CONTRACT_SECONDARY_RULE,
+            RD_CONTRACT_BILLED_WINDOW,
+            RD_CONTRACT_POSTED_CREDIT,
+            RD_CONTRACT_CHILD_BILL,
+            RD_CONTRACT_RECOGNITION_EXISTS,
+            RD_CONTRACT_BILL_CONTRACT_ID,
+            RD_CONTRACT_RECOGNITION_INVOICE,
+            RD_CONTRACT_OPEN_PERIOD,
+            RD_CONTRACT_RECOGNITION_ITEM_EXISTS,
+            RD_CONTRACT_RECOGNITION_ROW,
+            RD_CONTRACT_POSTED_RECOGNITION_ROW,
+            RD_CONTRACT_ZERO_BILL_ROW,
+            RD_CONTRACT_PARENT_BILL_ROW,
+            RD_CONTRACT_WORKSPACE_CONTRACTS,
+            RD_CONTRACT_WORKSPACE_BILLS,
+            RD_CONTRACT_WORKSPACE_RECOGNITIONS,
+            RD_CONTRACT_WORKSPACE_ACCOUNTS,
+            RD_CONTRACT_WORKSPACE_CUSTOMERS,
+            RD_CONTRACT_WORKSPACE_CHARTS,
+            RD_CONTRACT_WORKSPACE_PERIODS,
+            RD_CONTRACT_WORKSPACE_CORRECTIONS,
             RD_INVOICE_REPORT_CHARTS,
             RD_INVOICE_ACCOUNTS,
             RD_INVOICE_LINE_HISTORY,
@@ -2848,7 +3101,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 219);
+        assert_eq!(READS.len(), 242);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
