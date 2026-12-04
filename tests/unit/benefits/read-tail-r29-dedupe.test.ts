@@ -8,10 +8,21 @@ import { benefitExistsHead, benefitSourceProbe } from '../../../modules/benefits
 import {
   benefitOwnerReadConfiguration,
   createBenefitOwnerReadClient,
+  GUARD_ATTACHMENT_DEPENDENT_VERSION,
+  GUARD_ATTACHMENT_ELECTION_VERSION,
+  GUARD_ATTACHMENT_PLAN_VERSION,
+  GUARD_PAYROLL_INPUT_COUNT,
   NATIVE_BENEFITS_OWNER_READ_CONFIG,
+  nativeBenefitGuard,
+  nativeBenefitReadAll,
   nativeBenefitReadFirst,
   RD_ATTACHMENT_BENEFIT_DEPENDENTS,
   RD_ATTACHMENT_BENEFIT_ELECTIONS,
+  RD_ATTACHMENT_DEPENDENT_SOURCE,
+  RD_ATTACHMENT_ELECTION_SOURCE,
+  RD_ATTACHMENT_PLAN_SOURCE,
+  RD_NATIVE_SOURCE_PROBE,
+  RD_PACKAGE_OBLIGATION_FACTS,
   readBenefitReadReply,
 } from '../../../modules/benefits/server/src/adapters/native-benefit-read';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -110,8 +121,8 @@ describe('benefits read-tail r29 exists-head extension dedupe', () => {
     }
   });
 
-  test('retirement:ts-statements is 25, strictly below the r29 BEFORE=31 baseline', () => {
-    expect(kpi()).toBe(25);
+  test('retirement:ts-statements is 20, strictly below the r29 BEFORE=31 baseline', () => {
+    expect(kpi()).toBe(20);
     expect(kpi()).toBeLessThan(31);
   });
 });
@@ -139,10 +150,13 @@ const plannedReply = (sql: string) => ({
 const ownerConfig = (privateBaseUrl: string) =>
   JSON.stringify({ privateBaseUrl, host: 'acme.example.com', holdingSlug: 'acme', origin: 'https://acme.example.com', timeoutMs: 1000 });
 let ownerServer: Server | undefined;
+const bodyServers: Server[] = [];
 afterEach(() => {
   ownerServer?.close();
   ownerServer = undefined;
+  for (const server of bodyServers.splice(0)) server.close();
   delete process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG];
+  delete process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG;
 });
 async function ownerListen(read: () => { status: number; value: unknown }): Promise<string> {
   ownerServer = createServer((req, res) => {
@@ -232,3 +246,144 @@ describe('benefits read-tail r29 native owner read registry', () => {
     }
   });
 });
+
+// Retired TypeScript literals are owned by the native Benefits registry; each
+// raw SQL constant is pinned to the exact bytes the TypeScript prepared.
+const registryText = () => src('native_owner_read_sql.rs');
+const registrySql = (name: string) => {
+  const match = registryText().match(new RegExp(`const SQL_${name}: &str = r#"([\\s\\S]*?)"#;`));
+  if (!match) throw new Error(`missing SQL_${name}`);
+  return match[1];
+};
+const retired = {
+  ATTACHMENT_BENEFIT_DEPENDENTS: ['benefits_rd_attachment_benefit_dependents', '51dbb88ff593d909889ca050c83a49639dc6a0f9ce1e1920cd515c2dd1e93988'],
+  ATTACHMENT_BENEFIT_ELECTIONS: ['benefits_rd_attachment_benefit_elections', '84c66452fd0c837573b84e60e603038fa3da995fc66a6591a0e574bf091cf10b'],
+  ATTACHMENT_PLAN_SOURCE: ['benefits_rd_attachment_plan_source', '7b130f690db13f0f80e690787d906456f686dc9e55f8f9326e6de5a4b40d09ff'],
+  ATTACHMENT_DEPENDENT_SOURCE: ['benefits_rd_attachment_dependent_source', '5cd775abd63433de6d6ea68e8ad1b96745f3203018d6b70e991865026850ace3'],
+  ATTACHMENT_ELECTION_SOURCE: ['benefits_rd_attachment_election_source', '8d24b230301815852257d987dc2cb89c4cca2d9fac781f4c3cf56e5ea9a5cd9d'],
+  ATTACHMENT_PLAN_IMAGE: ['benefits_rd_attachment_plan_image', '193563cf4db34cd23572b9c714cbe4817f84cd7c4c807ed121818d5952a2eca4'],
+  ATTACHMENT_DEPENDENT_IMAGE: ['benefits_rd_attachment_dependent_image', '95eca2c12bff2ea0e7fe8292b9e0c148b7d7d146a94fee6c91778479e62ff47a'],
+  ATTACHMENT_ELECTION_IMAGE: ['benefits_rd_attachment_election_image', '497b79e96ad01702c91af7cee3c2142aa2947d4f5ebbddf69ba21683fa1859d4'],
+  NATIVE_SOURCE_PROBE: ['benefits_rd_native_source_probe', '10912539305663f202d3cba00c72b8b404924614ebd6e9440b16c7f17f8b3c4a'],
+  PACKAGE_OBLIGATION_FACTS: ['benefits_rd_package_obligation_facts', 'e5d8fca88d9461931f1f8584198d60f11190183496a195d79d35e4feb2a5dca6'],
+  GUARD_PAYROLL_INPUT_COUNT: ['benefits_guard_payroll_input_count', '706126027c1ccbd92f9b95052939c4c4fffd89dc7708820a67269ffd94dfa203'],
+  GUARD_ATTACHMENT_PLAN_VERSION: ['benefits_guard_attachment_plan_version', '44d2905bd272562514d4016ee8ec9d9d4cf1880236f81eb0cdb6eb0ce399d792'],
+  GUARD_ATTACHMENT_DEPENDENT_VERSION: ['benefits_guard_attachment_dependent_version', '5c03ed75728d8d36ac88e279da49e4bc2d9a595f3408d7dffd95b8aba6957148'],
+  GUARD_ATTACHMENT_ELECTION_VERSION: ['benefits_guard_attachment_election_version', '6aae10c24b924da3b656713c9280acdd086931d294d320d0374121517fe5f4a3'],
+} as const;
+
+describe('benefits read-tail r31 native read family', () => {
+  test('every retired literal is registered byte for byte under its kind', () => {
+    for (const [name, [kind, digest]] of Object.entries(retired)) {
+      expect(sha(registrySql(name)), name).toBe(digest);
+      expect(registryText(), name).toContain(`"${kind}"`);
+    }
+  });
+
+  test('the adapters delegate and compose no prepared SQL for the retired reads', () => {
+    const attach = src('attachment-purchases.ts');
+    expect(attach).toContain('nativeBenefitReadFirst<{image:string}>(scopeReads[policy.targetType],[targetId,actor.companyId],database)');
+    expect(attach).toContain('RD_ATTACHMENT_PLAN_SOURCE');
+    expect(attach).toContain('RD_ATTACHMENT_DEPENDENT_SOURCE');
+    expect(attach).toContain('RD_ATTACHMENT_ELECTION_SOURCE');
+    expect(attach).not.toContain('database.prepare(source(');
+    expect(attach).toContain('benefitAttachmentSourceSelect');
+
+    const image = src('attachment-read-sources.ts');
+    expect(image).toContain('nativeBenefitReadFirst<{person_id:string|null;image:string}>(images[type],[id,actor.companyId],database)');
+    expect(image).not.toContain('database.prepare');
+
+    const record = src('record-purchases.ts');
+    expect(record).toContain('nativeBenefitReadFirst(RD_NATIVE_SOURCE_PROBE,[id],database)');
+    expect(record).not.toContain('database.prepare(`${benefitActualProbe} id=?`)');
+
+    const pkg = src('package-obligations.ts');
+    expect(pkg).toContain('nativeBenefitReadAll<{kind:string;id:string;version:number;state:string;image:unknown;pending:boolean}>(RD_PACKAGE_OBLIGATION_FACTS,[input.companyId,input.now],database)');
+    expect(pkg).not.toContain('benefitScopePrefix');
+    expect(pkg).not.toContain('benefitPackageFactsSql');
+
+    const payroll = src('payroll-source-facts.ts');
+    expect(payroll).toContain('nativeBenefitGuard(database,GUARD_PAYROLL_INPUT_COUNT,key,value,[engagement_id,currency,period_end,period_start,length])');
+    expect(payroll).not.toContain('(SELECT COUNT(*) FROM benefit_payroll_inputs');
+
+    const sensitive = src('attachments-sensitive-facts.ts');
+    for (const kind of ['GUARD_ATTACHMENT_PLAN_VERSION', 'GUARD_ATTACHMENT_DEPENDENT_VERSION', 'GUARD_ATTACHMENT_ELECTION_VERSION']) expect(sensitive).toContain(kind);
+    expect(sensitive).not.toContain('benefitOwnerExistsGuard');
+    expect(sensitive).not.toContain('assertion(');
+  });
+
+  test('nativeBenefitReadAll plans then executes all on the caller unit', async () => {
+    const sql = registrySql('PACKAGE_OBLIGATION_FACTS');
+    const base = await ownerListen(() => ({ status: 200, value: { data: { statements: [{ sql, values: ['company-1', 1234] }] } } }));
+    process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG] = ownerConfig(base);
+    const rows = [{ kind: 'election', id: 'election-1' }];
+    const calls: { sql: string; values: readonly unknown[] }[] = [];
+    const database = {
+      prepare(statement: string) {
+        return {
+          bind(...values: unknown[]) {
+            calls.push({ sql: statement, values });
+            return { all: async () => ({ results: rows, success: true, meta: { changes: 0, duration: 0 } }) };
+          },
+        };
+      },
+    } as unknown as SqlDatabase;
+    await expect(nativeBenefitReadAll(RD_PACKAGE_OBLIGATION_FACTS, ['company-1', 1234], database)).resolves.toEqual({
+      results: rows, success: true, meta: { changes: 0, duration: 0 },
+    });
+    expect(calls).toEqual([{ sql, values: ['company-1', 1234] }]);
+  });
+
+  test('nativeBenefitGuard plans the fixed guard and hands it to the unchanged assertion writer', async () => {
+    const guardSql = registrySql('GUARD_PAYROLL_INPUT_COUNT');
+    const benefits = await listenBodies(() => ({ status: 200, value: { data: { statements: [{ sql: guardSql, values: ['engagement-1', 'THB', '2026-01-31', '2026-01-01', 2] }] } } }));
+    const workflowSql = 'INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,?)';
+    const workflow = await listenBodies(() => ({ status: 200, value: { data: { sql: workflowSql, values: ['command-key', 'source-benefits-count-0', 1] } } }));
+    process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG] = ownerConfig(benefits.base);
+    process.env.ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG = JSON.stringify({ privateBaseUrl: workflow.base, timeoutMs: 1000 });
+    const calls: { sql: string; values: readonly unknown[] }[] = [];
+    const database = {
+      prepare(statement: string) {
+        return {
+          bind(...values: unknown[]) {
+            calls.push({ sql: statement, values });
+            return { run: async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }) };
+          },
+        };
+      },
+    } as unknown as SqlDatabase;
+    const guard = nativeBenefitGuard(database, GUARD_PAYROLL_INPUT_COUNT, 'command-key', 'source-benefits-count-0', ['engagement-1', 'THB', '2026-01-31', '2026-01-01', 2]) as unknown as {
+      __nativeWrite: boolean;
+      withContext(context: { db: SqlDatabase; companyId: string }): { run(): Promise<unknown> };
+    };
+    expect(guard.__nativeWrite).toBe(true);
+    await guard.withContext({ db: database, companyId: 'company-1' }).run();
+    expect(JSON.parse(benefits.bodies[0])).toEqual({
+      kind: GUARD_PAYROLL_INPUT_COUNT,
+      values: ['engagement-1', 'THB', '2026-01-31', '2026-01-01', 2],
+    });
+    const planned = JSON.parse(workflow.bodies[0]) as { kind: string; values: unknown[] };
+    expect(planned.kind).toBe('wf_native_command_assertions_3');
+    expect(planned.values).toEqual(['command-key', 'source-benefits-count-0', 'engagement-1', 'THB', '2026-01-31', '2026-01-01', 2, guardSql]);
+    expect(calls).toEqual([{ sql: workflowSql, values: ['command-key', 'source-benefits-count-0', 1] }]);
+  });
+});
+
+async function listenBodies(read: () => { status: number; value: unknown }): Promise<{ base: string; bodies: string[] }> {
+  const bodies: string[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      bodies.push(Buffer.concat(chunks).toString('utf8'));
+      const result = read();
+      res.writeHead(result.status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(result.value));
+    });
+  });
+  bodyServers.push(server);
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('no listener');
+  return { base: `http://127.0.0.1:${address.port}`, bodies };
+}

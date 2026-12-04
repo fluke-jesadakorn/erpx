@@ -16,8 +16,10 @@ import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/public/
 import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {benefitSourceReadLocks} from "@erpx/benefits-server/adapters/purchases";
 import {benefitAttachmentSourceSelect,benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
+import {nativeBenefitReadFirst,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
 const tables={benefit_plan:"benefit_plans",benefit_dependent:"benefit_dependents",benefit_election:"benefit_elections"} as const;
 type Target=keyof typeof tables;
+const scopeReads={benefit_plan:RD_ATTACHMENT_PLAN_SOURCE,benefit_dependent:RD_ATTACHMENT_DEPENDENT_SOURCE,benefit_election:RD_ATTACHMENT_ELECTION_SOURCE} as const;
 export type BenefitAttachmentPurchase={companyId:string;capability:"people.benefits";purpose:"new-work"|"settle-existing";actor:WorkContext;targetType:Target;targetId:string;purposeKey:string;witness:string};
 const target=(type:string):type is Target=>Object.hasOwn(tables,type);
 function source(type:Target){
@@ -40,7 +42,7 @@ function access(actor:WorkContext,type:Target,purposeKey:string,read=false){
 }
 export async function benefitAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,targetId:string):Promise<BenefitAttachmentPurchase|null>{
  if(!target(policy.targetType)||await peoplePackageEnforcementMode()==="disabled")return null;
- const row=await database.prepare(source(policy.targetType)).bind(targetId,actor.companyId).first<{image:string}>();
+ const row=await nativeBenefitReadFirst<{image:string}>(scopeReads[policy.targetType],[targetId,actor.companyId],database);
  if(!row)throw new ApiError(404,"BENEFIT_ATTACHMENT_CHANGED","The actual Benefits evidence source is unavailable in this Company.");
  return {companyId:actor.companyId,capability:"people.benefits",purpose:policy.targetType==="benefit_plan"?"new-work":"settle-existing",actor,targetType:policy.targetType,targetId,purposeKey:policy.purposeKey,witness:row.image};
 }

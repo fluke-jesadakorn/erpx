@@ -1,15 +1,29 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
-/** Native owner read plans for Benefits attachments. The mounted
+/** Native owner read plans for Benefits attachments and desks. The mounted
  * `benefits/command-plan` route resolves the allow-listed kind; this bridge
  * emits no SQL, accepts no SQL from a caller and executes the returned
  * statement on the caller's already-open unit. */
 export const NATIVE_BENEFITS_OWNER_READ_CONFIG = 'ERPX_NATIVE_BENEFITS_OWNER_READ_CONFIG';
 export const RD_ATTACHMENT_BENEFIT_DEPENDENTS = 'benefits_rd_attachment_benefit_dependents';
 export const RD_ATTACHMENT_BENEFIT_ELECTIONS = 'benefits_rd_attachment_benefit_elections';
+export const RD_ATTACHMENT_PLAN_SOURCE = 'benefits_rd_attachment_plan_source';
+export const RD_ATTACHMENT_DEPENDENT_SOURCE = 'benefits_rd_attachment_dependent_source';
+export const RD_ATTACHMENT_ELECTION_SOURCE = 'benefits_rd_attachment_election_source';
+export const RD_ATTACHMENT_PLAN_IMAGE = 'benefits_rd_attachment_plan_image';
+export const RD_ATTACHMENT_DEPENDENT_IMAGE = 'benefits_rd_attachment_dependent_image';
+export const RD_ATTACHMENT_ELECTION_IMAGE = 'benefits_rd_attachment_election_image';
+export const RD_NATIVE_SOURCE_PROBE = 'benefits_rd_native_source_probe';
+export const RD_PACKAGE_OBLIGATION_FACTS = 'benefits_rd_package_obligation_facts';
+export const GUARD_PAYROLL_INPUT_COUNT = 'benefits_guard_payroll_input_count';
+export const GUARD_ATTACHMENT_PLAN_VERSION = 'benefits_guard_attachment_plan_version';
+export const GUARD_ATTACHMENT_DEPENDENT_VERSION = 'benefits_guard_attachment_dependent_version';
+export const GUARD_ATTACHMENT_ELECTION_VERSION = 'benefits_guard_attachment_election_version';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 export type BenefitOwnerReadConfig = Readonly<{
@@ -182,5 +196,50 @@ export async function nativeBenefitReadFirst<T>(
 ): Promise<T | null> {
   const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
   const statement = await createBenefitOwnerReadClient(cfg, httpPost)(kind, values);
-  return db.prepare(statement.sql).bind(...statement.values).first<T>();
+  return executeNativeFirst<T>(db, statement);
+}
+
+/** Planned owner read returning every row (retired `.all()` parity). */
+export async function nativeBenefitReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
+  const statement = await createBenefitOwnerReadClient(cfg, httpPost)(kind, values);
+  return executeNativeAll<T>(db, statement);
+}
+
+type GuardContext = Readonly<{ db?: SqlDatabase; companyId?: string; now?: number }>;
+
+/** One owner-planned caller-unit guard. Planning and the unchanged Workflow
+ * assertion run at batch time on the caller's own unit, so no guard SQL is
+ * composed in TypeScript and caller locks stay in place. */
+export function nativeBenefitGuard(
+  db: SqlDatabase,
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
+    const planned = await createBenefitOwnerReadClient(cfg, httpPost)(kind, bound);
+    return assertionPlan(context?.db ?? db, key, step, planned)
+      .withContext({ db: context?.db ?? db, companyId: context?.companyId, now: context?.now })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    __nativeGuard: true as const,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await execute(); return null; },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> { return (await execute()) as unknown as SqlResult<T>; },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }

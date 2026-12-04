@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { attachmentArrayFact, attachmentPointFact } from '../../../modules/benefits/server/src/adapters/attachment-read-sources';
+import { createHash } from 'node:crypto';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const src = readFileSync(resolve(srcRoot, 'adapters/attachment-read-sources.ts'), 'utf8');
+const registry = readFileSync(resolve(srcRoot, 'adapters/native_owner_read_sql.rs'), 'utf8');
+const sha = (sql: string) => createHash('sha256').update(sql).digest('hex');
 
-// Pre-dedupe literals, copied from HEAD, used only as the byte-identity oracle.
+// Pre-retirement literals, copied from HEAD, used only as the byte-identity
+// oracle. The renderers and their callers are gone; the native Benefits owner
+// registry now carries the exact election related-fact block.
 const dependentJsonArray = "dependent.id IN (SELECT jsonb_array_elements_text(CASE WHEN record.dependent_ids_json IS JSON ARRAY THEN record.dependent_ids_json::jsonb ELSE '[]'::jsonb END))";
 const old = {
   plan: "'plan',(SELECT to_jsonb(plan) FROM benefit_plans plan WHERE plan.id=record.plan_id AND plan.company_id=record.company_id)",
@@ -14,49 +18,42 @@ const old = {
   dependents: "'dependents',(SELECT jsonb_agg(to_jsonb(dependent) ORDER BY dependent.id) FROM benefit_dependents dependent WHERE dependent.company_id=record.company_id AND " + dependentJsonArray + ")",
   payroll: "'payroll',(SELECT jsonb_agg(to_jsonb(input) ORDER BY input.id) FROM benefit_payroll_inputs input WHERE input.company_id=record.company_id AND input.election_id=record.id)",
 } as const;
-const preDedupeRelated = `,
+const preRetirementRelated = `,
  ${old.plan},
  ${old.window},
  ${old.dependents},
  ${old.payroll}`;
+const preRetirementElection = `SELECT record.person_id person_id,jsonb_build_object('record',to_jsonb(record)${preRetirementRelated})::text image FROM benefit_elections record WHERE record.id=? AND record.company_id=?`;
 
-describe('Benefits read-tail r15 election related-fact family', () => {
-  test.each([
-    ['plan', 'plan', 'benefit_plans', 'plan_id', old.plan],
-    ['window', 'enrollment', 'benefit_enrollment_windows', 'window_id', old.window],
-  ] as const)('point fact %s stays byte-identical to the pre-dedupe literal', (key, alias, table, fk, expected) => {
-    expect(attachmentPointFact(key, alias, table, fk)).toBe(expected);
+describe('Benefits read-tail r15 retired election related-fact family', () => {
+  test('the native election image keeps the exact pre-retirement bytes', () => {
+    expect(preRetirementElection).toContain('SELECT ');
+    expect(preRetirementElection).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(sha(preRetirementElection)).toBe('497b79e96ad01702c91af7cee3c2142aa2947d4f5ebbddf69ba21683fa1859d4');
+    expect(registry).toContain(preRetirementElection);
+    expect(registry).toContain('benefits_rd_attachment_election_image');
   });
 
-  test.each([
-    ['dependents', 'dependent', 'benefit_dependents', dependentJsonArray, old.dependents],
-    ['payroll', 'input', 'benefit_payroll_inputs', 'input.election_id=record.id', old.payroll],
-  ] as const)('array fact %s stays byte-identical to the pre-dedupe literal', (key, alias, table, predicate, expected) => {
-    expect(attachmentArrayFact(key, alias, table, predicate)).toBe(expected);
+  test('the native point reads carry the same related heads', () => {
+    for (const fact of Object.values(old)) expect(registry).toContain(fact);
+    expect(registry).toContain(dependentJsonArray);
   });
 
-  test('the whole election related block stays byte-identical', () => {
-    const generated = `,
- ${attachmentPointFact('plan', 'plan', 'benefit_plans', 'plan_id')},
- ${attachmentPointFact('window', 'enrollment', 'benefit_enrollment_windows', 'window_id')},
- ${attachmentArrayFact('dependents', 'dependent', 'benefit_dependents', dependentJsonArray)},
- ${attachmentArrayFact('payroll', 'input', 'benefit_payroll_inputs', 'input.election_id=record.id')}`;
-    expect(generated).toBe(preDedupeRelated);
-    expect(generated).toContain('SELECT ');
-    expect(generated).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('the adapter keeps no related-fact renderer or SQL', () => {
+    expect(src).not.toContain('attachmentPointFact');
+    expect(src).not.toContain('attachmentArrayFact');
+    expect(src).not.toContain('attachmentFactSelect');
+    expect(src).not.toContain("'plan',(SELECT to_jsonb(plan)");
+    expect(src).not.toContain('jsonb_agg(to_jsonb(');
+    expect(src).not.toMatch(/SELECT |INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('the family is one generator per shape with all callers and no inlining', () => {
-    expect(src.match(/export const attachmentPointFact=/g) ?? []).toHaveLength(1);
-    expect(src.match(/export const attachmentArrayFact=/g) ?? []).toHaveLength(1);
-    expect(src.match(/attachmentPointFact\('/g) ?? []).toHaveLength(2);
-    expect(src.match(/attachmentArrayFact\('/g) ?? []).toHaveLength(2);
-    expect(src).not.toMatch(/\(SELECT to_jsonb\(plan\) FROM benefit_plans plan/);
-    expect(src).not.toMatch(/\(SELECT to_jsonb\(enrollment\) FROM benefit_enrollment_windows enrollment/);
-    expect(src).not.toMatch(/\(SELECT jsonb_agg\(to_jsonb\(dependent\)/);
-    expect(src).not.toMatch(/\(SELECT jsonb_agg\(to_jsonb\(input\)/);
-    const family = src.slice(src.indexOf('export const attachmentPointFact='), src.indexOf('export async function benefitAttachmentReadImage'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+  test('all three image reads delegate to owner-planned native kinds', () => {
+    expect(src).toContain('nativeBenefitReadFirst<{person_id:string|null;image:string}>(images[type],[id,actor.companyId],database)');
+    expect(src).toContain('RD_ATTACHMENT_PLAN_IMAGE');
+    expect(src).toContain('RD_ATTACHMENT_DEPENDENT_IMAGE');
+    expect(src).toContain('RD_ATTACHMENT_ELECTION_IMAGE');
+    expect(src).not.toContain('database.prepare');
   });
 });
 

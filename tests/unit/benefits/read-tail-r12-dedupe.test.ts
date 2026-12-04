@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { benefitPackageSettlementSources, materializedScopeCte } from '../../../modules/benefits/server/src/adapters/package-obligations';
+import { benefitPackageSettlementSources } from '../../../modules/benefits/server/src/adapters/package-obligations';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -31,18 +31,16 @@ describe('Benefits read-tail r12 MATERIALIZED scope CTE family', () => {
   ] as const)('%s generated CTE stays byte-identical to the pre-dedupe literal', (key, alias, kind, events, table) => {
     const settlement = `SELECT ${alias}.*,${terminal(events, alias, kind)} terminal_proven FROM ${table} ${alias}`;
     expect(benefitPackageSettlementSources[key]).toBe(settlement);
-    const expected = `SELECT ${alias}.* FROM (${settlement}) ${alias},scope WHERE ${alias}.company_id=scope.company_id`;
-    expect(materializedScopeCte(alias, benefitPackageSettlementSources[key])).toBe(expected);
-    readOnly(expected);
+    readOnly(settlement);
   });
 
-  test('the CTE generator is one owner literal with three callers and no inlining', () => {
+  test('the retired settlement query leaves no CTE generator or inlined MATERIALIZED scope', () => {
     const text = src('package-obligations.ts');
-    expect(text.match(/export const materializedScopeCte=/g) ?? []).toHaveLength(1);
-    expect(text.match(/materializedScopeCte\('/g) ?? []).toHaveLength(3);
-    expect(text).not.toMatch(/MATERIALIZED\(SELECT/);
-    const family = text.slice(text.indexOf('export const materializedScopeCte='), text.indexOf('export async function benefitPackageObligations'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    expect(text).not.toContain('materializedScopeCte');
+    expect(text).not.toMatch(/MATERIALIZED\(/);
+    expect(text).toContain('RD_PACKAGE_OBLIGATION_FACTS');
+    expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
+    expect(text.match(/LOCK\s+TABLE/g) ?? []).toHaveLength(1);
   });
 });
 

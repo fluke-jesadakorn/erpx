@@ -25,12 +25,12 @@ describe('Benefits read-tail r18 parameterized fact-final projection family', ()
     readOnly(preDedupe.people);
   });
 
-  test('generator has one owner literal and two composed callers', () => {
+  test('generator has one owner literal and the remaining People caller', () => {
     expect(src('benefits-read-sql.ts').match(/benefitFactFinalSelect/g) ?? []).toHaveLength(1);
-    for (const name of ['package-obligations.ts', 'people-package-obligations.ts']) {
+    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 1]] as const) {
       const text = src(name);
       expect(text, name).not.toContain('SELECT kind,id,version,state,image,');
-      expect(text.match(/benefitFactFinalSelect\(/g) ?? [], name).toHaveLength(1);
+      expect(text.match(/benefitFactFinalSelect\(/g) ?? [], name).toHaveLength(count);
     }
   });
 

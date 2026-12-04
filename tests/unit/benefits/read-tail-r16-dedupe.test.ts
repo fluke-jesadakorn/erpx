@@ -24,12 +24,12 @@ describe('Benefits read-tail r16 plan-fact prefix family', () => {
     readOnly(benefitPlanFactPrefix);
   });
 
-  test('plan fact prefix has one owner literal and two composed callers', () => {
+  test('plan fact prefix keeps one owner literal and the remaining People caller', () => {
     expect(src('benefits-read-sql.ts').match(/benefitPlanFactPrefix/g) ?? []).toHaveLength(1);
-    for (const name of ['package-obligations.ts', 'people-package-obligations.ts']) {
+    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 2]] as const) {
       const text = src(name);
       expect(text, name).not.toContain(prefix);
-      expect(text.match(/benefitPlanFactPrefix/g) ?? [], name).toHaveLength(2);
+      expect(text.match(/benefitPlanFactPrefix/g) ?? [], name).toHaveLength(count);
     }
   });
 

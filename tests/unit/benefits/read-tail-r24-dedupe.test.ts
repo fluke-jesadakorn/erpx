@@ -43,9 +43,9 @@ describe('Benefits read-tail r24 subquery-probe composition', () => {
     expect(sql.match(/export const benefitSubqueryNotExists\s*=/g) ?? []).toHaveLength(1);
     expect(sql.match(/export const benefitSourceProbe\s*=/g) ?? []).toHaveLength(1);
     expect(sql).not.toContain('NOT EXISTS(SELECT 1 FROM (${source})');
-    for (const name of ['package-obligations.ts', 'people-package-obligations.ts']) {
+    for (const [name, count] of [['package-obligations.ts', 0], ['people-package-obligations.ts', 1]] as const) {
       const text = src(name);
-      expect(text.match(/benefitSubqueryNotExists\(/g) ?? []).toHaveLength(1);
+      expect(text.match(/benefitSubqueryNotExists\(/g) ?? [], name).toHaveLength(count);
     }
   });
 
@@ -74,8 +74,9 @@ describe('Benefits read-tail r24 scope-head extraction', () => {
     for (const name of ['attachment-purchases.ts', 'attachment-read.ts', 'record-purchases.ts']) {
       expect(src(name), name).toContain('workforceActorScopeProbe');
     }
-    for (const name of ['package-obligations.ts', 'people-package-obligations.ts']) {
-      expect(src(name), name).toContain('${benefitScopePrefix}');
+    for (const [name, present] of [['package-obligations.ts', false], ['people-package-obligations.ts', true]] as const) {
+      if (present) expect(src(name), name).toContain('${benefitScopePrefix}');
+      else expect(src(name), name).not.toContain('${benefitScopePrefix}');
     }
   });
 
@@ -85,7 +86,7 @@ describe('Benefits read-tail r24 scope-head extraction', () => {
 });
 
 describe('Benefits read-tail r24 retirement check', () => {
-  test('retirement:ts-statements is 25, strictly below the r24 BEFORE=37 baseline', () => {
+  test('retirement:ts-statements is 20, strictly below the r24 BEFORE=37 baseline', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -95,7 +96,7 @@ describe('Benefits read-tail r24 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(25);
+    expect(total).toBe(20);
     expect(total).toBeLessThan(37);
   });
 });

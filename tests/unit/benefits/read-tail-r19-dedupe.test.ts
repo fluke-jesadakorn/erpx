@@ -41,7 +41,10 @@ describe('Benefits read-tail r19 parameterized learning fact arm family', () => 
     const text = src('package-obligations.ts');
     expect(text).not.toContain("UNION ALL SELECT 'learning-consumption',");
     expect(text).not.toContain("UNION ALL SELECT 'missing-learning-consumption',");
-    expect(text.match(/benefitLearningFactArm\(/g) ?? []).toHaveLength(2);
+    expect(text.match(/benefitLearningFactArm\(/g) ?? []).toHaveLength(0);
+    const registry = src('native_owner_read_sql.rs');
+    expect(registry).toContain("UNION ALL SELECT 'learning-consumption',c.id,c.source_assignment_version,'consumed',c.image,");
+    expect(registry).toContain("UNION ALL SELECT 'missing-learning-consumption',e.id,e.version,e.status,to_jsonb(e),true");
   });
 
   test('the generator family adds no write or lock statement', () => {

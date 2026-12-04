@@ -35,7 +35,7 @@ describe('Benefits read-tail r22 parameterized subquery absence-probe family', (
     expect(src('benefits-read-sql.ts').match(/benefitSubqueryNotExists/g) ?? []).toHaveLength(1);
     const benefits = src('package-obligations.ts');
     expect(benefits).not.toContain('NOT EXISTS(SELECT 1 FROM (${learning.consumptions})');
-    expect(benefits.match(/benefitSubqueryNotExists\(/g) ?? []).toHaveLength(1);
+    expect(benefits.match(/benefitSubqueryNotExists\(/g) ?? []).toHaveLength(0);
     const people = src('people-package-obligations.ts');
     expect(people).not.toContain('NOT EXISTS(SELECT 1 FROM (${people.people})');
     expect(people.match(/benefitSubqueryNotExists\(/g) ?? []).toHaveLength(1);

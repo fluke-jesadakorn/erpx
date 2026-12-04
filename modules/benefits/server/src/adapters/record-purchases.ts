@@ -12,6 +12,7 @@ import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-ser
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {benefitPurchaseControls,benefitAssignmentSelectSql} from "@erpx/benefits-server/adapters/purchases";
 import {benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
+import {nativeBenefitReadFirst,RD_NATIVE_SOURCE_PROBE} from "@erpx/benefits-server/adapters/native-benefit-read";
 /** Byte-identical owner-local source clock projection shared by the generic
  * records read scope and the private employee/reviewer read scope; generated
  * SQL is unchanged. */
@@ -51,7 +52,7 @@ export async function benefitSourceReadScope(database:SqlDatabase,actor:WorkCont
 }
 export async function requireBenefitWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await peoplePackageEnforcementMode();if(mode==="disabled")return;
- const actual=await database.prepare(`${benefitActualProbe} id=?`).bind(id).first();if(moduleId!=="benefits"&&!actual)return;
+ const actual=await nativeBenefitReadFirst(RD_NATIVE_SOURCE_PROBE,[id],database);if(moduleId!=="benefits"&&!actual)return;
  if(mode==="shadow"){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:"people.benefits"});return;}
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"people.benefits",purpose:"history"});
  if(actual){const source=visible(actor,"benefit_input.id","benefit_input.company_id",false);if(!await database.prepare(`SELECT ${source.sql} allowed FROM(SELECT ?::text id,?::text company_id)benefit_input`).bind(...source.args,id,actor.companyId).first("allowed"))throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");}

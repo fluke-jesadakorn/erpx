@@ -31,7 +31,10 @@ describe('Benefits read-tail r20 parameterized owner existence-guard family', ()
     expect(src('benefits-read-sql.ts').match(/benefitOwnerExistsGuard/g) ?? []).toHaveLength(1);
     const sensitive = src('attachments-sensitive-facts.ts');
     expect(sensitive).not.toContain('EXISTS(SELECT 1 FROM ${table} WHERE id=?');
-    expect(sensitive.match(/benefitOwnerExistsGuard\(/g) ?? []).toHaveLength(1);
+    expect(sensitive.match(/benefitOwnerExistsGuard\(/g) ?? []).toHaveLength(0);
+    expect(sensitive).toContain('GUARD_ATTACHMENT_PLAN_VERSION');
+    expect(sensitive).toContain('GUARD_ATTACHMENT_DEPENDENT_VERSION');
+    expect(sensitive).toContain('GUARD_ATTACHMENT_ELECTION_VERSION');
     const payroll = src('payroll-source-facts.ts');
     expect(payroll).not.toContain("EXISTS(SELECT 1 FROM benefit_payroll_inputs WHERE id=?");
     expect(payroll.match(/benefitOwnerExistsGuard\(/g) ?? []).toHaveLength(1);

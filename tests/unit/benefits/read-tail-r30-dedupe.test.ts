@@ -82,8 +82,8 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
     expect(record.match(/benefitAssignmentSelectSql/g) ?? []).toHaveLength(3); // import + two EXISTS callers
   });
 
-  test('retirement:ts-statements is 25, strictly below the r29/r30 BEFORE=26 baseline', () => {
-    expect(kpi()).toBe(25);
+  test('retirement:ts-statements is 20, strictly below the r29/r30 BEFORE=26 baseline', () => {
+    expect(kpi()).toBe(20);
     expect(kpi()).toBeLessThan(26);
   });
 });

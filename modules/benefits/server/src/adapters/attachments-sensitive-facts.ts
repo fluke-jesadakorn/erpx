@@ -1,9 +1,8 @@
-import {benefitOwnerExistsGuard} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,RD_ATTACHMENT_BENEFIT_DEPENDENTS,RD_ATTACHMENT_BENEFIT_ELECTIONS} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {nativeBenefitGuard,nativeBenefitReadFirst,GUARD_ATTACHMENT_DEPENDENT_VERSION,GUARD_ATTACHMENT_ELECTION_VERSION,GUARD_ATTACHMENT_PLAN_VERSION,RD_ATTACHMENT_BENEFIT_DEPENDENTS,RD_ATTACHMENT_BENEFIT_ELECTIONS} from "@erpx/benefits-server/adapters/native-benefit-read";
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 const sensitiveTables:Record<string,string>={benefit_plan:"benefit_plans",benefit_dependent:"benefit_dependents",benefit_election:"benefit_elections"};
+const versionGuards:Record<string,string>={benefit_plan:GUARD_ATTACHMENT_PLAN_VERSION,benefit_dependent:GUARD_ATTACHMENT_DEPENDENT_VERSION,benefit_election:GUARD_ATTACHMENT_ELECTION_VERSION};
 const sensitiveRecordTables = new Set([
   "hr_evaluation_assessment",
   "hr_person",
@@ -30,13 +29,13 @@ function sensitiveAttachmentTargetVersionGuard(
   version: number,
   index: number,
 ): SqlStatement | null {
-  const table = sensitiveTables[targetType];
-  if (!table) return null;
-  return assertion(
+  const kind = versionGuards[targetType];
+  if (!kind) return null;
+  return nativeBenefitGuard(
     db,
+    kind,
     commandId,
     `sensitive-attachment-owner-${index}`,
-    benefitOwnerExistsGuard(table, `company_id=? AND version=?`),
     [targetId, companyId, version],
   );
 }
