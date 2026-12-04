@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27385,
+    "revision": 27395,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T13:43:05.648Z",
-      "expiresAt": "2026-12-04T14:13:05.648Z",
+      "heartbeatAt": "2026-12-04T14:06:08.014Z",
+      "expiresAt": "2026-12-04T14:36:08.015Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T13:43:05.648Z",
-          "expiresAt": "2026-12-04T14:13:05.648Z",
+          "heartbeatAt": "2026-12-04T14:06:08.014Z",
+          "expiresAt": "2026-12-04T14:36:08.015Z",
           "generation": 288
         },
         "baseSha": "e3762e5108bc5826a472079be8b27756eb2f3f4d",
@@ -145589,7 +145589,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145601,7 +145601,14 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T13:56:41.165Z",
+          "heartbeatAt": "2026-12-04T14:06:08.014Z",
+          "expiresAt": "2026-12-04T14:36:08.015Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -145627,7 +145634,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r15-sources.ts (2 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261123-i",
@@ -178848,7 +178855,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178860,13 +178867,20 @@
         "resources": [
           "owner:commercial"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-04T13:56:41.613Z",
+          "heartbeatAt": "2026-12-04T14:06:08.014Z",
+          "expiresAt": "2026-12-04T14:36:08.015Z",
+          "generation": 288
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/commercial/server/src/adapters/commercial-read-tail-r10-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261123-n",
@@ -235758,31 +235772,72 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "9f788a7690d975876f6e61e6b4fa6daebe372f1a",
+        "implementedCommit": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+        "lastPushedSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "218 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "143 passed; kinds 242."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r43-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r49-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "9 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r51-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.read-tail-r63-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd",
+            "detail": "3671 static sites (was 3696); Finance 894 (was 919)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T13:39:03.420Z",
-          "heartbeatAt": "2026-12-04T13:43:05.648Z",
-          "expiresAt": "2026-12-04T14:13:05.648Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T20:03:21.561Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T14:03:07.528Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Invoice reads 1623->1615; next family queued"
+          "nextAction": "Finance business-contract family native at 682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd; next family queued."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-7",
@@ -235795,7 +235850,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Invoice reads 1623->1615; next family queued"
+        "nextAction": "Finance business-contract family native at 682ed5cc8d8ad78bd6a76ec84d7fa3999b0a8dfd; next family queued."
       },
       {
         "goalId": "G4",
@@ -238779,31 +238834,76 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "bde9ccad9ba18303b09654f4f6e8b7fbfc4a23ed",
+        "implementedCommit": "b216a61def4946a7f2da04c854d989904fdd209e",
+        "lastPushedSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+        "checks": [
+          {
+            "command": "cargo check -p erpx-customer-authority-server",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e"
+          },
+          {
+            "command": "cargo test -p erpx-customer-authority-server --lib",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+            "detail": "68 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.native-owner-read-history.unit",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+            "detail": "39 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.read-tail-r28-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+            "detail": "4 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.read-tail-r31-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+            "detail": "4 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=customer_authority.read-tail-r47-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+            "detail": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "b216a61def4946a7f2da04c854d989904fdd209e",
+            "detail": "3665 static sites (was 3671); customer-authority 10 (was 16)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T13:39:04.030Z",
-          "heartbeatAt": "2026-12-04T13:43:05.648Z",
-          "expiresAt": "2026-12-04T14:13:05.648Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-customer_authority",
-          "at": "2026-11-26T04:52:12.207Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
-          "nextAction": "Cut a bounded static customer_authority read family (14->lower); tests"
+          "at": "2026-12-04T14:06:10.197Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "CA package/projection family native at b216a61def4946a7f2da04c854d989904fdd209e; remaining 10 are lock/transport/dynamic shells."
         },
         "scopeRefinementRequired": false,
         "id": "retire.customer_authority.next-read-family-1",
@@ -238816,7 +238916,7 @@
         "resources": [
           "owner:customer_authority"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Cut a bounded static customer_authority read family (14->lower); tests"
+        "nextAction": "CA package/projection family native at b216a61def4946a7f2da04c854d989904fdd209e; remaining 10 are lock/transport/dynamic shells."
       },
       {
         "goalId": "G4",
@@ -289635,16 +289735,16 @@
       "statusCounts": {
         "pending": 17,
         "in_progress": 3,
-        "ready_for_integration": 31,
+        "ready_for_integration": 33,
         "integrating": 0,
         "migrated": 1962,
-        "blocked": 619,
+        "blocked": 617,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T13:43:06.112Z",
+    "updatedAt": "2026-12-04T14:06:10.208Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
