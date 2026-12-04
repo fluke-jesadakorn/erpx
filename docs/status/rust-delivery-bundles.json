@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27337,
+    "revision": 27344,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T12:21:16.837Z",
-      "expiresAt": "2026-12-04T12:51:16.837Z",
+      "heartbeatAt": "2026-12-04T12:32:45.173Z",
+      "expiresAt": "2026-12-04T13:02:45.173Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,13 +112111,13 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T12:21:16.837Z",
-          "expiresAt": "2026-12-04T12:51:16.837Z",
+          "heartbeatAt": "2026-12-04T12:32:45.173Z",
+          "expiresAt": "2026-12-04T13:02:45.173Z",
           "generation": 288
         },
-        "baseSha": "53178083af0e8b9c85a1ad2b39b317e75e42a0a7",
-        "implementedCommit": "22db669379f992acbb382fb0ab5b08cc1b470ef1",
-        "lastPushedSha": "22db669379f992acbb382fb0ab5b08cc1b470ef1",
+        "baseSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce",
+        "implementedCommit": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
+        "lastPushedSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
         "checks": [
           {
             "command": "audit:files-read-tail-inventory",
@@ -113040,6 +113040,80 @@
             "result": "failed",
             "sourceSha": "22db669379f992acbb382fb0ab5b08cc1b470ef1",
             "detail": "3792 static sites (was 3800); Files 35 (was 43)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=files.read-tail-r21-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=files.read-tail-r22-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "8798d2d3ed51acdd8d08d93785bc715819f99dce",
+            "detail": "3776 static sites; this slice removed 2."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372"
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
+            "detail": "133 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=files.read-tail-r21-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
+            "detail": "6 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=files.read-tail-r22-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
+            "detail": "7 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=files.read-tail-r27-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
+            "detail": "5 passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "ee5f8d99078b22bb248b0e70694d7961a5b18372",
+            "detail": "3761 static sites (was 3772); Files 30."
           }
         ],
         "retainedLegacy": [],
@@ -113052,7 +113126,7 @@
           "reason": "handoff",
           "nextAction": "At c8acc35fa1609b094d1a59be17a33d0d17234230 the strict audit is 3910 and the Files scan suite is 25/26. Next: the Files guard-plan route for the 20 assertion sites, then customer-portal-files.ts (6) and commerce-facts.ts (5)."
         },
-        "nextAction": "Package obligation lock/fact reads are native at 22db669379f992acbb382fb0ab5b08cc1b470ef1; audit 3800 -> 3792, Files 43 -> 35.",
+        "nextAction": "Attachment-set purpose reads use one array bind at ee5f8d99078b22bb248b0e70694d7961a5b18372; audit 3772 -> 3761, Files 30.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -120189,8 +120263,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T12:12:09.518Z",
-          "heartbeatAt": "2026-12-04T12:21:16.837Z",
-          "expiresAt": "2026-12-04T12:51:16.837Z",
+          "heartbeatAt": "2026-12-04T12:32:45.173Z",
+          "expiresAt": "2026-12-04T13:02:45.173Z",
           "generation": 288
         },
         "baseSha": null,
@@ -233984,31 +234058,80 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
+        "claim": null,
+        "baseSha": "53178083af0e8b9c85a1ad2b39b317e75e42a0a7",
+        "implementedCommit": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+        "lastPushedSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+            "detail": "218 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+            "detail": "143 passed; kinds 176 -> 190, statements 1474 -> 1457."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.company-money.unit",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.company-money-service.unit",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.workspace-services.unit",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650"
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.rust-money-snapshot-postgres.integration",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+            "detail": "5 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.supplier-payment-read-port.integration",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650"
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "8ae8de673023d2ec117ec6cf6c70eae1a5b3a650",
+            "detail": "3776 static sites; this slice removed 14."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "handoff",
+        "handoff": {
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T12:12:09.092Z",
-          "heartbeatAt": "2026-12-04T12:21:16.837Z",
-          "expiresAt": "2026-12-04T12:51:16.837Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-25T19:36:12.145Z",
-          "previousStatus": "in_progress",
+          "at": "2026-12-04T12:27:13.358Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Withholding remittance 1647->1639; next family queued"
+          "nextAction": "Finance money/profile/workspace reads native at 8ae8de673023d2ec117ec6cf6c70eae1a5b3a650; next family queued."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-4",
@@ -234021,7 +234144,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Withholding remittance 1647->1639; next family queued"
+        "nextAction": "Finance money/profile/workspace reads native at 8ae8de673023d2ec117ec6cf6c70eae1a5b3a650; next family queued."
       },
       {
         "goalId": "G4",
@@ -289078,8 +289201,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 3,
-        "ready_for_integration": 26,
+        "in_progress": 2,
+        "ready_for_integration": 27,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 624,
@@ -289088,7 +289211,7 @@
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T12:21:17.335Z",
+    "updatedAt": "2026-12-04T12:32:45.973Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
