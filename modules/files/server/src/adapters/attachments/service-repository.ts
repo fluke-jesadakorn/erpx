@@ -1,12 +1,11 @@
 import {LINK_SET_ATTACHMENT_EXISTS_SQL, LINK_SET_WHERE_EXISTS_SQL} from "../read-tail-dedupe-sql";
-import { nativeFilesRead, nativeFilesReadAll, nativeWrite } from '../native-files-command';
+import { nativeFilesGuard, nativeFilesRead, nativeFilesReadAll, nativeWrite } from '../native-files-command';
 import { hospitalityOwnerProjectionSources as legalProjectionSources } from "@erpx/legal-server/public/hospitality-owner-projection-sources";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { AttachmentSourceState, AttachmentComponentKind } from "@erpx/files-server/domain/attachments/types";
 import type { SetRow, LinkRow } from "@erpx/files-server/domain/attachments/service-models";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {SELECT_ATTACHMENT_ID_SQL} from "../read-tail-r27-source-sql";
 import {attachmentPublicationByIdSql} from "../read-tail-r31-source-sql";
 import {SANITIZATION_ATTESTED_HEAD_SQL} from "../read-tail-r40-source-sql";
@@ -902,16 +901,16 @@ export function repository(db: SqlDatabase) {
             commandId: string;
             step: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.commandId, facts.step, `EXISTS(${SANITIZATION_ATTESTED_HEAD_SQL} AND attested.created_at>=COALESCE(${changedCreatedAtSql},0))`, facts.values),
+        }) => nativeFilesGuard('files_guard_binding_sanitization', facts.commandId, facts.step, facts.values),
         bindingGuard2: (facts: {
             commandId: string;
             step: string;
             values: (string | number | null)[];
             historicalLeave: boolean;
-        }) => assertion(db, facts.commandId, facts.step, `EXISTS(SELECT 1 FROM attachment_sets WHERE id=? AND company_id=? AND target_type=? AND target_id=? AND state='draft' AND expected_target_version${facts.historicalLeave ? "<=" : "="}? AND policy_version=? AND purpose_key=? AND component_kind=? AND component_ref IS NOT DISTINCT FROM ?)`, facts.values),
+        }) => nativeFilesGuard(facts.historicalLeave ? 'files_guard_binding_set_version_le' : 'files_guard_binding_set_version', facts.commandId, facts.step, facts.values),
         bindingGuard3: (facts: {
             commandId: string;
             step: string;
             values: (string | number | null)[];
-        }) => assertion(db, facts.commandId, facts.step, `${LINK_SET_ATTACHMENT_EXISTS_SQL} AND a.company_id=s.company_id WHERE l.id=? AND l.set_id=? AND s.company_id=? AND l.state='draft' AND a.source_state='available' AND a.checksum_sha256=?)`, facts.values) };
+        }) => nativeFilesGuard('files_guard_binding_link_attachment', facts.commandId, facts.step, facts.values) };
 }

@@ -75,6 +75,22 @@ pub fn plan(
     key: &str,
     input: &FilesCommandInput,
 ) -> Result<Vec<PlannedStatement>, BusinessError> {
+    if let Some(guard) = crate::domain::files_wave1b::guard_statement(&input.kind) {
+        let operation = input.operation.as_deref().ok_or_else(invalid)?;
+        if input.values.len() != guard.bind_count {
+            return Err(invalid());
+        }
+        let statement = format!(
+            "INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)",
+            guard.condition
+        );
+        let mut values = vec![
+            serde_json::Value::String(key.to_owned()),
+            serde_json::Value::String(operation.to_owned()),
+        ];
+        values.extend(input.values.iter().cloned());
+        return Ok(vec![PlannedStatement { sql: statement, values }]);
+    }
     validate(input)?;
     let statement = sql(&input.kind).ok_or_else(invalid)?;
     let (statement, statement_values) = question_placeholders(statement, &input.values)?;

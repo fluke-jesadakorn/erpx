@@ -571,6 +571,78 @@ const SQL_RD_RECORDS_EVIDENCE_SETS: &str = "SELECT target_type FROM attachment_s
 pub const RD_LEGAL_CORPUS_SOURCE_LINK: &str = "RD_LEGAL_CORPUS_SOURCE_LINK";
 const SQL_RD_LEGAL_CORPUS_SOURCE_LINK: &str = "SELECT 1 FROM attachment_links l JOIN attachments f ON f.id=l.attachment_id WHERE l.id=$1 AND l.state='bound' AND f.company_id=$2 AND f.source_state='available' AND f.revoked_at IS NULL AND f.checksum_sha256=$3"; // binds=3
 
+
+pub struct NativeGuard { pub kind: &'static str, pub condition: &'static str, pub bind_count: usize }
+pub const FILES_GUARD_SOCIAL_PUBLISH_IMAGE: &str = "files_guard_social_publish_image";
+const GUARD_FILES_GUARD_SOCIAL_PUBLISH_IMAGE: NativeGuard = NativeGuard { kind: FILES_GUARD_SOCIAL_PUBLISH_IMAGE, condition: "EXISTS(SELECT 1 FROM attachments a JOIN upload_intents u ON u.id=a.upload_id JOIN (SELECT id,author_id,company_id,published_post_id,edit_post_id,edit_saved_version,cancelled_at,edit_post_version,comment_parent_post_id,published_comment_id FROM social_post_drafts) d ON d.id=a.owner_id WHERE a.id=? AND a.owner_type='social_draft' AND a.owner_id=? AND d.company_id=? AND a.revoked_at IS NULL AND a.media_type IN ('image/jpeg','image/png','image/webp') AND u.owner_type='social_draft' AND u.owner_id=d.id AND u.status='ready')", bind_count: 3 };
+pub const FILES_GUARD_SOCIAL_NO_PENDING_UPLOADS: &str = "files_guard_social_no_pending_uploads";
+const GUARD_FILES_GUARD_SOCIAL_NO_PENDING_UPLOADS: NativeGuard = NativeGuard { kind: FILES_GUARD_SOCIAL_NO_PENDING_UPLOADS, condition: "NOT EXISTS(SELECT 1 FROM upload_intents WHERE owner_type='social_draft' AND owner_id=? AND status IN ('pending','uploaded') AND expires_at>?)", bind_count: 2 };
+pub const FILES_GUARD_SOCIAL_RETAINED_IMAGE: &str = "files_guard_social_retained_image";
+const GUARD_FILES_GUARD_SOCIAL_RETAINED_IMAGE: NativeGuard = NativeGuard { kind: FILES_GUARD_SOCIAL_RETAINED_IMAGE, condition: "EXISTS(SELECT 1 FROM attachments a JOIN (SELECT id,author_id,company_id,published_post_id,edit_post_id,edit_saved_version,cancelled_at,edit_post_version,comment_parent_post_id,published_comment_id FROM social_post_drafts) d ON d.id=a.owner_id WHERE a.id=? AND a.owner_type='social_draft' AND (d.published_post_id=? OR (d.edit_post_id=? AND d.edit_saved_version IS NOT NULL)) AND d.company_id=? AND a.revoked_at IS NULL)", bind_count: 4 };
+pub const FILES_GUARD_SOCIAL_UPLOADED_IMAGE: &str = "files_guard_social_uploaded_image";
+const GUARD_FILES_GUARD_SOCIAL_UPLOADED_IMAGE: NativeGuard = NativeGuard { kind: FILES_GUARD_SOCIAL_UPLOADED_IMAGE, condition: "EXISTS(SELECT 1 FROM attachments a JOIN upload_intents u ON u.id=a.upload_id JOIN (SELECT id,author_id,company_id,published_post_id,edit_post_id,edit_saved_version,cancelled_at,edit_post_version,comment_parent_post_id,published_comment_id FROM social_post_drafts) d ON d.id=a.owner_id WHERE a.id=? AND a.owner_type='social_draft' AND a.owner_id=? AND d.author_id=? AND d.company_id=? AND d.edit_post_id=? AND d.edit_post_version=? AND d.edit_saved_version IS NULL AND d.cancelled_at IS NULL AND a.revoked_at IS NULL AND u.owner_type='social_draft' AND u.owner_id=d.id AND u.status='ready')", bind_count: 6 };
+pub const FILES_GUARD_SOCIAL_COMMENT_IMAGE: &str = "files_guard_social_comment_image";
+const GUARD_FILES_GUARD_SOCIAL_COMMENT_IMAGE: NativeGuard = NativeGuard { kind: FILES_GUARD_SOCIAL_COMMENT_IMAGE, condition: "EXISTS(SELECT 1 FROM attachments a JOIN (SELECT id,author_id,company_id,published_post_id,edit_post_id,edit_saved_version,cancelled_at,edit_post_version,comment_parent_post_id,published_comment_id FROM social_post_drafts) d ON d.id=a.owner_id WHERE a.id=? AND a.owner_type='social_draft' AND a.owner_id=? AND d.company_id=? AND a.revoked_at IS NULL)", bind_count: 3 };
+pub const FILES_GUARD_LEAVE_CANONICAL_COUNT: &str = "files_guard_leave_canonical_count";
+const GUARD_FILES_GUARD_LEAVE_CANONICAL_COUNT: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_CANONICAL_COUNT, condition: "(SELECT count(*) FROM attachment_sets set_row JOIN attachment_links link ON link.set_id=set_row.id JOIN attachments source ON source.id=link.attachment_id WHERE set_row.target_type='leave_request' AND set_row.target_id=? AND set_row.company_id=? AND source.company_id=set_row.company_id AND set_row.state IN ('draft','bound') AND link.state IN ('draft','bound') AND source.source_state='available')=?", bind_count: 3 };
+pub const FILES_GUARD_LEAVE_CANONICAL_EVIDENCE: &str = "files_guard_leave_canonical_evidence";
+const GUARD_FILES_GUARD_LEAVE_CANONICAL_EVIDENCE: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_CANONICAL_EVIDENCE, condition: "EXISTS(SELECT 1 FROM attachment_sets set_row JOIN attachment_links link ON link.set_id=set_row.id JOIN attachments source ON source.id=link.attachment_id WHERE set_row.target_type='leave_request' AND set_row.target_id=? AND set_row.company_id=? AND source.company_id=set_row.company_id AND set_row.state IN ('draft','bound') AND link.state IN ('draft','bound') AND source.source_state='available' AND link.id=? AND source.id=? AND set_row.purpose_key=? AND source.checksum_sha256=? AND COALESCE(source.detected_media_type,source.media_type)=? AND source.bytes=?)", bind_count: 8 };
+pub const FILES_GUARD_LEAVE_LEGACY_COUNT: &str = "files_guard_leave_legacy_count";
+const GUARD_FILES_GUARD_LEAVE_LEGACY_COUNT: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_LEGACY_COUNT, condition: "(SELECT count(*) FROM attachments source WHERE source.owner_type='leave_request' AND source.owner_id=? AND source.company_id=? AND source.revoked_at IS NULL AND source.source_state='available' AND NOT EXISTS(SELECT 1 FROM attachment_links link WHERE link.attachment_id=source.id))=?", bind_count: 3 };
+pub const FILES_GUARD_LEAVE_LEGACY_EVIDENCE: &str = "files_guard_leave_legacy_evidence";
+const GUARD_FILES_GUARD_LEAVE_LEGACY_EVIDENCE: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_LEGACY_EVIDENCE, condition: "EXISTS(SELECT 1 FROM attachments source WHERE source.id=? AND source.owner_type='leave_request' AND source.owner_id=? AND source.company_id=? AND source.revoked_at IS NULL AND source.source_state='available' AND CASE WHEN source.purpose IN ('medical_certificate','leave_supporting_photo') THEN source.purpose ELSE 'leave_supporting_photo' END=? AND source.checksum_sha256=? AND COALESCE(source.detected_media_type,source.media_type)=? AND source.bytes=? AND NOT EXISTS(SELECT 1 FROM attachment_links link WHERE link.attachment_id=source.id))", bind_count: 7 };
+pub const FILES_GUARD_LEAVE_NO_PENDING: &str = "files_guard_leave_no_pending";
+const GUARD_FILES_GUARD_LEAVE_NO_PENDING: NativeGuard = NativeGuard { kind: FILES_GUARD_LEAVE_NO_PENDING, condition: "NOT EXISTS(SELECT 1 FROM attachment_sets set_row JOIN attachment_links link ON link.set_id=set_row.id LEFT JOIN attachments source ON source.id=link.attachment_id AND source.company_id=set_row.company_id LEFT JOIN upload_intents intent ON intent.id=link.upload_intent_id AND intent.company_id=set_row.company_id WHERE set_row.target_type='leave_request' AND set_row.target_id=? AND set_row.company_id=? AND set_row.state='draft' AND link.state='draft' AND ((link.attachment_id IS NULL AND intent.id IS NOT NULL) OR (source.id IS NOT NULL AND source.source_state<>'available')))", bind_count: 2 };
+pub const FILES_GUARD_BINDING_SANITIZATION: &str = "files_guard_binding_sanitization";
+const GUARD_FILES_GUARD_BINDING_SANITIZATION: NativeGuard = NativeGuard { kind: FILES_GUARD_BINDING_SANITIZATION, condition: "EXISTS(SELECT 1 FROM attachment_events attested WHERE attested.set_id=? AND attested.company_id=? AND attested.action='sanitization.attested' AND attested.created_at>=COALESCE((SELECT max(changed.created_at) FROM attachment_events changed WHERE changed.set_id=attested.set_id AND changed.action IN ('file.reserved','link.reused','link.withdrawn')),0) ORDER BY attested.created_at DESC LIMIT 1)", bind_count: 2 };
+pub const FILES_GUARD_BINDING_SET_VERSION: &str = "files_guard_binding_set_version";
+const GUARD_FILES_GUARD_BINDING_SET_VERSION: NativeGuard = NativeGuard { kind: FILES_GUARD_BINDING_SET_VERSION, condition: "EXISTS(SELECT 1 FROM attachment_sets WHERE id=? AND company_id=? AND target_type=? AND target_id=? AND state='draft' AND expected_target_version=? AND policy_version=? AND purpose_key=? AND component_kind=? AND component_ref IS NOT DISTINCT FROM ?)", bind_count: 9 };
+pub const FILES_GUARD_BINDING_SET_VERSION_LE: &str = "files_guard_binding_set_version_le";
+const GUARD_FILES_GUARD_BINDING_SET_VERSION_LE: NativeGuard = NativeGuard { kind: FILES_GUARD_BINDING_SET_VERSION_LE, condition: "EXISTS(SELECT 1 FROM attachment_sets WHERE id=? AND company_id=? AND target_type=? AND target_id=? AND state='draft' AND expected_target_version<=? AND policy_version=? AND purpose_key=? AND component_kind=? AND component_ref IS NOT DISTINCT FROM ?)", bind_count: 9 };
+pub const FILES_GUARD_BINDING_LINK_ATTACHMENT: &str = "files_guard_binding_link_attachment";
+const GUARD_FILES_GUARD_BINDING_LINK_ATTACHMENT: NativeGuard = NativeGuard { kind: FILES_GUARD_BINDING_LINK_ATTACHMENT, condition: "EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=? AND l.set_id=? AND s.company_id=? AND l.state='draft' AND a.source_state='available' AND a.checksum_sha256=?)", bind_count: 4 };
+pub const FILES_GUARD_DOCUMENT_PAGE_COUNT: &str = "files_guard_document_page_count";
+const GUARD_FILES_GUARD_DOCUMENT_PAGE_COUNT: NativeGuard = NativeGuard { kind: FILES_GUARD_DOCUMENT_PAGE_COUNT, condition: "NOT EXISTS(SELECT 1 FROM attachment_documents WHERE attachment_id=? AND (original_checksum!=? OR page_count!=?))", bind_count: 3 };
+pub const FILES_GUARD_DOCUMENT_STORAGE: &str = "files_guard_document_storage";
+const GUARD_FILES_GUARD_DOCUMENT_STORAGE: NativeGuard = NativeGuard { kind: FILES_GUARD_DOCUMENT_STORAGE, condition: "COALESCE((SELECT COALESCE(sum(bytes),0) FROM attachment_storage_ledger WHERE company_id=? AND state IN ('reserved','stored')),0)+COALESCE((SELECT SUM(declared_bytes) FROM upload_intents WHERE company_id=? AND status='pending' AND expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint),0)+?<=COALESCE((SELECT storage_bytes FROM beta_policy WHERE company_id=?),9007199254740991)", bind_count: 4 };
+pub const FILES_GUARD_MARKETING_MEDIA: &str = "files_guard_marketing_media";
+const GUARD_FILES_GUARD_MARKETING_MEDIA: NativeGuard = NativeGuard { kind: FILES_GUARD_MARKETING_MEDIA, condition: "EXISTS(SELECT 1 FROM attachment_publications p JOIN attachment_links l ON l.id=p.source_link_id AND l.state='bound' JOIN attachment_sets s ON s.id=l.set_id AND s.company_id=p.company_id AND s.state='bound' JOIN attachments a ON a.id=l.attachment_id AND a.company_id=p.company_id AND a.source_state='available' WHERE p.id=? AND p.company_id=? AND p.state='approved' AND p.target_type='marketing_asset' AND p.target_id=? AND s.target_type=p.target_type AND s.target_id=p.target_id AND s.purpose_key='creative')", bind_count: 3 };
+pub const FILES_GUARD_COMMERCE_DELIVERY: &str = "files_guard_commerce_delivery";
+const GUARD_FILES_GUARD_COMMERCE_DELIVERY: NativeGuard = NativeGuard { kind: FILES_GUARD_COMMERCE_DELIVERY, condition: "EXISTS(SELECT 1 FROM attachments a WHERE a.id=? AND a.owner_type='commerce_order_delivery' AND a.owner_id=? AND a.purpose='proof_of_delivery' AND a.revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM attachment_links canonical WHERE canonical.attachment_id=a.id) AND NOT EXISTS(SELECT 1 FROM (SELECT \"fulfillment_id\",\"attachment_id\",\"linked_by\",\"linked_at\" FROM commerce_fulfillment_evidence) e WHERE e.attachment_id=a.id))", bind_count: 2 };
+pub const FILES_GUARD_COMMERCE_INVOICE_PAYMENT: &str = "files_guard_commerce_invoice_payment";
+const GUARD_FILES_GUARD_COMMERCE_INVOICE_PAYMENT: NativeGuard = NativeGuard { kind: FILES_GUARD_COMMERCE_INVOICE_PAYMENT, condition: "EXISTS(SELECT 1 FROM attachments WHERE id=? AND owner_type='invoice_payment' AND owner_id=? AND revoked_at IS NULL AND media_type IN ('image/jpeg','image/png','image/webp','application/pdf'))", bind_count: 2 };
+pub const FILES_GUARD_FINANCE_REVIEW_COUNT: &str = "files_guard_finance_review_count";
+const GUARD_FILES_GUARD_FINANCE_REVIEW_COUNT: NativeGuard = NativeGuard { kind: FILES_GUARD_FINANCE_REVIEW_COUNT, condition: "(SELECT count(*) FROM attachment_sets s JOIN attachment_links l ON l.set_id=s.id WHERE s.company_id=? AND s.target_type=? AND s.target_id=? AND l.state IN ('draft','bound'))=?", bind_count: 4 };
+pub const FILES_GUARD_TAX_SIGNATURE: &str = "files_guard_tax_signature";
+const GUARD_FILES_GUARD_TAX_SIGNATURE: NativeGuard = NativeGuard { kind: FILES_GUARD_TAX_SIGNATURE, condition: "EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id WHERE l.id=? AND s.company_id=? AND s.target_id=? AND s.target_type='finance_tax_identity' AND l.state='bound' AND s.state='bound' AND a.source_state='available' AND a.checksum_sha256=?)", bind_count: 4 };
+
+pub const GUARDS: &[NativeGuard] = &[
+    GUARD_FILES_GUARD_SOCIAL_PUBLISH_IMAGE,
+    GUARD_FILES_GUARD_SOCIAL_NO_PENDING_UPLOADS,
+    GUARD_FILES_GUARD_SOCIAL_RETAINED_IMAGE,
+    GUARD_FILES_GUARD_SOCIAL_UPLOADED_IMAGE,
+    GUARD_FILES_GUARD_SOCIAL_COMMENT_IMAGE,
+    GUARD_FILES_GUARD_LEAVE_CANONICAL_COUNT,
+    GUARD_FILES_GUARD_LEAVE_CANONICAL_EVIDENCE,
+    GUARD_FILES_GUARD_LEAVE_LEGACY_COUNT,
+    GUARD_FILES_GUARD_LEAVE_LEGACY_EVIDENCE,
+    GUARD_FILES_GUARD_LEAVE_NO_PENDING,
+    GUARD_FILES_GUARD_BINDING_SANITIZATION,
+    GUARD_FILES_GUARD_BINDING_SET_VERSION,
+    GUARD_FILES_GUARD_BINDING_SET_VERSION_LE,
+    GUARD_FILES_GUARD_BINDING_LINK_ATTACHMENT,
+    GUARD_FILES_GUARD_DOCUMENT_PAGE_COUNT,
+    GUARD_FILES_GUARD_DOCUMENT_STORAGE,
+    GUARD_FILES_GUARD_MARKETING_MEDIA,
+    GUARD_FILES_GUARD_COMMERCE_DELIVERY,
+    GUARD_FILES_GUARD_COMMERCE_INVOICE_PAYMENT,
+    GUARD_FILES_GUARD_FINANCE_REVIEW_COUNT,
+    GUARD_FILES_GUARD_TAX_SIGNATURE,
+]; // 21 guards
+
+pub fn is_guard(kind: &str) -> bool { GUARDS.iter().any(|guard| guard.kind == kind) }
+pub fn guard_statement(kind: &str) -> Option<&'static NativeGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
+
 /// Read kinds plan the owner SQL only; no receipt/audit/outbox write ledger.
 pub const READS: &[(&str, &str)] = &[
     (RD_PROJECT_ATTACHMENT_TARGET, SQL_RD_PROJECT_ATTACHMENT_TARGET),
@@ -834,7 +906,7 @@ const KINDS: &[&str] = &[
     RD_LEGAL_CORPUS_SOURCE_LINK,
     COMMAND_RECEIPT_KIND,
 ];
-pub fn supported(kind: &str) -> bool { is_read(kind) || KINDS.contains(&kind) }
+pub fn supported(kind: &str) -> bool { is_read(kind) || is_guard(kind) || KINDS.contains(&kind) }
 pub fn sql(kind: &str) -> Option<&'static str> {
     if let Some((_, sql)) = READS.iter().find(|(read, _)| *read == kind) { return Some(sql); }
     Some(match kind {

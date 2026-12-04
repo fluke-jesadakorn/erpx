@@ -128,6 +128,7 @@ async function dispatchPlan(
   kind: string,
   values: unknown[],
   db: import('@erpx/platform-runtime-server/public/runtime/types').SqlDatabase,
+  operation?: string,
 ): Promise<NativeResult> {
   let response: { status: number; value: unknown };
   try {
@@ -139,7 +140,7 @@ async function dispatchPlan(
         'idempotency-key': key,
         'x-erpx-context-company': companyId,
       },
-      JSON.stringify({ kind, values, now, companyId }),
+      JSON.stringify({ kind, values, now, companyId, ...(operation ? { operation } : {}) }),
       config.timeoutMs,
     );
   } catch { throw new ApiError(503, 'NATIVE_FILES_UNAVAILABLE', 'The native Files service is unavailable.'); }
@@ -200,10 +201,13 @@ export async function nativeFilesReadAll<T>(
   return { results: (outcome.all ?? []) as T[], success: true, meta: { changes: 0, duration: 0 } };
 }
 
-async function dispatch(kind: string, values: unknown[], context?: NativeContext): Promise<NativeResult> {
-  const { config, holding, companyId, key, now } = effective(kind, values, context);
+async function dispatch(kind: string, values: unknown[], context?: NativeContext, operation?: string, explicitKey?: string): Promise<NativeResult> {
+  const base = effective(kind, values, context);
+  const { config, holding, companyId, now } = base;
+  const key = explicitKey ?? base.key;
   if (!/^[a-zA-Z0-9:_-]{1,180}$/.test(key)) throw new ApiError(503, 'NATIVE_FILES_COMMAND_INVALID', 'The native Files command key is invalid.');
-  if (context?.db) return dispatchPlan(config, holding, companyId, key, now, kind, values, context.db);
+  if (context?.db) return dispatchPlan(config, holding, companyId, key, now, kind, values, context.db, operation);
+  if (operation) throw new ApiError(503, 'NATIVE_FILES_UNAVAILABLE', 'The native Files guard requires the caller unit.');
   const headers: Record<string, string> = {
     'host': new URL(holding.origin).host,
     'origin': holding.origin,
@@ -450,6 +454,8 @@ export type NativeWrite = SqlStatement & {
   readonly __nativeWrite: true;
   readonly kind: string;
   readonly values: unknown[];
+  operation?: string;
+  key?: string;
   context?: NativeContext;
   withContext(context: NativeContext): NativeWrite;
 };
@@ -466,21 +472,31 @@ export function nativeWrite(kind: string, values: unknown[]): NativeWrite {
       return descriptor;
     },
     async run<T>() {
-      const outcome = await dispatch(kind, descriptor.values, descriptor.context);
+      const outcome = await dispatch(kind, descriptor.values, descriptor.context, descriptor.operation, descriptor.key);
       return result<T>(outcome.rowsAffected ?? outcome.rows, outcome.row);
     },
     async first<T>() {
-      const outcome = await dispatch(kind, descriptor.values, descriptor.context);
+      const outcome = await dispatch(kind, descriptor.values, descriptor.context, descriptor.operation, descriptor.key);
       return (outcome.row as T) ?? null;
     },
     async all<T>() {
-      const outcome = await dispatch(kind, descriptor.values, descriptor.context);
+      const outcome = await dispatch(kind, descriptor.values, descriptor.context, descriptor.operation, descriptor.key);
       if (Array.isArray(outcome.batch))
         return { results: outcome.batch as T[], success: true, meta: { changes: outcome.rows, duration: 0 } };
       return result<T>(outcome.rowsAffected ?? outcome.rows, outcome.row);
     },
     async raw<T>() { return [] as T[]; },
   };
+  return descriptor;
+}
+
+/** Owner-planned caller-unit assertion. The Files plan route returns the fixed
+ * command_assertions INSERT for a registered guard kind; this descriptor
+ * executes it on the caller's open unit so the guard observes uncommitted rows. */
+export function nativeFilesGuard(kind: string, key: string, step: string, values: readonly unknown[]): NativeWrite {
+  const descriptor = nativeWrite(kind, [...values]) as NativeWrite & { operation?: string; key?: string };
+  descriptor.operation = step;
+  descriptor.key = key;
   return descriptor;
 }
 
