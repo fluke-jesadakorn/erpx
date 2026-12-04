@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -442,7 +443,7 @@ export function nativePpGuard(kind: string, key: string, step: string, values: r
     }
     const database = callerUnit.getStore()?.database ?? context.db;
     if (!database) return unavailable();
-    const statement = await database.prepare(data.sql).bind(...data.values.map(value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value)).run();
+    const statement = await executeNativeRun(database, { sql: data.sql, values: data.values });
     return { results: [], success: true, meta: { changes: Number(statement.meta?.changes ?? 1), duration: 0 } };
   };
   const statement: SqlStatement & {

@@ -7,6 +7,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
 
 import type {SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
 import {createQualityApplication,type QualityRepository} from '@erpx/quality-server/application/quality';
@@ -39,8 +40,8 @@ function repository(write:SqlDatabase,actor:WorkContext):QualityRepository<SqlSt
   receiptHold:async(input,now)=>{
     const statements=await nativeCustomerReturnHoldStatements(actor,input,actor.userId,now);
     const steps:SqlStatement[]=[];
-    if(statements.specGuard)steps.push(write.prepare(statements.specGuard.sql).bind(...statements.specGuard.values));
-    steps.push(write.prepare(statements.hold.sql).bind(...statements.hold.values),write.prepare(statements.notification.sql).bind(...statements.notification.values));
+    if(statements.specGuard)steps.push(nativeStatement(write,statements.specGuard));
+    steps.push(nativeStatement(write,statements.hold),nativeStatement(write,statements.notification));
     return steps;
   }
  };}
