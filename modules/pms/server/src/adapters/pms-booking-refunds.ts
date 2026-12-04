@@ -1,7 +1,5 @@
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
-import { PMS_BOOKING_PAYMENT_BY_ID_SQL } from "./pms-read-tail-r18-sql";
-import { pmsRefundPaymentJoinHeadSql } from "./pms-read-tail-r34-sql";
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { type Snapshot } from "@erpx/pms-server/public/rules/pms";
@@ -19,8 +17,7 @@ import { refundRequestContext } from "@erpx/pms-server/adapters/native-refund-co
 import { createPmsBookingRefund, type PmsBookingRefundUnit, type PmsBookingRefundRepository, type Request } from "@erpx/pms-server/application/pms-booking-refunds";
 import { holdingResources as resolveResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePmsPropertyPurchase, requirePmsFinancialRead, withPmsPropertyPurchasedTransaction } from "@erpx/pms-server/adapters/property-purchase-boundary";
-import { PMS_REFUND_NON_LOCK_HEAD_SQL } from "./pms-read-tail-r40-sql";
-import { nativePmsReadAll, PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS } from "./native-pms-read";
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS, PMS_RD_REFUND_BY_ID, PMS_RD_REFUND_PROPERTY, PMS_RD_REFUND_RECEIPTS, PMS_RD_REFUND_PAYMENT, PMS_RD_REFUND_PENDING, PMS_RD_BOOKING_PAYMENT_BY_ID } from "./native-pms-read";
 function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''): PmsBookingRefundUnit {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     void _whole;
@@ -33,7 +30,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         }) => db.prepare('SELECT * FROM pms_booking_payments WHERE id=? AND property_id=? FOR UPDATE').bind(facts.paymentId, facts.id).first<BookingPaymentRow>(),
         readPmsBookingRefundRequests: (facts: {
             requestId: `${string}-${string}-${string}-${string}-${string}`;
-        }) => db.prepare(`${PMS_REFUND_NON_LOCK_HEAD_SQL}id=?`).bind(facts.requestId).first<Request>(),
+        }) => nativePmsReadFirst<Request>(PMS_RD_REFUND_BY_ID, [facts.requestId], db),
         readPmsBookingAllocations: (facts: {
             paymentId: string;
         }) => nativePmsReadAll<{
@@ -67,10 +64,10 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             id: string;
             id2: string;
             companyId: string;
-        }) => db.prepare(`${pmsRefundPaymentJoinHeadSql('property')} WHERE (r.id=? OR p.id=?) AND p.company_id=? AND r.state='requested' ORDER BY r.created_at LIMIT 1`).bind(facts.id, facts.id2, facts.companyId).first<{
+        }) => nativePmsReadFirst<{
             id: string;
             property_id: string;
-        }>(),
+        }>(PMS_RD_REFUND_PROPERTY, [facts.id, facts.id2, facts.companyId], db),
         readWriteContext: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
         readPmsBookingRefundRequests4: (facts: {
             id: string;
@@ -87,7 +84,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         }) => write('pms_w012', [facts.userId, facts.fact1, facts.payment_id]),
         readPmsRecords: (facts: {
             companyId: string;
-        }) => db.prepare(`${pmsRefundPaymentJoinHeadSql('fullReceipt')} WHERE p.company_id=? ORDER BY r.created_at DESC LIMIT 100`).bind(facts.companyId).all<{
+        }) => nativePmsReadAll<{
             id: string;
             payment_id: string;
             property_id: string;
@@ -98,11 +95,11 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             reason: string;
             created_at: number;
             needs_receipt_recovery: boolean;
-        }>(),
+        }>(PMS_RD_REFUND_RECEIPTS, [facts.companyId], db),
         readPmsBookingPayments2: (facts: {
             requestId: string;
             companyId: string;
-        }) => db.prepare(`SELECT p.* FROM pms_booking_payments p JOIN pms_booking_refund_requests r ON r.payment_id=p.id WHERE r.id=? AND p.company_id=? AND p.status='refund_review' AND r.state='requested'`).bind(facts.requestId, facts.companyId).first<BookingPaymentRow>(),
+        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_REFUND_PAYMENT, [facts.requestId, facts.companyId], db),
         readWriteContext2: () => db.prepare(PMS_WRITE_CONTEXT_SQL).bind().first(),
         readPmsBookingPayments3: (facts: {
             id: string;
@@ -119,10 +116,10 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         readPmsBookingRefundRequests5: (facts: {
             id: string;
             id2: string;
-        }) => db.prepare(`${PMS_REFUND_NON_LOCK_HEAD_SQL}(id=? OR payment_id=?) AND state IN ('approved','processing','requires_action') ORDER BY created_at`).bind(facts.id, facts.id2).all<Request>(),
+        }) => nativePmsReadAll<Request>(PMS_RD_REFUND_PENDING, [facts.id, facts.id2], db),
         readPmsBookingPayments4: (facts: {
             payment_id: string;
-        }) => db.prepare(PMS_BOOKING_PAYMENT_BY_ID_SQL).bind(facts.payment_id).first<BookingPaymentRow>(),
+        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.payment_id], db),
         insertPmsBookingRefundAttempts: (facts: {
             id: string;
             generation: number;

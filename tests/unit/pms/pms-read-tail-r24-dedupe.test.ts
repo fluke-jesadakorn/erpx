@@ -26,7 +26,8 @@ describe('pms read-tail r24 byte-identical pms_records projection prefix dedupe'
   it('routes every call site through the shared fragment with no inline literal', async () => {
     const pms = await src(PMS);
     const repo = await src(REPO);
-    expect(pms.split('PMS_RECORDS_PROJECTION_PREFIX_SQL').length - 1).toBe(5); // import + 4 uses
+    expect(pms.split('PMS_RECORDS_PROJECTION_PREFIX_SQL').length - 1).toBe(0);
+    expect(pms).toContain('PMS_RD_RESERVATION_COMMAND_RECORDS');
     expect(repo.split('PMS_RECORDS_PROJECTION_PREFIX_SQL').length - 1).toBe(4); // import + 5 uses after the dashboard native cut
     expect(pms).not.toContain(PREFIX);
     expect(repo).not.toContain(PREFIX);
@@ -53,7 +54,7 @@ describe('pms read-tail r24 byte-identical pms_records projection prefix dedupe'
   it('lowers the pms owner SELECT KPI strictly below the r23 after=435 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(194);
+    expect(count).toBe(190);
     expect(count).toBeLessThan(435);
   });
 });

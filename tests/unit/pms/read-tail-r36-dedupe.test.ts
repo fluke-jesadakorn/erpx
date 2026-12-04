@@ -147,8 +147,8 @@ describe('pms read-tail r36 point-read head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(194);
-    expect(bare).toBe(195);
+    expect(spaced).toBe(190);
+    expect(bare).toBe(191);
     expect(spaced).toBeLessThan(332);
   });
 });

@@ -1,6 +1,5 @@
 import { assertPmsProviderAuthority } from "@erpx/pms-server/adapters/provider-authority";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
-import { PMS_STRIPE_REFUND_COLUMNS_SQL } from "./pms-read-tail-r22-sql";
 import { PMS_STRIPE_PAYMENT_ID_HEAD_SQL } from "./pms-read-tail-r37-sql";
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
@@ -110,9 +109,9 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         readPmsStripePayments7: (facts: {
             fact0: number;
             fact1: number;
-        }) => db.prepare(`${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} state IN ('requested','pending') OR (state='cancelled' AND provider_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20`).bind(facts.fact0, facts.fact1).all<{
+        }) => nativePmsReadAll<{
             id: string;
-        }>(),
+        }>(PMS_RD_STRIPE_PENDING, [facts.fact0, facts.fact1], db),
         updatePmsStripePayments8: (facts: {
             id: string;
         }) => write('pms_w058', [facts.id]),
@@ -215,7 +214,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
         }) => write('pms_w071', [facts.now, facts.id]),
         readPmsStripePayments15: (facts: {
             companyId: string;
-        }) => db.prepare(`${PMS_STRIPE_REFUND_COLUMNS_SQL} WHERE company_id=? AND refund_state IS NOT NULL ORDER BY updated_at DESC LIMIT 100`).bind(facts.companyId).all<{
+        }) => nativePmsReadAll<{
             id: string;
             property_id: string;
             guest_account_id: string;
@@ -225,7 +224,7 @@ function unit(db: SqlDatabase, _whole?: TransactionalSqlDatabase, companyId = ''
             last_error: string | null;
             refund_reason: string | null;
             payer_email: string | null;
-        }>(),
+        }>(PMS_RD_STRIPE_REFUNDS, [facts.companyId], db),
         readPmsStripePayments16: (facts: {
             id: string;
             companyId: string;
@@ -271,4 +270,4 @@ export function pmsStripeRefundsForFinance(actor: WorkContext) { return applicat
 export function recoverPmsStripeRefund(db: TransactionalSqlDatabase, actor: WorkContext, id: string, reason: string, payerEmail?: string) { return application.recoverPmsStripeRefund(repository(db, actor.companyId), actor, id, reason, payerEmail); }
 import { pmsCounterPaymentFacts } from "@erpx/pos-server/public/pms-counter-payment-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadFirst, PMS_RD_STRIPE_PAYMENT_BY_ID, PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, PMS_RD_STRIPE_PAYMENT_PROPERTY, PMS_RD_STRIPE_PAYMENT_KEY } from './native-pms-read';
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_STRIPE_PAYMENT_BY_ID, PMS_RD_STRIPE_PAYMENT_BY_ID_COMPANY, PMS_RD_STRIPE_PAYMENT_PROPERTY, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_STRIPE_PENDING, PMS_RD_STRIPE_REFUNDS } from './native-pms-read';

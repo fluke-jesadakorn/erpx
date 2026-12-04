@@ -2,8 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import { executeNativeBatch, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
  * Strict owner transport for the mounted PMS `command-plan` read route.
@@ -160,6 +160,48 @@ export const PMS_RD_OPERATION_RELATED_RECORDS = 'pms_rd_operation_related_record
  * and no lock path; the caller runs them on its already-open unit. */
 export const PMS_RD_OPERATIONS_PAGE = 'pms_rd_operations_page';
 export const PMS_RD_SECTION_PAGE = 'pms_rd_section_page';
+/** Native successors of the owner-local `pms.ts` import-balance and booking
+ * payment probe reads. Fixed SQL with two/one positional binds, no
+ * ledger/receipt/outbox and no lock/refund path; caller runs them on its unit. */
+export const PMS_RD_IMPORT_BALANCES = 'pms_rd_import_balances';
+export const PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING = 'pms_rd_booking_payment_probe_property_pending';
+export const PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING = 'pms_rd_booking_payment_probe_reservation_pending';
+export const PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED = 'pms_rd_booking_payment_probe_reservation_confirmed';
+/** Native successor of the owner-local `readPmsReservationCommand` records
+ * union. Fixed SQL with eight positional binds, no ledger/receipt/outbox and no
+ * lock/refund path; caller runs it on its already-open unit. */
+export const PMS_RD_RESERVATION_COMMAND_RECORDS = 'pms_rd_reservation_command_records';
+/** Native successors of the owner-local booking-refund point/join reads. Fixed
+ * SQL with one/two/three positional binds, no ledger/receipt/outbox and no
+ * lock/refund decision; the caller runs them on its already-open unit. The four
+ * FOR UPDATE reads stay inline in the caller's TypeScript unit. */
+export const PMS_RD_REFUND_BY_ID = 'pms_rd_refund_by_id';
+export const PMS_RD_REFUND_PROPERTY = 'pms_rd_refund_property';
+export const PMS_RD_REFUND_RECEIPTS = 'pms_rd_refund_receipts';
+export const PMS_RD_REFUND_PAYMENT = 'pms_rd_refund_payment';
+export const PMS_RD_REFUND_PENDING = 'pms_rd_refund_pending';
+export const PMS_RD_BOOKING_PAYMENT_BY_ID = 'pms_rd_booking_payment_by_id';
+/** Native successors of the owner-local counter-payment pending/refund reads.
+ * Fixed SQL with two/one positional binds, no ledger/receipt/outbox and no
+ * lock/refund decision; the caller runs them on its already-open unit. */
+export const PMS_RD_STRIPE_PENDING = 'pms_rd_stripe_pending';
+export const PMS_RD_STRIPE_REFUNDS = 'pms_rd_stripe_refunds';
+/** Native successor of the owner-local booking guest-email join read. Fixed
+ * SQL with two positional binds, no ledger/receipt/outbox and no lock/refund
+ * path; caller runs it on its already-open booking unit. */
+export const PMS_RD_BOOKING_GUEST_EMAIL = 'pms_rd_booking_guest_email';
+/** Native successor of the owner-local booking refund-brief join read. Fixed
+ * SQL with one positional bind, no ledger/receipt/outbox and no lock/refund
+ * decision; caller runs it on its already-open unit. */
+export const PMS_RD_REFUND_BRIEF = 'pms_rd_refund_brief';
+/** Native successor of the owner-local hospitality-rollout list read. Fixed SQL
+ * with one positional bind, no ledger/receipt/outbox and no lock path; caller
+ * runs it on its already-open unit. */
+export const PMS_RD_ROLLOUT_LIST = 'pms_rd_rollout_list';
+/** Native caller-unit guards for owner-local assertion conditions. The guard
+ * condition is selected by the Rust allow-list and handed to the unchanged
+ * Workflow assertion path on the caller's open unit. */
+export const PMS_GUARD_ROLLOUT_VERSION = 'pms_guard_rollout_version';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PMS_NATIVE_READ_UNAVAILABLE', 'The native PMS read service is unavailable.');
@@ -199,16 +241,24 @@ function configuration(): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
- * the kind selects the SQL; only routing-scoped values cross the wire. */
-export async function nativePmsReadAll<T>(
+type Planned = Readonly<{ sql: string; values: unknown[] }>;
+type GuardContext = { db?: SqlDatabase; companyId?: string; key?: string; now?: number };
+export type PmsGuard = SqlStatement & {
+  readonly __nativeWrite: true;
+  withContext(next: GuardContext): PmsGuard;
+};
+
+/** Plan an owner read or guard in Rust. Only the allow-listed kind and
+ * routing-scoped values cross the wire; no SQL is accepted from a caller. */
+async function plan(
   kind: string,
   values: readonly unknown[],
-  db: SqlDatabase,
-): Promise<SqlResult<T>> {
+  operation?: string,
+  suppliedKey?: string,
+): Promise<Planned> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'pms-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const key = suppliedKey ?? 'pms-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/pms/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
@@ -224,7 +274,7 @@ export async function nativePmsReadAll<T>(
           'cache-control': 'no-cache',
           'idempotency-key': key,
         },
-        body: JSON.stringify({ kind, values }),
+        body: JSON.stringify({ kind, values, ...(operation ? { operation } : {}) }),
       },
       config.timeoutMs,
     );
@@ -241,11 +291,20 @@ export async function nativePmsReadAll<T>(
   const payload = await response.json().catch((): unknown => null);
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
-  const planned = statements.map((statement: unknown) => {
-    if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
-    return { sql: statement.sql, values: statement.values };
-  });
-  const results = await executeNativeBatch<T>(db, planned);
+  const statement = statements[0];
+  if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
+  return { sql: statement.sql, values: statement.values };
+}
+
+/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
+ * the kind selects the SQL; only routing-scoped values cross the wire. */
+export async function nativePmsReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const planned = await plan(kind, values);
+  const results = await executeNativeBatch<T>(db, [planned]);
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -257,4 +316,31 @@ export async function nativePmsReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativePmsReadAll<T>(kind, values, db);
   return result.results[0] ?? null;
+}
+
+/** Plan one owner guard condition and run its assertion insert on the caller's
+ * open unit. The condition is selected by the Rust allow-list; this bridge
+ * accepts no SQL from a caller and has no TypeScript fallback. */
+export function nativePmsGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+): PmsGuard {
+  const context: GuardContext = {};
+  let bound = [...values];
+  const run = async (): Promise<SqlResult> => {
+    if (!context.db) return unavailable();
+    return executeNativeRun(context.db, await plan(kind, bound, step, context.key ?? key));
+  };
+  const descriptor: PmsGuard = {
+    __nativeWrite: true,
+    withContext(next: GuardContext) { Object.assign(context, next); return descriptor; },
+    bind(...extra: unknown[]) { bound = [...bound, ...extra]; return descriptor; },
+    async run<T = Record<string, unknown>>() { return await run() as SqlResult<T>; },
+    async first<T = Record<string, unknown>>(): Promise<T | null> { await run(); return null; },
+    async all<T = Record<string, unknown>>() { const result = await run(); return { ...result, results: [] as T[] }; },
+    async raw<T = unknown[]>() { await run(); return [] as T[]; },
+  };
+  return descriptor;
 }

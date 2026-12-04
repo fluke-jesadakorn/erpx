@@ -438,6 +438,8 @@ fn front_desk_selection(request: &Request) -> Result<PmsFrontDeskSelection, Busi
 struct NativeReadCommand {
     kind: String,
     values: Vec<serde_json::Value>,
+    #[serde(default)]
+    operation: Option<String>,
 }
 
 fn plan_read_command(bytes: &[u8]) -> Result<NativeReadCommand, BusinessError> {
@@ -455,10 +457,11 @@ fn plan_read_command(bytes: &[u8]) -> Result<NativeReadCommand, BusinessError> {
     Ok(command)
 }
 
-/// Browser-facing caller-unit read plan. The kind is resolved against the
-/// owner's native read registry; the exact SQL is returned for the caller to
-/// prepare and run on its own already-open unit. No SQL is accepted from the
-/// wire, no write ledger is touched and nothing is executed here.
+/// Browser-facing caller-unit read/guard plan. The kind is resolved against the
+/// owner's native read and guard registries; the exact SQL (or assertion insert
+/// built from a fixed guard condition) is returned for the caller to prepare and
+/// run on its own already-open unit. No SQL is accepted from the wire, no write
+/// ledger is touched and nothing is executed here.
 async fn plan_read(
     State(state): State<Arc<PmsHttpState>>,
     Path(slug): Path<String>,
@@ -474,8 +477,22 @@ async fn plan_read(
             .await
             .map_err(|_| malformed())?;
         let command = plan_read_command(&bytes)?;
-        if !crate::adapters::native_read_sql::is_read(&command.kind) {
-            return Err(malformed());
+        if let Some(guard) = crate::adapters::native_read_sql::guard_statement(&command.kind) {
+            let operation = command.operation.as_deref().ok_or_else(malformed)?;
+            if operation.is_empty() || operation.len() > 120 {
+                return Err(malformed());
+            }
+            if command.values.len() != guard.bind_count {
+                return Err(malformed());
+            }
+            let key = unique_header(&headers, HeaderName::from_static("idempotency-key"))?
+                .filter(|value| !value.is_empty() && value.len() <= 200)
+                .ok_or_else(malformed)?;
+            let mut values = vec![serde_json::json!(key), serde_json::json!(operation)];
+            values.extend(command.values.iter().cloned());
+            return Ok(serde_json::json!({
+                "statements": [{ "sql": format!("INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)", guard.condition), "values": values }]
+            }));
         }
         let statement = crate::adapters::native_read_sql::read_statement(&command.kind)
             .ok_or_else(malformed)?;

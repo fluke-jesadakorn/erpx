@@ -217,8 +217,8 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(194);
-    expect(bare).toBe(195);
+    expect(spaced).toBe(190);
+    expect(bare).toBe(191);
     expect(spaced).toBeLessThan(292);
     expect(bare).toBeLessThan(294);
   });

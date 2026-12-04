@@ -101,8 +101,8 @@ describe('pms read-tail r52 dead-export retirement', () => {
       spaced += count(text, 'SELECT ');
       bare += count(text, 'SELECT');
     }
-    expect(spaced).toBe(194);
-    expect(bare).toBe(195);
+    expect(spaced).toBe(190);
+    expect(bare).toBe(191);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

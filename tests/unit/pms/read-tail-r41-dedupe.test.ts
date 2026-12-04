@@ -92,11 +92,11 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
 
   it('routes all five call sites through the helpers and removes inline heads', async () => {
     const bk = await src('adapters/pms-booking.ts');
-    expect(bk.split("pmsGuestIdJoinSql('email')").length - 1).toBe(1);
+    expect(bk.split("pmsGuestIdJoinSql('email')").length - 1).toBe(0);
     expect(bk.split("pmsGuestIdJoinSql('reservationEmail')").length - 1).toBe(1);
     expect(bk.split(HEAD.guestEmail).length - 1).toBe(0);
     expect(bk.split(HEAD.guestReservation).length - 1).toBe(0);
-    expect(bk).toContain('.bind(facts.reservation_id, facts.property_id)');
+    expect(bk).toContain('PMS_RD_BOOKING_GUEST_EMAIL, [facts.reservation_id, facts.property_id], db');
     expect(bk).toContain('facts.number, facts.email)');
 
     const rr = await src('adapters/pms/read-repository.ts');
@@ -118,6 +118,8 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
     const roll = await src('adapters/hospitality-rollout.ts');
     expect(roll).not.toContain('pmsRolloutReadyExistsSql');
     expect(roll).toContain('PMS_RD_ROLLOUT_SETUP_READY, [companyId], db');
+    expect(roll).toContain('PMS_RD_ROLLOUT_LIST, [companyId], write');
+    expect(roll).toContain('nativePmsGuard(PMS_GUARD_ROLLOUT_VERSION');
   });
 
   it('leaves finance transfer tail, locks, native registry and r17-r40 helpers untouched', async () => {
@@ -145,8 +147,8 @@ describe('pms read-tail r41 guest-join, property-scope and rollout-exists dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(194);
-    expect(bare).toBe(195);
+    expect(spaced).toBe(190);
+    expect(bare).toBe(191);
     expect(spaced).toBeLessThan(302);
   });
 });

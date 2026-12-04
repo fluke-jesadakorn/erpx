@@ -30,12 +30,13 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
     }
   });
 
-  it('routes every stripe refund reader through the shared columns with no inline literal', async () => {
-    for (const name of STRIPE_CALL_SITES) {
+  it('retires the counter refund list to the native read and keeps the other column readers shared', async () => {
+    for (const [name, uses] of [[STRIPE_CALL_SITES[0], 0], [STRIPE_CALL_SITES[1], 2], [STRIPE_CALL_SITES[2], 2]] as const) {
       const text = await src(name);
-      expect(text.split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(2); // import + use
+      expect(text.split('PMS_STRIPE_REFUND_COLUMNS_SQL').length - 1).toBe(uses);
       expect(text).not.toContain(STRIPE_REFUND);
     }
+    expect(await src(STRIPE_CALL_SITES[0])).toContain('PMS_RD_STRIPE_REFUNDS');
   });
 
   it('routes every rollout reader through the shared fragments with no inline literal', async () => {
@@ -70,7 +71,7 @@ describe('pms read-tail r22 byte-identical fragment dedupe', () => {
   it('lowers the pms owner SELECT KPI strictly below the r21 after=474 baseline', async () => {
     let count = 0;
     for (const file of await tsFiles(dir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(194);
+    expect(count).toBe(190);
     expect(count).toBeLessThan(474);
   });
 });

@@ -1,9 +1,7 @@
 import {decodePmsRecord,type PmsStoredRecord} from "@erpx/pms-server/domain/stored-record";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
 import { PMS_STRIPE_REFUND_COLUMNS_SQL } from "./pms-read-tail-r22-sql";
-import { PMS_RECORDS_PROJECTION_PREFIX_SQL } from "./pms-read-tail-r24-sql";
 import { PMS_IDS_JSONB_MEMBER_SQL } from "./pms-read-tail-r26-sql";
-import { pmsBookingPaymentIdProbeSql } from "./pms-read-tail-r29-sql";
 import { pmsRefundPaymentJoinHeadSql } from "./pms-read-tail-r34-sql";
 import { PMS_PROPERTY_POINT_HEAD_SQL } from "./pms-read-tail-r36-sql";
 import { pmsBookingEmailPendingSql } from "./pms-read-tail-r43-sql";
@@ -57,7 +55,7 @@ import { pmsPosFacts } from "@erpx/pos-server/public/pms-command-facts";
 import { pmsWorkflowFacts } from "@erpx/workflow-server/public/pms-command-facts";
 import { pmsFilesFacts } from "@erpx/files-server/public/pms-command-facts";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT } from "./native-pms-read";
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_POSTING_CHARGE, PMS_RD_POSTING_BY_RECORD, PMS_RD_CHARGE_CORRECTION_PENDING, PMS_RD_GUEST_COMMAND_RECORD, PMS_RD_STAY_COMMAND, PMS_RD_CASHIER_COMMAND, PMS_RD_POS_COMMAND, PMS_RD_NIGHT_COMMAND, PMS_RD_HOUSEKEEPING_COMMAND, PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS, PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS, PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT, PMS_RD_IMPORT_BALANCES, PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, PMS_RD_RESERVATION_COMMAND_RECORDS } from "./native-pms-read";
 function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<SqlStatement> {
         const write = (kind: string, values: unknown[]): any => nativePmsOwnerWrite(companyId, kind, values);
     const identity_access = pmsIdentityAccessFacts(db);
@@ -242,12 +240,10 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         readPmsImportBalances: (facts: {
             id: string;
             guestAccountId: string;
-        }) => db.prepare(`SELECT b.finance_invoice_id id,b.amount_minor total FROM pms_import_balances b
-    JOIN pms_records r ON r.id=b.entry_id AND r.property_id=b.property_id
-    WHERE b.property_id=? AND r.data_json::jsonb->>'guestAccountId'=? AND b.pocket='due' AND b.finance_invoice_id IS NOT NULL ORDER BY b.source_key`).bind(facts.id, facts.guestAccountId).all<{
+        }) => nativePmsReadAll<{
             id: string;
             total: number;
-        }>(),
+        }>(PMS_RD_IMPORT_BALANCES, [facts.id, facts.guestAccountId], db),
         readPmsDocuments2: (facts: {
             id: string;
             guestAccountId: string;
@@ -385,17 +381,17 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         updateFinanceBankTransactions: facts => finance.updateFinanceBankTransactions(facts),
         readPmsBookingPayments: (facts: {
             id: string;
-        }) => db.prepare(pmsBookingPaymentIdProbeSql('property_id', 'payment_pending')).bind(facts.id).first(),
+        }) => nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT_PROBE_PROPERTY_PENDING, [facts.id], db),
         readPmsBookingAllocations: (facts: {
             id: string;
             toGuestAccountId: string;
         }) => nativePmsReadFirst<{ id: string }>(PMS_RD_BOOKING_ALLOCATION_EXISTS, [facts.id, facts.toGuestAccountId], db),
         readPmsBookingPayments2: (facts: {
             reservationId: string;
-        }) => db.prepare(pmsBookingPaymentIdProbeSql('reservation_id', 'payment_pending')).bind(facts.reservationId).first(),
+        }) => nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_PENDING, [facts.reservationId], db),
         readPmsBookingPayments3: (facts: {
             reservationId: string;
-        }) => db.prepare(pmsBookingPaymentIdProbeSql('reservation_id', 'confirmed')).bind(facts.reservationId).first(),
+        }) => nativePmsReadFirst(PMS_RD_BOOKING_PAYMENT_PROBE_RESERVATION_CONFIRMED, [facts.reservationId], db),
         readAttachmentPublications: facts => files.readAttachmentPublications(facts),
         readPosConnections3: facts => pos.readPosConnections3(facts),
         updatePmsBookingEmails: (facts: {
@@ -509,12 +505,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
         readPmsConfiguration: (arg0: string) => readPmsConfiguration(db, arg0),
         readAllPmsRecords: (arg0: string) => readAllPmsRecords(db, arg0),
         readPmsInventoryCommand: (propertyId: string) => readPmsInventoryCommand(db,propertyId),
-        readPmsReservationCommand:(propertyId:string,guestId:string,source:string,externalRef:string)=>db.prepare(`
-          ${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? AND kind IN ('room_type','room','rate','block','item','credit')
-          UNION ALL ${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? AND kind='stay' AND data_json::jsonb->>'state' IN ('reserved','in_house')
-          UNION ALL ${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? AND kind='guest' AND id=?
-          UNION ALL ${PMS_RECORDS_PROJECTION_PREFIX_SQL} WHERE property_id=? AND kind='reservation' AND ?<>'' AND data_json::jsonb->>'source'=? AND data_json::jsonb->>'externalRef'=?
-          ORDER BY id`).bind(propertyId,propertyId,propertyId,guestId,propertyId,externalRef,source,externalRef).all<PmsStoredRecord>().then(rows=>rows.results.map(decodePmsRecord)),
+        readPmsReservationCommand:(propertyId:string,guestId:string,source:string,externalRef:string)=>nativePmsReadAll<PmsStoredRecord>(PMS_RD_RESERVATION_COMMAND_RECORDS, [propertyId,propertyId,propertyId,guestId,propertyId,externalRef,source,externalRef], db).then(rows=>rows.results.map(decodePmsRecord)),
         readPmsHousekeepingCommand:(propertyId:string,targetId:string,targetKind:'task'|'room')=>nativePmsReadAll<PmsStoredRecord>(PMS_RD_HOUSEKEEPING_COMMAND, [propertyId,targetKind,targetId,propertyId], db)
             .then(rows=>rows.results.map(decodePmsRecord)),
         readPmsStayCommand: (propertyId, targetId, targetKind, guestId, guestAccountId, roomId) => nativePmsReadAll<PmsStoredRecord>(PMS_RD_STAY_COMMAND, [propertyId, targetId, targetKind, guestId, guestAccountId, roomId], db)

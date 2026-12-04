@@ -19,12 +19,9 @@ const HEADS = {
 
 const SITES: { file: string; variant: keyof typeof HEADS; tail: string; full: string }[] = [
   { file: 'adapters/pos-stripe-facts.ts', variant: 'requestId', tail: ' WHERE r.provider_id=? AND p.company_id=? AND p.account_id=? AND p.livemode=?', full: `${HEADS.requestId} WHERE r.provider_id=? AND p.company_id=? AND p.account_id=? AND p.livemode=?` },
-  { file: 'adapters/pms-booking.ts', variant: 'brief', tail: ' WHERE p.reservation_id=? ORDER BY r.created_at DESC', full: `${HEADS.brief} WHERE p.reservation_id=? ORDER BY r.created_at DESC` },
   { file: 'adapters/hospitality-day-controls.ts', variant: 'count', tail: " WHERE p.property_id=? AND p.company_id=?\n    AND (r.state='failed' OR (r.state IN ('approved','processing','requires_action') AND r.last_error IS NOT NULL))\n    AND to_char(to_timestamp(r.created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?", full: `${HEADS.count} WHERE p.property_id=? AND p.company_id=?\n    AND (r.state='failed' OR (r.state IN ('approved','processing','requires_action') AND r.last_error IS NOT NULL))\n    AND to_char(to_timestamp(r.created_at/1000.0) AT TIME ZONE ?,'YYYY-MM-DD')<=?` },
   { file: 'adapters/pms/record-details.ts', variant: 'detail', tail: ' WHERE r.id=? AND p.company_id=?', full: `${HEADS.detail} WHERE r.id=? AND p.company_id=?` },
   { file: 'adapters/pms.ts', variant: 'detailReceipt', tail: ' WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100', full: `${HEADS.detailReceipt} WHERE p.company_id=? AND p.property_id=? ORDER BY r.created_at DESC LIMIT 100` },
-  { file: 'adapters/pms-booking-refunds.ts', variant: 'property', tail: " WHERE (r.id=? OR p.id=?) AND p.company_id=? AND r.state='requested' ORDER BY r.created_at LIMIT 1", full: `${HEADS.property} WHERE (r.id=? OR p.id=?) AND p.company_id=? AND r.state='requested' ORDER BY r.created_at LIMIT 1` },
-  { file: 'adapters/pms-booking-refunds.ts', variant: 'fullReceipt', tail: ' WHERE p.company_id=? ORDER BY r.created_at DESC LIMIT 100', full: `${HEADS.fullReceipt} WHERE p.company_id=? ORDER BY r.created_at DESC LIMIT 100` },
 ];
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -49,11 +46,10 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     }
   });
 
-  it('keeps the recovery fragment byte-identical at both receipt sites', () => {
-    for (const full of [SITES[4].full, SITES[6].full]) {
-      expect(full.split(F).length - 1).toBe(1);
-      expect(full).toContain(`, ${F} FROM pms_booking_refund_requests r`);
-    }
+  it('keeps the recovery fragment byte-identical at the remaining receipt site', () => {
+    const receipt = SITES.find(site => site.variant === 'detailReceipt');
+    expect(receipt?.full.split(F).length).toBe(2);
+    expect(receipt?.full).toContain(`, ${F} FROM pms_booking_refund_requests r`);
     expect(F.split('SELECT 1').length - 1).toBe(1);
   });
 
@@ -63,12 +59,20 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
     }
   });
 
-  it('routes all seven call sites through the helper and removes the inline heads', async () => {
+  it('routes every remaining call site through the helper and removes the inline heads', async () => {
     for (const site of SITES) {
       const text = await src(site.file);
       expect(text).toContain(`pmsRefundPaymentJoinHeadSql('${site.variant}')`);
       expect(text).not.toContain(HEADS[site.variant]);
     }
+    const refunds = await src('adapters/pms-booking-refunds.ts');
+    expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('property')");
+    expect(refunds).not.toContain("pmsRefundPaymentJoinHeadSql('fullReceipt')");
+    expect(refunds).toContain('PMS_RD_REFUND_PROPERTY');
+    expect(refunds).toContain('PMS_RD_REFUND_RECEIPTS');
+    const booking = await src('adapters/pms-booking.ts');
+    expect(booking).not.toContain("pmsRefundPaymentJoinHeadSql('brief')");
+    expect(booking).toContain('PMS_RD_REFUND_BRIEF');
   });
 
   it('leaves locks, r17-r33 fragments and the native read registry untouched', async () => {
@@ -89,8 +93,8 @@ describe('pms read-tail r34 refund/payment join-head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(194);
-    expect(bare).toBe(195);
+    expect(spaced).toBe(190);
+    expect(bare).toBe(191);
     expect(spaced).toBeLessThan(344);
   });
 });

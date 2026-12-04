@@ -1,8 +1,6 @@
 import {hydratePmsReceiptAllocationCredits} from "./pms";
 import { PMS_WRITE_CONTEXT_SQL } from "./pms-read-tail-r17-sql";
-import { PMS_BOOKING_PAYMENT_BY_ID_SQL } from "./pms-read-tail-r18-sql";
 import { PMS_PURCHASE_CLOCK_CTE_SQL } from "./pms-read-tail-r27-sql";
-import { pmsRefundPaymentJoinHeadSql } from "./pms-read-tail-r34-sql";
 import { PMS_PROPERTY_POINT_HEAD_SQL } from "./pms-read-tail-r36-sql";
 import { PMS_BOOKING_PAYMENT_ID_HEAD_SQL } from "./pms-read-tail-r37-sql";
 import { pmsGuestIdJoinSql } from "./pms-read-tail-r41-sql";
@@ -34,7 +32,7 @@ import { pmsPropertyPurchaseAllowed, pmsPropertyPurchaseFlags, requirePmsPropert
 import { pmsPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { purchasedCapabilityPredicate } from "@erpx/commercial-server/public/purchased-capability-sql";
 import { nativePmsOwnerWrite } from "@erpx/pms-ui/public/native-pms";
-import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN } from "./native-pms-read";
+import { nativePmsReadAll, nativePmsReadFirst, PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING, PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH, PMS_RD_BOOKING_TOKEN, PMS_RD_BOOKING_PAYMENT_BY_ID, PMS_RD_BOOKING_GUEST_EMAIL, PMS_RD_REFUND_BRIEF } from "./native-pms-read";
 export async function bookingEnv(): Promise<BookingEnv> {
     const env = await runtimeEnv();
     return {
@@ -167,13 +165,13 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         }) => write('pms_w030', [facts.key, facts.id, facts.digest, facts.id2, facts.now, facts.fact5]),
         readPmsBookingPayments1: (facts: {
             id: string;
-        }) => db.prepare(PMS_BOOKING_PAYMENT_BY_ID_SQL).bind(facts.id).first<BookingPaymentRow>(),
+        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.id], db),
         readPmsRecords1: (facts: {
             reservation_id: string;
             property_id: string;
-        }) => db.prepare(`${pmsGuestIdJoinSql('email')} WHERE r.id=? AND r.property_id=?`).bind(facts.reservation_id, facts.property_id).first<{
+        }) => nativePmsReadFirst<{
             email: string;
-        }>(),
+        }>(PMS_RD_BOOKING_GUEST_EMAIL, [facts.reservation_id, facts.property_id], db),
         writePmsBookingPayments2: (facts: {
             id: string;
             url: string;
@@ -182,7 +180,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         }) => write('pms_w031', [facts.id, facts.url, facts.fact2, facts.id2]),
         readPmsBookingPayments2: (facts: {
             id: string;
-        }) => db.prepare(PMS_BOOKING_PAYMENT_BY_ID_SQL).bind(facts.id).first<BookingPaymentRow>(),
+        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.id], db),
         readPmsBookingReceipts2: (facts: {
             reservation_id: string;
             id: string;
@@ -191,7 +189,7 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         }>(PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT, [facts.reservation_id, facts.id], db),
         readPmsBookingPayments3: (facts: {
             id: string;
-        }) => db.prepare(PMS_BOOKING_PAYMENT_BY_ID_SQL).bind(facts.id).first<BookingPaymentRow>(),
+        }) => nativePmsReadFirst<BookingPaymentRow>(PMS_RD_BOOKING_PAYMENT_BY_ID, [facts.id], db),
         writePmsBookingPayments3: (facts: {
             paymentIntentId: string;
             now: number;
@@ -263,12 +261,12 @@ function unit(db: SqlDatabase, whole?: TransactionalSqlDatabase, companyId = '')
         }>(PMS_RD_BOOKING_TOKEN, [facts.fact0, facts.now], db),
         readPmsBookingRefundRequests1: (facts: {
             id: string;
-        }) => db.prepare(`${pmsRefundPaymentJoinHeadSql('brief')} WHERE p.reservation_id=? ORDER BY r.created_at DESC`).bind(facts.id).all<{
+        }) => nativePmsReadAll<{
             id: string;
             amount_minor: number;
             state: string;
             reason: string;
-        }>(),
+        }>(PMS_RD_REFUND_BRIEF, [facts.id], db),
         readPmsDocuments1: (facts: {
             id: string;
             id2: string;

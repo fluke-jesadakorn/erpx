@@ -25,15 +25,13 @@ describe('pms read-tail r18 byte-identical point-read dedupe', () => {
     expect((await src(SHARED)).split(SQL).length - 1).toBe(1);
   });
 
-  it('routes every call site through the shared fragment and leaves no inline literal', async () => {
-    let usages = 0;
+  it('retires every point-read call site to the native booking-payment kind', async () => {
     for (const name of CALL_SITES) {
       const text = await src(name);
-      usages += text.split(CONST).length - 1;
+      expect(text).not.toContain(CONST);
+      expect(text).toContain('PMS_RD_BOOKING_PAYMENT_BY_ID');
       expect(text).not.toContain(`'${SQL}'`);
     }
-    // one import + 3 call sites in pms-booking.ts, one import + 1 call site in refunds = 6
-    expect(usages).toBe(6);
   });
 
   it('keeps the fragment read-only and leaves FOR UPDATE locks untouched', async () => {
@@ -50,7 +48,7 @@ describe('pms read-tail r18 byte-identical point-read dedupe', () => {
     // r19 deduped the two 4x import-batches/postings projection fragments below r18 after=487;
     // r20 deduped the 3x pms_properties and 3x pms_records projections below r19 after=481.
     // r21 deduped the 4x parameterized recipient cross-join fragment below r20 after=477.
-    expect(count).toBe(194);
+    expect(count).toBe(190);
     expect(count).toBeLessThan(490);
   });
 });

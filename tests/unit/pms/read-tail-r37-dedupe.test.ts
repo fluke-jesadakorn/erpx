@@ -19,13 +19,6 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const ORIGINALS = [
   {
     file: 'adapters/pms-stripe.ts',
-    full: "SELECT id FROM pms_stripe_payments WHERE state IN ('requested','pending') OR (state='cancelled' AND provider_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20",
-    sha256: 'b02889b513bc456d72ceebbd43a006b44df6eca1677365784eafa7ee871dc93a',
-    recomposed: `${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} state IN ('requested','pending') OR (state='cancelled' AND provider_id IS NOT NULL AND updated_at<? AND expires_at>?) ORDER BY updated_at LIMIT 20`,
-    routed: '${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} state IN (',
-  },
-  {
-    file: 'adapters/pms-stripe.ts',
     full: "SELECT id FROM pms_stripe_payments WHERE refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20",
     sha256: '605799c7cc4be71d300032859a7ad0f80416b4ca23f26c8b2b36ae510a05c6d5',
     recomposed: `${PMS_STRIPE_PAYMENT_ID_HEAD_SQL} refund_state IN ('approved','processing','requires_action') ORDER BY updated_at LIMIT 20`,
@@ -91,7 +84,7 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
     expect(PMS_BOOKING_PAYMENT_ID_HEAD_SQL).toBe(BOOKING);
   });
 
-  it('recomposes all seven original SQL literals byte-for-byte with unchanged binds', () => {
+  it('recomposes the six retained original SQL literals byte-for-byte with unchanged binds', () => {
     for (const oracle of ORIGINALS) {
       expect(sha256(oracle.full)).toBe(oracle.sha256);
       expect(oracle.recomposed).toBe(oracle.full);
@@ -99,12 +92,13 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
     }
   });
 
-  it('routes all seven call sites through the shared heads and removes inline heads', async () => {
+  it('routes every retained call site through the shared heads and removes inline heads', async () => {
     for (const oracle of ORIGINALS) {
       expect(await src(oracle.file), oracle.routed).toContain(oracle.routed);
     }
     const stripe = await src('adapters/pms-stripe.ts');
-    expect(stripe.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(3); // import + 2 uses
+    expect(stripe.split('PMS_STRIPE_PAYMENT_ID_HEAD_SQL').length - 1).toBe(2); // import + 1 retained use
+    expect(stripe).toContain('PMS_RD_STRIPE_PENDING');
     expect(stripe.split(STRIPE).length - 1).toBe(0);
     const booking = await src('adapters/pms-booking.ts');
     expect(booking.split('PMS_BOOKING_PAYMENT_ID_HEAD_SQL').length - 1).toBe(3); // import + 2 uses
@@ -144,8 +138,8 @@ describe('pms read-tail r37 payment-id head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(194);
-    expect(bare).toBe(195);
+    expect(spaced).toBe(190);
+    expect(bare).toBe(191);
     expect(spaced).toBeLessThan(328);
   });
 });
