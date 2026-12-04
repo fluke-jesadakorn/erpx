@@ -68,11 +68,11 @@ describe('Projects read-tail r41 closed clock head family', () => {
 
   test('locks, native SQL and cross-owner projections are excluded and unchanged', () => {
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('SELECT id FROM staff_projects WHERE id=? AND company_id=? FOR SHARE');
-    expect(st).toContain('SELECT id FROM assignments WHERE id=? FOR SHARE');
+    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
     const po = src('package-obligations.ts');
-    expect(po).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(po).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     const fr = src('final-root-owner-projection-sources.ts');
@@ -96,7 +96,7 @@ describe('Projects read-tail r41 closed clock head family', () => {
     // helper, one inline in the collaboration audience CTE) delegate to one
     // closed universal head: 74-2+1 = 73. Cross-owner final-root projections,
     // locks and native SQL keep their own literals and are not folded.
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(74);
   });
 });

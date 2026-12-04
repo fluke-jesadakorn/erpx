@@ -85,16 +85,15 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
 
   test('locks, FOR clauses, spaced JOINs and native sources stay untouched', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,');
-    expect(obl).toContain('staff_project_handoffs,command_receipts IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     const scheduled = src('scheduled-tasks.ts');
-    expect(scheduled).toContain('FOR UPDATE OF t');
-    expect(scheduled).toContain('FOR SHARE');
-    expect(src('task-purchases.ts')).toContain(' FOR UPDATE');
+    expect(scheduled).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(scheduled).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(src('executive-evidence-chains.ts')).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
     expect(src('executive-main-evidence-sources.ts')).toContain('const milestoneEvidenceSelect =');
     expect(readFileSync(resolve(srcRoot, 'adapters/project_actuals.rs'), 'utf8')).toContain('FROM staff_project_cost_allocations');
@@ -112,7 +111,7 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
     walk(srcRoot);
     // r36 left 93. r37 Rank1 folds the four fact UNION arms into one closed
     // helper (-3) and Rank2 folds three NOT EXISTS proofs into notExistsRow (-2).
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

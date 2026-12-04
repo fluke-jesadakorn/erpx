@@ -154,16 +154,15 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
 
   test('locks, native sources and prior helpers stay untouched', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,');
-    expect(obl).toContain('staff_project_handoffs,command_receipts IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     const scheduled = src('scheduled-tasks.ts');
-    expect(scheduled).toContain('FOR UPDATE OF t');
-    expect(scheduled).toContain('FOR SHARE');
-    expect(src('task-purchases.ts')).toContain(' FOR UPDATE');
+    expect(scheduled).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(scheduled).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     for (const [file, symbol] of [
       ['read-tail-r23.ts', 'projectAssignmentAuthorityReadSql'],
       ['read-tail-r27.ts', 'projectMemberExistsSql'],
@@ -192,7 +191,7 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
     // r37 left 88. r38 Rank1 folds five member EXISTS witnesses into one closed
     // helper (-4) and Rank2 folds four evidence heads into one closed super-head
     // (-3): 88-7 = 81. Rank3 keeps its tail inline; r43 folds only the closed head.
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

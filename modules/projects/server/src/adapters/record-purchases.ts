@@ -10,6 +10,7 @@ import {projectsPackageEnforcementMode,readPurchasedAccess} from "@erpx/commerci
 import {projectPurchaseControls} from "@erpx/projects-server/adapters/purchases";
 import {projectTaskPurchaseAccess} from "@erpx/projects-server/adapters/task-purchases";
 import {scopeBindProjection} from './read-tail-r39';
+import {nativeProjectReadFirst,PROJECTS_RD_NATIVE_SOURCE_IDENTITY} from './native-projects-read';
 
 const sourceKinds="('project','staff_project','project_milestone','project_work_log','project_actual_time','project_cost_allocation','project_handoff')";
 /** Byte-identical native-source identity probe shared by the records/staff/inbox
@@ -38,7 +39,7 @@ export async function projectSourceReadScope(database:SqlDatabase,actor:WorkCont
 export async function requireProjectWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  if(await projectsPackageEnforcementMode()==='disabled')return;
  if(moduleId==='projects'){const controls=await projectPurchaseControls(database,actor);if(controls&&!controls['projects.wbs'].history)throw new ApiError(403,'PACKAGE_REQUIRED','Projects history is unavailable.');}
- const exists=await database.prepare(nativeSourceIdentity('native','id=?')).bind(id).first();
+ const exists=await nativeProjectReadFirst<Record<string,unknown>>(PROJECTS_RD_NATIVE_SOURCE_IDENTITY,[id],database);
  if(!exists)return;
  const mode=await projectsPackageEnforcementMode();if(mode==='shadow'){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'projects.wbs'});return;}
  const visible=visibleSource(actor,'record.id','record.company_id');

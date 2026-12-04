@@ -7,20 +7,20 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {projectsPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {projectPurchaseSourceHead} from './read-tail-r32';
-import {staffTaskPointHead} from './read-tail-r34';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {deferProjectOwnerCheck,inProjectOwnerUnit,projectPurchaseControls,readReceiptOperation,requireProjectPurchasedRead,withProjectPurchasedCommand} from "@erpx/projects-server/adapters/purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativeProjectReadFirst,PROJECTS_RD_TASK_IMAGE} from './native-projects-read';
+import {nativeProjectLock,nativeProjectReadFirst,PROJECTS_LOCK_TASK_SOURCE,PROJECTS_RD_TASK_IMAGE,PROJECTS_RD_TASK_SOURCE} from './native-projects-read';
 
 type TaskSource={id:string;company_id:string;branch_id:string|null;department_id:string|null;creator_user_id:string;assignee_user_id:string;project_id:string|null;template_id:string|null;schedule_id:string|null;state:string;version:number};
 const taskCommands=new WeakMap<SqlDatabase,{id:string;userId:string}>();
 export function projectTaskOwnsAttachmentAction(database:SqlDatabase,actor:StaffActor,id:string){const command=taskCommands.get(database);return command?.id===id&&command.userId===actor.userId;}
 async function taskSource(database:SqlDatabase,actor:StaffActor,id:string,lock=false){
- return database.prepare(`${staffTaskPointHead('id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version')}${lock?' FOR UPDATE':''}`)
-  .bind(id,actor.companyId).first<TaskSource>();
+ return lock
+  ? (await nativeProjectLock(PROJECTS_LOCK_TASK_SOURCE,[id,actor.companyId],database)).first<TaskSource>()
+  : nativeProjectReadFirst<TaskSource>(PROJECTS_RD_TASK_SOURCE,[id,actor.companyId],database);
 }
 /** Actual task.project_id chooses this foundation. Ordinary Work/routine tasks
  * keep their owner; a requested project label never licenses an existing task. */

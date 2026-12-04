@@ -69,10 +69,11 @@ describe('Projects read-tail r29 ordered image aggregate head dedupe', () => {
     // Lock statements and forced-lock reads remain byte-identical.
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('scheduled-tasks.ts')).toContain('FOR UPDATE OF t');
-    expect(src('scheduled-tasks.ts')).toContain('FOR SHARE');
-    expect(src('task-purchases.ts')).toContain("${lock?' FOR UPDATE':''}");
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(untouchedInvariants()).toBe(true);
   });
 
@@ -87,7 +88,7 @@ describe('Projects read-tail r29 ordered image aggregate head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
   });
 });
 

@@ -115,19 +115,20 @@ describe('Projects read-tail r40 universal projection head family', () => {
 
   test('callers keep their locks, binds and trailing SQL', () => {
     const tp = src('task-purchases.ts');
-    expect(tp).toContain('${lock?\' FOR UPDATE\':\'\'}');
-    expect(tp).toContain('.bind(id,actor.companyId).first<TaskSource>()');
+    expect(tp).toContain('PROJECTS_RD_TASK_SOURCE');
+    expect(tp).toContain('PROJECTS_LOCK_TASK_SOURCE');
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('FOR UPDATE OF t');
-    expect(st).toContain('FOR SHARE');
-    expect(st).toContain('.bind(target.id,target.companyId).first<{project_id:string|null;version:number;');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(st).toContain('.first<{project_id:string|null;version:number;');
+    expect(src('package-obligations.ts')).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    // Call sites still compose the named wrappers directly.
-    expect(tp).toContain("import {staffTaskPointHead} from './read-tail-r34';");
-    expect(st).toContain('staffTaskPointHead,staffProjectByRefHead');
+    // Native source and lock kinds replaced the staffTaskPointHead renderers.
+    expect(tp).not.toContain('staffTaskPointHead(');
+    expect(st).not.toContain('staffTaskPointHead');
     expect(src('attachments-policy-facts.ts')).toContain('PROJECTS_RD_ATTACHMENT_PROJECT_DESCRIPTOR');
     expect(src('project-id-source.ts')).toContain('projectPointReadHead(\'project_id\',table,\'company_id\')');
   });
@@ -161,7 +162,7 @@ describe('Projects read-tail r40 universal projection head family', () => {
     // r39 left 76. Three named heads (one inline SELECT each) delegate to one
     // closed universal head: 76-3+1 = 74. r44 folds the last cross-owner
     // final-root projection head into that same universal head (66->65).
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(76);
   });
 });
@@ -221,7 +222,7 @@ describe('Projects read-tail r44 final-root projection family', () => {
     };
     walk(srcRoot);
     // Five evaluation read SELECT tokens moved into the native contract.
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(65);
   });
 });
@@ -287,7 +288,7 @@ describe('Projects read-tail r45 bare-projection head family', () => {
     };
     walk(srcRoot);
     // Current TS SELECT total: 52 after the native Projects owner-read family.
-    expect(total).toBe(52);
+    expect(total).toBe(49);
     expect(total).toBeLessThan(62);
   });
 });

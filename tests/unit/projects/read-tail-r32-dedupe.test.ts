@@ -57,12 +57,12 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     expect(src('package-obligations.ts')).toContain('export const projectReceiptEventProof=');
     expect(src('executive-milestone-cohort.ts')).toContain('projectOwnerOrMemberColumnSql');
     const alert = src('scheduled-tasks.ts');
-    expect(alert).toContain('FOR UPDATE OF t');
-    expect(alert).toContain('FOR SHARE');
+    expect(alert).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(alert).toContain('PROJECTS_LOCK_PROJECT_SHARE');
     expect(alert).toContain("projectPurchaseSourceHead('project_alert_clock','project_alert_source','1')");
     expect(alert).not.toContain('SELECT 1 FROM staff_projects project_alert_source CROSS JOIN project_alert_clock');
-    expect(src('task-purchases.ts')).toContain("${lock?' FOR UPDATE':''}");
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('package-obligations.ts')).toContain('projectReceiptEventProof');
     expect(src('project-read-projections.ts')).toContain('projectOwnerOrMemberColumnSql');
@@ -79,6 +79,6 @@ describe('Projects read-tail r32 purchase-source head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
   });
 });

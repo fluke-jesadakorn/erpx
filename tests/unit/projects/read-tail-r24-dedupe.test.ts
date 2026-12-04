@@ -67,9 +67,9 @@ function locksUntouched(): boolean {
   const alert = src('scheduled-tasks.ts');
   const task = src('task-purchases.ts');
   return alert.includes('companyPurchaseReadLocks(database,target.companyId)')
-    && alert.includes('"SELECT id FROM staff_projects WHERE id=? AND company_id=? FOR SHARE"')
-    && alert.includes('"SELECT id FROM assignments WHERE id=? FOR SHARE"')
-    && alert.includes('FOR UPDATE OF t')
+    && alert.includes('PROJECTS_LOCK_PROJECT_SHARE')
+    && alert.includes('PROJECTS_LOCK_ASSIGNMENT_SHARE')
+    && alert.includes('PROJECTS_LOCK_ALERT_SOURCE')
     && task.includes('taskSource(database,actor,command.id,true)')
     && task.includes('workContextGuards(database,actor,key)')
     && task.includes('iamMutationGuards(database,actor,key)')

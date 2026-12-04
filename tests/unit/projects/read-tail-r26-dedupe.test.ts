@@ -44,7 +44,7 @@ describe('Projects read-tail r26 package-actual proof guard family dedupe', () =
     expect(obligations).toContain('export const projectRowsSql=');
     expect(obligations).toContain('const tableRowsSql=`SELECT * FROM `;');
     expect(obligations).toContain('export const projectAssignmentScopeSql=');
-    expect(obligations).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones');
+    expect(obligations).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
 
     const defs = src('project-read-projections.ts');
     for (const kept of ['projectTaskOwnerSql', 'projectTaskMemberSql', 'projectOwnerOrMemberSql',
@@ -61,9 +61,9 @@ describe('Projects read-tail r26 package-actual proof guard family dedupe', () =
     expect(chains).toContain('JOIN (${financeProjectionSources.finance_journal_lines}) l ON l.id=a.journal_line_id');
     expect(chains).toContain('JOIN (${sourceSql}) p ON p.id=l.project_id AND p.company_id=l.company_id');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('scheduled-tasks.ts')).toContain('FOR UPDATE OF t');
-    expect(src('task-purchases.ts')).toContain("${lock?' FOR UPDATE':''}");
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
   });
 
   test('retirement:ts-statements is 74 after r40 (BEFORE=81)', () => {
@@ -77,7 +77,7 @@ describe('Projects read-tail r26 package-actual proof guard family dedupe', () =
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
   });
 });
 

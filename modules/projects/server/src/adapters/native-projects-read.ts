@@ -2,19 +2,19 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
-import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
 
 /**
  * Strict owner transport for the native Projects `command-plan` read route.
  *
- * The axum owner plans the exact statement for a registered read or guard kind;
- * this bridge emits no SQL, accepts no SQL from a caller, and executes the
- * returned statement on the caller's already-open unit so the read observes
- * uncommitted effects in the caller's serializable transaction. Read kinds
- * carry no receipt/audit/outbox ledger. Missing configuration or any configured
- * failure fails closed with no TypeScript fallback.
+ * The axum owner plans the exact statement for a registered read, guard or
+ * lock kind; this bridge emits no SQL, accepts no SQL from a caller, and
+ * executes the returned statement on the caller's already-open unit so the
+ * read observes uncommitted effects and the lock keeps the caller's order and
+ * scope. Read kinds carry no receipt/audit/outbox ledger. Missing configuration
+ * or any configured failure fails closed with no TypeScript fallback.
  */
 type Holding = Readonly<{ host: string; origin: string; holdingSlug: string; holdingId: string }>;
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
@@ -31,6 +31,24 @@ export const PROJECTS_RD_ATTACHMENT_PROJECT_OWNER = 'projects_rd_attachment_proj
 export const PROJECTS_RD_COLLABORATION_HOME_PROJECTS = 'projects_rd_collaboration_home_projects';
 export const PROJECTS_RD_ASSIGNMENT_VERSION = 'projects_rd_assignment_version';
 export const PROJECTS_RD_TASK_PROJECT_ID = 'projects_rd_task_project_id';
+export const PROJECTS_RD_PURCHASE_TARGET_MILESTONE = 'projects_rd_purchase_target_milestone';
+export const PROJECTS_RD_PURCHASE_TARGET_WORK_LOG = 'projects_rd_purchase_target_work_log';
+export const PROJECTS_RD_PURCHASE_TARGET_WORK_DATE = 'projects_rd_purchase_target_work_date';
+export const PROJECTS_RD_PURCHASE_TARGET_ALLOCATION = 'projects_rd_purchase_target_allocation';
+export const PROJECTS_RD_PURCHASE_TARGET_COST_LINE = 'projects_rd_purchase_target_cost_line';
+export const PROJECTS_RD_PURCHASE_TARGET_HANDOFF = 'projects_rd_purchase_target_handoff';
+export const PROJECTS_RD_PURCHASE_ASSIGNMENT_AUTHORITY = 'projects_rd_purchase_assignment_authority';
+export const PROJECTS_RD_METRIC_ASSIGNMENT_AUTHORITY = 'projects_rd_metric_assignment_authority';
+export const PROJECTS_RD_TASK_SOURCE = 'projects_rd_task_source';
+export const PROJECTS_RD_NATIVE_SOURCE_IDENTITY = 'projects_rd_native_source_identity';
+
+/** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
+export const PROJECTS_LOCK_ALERT_SOURCE = 'projects_lock_alert_source';
+export const PROJECTS_LOCK_PROJECT_SHARE = 'projects_lock_project_share';
+export const PROJECTS_LOCK_ASSIGNMENT_SHARE = 'projects_lock_assignment_share';
+export const PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE = 'projects_lock_project_members_share_exclusive';
+export const PROJECTS_LOCK_PACKAGE_OBLIGATIONS = 'projects_lock_package_obligations';
+export const PROJECTS_LOCK_TASK_SOURCE = 'projects_lock_task_source';
 
 /** Guard-kind ids shared with the Rust guard registry in `native_guard_sql.rs`. */
 export const PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION = 'projects_guard_attachment_project_version';
@@ -122,9 +140,7 @@ export async function nativeProjectReadAll<T>(
   values: readonly unknown[],
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
-  const planned = await plan(kind, values);
-  const results = await executeNativePlan<T>(db, [planned]);
-  return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+  return executeNativeAll<T>(db, await plan(kind, values));
 }
 
 /** Run a single-row owner read and return its first row (or null). The retired
@@ -135,8 +151,19 @@ export async function nativeProjectReadFirst<T>(
   values: readonly unknown[],
   db: SqlDatabase,
 ): Promise<T | null> {
-  const result = await nativeProjectReadAll<T>(kind, values, db);
-  return result.results[0] ?? null;
+  return executeNativeFirst<T>(db, await plan(kind, values));
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it on the caller's open
+ * unit. The caller batches or runs the returned statement, preserving lock
+ * order, transaction scope and result shape. */
+export async function nativeProjectLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  if (!/^projects_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return nativeStatement(db, await plan(kind, values));
 }
 
 /**

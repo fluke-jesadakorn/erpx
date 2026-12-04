@@ -55,9 +55,9 @@ describe('Projects read-tail r42 closed row-source head family', () => {
 
   test('locks, native SQL and cross-owner projections are excluded and unchanged', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones');
-    expect(src('scheduled-tasks.ts')).toContain('SELECT id FROM staff_projects WHERE id=? AND company_id=? FOR SHARE');
-    expect(src('scheduled-tasks.ts')).toContain('FOR UPDATE OF t');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ALERT_SOURCE');
     expect(src('final-root-owner-projection-sources.ts')).toContain(
       'const quotedProjection = (columns: string, relation: string) => selectProjectionFrom(columns, relation);');
     // The folded head region emits no write, lock or native text.
@@ -90,7 +90,7 @@ describe('Projects read-tail r42 closed row-source head family', () => {
     // projects source and the settlement table prefix) now share one closed head:
     // 73-2+1 = 72. Locks, native SQL and cross-owner projections keep their own
     // literals and are not folded.
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(73);
   });
 });

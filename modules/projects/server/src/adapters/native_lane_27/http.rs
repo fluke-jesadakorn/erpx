@@ -167,11 +167,15 @@ fn plan_target(state: &LaneState, headers: &HeaderMap, slug: &str) -> Result<(),
     Ok(())
 }
 
-/// Resolve an allow-listed owner statement. Reads and guard conditions share
-/// the plan route; fragments, locks and unknown kinds are never resolvable.
+/// Resolve an allow-listed owner statement. Reads, guard conditions and fixed
+/// caller-unit locks share the plan route; fragments and unknown kinds are
+/// never resolvable.
 fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
     if let Some(read) = crate::adapters::native_read_sql::read_statement(kind) {
         return Some((read.sql, read.bind_count));
+    }
+    if let Some(lock) = crate::adapters::native_lock_sql::lock_statement(kind) {
+        return Some((lock.sql, lock.bind_count));
     }
     crate::adapters::native_guard_sql::guard_statement(kind)
         .map(|guard| (guard.condition, guard.bind_count))
@@ -538,7 +542,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_route_resolves_only_registered_reads_and_guards() {
+    fn plan_route_resolves_only_registered_reads_guards_and_locks() {
         let (sql, binds) =
             planned_statement(crate::adapters::native_read_sql::RD_TASK_ALERT_IMAGE).unwrap();
         assert!(sql.starts_with("SELECT "));
@@ -548,8 +552,13 @@ mod tests {
                 .unwrap();
         assert!(condition.starts_with("EXISTS(SELECT 1"));
         assert_eq!(binds, 3);
+        let (lock, binds) =
+            planned_statement(crate::adapters::native_lock_sql::PROJECTS_LOCK_ALERT_SOURCE).unwrap();
+        assert!(lock.ends_with("FOR UPDATE OF t"));
+        assert_eq!(binds, 2);
         assert!(planned_statement("projects_rd_unknown").is_none());
         assert!(planned_statement("projects_guard_unknown").is_none());
+        assert!(planned_statement("projects_lock_unknown").is_none());
     }
 
     #[test]

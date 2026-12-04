@@ -134,6 +134,51 @@ const READ_TASK_PROJECT_ID: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+/// Native successors of the fixed Projects purchase-target, assignment
+/// authority and native-source identity reads. The permission literal in the
+/// two authority statements is a positional bind now (the only SQL change);
+/// every relation, predicate, alias, whitespace byte and bind order is the
+/// retired TypeScript literal's.
+pub const RD_PURCHASE_TARGET_MILESTONE: &str = "projects_rd_purchase_target_milestone";
+const SQL_RD_PURCHASE_TARGET_MILESTONE: &str = "SELECT id,company_id,project_id FROM staff_project_milestones WHERE company_id=? AND id=?";
+const READ_RD_PURCHASE_TARGET_MILESTONE: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_TARGET_MILESTONE, sql: SQL_RD_PURCHASE_TARGET_MILESTONE, bind_count: 2 };
+
+pub const RD_PURCHASE_TARGET_WORK_LOG: &str = "projects_rd_purchase_target_work_log";
+const SQL_RD_PURCHASE_TARGET_WORK_LOG: &str = "SELECT id,company_id,project_id,user_id FROM staff_project_work_logs WHERE company_id=? AND id=?";
+const READ_RD_PURCHASE_TARGET_WORK_LOG: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_TARGET_WORK_LOG, sql: SQL_RD_PURCHASE_TARGET_WORK_LOG, bind_count: 2 };
+
+pub const RD_PURCHASE_TARGET_WORK_DATE: &str = "projects_rd_purchase_target_work_date";
+const SQL_RD_PURCHASE_TARGET_WORK_DATE: &str = "SELECT id,company_id,project_id,user_id FROM staff_project_work_logs WHERE company_id=? AND project_id=? AND work_date=? AND iam_same_person(user_id,?,company_id)";
+const READ_RD_PURCHASE_TARGET_WORK_DATE: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_TARGET_WORK_DATE, sql: SQL_RD_PURCHASE_TARGET_WORK_DATE, bind_count: 4 };
+
+pub const RD_PURCHASE_TARGET_ALLOCATION: &str = "projects_rd_purchase_target_allocation";
+const SQL_RD_PURCHASE_TARGET_ALLOCATION: &str = "SELECT id,company_id,project_id,journal_line_id,created_by FROM staff_project_cost_allocations WHERE company_id=? AND id=?";
+const READ_RD_PURCHASE_TARGET_ALLOCATION: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_TARGET_ALLOCATION, sql: SQL_RD_PURCHASE_TARGET_ALLOCATION, bind_count: 2 };
+
+pub const RD_PURCHASE_TARGET_COST_LINE: &str = "projects_rd_purchase_target_cost_line";
+const SQL_RD_PURCHASE_TARGET_COST_LINE: &str = "SELECT id,company_id,project_id,journal_line_id,created_by FROM staff_project_cost_allocations WHERE company_id=? AND project_id=? AND journal_line_id=?";
+const READ_RD_PURCHASE_TARGET_COST_LINE: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_TARGET_COST_LINE, sql: SQL_RD_PURCHASE_TARGET_COST_LINE, bind_count: 3 };
+
+pub const RD_PURCHASE_TARGET_HANDOFF: &str = "projects_rd_purchase_target_handoff";
+const SQL_RD_PURCHASE_TARGET_HANDOFF: &str = "SELECT id,company_id,project_id,source_project_version,recipient_id,prepared_by FROM staff_project_handoffs WHERE company_id=? AND id=?";
+const READ_RD_PURCHASE_TARGET_HANDOFF: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_TARGET_HANDOFF, sql: SQL_RD_PURCHASE_TARGET_HANDOFF, bind_count: 2 };
+
+pub const RD_PURCHASE_ASSIGNMENT_AUTHORITY: &str = "projects_rd_purchase_assignment_authority";
+const SQL_RD_PURCHASE_ASSIGNMENT_AUTHORITY: &str = "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,?)\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_scope.department_id)) allowed FROM\n (SELECT ?::text company_id,?::text branch_id,?::text department_id) project_scope";
+const READ_RD_PURCHASE_ASSIGNMENT_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_PURCHASE_ASSIGNMENT_AUTHORITY, sql: SQL_RD_PURCHASE_ASSIGNMENT_AUTHORITY, bind_count: 7 };
+
+pub const RD_METRIC_ASSIGNMENT_AUTHORITY: &str = "projects_rd_metric_assignment_authority";
+const SQL_RD_METRIC_ASSIGNMENT_AUTHORITY: &str = "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,?)\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) project_metric_scope";
+const READ_RD_METRIC_ASSIGNMENT_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_METRIC_ASSIGNMENT_AUTHORITY, sql: SQL_RD_METRIC_ASSIGNMENT_AUTHORITY, bind_count: 7 };
+
+pub const RD_TASK_SOURCE: &str = "projects_rd_task_source";
+const SQL_RD_TASK_SOURCE: &str = "SELECT id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version FROM staff_tasks WHERE id=? AND company_id=?";
+const READ_RD_TASK_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_TASK_SOURCE, sql: SQL_RD_TASK_SOURCE, bind_count: 2 };
+
+pub const RD_NATIVE_SOURCE_IDENTITY: &str = "projects_rd_native_source_identity";
+const SQL_RD_NATIVE_SOURCE_IDENTITY: &str = "SELECT 1 FROM (SELECT id,id project_id,company_id,'project' kind,'projects.wbs' capability,NULL::text source_user_id FROM staff_projects\n UNION ALL SELECT id,project_id,company_id,'milestone','projects.wbs',NULL::text FROM staff_project_milestones\n UNION ALL SELECT id,project_id,company_id,'work_log','projects.time',user_id FROM staff_project_work_logs\n UNION ALL SELECT id,project_id,company_id,'allocation','projects.costs',NULL::text FROM staff_project_cost_allocations\n UNION ALL SELECT id,project_id,company_id,'handoff','projects.handover',NULL::text FROM staff_project_handoffs\n UNION ALL SELECT id,project_id,company_id,'task','projects.tasks',NULL::text FROM staff_tasks WHERE project_id IS NOT NULL) native WHERE id=?";
+const READ_RD_NATIVE_SOURCE_IDENTITY: NativeReadStatement = NativeReadStatement { kind: RD_NATIVE_SOURCE_IDENTITY, sql: SQL_RD_NATIVE_SOURCE_IDENTITY, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
     READ_FINAL_ROOT_MEMBERS,
     READ_FINAL_ROOT_PROJECTS,
@@ -148,6 +193,16 @@ const READS: &[NativeReadStatement] = &[
     READ_COLLABORATION_HOME_PROJECTS,
     READ_ASSIGNMENT_VERSION,
     READ_TASK_PROJECT_ID,
+    READ_RD_PURCHASE_TARGET_MILESTONE,
+    READ_RD_PURCHASE_TARGET_WORK_LOG,
+    READ_RD_PURCHASE_TARGET_WORK_DATE,
+    READ_RD_PURCHASE_TARGET_ALLOCATION,
+    READ_RD_PURCHASE_TARGET_COST_LINE,
+    READ_RD_PURCHASE_TARGET_HANDOFF,
+    READ_RD_PURCHASE_ASSIGNMENT_AUTHORITY,
+    READ_RD_METRIC_ASSIGNMENT_AUTHORITY,
+    READ_RD_TASK_SOURCE,
+    READ_RD_NATIVE_SOURCE_IDENTITY,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -269,6 +324,73 @@ mod tests {
             assert_eq!(read.bind_count, binds, "{kind}");
             assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
         }
+    }
+
+    #[test]
+    fn purchase_and_identity_reads_match_retired_literals_and_binds() {
+        let cases = [
+            (
+                RD_PURCHASE_TARGET_MILESTONE,
+                "SELECT id,company_id,project_id FROM staff_project_milestones WHERE company_id=? AND id=?",
+                2usize,
+            ),
+            (
+                RD_PURCHASE_TARGET_WORK_LOG,
+                "SELECT id,company_id,project_id,user_id FROM staff_project_work_logs WHERE company_id=? AND id=?",
+                2,
+            ),
+            (
+                RD_PURCHASE_TARGET_WORK_DATE,
+                "SELECT id,company_id,project_id,user_id FROM staff_project_work_logs WHERE company_id=? AND project_id=? AND work_date=? AND iam_same_person(user_id,?,company_id)",
+                4,
+            ),
+            (
+                RD_PURCHASE_TARGET_ALLOCATION,
+                "SELECT id,company_id,project_id,journal_line_id,created_by FROM staff_project_cost_allocations WHERE company_id=? AND id=?",
+                2,
+            ),
+            (
+                RD_PURCHASE_TARGET_COST_LINE,
+                "SELECT id,company_id,project_id,journal_line_id,created_by FROM staff_project_cost_allocations WHERE company_id=? AND project_id=? AND journal_line_id=?",
+                3,
+            ),
+            (
+                RD_PURCHASE_TARGET_HANDOFF,
+                "SELECT id,company_id,project_id,source_project_version,recipient_id,prepared_by FROM staff_project_handoffs WHERE company_id=? AND id=?",
+                2,
+            ),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, literal, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+        }
+
+        // The only SQL change in the authority pair is the permission literal
+        // becoming the fourth positional bind; everything else is the exact
+        // retired r23 render.
+        let purchase = read_statement(RD_PURCHASE_ASSIGNMENT_AUTHORITY).expect("purchase authority");
+        assert_eq!(purchase.bind_count, 7);
+        assert!(purchase.sql.starts_with("SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_scope.company_id\n"));
+        assert!(purchase.sql.contains("AND iam_role_allows(g.role,g.company_id,?)\n"));
+        assert!(purchase.sql.ends_with("allowed FROM\n (SELECT ?::text company_id,?::text branch_id,?::text department_id) project_scope"));
+        let metric = read_statement(RD_METRIC_ASSIGNMENT_AUTHORITY).expect("metric authority");
+        assert_eq!(metric.bind_count, 7);
+        assert!(metric.sql.contains("g.company_id=project_metric_scope.company_id\n"));
+        assert!(metric.sql.ends_with("allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) project_metric_scope"));
+
+        let task = read_statement(RD_TASK_SOURCE).expect("task source");
+        assert_eq!(task.bind_count, 2);
+        assert_eq!(
+            task.sql,
+            "SELECT id,company_id,branch_id,department_id,creator_user_id,assignee_user_id,project_id,template_id,schedule_id,state,version FROM staff_tasks WHERE id=? AND company_id=?"
+        );
+
+        let identity = read_statement(RD_NATIVE_SOURCE_IDENTITY).expect("native source identity");
+        assert_eq!(identity.bind_count, 1);
+        assert_eq!(identity.sql.len(), 729);
+        assert!(identity.sql.starts_with("SELECT 1 FROM (SELECT id,id project_id,company_id,'project' kind,'projects.wbs' capability,NULL::text source_user_id FROM staff_projects\n"));
+        assert!(identity.sql.ends_with(" WHERE id=?"));
     }
 
     #[test]

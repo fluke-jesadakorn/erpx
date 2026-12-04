@@ -149,12 +149,11 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
 
   test('locks, spaced joins, native sources and earlier helpers stay untouched', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,');
-    expect(obl).toContain('staff_project_handoffs,command_receipts IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('FOR UPDATE OF t');
-    expect(st).toContain('FOR SHARE');
+    expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
     expect(st).toContain('CROSS JOIN LATERAL');
     expect(src('evaluation-source-policy.ts')).toContain('nativeSources');
     for (const [file, symbol] of [
@@ -190,7 +189,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     // r38 left 81. r39 folds four scope bind heads into one closed helper (-3)
     // and three aliased point-read tails into one closed helper (-2): 81-5 = 76.
     // The assignment-viewer authority tail (S3) is not a byte-identical family.
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(81);
   });
 });

@@ -6,14 +6,12 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/co
 import {projectTaskSettlementSources as operations,lockProjectTaskSettlementSources} from "@erpx/operations-server/public/project-package-obligation-sources";
 import {notExistsRow,projectFactUnionArms} from './read-tail-r37';
 import {scopeBindProjection} from './read-tail-r39';
+import {nativeProjectLock,PROJECTS_LOCK_PACKAGE_OBLIGATIONS} from './native-projects-read';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockProjectPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
- await database.prepare(`LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,
- staff_project_milestone_dependencies,staff_project_task_packages,staff_project_work_logs,staff_project_work_log_events,
- staff_project_cost_allocations,staff_project_cost_allocation_events,staff_project_package_actuals,staff_project_package_events,
- staff_project_handoffs,command_receipts IN SHARE MODE`).run();
+ await (await nativeProjectLock(PROJECTS_LOCK_PACKAGE_OBLIGATIONS,[],database)).run();
  await lockProjectTaskSettlementSources(database);sources.set(database,companyId);
 }
 export function assertProjectPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){

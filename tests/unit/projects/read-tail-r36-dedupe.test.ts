@@ -90,16 +90,15 @@ describe('Projects read-tail r36 package-actual source and event-fact arm dedupe
 
   test('locks, spaced JOIN constants, FOR clauses and native Rust stay untouched', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,');
-    expect(obl).toContain('staff_project_handoffs,command_receipts IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     expect(src('people-evaluation-facts.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
     const scheduled = src('scheduled-tasks.ts');
-    expect(scheduled).toContain('FOR UPDATE OF t');
-    expect(scheduled).toContain('FOR SHARE');
-    expect(src('task-purchases.ts')).toContain("${lock?' FOR UPDATE':''}");
+    expect(scheduled).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(scheduled).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(src('executive-evidence-chains.ts')).toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
     // Prior r2-r35 helpers remain present.
     for (const [file, symbol] of [
@@ -130,7 +129,7 @@ describe('Projects read-tail r36 package-actual source and event-fact arm dedupe
     // the two package-actual source NOT EXISTS
     // witnesses into one helper (96-in-file -> 95-in-file, -1) and Rank2 folds
     // the work-log/cost-allocation UNION arms into one closed helper (-1).
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

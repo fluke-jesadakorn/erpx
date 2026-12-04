@@ -315,7 +315,7 @@ describe("native lane 27 projects actuals transport", () => {
     walk(root);
     // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
     // visible-row head (1) are native; other owners keep the shared heads (66).
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
   });
 
   it("pins the native SQL and result oracle", () => {
@@ -707,6 +707,52 @@ describe("native lane 27 SSR origin binding", () => {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
+    }
+  });
+});
+
+/** Extract one single-line Rust `&str` constant and unescape its newlines. */
+function nativeLiteral(source: string, name: string): string {
+  const match = source.match(new RegExp(`const ${name}: &str = "([^"]*)";`));
+  expect(match, name).not.toBeNull();
+  return match![1]!.replaceAll('\\\\', '\\').replaceAll('\\n', '\n');
+}
+
+describe("native Projects r9 read and lock cutover", () => {
+  const root = resolve(__dirname, "../../../modules/projects/server/src/adapters");
+  const reads = readFileSync(resolve(root, "native_read_sql.rs"), "utf8");
+  const locks = readFileSync(resolve(root, "native_lock_sql.rs"), "utf8");
+  const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+
+  it("keeps the retired fixed reads byte-identical to the captured TS renders", () => {
+    const oracle: Record<string, string> = {
+      SQL_RD_PURCHASE_TARGET_MILESTONE: "55d9f8d40baac6bdbec7c29545788c7dd9eb87c5ef4a2289bd75632708bb8fb0",
+      SQL_RD_PURCHASE_TARGET_WORK_LOG: "c2d413611843952ebebdcff2fcb449a3a493fbb6c276c4dc103f8c882a995a1e",
+      SQL_RD_PURCHASE_TARGET_WORK_DATE: "04c6c45c29ac8022413213b201f7ddd5c96493b78e92c6106deba55b5de38b05",
+      SQL_RD_PURCHASE_TARGET_ALLOCATION: "a259dae64c2bf5bfd15df2c229eba93e0e9ba732e21c196cc819f84603c90aa9",
+      SQL_RD_PURCHASE_TARGET_COST_LINE: "04415f4df76c583936523bec6ba40c971e388854b541aa56b16bd972e8a89e39",
+      SQL_RD_PURCHASE_TARGET_HANDOFF: "cc8e6e6b4f1428bde2445ee0d6255a5093759dc9be444e971e2b8a5d100c458f",
+      SQL_RD_PURCHASE_ASSIGNMENT_AUTHORITY: "5d1dfe873bd62432f402208303225cc2ed8434aff3cdd66333ee0879c40d3a7c",
+      SQL_RD_METRIC_ASSIGNMENT_AUTHORITY: "e5d2abe6082b76f6597efac95c11b6dbd63ea7b90064fdc80ae4831820835d4e",
+      SQL_RD_NATIVE_SOURCE_IDENTITY: "891b39859ad725f728f61f95d193e052d9863e1b7a5a8d42264d02c1fd6b1070",
+      SQL_RD_TASK_SOURCE: "75726364af3f066a102fccbfb44f9a38063b0942184f443c015f41e3392322fe",
+    };
+    for (const [name, hash] of Object.entries(oracle)) {
+      expect(sha256(nativeLiteral(reads, name)), name).toBe(hash);
+    }
+  });
+
+  it("keeps the retired fixed locks byte-identical to the captured TS renders", () => {
+    const oracle: Record<string, string> = {
+      SQL_PROJECTS_LOCK_ALERT_SOURCE: "edb4bb11d663dc8f63b336f0c7b0be936eb57313584d02da9877c16cc98919ec",
+      SQL_PROJECTS_LOCK_PROJECT_SHARE: "7eaa90fab23efe0ecf96eacb580b4ed4675e09b96cb51df4aaeab9c42a78a7b8",
+      SQL_PROJECTS_LOCK_ASSIGNMENT_SHARE: "4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140",
+      SQL_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE: "ca71dc3bae0aafacb85539c1196af90bfb4e66b58368641ff6ae40b7fb7f3ff2",
+      SQL_PROJECTS_LOCK_PACKAGE_OBLIGATIONS: "77d7e8f50d7fb76ebcf87496853776628c1362ed75295f3eaad059ce155c7a85",
+      SQL_PROJECTS_LOCK_TASK_SOURCE: "3e712ea090172eca731fc7e5291aab63f1f015b521c549028fe3cd7b9e317616",
+    };
+    for (const [name, hash] of Object.entries(oracle)) {
+      expect(sha256(nativeLiteral(locks, name)), name).toBe(hash);
     }
   });
 });

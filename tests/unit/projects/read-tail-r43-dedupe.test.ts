@@ -69,11 +69,11 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
 
   test('locks, native SQL, cross-owner projections and prior helpers stay untouched', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
     const st = src('scheduled-tasks.ts');
-    expect(st).toContain('SELECT id FROM staff_projects WHERE id=? AND company_id=? FOR SHARE');
-    expect(st).toContain('FOR UPDATE OF t');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
+    expect(st).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(st).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     // Cross-owner final-root projections delegate to r40 and do not import r43.
     expect(src('final-root-owner-projection-sources.ts')).toContain(
@@ -105,7 +105,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     // (one per executive witness) now share one closed, bind-free head:
     // 72-2+1 = 71. The witness tails, locks, native SQL and cross-owner
     // projections keep their own literals and are not folded.
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(72);
   });
 });

@@ -17,18 +17,19 @@ import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-t
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {isNativeWorkflowWrite} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {projectMemberRows} from "@erpx/projects-server/adapters/work-ui-staff-facts";
-import {projectAssignmentAuthorityReadSql} from './read-tail-r23';
-import {nativeProjectReadFirst,PROJECTS_RD_COMMAND_RECEIPT_OPERATION,PROJECTS_RD_PURCHASE_SOURCE} from './native-projects-read';
+import {nativeProjectLock,nativeProjectReadFirst,PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,PROJECTS_RD_COMMAND_RECEIPT_OPERATION,PROJECTS_RD_PURCHASE_ASSIGNMENT_AUTHORITY,PROJECTS_RD_PURCHASE_SOURCE,PROJECTS_RD_PURCHASE_TARGET_ALLOCATION,PROJECTS_RD_PURCHASE_TARGET_COST_LINE,PROJECTS_RD_PURCHASE_TARGET_HANDOFF,PROJECTS_RD_PURCHASE_TARGET_MILESTONE,PROJECTS_RD_PURCHASE_TARGET_WORK_DATE,PROJECTS_RD_PURCHASE_TARGET_WORK_LOG} from './native-projects-read';
 
 export type ProjectCapability="projects.wbs"|"projects.tasks"|"projects.time"|"projects.handover"|"projects.costs";
 export type ProjectPurchaseTarget={kind:"milestone"|"work_log"|"allocation"|"handoff";id:string}|{kind:"work_date";date:string}|{kind:"cost_line";id:string};
 type Source={id:string;company_id:string;branch_id:string|null;department_id:string|null;owner_user_id:string};
 async function targetImage(database:SqlDatabase,actor:StaffActor,projectId:string,target:ProjectPurchaseTarget){
- const table=target.kind==='milestone'?'staff_project_milestones':target.kind==='work_log'||target.kind==='work_date'?'staff_project_work_logs':target.kind==='allocation'||target.kind==='cost_line'?'staff_project_cost_allocations':'staff_project_handoffs';
- const identity=target.kind==='work_log'||target.kind==='work_date'?',user_id':target.kind==='allocation'||target.kind==='cost_line'?',journal_line_id,created_by':target.kind==='handoff'?',source_project_version,recipient_id,prepared_by':'';
- const predicate=target.kind==='work_date'?'project_id=? AND work_date=? AND iam_same_person(user_id,?,company_id)':target.kind==='cost_line'?'project_id=? AND journal_line_id=?':'id=?';
- const args=target.kind==='work_date'?[projectId,target.date,actor.userId]:target.kind==='cost_line'?[projectId,target.id]:[target.id];
- const row=await database.prepare(`SELECT id,company_id,project_id${identity} FROM ${table} WHERE company_id=? AND ${predicate}`).bind(actor.companyId,...args).first<Record<string,string|number|null>>();
+ const [kind,values]:[string,unknown[]]=target.kind==='milestone'?[PROJECTS_RD_PURCHASE_TARGET_MILESTONE,[actor.companyId,target.id]]
+  :target.kind==='work_log'?[PROJECTS_RD_PURCHASE_TARGET_WORK_LOG,[actor.companyId,target.id]]
+  :target.kind==='work_date'?[PROJECTS_RD_PURCHASE_TARGET_WORK_DATE,[actor.companyId,projectId,target.date,actor.userId]]
+  :target.kind==='allocation'?[PROJECTS_RD_PURCHASE_TARGET_ALLOCATION,[actor.companyId,target.id]]
+  :target.kind==='cost_line'?[PROJECTS_RD_PURCHASE_TARGET_COST_LINE,[actor.companyId,projectId,target.id]]
+  :[PROJECTS_RD_PURCHASE_TARGET_HANDOFF,[actor.companyId,target.id]];
+ const row=await nativeProjectReadFirst<Record<string,string|number|null>>(kind,values,database);
  if(row&&row.project_id!==projectId)throw new ApiError(409,'PROJECT_SOURCE_CHANGED','The original Project source changed.');
  return row;
 }
@@ -43,8 +44,7 @@ async function current(database:SqlDatabase,actor:StaffActor,key:string,permissi
  // policy while validating the actual selected assignment, never another role.
  const scope={company_id:actor.companyId,branch_id:actor.branchId,department_id:actor.departmentId};
  const check=async(unit:SqlDatabase)=>{
-  const found=await unit.prepare(projectAssignmentAuthorityReadSql("project_scope",permission,true))
-   .bind(actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id).first<{allowed:boolean}>();
+  const found=await nativeProjectReadFirst<{allowed:boolean}>(PROJECTS_RD_PURCHASE_ASSIGNMENT_AUTHORITY,[actor.assignmentId,actor.userId,actor.role,permission,scope.company_id,scope.branch_id,scope.department_id],unit);
   if(!found?.allowed)throw new ApiError(403,"PROJECT_ACCESS_CHANGED","Choose a current Project assignment.");
   const guards=[...workContextGuards(unit,actor,key),...iamMutationGuards(unit,actor,key)];
   for(const guard of guards){
@@ -89,7 +89,7 @@ export function deferProjectOwnerCheck(database:SqlDatabase,companyId:string,che
  const unit=units.get(database);if(!unit||unit.companyId!==companyId)throw new ApiError(503,'PROJECT_TRANSACTION_REQUIRED','The complete Project transaction is required.');unit.checks.push(check);
 }
 async function standaloneProjectSourceReadLocks(database:SqlDatabase,companyId:string){
- await database.batch([companyPurchaseReadLocks(database,companyId)[0],projectTaskSourceReadLocks(database),database.prepare('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE'),...projectWorkerReferenceSourceReadLocks(database)]);
+ await database.batch([companyPurchaseReadLocks(database,companyId)[0],projectTaskSourceReadLocks(database),await nativeProjectLock(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,[],database),...projectWorkerReferenceSourceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);
 }
 async function workerReferences(database:SqlDatabase,companyId:string,users:readonly string[]){

@@ -28,13 +28,15 @@ describe('Projects read-tail r23 assignment-authority read pair dedupe', () => {
       .toContain('allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) project_metric_scope');
   });
 
-  test('both call sites compose the helper and keep their original binds', () => {
+  test('both call sites now run the byte-identical native authority kinds', () => {
     const purchases = src('purchases.ts');
     const metric = src('metric-purchases.ts');
-    expect(purchases).toContain('projectAssignmentAuthorityReadSql("project_scope",permission,true)');
-    expect(purchases).toContain('.bind(actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id)');
-    expect(metric).toContain('projectAssignmentAuthorityReadSql("project_metric_scope",permission)');
-    expect(metric).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId)');
+    expect(purchases).toContain('PROJECTS_RD_PURCHASE_ASSIGNMENT_AUTHORITY');
+    expect(purchases).toContain('[actor.assignmentId,actor.userId,actor.role,permission,scope.company_id,scope.branch_id,scope.department_id]');
+    expect(metric).toContain('PROJECTS_RD_METRIC_ASSIGNMENT_AUTHORITY');
+    expect(metric).toContain('[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId,actor.departmentId]');
+    expect(purchases).not.toContain('projectAssignmentAuthorityReadSql(');
+    expect(metric).not.toContain('projectAssignmentAuthorityReadSql(');
     expect(purchases).not.toContain('SELECT ${assignmentReadSql(');
     expect(metric).not.toContain('SELECT ${assignmentReadSql(');
     expect(purchases).not.toContain('projectAssignmentScopeSql("project_scope")');
@@ -70,7 +72,7 @@ describe('Projects read-tail r23 assignment-authority read pair dedupe', () => {
 
 function purchasesLocks(): boolean {
   const text = src('purchases.ts');
-  return text.includes('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE')
+  return text.includes('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE')
     && text.includes('companyPurchaseReadLocks(database,companyId)')
     && text.includes('lockQueuedCommandAuthority(database)');
 }

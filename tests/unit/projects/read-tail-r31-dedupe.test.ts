@@ -93,8 +93,7 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
     expect(obl).toContain('export const projectPackageActualProof=');
     expect(obl).toContain('export const projectAssignmentScopeSql=');
     expect(obl).toContain('const tableRowsSql=`SELECT * FROM `;');
-    expect(obl).toContain('LOCK TABLE staff_projects,staff_project_members,staff_project_milestones,staff_project_milestone_events,');
-    expect(obl).toContain('staff_project_handoffs,command_receipts IN SHARE MODE');
+    expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
     expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
     expect(src('executive-main-evidence-sources.ts')).toContain('const projectDependencyBlockerLateral =');
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
@@ -105,10 +104,11 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
       "export const membersJsonSql=`'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id)`;");
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE MODE');
     expect(src('social-purchase-sources.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('scheduled-tasks.ts')).toContain('FOR UPDATE OF t');
-    expect(src('scheduled-tasks.ts')).toContain('FOR SHARE');
-    expect(src('task-purchases.ts')).toContain("${lock?' FOR UPDATE':''}");
+    expect(src('purchases.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ALERT_SOURCE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_PROJECT_SHARE');
+    expect(src('scheduled-tasks.ts')).toContain('PROJECTS_LOCK_ASSIGNMENT_SHARE');
+    expect(src('task-purchases.ts')).toContain('PROJECTS_LOCK_TASK_SOURCE');
     expect(untouchedInvariants()).toBe(true);
   });
 
@@ -123,7 +123,7 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(52); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
   });
 });
 

@@ -6,9 +6,8 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtim
 import {projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {projectPurchaseSourceHead} from './read-tail-r32';
-import {staffTaskPointHead,staffProjectByRefHead} from './read-tail-r34';
 import {assignmentViewerSelect} from './read-tail-r28';
-import {nativeProjectReadAll,nativeProjectReadFirst,PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS,PROJECTS_RD_TASK_ALERT_IMAGE} from './native-projects-read';
+import {nativeProjectLock,nativeProjectReadAll,nativeProjectReadFirst,PROJECTS_LOCK_ALERT_SOURCE,PROJECTS_LOCK_ASSIGNMENT_SHARE,PROJECTS_LOCK_PROJECT_SHARE,PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS,PROJECTS_RD_TASK_ALERT_IMAGE} from './native-projects-read';
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -29,17 +28,17 @@ export async function withProjectTaskAlert<Result>(owner:SqlDatabase,selected:Ta
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'PROJECT_TRANSACTION_REQUIRED','Project task alerts require their owned Holding transaction.');
  try{return await owner.transaction(async database=>{
   await database.batch(companyPurchaseReadLocks(database,target.companyId));
-  const source=await database.prepare(`${staffTaskPointHead(`t.id,t.company_id,t.project_id,t.version,t.title,t.due_at,t.assignee_user_id,t.creator_user_id,t.state,(${staffProjectByRefHead('p.owner_user_id','p','t.project_id','t.company_id')}) project_owner_id`,'t','t.')} FOR UPDATE OF t`).bind(target.id,target.companyId).first<{project_id:string|null;version:number;title:string;due_at:number|null;assignee_user_id:string;creator_user_id:string;state:string;project_owner_id:string|null}>();
+  const source=await (await nativeProjectLock(PROJECTS_LOCK_ALERT_SOURCE,[target.id,target.companyId],database)).first<{project_id:string|null;version:number;title:string;due_at:number|null;assignee_user_id:string;creator_user_id:string;state:string;project_owner_id:string|null}>();
   if(!source||source.version!==target.version||['completed','cancelled'].includes(source.state)||selected&&(['project_id','project_owner_id','title','due_at','assignee_user_id','creator_user_id'] as const).some(field=>(selected[field]??null)!==(source[field]??null)))return undefined;
   const before=(await nativeProjectReadFirst<{image:string}>(PROJECTS_RD_TASK_ALERT_IMAGE,[target.id,target.companyId],database))?.image??null;
   const boundaries:{key:string;boundary:NonNullable<ReturnType<typeof purchaseCommandBoundary>>}[]=[];
   let assignment:{id:string;version:number}|null=null;
   if(source.project_id){
-   if(!await database.prepare("SELECT id FROM staff_projects WHERE id=? AND company_id=? FOR SHARE").bind(source.project_id,target.companyId).first())return undefined;
+   if(!await (await nativeProjectLock(PROJECTS_LOCK_PROJECT_SHARE,[source.project_id,target.companyId],database)).first())return undefined;
    const access=await readPurchasedAccesses(database,mode,target.companyId,capabilities);if(capabilities.some(capability=>!access[capability].settleExisting))return undefined;
    const candidates=(await nativeProjectReadAll<{id:string;version:number}>(PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS,[target.userId,target.companyId],database)).results;
    for(const candidate of candidates){if(await database.prepare(await authoritySql()).bind(candidate.id,target.userId,target.companyId,candidate.version,target.id,target.companyId).first('allowed')){assignment=candidate;break;}}
-   if(!assignment)return undefined;await database.prepare("SELECT id FROM assignments WHERE id=? FOR SHARE").bind(assignment.id).all();
+   if(!assignment)return undefined;await (await nativeProjectLock(PROJECTS_LOCK_ASSIGNMENT_SHARE,[assignment.id],database)).all();
    for(const capability of capabilities){const key=`project-alert:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,{companyId:target.companyId,capability,purpose:'settle-existing'})!;await database.batch(boundary.before);boundaries.push({key,boundary});}
   }
   const result=await run(database);await flushFinanceDeferredEffects(database);
