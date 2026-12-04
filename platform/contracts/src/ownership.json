@@ -540,7 +540,6 @@
             "modules/identity-access/server/src/adapters/records-employee-requests-facts.ts",
             "modules/identity-access/server/src/adapters/records-records-facts.ts",
             "modules/identity-access/server/src/adapters/records-records-owned-facts.ts",
-            "modules/identity-access/server/src/adapters/records-request-ai-facts.ts",
             "modules/identity-access/server/src/adapters/retirement-clearance-facts.ts",
             "modules/identity-access/server/src/adapters/system-evidence-targets.ts",
             "modules/identity-access/server/src/adapters/technology-provisioning-projection.ts",
@@ -1682,8 +1681,7 @@
             "modules/finance/server/src/adapters/finance-books.ts",
             "modules/finance/server/src/domain/book-adjustments.ts",
             "modules/finance/server/src/application/book-adjustments.ts",
-            "modules/finance/server/src/adapters/finance-book-adjustments.ts",
-            "modules/workflow/server/src/adapters/finance-book-adjustment-effects.ts"
+            "modules/finance/server/src/adapters/finance-book-adjustments.ts"
           ],
           "regression": [
             "tests/unit/finance/finance-book-services.test.ts",
@@ -2347,7 +2345,6 @@
           "migration": "clean",
           "source": [
             "modules/operations/server/src/adapters/beta-management-sources.ts",
-            "modules/operations/server/src/adapters/guided-intake.ts",
             "modules/operations/server/src/adapters/handover-policy.ts",
             "modules/operations/server/src/adapters/handover.ts",
             "modules/operations/server/src/adapters/leave-review-facts.ts",
@@ -2365,7 +2362,6 @@
             "modules/operations/server/src/adapters/staff-settings.ts",
             "modules/operations/server/src/application/staff-task-alerts.ts",
             "modules/operations/server/src/adapters/staff-tasks.ts",
-            "modules/operations/server/src/application/guided-intake.ts",
             "modules/operations/server/src/application/handover.ts",
             "modules/operations/server/src/application/operations-exceptions.ts",
             "modules/operations/server/src/application/queue-policy.ts",
@@ -2374,7 +2370,6 @@
             "modules/operations/server/src/application/staff-settings.ts",
             "modules/operations/server/src/application/staff-tasks.ts",
             "modules/operations/server/src/domain/commands.ts",
-            "modules/operations/server/src/domain/guided-intake.ts",
             "modules/operations/server/src/domain/handover-time.ts",
             "modules/operations/server/src/domain/handover.ts",
             "modules/operations/server/src/domain/operations-exceptions.ts",
@@ -2384,8 +2379,7 @@
             "modules/operations/server/src/domain/staff-settings.ts",
             "modules/operations/server/src/domain/staff-task-alerts.ts",
             "modules/operations/server/src/domain/staff-tasks.ts",
-            "modules/operations/server/src/adapters/people-app-entrypoint-facts.ts",
-            "modules/operations/server/src/public/people-app-entrypoint-facts.ts"
+            "modules/operations/server/src/adapters/people-app-entrypoint-facts.ts"
           ],
           "notes": "All task/routine/exception/staff routing and guided proposal rules use injected ports. Project CRUD delegates to its public owner with supplied transaction context. Native final-outbox failure proves exception/notification/receipt/audit rollback followed by exact retry/replay.",
           "regression": [
@@ -2393,7 +2387,6 @@
             "tests/integration/operations/staff-work.test.ts",
             "tests/integration/operations/staff-migration.test.ts",
             "tests/integration/operations/handover.test.ts",
-            "tests/integration/shared.requests/guided-intake.test.ts",
             "tests/integration/operations/staff-task-alerts.test.ts"
           ]
         }
@@ -2986,7 +2979,6 @@
             "tests/integration/people_payroll/expense-v2.test.ts",
             "tests/integration/shared.attachments/file-orphan-preservation.test.ts",
             "tests/integration/shared.work/flow-routing.test.ts",
-            "tests/integration/shared.requests/guided-intake.test.ts",
             "tests/integration/shared.inbox/inbox.test.ts",
             "tests/integration/learning/learning.test.ts",
             "tests/integration/people_payroll/leave-attachment-lock.test.ts",
@@ -3070,7 +3062,6 @@
             "modules/crm/server/src/domain/analytics.ts",
             "modules/crm/server/src/application/leads.ts",
             "modules/crm/server/src/application/identities.ts",
-            "modules/crm/server/src/application/activities.ts",
             "modules/crm/server/src/application/analytics.ts",
             "modules/crm/server/src/adapters/leads.ts",
             "modules/crm/server/src/adapters/identities.ts",
@@ -3629,7 +3620,6 @@
             "tests/integration/agent/ai-gateway.test.ts",
             "tests/integration/agent/ai-providers.test.ts",
             "tests/integration/agent/rust-agent-governance-postgres.test.rs",
-            "tests/integration/shared.requests/guided-intake.test.ts",
             "tests/integration/agent/workspace-assistant.test.ts",
             "tests/unit/agent/agent-services.test.ts"
           ]
@@ -3888,9 +3878,7 @@
             "modules/pms/server/src/domain/pms.ts",
             "modules/pms/server/src/domain/report_projection.rs",
             "modules/pms/server/src/domain/source.ts",
-            "modules/pms/server/src/domain/stored-record.ts",
-            "modules/pms/server/src/adapters/entrypoint-queries.ts",
-            "modules/pms/server/src/public/entrypoint-queries.ts"
+            "modules/pms/server/src/domain/stored-record.ts"
           ],
           "regression": [
             "tests/integration/pms/pms.test.ts",
@@ -4009,7 +3997,6 @@
             "modules/commerce/server/src/adapters/finance-withholding-source.ts",
             "modules/commerce/server/src/adapters/inventory-consumption-sources.ts",
             "modules/commerce/server/src/adapters/inventory-counts-sources.ts",
-            "modules/commerce/server/src/adapters/inventory-landed-costs-sources.ts",
             "modules/commerce/server/src/adapters/inventory-read-projections.ts",
             "modules/commerce/server/src/adapters/inventory-transfers-sources.ts",
             "modules/commerce/server/src/adapters/inventory-transit-sources.ts",
@@ -4184,7 +4171,6 @@
             "modules/records/server/src/adapters/employee-requests.ts",
             "modules/records/server/src/adapters/record-details.ts",
             "modules/records/server/src/adapters/record-domain-details.ts",
-            "modules/records/server/src/adapters/record-owner-pages.ts",
             "modules/records/server/src/adapters/records.ts",
             "modules/records/server/src/adapters/request-page.ts",
             "modules/records/server/src/adapters/request-preview.ts",
@@ -4612,7 +4598,6 @@
             "modules/identity-access/server/src/adapters/work-ui-layout-authority.ts",
             "modules/identity-access/server/src/public/work-ui-layout-authority.ts",
             "modules/operations/server/src/adapters/work-ui-staff-facts.ts",
-            "modules/operations/server/src/public/work-ui-staff-facts.ts",
             "modules/organization/server/src/adapters/front-company-facts.ts",
             "modules/organization/server/src/adapters/front-company-options.ts",
             "modules/organization/server/src/public/front-company-facts.ts",
@@ -4735,7 +4720,6 @@
             "modules/work-projection/server/src/application/navigation-counts.ts",
             "modules/work-projection/server/src/application/page-error.ts",
             "modules/work-projection/server/src/application/page-layouts.ts",
-            "modules/work-projection/server/src/application/quick-access-preferences.ts",
             "modules/work-projection/server/src/application/staff-api.ts",
             "modules/work-projection/server/src/application/staff-page.ts",
             "modules/work-projection/server/src/application/work-cache.ts",
@@ -4788,7 +4772,6 @@
             "modules/work-projection/server/src/adapters/page-error.ts",
             "modules/work-projection/server/src/adapters/page-layouts.ts",
             "modules/work-projection/server/src/adapters/portal-quick-access.ts",
-            "modules/work-projection/server/src/adapters/quick-access-preferences.ts",
             "modules/work-projection/server/src/adapters/staff-api.ts",
             "modules/work-projection/server/src/adapters/staff-page.ts",
             "modules/work-projection/server/src/adapters/work-cache.ts",
