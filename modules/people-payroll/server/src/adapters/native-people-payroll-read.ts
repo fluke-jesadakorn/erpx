@@ -147,6 +147,16 @@ export const PEOPLE_PAYROLL_RD_LIFECYCLE_ACCESS_PACKAGES = 'people_payroll_rd_li
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS = 'people_payroll_rd_lifecycle_settings';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_ACTIVE_PEOPLE = 'people_payroll_rd_lifecycle_active_people';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ENGAGEMENTS = 'people_payroll_rd_lifecycle_package_engagements';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_ROSTER = 'people_payroll_rd_lifecycle_roster';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_REVISIONS = 'people_payroll_rd_lifecycle_package_revisions';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_PACKAGE_ROW = 'people_payroll_rd_lifecycle_package_row';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_PERSON = 'people_payroll_rd_lifecycle_engagement_person';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_DEFINITION = 'people_payroll_rd_lifecycle_revision_definition';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_ROW = 'people_payroll_rd_lifecycle_case_row';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_PACKAGE = 'people_payroll_rd_lifecycle_position_package';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_SETTINGS_DEFINITION = 'people_payroll_rd_lifecycle_settings_definition';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_MANAGER_USER = 'people_payroll_rd_lifecycle_manager_user';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_ENGAGEMENT_STATUS = 'people_payroll_rd_lifecycle_engagement_status';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

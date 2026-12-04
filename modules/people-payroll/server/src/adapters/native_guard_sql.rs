@@ -78,6 +78,7 @@ pub const PP_GUARD_LIFECYCLE_LEGACY_CASE: &str = "pp_guard_lifecycle_legacy_case
 pub const PP_GUARD_LIFECYCLE_OPEN_CASE: &str = "pp_guard_lifecycle_open_case";
 pub const PP_GUARD_ENGAGEMENT_ACTIVE_FOR_PERSON: &str = "pp_guard_engagement_active_for_person";
 pub const PP_GUARD_LIFECYCLE_SETTINGS_VERSION: &str = "pp_guard_lifecycle_settings_version";
+pub const PP_GUARD_LIFECYCLE_POSITION_PACKAGE: &str = "pp_guard_lifecycle_position_package";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -310,6 +311,11 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 2,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_LIFECYCLE_POSITION_PACKAGE,
+        condition: "EXISTS(SELECT 1 FROM people_position_packages WHERE company_id=? AND position_id=? AND package_id=? AND revision=?)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_LIFECYCLE_LEGACY_CASE,
         condition: "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND company_id=? AND person_id=? AND workflow='legacy' AND kind IN ('onboarding','transfer') AND version=? AND status IN ('waiting_it','pending_review','scheduled') AND (status!='scheduled' OR effective_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))",
         bind_count: 4,
@@ -391,7 +397,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 60);
+        assert_eq!(GUARDS.len(), 61);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
