@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 27398,
+    "revision": 27401,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261204-g5-lead-h",
       "agentId": "g5-lead",
       "startedAt": "2026-12-04T10:13:55.660Z",
-      "heartbeatAt": "2026-12-04T14:18:16.697Z",
-      "expiresAt": "2026-12-04T14:48:16.697Z",
+      "heartbeatAt": "2026-12-04T14:35:51.372Z",
+      "expiresAt": "2026-12-04T15:05:51.372Z",
       "generation": 288,
       "tokenHash": "b7667ffea1221702222c71ebf90f5999ed4d545f087e7c6432f46edf1248faf0"
     },
@@ -112111,8 +112111,8 @@
           "runId": "run-20261204-g5-lead-h",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-04T10:18:28.793Z",
-          "heartbeatAt": "2026-12-04T14:18:16.697Z",
-          "expiresAt": "2026-12-04T14:48:16.697Z",
+          "heartbeatAt": "2026-12-04T14:35:51.372Z",
+          "expiresAt": "2026-12-04T15:05:51.372Z",
           "generation": 288
         },
         "baseSha": "e3762e5108bc5826a472079be8b27756eb2f3f4d",
@@ -145589,7 +145589,7 @@
         "owner": "people_payroll",
         "title": "people_payroll TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145601,17 +145601,10 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": {
-          "runId": "run-20261204-g5-lead-h",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-04T13:56:41.165Z",
-          "heartbeatAt": "2026-12-04T14:18:16.697Z",
-          "expiresAt": "2026-12-04T14:48:16.697Z",
-          "generation": 288
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "claim": null,
+        "baseSha": "3934cce5a00534cd4ed17a4213a28efad643af78",
+        "implementedCommit": "75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1",
+        "lastPushedSha": "75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-people_payroll/src/**/*.ts'",
@@ -145631,18 +145624,49 @@
             "command": "tsc people payroll scoped + structure + catalogue",
             "result": "passed",
             "sourceSha": "b2ca1c8a6"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1",
+            "detail": "278 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=people_payroll.read-tail-r15-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1",
+            "detail": "3 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1"
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "failed",
+            "sourceSha": "75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1",
+            "detail": "3663 static sites (was 3665); people-payroll 571 (was 573)."
           }
         ],
-        "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/people-payroll/server/src/adapters/pp-read-tail-r15-sources.ts (2 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "retainedLegacy": [
+          {
+            "path": "modules/people-payroll/server/src/adapters/pp-read-tail-r15-sources.ts",
+            "symbol": "PP_RD15_PEOPLE_SNAPSHOT_SQL",
+            "reason": "Shared SQL fragment interpolated by benefits and finance consumers; the native read transport returns rows, not embeddable SQL text.",
+            "removalTaskId": "retire.people_payroll.next-read-family",
+            "removalCondition": "benefits/finance consumers stop interpolating PP_RD15_PEOPLE_SNAPSHOT_SQL and bind native owner reads instead"
+          }
+        ],
+        "blocker": "handoff",
+        "nextAction": "PP final-pay validity native at 75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1; snapshot fragment blocked on benefits/finance consumers.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGARpeo",
-          "at": "2026-11-24T01:50:37.565Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261204-g5-lead-h",
+          "agentId": "g5-lead",
+          "at": "2026-12-04T14:35:52.255Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "PP final-pay validity native at 75a61fdad1ab4a47c7913642dac1c5fe88f1f9d1; snapshot fragment blocked on benefits/finance consumers."
         },
         "scopeRefinementRequired": false
       },
@@ -289727,8 +289751,8 @@
       "migratedPackets": 1962,
       "statusCounts": {
         "pending": 17,
-        "in_progress": 2,
-        "ready_for_integration": 33,
+        "in_progress": 1,
+        "ready_for_integration": 34,
         "integrating": 0,
         "migrated": 1962,
         "blocked": 618,
@@ -289737,7 +289761,7 @@
       }
     },
     "lastCoordinatorGeneration": 288,
-    "updatedAt": "2026-12-04T14:18:17.363Z",
+    "updatedAt": "2026-12-04T14:35:52.261Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
