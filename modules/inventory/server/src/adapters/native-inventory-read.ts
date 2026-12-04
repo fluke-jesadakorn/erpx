@@ -87,6 +87,23 @@ export const INVENTORY_RD_COMMERCE_QUALITY_HOLD_LINES = 'inventory_rd_commerce_q
 export const INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT = 'inventory_guard_no_later_ledger_movement';
 export const INVENTORY_GUARD_NO_LOT_BALANCE = 'inventory_guard_no_lot_balance';
 export const INVENTORY_GUARD_LOT_BALANCE_TUPLE = 'inventory_guard_lot_balance_tuple';
+export const INVENTORY_RD_TRANSFER_OPTION_LOTS = 'inventory_rd_transfer_option_lots';
+export const INVENTORY_RD_TRANSFER_DETAIL_LINES = 'inventory_rd_transfer_detail_lines';
+export const INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS = 'inventory_rd_transfer_detail_allocations';
+export const INVENTORY_RD_TRANSFER_DETAIL_DECISIONS = 'inventory_rd_transfer_detail_decisions';
+export const INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT = 'inventory_rd_executive_available_stock_point';
+export const INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT = 'inventory_rd_executive_inventory_shortage_point';
+export const INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT = 'inventory_rd_executive_stocked_location_point';
+export const INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT = 'inventory_rd_executive_inventory_movement_point';
+export const INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED = 'inventory_rd_commerce_return_allocations_returned';
+export const INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_ORDER = 'inventory_rd_commerce_return_allocations_order';
+export const INVENTORY_RD_COMMERCE_RETURN_ALLOCATIONS_LINE = 'inventory_rd_commerce_return_allocations_line';
+export const INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS = 'inventory_rd_production_available_material_lots';
+export const INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE = 'inventory_rd_transfer_attachment_image';
+export const INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE = 'inventory_rd_transit_attachment_image';
+export const INVENTORY_GUARD_COMMERCE_ORDER_LINE_AVAILABLE = 'inventory_guard_commerce_order_line_available';
+export const INVENTORY_GUARD_TRANSFER_FILE_OWNER = 'inventory_guard_transfer_file_owner';
+export const INVENTORY_GUARD_TRANSIT_FILE_OWNER = 'inventory_guard_transit_file_owner';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'INVENTORY_NATIVE_READ_UNAVAILABLE', 'The native Inventory read service is unavailable.');

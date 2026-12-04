@@ -974,6 +974,182 @@ const READ_COMMERCE_QUALITY_HOLD_LINES: NativeStatement = NativeStatement {
     scope: "holding",
 };
 
+/// Native successors of the `inventory-transfers` options and detail reads.
+/// Each plan is the exact statement the retired TypeScript literals bound on
+/// the Inventory owner's tables and the closed Commerce/People projections;
+/// the caller executes it on its already-open unit with the same binds and the
+/// same `.all()` result shape. Authorization stays in the preceding gates.
+pub const RD_TRANSFER_OPTION_LOTS: &str = "inventory_rd_transfer_option_lots";
+const READ_TRANSFER_OPTION_LOTS: NativeStatement = NativeStatement {
+    kind: RD_TRANSFER_OPTION_LOTS,
+    sql: r#"SELECT l.*,b.warehouse_id,b.quantity_milli,b.value_minor,b.version balance_version,p.unit,CASE WHEN EXISTS(SELECT 1 FROM (SELECT warehouse_id, product_id, lot_id, status FROM inventory_quality_holds) h WHERE h.lot_id=l.id AND h.warehouse_id=b.warehouse_id AND h.status NOT IN ('released','cancelled','disposed')) THEN 1 ELSE 0 END quality_held FROM inventory_lots l JOIN inventory_lot_balances b ON b.lot_id=l.id JOIN commerce_products p ON p.id=l.product_id JOIN commerce_warehouses w ON w.id=b.warehouse_id WHERE l.company_id=? AND b.quantity_milli>0 AND (?::text IS NULL OR w.branch_id=?) ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id"#,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_TRANSFER_DETAIL_LINES: &str = "inventory_rd_transfer_detail_lines";
+const READ_TRANSFER_DETAIL_LINES: NativeStatement = NativeStatement {
+    kind: RD_TRANSFER_DETAIL_LINES,
+    sql: r#"SELECT l.*,p.sku,p.tracking_mode,COALESCE(s.version,0) current_version FROM inventory_transfer_lines l JOIN commerce_products p ON p.id=l.product_id LEFT JOIN (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s ON s.product_id=l.product_id AND s.warehouse_id=? WHERE l.transfer_id=? ORDER BY l.ordinal"#,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_TRANSFER_DETAIL_ALLOCATIONS: &str = "inventory_rd_transfer_detail_allocations";
+const READ_TRANSFER_DETAIL_ALLOCATIONS: NativeStatement = NativeStatement {
+    kind: RD_TRANSFER_DETAIL_ALLOCATIONS,
+    sql: r#"SELECT a.*,l.lot_code,l.serial_number,l.expiry_date,b.quantity_milli current_quantity_milli,b.version current_balance_version FROM inventory_transfer_lot_allocations a JOIN inventory_lots l ON l.id=a.lot_id JOIN inventory_transfer_lines tl ON tl.id=a.transfer_line_id LEFT JOIN inventory_lot_balances b ON b.lot_id=a.lot_id AND b.warehouse_id=? WHERE tl.transfer_id=? ORDER BY tl.ordinal,l.expiry_date NULLS LAST,l.id"#,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_TRANSFER_DETAIL_DECISIONS: &str = "inventory_rd_transfer_detail_decisions";
+const READ_TRANSFER_DETAIL_DECISIONS: NativeStatement = NativeStatement {
+    kind: RD_TRANSFER_DETAIL_DECISIONS,
+    sql: r#"SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM inventory_transfer_decisions d LEFT JOIN hr_people p ON p.user_id=d.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE d.transfer_id=? ORDER BY d.created_at DESC"#,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successors of the `executive-main-evidence-sources` point reads.
+/// The condition-built search variants stay in TypeScript; each point read is
+/// the exact fixed statement the retired literal bound, executed on the
+/// caller's unit with the same company/branch/id binds and `.first()` shape.
+pub const RD_EXECUTIVE_AVAILABLE_STOCK_POINT: &str = "inventory_rd_executive_available_stock_point";
+const READ_EXECUTIVE_AVAILABLE_STOCK_POINT: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_AVAILABLE_STOCK_POINT,
+    sql: r#"SELECT * FROM (WITH reservations AS (
+    SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli
+    FROM inventory_active_reservations GROUP BY warehouse_id,product_id
+  )
+  SELECT w.id warehouse_id,p.id product_id,p.sku,p.name product_name,p.unit,w.name warehouse_name,
+    s.quantity_milli::text on_hand_milli,COALESCE(r.quantity_milli,0)::text reserved_milli,
+    inventory_quarantined_quantity(w.id,p.id)::text quarantined_milli,
+    GREATEST(s.quantity_milli::numeric-GREATEST(COALESCE(r.quantity_milli,0),inventory_quarantined_quantity(w.id,p.id)::numeric),0)::text available_milli,
+    s.version stock_version
+  FROM commerce_stock s JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=s.warehouse_id AND w.company_id=? AND w.status='active'
+  JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=s.product_id AND p.company_id=w.company_id AND p.status='active'
+  LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
+  WHERE (?::text IS NULL OR w.branch_id=?)) stock WHERE available_milli::numeric>0 AND warehouse_id=? AND product_id=?"#,
+    bind_count: 5,
+    scope: "holding",
+};
+
+pub const RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT: &str = "inventory_rd_executive_inventory_shortage_point";
+const READ_EXECUTIVE_INVENTORY_SHORTAGE_POINT: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,
+    sql: r#"SELECT * FROM (WITH reservations AS (
+  SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli
+  FROM inventory_active_reservations GROUP BY warehouse_id,product_id
+  )
+  SELECT w.id warehouse_id,p.id product_id,p.sku,p.name product_name,p.unit,w.name warehouse_name,
+    COALESCE(s.quantity_milli,0)::text on_hand_milli,COALESCE(r.quantity_milli,0)::text reserved_milli,
+    inventory_quarantined_quantity(w.id,p.id)::text quarantined_milli,
+    GREATEST(COALESCE(s.quantity_milli,0)::numeric-GREATEST(COALESCE(r.quantity_milli,0),inventory_quarantined_quantity(w.id,p.id)::numeric),0)::text available_milli,
+    policy.current_reorder_point_milli::text approved_reorder_point_milli,policy.version policy_version,COALESCE(s.version,0) stock_version
+  FROM inventory_reorder_policies policy
+  JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=policy.warehouse_id AND w.company_id=policy.company_id AND w.status='active'
+  JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=policy.product_id AND p.company_id=policy.company_id AND p.status='active'
+  LEFT JOIN commerce_stock s ON s.warehouse_id=w.id AND s.product_id=p.id
+  LEFT JOIN reservations r ON r.warehouse_id=w.id AND r.product_id=p.id
+  WHERE policy.company_id=? AND policy.current_reorder_point_milli IS NOT NULL AND policy.retired_at IS NULL
+    AND (?::text IS NULL OR w.branch_id=?)) shortages
+    WHERE available_milli::numeric<approved_reorder_point_milli::numeric AND warehouse_id=? AND product_id=?"#,
+    bind_count: 5,
+    scope: "holding",
+};
+
+pub const RD_EXECUTIVE_STOCKED_LOCATION_POINT: &str = "inventory_rd_executive_stocked_location_point";
+const READ_EXECUTIVE_STOCKED_LOCATION_POINT: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_STOCKED_LOCATION_POINT,
+    sql: r#"SELECT * FROM (WITH reservations AS (
+    SELECT warehouse_id,product_id,sum(quantity_milli::numeric) quantity_milli
+    FROM inventory_active_reservations GROUP BY warehouse_id,product_id
+  )
+  SELECT w.id warehouse_id,p.id product_id,p.sku,p.name product_name,p.unit,w.name warehouse_name,
+    s.quantity_milli::text on_hand_milli,COALESCE(r.quantity_milli,0)::text reserved_milli,
+    inventory_quarantined_quantity(w.id,p.id)::text quarantined_milli,
+    GREATEST(s.quantity_milli::numeric-GREATEST(COALESCE(r.quantity_milli,0),inventory_quarantined_quantity(w.id,p.id)::numeric),0)::text available_milli,
+    s.version stock_version
+  FROM commerce_stock s JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=s.warehouse_id AND w.company_id=?
+  JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=s.product_id AND p.company_id=w.company_id
+  LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
+  WHERE s.quantity_milli>0) stock WHERE on_hand_milli::numeric>0 AND warehouse_id=? AND product_id=?"#,
+    bind_count: 3,
+    scope: "holding",
+};
+
+pub const RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT: &str = "inventory_rd_executive_inventory_movement_point";
+const READ_EXECUTIVE_INVENTORY_MOVEMENT_POINT: NativeStatement = NativeStatement {
+    kind: RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,
+    sql: r#"SELECT l.id,l.source_type,l.source_id,l.source_number,l.movement_date,l.quantity_milli::text quantity_milli,p.unit,p.sku,p.name product_name,w.id warehouse_id,w.name warehouse_name
+    FROM inventory_ledger l JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=l.warehouse_id JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode","item_type" FROM commerce_products) p ON p.id=l.product_id AND p.company_id=w.company_id
+    WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND l.movement_date BETWEEN ? AND ? AND l.quantity_milli<>0 AND l.id=?"#,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successors of the `commerce-joined-facts` return-lot allocation
+/// reads. Each plan is the exact statement the retired TypeScript literals
+/// bound with the closed Commerce projections inlined; the caller executes it
+/// on its already-open unit with the same bind and `.all()` shape.
+pub const RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED: &str = "inventory_rd_commerce_return_allocations_returned";
+const READ_COMMERCE_RETURN_ALLOCATIONS_RETURNED: NativeStatement = NativeStatement {
+    kind: RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED,
+    sql: r#"SELECT a.*,l.lot_code,l.serial_number,l.expiry_date,COALESCE((SELECT SUM(ra.quantity_milli) FROM (SELECT "id","return_line_id","fulfillment_allocation_id","lot_id","quantity_milli","value_minor","snapshot_quantity_milli","snapshot_value_minor","snapshot_version" FROM commerce_return_lot_allocations) ra JOIN (SELECT "id","return_id","fulfillment_line_id","product_id","quantity_milli","value_minor","subtotal_minor","tax_minor","ordinal","condition_code","condition_note","quality_due_date","expected_subtotal_minor" FROM commerce_return_lines) rl ON rl.id=ra.return_line_id JOIN (SELECT "id","company_id","branch_id","order_id","fulfillment_id","invoice_id","kind","number","return_date","reason","status","subtotal_minor","tax_minor","total_minor","stock_journal_id","credit_journal_id","version","requested_by","approved_by","created_at","updated_at","credited_minor","refund_minor","base_credit_minor","base_credited_minor","base_refund_minor","fx_journal_id","goods_fx_journal_id" FROM commerce_returns) r ON r.id=rl.return_id WHERE ra.fulfillment_allocation_id=a.id AND r.status!='rejected'),0) returned_milli FROM inventory_fulfillment_lot_allocations a JOIN inventory_lots l ON l.id=a.lot_id JOIN (SELECT "id","fulfillment_id","order_line_id","quantity_milli","value_minor","subtotal_minor","tax_minor","stock_currency" FROM commerce_fulfillment_lines) fl ON fl.id=a.fulfillment_line_id JOIN (SELECT "id","order_id","number","fulfillment_date","created_by","created_at","journal_id","invoice_id","version","evidence_note" FROM commerce_fulfillments) f ON f.id=fl.fulfillment_id WHERE f.order_id=? ORDER BY f.created_at,a.id"#,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_COMMERCE_RETURN_ALLOCATIONS_ORDER: &str = "inventory_rd_commerce_return_allocations_order";
+const READ_COMMERCE_RETURN_ALLOCATIONS_ORDER: NativeStatement = NativeStatement {
+    kind: RD_COMMERCE_RETURN_ALLOCATIONS_ORDER,
+    sql: r#"SELECT a.*,rl.return_id,l.lot_code,l.serial_number FROM (SELECT "id","return_line_id","fulfillment_allocation_id","lot_id","quantity_milli","value_minor","snapshot_quantity_milli","snapshot_value_minor","snapshot_version" FROM commerce_return_lot_allocations) a JOIN (SELECT "id","return_id","fulfillment_line_id","product_id","quantity_milli","value_minor","subtotal_minor","tax_minor","ordinal","condition_code","condition_note","quality_due_date","expected_subtotal_minor" FROM commerce_return_lines) rl ON rl.id=a.return_line_id JOIN inventory_lots l ON l.id=a.lot_id JOIN (SELECT "id","company_id","branch_id","order_id","fulfillment_id","invoice_id","kind","number","return_date","reason","status","subtotal_minor","tax_minor","total_minor","stock_journal_id","credit_journal_id","version","requested_by","approved_by","created_at","updated_at","credited_minor","refund_minor","base_credit_minor","base_credited_minor","base_refund_minor","fx_journal_id","goods_fx_journal_id" FROM commerce_returns) r ON r.id=rl.return_id WHERE r.order_id=? ORDER BY r.created_at,a.id"#,
+    bind_count: 1,
+    scope: "holding",
+};
+
+pub const RD_COMMERCE_RETURN_ALLOCATIONS_LINE: &str = "inventory_rd_commerce_return_allocations_line";
+const READ_COMMERCE_RETURN_ALLOCATIONS_LINE: NativeStatement = NativeStatement {
+    kind: RD_COMMERCE_RETURN_ALLOCATIONS_LINE,
+    sql: r#"SELECT a.*,l.tracking_mode FROM (SELECT "id","return_line_id","fulfillment_allocation_id","lot_id","quantity_milli","value_minor","snapshot_quantity_milli","snapshot_value_minor","snapshot_version" FROM commerce_return_lot_allocations) a JOIN inventory_lots l ON l.id=a.lot_id WHERE a.return_line_id=? ORDER BY a.id"#,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the `production-command-sources` available-material-lot
+/// read. The plan is the exact statement the retired literal bound, with the
+/// Manufacturing specification projection and the Quality hold exclusion
+/// resolved; the caller executes it with the same three binds and `.all()`.
+pub const RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS: &str = "inventory_rd_production_available_material_lots";
+const READ_PRODUCTION_AVAILABLE_MATERIAL_LOTS: NativeStatement = NativeStatement {
+    kind: RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS,
+    sql: r#"SELECT l.*,b.quantity_milli,b.version balance_version FROM inventory_lots l JOIN inventory_lot_balances b ON b.lot_id=l.id
+      JOIN manufacturing_specification_lines ml ON ml.product_id=l.product_id WHERE ml.specification_id=? AND l.company_id=? AND b.warehouse_id=? AND b.quantity_milli>0
+      AND NOT EXISTS(SELECT 1 FROM (SELECT warehouse_id, product_id, lot_id, status FROM inventory_quality_holds) h WHERE h.warehouse_id=b.warehouse_id AND (h.lot_id=l.id OR (h.lot_id IS NULL AND h.product_id=l.product_id)) AND h.status NOT IN ('released','cancelled','disposed')) ORDER BY l.expiry_date NULLS LAST,l.id"#,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successors of the `transfer-attachment-purchases` owner image. The
+/// selected transfer/transit table is the only variance; both plans are the
+/// exact statements the retired literal bound with two caller-unit binds.
+pub const RD_TRANSFER_ATTACHMENT_IMAGE: &str = "inventory_rd_transfer_attachment_image";
+const READ_TRANSFER_ATTACHMENT_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_TRANSFER_ATTACHMENT_IMAGE,
+    sql: r#"SELECT (to_jsonb(transfer_file_source)-'version'-'updated_at')::text image FROM inventory_transfers transfer_file_source WHERE id=? AND company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_TRANSIT_ATTACHMENT_IMAGE: &str = "inventory_rd_transit_attachment_image";
+const READ_TRANSIT_ATTACHMENT_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_TRANSIT_ATTACHMENT_IMAGE,
+    sql: r#"SELECT (to_jsonb(transfer_file_source)-'version'-'updated_at')::text image FROM inventory_transit transfer_file_source WHERE id=? AND company_id=?"#,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Owner-owned caller-unit command-assertion conditions. A guard is a fixed
 /// boolean condition, never a business write; the axum guard route wraps it in
 /// the transaction-local `command_assertions` INSERT for the caller's key and
@@ -990,6 +1166,9 @@ pub const GUARD_COUNT_FILE_OWNER: &str = "inventory_guard_count_file_owner";
 pub const GUARD_NO_LATER_LEDGER_MOVEMENT: &str = "inventory_guard_no_later_ledger_movement";
 pub const GUARD_NO_LOT_BALANCE: &str = "inventory_guard_no_lot_balance";
 pub const GUARD_LOT_BALANCE_TUPLE: &str = "inventory_guard_lot_balance_tuple";
+pub const GUARD_COMMERCE_ORDER_LINE_AVAILABLE: &str = "inventory_guard_commerce_order_line_available";
+pub const GUARD_TRANSFER_FILE_OWNER: &str = "inventory_guard_transfer_file_owner";
+pub const GUARD_TRANSIT_FILE_OWNER: &str = "inventory_guard_transit_file_owner";
 
 const GUARDS: &[NativeGuardStatement] = &[
     NativeGuardStatement {
@@ -1016,6 +1195,21 @@ const GUARDS: &[NativeGuardStatement] = &[
         kind: GUARD_LOT_BALANCE_TUPLE,
         condition: "EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=? AND version=? AND quantity_milli=? AND value_minor=?)",
         bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: GUARD_COMMERCE_ORDER_LINE_AVAILABLE,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps","item_type" FROM commerce_order_lines) l WHERE l.id=? AND l.quantity_milli-l.fulfilled_milli-COALESCE((SELECT SUM(r.quantity_milli) FROM inventory_active_reservations r WHERE r.order_line_id=l.id),0)>=?)"#,
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: GUARD_TRANSFER_FILE_OWNER,
+        condition: r#"(SELECT (to_jsonb(transfer_file_source)-'version'-'updated_at')::text image FROM inventory_transfers transfer_file_source WHERE id=? AND company_id=?)=?"#,
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: GUARD_TRANSIT_FILE_OWNER,
+        condition: r#"(SELECT (to_jsonb(transfer_file_source)-'version'-'updated_at')::text image FROM inventory_transit transfer_file_source WHERE id=? AND company_id=?)=?"#,
+        bind_count: 3,
     },
 ];
 
@@ -1112,6 +1306,20 @@ pub fn is_read(kind: &str) -> bool {
             | RD_COMMERCE_ORDER_RESERVATIONS
             | RD_COMMERCE_LOT_AVAILABILITY
             | RD_COMMERCE_QUALITY_HOLD_LINES
+            | RD_TRANSFER_OPTION_LOTS
+            | RD_TRANSFER_DETAIL_LINES
+            | RD_TRANSFER_DETAIL_ALLOCATIONS
+            | RD_TRANSFER_DETAIL_DECISIONS
+            | RD_EXECUTIVE_AVAILABLE_STOCK_POINT
+            | RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT
+            | RD_EXECUTIVE_STOCKED_LOCATION_POINT
+            | RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT
+            | RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED
+            | RD_COMMERCE_RETURN_ALLOCATIONS_ORDER
+            | RD_COMMERCE_RETURN_ALLOCATIONS_LINE
+            | RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS
+            | RD_TRANSFER_ATTACHMENT_IMAGE
+            | RD_TRANSIT_ATTACHMENT_IMAGE
     )
 }
 
@@ -1180,6 +1388,20 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_COMMERCE_ORDER_RESERVATIONS => Some(&READ_COMMERCE_ORDER_RESERVATIONS),
         RD_COMMERCE_LOT_AVAILABILITY => Some(&READ_COMMERCE_LOT_AVAILABILITY),
         RD_COMMERCE_QUALITY_HOLD_LINES => Some(&READ_COMMERCE_QUALITY_HOLD_LINES),
+        RD_TRANSFER_OPTION_LOTS => Some(&READ_TRANSFER_OPTION_LOTS),
+        RD_TRANSFER_DETAIL_LINES => Some(&READ_TRANSFER_DETAIL_LINES),
+        RD_TRANSFER_DETAIL_ALLOCATIONS => Some(&READ_TRANSFER_DETAIL_ALLOCATIONS),
+        RD_TRANSFER_DETAIL_DECISIONS => Some(&READ_TRANSFER_DETAIL_DECISIONS),
+        RD_EXECUTIVE_AVAILABLE_STOCK_POINT => Some(&READ_EXECUTIVE_AVAILABLE_STOCK_POINT),
+        RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT => Some(&READ_EXECUTIVE_INVENTORY_SHORTAGE_POINT),
+        RD_EXECUTIVE_STOCKED_LOCATION_POINT => Some(&READ_EXECUTIVE_STOCKED_LOCATION_POINT),
+        RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT => Some(&READ_EXECUTIVE_INVENTORY_MOVEMENT_POINT),
+        RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED => Some(&READ_COMMERCE_RETURN_ALLOCATIONS_RETURNED),
+        RD_COMMERCE_RETURN_ALLOCATIONS_ORDER => Some(&READ_COMMERCE_RETURN_ALLOCATIONS_ORDER),
+        RD_COMMERCE_RETURN_ALLOCATIONS_LINE => Some(&READ_COMMERCE_RETURN_ALLOCATIONS_LINE),
+        RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS => Some(&READ_PRODUCTION_AVAILABLE_MATERIAL_LOTS),
+        RD_TRANSFER_ATTACHMENT_IMAGE => Some(&READ_TRANSFER_ATTACHMENT_IMAGE),
+        RD_TRANSIT_ATTACHMENT_IMAGE => Some(&READ_TRANSIT_ATTACHMENT_IMAGE),
         _ => None,
     }
 }
@@ -1284,6 +1506,20 @@ mod tests {
             RD_COMMERCE_ORDER_RESERVATIONS,
             RD_COMMERCE_LOT_AVAILABILITY,
             RD_COMMERCE_QUALITY_HOLD_LINES,
+            RD_TRANSFER_OPTION_LOTS,
+            RD_TRANSFER_DETAIL_LINES,
+            RD_TRANSFER_DETAIL_ALLOCATIONS,
+            RD_TRANSFER_DETAIL_DECISIONS,
+            RD_EXECUTIVE_AVAILABLE_STOCK_POINT,
+            RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,
+            RD_EXECUTIVE_STOCKED_LOCATION_POINT,
+            RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,
+            RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED,
+            RD_COMMERCE_RETURN_ALLOCATIONS_ORDER,
+            RD_COMMERCE_RETURN_ALLOCATIONS_LINE,
+            RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS,
+            RD_TRANSFER_ATTACHMENT_IMAGE,
+            RD_TRANSIT_ATTACHMENT_IMAGE,
         ] {
             assert!(is_read(kind));
             let read = read_statement(kind).expect("read kind");
@@ -1790,7 +2026,7 @@ mod tests {
     /// owner guard wraps the same image literal the read kind returns.
     #[test]
     fn count_attachment_guards_are_fixed_select_conditions() {
-        assert_eq!(GUARDS.len(), 5);
+        assert_eq!(GUARDS.len(), 8);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"), "{}", guard.kind);
@@ -1849,6 +2085,49 @@ mod tests {
             (GUARD_NO_LATER_LEDGER_MOVEMENT, 3, "87b88cd800d00e8ad2de52763bf995de70ae7799b6a22bb27fba30594d4d8a8b"),
             (GUARD_NO_LOT_BALANCE, 2, "995dc9f94e60f2a66a042e420ea8713f7e361da226aa1de5ce802da4abb87f86"),
             (GUARD_LOT_BALANCE_TUPLE, 5, "82a45db68382385a41317efd71093041962517f215f51366e11650a8932293dd"),
+        ];
+        for (kind, binds, hash) in guards {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.bind_count, binds, "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(guard.condition.as_bytes())), hash, "{kind}");
+        }
+    }
+
+    /// Byte-parity pins for the transfer options/detail reads, the executive
+    /// point reads, the commerce return-allocation reads, the production
+    /// material-lot read and the transfer attachment images. Each hash is the
+    /// SHA-256 of the exact SQL the retired TypeScript literal emitted.
+    #[test]
+    fn transfer_executive_commerce_and_attachment_read_plans_match_owner_literals() {
+        use sha2::{Digest, Sha256};
+        let cases = [
+            (RD_TRANSFER_OPTION_LOTS, 3, "5b8afab42c969501820be668090673500f4cd0436827d165546abd702d2d3099"),
+            (RD_TRANSFER_DETAIL_LINES, 2, "702692b09c08d3147cd33f7874a722cc09b366031e05349cc09ebb381bacefc2"),
+            (RD_TRANSFER_DETAIL_ALLOCATIONS, 2, "68251fd9231a19e1dd2a23f8588475e9fd11b7f45bae0cd12dbbb28f6f9dd962"),
+            (RD_TRANSFER_DETAIL_DECISIONS, 2, "c80bdf5acda44e6c87f7b185a8a4371d53805599b56f70d25cc1af496976c254"),
+            (RD_EXECUTIVE_AVAILABLE_STOCK_POINT, 5, "d6d3072b8b1e69a574cf7b1df2fdbc7ad741056f5bae974540180f2e5ab25e09"),
+            (RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT, 5, "8accc1157ab966f8bd4ebe0af3c92f3c1317464c320883f933c4535197823008"),
+            (RD_EXECUTIVE_STOCKED_LOCATION_POINT, 3, "7d09f61af85e9982d6e6607d26d6b3914881b4f1243811e4b6db1d63aeb6dafc"),
+            (RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT, 6, "4f405bea0626bd0a3e24482de44cc4a85fb4b4da002d4b4f12119c020652db6a"),
+            (RD_COMMERCE_RETURN_ALLOCATIONS_RETURNED, 1, "81c17721f5a183a87416da722a9649240e87be61d16894519be1ca956bee8c64"),
+            (RD_COMMERCE_RETURN_ALLOCATIONS_ORDER, 1, "8d05fba315cc833d932288d6fc68313d4ee426d90be9b02996afb6825eaa1981"),
+            (RD_COMMERCE_RETURN_ALLOCATIONS_LINE, 1, "47f496a257559a197f6f8f5cd4d9f6f3ee7eba6c3c0f8393f9d55a9399bf4c2c"),
+            (RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS, 3, "5c27f8ca8d65c9cf6eec92f5884493d5b2241f5ec844a93d2c888c759982bf41"),
+            (RD_TRANSFER_ATTACHMENT_IMAGE, 2, "f47e972f64770a09830e1052519dcc1203851fadaf9a03455c305263b97871fe"),
+            (RD_TRANSIT_ATTACHMENT_IMAGE, 2, "8ac0b7493b2a125dd093211b4377aa780d887333660204189897be778527619a"),
+        ];
+        for (kind, binds, hash) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert!(is_read(kind), "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.scope, "holding", "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(read.sql.as_bytes())), hash, "{kind}");
+        }
+        let guards = [
+            (GUARD_COMMERCE_ORDER_LINE_AVAILABLE, 2, "ae0b6469fce542b437ebba62ae6480d38815a65004db5ab7ce054f20ae919e7d"),
+            (GUARD_TRANSFER_FILE_OWNER, 3, "044bca981b38a8bc0a9b67c3b968360bd041227ee68c8d3731016a0232d057cd"),
+            (GUARD_TRANSIT_FILE_OWNER, 3, "5c23f8234ff67e2596d72ee51e79be21d2038c7932486e5ae773e44b16dabece"),
         ];
         for (kind, binds, hash) in guards {
             let guard = guard_statement(kind).expect("guard kind");

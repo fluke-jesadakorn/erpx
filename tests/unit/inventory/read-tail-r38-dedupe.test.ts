@@ -74,7 +74,7 @@ describe('Inventory read-tail r38 dedupe', () => {
       'packageObligationDocumentRowsSql', 'evidencePositionRowsSql', 'recordIdExistsSql',
       'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'executivePositionPointSql', 'stockSourceColumnsSql',
+      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
       'attachmentOwnerVersionGuardSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     // The clock CTE shared by r34 and the count-source clock stay untouched.

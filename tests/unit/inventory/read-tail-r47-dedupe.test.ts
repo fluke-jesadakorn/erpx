@@ -74,7 +74,8 @@ describe('Inventory read-tail r47 dedupe', () => {
     expect(sha(tailsAfter(ee, '${reservationsCteHeadSql}')[0])).toBe(TAIL_EVIDENCE_SHA);
     // Binds stayed in their original order and arity.
     expect(em.split('values = [a.companyId, a.branchId, a.branchId]').length - 1).toBe(2);
-    expect(ee).toContain('.bind(actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId)');
+    expect(ee).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
+    expect(ee).toContain('[actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId]');
   });
 
   test('f2: Rank2 positive marked-count EXISTS guard keeps the scope.full prefix outside', () => {
@@ -124,10 +125,10 @@ describe('Inventory read-tail r47 dedupe', () => {
       'journalAccountLineExistsSql', 'sourceScopeRowsSql', 'packageObligationDocumentRowsSql',
       'evidencePositionRowsSql', 'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'executivePositionPointSql', 'stockSourceColumnsSql',
+      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
       'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
-      'decisionActorRowsSql', 'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
-      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'lotBalanceRowsHeadSql', 'countAuthorityScopeSql',
+      'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
+      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
       'transitEventQuantitySumSql', 'inList', 'schemaReadySql', 'posInitialPhysicalSchemaReadySql',
       'mfgInitialPhysicalSchemaReadySql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
@@ -169,7 +170,7 @@ describe('Inventory read-tail r47 dedupe', () => {
     // slice moves the two command-receipt replay probes to the native registry.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(256);
+    expect(total).toBe(244);
     expect(total).toBeLessThan(299);
   });
 });

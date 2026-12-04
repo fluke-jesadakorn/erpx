@@ -10,10 +10,6 @@
  * projections, flow access and records can open a Transfer.
  */
 import {requireTransferPurchasedRead} from "@erpx/inventory-server/adapters/transfer-purchases";
-import {inventoryQualityHoldReadSource} from '@erpx/quality-server/public/inventory-hold-read-source';
-import {activeQualityHoldExistsSql,decisionActorRowsSql,lotAllocationRowsHeadSql,lotBalanceRowsHeadSql,countLineStockHeadSql} from './read-tail-sql';
-import {inventoryReadProjection as inventorycommerceProjection} from '@erpx/commerce-server/public/inventory-read-projections';
-import {inventoryReadProjection as inventorypeople_payrollProjection} from '@erpx/people-payroll-server/public/inventory-read-projections';
 import {readListPageRows} from "@erpx/work-projection-server/public/list-page";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import "server-only";
@@ -27,6 +23,7 @@ import {inventoryTransferSources as commerceSources} from '@erpx/commerce-server
 import {inventoryTransferSources as workflowSources} from '@erpx/workflow-server/public/inventory-transfers-sources';
 import {nativeTransferList} from './native-transfer-list-read';
 import {nativeTransferDetail} from './native-transfer-detail-read';
+import {INVENTORY_RD_TRANSFER_OPTION_LOTS,INVENTORY_RD_TRANSFER_DETAIL_LINES,INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS,INVENTORY_RD_TRANSFER_DETAIL_DECISIONS,nativeInventoryReadAll} from './native-inventory-read';
 export {transferSchema,transferActionSchema,canPrepareTransfers,canEditTransfer,canReviewTransfer} from '@erpx/inventory-server/domain/transfers';
 export type {TransferRow} from '@erpx/inventory-server/domain/transfers';
 type TransferCommandResult={id:string;status:string;version:number};
@@ -46,11 +43,11 @@ export async function transfersPage(actor:WorkContext,query:{q?:string;status?:s
  *  port without injecting a SQL unit, so no caller can read the detail row off
  *  its own transaction. A missing native target fails closed with 503. */
 export async function getTransfer(actor:WorkContext,id:string){readable(actor);const {write}=await holdingResources(actor.holdingId);await requireTransferPurchasedRead(write,actor,{kind:"transfer",id});return exposed(async()=>{const row=await nativeTransferDetail(actor,id);if(!row)throw new BusinessRuleError(404,"TRANSFER_NOT_FOUND","Transfer not found in this workspace.");return row;});}
-export async function transferOptions(actor:WorkContext){requirePermission(actor,"inventory.prepare");readable(actor);const {write}=await holdingResources(actor.holdingId);await requireTransferPurchasedRead(write,actor);return exposed(async()=>{const commerce=commerceSources(write);const[warehouses,stock,lots]=await Promise.all([commerce.activeWarehouses(actor.companyId),commerce.availableStock(actor.companyId,actor.branchId,actor.branchId),write.prepare(`${lotBalanceRowsHeadSql}p.unit,CASE WHEN ${activeQualityHoldExistsSql(inventoryQualityHoldReadSource(), "h.lot_id=l.id AND h.warehouse_id=b.warehouse_id AND h.status NOT IN ('released','cancelled','disposed')")} THEN 1 ELSE 0 END quality_held FROM inventory_lots l JOIN inventory_lot_balances b ON b.lot_id=l.id ${inventorycommerceProjection.lineProduct} ${inventorycommerceProjection.lotWarehouse} WHERE l.company_id=? AND b.quantity_milli>0 AND (?::text IS NULL OR w.branch_id=?) ORDER BY l.expiry_date NULLS LAST,l.created_at,l.id`).bind(actor.companyId,actor.branchId,actor.branchId).all<TransferRow>()]);return {warehouses:warehouses.results,sources:warehouses.results.filter(w=>!actor.branchId||actor.branchId===w.branch_id),stock:stock.results,lots:lots.results};});}
+export async function transferOptions(actor:WorkContext){requirePermission(actor,"inventory.prepare");readable(actor);const {write}=await holdingResources(actor.holdingId);await requireTransferPurchasedRead(write,actor);return exposed(async()=>{const commerce=commerceSources(write);const[warehouses,stock,lots]=await Promise.all([commerce.activeWarehouses(actor.companyId),commerce.availableStock(actor.companyId,actor.branchId,actor.branchId),nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_OPTION_LOTS,[actor.companyId,actor.branchId,actor.branchId],write)]);return {warehouses:warehouses.results,sources:warehouses.results.filter(w=>!actor.branchId||actor.branchId===w.branch_id),stock:stock.results,lots:lots.results};});}
 export async function transferDetail(actor:WorkContext,id:string){return exposed(async()=>{const transfer=await getTransfer(actor,id);const {write}=await holdingResources(actor.holdingId);const workflow=workflowSources(write);const[lines,allocations,decisions,history]=await Promise.all([
- write.prepare(`${countLineStockHeadSql}COALESCE(s.version,0) current_version FROM inventory_transfer_lines l ${inventorycommerceProjection.lineProduct} ${inventorycommerceProjection.lineStock} WHERE l.transfer_id=? ORDER BY l.ordinal`).bind(transfer.source_warehouse_id,id).all<TransferRow>(),
- write.prepare(`${lotAllocationRowsHeadSql}b.quantity_milli current_quantity_milli,b.version current_balance_version FROM inventory_transfer_lot_allocations a JOIN inventory_lots l ON l.id=a.lot_id JOIN inventory_transfer_lines tl ON tl.id=a.transfer_line_id LEFT JOIN inventory_lot_balances b ON b.lot_id=a.lot_id AND b.warehouse_id=? WHERE tl.transfer_id=? ORDER BY tl.ordinal,l.expiry_date NULLS LAST,l.id`).bind(transfer.source_warehouse_id,id).all<TransferRow>(),
- write.prepare(decisionActorRowsSql('inventory_transfer_decisions','transfer_id',inventorypeople_payrollProjection.decisionActor)).bind(actor.companyId,id).all<TransferRow>(),
+ nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_DETAIL_LINES,[transfer.source_warehouse_id,id],write),
+ nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_DETAIL_ALLOCATIONS,[transfer.source_warehouse_id,id],write),
+ nativeInventoryReadAll<TransferRow>(INVENTORY_RD_TRANSFER_DETAIL_DECISIONS,[actor.companyId,id],write),
  workflow.transferHistory(actor.companyId,id)]);return {transfer,lines:lines.results,allocations:allocations.results,decisions:decisions.results,history:history.results};});}
 /** Writers are native-only. These retained names fail closed instead of returning to SQL effects. */
 export async function saveTransfer(..._input:unknown[]):Promise<TransferCommandResult>{void _input;throw new ApiError(503,'NATIVE_INVENTORY_TRANSFER_REQUIRED','The native warehouse transfer command is required.');}

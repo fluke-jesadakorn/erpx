@@ -61,7 +61,7 @@ describe('Inventory read-tail r37 dedupe', () => {
       'packageObligationDocumentRowsSql', 'evidencePositionRowsSql', 'recordIdExistsSql',
       'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'executivePositionPointSql', 'stockSourceColumnsSql',
+      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const f of [
       'initial-physical-stock-count-source-sql.ts',

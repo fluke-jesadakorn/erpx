@@ -21,7 +21,7 @@ const readOnly = (sql: string) => {
 // pos-facts.ts is no longer a composed-SQL caller.
 const reservedOwners = [
   ['commerce-page-sources.ts', 1],
-  ['commerce-joined-facts.ts', 1],
+  ['commerce-joined-facts.ts', 0],
 ] as const;
 const qualityOwners: readonly (readonly [string, number])[] = [];
 const imageOwners = [
@@ -61,6 +61,8 @@ describe('Inventory read-tail r17 parameterized agg/EXISTS-family dedupe', () =>
     for (const [name, calls] of reservedOwners) {
       expect(src(name).match(/reservedStockAggSql\(/g) ?? [], name).toHaveLength(calls);
     }
+    // The commerce order-line availability guard is owner-planned in Rust.
+    expect(src('commerce-joined-facts.ts')).toContain('INVENTORY_GUARD_COMMERCE_ORDER_LINE_AVAILABLE');
   });
 
   test('quality_held EXISTS guard is composed, never inlined, in every named adapter', () => {

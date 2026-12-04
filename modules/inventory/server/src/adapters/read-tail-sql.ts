@@ -238,13 +238,6 @@ export const stockPositionSourcesSql = (warehouses: string, tail: string) =>
 export const inventoryMovementEvidenceRowsSql = (warehouses: string, products: string, tail: string) =>
   `SELECT l.id,l.source_type,l.source_id,l.source_number,l.movement_date,l.quantity_milli::text quantity_milli,p.unit,p.sku,p.name product_name,w.id warehouse_id,w.name warehouse_name
     FROM inventory_ledger l JOIN (${warehouses}) w ON w.id=l.warehouse_id JOIN (${products}) p ON p.id=l.product_id AND p.company_id=w.company_id${tail}`;
-/** r36: parameterized executive position point probe. The available-stock and
- *  stocked-location point reads share one byte-identical wrapper; only the
- *  source positions and the numeric availability predicate vary. Every caller
- *  keeps its own binds and independent statement. r11-r35 helpers above are
- *  left untouched. */
-export const executivePositionPointSql = (positions: string, condition: string) =>
-  `SELECT * FROM (${positions}) stock WHERE ${condition} AND warehouse_id=? AND product_id=?`;
 /** r36: parameterized maintenance-settlement stock source columns. The product
  *  and warehouse source probes share one byte-identical two-column projection;
  *  only the column and table vary. Every caller keeps its own bind shape. The
@@ -277,14 +270,6 @@ export const attachmentLotIdsSql = (lots: string, lines: string, lineFk: string,
  *  r11-r38 helpers above are left unchanged. */
 export const reservedAvailabilitySumSql = (tail: string) =>
   `COALESCE((SELECT sum(quantity_milli) FROM inventory_active_reservations ${tail}),0)`;
-/** r40: parameterized decision-actor projection. The stock-count and warehouse-
- *  transfer decision reads share one byte-identical SQL head; only the decision
- *  table, its parent FK and the actor projection vary. Every consumer keeps its
- *  own bind and independent statement. Locks, count sources/adapters, the clock
- *  CTE and native transport stay untouched. r11-r39 helpers above are left
- *  unchanged. */
-export const decisionActorRowsSql = (table: string, fk: string, actor: string) =>
-  `SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM ${table} d ${actor} WHERE d.${fk}=? ORDER BY d.created_at DESC`;
 /** r41: parameterized MATERIALIZED clock-CTE envelope. The five retained
  *  read-tail guards share one byte-identical clock CTE; only the alias varies.
  *  Every caller keeps its own statement, binds and capability/scope tail. Locks,
@@ -315,9 +300,6 @@ export const countEvidenceRowHeadSql = (tail: string) =>
  *  keeps its own statement, binds and source rows. Locks, native transport,
  *  count adapters and r11-r43 helpers stay untouched. */
 export const sourceImagesHeadSql = 'SELECT c.id,c.company_id,c.journal_id,';
-/** r44: the lot-balance joined read projections share one byte-identical
- *  balance-column head; only the guard, join and scope tail vary. */
-export const lotBalanceRowsHeadSql = 'SELECT l.*,b.warehouse_id,b.quantity_milli,b.value_minor,b.version balance_version,';
 /** r44: the count-file authority scope relation is byte-identical across the
  *  attachment and record purchase reads; only the relation alias varies. */
 export const countAuthorityScopeSql = (alias: string) =>
@@ -375,13 +357,6 @@ export const packageObligationStockHeadSql = (kind: string) =>
 export const commandReceiptRecordIdGuardSql = (id: string) =>
   `SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=${id}`;
 
-/** r56: the commerce return-lot allocation read and the transfer-lot allocation
- *  read share one byte-identical, bind-free projection head. Only the literal
- *  text is shared; every caller keeps its own guard/projection tail, binds,
- *  statement and ORDER clause. Locks, native transport, count sources/adapters
- *  and r11-r55 helpers stay untouched. */
-export const lotAllocationRowsHeadSql = 'SELECT a.*,l.lot_code,l.serial_number,l.expiry_date,';
-
 /** r57: the quality-disposal count source's same-product line guard and its
  *  NOT-prefixed cross-product exclusion share one byte-identical, bind-free
  *  EXISTS head; only the closing tail varies. Every caller keeps its own NOT
@@ -389,12 +364,6 @@ export const lotAllocationRowsHeadSql = 'SELECT a.*,l.lot_code,l.serial_number,l
  *  count sources/adapters and r11-r56 helpers stay untouched. */
 export const countLineProductGuardSql = (tail: string) =>
   `EXISTS(SELECT 1 FROM inventory_count_lines line WHERE line.count_id=c.id AND line.product_id${tail}`;
-
-/** r58: the count-line and transfer-line detail reads share one byte-identical
- *  projection head. Only the literal text is shared; every caller keeps its own
- *  projection tail, table/join scope, bind and independent statement. Locks,
- *  native transport, count sources/adapters and r11-r57 helpers stay untouched. */
-export const countLineStockHeadSql = 'SELECT l.*,p.sku,p.tracking_mode,';
 
 /** r59: the manufacturing and PMS package-obligation stock rows share one
  *  byte-identical, bind-free projection head; only the projection tail, source

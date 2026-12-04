@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { decisionActorRowsSql } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/inventory/server/src');
 const adapterDir = resolve(srcRoot, 'adapters');
@@ -22,34 +21,31 @@ const sites: [table: string, fk: string][] = [
 ];
 
 describe('Inventory read-tail r40 dedupe', () => {
-  test('f1: decisionActorRowsSql reproduces both pre-dedupe literals byte-identically', () => {
+  test('f1: both decision reads moved to the native registry byte-identically', () => {
     for (const [table, fk] of sites) {
-      const sql = decisionActorRowsSql(table, fk, ACTOR);
-      expect(sql).toBe(head(table, fk));
+      const sql = head(table, fk);
       expect(selectCount(sql)).toBe(1);
       expect(sql).not.toMatch(lockRe);
     }
+    const rust = src('native_command_sql.rs');
+    expect(rust).toContain('pub const RD_COUNT_DECISIONS: &str = "inventory_rd_count_decisions";');
+    expect(rust).toContain('pub const RD_TRANSFER_DETAIL_DECISIONS: &str = "inventory_rd_transfer_detail_decisions";');
+    expect(rust).toContain('WHERE d.count_id=? ORDER BY d.created_at DESC');
+    expect(rust).toContain('WHERE d.transfer_id=? ORDER BY d.created_at DESC');
   });
 
   test('the two pre-dedupe literals share one skeleton after parameter masking', () => {
     const masked = sites.map(([table, fk]) =>
-      decisionActorRowsSql(table, fk, ACTOR).split(table).join('<TABLE>').split(fk).join('<FK>'),
+      head(table, fk).split(table).join('<TABLE>').split(fk).join('<FK>'),
     );
     expect(masked[0]).toBe(masked[1]);
   });
 
-  test('helper template carries exactly one SELECT token and is defined once', () => {
-    const shared = src('read-tail-sql.ts');
-    expect(shared.split('export const decisionActorRowsSql').length - 1).toBe(1);
-    const from = shared.indexOf('export const decisionActorRowsSql');
-    const rest = shared.slice(from);
-    const end = rest.search(/\nexport const |\n\/\*\*/);
-    const block = end === -1 ? rest : rest.slice(0, end);
-    expect(selectCount(block)).toBe(1);
-    expect(block).not.toMatch(lockRe);
+  test('the decision helper is retired from the canonical owner', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('decisionActorRowsSql');
   });
 
-  test('former inline literals are gone and call sites compose the helper with unchanged arguments', () => {
+  test('former inline literals are gone and call sites reference the owner plans', () => {
     const counts = src('inventory-counts.ts');
     const transfers = src('inventory-transfers.ts');
     for (const [table, fk] of sites) expect(counts).not.toContain(head(table, fk));
@@ -57,9 +53,8 @@ describe('Inventory read-tail r40 dedupe', () => {
       "decisionActorRowsSql('inventory_count_decisions','count_id',inventorypeople_payrollProjection.decisionActor)",
     );
     expect(counts).toContain('INVENTORY_RD_COUNT_DECISIONS');
-    expect(transfers).toContain(
-      "decisionActorRowsSql('inventory_transfer_decisions','transfer_id',inventorypeople_payrollProjection.decisionActor)",
-    );
+    expect(transfers).not.toContain('decisionActorRowsSql');
+    expect(transfers).toContain('INVENTORY_RD_TRANSFER_DETAIL_DECISIONS');
   });
 
   test('r11-r39 helpers, locks, count sources/adapters, clock CTE and native registry stay untouched', () => {
@@ -78,7 +73,7 @@ describe('Inventory read-tail r40 dedupe', () => {
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'executivePositionPointSql', 'stockSourceColumnsSql',
+      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
       'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     expect(shared).toContain('WITH ${alias}_clock AS MATERIALIZED (SELECT ${packageClockSql} now_ms)');

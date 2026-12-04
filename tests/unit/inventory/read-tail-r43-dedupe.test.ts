@@ -105,8 +105,8 @@ describe('Inventory read-tail r43 dedupe', () => {
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'stockPositionSourcesSql', 'inventoryMovementEvidenceRowsSql',
-      'executivePositionPointSql', 'stockSourceColumnsSql', 'attachmentOwnerVersionGuardSql',
-      'attachmentLotIdsSql', 'reservedAvailabilitySumSql', 'decisionActorRowsSql', 'clockCteSql',
+      'stockSourceColumnsSql', 'attachmentOwnerVersionGuardSql',
+      'attachmentLotIdsSql', 'reservedAvailabilitySumSql', 'clockCteSql',
       'packageObligationCountHeadSql', 'countScopeRowsSql',
     ]) expect(shared).toContain(`export const ${helper}`);
     for (const file of HEAD_FILES) expect(adapter(file)).toContain('JOIN command_receipts receipt');

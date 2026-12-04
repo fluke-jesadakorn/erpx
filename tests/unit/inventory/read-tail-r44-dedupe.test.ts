@@ -4,7 +4,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   sourceImagesHeadSql,
-  lotBalanceRowsHeadSql,
   countAuthorityScopeSql,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 import {
@@ -69,21 +68,18 @@ describe('Inventory read-tail r44 head dedupe', () => {
     }
   });
 
-  test('f3: the lot-balance joined-read head dedupes two sites byte-identically', () => {
-    expect(lotBalanceRowsHeadSql).toBe(LOT_ROWS_HEAD);
-    expect(selectCount(lotBalanceRowsHeadSql)).toBe(1);
-    expect(lotBalanceRowsHeadSql).not.toMatch(lockRe);
+  test('f3: the lot-balance joined read head is retired and its call site is native', () => {
+    expect(selectCount(LOT_ROWS_HEAD)).toBe(1);
+    expect(LOT_ROWS_HEAD).not.toMatch(lockRe);
     const shared = adapter('read-tail-sql.ts');
-    expect(shared.split('export const lotBalanceRowsHeadSql').length - 1).toBe(1);
-    for (const file of ['inventory-transfers.ts']) {
-      const text = adapter(file);
-      expect(text).toContain('${lotBalanceRowsHeadSql}');
-      expect(text).not.toContain(LOT_ROWS_HEAD);
-    }
-    // Binds and tails are unchanged.
+    expect(shared).not.toContain('lotBalanceRowsHeadSql');
+    const transfers = adapter('inventory-transfers.ts');
+    expect(transfers).not.toContain(LOT_ROWS_HEAD);
+    expect(transfers).toContain('INVENTORY_RD_TRANSFER_OPTION_LOTS');
+    expect(transfers).toContain('[actor.companyId,actor.branchId,actor.branchId]');
+    // The retired commerce lot-availability call site stays native.
     expect(adapter('commerce-facts.ts')).toContain('INVENTORY_RD_COMMERCE_LOT_AVAILABILITY');
     expect(adapter('commerce-facts.ts')).toContain('facts.id,facts.warehouse_id');
-    expect(adapter('inventory-transfers.ts')).toContain('transfer.source_warehouse_id,id');
   });
 
   test('f4: the count-file authority scope head dedupes two sites byte-identically', () => {
@@ -115,9 +111,9 @@ describe('Inventory read-tail r44 head dedupe', () => {
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'executivePositionPointSql', 'stockSourceColumnsSql',
+      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
       'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
-      'decisionActorRowsSql', 'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
+      'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
       'countEvidenceRowHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // Protected pinned literals are unchanged.

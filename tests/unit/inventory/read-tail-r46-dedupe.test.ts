@@ -101,10 +101,10 @@ describe('Inventory read-tail r46 dedupe', () => {
       'sourceScopeRowsSql', 'packageObligationDocumentRowsSql', 'evidencePositionRowsSql',
       'recordIdExistsSql', 'childLineRowsSql', 'scopeAllowedSql', 'disposalCountsSql',
       'clockScopedPurchaseExistsSql', 'lotBalanceGuardSql', 'stockPositionSourcesSql',
-      'inventoryMovementEvidenceRowsSql', 'executivePositionPointSql', 'stockSourceColumnsSql',
+      'inventoryMovementEvidenceRowsSql', 'stockSourceColumnsSql',
       'attachmentOwnerVersionGuardSql', 'attachmentLotIdsSql', 'reservedAvailabilitySumSql',
-      'decisionActorRowsSql', 'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
-      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'lotBalanceRowsHeadSql', 'countAuthorityScopeSql',
+      'clockCteSql', 'packageObligationCountHeadSql', 'countScopeRowsSql',
+      'countEvidenceRowHeadSql', 'sourceImagesHeadSql', 'countAuthorityScopeSql',
       'transitEventQuantitySumSql', 'inList',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     expect(shared).toContain('NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?)');
@@ -139,7 +139,7 @@ describe('Inventory read-tail r46 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(256);
+    expect(total).toBe(244);
     expect(total).toBeLessThan(299);
   });
 });

@@ -81,8 +81,7 @@ describe('Inventory read-tail r53 dedupe', () => {
     for (const helper of [
       'reservationsCteHeadSql', 'markedCountExistsSql',
       'schemaReadySql', 'initialPhysicalCountJournalSql', 'inList',
-      'evidencePositionRowsSql', 'executivePositionPointSql',
-    ]) expect(shared, helper).toContain(`export const ${helper}`);
+      'evidencePositionRowsSql',     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The assignment FOR SHARE lock literal is intentionally not folded.
     expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
     expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
@@ -107,7 +106,7 @@ describe('Inventory read-tail r53 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(256);
+    expect(total).toBe(244);
     expect(total).toBeLessThan(299);
   });
 });

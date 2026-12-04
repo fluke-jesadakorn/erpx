@@ -44,7 +44,7 @@ describe('Inventory read-tail r12 byte-identical dedupe', () => {
     const cases = [
       ['commerce-facts.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
       ['inventory-transit.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
-      ['production-command-sources.ts', { noLaterLedgerMovementSql: 3, noLotBalanceSql: 0 }],
+      ['production-command-sources.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
     ] as const;
     for (const [name, counts] of cases) {
       const text = src(name);
@@ -57,6 +57,7 @@ describe('Inventory read-tail r12 byte-identical dedupe', () => {
     // their fixed kind ids instead of composing the shared literals.
     expect(src('commerce-facts.ts')).toContain('INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT');
     expect(src('commerce-facts.ts')).toContain('INVENTORY_GUARD_NO_LOT_BALANCE');
+    expect(src('production-command-sources.ts')).toContain('INVENTORY_GUARD_NO_LATER_LEDGER_MOVEMENT');
   });
 
   test('jsonb image prefix has one owner literal and five composed callers', () => {

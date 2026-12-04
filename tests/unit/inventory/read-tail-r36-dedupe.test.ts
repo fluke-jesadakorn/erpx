@@ -5,7 +5,6 @@ import {
   reservedWarehouseProductQtySql,
   stockPositionSourcesSql,
   inventoryMovementEvidenceRowsSql,
-  executivePositionPointSql,
   stockSourceColumnsSql,
 } from '../../../modules/inventory/server/src/adapters/read-tail-sql';
 
@@ -81,13 +80,14 @@ describe('Inventory read-tail r36 dedupe', () => {
     expect(inventoryMovementEvidenceRowsSql(W, P, headSearchTail)).not.toMatch(lockRe);
   });
 
-  test('f3: executivePositionPointSql reproduces both point probes byte-identically', () => {
-    const availableProbe = executivePositionPointSql(headAvailablePositions, 'available_milli::numeric>0');
-    const stockedProbe = executivePositionPointSql(headStockedPositions, 'on_hand_milli::numeric>0');
-    expect(availableProbe).toBe(`SELECT * FROM (${headAvailablePositions}) stock WHERE available_milli::numeric>0 AND warehouse_id=? AND product_id=?`);
-    expect(stockedProbe).toBe(`SELECT * FROM (${headStockedPositions}) stock WHERE on_hand_milli::numeric>0 AND warehouse_id=? AND product_id=?`);
-    expect(availableProbe).not.toMatch(lockRe);
-    expect(stockedProbe).not.toMatch(lockRe);
+  test('f3: the executive point probes moved to the native registry and the helper is retired', () => {
+    expect(src('read-tail-sql.ts')).not.toContain('executivePositionPointSql');
+    const em = src('executive-main-evidence-sources.ts');
+    expect(em).not.toContain('executivePositionPointSql');
+    expect(em).not.toContain('`SELECT * FROM (${availableStockPositions})');
+    expect(em).not.toContain('`SELECT * FROM (${stockedLocationPositions})');
+    expect(em).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
+    expect(em).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT');
   });
 
   test('f4: stockSourceColumnsSql reproduces the product and warehouse source literals byte-identically', () => {
@@ -100,7 +100,7 @@ describe('Inventory read-tail r36 dedupe', () => {
     const shared = src('read-tail-sql.ts');
     for (const name of [
       'stockPositionSourcesSql', 'inventoryMovementEvidenceRowsSql',
-      'executivePositionPointSql', 'stockSourceColumnsSql',
+      'stockSourceColumnsSql',
     ]) {
       expect(shared.split(`export const ${name}`).length - 1).toBe(1);
       const from = shared.indexOf(`export const ${name}`);
@@ -121,10 +121,11 @@ describe('Inventory read-tail r36 dedupe', () => {
     expect(em).not.toContain('`SELECT l.id,l.source_type,l.source_id,l.source_number');
     expect(em).toContain('stockPositionSourcesSql(commerceProjectionSources.commerce_warehouses,');
     expect(em).toContain('inventoryMovementEvidenceRowsSql(commerceProjectionSources.commerce_warehouses, commerceProjectionSources.commerce_products,');
-    expect(em).toContain("executivePositionPointSql(availableStockPositions, 'available_milli::numeric>0')");
-    expect(em).toContain("executivePositionPointSql(stockedLocationPositions, 'on_hand_milli::numeric>0')");
+    expect(em).toContain('INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT');
+    expect(em).toContain('INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT');
+    expect(em).toContain('INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT');
     expect(em).toContain('ORDER BY l.movement_date DESC,l.id DESC LIMIT ?');
-    expect(em).toContain('l.quantity_milli<>0 AND l.id=?');
+    expect(em).not.toContain('l.quantity_milli<>0 AND l.id=?');
 
     const ms = src('maintenance-settlement-sources.ts');
     expect(ms).not.toContain('"SELECT id,company_id,tracking_mode FROM commerce_products"');

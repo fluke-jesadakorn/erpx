@@ -174901,6 +174901,64 @@
     "@erpx/platform-contracts",
     "@erpx/platform-native-sdk"
    ]
+  },
+  {
+   "id": "inventory.native-inventory-executive-commerce-reads.unit",
+   "lane": "unit",
+   "owner": "inventory",
+   "modules": [
+    "inventory"
+   ],
+   "files": [
+    "tests/unit/inventory/native-inventory-executive-commerce-reads.test.ts"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Inventory executive/transfer reads and guards keep byte parity and caller-unit scope."
+   },
+   "framework": "vitest",
+   "apps": [
+    "supply"
+   ],
+   "packages": [
+    "@erpx/inventory-ui",
+    "@erpx/platform-contracts",
+    "@erpx/platform-native-sdk"
+   ]
+  },
+  {
+   "id": "inventory.native-inventory-transfer-production-reads.unit",
+   "lane": "unit",
+   "owner": "inventory",
+   "modules": [
+    "inventory"
+   ],
+   "files": [
+    "tests/unit/inventory/native-inventory-transfer-production-reads.test.ts"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Inventory executive/transfer reads and guards keep byte parity and caller-unit scope."
+   },
+   "framework": "vitest",
+   "apps": [
+    "supply"
+   ],
+   "packages": [
+    "@erpx/inventory-ui",
+    "@erpx/platform-contracts",
+    "@erpx/platform-native-sdk"
+   ]
   }
  ]
 }

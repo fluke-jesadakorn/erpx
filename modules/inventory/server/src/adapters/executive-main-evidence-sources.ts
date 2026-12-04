@@ -3,7 +3,8 @@ import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { AvailableStockEvidenceRow, InventoryShortageEvidenceRow, InventoryMovementEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { evidencePositionRowsSql, reservationsCteHeadSql, stockPositionSourcesSql, inventoryMovementEvidenceRowsSql, executivePositionPointSql } from './read-tail-sql';
+import { evidencePositionRowsSql, reservationsCteHeadSql, stockPositionSourcesSql, inventoryMovementEvidenceRowsSql } from './read-tail-sql';
+import {INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT,INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,nativeInventoryReadFirst} from './native-inventory-read';
 const availableStockPositions = stockPositionSourcesSql(commerceProjectionSources.commerce_warehouses, ` AND w.status='active'
   JOIN (${commerceProjectionSources.commerce_products}) p ON p.id=s.product_id AND p.company_id=w.company_id AND p.status='active'
   LEFT JOIN reservations r ON r.warehouse_id=s.warehouse_id AND r.product_id=s.product_id
@@ -61,8 +62,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }): Promise<{
             row: AvailableStockEvidenceRow | null;
         }> {
-            const row = await db.prepare(executivePositionPointSql(availableStockPositions, 'available_milli::numeric>0'))
-                .bind(actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId).first<AvailableStockEvidenceRow>();
+            const row = await nativeInventoryReadFirst<AvailableStockEvidenceRow>(INVENTORY_RD_EXECUTIVE_AVAILABLE_STOCK_POINT,[actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId],db);
             return { row };
         }, async factsSearchInventoryShortageEvidence(input: {
             filters: {
@@ -99,9 +99,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }): Promise<{
             row: InventoryShortageEvidenceRow | null;
         }> {
-            const row = await db.prepare(`SELECT * FROM (${inventoryShortagePositions}) shortages
-    WHERE available_milli::numeric<approved_reorder_point_milli::numeric AND warehouse_id=? AND product_id=?`)
-                .bind(actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId).first<InventoryShortageEvidenceRow>();
+            const row = await nativeInventoryReadFirst<InventoryShortageEvidenceRow>(INVENTORY_RD_EXECUTIVE_INVENTORY_SHORTAGE_POINT,[actor.companyId, actor.branchId, actor.branchId, ids.warehouseId, ids.productId],db);
             return { row };
         }, async factsSearchStockedLocationEvidence(input: {
             filters: {
@@ -138,8 +136,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }): Promise<{
             row: AvailableStockEvidenceRow | null;
         }> {
-            const row = await db.prepare(executivePositionPointSql(stockedLocationPositions, 'on_hand_milli::numeric>0'))
-                .bind(actor.companyId, ids.warehouseId, ids.productId).first<AvailableStockEvidenceRow>();
+            const row = await nativeInventoryReadFirst<AvailableStockEvidenceRow>(INVENTORY_RD_EXECUTIVE_STOCKED_LOCATION_POINT,[actor.companyId, ids.warehouseId, ids.productId],db);
             return { row };
         }, async factsSearchInventoryMovementEvidence(input: {
             filters: {
@@ -179,9 +176,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
         }): Promise<{
             row: InventoryMovementEvidenceRow | null;
         }> {
-            const row = await db.prepare(inventoryMovementEvidenceRowsSql(commerceProjectionSources.commerce_warehouses, commerceProjectionSources.commerce_products, `
-    WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND l.movement_date BETWEEN ? AND ? AND l.quantity_milli<>0 AND l.id=?`))
-                .bind(actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to, ids.movementId).first<InventoryMovementEvidenceRow>();
+            const row = await nativeInventoryReadFirst<InventoryMovementEvidenceRow>(INVENTORY_RD_EXECUTIVE_INVENTORY_MOVEMENT_POINT,[actor.companyId, actor.branchId, actor.branchId, filters.from, filters.to, ids.movementId],db);
             return { row };
         } };
 }

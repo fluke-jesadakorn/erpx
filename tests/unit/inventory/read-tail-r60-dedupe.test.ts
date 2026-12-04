@@ -96,8 +96,8 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
     for (const helper of [
       'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql', 'markedCountExistsSql',
       'countSelectHeadSql', 'packageObligationStockHeadSql',
-      'lotAllocationRowsHeadSql', 'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
-      'countLineStockHeadSql', 'stockObligationHeadSql',
+      'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
+      'stockObligationHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The FOR SHARE assignment locks stay verbatim in both attachment reads.
     expect(adapter('count-attachment-purchases.ts')).toContain(
@@ -129,7 +129,7 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
     // adapters into one renderer: 2 source tokens -> 1, i.e. 293 -> 292.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(256);
+    expect(total).toBe(244);
     expect(total).toBeLessThan(293);
   });
 });

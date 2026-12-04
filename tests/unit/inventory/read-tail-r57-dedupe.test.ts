@@ -79,7 +79,7 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
   test('f4: locks, native transport, count adapters and prior helpers stay untouched', () => {
     const shared = adapter('read-tail-sql.ts');
     for (const helper of [
-      'lotAllocationRowsHeadSql', 'commandReceiptRecordIdGuardSql', 'packageObligationStockHeadSql',
+      'commandReceiptRecordIdGuardSql', 'packageObligationStockHeadSql',
       'countSelectHeadSql', 'markedCountExistsSql', 'reservationsCteHeadSql',
       'inList', 'transitEventQuantitySumSql', 'countEvidenceRowHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
@@ -109,7 +109,7 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
     // into one owner-local renderer: 2 source tokens -> 1, i.e. 296 -> 295.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(256);
+    expect(total).toBe(244);
     expect(total).toBeLessThan(294);
   });
 });

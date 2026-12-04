@@ -95,9 +95,8 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
     for (const helper of [
       'transitEventQuantitySumSql', 'inList', 'reservationsCteHeadSql', 'markedCountExistsSql',
       'countSelectHeadSql', 'packageObligationStockHeadSql',
-      'lotAllocationRowsHeadSql', 'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
-      'countLineStockHeadSql',
-    ]) expect(shared, helper).toContain(`export const ${helper}`);
+      'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
+          ]) expect(shared, helper).toContain(`export const ${helper}`);
     // The enclosing package-obligation statements keep their locks verbatim.
     expect(adapter('manufacturing-package-obligations.ts')).toMatch(
       /LOCK TABLE command_receipts,inventory_count_lot_lines/,
@@ -136,7 +135,7 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
     // i.e. 294 -> 293.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(256);
+    expect(total).toBe(244);
     expect(total).toBeLessThan(293);
   });
 });

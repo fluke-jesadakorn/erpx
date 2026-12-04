@@ -61,14 +61,17 @@ describe('Inventory read-tail r18 parameterized EXISTS/agg-family dedupe', () =>
     const owners = [
       ['inventory-consumption.ts', 0],
       ['inventory-read-projections.ts', 1],
-      ['inventory-transfers.ts', 1],
-      ['production-command-sources.ts', 1],
+      ['inventory-transfers.ts', 0],
+      ['production-command-sources.ts', 0],
     ] as const;
     const inline = 'EXISTS(SELECT 1 ${inventoryQualityHoldReadSource()} WHERE ';
     for (const [name] of owners) expect(src(name), name).not.toContain(inline);
     for (const [name, calls] of owners) {
       expect(src(name).match(/activeQualityHoldExistsSql\(/g) ?? [], name).toHaveLength(calls);
     }
+    // Both retired callers now use fixed native plans.
+    expect(src('inventory-transfers.ts')).toContain('INVENTORY_RD_TRANSFER_OPTION_LOTS');
+    expect(src('production-command-sources.ts')).toContain('INVENTORY_RD_PRODUCTION_AVAILABLE_MATERIAL_LOTS');
   });
 
   test('pending-loss SUM is composed, never inlined, in the transit adapter', () => {
