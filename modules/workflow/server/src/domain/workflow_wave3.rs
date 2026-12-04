@@ -138,6 +138,17 @@ pub const WF_NATIVE_LEGAL_DECISION_HISTORY: &str = "wf_native_legal_decision_his
 /// on the Workflow-owned approval tables; the TypeScript bridge executes it on
 /// the caller's open company unit and carries no receipt/assertion semantics.
 pub const WF_NATIVE_FLOW_DEFINITIONS_INSTANCE: &str = "wf_native_flow_definitions_instance";
+/// Owner-authored caller-unit point reads for the current approval instance and
+/// its by-id reroute lookup. Each is byte-identical to the retired TypeScript
+/// literal and company-scoped; the planner resolves it to one fixed SELECT
+/// executed on the caller's open unit and carries no receipt/assertion semantics.
+pub const WF_NATIVE_APPROVAL_INSTANCE_CURRENT: &str = "wf_native_approval_instance_current";
+pub const WF_NATIVE_APPROVAL_INSTANCE_BY_ID: &str = "wf_native_approval_instance_by_id";
+/// Owner-authored caller-unit read for the approval-step list shared by the flow
+/// definitions and legal route projections. Byte-identical to the retired
+/// TypeScript literal; the planner executes it on the caller's open unit with no
+/// receipt/assertion semantics.
+pub const WF_NATIVE_APPROVAL_STEPS_BY_INSTANCE: &str = "wf_native_approval_steps_by_instance";
 /// Owner-authored caller-unit reads for the company-scoped flow-routes family.
 /// Each is byte-identical to the retired TypeScript literal it replaces; the
 /// planner resolves it to one fixed SELECT executed on the caller's open unit
@@ -263,6 +274,9 @@ pub const KINDS: &[&str] = &[
     WF_NATIVE_APPROVAL_ADMINISTRATION_QUEUE,
     WF_NATIVE_LEGAL_DECISION_HISTORY,
     WF_NATIVE_FLOW_DEFINITIONS_INSTANCE,
+    WF_NATIVE_APPROVAL_INSTANCE_CURRENT,
+    WF_NATIVE_APPROVAL_INSTANCE_BY_ID,
+    WF_NATIVE_APPROVAL_STEPS_BY_INSTANCE,
     WF_NATIVE_FLOW_ROUTES_BY_COMPANY,
     WF_NATIVE_FLOW_ROUTES_BY_COMPANY_KIND_RECORD,
     WF_NATIVE_FLOW_DEFAULTS_BY_COMPANY,
@@ -539,6 +553,18 @@ fn statement(kind: &str) -> Option<(&'static str, usize)> {
         WF_NATIVE_FLOW_DEFINITIONS_INSTANCE => (
             "SELECT * FROM approval_instances WHERE company_id=? AND record_type=? AND record_id=? ORDER BY insertion_order DESC LIMIT 1",
             3,
+        ),
+        WF_NATIVE_APPROVAL_INSTANCE_CURRENT => (
+            "SELECT * FROM approval_instances WHERE record_type=? AND record_id=? AND company_id=? ORDER BY insertion_order DESC LIMIT 1",
+            3,
+        ),
+        WF_NATIVE_APPROVAL_INSTANCE_BY_ID => (
+            "SELECT * FROM approval_instances WHERE id=? AND company_id=?",
+            2,
+        ),
+        WF_NATIVE_APPROVAL_STEPS_BY_INSTANCE => (
+            "SELECT * FROM approval_steps WHERE instance_id=? ORDER BY ordinal",
+            1,
         ),
         WF_NATIVE_FLOW_ROUTES_BY_COMPANY => ("SELECT * FROM flow_routes WHERE company_id=?", 1),
         WF_NATIVE_FLOW_ROUTES_BY_COMPANY_KIND_RECORD => (
@@ -1022,6 +1048,42 @@ mod tests {
             .is_ok()
         );
         assert!(plan(WF_NATIVE_FLOW_DEFINITIONS_INSTANCE, vec![json!("company")]).is_err());
+    }
+
+    /// The owner-local approval-instance point reads and the shared approval-step
+    /// list stay byte-identical to the retired TypeScript literals, SELECT-only
+    /// and company-scoped where the caller supplies a Company.
+    #[test]
+    fn approval_point_read_kinds_are_fixed_company_scoped_selects() {
+        for (kind, sql, binds) in [
+            (
+                WF_NATIVE_APPROVAL_INSTANCE_CURRENT,
+                "SELECT * FROM approval_instances WHERE record_type=? AND record_id=? AND company_id=? ORDER BY insertion_order DESC LIMIT 1",
+                3,
+            ),
+            (
+                WF_NATIVE_APPROVAL_INSTANCE_BY_ID,
+                "SELECT * FROM approval_instances WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                WF_NATIVE_APPROVAL_STEPS_BY_INSTANCE,
+                "SELECT * FROM approval_steps WHERE instance_id=? ORDER BY ordinal",
+                1,
+            ),
+        ] {
+            let (registered, expected) = statement(kind).expect("registered owner read kind");
+            assert_eq!(registered, sql);
+            assert_eq!(expected, binds);
+            assert!(registered.starts_with("SELECT "), "read must be SELECT-only: {registered}");
+            assert_eq!(registered.matches('?').count(), expected);
+            assert!(supported(kind));
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";"] {
+                assert!(!registered.contains(forbidden), "read must not mutate: {forbidden}");
+            }
+            assert!(plan(kind, vec![json!("value"); expected]).is_ok());
+            assert!(plan(kind, vec![json!("value"); expected - 1]).is_err());
+        }
     }
 
     /// The company-scoped flow-routes reads stay byte-identical to the retired

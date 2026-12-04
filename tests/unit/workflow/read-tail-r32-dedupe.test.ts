@@ -8,6 +8,7 @@ vi.mock('../../../modules/workflow/server/src/adapters/native-workflow-read', ()
   nativeWorkflowReadAll: vi.fn(async () => ({ results: [] })),
   nativeWorkflowReadFirst: vi.fn(async () => ({ revision: 7 })),
 }));
+import { nativeWorkflowReadFirst } from '../../../modules/workflow/server/src/adapters/native-workflow-read';
 import { nativeFlowPlanningPorts } from '../../../modules/workflow/server/src/adapters/flow-planning-ports';
 import { nativeApprovalPlanningPorts } from '../../../modules/workflow/server/src/adapters/approval-planning';
 import { approvalInstancesStarWhereSql, approvalStepsStarSql, approvalStepsByInstanceSql } from '../../../modules/workflow/server/src/adapters/approval-projection-sources';
@@ -55,19 +56,22 @@ describe('flow-defaults revision span dedupe (r32)', () => {
 });
 
 describe('approval-instance star-where prefix dedupe (r32)', () => {
-  it('keeps one byte-identical prefix shared by all three star reads', () => {
+  it('keeps one byte-identical prefix in the TS contract and the native reads emit no SQL', async () => {
     expect(approvalInstancesStarWhereSql).toBe('SELECT * FROM approval_instances WHERE ');
     expect(workApprovalSettlementSources.instances).toBe(`${approvalInstancesStarWhereSql}record_type='task'`);
     const { db, calls } = capture();
+    const readFirst = vi.mocked(nativeWorkflowReadFirst);
+    readFirst.mockClear();
     const repo = nativeApprovalPlanningPorts(db).repository as unknown as {
-      readCurrentApprovalEffect: (kind: string, id: string, companyId: string) => unknown;
-      readRerouteApprovalInstance: (id: string, companyId: string) => unknown;
+      readCurrentApprovalEffect: (kind: string, id: string, companyId: string) => Promise<unknown>;
+      readRerouteApprovalInstance: (id: string, companyId: string) => Promise<unknown>;
     };
-    repo.readCurrentApprovalEffect('expense', 'rec-1', 'co-1');
-    repo.readRerouteApprovalInstance('inst-1', 'co-2');
-    expect(calls).toEqual([
-      { sql: `${approvalInstancesStarWhereSql}record_type=? AND record_id=? AND company_id=? ORDER BY insertion_order DESC LIMIT 1`, binds: ['expense', 'rec-1', 'co-1'] },
-      { sql: `${approvalInstancesStarWhereSql}id=? AND company_id=?`, binds: ['inst-1', 'co-2'] },
+    await repo.readCurrentApprovalEffect('expense', 'rec-1', 'co-1');
+    await repo.readRerouteApprovalInstance('inst-1', 'co-2');
+    expect(calls).toEqual([]);
+    expect(readFirst.mock.calls).toEqual([
+      ['wf_native_approval_instance_current', ['expense', 'rec-1', 'co-1'], 'co-1', db],
+      ['wf_native_approval_instance_by_id', ['inst-1', 'co-2'], 'co-2', db],
     ]);
   });
 

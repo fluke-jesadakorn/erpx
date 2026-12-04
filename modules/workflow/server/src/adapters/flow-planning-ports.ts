@@ -1,7 +1,6 @@
 import { workflowFinalOwnerProjections as commerceFinalOwnerProjections } from '@erpx/commerce-server/public/workflow-final-owner-projections';
 import {workflowWave3Statement} from './native-workflow-wave3';
 import {nativeWorkflowReadAll,nativeWorkflowReadFirst} from './native-workflow-read';
-import {approvalStepsByInstanceSql} from './approval-projection-sources';
 import {tableExistsGuardSql} from './closed-projection-sources';
 import {fill, fragments} from './read-fragments';
 import flowAdvanceContract from '../flow-advance-sql.json' with { type: 'json' };
@@ -35,10 +34,11 @@ import { hasPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-r
 import { currentPersonPrincipals, personIdentityIds } from "@erpx/identity-access-server/public/iam-person";
 
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { nativeOwnerWriteStatement } from '@erpx/platform-runtime-server/public/native/owner-write';
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { FlowKind } from "@erpx/platform-shared-ui/lib/flow";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {assertion,assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 import { companyAuthority, authorityGuard, notification, type StaffActor } from "@erpx/operations-server/public/staff-policy";
 import { expenseRoleUsers, expenseRoute, expensePoolCandidates, expenseAuthoritySnapshot, spendingStepCandidates, spendingUsers } from "@erpx/people-payroll-server/public/expense-routing";
 import type {ApprovalInstance,ApprovalStep} from '@erpx/workflow-server/domain/approvals';
@@ -56,7 +56,7 @@ async function flowAfterEffects(db: SqlDatabase, actor: StaffActor, key: string,
     const recipient = kind === "request" ? `CASE WHEN d.state='in_progress' THEN d.assignee_user_id ELSE r.steps_json::jsonb -> (${state}) ->> 'primaryUserId' END` : `r.steps_json::jsonb -> (${state}) ->> 'primaryUserId'`;
     const after = [await stageWorkflowNotification(db, actor as WorkContext, { id: crypto.randomUUID(), kind, now: Date.now(), companyId: actor.companyId, recordId: id, actorId: actor.userId, documentTable: tables[kind], recipientSql: recipient })];
     // Rust owns the per-kind statement; this adapter only binds it.
-    after.push(db.prepare(flowAdvanceStatement(kind)).bind(kind, key, actor.companyId, id));
+    after.push(nativeStatement(db, { sql: flowAdvanceStatement(kind), values: [kind, key, actor.companyId, id] }));
     if (kind === 'journal')
         after.unshift(nativeOwnerWriteStatement('ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG', 'commerce', 'order.posted-revision', [Date.now(), id, actor.companyId], id, actor.userId, key, actor.companyId));
     if (kind === 'journal')
@@ -75,7 +75,7 @@ export function nativeFlowPlanningPorts(database: SqlDatabase): FlowPlanningPort
     const repository: FlowRoutingRepository<SqlStatement> = { async readFlowRecordRow(companyId: string, id: string, kind: FlowKind) { const row = await workflowRecord(database, kind, companyId, id); if (row && kind === "order") return { ...row, has_service_lines: await commerce_flow_routing(database).readServiceOrder(companyId,id) ? 1 : 0 }; return row; },
         readWorkFulfillmentsRows(companyId: string) { return commerce_flow_routing(database).readWorkFulfillmentsRows(companyId); },
         readDefinitionsInstance(company_id: string, approvalKind: "expense" | "leave" | "request" | "stock_count" | "transfer" | "order" | "invoice" | "journal" | "payroll" | "record" | "task", id: string | number | null) { return nativeWorkflowReadFirst<ApprovalInstance>('wf_native_flow_definitions_instance', [company_id, approvalKind, id], company_id, database); },
-        readDefinitionsApprovalSteps(id: string) { return database.prepare(approvalStepsByInstanceSql).bind(id).all<ApprovalStep>(); },
+        async readDefinitionsApprovalSteps(companyId: string, id: string) { return {results: await nativeWorkflowReadAll<ApprovalStep>('wf_native_approval_steps_by_instance', [id], companyId, database)}; },
         readDefinitionsJournal(journal_id: string | number, company_id: string) { return finance_flow_routing(database).readDefinitionsJournal(journal_id, company_id); },
         readDefinitionsDelegation(company_id: string, id: string | number | null) { return operations_flow_routing(database).readDefinitionsDelegation(company_id, id); },
         readDefinitionsTeam(company_id: string, teamId: string) { return support_flow_routing(database).readDefinitionsTeam(company_id, teamId); },
@@ -120,8 +120,8 @@ export function nativeFlowPlanningPorts(database: SqlDatabase): FlowPlanningPort
             reason: string;
             step_key: string;
         }>('wf_native_flow_events_record_history', [companyId, kind, id], companyId, database)}; },
-        guard24(key: string, value: string, args: string[], version: number) { return assertion(database, key, value, flowVersionGuardSql('route'), [...args, version]); },
-        guard25(key: string, value: string, companyId: string, revision: number) { return assertion(database, key, value, `(${flowDefaultsMaxRevisionSql} FROM flow_defaults WHERE company_id=?)=?`, [companyId, revision]); },
+        guard24(key: string, value: string, args: string[], version: number) { return assertionPlan(database, key, value, { sql: flowVersionGuardSql('route'), values: [...args, version] }); },
+        guard25(key: string, value: string, companyId: string, revision: number) { return assertionPlan(database, key, value, { sql: `(${flowDefaultsMaxRevisionSql} FROM flow_defaults WHERE company_id=?)=?`, values: [companyId, revision] }); },
         async stageRouteStatementsEffect(args: string[], revision: number, value: string, now: number) {
             return workflowWave3Statement(database, {kind:'system'}, 'wf_flow_stageroutestatementseffect', [...args, revision, value, now], String(now).slice(0,180), now); },
         readPrepareFlowCommandPerson(companyId: string, userId: string) { return people_payroll_flow_routing(database).readPrepareFlowCommandPerson(companyId, userId); },

@@ -5,8 +5,12 @@ vi.mock('../../../modules/workflow/server/src/adapters/native-workflow-read', ()
   nativeWorkflowReadAll: vi.fn(async () => []),
   nativeWorkflowReadFirst: vi.fn(async () => null),
 }));
+vi.mock('@erpx/collaboration-server/adapters/native-workflow-notification', () => ({
+  stageWorkflowNotification: vi.fn(async () => ({ sql: 'SELECT native-notification', values: [] })),
+}));
 import { nativeWorkflowReadAll, nativeWorkflowReadFirst } from '../../../modules/workflow/server/src/adapters/native-workflow-read';
 import { nativeApprovalPlanningPorts, expenseApprovalReadBatch } from '../../../modules/workflow/server/src/adapters/approval-planning';
+import { nativeFlowPlanningPorts } from '../../../modules/workflow/server/src/adapters/flow-planning-ports';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 const readAll = vi.mocked(nativeWorkflowReadAll);
@@ -25,6 +29,10 @@ const batchHistorySql =
   `SELECT i.record_id batch_record_id,d.*,${historyProjection} WHERE i.record_type='expense' AND i.record_id IN(SELECT value FROM erpx_json_each(?)) AND i.company_id=? ORDER BY d.created_at,d.insertion_order`;
 const previousCycleSql =
   'SELECT COALESCE(MAX(cycle),0) cycle FROM approval_instances WHERE record_type=? AND record_id=? AND phase=?';
+const currentInstanceSql =
+  'SELECT * FROM approval_instances WHERE record_type=? AND record_id=? AND company_id=? ORDER BY insertion_order DESC LIMIT 1';
+const instanceByIdSql = 'SELECT * FROM approval_instances WHERE id=? AND company_id=?';
+const stepsByInstanceSql = 'SELECT * FROM approval_steps WHERE instance_id=? ORDER BY ordinal';
 const rustLiteral = (sql: string) => sql.replaceAll('"', '\\"');
 
 function capture() {
@@ -98,5 +106,61 @@ describe('approval point-read native cutover (r44)', () => {
     expect(src).toContain("'wf_native_open_approval_previous'");
     expect(src).toContain("'wf_native_approval_view_history'");
     expect(src).toContain("'wf_native_approval_view_history_batch'");
+  });
+});
+
+describe('approval instance and step-list native cutover (r56)', () => {
+  it('registers the three complete SELECTs byte-identically in the owner Rust registry', async () => {
+    const rust = await readFile(new URL('../../../modules/workflow/server/src/domain/workflow_wave3.rs', import.meta.url), 'utf8');
+    for (const [kind, sql, binds] of [
+      ['wf_native_approval_instance_current', currentInstanceSql, 3],
+      ['wf_native_approval_instance_by_id', instanceByIdSql, 2],
+      ['wf_native_approval_steps_by_instance', stepsByInstanceSql, 1],
+    ] as const) {
+      expect(rust).toContain(sql);
+      expect(rust).toContain(`pub const ${kind.toUpperCase()}: &str = "${kind}";`);
+      expect(sql.startsWith('SELECT ')).toBe(true);
+      expect((sql.match(/\?/g) ?? []).length).toBe(binds);
+      expect(sql).toMatch(/approval_instances|approval_steps/);
+      expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|RETURNING|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|;/i);
+    }
+  });
+
+  it('plans both approval instance point reads with unchanged binds and no local SQL', async () => {
+    const { db, calls } = capture();
+    const repo = nativeApprovalPlanningPorts(db).repository as unknown as {
+      readCurrentApprovalEffect: (kind: string, id: string, companyId: string) => Promise<unknown>;
+      readRerouteApprovalInstance: (id: string, companyId: string) => Promise<unknown>;
+    };
+    await expect(repo.readCurrentApprovalEffect('expense', 'rec-1', 'co-1')).resolves.toBeNull();
+    await expect(repo.readRerouteApprovalInstance('inst-1', 'co-2')).resolves.toBeNull();
+    expect(calls).toEqual([]);
+    expect(readFirst.mock.calls).toEqual([
+      ['wf_native_approval_instance_current', ['expense', 'rec-1', 'co-1'], 'co-1', db],
+      ['wf_native_approval_instance_by_id', ['inst-1', 'co-2'], 'co-2', db],
+    ]);
+  });
+
+  it('plans the flow definitions step list with the exact company and instance binds', async () => {
+    const rows = [{ id: 'step-1', instance_id: 'inst-1', ordinal: 0 }];
+    readAll.mockResolvedValueOnce(rows);
+    const { db, calls } = capture();
+    const repo = nativeFlowPlanningPorts(db).repository as unknown as {
+      readDefinitionsApprovalSteps: (companyId: string, id: string) => Promise<{ results: unknown[] }>;
+    };
+    await expect(repo.readDefinitionsApprovalSteps('co-1', 'inst-1')).resolves.toEqual({ results: rows });
+    expect(calls).toEqual([]);
+    expect(readAll).toHaveBeenCalledWith('wf_native_approval_steps_by_instance', ['inst-1'], 'co-1', db);
+  });
+
+  it('binds the Rust flow-advance statement through nativeStatement', async () => {
+    const contract = JSON.parse(
+      await readFile(new URL('../../../modules/workflow/server/src/flow-advance-sql.json', import.meta.url), 'utf8'),
+    ) as Record<string, string>;
+    const { db, calls } = capture();
+    const actor = { companyId: 'co-1', userId: 'u-1' } as never;
+    const effects = await nativeFlowPlanningPorts(db).flowAfterEffects(actor, 'cmd-1', 'expense', 'rec-1');
+    expect(effects).toHaveLength(2);
+    expect(calls).toEqual([{ sql: contract.expense, binds: ['expense', 'cmd-1', 'co-1', 'rec-1'] }]);
   });
 });

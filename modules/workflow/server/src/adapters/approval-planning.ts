@@ -9,7 +9,7 @@ import { legacyApprovalRecord, stageLegacyApprovalScope, stagePeopleApprovalRevi
 import {departmentRoute} from '@erpx/organization-server/public/department-authority-reads';
 import { personIdentityIds, currentPersonPrincipals } from "@erpx/identity-access-server/public/iam-person";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {assertion,assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 import {appointedHrEligible,departmentStepEligible} from '@erpx/organization-server/public/department-authority-reads';
 import {organizationGuard} from '@erpx/organization-server/public/organization-graph-guard';
 import { expensePoolCandidates, expenseAuthoritySnapshot, legacyExpenseRoute } from "@erpx/people-payroll-server/public/expense-routing";
@@ -24,7 +24,6 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import {createApprovalPlanningApplication,type ApprovalPlanningPorts}from '@erpx/workflow-server/application/approvals';
 import {workflowWave3Statement} from './native-workflow-wave3';
 import {nativeWorkflowReadAll,nativeWorkflowReadFirst} from './native-workflow-read';
-import {approvalInstancesStarWhereSql} from './approval-projection-sources';
 import {approverUnionProjectionSql} from './json-each-sources';
 import {tableExistsGuardSql} from './closed-projection-sources';
 import {fragments} from './read-fragments';
@@ -52,9 +51,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
         guard4(key: string, value: "override-current-chain", companyId: string, assignedUserId: string, companyId2: string, companyId3: string, userId: string) { return people_payroll_approvals(database).guard4(key, value, companyId, assignedUserId, companyId2, companyId3, userId); },
         guard5(key: string, value: "override-independent", userId: string, requesterUserId: string, companyId: string, preparerUserId: string | null, userId2: string, preparerUserId2: string | null, companyId2: string) { return identity_access_approvals(database).guard5(key, value, userId, requesterUserId, companyId, preparerUserId, userId2, preparerUserId2, companyId2); },
         readCurrentApprovalEffect(kind: ApprovalKind, id: string, companyId: string) {
-            return database.prepare(`${approvalInstancesStarWhereSql}record_type=? AND record_id=? AND company_id=? ORDER BY insertion_order DESC LIMIT 1`)
-                .bind(kind, id, companyId)
-                .first<ApprovalInstance>();
+            return nativeWorkflowReadFirst<ApprovalInstance>('wf_native_approval_instance_current', [kind, id, companyId], companyId, database);
         },
         async readStepsForEffect(company_id: string, id: string) {
             const results = await nativeWorkflowReadAll<ApprovalStep>('wf_native_approval_steps_approver', [company_id, id], company_id, database);
@@ -77,7 +74,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
         readInitializeLegacyApprovalExpense(record_id: string, company_id: string) { return people_payroll_approvals(database).readInitializeLegacyApprovalExpense(record_id, company_id); },
         readInitializeLegacyApprovalRecord(recordId: string, companyId: string, pendingState: 'pending_approval' | 'in_review', kind: ApprovalKind) { return legacyApprovalRecord(database, kind, recordId, companyId, pendingState); },
         guard16(key: string, value: "legacy-route", id: string, version: number, id2: string) {
-            return assertion(database, key, value, `${approvalInstanceStateExistsPrefix}blocked') AND ${noApprovalStepExistsPrefix} WHERE instance_id=?)`, [id, version, id2]);
+            return assertionPlan(database, key, value, { sql: `${approvalInstanceStateExistsPrefix}blocked') AND ${noApprovalStepExistsPrefix} WHERE instance_id=?)`, values: [id, version, id2] });
         },
         guard17(key: string, value: "legacy-record", record_id: string, company_id: string, pendingState: "pending_approval" | "in_review", version: number, kind: ApprovalKind) {
             const { table, column } = nativeApprovalRecord(kind);
@@ -109,9 +106,9 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
         readExpenseDecisionEvidenceAssignmentsreceiptsperson(company_id: string, assignmentId: string, now: number, now2: number) { return identity_access_approvals(database).readExpenseDecisionEvidenceAssignmentsreceiptsperson(company_id, assignmentId, now, now2); },
         readExpenseDecisionEvidenceAssignmentsreceiptsperson2(record_id: string) { return files_approvals(database).readExpenseDecisionEvidenceAssignmentsreceiptsperson2(record_id); },
         guard31(key: string, value: "approval-version", id: string, version: number, ordinal: number, id2: string, userId: string, override: boolean) {
-            return assertion(database, key, value, override
+            return assertionPlan(database, key, value, { sql: override
                 ? `${pendingInstanceAndStepSql}state='pending' AND approver_user_id<>?)`
-                : `${pendingInstanceAndStepSql}? IN (${approverUnionProjectionSql('plain')}) AND state='pending')`, [id, version, ordinal, id2, userId]);
+                : `${pendingInstanceAndStepSql}? IN (${approverUnionProjectionSql('plain')}) AND state='pending')`, values: [id, version, ordinal, id2, userId] });
         },
         guard32(key: string, value: "override-authority", assignmentId: string, companyId: string, userId: string, branch_id: string | null, department_id: string | null) { return identity_access_approvals(database).guard32(key, value, assignmentId, companyId, userId, branch_id, department_id); },
         guard33(key: string, value: "appointed-approval-current", value2: (string | null)[], policyStep: boolean) { return organization_approvals(database).guard33(key, value, value2, policyStep); },
@@ -137,9 +134,7 @@ export function nativeApprovalPlanningPorts(database: SqlDatabase, readOverrides
             return nativeWorkflowWrite('wf_native_approval_planning_1', [value, now, kind, id]);
         },
         readRerouteApprovalInstance(id: string, companyId: string) {
-            return database.prepare(`${approvalInstancesStarWhereSql}id=? AND company_id=?`)
-                .bind(id, companyId)
-                .first<ApprovalInstance>();
+            return nativeWorkflowReadFirst<ApprovalInstance>('wf_native_approval_instance_by_id', [id, companyId], companyId, database);
         },
         readRerouteApprovalEffect(record_id: string, approverUserId: string, approverUserId2: string) { return people_payroll_approvals(database).readRerouteApprovalEffect(record_id, approverUserId, approverUserId2); },
         readRerouteApprovalClaim(record_id: string, company_id: string) { return people_payroll_approvals(database).readRerouteApprovalClaim(record_id, company_id); },

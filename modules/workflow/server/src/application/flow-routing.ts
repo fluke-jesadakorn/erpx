@@ -72,7 +72,7 @@ export interface FlowRoutingRepository<Effect> {
         })[];
     }>;
     readDefinitionsInstance(company_id: string, approvalKind: "expense" | "leave" | "request" | "stock_count" | "transfer" | "order" | "invoice" | "journal" | "payroll" | "record" | "task", id: string | number | null): Promise<ApprovalInstance | null>;
-    readDefinitionsApprovalSteps(id: string): Promise<{
+    readDefinitionsApprovalSteps(companyId: string, id: string): Promise<{
         results: (ApprovalStep)[];
     }>;
     readDefinitionsJournal(journal_id: string | number, company_id: string): Promise<{
@@ -253,7 +253,7 @@ export function createFlowPlanningApplication<Effect>(ports: FlowPlanningPorts<E
             terminal = true;
         const approvalKind = kind === "staff_task" ? "task" : kind;
         const instance = ["expense", "leave", "staff_task"].includes(kind) ? await r.readDefinitionsInstance(scope.company_id, approvalKind, row.id) : null;
-        const approvalSteps = instance ? (await r.readDefinitionsApprovalSteps(instance.id)).results : [];
+        const approvalSteps = instance ? (await r.readDefinitionsApprovalSteps(scope.company_id, instance.id)).results : [];
         const decisions = approvalSteps.filter(s => s.state === "approved").map(s => s.approver_user_id);
         if (kind === "expense") {
             if (row.workflow_version !== 2)
