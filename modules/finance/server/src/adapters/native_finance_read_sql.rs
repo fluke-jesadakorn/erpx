@@ -2897,6 +2897,154 @@ const GUARD_FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE: NativeFinanceGuard = Nativ
 pub const FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT: &str = "finance_guard_intercompany_event_independent";
 const GUARD_FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT, condition: "NOT EXISTS(SELECT 1 FROM finance_intercompany_events WHERE transaction_id=? AND version=(SELECT MAX(version) FROM finance_intercompany_events WHERE transaction_id=?) AND actor_id=?)", bind_count: 3 };
 
+/// Native successor of the TypeScript `finance-collections` current-invoice
+/// row read. Same literal and `[id, companyId]` binds.
+pub const RD_COLLECTION_INVOICE_ROW: &str = "finance_rd_collection_invoice_row";
+const SQL_RD_COLLECTION_INVOICE_ROW: &str = "SELECT i.*,p.name party_name,p.version party_version FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.kind='receivable' AND i.status IN ('posted','partially_paid') AND i.outstanding_minor>0";
+const READ_COLLECTION_INVOICE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLECTION_INVOICE_ROW,
+    sql: SQL_RD_COLLECTION_INVOICE_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `finance-collections` duplicate-stage
+/// probe. Same literal and `[companyId, invoiceId, invoiceVersion, stage]`.
+pub const RD_COLLECTION_EXISTING_STAGE: &str = "finance_rd_collection_existing_stage";
+const SQL_RD_COLLECTION_EXISTING_STAGE: &str = "SELECT 1 FROM finance_collection_cases WHERE company_id=? AND invoice_id=? AND invoice_version=? AND stage=?";
+const READ_COLLECTION_EXISTING_STAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLECTION_EXISTING_STAGE,
+    sql: SQL_RD_COLLECTION_EXISTING_STAGE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `finance-collections` case row read used
+/// by both the parent and decision paths. Same literal and `[id, companyId]`.
+pub const RD_COLLECTION_CASE_BY_ID: &str = "finance_rd_collection_case_by_id";
+const SQL_RD_COLLECTION_CASE_BY_ID: &str = "SELECT * FROM finance_collection_cases WHERE id=? AND company_id=?";
+const READ_COLLECTION_CASE_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLECTION_CASE_BY_ID,
+    sql: SQL_RD_COLLECTION_CASE_BY_ID,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `finance-collections` child probe.
+pub const RD_COLLECTION_CASE_CHILD: &str = "finance_rd_collection_case_child";
+const SQL_RD_COLLECTION_CASE_CHILD: &str = "SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?";
+const READ_COLLECTION_CASE_CHILD: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLECTION_CASE_CHILD,
+    sql: SQL_RD_COLLECTION_CASE_CHILD,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `finance-collections` delivery probe.
+pub const RD_COLLECTION_CASE_DELIVERY: &str = "finance_rd_collection_case_delivery";
+const SQL_RD_COLLECTION_CASE_DELIVERY: &str = "SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?";
+const READ_COLLECTION_CASE_DELIVERY: NativeReadStatement = NativeReadStatement {
+    kind: RD_COLLECTION_CASE_DELIVERY,
+    sql: SQL_RD_COLLECTION_CASE_DELIVERY,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `payroll-owner-facts` payment-batch
+/// invoice row read. The retired template literal's newlines are preserved.
+pub const RD_PAYROLL_PAYMENT_BATCH_INVOICE: &str = "finance_rd_payroll_payment_batch_invoice";
+const SQL_RD_PAYROLL_PAYMENT_BATCH_INVOICE: &str = "SELECT i.id,i.status,i.currency,i.total_minor,p.name AS legal_name\n      FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id\n      WHERE i.id=? AND i.company_id=? AND i.kind='payable' AND p.kind='supplier' AND p.person_id IS NULL AND i.source_type!='expense_claim'";
+const READ_PAYROLL_PAYMENT_BATCH_INVOICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PAYMENT_BATCH_INVOICE,
+    sql: SQL_RD_PAYROLL_PAYMENT_BATCH_INVOICE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `payroll-owner-facts` net-payable
+/// account list.
+pub const RD_PAYROLL_PAYABLES: &str = "finance_rd_payroll_payables";
+const SQL_RD_PAYROLL_PAYABLES: &str = "SELECT DISTINCT account_id FROM finance_journal_lines WHERE journal_id=? AND description IN ('Net payroll payable','Net pay payable to employees')";
+const READ_PAYROLL_PAYABLES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PAYABLES,
+    sql: SQL_RD_PAYROLL_PAYABLES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `commerce-facts` invoice row read.
+pub const RD_COMMERCE_INVOICE_ROW: &str = "finance_rd_commerce_invoice_row";
+const SQL_RD_COMMERCE_INVOICE_ROW: &str = "SELECT * FROM finance_invoices WHERE id=? AND company_id=? AND source_type IN ('commerce_fulfillment','standalone','expense_claim')";
+const READ_COMMERCE_INVOICE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_INVOICE_ROW,
+    sql: SQL_RD_COMMERCE_INVOICE_ROW,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `commerce-facts` posted-journal probe.
+pub const RD_COMMERCE_JOURNAL_POSTED: &str = "finance_rd_commerce_journal_posted";
+const SQL_RD_COMMERCE_JOURNAL_POSTED: &str = "SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted'";
+const READ_COMMERCE_JOURNAL_POSTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_JOURNAL_POSTED,
+    sql: SQL_RD_COMMERCE_JOURNAL_POSTED,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `commerce-facts` active bank account
+/// read.
+pub const RD_COMMERCE_BANK_ACCOUNT: &str = "finance_rd_commerce_bank_account";
+const SQL_RD_COMMERCE_BANK_ACCOUNT: &str = "SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND control_kind='bank' AND status='active'";
+const READ_COMMERCE_BANK_ACCOUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMERCE_BANK_ACCOUNT,
+    sql: SQL_RD_COMMERCE_BANK_ACCOUNT,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `refunds` instruction point read.
+pub const RD_REFUND_INSTRUCTION_POINT: &str = "finance_rd_refund_instruction_point";
+const SQL_RD_REFUND_INSTRUCTION_POINT: &str = "SELECT * FROM finance_refund_instructions WHERE id=? AND company_id=?";
+const READ_REFUND_INSTRUCTION_POINT: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_INSTRUCTION_POINT,
+    sql: SQL_RD_REFUND_INSTRUCTION_POINT,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `refunds` workspace-instruction list.
+pub const RD_REFUND_WORKSPACE_INSTRUCTIONS: &str = "finance_rd_refund_workspace_instructions";
+const SQL_RD_REFUND_WORKSPACE_INSTRUCTIONS: &str = "SELECT * FROM finance_refund_instructions WHERE obligation_id=? ORDER BY created_at,id";
+const READ_REFUND_WORKSPACE_INSTRUCTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_REFUND_WORKSPACE_INSTRUCTIONS,
+    sql: SQL_RD_REFUND_WORKSPACE_INSTRUCTIONS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `document-purchases` command-receipt
+/// probe. Same literal and `[commandId, operation, actorId, companyId]`.
+pub const RD_DOCUMENT_COMMAND_RECEIPT_EXISTS: &str = "finance_rd_document_command_receipt_exists";
+const SQL_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_DOCUMENT_COMMAND_RECEIPT_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,
+    sql: SQL_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `document-purchases` invoice source-type
+/// read. Same literal and `[id, companyId]`.
+pub const RD_DOCUMENT_SOURCE_TYPE: &str = "finance_rd_document_source_type";
+const SQL_RD_DOCUMENT_SOURCE_TYPE: &str = "SELECT source_type FROM finance_invoices WHERE id=? AND company_id=?";
+const READ_DOCUMENT_SOURCE_TYPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_DOCUMENT_SOURCE_TYPE,
+    sql: SQL_RD_DOCUMENT_SOURCE_TYPE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -3186,6 +3334,20 @@ const READS: &[NativeReadStatement] = &[
     READ_COMMERCE_JOURNAL_LINES,
     READ_COMMERCE_JOURNAL_LINE_NET,
     READ_COMMERCE_SUPPLIER_INSTRUCTION,
+    READ_COLLECTION_INVOICE_ROW,
+    READ_COLLECTION_EXISTING_STAGE,
+    READ_COLLECTION_CASE_BY_ID,
+    READ_COLLECTION_CASE_CHILD,
+    READ_COLLECTION_CASE_DELIVERY,
+    READ_PAYROLL_PAYMENT_BATCH_INVOICE,
+    READ_PAYROLL_PAYABLES,
+    READ_COMMERCE_INVOICE_ROW,
+    READ_COMMERCE_JOURNAL_POSTED,
+    READ_COMMERCE_BANK_ACCOUNT,
+    READ_REFUND_INSTRUCTION_POINT,
+    READ_REFUND_WORKSPACE_INSTRUCTIONS,
+    READ_DOCUMENT_COMMAND_RECEIPT_EXISTS,
+    READ_DOCUMENT_SOURCE_TYPE,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -3295,6 +3457,13 @@ const GUARD_FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION: NativeFinanceGuard = Nat
 pub const FINANCE_GUARD_ASSET_POLICY_RUN_VERSION: &str = "finance_guard_asset_policy_run_version";
 const GUARD_FINANCE_GUARD_ASSET_POLICY_RUN_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_ASSET_POLICY_RUN_VERSION, condition: "EXISTS(SELECT 1 FROM finance_asset_policy_runs WHERE id=? AND company_id=? AND status='draft' AND version=?)", bind_count: 3 };
 
+/// Native successor of the withholding-month source-count guard.
+pub const FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT: &str = "finance_guard_withholding_source_count";
+const GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT, condition: "(SELECT COUNT(*) FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id JOIN finance_journals j ON j.id=p.journal_id WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted')=?", bind_count: 4 };
+/// Native successor of the withholding-month issued-document guard.
+pub const FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT: &str = "finance_guard_withholding_source_document";
+const GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT, condition: "EXISTS(SELECT 1 FROM finance_issued_thai_documents d WHERE d.id=? AND d.export_sha256=? AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')))", bind_count: 2 };
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -3354,6 +3523,8 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_GROUP_EDITION_VERSION,
     GUARD_FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION,
     GUARD_FINANCE_GUARD_ASSET_POLICY_RUN_VERSION,
+    GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT,
+    GUARD_FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -3648,7 +3819,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 288);
+        assert_eq!(READS.len(), 302);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -4662,6 +4833,115 @@ mod tests {
         ] {
             let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
             assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.bind_count, binds, "{kind}: bind count");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
+        }
+    }
+
+    /// The collection, payroll, commerce, refund and document retirement batch
+    /// plans the exact retired literals; dynamic snapshots, IN lists and caller
+    /// locks stay with their owners.
+    #[test]
+    fn finance_reads_collection_payroll_refund_document_batch_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (
+                RD_COLLECTION_INVOICE_ROW,
+                "SELECT i.*,p.name party_name,p.version party_version FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.kind='receivable' AND i.status IN ('posted','partially_paid') AND i.outstanding_minor>0",
+                2,
+            ),
+            (
+                RD_COLLECTION_EXISTING_STAGE,
+                "SELECT 1 FROM finance_collection_cases WHERE company_id=? AND invoice_id=? AND invoice_version=? AND stage=?",
+                4,
+            ),
+            (
+                RD_COLLECTION_CASE_BY_ID,
+                "SELECT * FROM finance_collection_cases WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                RD_COLLECTION_CASE_CHILD,
+                "SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?",
+                1,
+            ),
+            (
+                RD_COLLECTION_CASE_DELIVERY,
+                "SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?",
+                1,
+            ),
+            (
+                RD_PAYROLL_PAYMENT_BATCH_INVOICE,
+                "SELECT i.id,i.status,i.currency,i.total_minor,p.name AS legal_name\n      FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id\n      WHERE i.id=? AND i.company_id=? AND i.kind='payable' AND p.kind='supplier' AND p.person_id IS NULL AND i.source_type!='expense_claim'",
+                2,
+            ),
+            (
+                RD_PAYROLL_PAYABLES,
+                "SELECT DISTINCT account_id FROM finance_journal_lines WHERE journal_id=? AND description IN ('Net payroll payable','Net pay payable to employees')",
+                1,
+            ),
+            (
+                RD_COMMERCE_INVOICE_ROW,
+                "SELECT * FROM finance_invoices WHERE id=? AND company_id=? AND source_type IN ('commerce_fulfillment','standalone','expense_claim')",
+                2,
+            ),
+            (
+                RD_COMMERCE_JOURNAL_POSTED,
+                "SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND status='posted'",
+                2,
+            ),
+            (
+                RD_COMMERCE_BANK_ACCOUNT,
+                "SELECT id FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND control_kind='bank' AND status='active'",
+                4,
+            ),
+            (
+                RD_REFUND_INSTRUCTION_POINT,
+                "SELECT * FROM finance_refund_instructions WHERE id=? AND company_id=?",
+                2,
+            ),
+            (
+                RD_REFUND_WORKSPACE_INSTRUCTIONS,
+                "SELECT * FROM finance_refund_instructions WHERE obligation_id=? ORDER BY created_at,id",
+                1,
+            ),
+            (
+                RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,
+                "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
+                4,
+            ),
+            (
+                RD_DOCUMENT_SOURCE_TYPE,
+                "SELECT source_type FROM finance_invoices WHERE id=? AND company_id=?",
+                2,
+            ),
+        ];
+        assert_eq!(expected.len(), 14);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+            assert!(is_read(kind), "{kind}");
+            assert!(!read.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!read.sql.contains("INSERT"), "{kind}");
+        }
+        for (kind, condition, binds) in [
+            (
+                FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT,
+                "(SELECT COUNT(*) FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id JOIN finance_journals j ON j.id=p.journal_id WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted')=?",
+                4,
+            ),
+            (
+                FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT,
+                "EXISTS(SELECT 1 FROM finance_issued_thai_documents d WHERE d.id=? AND d.export_sha256=? AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')))",
+                2,
+            ),
+        ] {
+            let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.condition, condition, "{kind}: byte-identical condition");
             assert_eq!(guard.bind_count, binds, "{kind}: bind count");
             assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
         }

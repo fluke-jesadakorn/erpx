@@ -6,7 +6,7 @@ import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { nativeFinanceWhRemittance } from '@erpx/collaboration-server/public/native/native-finance-wh-remittance';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE, FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_EDITION, FINANCE_RD_WITHHOLDING_REMIT_ROW, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_LIST, FINANCE_RD_WITHHOLDING_REMIT_BANK_CANDIDATES } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE, FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT, FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE, FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_EDITION, FINANCE_RD_WITHHOLDING_REMIT_ROW, FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_LIST, FINANCE_RD_WITHHOLDING_REMIT_BANK_CANDIDATES, FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT, FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT } from './native-finance-read';
 import { createWithholdingMonth } from '@erpx/finance-server/application/withholding-month';
 import { createWithholdingMonthSource } from '@erpx/finance-server/application/withholding-month-source';
 import "server-only";
@@ -29,10 +29,10 @@ const lock = (db: SqlDatabase, actor: WorkContext, month: string, kind: string) 
 async function capture(db: SqlDatabase, actor: WorkContext, month: string, formKind: "PND3" | "PND53"): Promise<Source> { return monthlySource(db).capture(actor, month, formKind); }
 function sourceGuards(db: SqlDatabase, actor: WorkContext, key: string, source: Source): SqlStatement[] {
     return [
-        assertion(db, key, "withholding-source-count", "(SELECT COUNT(*) FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id JOIN finance_journals j ON j.id=p.journal_id WHERE a.company_id=? AND substring(j.entry_date,1,7)=? AND a.form_kind=? AND a.status='consumed' AND p.status='settled' AND a.tax_minor>0 AND j.status='posted')=?", [actor.companyId, source.month, source.formKind, source.sources.length]),
+        nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT, key, "withholding-source-count", [actor.companyId, source.month, source.formKind, source.sources.length]),
         ...source.sources.flatMap((row, index) => [
             assertion(db, key, `monthly-source-${index}`, "EXISTS(SELECT 1 FROM finance_withholding_assessments a JOIN finance_payments p ON p.id=a.payment_id JOIN finance_journals j ON j.id=p.journal_id WHERE a.id=? AND a.company_id=? AND a.status='consumed' AND a.version=? AND a.source_fingerprint=? AND a.tax_minor=? AND p.id=? AND p.version=? AND p.status='settled' AND j.id=? AND j.status='posted')", [row.assessmentId, actor.companyId, row.assessmentVersion, row.sourceFingerprint, row.taxMinor, row.paymentId, row.paymentVersion, row.paymentJournalId]),
-            assertion(db, key, `monthly-document-${index}`, "EXISTS(SELECT 1 FROM finance_issued_thai_documents d WHERE d.id=? AND d.export_sha256=? AND NOT EXISTS(SELECT 1 FROM finance_thai_document_events e WHERE e.document_id=d.id AND e.action IN ('cancelled','superseded')))", [row.documentId, row.documentSha256]),
+            nativeFinanceGuard(FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT, key, `monthly-document-${index}`, [row.documentId, row.documentSha256]),
             assertion(db, key, `monthly-remitted-${index}`, `EXISTS(${withholdingRemittedGuardSql('?')})::integer=?`, [row.assessmentId, Number(row.alreadyRemitted)]),
         ]),
     ];

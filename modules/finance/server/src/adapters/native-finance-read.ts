@@ -316,6 +316,22 @@ export const FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE = 'finance_guard_intercomp
 export const FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT = 'finance_guard_intercompany_event_independent';
 export const FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION = 'finance_guard_asset_policy_edition_version';
 export const FINANCE_GUARD_ASSET_POLICY_RUN_VERSION = 'finance_guard_asset_policy_run_version';
+export const FINANCE_RD_COLLECTION_INVOICE_ROW = 'finance_rd_collection_invoice_row';
+export const FINANCE_RD_COLLECTION_EXISTING_STAGE = 'finance_rd_collection_existing_stage';
+export const FINANCE_RD_COLLECTION_CASE_BY_ID = 'finance_rd_collection_case_by_id';
+export const FINANCE_RD_COLLECTION_CASE_CHILD = 'finance_rd_collection_case_child';
+export const FINANCE_RD_COLLECTION_CASE_DELIVERY = 'finance_rd_collection_case_delivery';
+export const FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE = 'finance_rd_payroll_payment_batch_invoice';
+export const FINANCE_RD_PAYROLL_PAYABLES = 'finance_rd_payroll_payables';
+export const FINANCE_RD_COMMERCE_INVOICE_ROW = 'finance_rd_commerce_invoice_row';
+export const FINANCE_RD_COMMERCE_JOURNAL_POSTED = 'finance_rd_commerce_journal_posted';
+export const FINANCE_RD_COMMERCE_BANK_ACCOUNT = 'finance_rd_commerce_bank_account';
+export const FINANCE_RD_REFUND_INSTRUCTION_POINT = 'finance_rd_refund_instruction_point';
+export const FINANCE_RD_REFUND_WORKSPACE_INSTRUCTIONS = 'finance_rd_refund_workspace_instructions';
+export const FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS = 'finance_rd_document_command_receipt_exists';
+export const FINANCE_RD_DOCUMENT_SOURCE_TYPE = 'finance_rd_document_source_type';
+export const FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT = 'finance_guard_withholding_source_count';
+export const FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT = 'finance_guard_withholding_source_document';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');

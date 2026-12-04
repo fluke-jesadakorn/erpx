@@ -5,12 +5,12 @@ import { ACTIVE_CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r32-sq
 import { BANK_STATEMENT_VERSION_GUARD_SQL } from './finance-read-tail-r18-sql';
 import {financeSnapshotSources} from "@erpx/people-payroll-server/public/finance-snapshot-sources";
 import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
-import { ACTIVE_CHART_NAV_SQL } from './finance-read-tail-r34-sql';
 import { financePayrollOwner } from '@erpx/collaboration-server/public/native/native-finance-payroll-owner';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_BOOK_ACTIVE_CHARTS,FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,FINANCE_RD_PAYROLL_PAYABLES} from './native-finance-read';
 export function payrollFinanceFacts(database: SqlDatabase) {
-    return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return database.prepare(ACTIVE_CHART_NAV_SQL).bind(companyId).all(); },
+    return { readPayrollPostingOptionsChartsperiodsmappingsgroups(companyId: string) { return nativeFinanceReadAll(FINANCE_RD_BOOK_ACTIVE_CHARTS,[companyId],database); },
         readPayrollPostingOptionsChartsperiodsmappingsgroups2(companyId: string) { return database.prepare(OPEN_PERIOD_LIST_SQL).bind(companyId).all(); },
         readPayrollPostingOptionsAccounts(companyId: string, chartIds: string[]) { return database.prepare(`SELECT id,chart_id,code,name,category,currency FROM finance_accounts WHERE company_id=? AND status='active' AND chart_id IN (${chartIds.map(() => "?").join(",")}) ORDER BY code`).bind(companyId, ...chartIds).all(); },
         readResolvePayrollPostPeriods(companyId: string, dateHint: string, dateHint2: string) {
@@ -52,15 +52,13 @@ export function payrollFinanceFacts(database: SqlDatabase) {
             }>();
         },
         readCreatePaymentBatchInvoice(sourceId: string, companyId: string) {
-            return database.prepare(`SELECT i.id,i.status,i.currency,i.total_minor,p.name AS legal_name
-      FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id
-      WHERE i.id=? AND i.company_id=? AND i.kind='payable' AND p.kind='supplier' AND p.person_id IS NULL AND i.source_type!='expense_claim'`).bind(sourceId, companyId).first<{
+            return nativeFinanceReadFirst<{
                 id: string;
                 status: string;
                 currency: string;
                 total_minor: number;
                 legal_name: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE,[sourceId, companyId], database);
         },
         readCreatePaymentBatchBank(bankAccountId: string, companyId: string, currency: string) { return database.prepare(ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND category='asset' AND currency=? AND status='active'").bind(bankAccountId, companyId, currency).first(); },
         guard185(commandId: string, value: "supplier-payment-reservation", sourceId: string) { return assertion(database, commandId, value, "NOT EXISTS(SELECT 1 FROM finance_supplier_instructions WHERE invoice_id=? AND status IN ('reserved','exported','unknown','confirmed'))", [sourceId]); },
@@ -73,9 +71,9 @@ export function payrollFinanceFacts(database: SqlDatabase) {
             }>();
         },
         readConfirmPaymentBatchPayables(journal_id: string) {
-            return database.prepare("SELECT DISTINCT account_id FROM finance_journal_lines WHERE journal_id=? AND description IN ('Net payroll payable','Net pay payable to employees')").bind(journal_id).all<{
+            return nativeFinanceReadAll<{
                 account_id: string;
-            }>();
+            }>(FINANCE_RD_PAYROLL_PAYABLES,[journal_id], database);
         },
         readConfirmPaymentBatchBankAccount(bank_account_id: string | null, companyId: string, chart_id: string, currency: string) { return database.prepare(ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND chart_id=? AND currency=? AND category='asset' AND status='active'").bind(bank_account_id, companyId, chart_id, currency).first(); },
         readConfirmPaymentBatchTransaction(bankTransactionId: string, companyId: string) {

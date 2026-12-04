@@ -1,10 +1,9 @@
 import { FINANCE_SCOPE_BIND_SQL } from './finance-read-tail-r44-sql';
 import { clockProbeSql } from './finance-read-tail-r50-sql';
-import { columnByIdSql } from './finance-read-tail-r53-sql';
 import { ownedDocumentExistsSql } from './finance-read-tail-r40-sql';
 import {rootOwnerExistsSql, materializedClockCteSql} from './finance-read-tail-r19-sql';
 import { JOURNAL_SELECT_PREFIX } from './finance-read-tail-r30-sql';
-import { COMMAND_RECEIPT_EXISTS_SQL } from './finance-read-tail-r15-sql';
+import {nativeFinanceReadFirst,FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,FINANCE_RD_DOCUMENT_SOURCE_TYPE} from './native-finance-read';
 import {serviceInitialStockJournalCapabilities,serviceInitialStockJournalMarked,serviceInitialStockJournalMarkedPredicate,serviceInitialStockJournalPredicate,serviceInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/service-initial-stock-journal-sources';
 import {posInitialStockJournalCapabilities,posInitialStockJournalMarked,posInitialStockJournalMarkedPredicate,posInitialStockJournalPredicate,posInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import {manufacturingInitialStockJournalCapabilities,manufacturingInitialStockJournalMarked,manufacturingInitialStockJournalMarkedPredicate,manufacturingInitialStockJournalPredicate,manufacturingInitialStockJournalReadPredicate} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-sources';
@@ -165,7 +164,7 @@ export async function withFinanceSourceDocuments<Result>(actor:WorkContext,targe
   // These closed source commands must establish the owner relation leases
   // before their first receipt/source snapshot, including absent relations.
   await transaction.batch(financeSourceDocumentReadLocks(transaction,actor.companyId));
-  const receipt=await transaction.prepare(COMMAND_RECEIPT_EXISTS_SQL).bind(command.key,command.operation,actor.userId,actor.companyId).first(),purpose=receipt?"history" as const:"settle-existing" as const;
+  const receipt=await nativeFinanceReadFirst(FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,[command.key,command.operation,actor.userId,actor.companyId],transaction),purpose=receipt?"history" as const:"settle-existing" as const;
   const sources:{kind:FinanceDocumentKind;id:string;capability:string;additionalCapabilities?:readonly string[];commerceProof?:CommerceProof}[]=[];for(const target of [...targets].sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id))){
    if(command.baseCapability){
     await requireFinanceCurrentAuthority(transaction,actor,`finance-bank-source:${crypto.randomUUID()}`);const purchases=await readPurchasedAccesses(transaction,mode,actor.companyId,[command.baseCapability,"finance.inventory-valuation"]);let capability:string=command.baseCapability;
@@ -263,7 +262,7 @@ export async function financeProductDocumentEntry(database:SqlDatabase,scope:Fin
  * Field marker closes every TS path, including internal jobs and retries.
  * Remove this fence with the last non-Field Finance Flow caller. */
 export async function requireLegacyFinanceInvoiceFlow(database:SqlDatabase,actor:Pick<WorkContext,'companyId'>,id:string){
- const row=await database.prepare(columnByIdSql('source_type', 'finance_invoices')).bind(id,actor.companyId).first<{source_type:string|null}>();
+ const row=await nativeFinanceReadFirst<{source_type:string|null}>(FINANCE_RD_DOCUMENT_SOURCE_TYPE,[id,actor.companyId],database);
  if(row?.source_type==='field_service')throw new ApiError(503,'NATIVE_SERVICE_INVOICE_FLOW_REQUIRED','Use the native Field invoice workflow.');
 }
 

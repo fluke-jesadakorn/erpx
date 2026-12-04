@@ -14,7 +14,6 @@ type Case = { file: string; col: string; table: string; quoted: string; bind: st
 const CASES: Case[] = [
   { file: 'assets-financial-unit.ts', col: 'asset_id', table: 'finance_asset_disposals', quoted: "'SELECT asset_id FROM finance_asset_disposals WHERE id=? AND company_id=?'", bind: '.bind(command.disposalId,actor.companyId)' },
   { file: 'commerce-entrypoint-facts.ts', col: 'kind', table: 'finance_parties', quoted: "'SELECT kind FROM finance_parties WHERE id=? AND company_id=?'", bind: '.bind(id,companyId)' },
-  { file: 'document-purchases.ts', col: 'source_type', table: 'finance_invoices', quoted: '"SELECT source_type FROM finance_invoices WHERE id=? AND company_id=?"', bind: '.bind(id,actor.companyId)' },
   { file: 'finance-bank-automation.ts', col: 'columns_json', table: 'finance_bank_csv_mappings', quoted: '"SELECT columns_json FROM finance_bank_csv_mappings WHERE id=? AND company_id=?"', bind: '.bind(mappingId, actor.companyId)' },
   { file: 'finance-bank-automation.ts', col: 'currency', table: 'finance_accounts', quoted: '"SELECT currency FROM finance_accounts WHERE id=? AND company_id=?"', bind: '.bind(accountId, actor.companyId)' },
   { file: 'finance-due-drafts.ts', col: 'kind', table: 'finance_due_drafts', quoted: '"SELECT kind FROM finance_due_drafts WHERE id=? AND company_id=?"', bind: '.bind(id,actor.companyId)' },
@@ -25,8 +24,8 @@ const CASES: Case[] = [
 ];
 
 describe('Finance read-tail r53 closed column-by-id reads', () => {
-  test('all 10 sites render byte-identically with id before company_id', () => {
-    expect(CASES).toHaveLength(10);
+  test('all 9 sites render byte-identically with id before company_id', () => {
+    expect(CASES).toHaveLength(9);
     for (const c of CASES) {
       const rendered = columnByIdSql(c.col, c.table);
       expect(rendered).toBe(c.quoted.slice(1, -1));
@@ -47,9 +46,9 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
     }
   });
 
-  test('retired column-by-id literals are gone and call counts match the 10 anchors', () => {
+  test('retired column-by-id literals are gone and call counts match the 9 anchors', () => {
     const expected: Record<string, number> = {
-      'assets-financial-unit.ts': 1, 'commerce-entrypoint-facts.ts': 1, 'document-purchases.ts': 1,
+      'assets-financial-unit.ts': 1, 'commerce-entrypoint-facts.ts': 1,
       'finance-bank-automation.ts': 2, 'finance-business-contracts.ts': 0, 'finance-due-drafts.ts': 1,
       'finance.ts': 1, 'supplier-payment-purchases.ts': 1, 'tax-signature-attachment-read.ts': 1,
       'workflow-flow-routing-facts.ts': 1,
@@ -59,7 +58,7 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
       expect(count(read(file), 'columnByIdSql(')).toBe(n);
       total += n;
     }
-    expect(total).toBe(10);
+    expect(total).toBe(9);
   });
 });
 
@@ -99,7 +98,7 @@ describe('Finance read-tail r53 protected families and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(CASES).toHaveLength(10);
+    expect(CASES).toHaveLength(9);
     expect(total).toBeLessThanOrEqual(1555);
   });
 });
