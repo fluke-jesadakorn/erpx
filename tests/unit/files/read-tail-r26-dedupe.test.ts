@@ -76,7 +76,7 @@ describe('Files read-tail r26 source/snapshot families', () => {
     const mig = src('attachments/migration.ts');
     for (const kind of ['MIG_001', 'MIG_012', 'MIG_023']) expect(mig).toContain(`nativeWrite('${kind}'`);
     tail('read-tail-dedupe-sql.ts', [
-      'attachmentSetPurposeSql', 'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
+      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
       'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
       'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]);

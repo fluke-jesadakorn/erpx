@@ -25,7 +25,7 @@ describe('Files Social upload cleanup retirement', () => {
     expect(sr).toContain('SELECT count(DISTINCT candidate.id)');
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'attachmentSetPurposeSql', 'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
+      'workforceActorScopeSql', 'scansAggSql', 'SCANS_WITNESS_SQL',
       'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
       'LINK_ATTACHMENT_SELECT_SQL', 'LINK_SET_WHERE_EXISTS_SQL', 'PACKAGE_OBLIGATION_SCOPE_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);

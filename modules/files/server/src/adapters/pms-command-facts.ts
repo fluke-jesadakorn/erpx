@@ -1,19 +1,18 @@
 import "server-only";
-import {nativeFilesRead} from './native-files-command';
+import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { attachmentSetPurposeSql } from "./read-tail-dedupe-sql";
 import { PUBLICATION_ID_PREFIX_SQL } from "./read-tail-r29-source-sql";
 export function pmsFilesFacts(db: SqlDatabase) {
     return {
         readAttachmentSets: (facts: {
             companyId: string;
             attachmentSetIds: readonly string[];
-        }) => db.prepare(attachmentSetPurposeSql(facts.attachmentSetIds.map(() => "?").join(","))).bind(facts.companyId, ...facts.attachmentSetIds).all<{
+        }) => nativeFilesReadAll<{
             id: string;
             purpose_key: string;
             component_kind: string;
             component_ref: string | null;
-        }>(),
+        }>('RD_FILES_SET_PURPOSES', [facts.companyId, JSON.stringify(facts.attachmentSetIds)], db, facts.companyId),
         readAttachmentPublications: (facts: {
             publicationId: string;
             companyId: string;

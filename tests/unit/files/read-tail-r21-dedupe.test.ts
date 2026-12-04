@@ -49,7 +49,7 @@ describe('Files read-tail r21 byte-identical prefix dedupe', () => {
   test('r10-r20 shared helpers remain defined and unmodified', () => {
     const tail = src('read-tail-dedupe-sql.ts');
     for (const name of [
-      'attachmentSetPurposeSql', 'workforceActorScopeSql', 'SCANS_WITNESS_SQL',
+      'workforceActorScopeSql', 'SCANS_WITNESS_SQL',
       'NO_ATTACHMENT_LINK_SQL', 'LINK_SET_ATTACHMENT_EXISTS_SQL', 'LINK_SET_ID_SELECT_SQL',
     ]) expect(tail).toContain(`export const ${name} =`);
   });
