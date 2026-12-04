@@ -11,7 +11,6 @@ import {scansAggSql} from './read-tail-dedupe-sql';
 import {nativeFilesRead,nativeFilesReadAll} from './native-files-command';
 /** Preview reads never upgrade these source leases to attachment writes. The
  * verified binding owner takes them before its first document/file snapshot. */
-export function customerPortalFileSourceReadLocks(db:SqlDatabase){return [db.prepare('LOCK TABLE attachment_sets,attachment_links,attachments IN SHARE MODE')];}
 export async function customerPortalFileTarget(db:SqlDatabase,kind:"set"|"link"|"upload",id:string) {
   const readKind=kind==='set'?'RD_FILES_PORTAL_TARGET_SET':kind==='link'?'RD_FILES_PORTAL_TARGET_LINK':'RD_FILES_PORTAL_TARGET_UPLOAD';
   const row=await nativeFilesRead<{target_id:string;target_type:string;purpose_key:string}>(readKind,[id],db);
