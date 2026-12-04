@@ -1,8 +1,7 @@
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd57PeopleIdGuard} from './pp-read-tail-r57-sources';
 import {ppRd62PeopleEmailGuard} from './pp-read-tail-r62-sources';
-import { PP_RD23_HR_ENGAGEMENTS_ACTIVE_FOR_PERSON_NOT_EXISTS } from './pp-read-tail-r23-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import {projectWorkerNativeCommands,requireProjectWorkerNativeCommand,requireProjectWorkerUnit} from '@erpx/people-payroll-server/adapters/project-worker-startup-binding';
 import {withPeoplePurchasedCommand} from "@erpx/people-payroll-server/adapters/people-purchases";
@@ -78,7 +77,7 @@ function application(provided?: SqlDatabase) {
         readSaveDirectoryPersonPrevious(...args) { return peopleDirectoryOrganizationFacts(database).readSaveDirectoryPersonPrevious(...args); },
         readSaveDirectoryPersonNext(...args) { return peopleDirectoryOrganizationFacts(database).readSaveDirectoryPersonNext(...args); },
         readSetDirectoryStatusEffect(companyId: string, personId: string) { return database.prepare(ppRd36TwoPredTail("1","people_access_cutoffs","company_id","person_id"," AND cancelled_at IS NULL AND restored_at IS NULL")).bind(companyId, personId).first(); },
-        guard25(commandId: string, value: "ended-engagements", companyId: string, personId: string) { return assertion(database, commandId, value, PP_RD23_HR_ENGAGEMENTS_ACTIVE_FOR_PERSON_NOT_EXISTS, [companyId, personId]); },
+        guard25(commandId: string, value: "ended-engagements", companyId: string, personId: string) { return nativePpGuard("pp_guard_engagement_active_for_person", commandId, value, [companyId, personId]); },
         guard26(commandId: string, value: "version", personId: string, expectedVersion: number) {
             return assertion(database, commandId, value, ppRd57PeopleIdGuard(" AND version=?"), [personId, expectedVersion]);
         },

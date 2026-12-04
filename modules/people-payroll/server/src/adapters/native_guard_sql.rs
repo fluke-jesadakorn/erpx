@@ -80,6 +80,11 @@ pub const PP_GUARD_ENGAGEMENT_ACTIVE_FOR_PERSON: &str = "pp_guard_engagement_act
 pub const PP_GUARD_LIFECYCLE_SETTINGS_VERSION: &str = "pp_guard_lifecycle_settings_version";
 pub const PP_GUARD_LIFECYCLE_POSITION_PACKAGE: &str = "pp_guard_lifecycle_position_package";
 
+/// Native successors of the retired r23 TypeScript guard fragments. Each
+/// condition keeps the exact retired literal and positional binds.
+pub const PP_GUARD_EXPENSE_DRAFT_REJECTED: &str = "pp_guard_expense_draft_rejected";
+pub const PP_GUARD_RECOVERY_FIRST_PERIOD: &str = "pp_guard_recovery_first_period";
+
 pub const PP_GUARD_ADJUSTMENT_ORIGINAL_RUN: &str = "pp_guard_adjustment_original_run";
 pub const PP_GUARD_ADJUSTMENT_ENGAGEMENT: &str = "pp_guard_adjustment_engagement";
 pub const PP_GUARD_ADJUSTMENT_PRIOR_COUNT: &str = "pp_guard_adjustment_prior_count";
@@ -514,6 +519,16 @@ const GUARDS: &[NativeGuardStatement] = &[
         condition: "NOT EXISTS(SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? AND id!=? AND status IN ('active','approved') AND effective_from<=COALESCE(?,'9999-12-31') AND COALESCE(effective_to,'9999-12-31')>=?)",
         bind_count: 4,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_DRAFT_REJECTED,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected'))",
+        bind_count: 3,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_RECOVERY_FIRST_PERIOD,
+        condition: "NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND adjustment_of_run_id IS NULL AND status='posted' AND period_start<=? AND period_end>=?)",
+        bind_count: 4,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -526,7 +541,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 82);
+        assert_eq!(GUARDS.len(), 84);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT"));
@@ -539,5 +554,20 @@ mod tests {
             assert_eq!(guard_statement(guard.kind).map(|item| item.kind), Some(guard.kind));
         }
         assert!(guard_statement("not_a_guard").is_none());
+    }
+
+    #[test]
+    fn r23_retired_guard_conditions_match_retired_literals_and_binds() {
+        let cases = [
+            (PP_GUARD_EXPENSE_DRAFT_REJECTED, "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected'))", 3usize),
+            (PP_GUARD_RECOVERY_FIRST_PERIOD, "NOT EXISTS(SELECT 1 FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND adjustment_of_run_id IS NULL AND status='posted' AND period_start<=? AND period_end>=?)", 4usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let guard = guard_statement(kind).expect("guard kind");
+            assert_eq!(guard.kind, kind);
+            assert_eq!(guard.condition, literal);
+            assert_eq!(guard.bind_count, binds);
+            assert_eq!(guard.condition.matches('?').count(), binds);
+        }
     }
 }

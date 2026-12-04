@@ -1,12 +1,11 @@
 import {ppRd44PurchaseClockProbe} from './pp-read-tail-r44-sources';
 import {ppRd37StatusGuard5} from './pp-read-tail-r37-sources';
-import { PP_RD23_HR_PAY_GROUPS_IMAGE_SQL } from './pp-read-tail-r23-sources';
 import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
 import { PP_RD28_CONTRACTOR_COUNT_SQL, PP_RD28_PENDING_TIME_COUNT_SQL } from './pp-read-tail-r28-sources';
 import { ppRd56EngagementGuard } from './pp-read-tail-r56-sources';
 import {ppRd64TimeEntryIdGuard} from './pp-read-tail-r64-sources';
 import { nativePpGuard, nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME, PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE } from './native-people-payroll-read';
 import {activePayee} from './pp-read-tail-r53-native';
 import { payrollItemSourceRows } from './payroll-item-source-read';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead, withPayrollJobsPurchasedTransaction } from "@erpx/people-payroll-server/adapters/payroll-purchases";
@@ -198,7 +197,7 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
                 image=group.image;
                 return insert(tx);
             }, async tx => {
-                if (image && image !== await tx.prepare(PP_RD23_HR_PAY_GROUPS_IMAGE_SQL).bind(id2,company_id).first<string>("image")) throw new ApiError(409,"PAYROLL_SCHEDULE_CHANGED","The payroll schedule changed before its draft committed.");
+                if (image && image !== ((await nativePeoplePayrollReadAll<{ image: string }>(PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE, [id2, company_id], tx)).results[0]?.image ?? null)) throw new ApiError(409,"PAYROLL_SCHEDULE_CHANGED","The payroll schedule changed before its draft committed.");
             }));
         },
         readDrainPayrollScheduledPreviewsDue(value: number) {
@@ -234,7 +233,7 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
                 const image = await database.prepare("SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=? AND g.status='active' AND g.schedule_enabled AND g.timezone=? AND g.overtime_multiplier_bps=? AND g.proration_method=? FOR SHARE").bind(run.pay_group_id,run.company_id,run.timezone,run.overtime_multiplier_bps,run.proration_method).first<string>("image");
                 if (!image) return null;
                 sourceChecks.push(async () => {
-                    if (image !== await database.prepare(PP_RD23_HR_PAY_GROUPS_IMAGE_SQL).bind(run.pay_group_id,run.company_id).first<string>("image")) throw new ApiError(409,"PAYROLL_SCHEDULE_CHANGED","The payroll schedule changed before its preview committed.");
+                    if (image !== ((await nativePeoplePayrollReadAll<{ image: string }>(PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE, [run.pay_group_id, run.company_id], database)).results[0]?.image ?? null)) throw new ApiError(409,"PAYROLL_SCHEDULE_CHANGED","The payroll schedule changed before its preview committed.");
                 });
             }
             return run;

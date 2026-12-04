@@ -1,10 +1,9 @@
-import { PP_RD23_FINANCE_EXPENSE_DRAFT_REJECTED_GUARD } from './pp-read-tail-r23-sources';
 import { ppRd29OpenFinancePeriodSql } from './pp-read-tail-r29-sources';
 import { ppRd48FinanceExpenseVersionGuard } from './pp-read-tail-r48-sources';
 import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1 } from './pp-read-tail-r49-sources';
 import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
 import { ppRd56ExpenseClaimStatusGuard } from './pp-read-tail-r56-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWorkflowFields}from '@erpx/people-payroll-server/adapters/expense-workflow-read';
 export{nativeExpensePayers,expensePayers,nativeExpenseWorkflowFields,expenseWorkflowFields};
 
@@ -148,13 +147,7 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
         stage: route.steps[0].stage,
         version: input.expectedVersion + 1,
       }, [
-        assertion(
-          write,
-          key,
-          "expense-version",
-          PP_RD23_FINANCE_EXPENSE_DRAFT_REJECTED_GUARD,
-          [id, actor.companyId, input.expectedVersion],
-        ),
+        nativePpGuard("pp_guard_expense_draft_rejected", key, "expense-version", [id, actor.companyId, input.expectedVersion]),
         staffGuard(write, key, actor.companyId, staff.user_id),
         ...opened.statements,
         assertion(

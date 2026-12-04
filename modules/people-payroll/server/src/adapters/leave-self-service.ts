@@ -2,7 +2,7 @@ import {ppRd61HolidayCalendarsByCompanySql} from './pp-read-tail-r61-sources';
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd38SinglePredTail} from './pp-read-tail-r38-sources';
 import {ppRd36ThreePred} from './pp-read-tail-r36-sources';
-import { PP_RD23_HR_ENGAGEMENTS_ID_COMPANY_EXISTS, PP_RD23_LEAVE_TYPES_ID_COMPANY_EXISTS } from './pp-read-tail-r23-sources';
+import {nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS} from './native-people-payroll-read';
 import { ppRd27LeaveRequestListSql, ppRd27IdByIdCompanySql } from './pp-read-tail-r27-sources';
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {peoplePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -128,11 +128,11 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 end_segment: 'full' | 'first_half' | 'second_half';
             }>();
         },
-        readAdministerLeaveEffect(leaveTypeId: string, companyId: string) { return database.prepare(PP_RD23_LEAVE_TYPES_ID_COMPANY_EXISTS).bind(leaveTypeId, companyId).first(); },
-        readAdministerLeaveEffect2(engagementId: string, companyId: string) { return database.prepare(PP_RD23_HR_ENGAGEMENTS_ID_COMPANY_EXISTS).bind(engagementId, companyId).first(); },
-        readAdministerLeaveEffect3(leaveTypeId: string, companyId: string) { return database.prepare(PP_RD23_LEAVE_TYPES_ID_COMPANY_EXISTS).bind(leaveTypeId, companyId).first(); },
+        async readAdministerLeaveEffect(leaveTypeId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, [leaveTypeId, companyId], database)).results[0] ?? null; },
+        async readAdministerLeaveEffect2(engagementId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, [engagementId, companyId], database)).results[0] ?? null; },
+        async readAdministerLeaveEffect3(leaveTypeId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS, [leaveTypeId, companyId], database)).results[0] ?? null; },
         readAdministerLeaveEffect4(calendarId: string, companyId: string) { return database.prepare(ppRd36TwoPredTail("1","leave_holiday_calendars","id","company_id"," AND active=true")).bind(calendarId, companyId).first(); },
-        readAdministerLeaveEffect5(engagementId: string, companyId: string) { return database.prepare(PP_RD23_HR_ENGAGEMENTS_ID_COMPANY_EXISTS).bind(engagementId, companyId).first(); },
+        async readAdministerLeaveEffect5(engagementId: string, companyId: string) { return (await nativePeoplePayrollReadAll<Record<string, unknown>>(PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, [engagementId, companyId], database)).results[0] ?? null; },
         stageAdministerLeaveEffect(id: string, companyId: string, code: string, name: string, description: string, tracked: boolean, evidenceAfterUnits: number | null, evidenceNote: string, value: string, userId: string, now: number, now2: number) {
             return nativePpStatement('leave_ss_stmt_6')
                 .bind(id, companyId, code, name, description, tracked, evidenceAfterUnits, evidenceNote, value, userId, now, now2);

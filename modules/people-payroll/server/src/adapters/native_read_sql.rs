@@ -1245,6 +1245,46 @@ const READ_EVAL_DRAFT_WAGES: NativeReadStatement = NativeReadStatement {
     bind_count: 3,
 };
 
+/// Native successors of the retired r23 TypeScript read-tail fragments. Each
+/// keeps the exact retired literal and positional binds; the caller executes
+/// the planned statement on its own already-open unit.
+pub const RD_DEPARTMENT_OVERRIDE_APPROVER_NAME: &str = "people_payroll_rd_department_override_approver_name";
+const READ_DEPARTMENT_OVERRIDE_APPROVER_NAME: NativeReadStatement = NativeReadStatement {
+    kind: RD_DEPARTMENT_OVERRIDE_APPROVER_NAME,
+    sql: "SELECT legal_name FROM hr_people WHERE company_id=? AND iam_same_person(user_id,?,company_id) AND merged_into_id IS NULL LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAY_GROUP_IMAGE: &str = "people_payroll_rd_pay_group_image";
+const READ_PAY_GROUP_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAY_GROUP_IMAGE,
+    sql: "SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PROJECT_WORKER_ENGAGEMENT: &str = "people_payroll_rd_project_worker_engagement";
+const READ_PROJECT_WORKER_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_WORKER_ENGAGEMENT,
+    sql: "SELECT * FROM hr_engagements WHERE id=? AND person_id=? AND company_id=?",
+    bind_count: 3,
+};
+pub const RD_LEAVE_TYPE_ID_COMPANY_EXISTS: &str = "people_payroll_rd_leave_type_id_company_exists";
+const READ_LEAVE_TYPE_ID_COMPANY_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEAVE_TYPE_ID_COMPANY_EXISTS,
+    sql: "SELECT 1 FROM leave_types WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS: &str = "people_payroll_rd_hr_engagement_id_company_exists";
+const READ_HR_ENGAGEMENT_ID_COMPANY_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS,
+    sql: "SELECT 1 FROM hr_engagements WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_IAM_REVIEW_BY_ID: &str = "people_payroll_rd_iam_review_by_id";
+const READ_IAM_REVIEW_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_REVIEW_BY_ID,
+    sql: "SELECT id,kind,payload,created_by,created_person FROM iam_reviews WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1425,6 +1465,12 @@ const READS: &[NativeReadStatement] = &[
     READ_EVAL_WORKSPACE_WAGES,
     READ_EVAL_DETAIL_SALARY,
     READ_EVAL_DRAFT_WAGES,
+    READ_DEPARTMENT_OVERRIDE_APPROVER_NAME,
+    READ_PAY_GROUP_IMAGE,
+    READ_PROJECT_WORKER_ENGAGEMENT,
+    READ_LEAVE_TYPE_ID_COMPANY_EXISTS,
+    READ_HR_ENGAGEMENT_ID_COMPANY_EXISTS,
+    READ_IAM_REVIEW_BY_ID,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -1764,7 +1810,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 179);
+        assert_eq!(READS.len(), 185);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -1789,7 +1835,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 179);
+        assert_eq!(READS.len(), 185);
     }
 
     #[test]
@@ -1819,6 +1865,33 @@ mod tests {
             assert_eq!(read.bind_count, 0);
             assert_eq!(read.sql.matches('?').count(), 0);
             assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r23_retired_read_tail_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_DEPARTMENT_OVERRIDE_APPROVER_NAME, "SELECT legal_name FROM hr_people WHERE company_id=? AND iam_same_person(user_id,?,company_id) AND merged_into_id IS NULL LIMIT 1", 2usize),
+            (RD_PAY_GROUP_IMAGE, "SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=?", 2usize),
+            (RD_PROJECT_WORKER_ENGAGEMENT, "SELECT * FROM hr_engagements WHERE id=? AND person_id=? AND company_id=?", 3usize),
+            (RD_LEAVE_TYPE_ID_COMPANY_EXISTS, "SELECT 1 FROM leave_types WHERE id=? AND company_id=?", 2usize),
+            (RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, "SELECT 1 FROM hr_engagements WHERE id=? AND company_id=?", 2usize),
+            (RD_IAM_REVIEW_BY_ID, "SELECT id,kind,payload,created_by,created_person FROM iam_reviews WHERE id=? AND company_id=?", 2usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
     }

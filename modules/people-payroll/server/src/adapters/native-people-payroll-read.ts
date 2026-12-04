@@ -199,6 +199,12 @@ export const PEOPLE_PAYROLL_RD_ADJ_INPUTS_ENGAGEMENT = 'people_payroll_rd_adj_in
 export const PEOPLE_PAYROLL_RD_EVAL_WORKSPACE_WAGES = 'people_payroll_rd_eval_workspace_wages';
 export const PEOPLE_PAYROLL_RD_EVAL_DETAIL_SALARY = 'people_payroll_rd_eval_detail_salary';
 export const PEOPLE_PAYROLL_RD_EVAL_DRAFT_WAGES = 'people_payroll_rd_eval_draft_wages';
+export const PEOPLE_PAYROLL_RD_DEPARTMENT_OVERRIDE_APPROVER_NAME = 'people_payroll_rd_department_override_approver_name';
+export const PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE = 'people_payroll_rd_pay_group_image';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_ENGAGEMENT = 'people_payroll_rd_project_worker_engagement';
+export const PEOPLE_PAYROLL_RD_LEAVE_TYPE_ID_COMPANY_EXISTS = 'people_payroll_rd_leave_type_id_company_exists';
+export const PEOPLE_PAYROLL_RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS = 'people_payroll_rd_hr_engagement_id_company_exists';
+export const PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID = 'people_payroll_rd_iam_review_by_id';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

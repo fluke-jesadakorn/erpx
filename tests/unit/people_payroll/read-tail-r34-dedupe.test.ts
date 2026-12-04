@@ -28,8 +28,9 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     expect(s.includes("SELECT ${cols} FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'")).toBe(true);
   });
 
-  // payroll-statutory retired its local pay-group read to the native lane-8 owner.
-  const native = new Set(['payroll-statutory.ts']);
+  // payroll-statutory, people-payroll and payroll-readiness retired their local
+  // pay-group projection reads to native People Payroll read kinds in earlier waves.
+  const native = new Set(['payroll-statutory.ts', 'people-payroll.ts', 'payroll-readiness.ts']);
 
   test('each TypeScript caller keeps no local copy and uses the shared builder', () => {
     for (const [name, cols, call] of callers) {
@@ -42,12 +43,17 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     }
   });
 
-  test('lock-bearing reads, the r23 guards and the payroll-readiness EXISTS guard stay untouched', () => {
-    expect(src('pp-read-tail-r23-sources.ts')).toContain("export const PP_RD23_HR_PAY_GROUPS_ACTIVE_CURRENCY_GUARD = \"EXISTS(SELECT 1 FROM hr_pay_groups WHERE id=? AND company_id=? AND currency=? AND status='active')\";");
+  test('lock-bearing reads, the retired r23 currency guard and the payroll-readiness EXISTS guard stay byte-identical', () => {
+    const literal = "EXISTS(SELECT 1 FROM hr_pay_groups WHERE id=? AND company_id=? AND currency=? AND status='active')";
+    const gs = src('native_guard_sql.rs');
+    const at = gs.indexOf(`condition: "${literal}"`);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(gs.slice(at, at + literal.length + 120)).toContain('bind_count: 3,');
+    expect(src('pp-read-tail-r23-sources.ts')).not.toContain('PP_RD23_HR_PAY_GROUPS_ACTIVE_CURRENCY_GUARD');
     expect(src('payroll-readiness.ts')).toContain('ppRd37StatusGuard5("hr_pay_groups", "company_id", "active", "overtime_multiplier_bps", "proration_method")');
     expect(src('pp-read-tail-r37-sources.ts')).toContain("EXISTS(SELECT 1 FROM ${table} WHERE id=? AND ${c2}=? AND status='${status}' AND ${c4}=? AND ${c5}=?)");
-    expect(src('people-handoffs.ts')).toContain('PP_RD23_HR_PAY_GROUPS_ACTIVE_CURRENCY_GUARD');
-    expect(src('people-payroll.ts')).toContain('PP_RD23_HR_PAY_GROUPS_ACTIVE_CURRENCY_GUARD');
+    expect(src('people-handoffs.ts')).toContain('"pp_guard_pay_group_currency"');
+    expect(src('people-payroll.ts')).toContain('"pp_guard_pay_group_currency"');
     expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
     expect(src('people-handoffs.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
   });
@@ -65,6 +71,6 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1393);
-    expect(total).toBe(1132);
+    expect(total).toBe(962);
   });
 });

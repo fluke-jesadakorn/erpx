@@ -1,6 +1,5 @@
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
-import { PP_RD23_FINANCE_EXPENSE_DRAFT_REJECTED_GUARD } from './pp-read-tail-r23-sources';
 import { ppRd29FinancePartySupplierSql } from './pp-read-tail-r29-sources';
 import { expenseDrafts } from '@erpx/collaboration-server/public/native/native-expense-drafts';
 import{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements}from '@erpx/people-payroll-server/adapters/expense-requirements';
@@ -13,6 +12,7 @@ import { hospitalityOwnerProjectionSources as identity_accessProjectionSources }
 
 import { createSaveExpenseDraft } from "@erpx/people-payroll-server/application/expense-commands";
 import { expenseCommandPort, expenseMutation } from "@erpx/people-payroll-server/adapters/expense-command-port";
+import { nativePpGuard } from "@erpx/people-payroll-server/adapters/native-people-payroll-command";
 /** Native Expense adapter; preserves legacy persistence and command semantics. */
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
@@ -89,13 +89,7 @@ function originalNativeExpenseDrafts(write: SqlDatabase) {
     );
   if (current)
     steps.push(
-      assertion(
-        write,
-        key,
-        "expense-version",
-        PP_RD23_FINANCE_EXPENSE_DRAFT_REJECTED_GUARD,
-        [recordId, actor.companyId, input.expectedVersion],
-      ),
+      nativePpGuard("pp_guard_expense_draft_rejected", key, "expense-version", [recordId, actor.companyId, input.expectedVersion]),
     );
   const values = [
     requestKind,
