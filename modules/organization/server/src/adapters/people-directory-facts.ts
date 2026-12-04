@@ -1,10 +1,8 @@
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {NODE_BRANCH_ACTIVE_EXISTS} from './organization-read-tail-sources';
-import {nativeOrgAll, nativeOrgOne} from './native-organization-owner-write';
+import {nativeOrgAll, nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';
 import {activeLevelAbsent} from './organization-column-alias-families-r30';
-import {nodeExistsGuard} from './organization-read-tail-sources-r50';
 import {latestEmployeeEngagementId} from './organization-read-tail-sources-r55';
 export function peopleDirectoryOrganizationFacts(database: SqlDatabase) {
     return { readDirectoryOptionsNodes(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) {
@@ -18,10 +16,10 @@ export function peopleDirectoryOrganizationFacts(database: SqlDatabase) {
                 .first<Record<string, string | number | null>>();
         },
         guard3(id: string, value: "branch", branchId: string, companyId: string) {
-            return assertion(database, id, value, NODE_BRANCH_ACTIVE_EXISTS, [branchId, companyId]);
+            return nativeOrgGuard('org_guard_branch_active', id, value, [branchId, companyId], database, companyId);
         },
         guard4(id: string, value: "department", departmentId: string | null, departmentId2: string | null, companyId: string, branchId: string) {
-            return assertion(database, id, value, `?::text IS NULL OR ${nodeExistsGuard("branch_id=? AND kind='department' AND status='active'")}`, [departmentId, departmentId2, companyId, branchId]);
+            return nativeOrgGuard('people_directory_guard_department', id, value, [departmentId, departmentId2, companyId, branchId], database, companyId);
         },
         readSaveDirectoryPersonPrevious(companyId: string, position_id: string | number) { return nativeOrgOne<{
             roster_required: number;

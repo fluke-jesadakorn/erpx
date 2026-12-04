@@ -102,7 +102,8 @@ describe('Organization read-tail r40 byte-identical families', () => {
     expect(pws).toContain("'project_worker_levels',[companyId]");
     expect(staffDefaults.split('recommendedPayDefault(').length - 1).toBe(0);
     expect(staffDefaults).toContain("'staff_default_pay_default',[actor.companyId,id,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]");
-    expect(lifecycle.split('recommendedPayDefault(').length - 1).toBe(1);
+    expect(lifecycle.split('recommendedPayDefault(').length - 1).toBe(0);
+    expect(lifecycle).toContain("'lifecycle_read_recommended_pay'");
     expect(org.split('nodeChangeByIdCompany(').length - 1).toBe(0);
     expect(org).toContain("nativeOrgOne<OrganizationNodeChange>(db,companyId,'org_read_change_by_id',[id,companyId])");
     expect(finance.split('nodeChangeByIdCompany(').length - 1).toBe(1);

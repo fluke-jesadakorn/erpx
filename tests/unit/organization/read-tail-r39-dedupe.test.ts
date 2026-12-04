@@ -92,13 +92,15 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     expect(collabRead).not.toContain(BRANCH_EXISTS_ALIAS);
 
     expect(gateway.split('companyNodeScopeSource').length - 1).toBeGreaterThanOrEqual(2);
-    expect(opsStaff.split('activeStaffLevelSource').length - 1).toBeGreaterThanOrEqual(1);
+    expect(opsStaff.split('activeStaffLevelSource').length - 1).toBe(0);
+    expect(opsStaff).toContain("'staff_settings_guard_level_active'");
     // Lane 24 moved the evaluation level probe to the native client: no helper
     // call and no local SQL remain in this adapter.
     expect(peopleEval).not.toContain('activeStaffLevelSource');
     expect(peopleEval).not.toContain('.prepare(');
     expect(peopleEval).toContain('nativeLane24LevelActive');
-    expect(organization.split('changeVersionGuardSource(').length - 1).toBe(1);
+    expect(organization.split('changeVersionGuardSource(').length - 1).toBe(0);
+    expect(organization).toContain("'org_guard_change_version_submitted'");
     expect(organization).toContain("'org_guard_change_version_editable',[id,actor.companyId,input.expectedVersion]");
     expect(home.split('scopeNodeBranchExists(').length - 1).toBeGreaterThanOrEqual(1);
     expect(collabRead.split('scopeNodeBranchExists(').length - 1).toBeGreaterThanOrEqual(1);
@@ -129,7 +131,7 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     walk(srcRoot);
     // r39 collapses four families (-1, -1, -2, -1 = -5) into shared sources.
     // Pin: BEFORE=262; expected after = 257; no other owner path is touched.
-    expect(space).toBe(167);
+    expect(space).toBe(163);
     expect(space).toBeLessThanOrEqual(257);
     expect(space).toBeLessThan(262);
   });

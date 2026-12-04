@@ -55,8 +55,8 @@ describe('Organization read-tail r52 native cutover', () => {
 
     // Locks/advisory/version guards/spaced joins and native writes stay untouched.
     expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
-    // r57 renders this head guard through the authority-seat EXISTS renderer.
-    expect(org).toContain('authoritySeatExistsSql("WHERE company_id=? AND kind=\'head\' AND scope_id=? AND version=?');
+    // The head guard is now a native Organization caller-unit assertion.
+    expect(org).toContain("'org_guard_relocation_head'");
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
     expect(read('pms-command-facts.ts')).toContain('FOR SHARE');
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
@@ -75,7 +75,7 @@ describe('Organization read-tail r52 native cutover', () => {
     walk(srcRoot);
     // Reusing org_access_read_levels (-1) and adding org_access_read_templates
     // (-1) removes both inline list SELECTs from organization.ts.
-    expect(space).toBe(167);
+    expect(space).toBe(163);
     expect(space).toBeLessThan(226);
   });
 });

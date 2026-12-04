@@ -55,7 +55,8 @@ describe('Organization read-tail r34 kind-parameterized active-node EXISTS famil
   test('inline literals are gone and each caller delegates to activeNodeKindExists', () => {
     expect(ops).not.toContain("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='department' AND status='active')");
     expect(tail).not.toContain("EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='branch' AND status='active')");
-    expect(ops.split('activeNodeKindExists(').length - 1).toBe(1);
+    expect(ops.split('activeNodeKindExists(').length - 1).toBe(0);
+    expect(ops).toContain("'staff_settings_guard_department'");
     expect(tail.split('activeNodeKindExists(').length - 1).toBe(1);
   });
 

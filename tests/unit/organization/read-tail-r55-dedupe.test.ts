@@ -134,7 +134,8 @@ describe('Organization read-tail r55 dedupe', () => {
       for (const name of names) expect(source.match(new RegExp(`export const ${name} =`, 'g')) ?? []).toHaveLength(1);
       expect(helper).not.toContain(`export const ${names[0]} =`);
     }
-    expect(directory).toContain("from './organization-read-tail-sources-r50'");
+    expect(directory).toContain("'people_directory_guard_department'");
+    expect(directory).not.toContain("from './organization-read-tail-sources-r50'");
     expect(approvals).toContain("authoritySeatCompanyRead} from './organization-read-tail-sources-r51'");
 
     // Lock tails and spaced JOIN projections are unchanged.
@@ -168,7 +169,7 @@ describe('Organization read-tail r55 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // No other owner path is touched.
-    expect(space).toBe(167);
+    expect(space).toBe(163);
     expect(space).toBeLessThan(218);
   });
 });

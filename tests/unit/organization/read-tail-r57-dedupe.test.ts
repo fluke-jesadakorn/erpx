@@ -78,14 +78,12 @@ describe('Organization read-tail r57 dedupe', () => {
     const org = read('organization.ts');
 
     expect(dept).toContain(IMPORT_DEPT);
-    expect(org).toContain(IMPORT_ORG);
+    expect(org).not.toContain(IMPORT_ORG);
     expect(dept).toContain(
       "`(?=0 AND NOT ${authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=?')}) OR ${authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=? AND version=?')}`",
     );
-    expect(org).toContain(
-      '? authoritySeatExistsSql("WHERE company_id=? AND kind=\'head\' AND scope_id=? AND version=? AND position_id IS NOT DISTINCT FROM ? AND person_id IS NOT DISTINCT FROM ? AND effective_at IS NOT DISTINCT FROM ?")',
-    );
-    expect(org).toContain(': `NOT ${authoritySeatExistsSql("WHERE company_id=? AND kind=\'head\' AND scope_id=?")}`');
+    expect(org).toContain("'org_guard_relocation_head'");
+    expect(org).toContain("'org_guard_relocation_head_absent'");
 
     const retired = CASES.map((c) => oracle(c.tail));
     for (const literal of retired) {
@@ -93,11 +91,12 @@ describe('Organization read-tail r57 dedupe', () => {
       expect(org).not.toContain(literal);
     }
     expect(count(dept, 'authoritySeatExistsSql(')).toBe(2);
-    expect(count(org, 'authoritySeatExistsSql(')).toBe(2);
+    expect(count(org, 'authoritySeatExistsSql(')).toBe(0);
 
     // Assertion bind arrays remain exactly where they were.
     expect(dept).toContain('[input.expectedVersion,actor.companyId,input.kind,scopeId,actor.companyId,input.kind,scopeId,input.expectedVersion]');
-    expect(org).toContain('head?[actor.companyId,change.target_node_id,head.version,head.position_id,head.person_id,head.effective_at]:[actor.companyId,change.target_node_id]');
+    expect(org).toContain('[actor.companyId,change.target_node_id,head.version,head.position_id,head.person_id,head.effective_at],db,actor.companyId');
+    expect(org).toContain('[actor.companyId,change.target_node_id],db,actor.companyId');
 
     // r58 completes the fold: the approvals-facts authority-seat heads now
     // delegate to the same r57 renderer; the r51/r55 helpers stay at the site.
@@ -158,7 +157,7 @@ describe('Organization read-tail r57 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(167);
+    expect(total).toBe(163);
     expect(total).toBeLessThan(214);
   });
 });

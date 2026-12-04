@@ -63,26 +63,27 @@ describe('Organization read-tail r56 dedupe', () => {
     expect(notExistsOrgNodeSql('')).not.toBe(notExistsOrgNodeSql(CASES[2].body));
   });
 
-  test('all three call sites delegate with unchanged bodies, binds and lock-free tails', () => {
+  test('the bootstrap delegate and native guard call sites keep unchanged binds and lock-free tails', () => {
     const beta = read('beta-management-sources.ts');
     const org = read('organization.ts');
 
     expect(beta).toContain(IMPORT);
-    expect(org).toContain(IMPORT);
+    expect(org).not.toContain(IMPORT);
     expect(beta).toContain("emptyBootstrapForest:notExistsOrgNodeSql(''),");
-    expect(org).toContain('notExistsOrgNodeSql(" WHERE company_id=? AND parent_id=? AND status<>\'archived\'")');
-    expect(org).toContain('notExistsOrgNodeSql(" destination JOIN organization_nodes source ON');
+    expect(org).not.toContain('notExistsOrgNodeSql(');
 
     expect(beta).not.toContain("'NOT EXISTS(SELECT 1 FROM organization_nodes)'");
     expect(org).not.toContain('"NOT EXISTS(SELECT 1 FROM organization_nodes WHERE');
     expect(org).not.toContain('"NOT EXISTS(SELECT 1 FROM organization_nodes destination');
 
     expect(count(beta, 'notExistsOrgNodeSql(')).toBe(1);
-    expect(count(org, 'notExistsOrgNodeSql(')).toBe(2);
+    expect(count(org, 'notExistsOrgNodeSql(')).toBe(0);
+    expect(org).toContain("'org_guard_node_no_children'");
+    expect(org).toContain("'org_guard_node_slug_available'");
 
     // Assertion bind arrays remain exactly where they were.
-    expect(org).toContain('[actor.companyId,change.target_node_id]),');
-    expect(org).toContain('[change.target_node_id,actor.companyId,change.branch_id]),');
+    expect(org).toContain('[actor.companyId,change.target_node_id],db,actor.companyId');
+    expect(org).toContain('[change.target_node_id,actor.companyId,change.branch_id],db,actor.companyId');
   });
 
   test('r50/r53/r54/r55 helpers, locks and spaced joins stay untouched', () => {
@@ -134,7 +135,7 @@ describe('Organization read-tail r56 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(3);
-    expect(total).toBe(167);
+    expect(total).toBe(163);
     expect(total).toBeLessThan(216);
   });
 });

@@ -6,7 +6,6 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { type LifecyclePositionFact } from '@erpx/people-payroll-server/public/people-lifecycle-contract';
 import { nativeOrgAll, nativeOrgExecute, nativeOrgOne } from './native-organization-owner-write';
 import { maxVersionSubquery } from './organization-column-alias-families-r29';
-import { recommendedPayDefault } from './organization-read-tail-sources-r40';
 import { positionPackageProjectionSql } from './organization-read-tail-sources-r61';
 export function peopleLifecycleOrganizationFacts(database: SqlDatabase, client?: PoolClient) {
     return { readPeopleLifecycleDataPositions(companyId: string) {
@@ -42,10 +41,10 @@ export function peopleLifecycleOrganizationFacts(database: SqlDatabase, client?:
                 revision: number | null;
             }>();
         },
-        readPreviewLifecycleRecommendedPay(companyId: string, id: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return database.prepare(recommendedPayDefault('d.currency,d.monthly_amount_minor')).bind(companyId, id, branchId, branchId2, departmentId, departmentId2).first<{
+        readPreviewLifecycleRecommendedPay(companyId: string, id: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null) { return nativeOrgOne<{
             currency: string;
             monthly_amount_minor: number;
-        }>(); },
+        }>(database, companyId, 'lifecycle_read_recommended_pay', [companyId, id, branchId, branchId2, departmentId, departmentId2]); },
         readPreviewLifecycleRecommendedLeave(companyId: string, level_id: string) {
             return database.prepare(`SELECT l.name level_name,max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days,max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days
     FROM level_leave_defaults d JOIN staff_levels l ON l.id=d.level_id JOIN (${people_payrollPlatformSources.leave_policy_rules}) r ON r.policy_version_id=d.policy_version_id JOIN (${people_payrollPlatformSources.leave_types}) t ON t.id=r.leave_type_id

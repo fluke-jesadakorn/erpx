@@ -9,6 +9,15 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   }),
 }));
 
+const nativeGuard = vi.hoisted(() => vi.fn((kind: string, key: string, step: string, values: unknown[], _db: unknown, companyId: string) => ({
+  kind, key, step, values, companyId,
+})));
+vi.mock('../../../modules/organization/server/src/adapters/native-organization-owner-write', () => ({
+  nativeOrgGuard: nativeGuard,
+  nativeOrgAll: vi.fn(),
+  nativeOrgOne: vi.fn(),
+}));
+
 import { peopleHirePlacementFacts } from '../../../modules/organization/server/src/adapters/people-hire-placement-facts';
 import { peopleDirectoryOrganizationFacts } from '../../../modules/organization/server/src/adapters/people-directory-facts';
 
@@ -27,15 +36,17 @@ describe('Organization read-tail r53 retirement', () => {
     expect(guard.args).toEqual(['b', 'c', 'd1', 'd2', 'c2', 'b2']);
   });
 
-  test('directory guard4 keeps its exact SQL and binds through nodeExistsGuard', () => {
-    const guard = peopleDirectoryOrganizationFacts(db).guard4('id', 'department', 'd1', 'd2', 'c', 'b') as unknown as Captured;
-    expect(guard.query).toBe(
-      "?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND kind='department' AND status='active')",
-    );
-    expect(guard.query).toBe(`?::text IS NULL OR ${nodeExistsGuard("branch_id=? AND kind='department' AND status='active'")}`);
-    expect(guard.commandId).toBe('id');
+  test('directory guard4 sends the typed native kind with unchanged binds', () => {
+    nativeGuard.mockClear();
+    const guard = peopleDirectoryOrganizationFacts(db).guard4('id', 'department', 'd1', 'd2', 'c', 'b') as unknown as {
+      kind: string; key: string; step: string; values: unknown[]; companyId: string;
+    };
+    expect(guard.kind).toBe('people_directory_guard_department');
+    expect(guard.key).toBe('id');
     expect(guard.step).toBe('department');
-    expect(guard.args).toEqual(['d1', 'd2', 'c', 'b']);
+    expect(guard.values).toEqual(['d1', 'd2', 'c', 'b']);
+    expect(guard.companyId).toBe('c');
+    expect(nativeGuard).toHaveBeenCalledWith('people_directory_guard_department', 'id', 'department', ['d1', 'd2', 'c', 'b'], db, 'c');
   });
 
   test('retirement:ts-statements drops 224 -> 196', () => {
@@ -50,7 +61,7 @@ describe('Organization read-tail r53 retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(167);
+    expect(space).toBe(163);
     expect(space).toBeLessThan(224);
   });
 });

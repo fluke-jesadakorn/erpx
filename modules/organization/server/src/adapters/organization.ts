@@ -33,13 +33,8 @@ import type {ChangeFilters,NodeChangeInput,NodeDecisionInput} from '@erpx/organi
 export {positionSchema,organizationNodeChangeSchema,organizationNodeDecisionSchema} from '@erpx/organization-server/domain/organization';
 import {organizationGuard}from '@erpx/organization-server/public/organization-graph-guard';
 import {organizationRoster}from '@erpx/organization-server/public/organization-roster-read';
-import {departmentSnapshotMissing} from './organization-read-tail-sources';
 import {relocationVersionSnapshot} from './organization-read-tail-sources-r41';
-import {latestDepartmentFlow,organizationChangeRows} from './organization-read-tail-sources-r42';
-import {nodeExistsGuard} from './organization-read-tail-sources-r50';
-import {notExistsOrgNodeSql} from './organization-read-tail-sources-r56';
-import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';
-import {changeVersionGuardSource} from './organization-read-tail-sources-r39';
+import {organizationChangeRows} from './organization-read-tail-sources-r42';
 import {impactCount} from './organization-column-alias-families-r29';
 const nodeImpactSql=`SELECT
  ${impactCount('organization_nodes',"parent_id=? AND status='active'")} child_nodes,
@@ -85,27 +80,18 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  target:(companyId,id)=>nativeOrgOne<{branch_id:string|null;slug:string}>(db,companyId,'org_read_node_target',[id,companyId]),
  relocationSnapshot:(companyId,id)=>relocationSnapshot(db,companyId,id),impact:(companyId,id)=>organizationNodeImpact(db,companyId,id),submittedSnapshot:async(companyId,id)=>(await nativeOrgAll<{snapshot_json:string}>(db,companyId,'change_event_snapshot_submitted',[id]).then(rows=>rows[0]??null))?.snapshot_json??null,
  attachmentSets:(companyId,ids)=>attachmentPurposeFacts(db,companyId,ids),prepareReviewBinding:(actor,id,attachmentSetIds,version,key,decision)=>prepareAttachmentBinding(db,actor,{attachmentSetIds,bindingContract:{targetType:'organization_change',bindingType:'organization_change_review',contexts:[{purposeKey:'org_change_proof',componentKind:'action',componentRef:'organization-change-review'}]},targetId:id,expectedTargetVersion:version,commandId:key,bindingId:`${id}:${decision}:${version+1}`}),
- reviewGuards:(actor,id,version,key,requesterId)=>[assertion(db,key,'change-version',changeVersionGuardSource("state='submitted'"),[id,actor.companyId,version]),assertion(db,key,'independent-review','NOT iam_same_person(?,?,?)',[actor.userId,requesterId,actor.companyId])],
+ reviewGuards:(actor,id,version,key,requesterId)=>[nativeOrgGuard('org_guard_change_version_submitted',key,'change-version',[id,actor.companyId,version],db,actor.companyId),assertion(db,key,'independent-review','NOT iam_same_person(?,?,?)',[actor.userId,requesterId,actor.companyId])],
  stageCreateNode:async(actor,change,nodeId)=>[await nativeOrgStatement(db,actor.companyId,'node_create',[nodeId,change.node_kind,change.slug,change.display_name,change.node_kind==='branch'?actor.companyId:change.branch_id,actor.companyId,change.branch_id],`org-node:${change.id}`,Date.now())],
- stageNodeVersion:(actor,change,key)=>[assertion(db,key,'node-version',nodeExistsGuard('hierarchy_revision=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?'),[change.target_node_id,actor.companyId,change.expected_node_version!,change.node_kind,change.action==='relocate'?change.source_branch_id:change.branch_id])],
+ stageNodeVersion:(actor,change,key)=>[nativeOrgGuard('org_guard_node_version',key,'node-version',[change.target_node_id,actor.companyId,change.expected_node_version!,change.node_kind,change.action==='relocate'?change.source_branch_id:change.branch_id],db,actor.companyId)],
  relocationAuthority:async(companyId,id)=>{const [head,legacyHead,flow]=await Promise.all([nativeOrgOne<RelocationAuthority['head']&{}>(db,companyId,'org_read_relocation_head',[companyId,id]),nativeOrgOne<RelocationAuthority['legacyHead']&{}>(db,companyId,'org_read_relocation_legacy_head',[companyId,id]),nativeOrgOne<RelocationAuthority['flow']&{}>(db,companyId,'org_read_relocation_flow',[companyId,id])]);return {head,legacyHead,flow};},
 stageRelocate:async (actor,change,id,appliedNodeId,key,{head,legacyHead,flow},now)=>{
         return [
           nativeOrgGuard('org_guard_branch_active',key,'relocation-destination-active',[change.branch_id,actor.companyId],db,actor.companyId),
-          assertion(db,key,"relocation-no-children",notExistsOrgNodeSql(" WHERE company_id=? AND parent_id=? AND status<>'archived'"),[actor.companyId,change.target_node_id]),
-          assertion(db,key,"relocation-slug-available",notExistsOrgNodeSql(" destination JOIN organization_nodes source ON source.id=? AND source.company_id=destination.company_id WHERE destination.company_id=? AND destination.parent_id=? AND destination.slug=source.slug"),[change.target_node_id,actor.companyId,change.branch_id]),
-          assertion(db,key,"relocation-head-unchanged",head
-            ? authoritySeatExistsSql("WHERE company_id=? AND kind='head' AND scope_id=? AND version=? AND position_id IS NOT DISTINCT FROM ? AND person_id IS NOT DISTINCT FROM ? AND effective_at IS NOT DISTINCT FROM ?")
-            : `NOT ${authoritySeatExistsSql("WHERE company_id=? AND kind='head' AND scope_id=?")}`,
-          head?[actor.companyId,change.target_node_id,head.version,head.position_id,head.person_id,head.effective_at]:[actor.companyId,change.target_node_id]),
-          assertion(db,key,"relocation-legacy-head-unchanged",legacyHead
-            ? "EXISTS(SELECT 1 FROM department_heads WHERE company_id=? AND department_id=? AND version=? AND person_id=?)"
-            : departmentSnapshotMissing('department_heads'),
-          legacyHead?[actor.companyId,change.target_node_id,legacyHead.version,legacyHead.person_id]:[actor.companyId,change.target_node_id]),
-          assertion(db,key,"relocation-flow-unchanged",flow
-            ? `(${latestDepartmentFlow('id')})=? AND EXISTS(SELECT 1 FROM department_flow_versions WHERE id=? AND company_id=? AND department_id=? AND version=? AND steps_json=?::jsonb)`
-            : departmentSnapshotMissing('department_flow_versions'),
-          flow?[actor.companyId,change.target_node_id,flow.id,flow.id,actor.companyId,change.target_node_id,flow.version,typeof flow.steps_json==="string"?flow.steps_json:JSON.stringify(flow.steps_json)]:[actor.companyId,change.target_node_id]),
+          nativeOrgGuard('org_guard_node_no_children',key,"relocation-no-children",[actor.companyId,change.target_node_id],db,actor.companyId),
+          nativeOrgGuard('org_guard_node_slug_available',key,"relocation-slug-available",[change.target_node_id,actor.companyId,change.branch_id],db,actor.companyId),
+          head?nativeOrgGuard('org_guard_relocation_head',key,'relocation-head-unchanged',[actor.companyId,change.target_node_id,head.version,head.position_id,head.person_id,head.effective_at],db,actor.companyId):nativeOrgGuard('org_guard_relocation_head_absent',key,'relocation-head-unchanged',[actor.companyId,change.target_node_id],db,actor.companyId),
+          legacyHead?nativeOrgGuard('org_guard_relocation_legacy_head',key,'relocation-legacy-head-unchanged',[actor.companyId,change.target_node_id,legacyHead.version,legacyHead.person_id],db,actor.companyId):nativeOrgGuard('org_guard_relocation_legacy_head_absent',key,'relocation-legacy-head-unchanged',[actor.companyId,change.target_node_id],db,actor.companyId),
+          flow?nativeOrgGuard('org_guard_relocation_flow',key,'relocation-flow-unchanged',[actor.companyId,change.target_node_id,flow.id,flow.id,actor.companyId,change.target_node_id,flow.version,typeof flow.steps_json==="string"?flow.steps_json:JSON.stringify(flow.steps_json)],db,actor.companyId):nativeOrgGuard('org_guard_relocation_flow_absent',key,'relocation-flow-unchanged',[actor.companyId,change.target_node_id],db,actor.companyId),
           await nativeOrgStatement(db,actor.companyId,'node_relocate_copy',[appliedNodeId,change.display_name,change.branch_id,change.branch_id,change.target_node_id,actor.companyId],key,now),
           await nativeOrgStatement(db,actor.companyId,'node_archive',[change.target_node_id,actor.companyId],key,now),
 ...await stageOrganizationDepartmentPeople(db,actor.companyId,change.target_node_id,change.branch_id,appliedNodeId,now),

@@ -488,7 +488,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(167);
+    expect(total).toBe(163);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.
@@ -821,8 +821,10 @@ describe('Organization staff settings levels read native cutover', () => {
     expect(source).not.toContain(SQL);
     expect(source).toContain(`}>(database, companyId, '${KIND}', [companyId]).then(results => ({ results }));`);
     expect(source.split(KIND).length - 1).toBe(1);
-    // The version guard stays untouched and the department lookup is native.
-    expect(source).toContain('ownerVersionGuardSource');
+    // The four caller-unit guards are native assertions; the department lookup is native.
+    for (const kind of ['staff_settings_guard_level_version','staff_settings_guard_level_active','staff_settings_guard_department','staff_settings_guard_head_version'])
+      expect(source).toContain(`'${kind}'`);
+    expect(source).not.toContain('ownerVersionGuardSource');
     expect(source).toContain("'staff_settings_read_department_branch',[id,companyId]");
     const {StaffSettingsOrganizationFacts} = await import(
       '../../../modules/organization/server/src/adapters/operations-staff-settings-facts'

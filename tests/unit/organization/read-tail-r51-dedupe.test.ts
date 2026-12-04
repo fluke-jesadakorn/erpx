@@ -123,7 +123,8 @@ describe('Organization read-tail r51 dedupe', () => {
     expect(read('department-authority.ts')).toContain(
       "authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=? AND version=?')",
     );
-    expect(org).toContain('authoritySeatExistsSql("WHERE company_id=? AND kind=\'head\' AND scope_id=? AND version=?');
+    expect(org).toContain("'org_guard_relocation_head'");
+    expect(org).toContain("'org_guard_relocation_head_absent'");
     expect(profile).toContain('NOT EXISTS(SELECT 1 FROM member_profiles WHERE user_id=?)');
     expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     expect(profile.split('nativeOrgStatement(').length - 1).toBe(3);

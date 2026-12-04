@@ -1,9 +1,5 @@
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { nativeOrgStatement, nativeOrgAll, nativeOrgOne } from "./native-organization-owner-write";
-import { activeNodeKindExists } from './organization-column-alias-families-r34';
-import { ownerVersionGuardSource } from './organization-read-tail-sources';
-import { activeStaffLevelSource } from './organization-read-tail-sources-r39';
+import { nativeOrgStatement, nativeOrgAll, nativeOrgGuard, nativeOrgOne } from "./native-organization-owner-write";
 export function StaffSettingsOrganizationFacts(database: SqlDatabase, companyId = '') {
     return { readListLevelsEffect(companyId: string) {
             return nativeOrgAll<{
@@ -21,7 +17,7 @@ export function StaffSettingsOrganizationFacts(database: SqlDatabase, companyId 
             level_number: number | null;
         }>(database, companyId, 'staff_settings_read_level_number',[id,companyId]); },
         guard5(key: string, value: "level-version", id: string, companyId: string, expectedVersion: number) {
-            return assertion(database, key, value, ownerVersionGuardSource('staff_levels'), [id, companyId, expectedVersion]);
+            return nativeOrgGuard('staff_settings_guard_level_version', key, value, [id, companyId, expectedVersion], database, companyId);
         },
         stageSaveLevelEffect(code: string, name: string, rank: number, value: 0 | 1, value2: number | null, now: number, id: string): Promise<SqlStatement> {
             return nativeOrgStatement(database, companyId, 'staff_level_update', [code, name, rank, value, value2, now, id], `staff-level:${id}:${now}`, now);
@@ -30,7 +26,7 @@ export function StaffSettingsOrganizationFacts(database: SqlDatabase, companyId 
             return nativeOrgStatement(database, ownerCompanyId, 'staff_level_insert', [recordId, ownerCompanyId, code, name, rank, value, value2, now, now2], `staff-level:${recordId}`, now);
         },
         guard8(key: string, value: "level-active", levelId: string, companyId: string) {
-            return assertion(database, key, value, `EXISTS(${activeStaffLevelSource})`, [levelId, companyId]);
+            return nativeOrgGuard('staff_settings_guard_level_active', key, value, [levelId, companyId], database, companyId);
         },
         readSetDepartmentHeadDepartment(id: string, companyId: string) {
             return nativeOrgOne<{
@@ -38,10 +34,10 @@ export function StaffSettingsOrganizationFacts(database: SqlDatabase, companyId 
             }>(database, companyId, 'staff_settings_read_department_branch',[id,companyId]);
         },
         guard14(key: string, value: "department", id: string, companyId: string) {
-            return assertion(database, key, value, activeNodeKindExists('department'), [id, companyId]);
+            return nativeOrgGuard('staff_settings_guard_department', key, value, [id, companyId], database, companyId);
         },
         guard15(key: string, value: "head-version", expectedVersion: number, id: string, id2: string, expectedVersion2: number) {
-            return assertion(database, key, value, "(?=0 AND NOT EXISTS(SELECT 1 FROM department_heads WHERE department_id=?)) OR EXISTS(SELECT 1 FROM department_heads WHERE department_id=? AND version=?)", [expectedVersion, id, id2, expectedVersion2]);
+            return nativeOrgGuard('staff_settings_guard_head_version', key, value, [expectedVersion, id, id2, expectedVersion2], database, companyId);
         },
         stageSetDepartmentHeadEffect(id: string, ownerCompanyId: string, personId: string, value: number, userId: string, now: number): Promise<SqlStatement> {
             return nativeOrgStatement(database, ownerCompanyId, 'staff_department_head_upsert', [id, ownerCompanyId, personId, value, userId, now], `staff-department-head:${id}`, now);

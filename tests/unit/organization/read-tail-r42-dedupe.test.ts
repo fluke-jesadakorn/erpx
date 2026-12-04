@@ -67,7 +67,9 @@ describe('Organization read-tail r42 byte-identical families', () => {
     expect(org).not.toContain('"SELECT id,version,steps_json FROM department_flow_versions');
     expect(org).not.toContain('"SELECT count(*) total FROM organization_node_changes');
     expect(org).not.toContain('`SELECT *,NOT iam_same_person(requested_by,?,company_id) independent_reviewer FROM organization_node_changes');
-    expect(org.split('latestDepartmentFlow(').length - 1).toBe(1);
+    expect(org.split('latestDepartmentFlow(').length - 1).toBe(0);
+    expect(org).toContain("'org_guard_relocation_flow'");
+    expect(org).toContain("'org_guard_relocation_flow_absent'");
     expect(org).toContain("'org_read_relocation_flow',[companyId,departmentId]");
     expect(org.split('organizationChangeRows(').length - 1).toBe(2);
 
@@ -92,7 +94,7 @@ describe('Organization read-tail r42 byte-identical families', () => {
     walk(srcRoot);
     // r42 collapses three active-company-node, two branch-optional-id, two
     // latest-department-flow and two change-row reads into four shared sources (-5).
-    expect(space).toBe(167);
+    expect(space).toBe(163);
     expect(space).toBeLessThan(249);
   });
 });

@@ -142,6 +142,23 @@ pub const ORG_READ_RELOCATION_FLOW: &str = "org_read_relocation_flow";
 /// Deferred relocation/change version assertion. SELECT-only predicate stored
 /// verbatim by the caller's command-assertion layer.
 pub const ORG_GUARD_CHANGE_VERSION_EDITABLE: &str = "org_guard_change_version_editable";
+/// Caller-unit review and relocation assertions retired from
+/// `adapters/organization.ts`. Every statement is a fixed owner-local
+/// `EXISTS`/`NOT EXISTS` predicate over `organization_nodes`,
+/// `organization_node_changes`, `authority_seats`, `department_heads` or
+/// `department_flow_versions`; the assertion writer records the audit row and
+/// evaluates the condition on the caller's open unit. No cross-owner source is
+/// duplicated and no permission check moves out of the TypeScript caller.
+pub const ORG_GUARD_CHANGE_VERSION_SUBMITTED: &str = "org_guard_change_version_submitted";
+pub const ORG_GUARD_NODE_VERSION: &str = "org_guard_node_version";
+pub const ORG_GUARD_NODE_NO_CHILDREN: &str = "org_guard_node_no_children";
+pub const ORG_GUARD_NODE_SLUG_AVAILABLE: &str = "org_guard_node_slug_available";
+pub const ORG_GUARD_RELOCATION_HEAD: &str = "org_guard_relocation_head";
+pub const ORG_GUARD_RELOCATION_HEAD_ABSENT: &str = "org_guard_relocation_head_absent";
+pub const ORG_GUARD_RELOCATION_LEGACY_HEAD: &str = "org_guard_relocation_legacy_head";
+pub const ORG_GUARD_RELOCATION_LEGACY_HEAD_ABSENT: &str = "org_guard_relocation_legacy_head_absent";
+pub const ORG_GUARD_RELOCATION_FLOW: &str = "org_guard_relocation_flow";
+pub const ORG_GUARD_RELOCATION_FLOW_ABSENT: &str = "org_guard_relocation_flow_absent";
 
 // -- staff-defaults.ts: fixed owner reads ------------------------------------
 // The fixed `SELECT` reads retired from `adapters/staff-defaults.ts`. All are
@@ -226,6 +243,11 @@ pub const LIFECYCLE_READ_SAVE_POSITION: &str = "lifecycle_read_save_position";
 /// their own authority checks and receive the retained active-position
 /// row(s) or null.
 pub const LIFECYCLE_READ_REHIRE_POSITION: &str = "lifecycle_read_rehire_position";
+/// Native-owned lifecycle preview recommended pay default. SELECT-only and
+/// Company keyed over the owner-local `position_pay_defaults` and
+/// `organization_positions` tables; the lifecycle caller keeps its own
+/// authority and scope checks.
+pub const LIFECYCLE_READ_RECOMMENDED_PAY: &str = "lifecycle_read_recommended_pay";
 
 // -- people-directory-facts ---------------------------------------------------
 /// Native-owned directory node option list. SELECT-only and Company keyed over
@@ -235,6 +257,11 @@ pub const PEOPLE_DIRECTORY_NODES: &str = "people_directory_nodes";
 /// Native-owned roster-required position fact retired from the directory save
 /// reads. SELECT-only and Company keyed over `organization_positions`.
 pub const PEOPLE_DIRECTORY_ROSTER_REQUIRED: &str = "people_directory_roster_required";
+/// Caller-unit directory department assertion retired from the directory save
+/// guards. SELECT-only and Company keyed over the owner-local
+/// `organization_nodes` table; the optional department window is bound as
+/// NULL without changing the SQL text.
+pub const PEOPLE_DIRECTORY_GUARD_DEPARTMENT: &str = "people_directory_guard_department";
 
 // -- project-worker-startup-sources ------------------------------------------
 /// Native-owned project-worker startup organization image reads. SELECT-only
@@ -251,6 +278,15 @@ pub const PROJECT_WORKER_LEVELS: &str = "project_worker_levels";
 /// its staff-policy authority checks.
 pub const STAFF_SETTINGS_READ_LEVEL_NUMBER: &str = "staff_settings_read_level_number";
 pub const STAFF_SETTINGS_READ_DEPARTMENT_BRANCH: &str = "staff_settings_read_department_branch";
+/// Caller-unit staff-settings assertions retired from
+/// `adapters/operations-staff-settings-facts.ts`. SELECT-only and owner-local
+/// over `staff_levels`, `organization_nodes` and `department_heads`; the
+/// caller keeps its staff-policy authority checks and the assertion writer
+/// evaluates each predicate on the caller's open unit.
+pub const STAFF_SETTINGS_GUARD_LEVEL_VERSION: &str = "staff_settings_guard_level_version";
+pub const STAFF_SETTINGS_GUARD_LEVEL_ACTIVE: &str = "staff_settings_guard_level_active";
+pub const STAFF_SETTINGS_GUARD_DEPARTMENT: &str = "staff_settings_guard_department";
+pub const STAFF_SETTINGS_GUARD_HEAD_VERSION: &str = "staff_settings_guard_head_version";
 
 // -- front-company-facts ------------------------------------------------------
 /// Native-owned front-company slug reads. SELECT-only over owner-local
@@ -433,6 +469,16 @@ pub const KINDS: &[&str] = &[
     ORG_READ_RELOCATION_LEGACY_HEAD,
     ORG_READ_RELOCATION_FLOW,
     ORG_GUARD_CHANGE_VERSION_EDITABLE,
+    ORG_GUARD_CHANGE_VERSION_SUBMITTED,
+    ORG_GUARD_NODE_VERSION,
+    ORG_GUARD_NODE_NO_CHILDREN,
+    ORG_GUARD_NODE_SLUG_AVAILABLE,
+    ORG_GUARD_RELOCATION_HEAD,
+    ORG_GUARD_RELOCATION_HEAD_ABSENT,
+    ORG_GUARD_RELOCATION_LEGACY_HEAD,
+    ORG_GUARD_RELOCATION_LEGACY_HEAD_ABSENT,
+    ORG_GUARD_RELOCATION_FLOW,
+    ORG_GUARD_RELOCATION_FLOW_ABSENT,
     STAFF_DEFAULT_POSITION_ACTIVE,
     STAFF_DEFAULT_PAY_VERSION,
     STAFF_DEFAULT_LEVEL,
@@ -479,13 +525,19 @@ pub const KINDS: &[&str] = &[
     PEOPLE_LIFECYCLE_DATA_NODES,
     LIFECYCLE_READ_SAVE_POSITION,
     LIFECYCLE_READ_REHIRE_POSITION,
+    LIFECYCLE_READ_RECOMMENDED_PAY,
     PEOPLE_DIRECTORY_NODES,
     PEOPLE_DIRECTORY_ROSTER_REQUIRED,
+    PEOPLE_DIRECTORY_GUARD_DEPARTMENT,
     PROJECT_WORKER_NODES,
     PROJECT_WORKER_POSITIONS,
     PROJECT_WORKER_LEVELS,
     STAFF_SETTINGS_READ_LEVEL_NUMBER,
     STAFF_SETTINGS_READ_DEPARTMENT_BRANCH,
+    STAFF_SETTINGS_GUARD_LEVEL_VERSION,
+    STAFF_SETTINGS_GUARD_LEVEL_ACTIVE,
+    STAFF_SETTINGS_GUARD_DEPARTMENT,
+    STAFF_SETTINGS_GUARD_HEAD_VERSION,
     FRONT_COMPANY_BRANCH_SLUG,
     FRONT_COMPANY_DEPARTMENT_SLUG,
     FRONT_COMPANY_ACTOR_SLUG,
@@ -708,6 +760,36 @@ fn sql(kind: &str) -> Option<&'static str> {
         ORG_GUARD_CHANGE_VERSION_EDITABLE => {
             "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=? AND state IN ('draft','rejected'))"
         }
+        ORG_GUARD_CHANGE_VERSION_SUBMITTED => {
+            "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=? AND state='submitted')"
+        }
+        ORG_GUARD_NODE_VERSION => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND hierarchy_revision=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?)"
+        }
+        ORG_GUARD_NODE_NO_CHILDREN => {
+            "NOT EXISTS(SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND status<>'archived')"
+        }
+        ORG_GUARD_NODE_SLUG_AVAILABLE => {
+            "NOT EXISTS(SELECT 1 FROM organization_nodes destination JOIN organization_nodes source ON source.id=? AND source.company_id=destination.company_id WHERE destination.company_id=? AND destination.parent_id=? AND destination.slug=source.slug)"
+        }
+        ORG_GUARD_RELOCATION_HEAD => {
+            "EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=? AND version=? AND position_id IS NOT DISTINCT FROM ? AND person_id IS NOT DISTINCT FROM ? AND effective_at IS NOT DISTINCT FROM ?)"
+        }
+        ORG_GUARD_RELOCATION_HEAD_ABSENT => {
+            "NOT EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=?)"
+        }
+        ORG_GUARD_RELOCATION_LEGACY_HEAD => {
+            "EXISTS(SELECT 1 FROM department_heads WHERE company_id=? AND department_id=? AND version=? AND person_id=?)"
+        }
+        ORG_GUARD_RELOCATION_LEGACY_HEAD_ABSENT => {
+            "NOT EXISTS(SELECT 1 FROM department_heads WHERE company_id=? AND department_id=?)"
+        }
+        ORG_GUARD_RELOCATION_FLOW => {
+            "(SELECT id FROM department_flow_versions WHERE company_id=? AND department_id=? ORDER BY version DESC LIMIT 1)=? AND EXISTS(SELECT 1 FROM department_flow_versions WHERE id=? AND company_id=? AND department_id=? AND version=? AND steps_json=?::jsonb)"
+        }
+        ORG_GUARD_RELOCATION_FLOW_ABSENT => {
+            "NOT EXISTS(SELECT 1 FROM department_flow_versions WHERE company_id=? AND department_id=?)"
+        }
         STAFF_DEFAULT_POSITION_ACTIVE => {
             "SELECT id FROM organization_positions WHERE id=? AND company_id=? AND active=1 AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)"
         }
@@ -844,11 +926,17 @@ fn sql(kind: &str) -> Option<&'static str> {
         LIFECYCLE_READ_REHIRE_POSITION => {
             "SELECT * FROM organization_positions WHERE company_id=? AND id=? AND active=1"
         }
+        LIFECYCLE_READ_RECOMMENDED_PAY => {
+            "SELECT d.currency,d.monthly_amount_minor FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND d.position_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) ORDER BY d.version DESC LIMIT 1"
+        }
         PEOPLE_DIRECTORY_NODES => {
             "SELECT id,kind,display_name,branch_id FROM organization_nodes WHERE company_id=? AND status='active' AND kind IN ('branch','department') AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR kind='branch' OR id=?) ORDER BY display_name"
         }
         PEOPLE_DIRECTORY_ROSTER_REQUIRED => {
             "SELECT roster_required FROM organization_positions WHERE company_id=? AND id=?"
+        }
+        PEOPLE_DIRECTORY_GUARD_DEPARTMENT => {
+            "?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND kind='department' AND status='active')"
         }
         PROJECT_WORKER_NODES => {
             "SELECT id,kind,display_name,branch_id FROM organization_nodes WHERE company_id=? AND status='active' AND kind IN ('branch','headquarters','department') ORDER BY kind,id"
@@ -864,6 +952,18 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         STAFF_SETTINGS_READ_DEPARTMENT_BRANCH => {
             "SELECT branch_id FROM organization_nodes WHERE id=? AND company_id=? AND kind='department'"
+        }
+        STAFF_SETTINGS_GUARD_LEVEL_VERSION => {
+            "EXISTS(SELECT 1 FROM staff_levels WHERE id=? AND company_id=? AND version=?)"
+        }
+        STAFF_SETTINGS_GUARD_LEVEL_ACTIVE => {
+            "EXISTS(SELECT 1 FROM staff_levels WHERE id=? AND company_id=? AND active=1)"
+        }
+        STAFF_SETTINGS_GUARD_DEPARTMENT => {
+            "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='department' AND status='active')"
+        }
+        STAFF_SETTINGS_GUARD_HEAD_VERSION => {
+            "(?=0 AND NOT EXISTS(SELECT 1 FROM department_heads WHERE department_id=?)) OR EXISTS(SELECT 1 FROM department_heads WHERE department_id=? AND version=?)"
         }
         FRONT_COMPANY_BRANCH_SLUG => {
             "SELECT slug FROM organization_nodes WHERE company_id=? AND kind='branch' AND slug=? AND status='active'"
@@ -1619,6 +1719,131 @@ mod tests {
                 statement.matches('?').count(),
                 expected,
                 "read kind parameter count: {kind}"
+            );
+            let values = vec![Value::from("company"); expected];
+            assert!(owner_statement(kind, &values).is_ok());
+            assert!(owner_statement(kind, &values[..expected - 1]).is_err());
+        }
+    }
+
+    /// Caller-unit guards retired from the Organization node-change,
+    /// relocation, directory and staff-settings adapters. Each is a fixed
+    /// SELECT/EXISTS predicate over owner-local tables; the assertion writer
+    /// records the audit row and evaluates it on the caller's open unit. The
+    /// lifecycle recommended-pay read is owner-local too (no people_payroll
+    /// source). Permission checks stay in the TypeScript caller.
+    #[test]
+    fn retired_guard_and_lifecycle_pay_kinds_are_select_only_and_parameterized() {
+        let kinds = [
+            (
+                ORG_GUARD_CHANGE_VERSION_SUBMITTED,
+                3usize,
+                "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=? AND state='submitted')",
+            ),
+            (
+                ORG_GUARD_NODE_VERSION,
+                5,
+                "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND hierarchy_revision=? AND kind=? AND branch_id IS NOT DISTINCT FROM ?)",
+            ),
+            (
+                ORG_GUARD_NODE_NO_CHILDREN,
+                2,
+                "NOT EXISTS(SELECT 1 FROM organization_nodes WHERE company_id=? AND parent_id=? AND status<>'archived')",
+            ),
+            (
+                ORG_GUARD_NODE_SLUG_AVAILABLE,
+                3,
+                "NOT EXISTS(SELECT 1 FROM organization_nodes destination JOIN organization_nodes source ON source.id=? AND source.company_id=destination.company_id WHERE destination.company_id=? AND destination.parent_id=? AND destination.slug=source.slug)",
+            ),
+            (
+                ORG_GUARD_RELOCATION_HEAD,
+                6,
+                "EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=? AND version=? AND position_id IS NOT DISTINCT FROM ? AND person_id IS NOT DISTINCT FROM ? AND effective_at IS NOT DISTINCT FROM ?)",
+            ),
+            (
+                ORG_GUARD_RELOCATION_HEAD_ABSENT,
+                2,
+                "NOT EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind='head' AND scope_id=?)",
+            ),
+            (
+                ORG_GUARD_RELOCATION_LEGACY_HEAD,
+                4,
+                "EXISTS(SELECT 1 FROM department_heads WHERE company_id=? AND department_id=? AND version=? AND person_id=?)",
+            ),
+            (
+                ORG_GUARD_RELOCATION_LEGACY_HEAD_ABSENT,
+                2,
+                "NOT EXISTS(SELECT 1 FROM department_heads WHERE company_id=? AND department_id=?)",
+            ),
+            (
+                ORG_GUARD_RELOCATION_FLOW,
+                8,
+                "(SELECT id FROM department_flow_versions WHERE company_id=? AND department_id=? ORDER BY version DESC LIMIT 1)=? AND EXISTS(SELECT 1 FROM department_flow_versions WHERE id=? AND company_id=? AND department_id=? AND version=? AND steps_json=?::jsonb)",
+            ),
+            (
+                ORG_GUARD_RELOCATION_FLOW_ABSENT,
+                2,
+                "NOT EXISTS(SELECT 1 FROM department_flow_versions WHERE company_id=? AND department_id=?)",
+            ),
+            (
+                LIFECYCLE_READ_RECOMMENDED_PAY,
+                6,
+                "SELECT d.currency,d.monthly_amount_minor FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND d.position_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) ORDER BY d.version DESC LIMIT 1",
+            ),
+            (
+                PEOPLE_DIRECTORY_GUARD_DEPARTMENT,
+                4,
+                "?::text IS NULL OR EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND branch_id=? AND kind='department' AND status='active')",
+            ),
+            (
+                STAFF_SETTINGS_GUARD_LEVEL_VERSION,
+                3,
+                "EXISTS(SELECT 1 FROM staff_levels WHERE id=? AND company_id=? AND version=?)",
+            ),
+            (
+                STAFF_SETTINGS_GUARD_LEVEL_ACTIVE,
+                2,
+                "EXISTS(SELECT 1 FROM staff_levels WHERE id=? AND company_id=? AND active=1)",
+            ),
+            (
+                STAFF_SETTINGS_GUARD_DEPARTMENT,
+                2,
+                "EXISTS(SELECT 1 FROM organization_nodes WHERE id=? AND company_id=? AND kind='department' AND status='active')",
+            ),
+            (
+                STAFF_SETTINGS_GUARD_HEAD_VERSION,
+                4,
+                "(?=0 AND NOT EXISTS(SELECT 1 FROM department_heads WHERE department_id=?)) OR EXISTS(SELECT 1 FROM department_heads WHERE department_id=? AND version=?)",
+            ),
+        ];
+        assert_eq!(kinds.len(), 16);
+        for (kind, expected, statement) in kinds {
+            assert!(supported(kind), "guard kind must be allow listed: {kind}");
+            let actual = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(actual, statement, "guard SQL must match the retired literal: {kind}");
+            assert!(
+                statement.starts_with("SELECT ")
+                    || statement.starts_with("EXISTS(SELECT ")
+                    || statement.starts_with("NOT EXISTS(SELECT ")
+                    || statement.starts_with("(SELECT ")
+                    || statement.starts_with("?::text IS NULL OR EXISTS(SELECT ")
+                    || statement.starts_with("(?=0 AND NOT EXISTS(SELECT "),
+                "guard kind must be a read-only predicate: {kind}"
+            );
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE", "LOCK TABLE"] {
+                assert!(
+                    !statement.contains(forbidden),
+                    "guard kind must not mutate or lock: {kind} contains {forbidden}"
+                );
+            }
+            assert!(
+                kind == STAFF_SETTINGS_GUARD_HEAD_VERSION || statement.contains("company_id=?"),
+                "guard kind must be Company scoped: {kind}"
+            );
+            assert_eq!(
+                statement.matches('?').count(),
+                expected,
+                "guard kind parameter count: {kind}"
             );
             let values = vec![Value::from("company"); expected];
             assert!(owner_statement(kind, &values).is_ok());
