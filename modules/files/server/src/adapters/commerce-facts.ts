@@ -1,9 +1,6 @@
-import { COMMERCE_DELIVERY_GUARD_SQL } from "./commerce-delivery-dedupe-sql";
-import { ATTACHMENT_ID_AND_HEAD_SQL } from "./read-tail-r43-source-sql";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeFilesReadAll,nativeFilesRead} from "./native-files-command";
+import {nativeFilesGuard,nativeFilesReadAll,nativeFilesRead} from "./native-files-command";
 import type { Row } from "@erpx/commerce-server/public/commerce-contracts";
 export function CommerceFilesFacts(db: SqlDatabase) {
     return {
@@ -24,11 +21,11 @@ export function CommerceFilesFacts(db: SqlDatabase) {
             key: string;
             guardId: string;
             values: string[];
-        }) => assertion(db, facts.key, facts.guardId, `EXISTS(SELECT 1 ${ATTACHMENT_ID_AND_HEAD_SQL}${COMMERCE_DELIVERY_GUARD_SQL})`, facts.values),
+        }) => nativeFilesGuard('files_guard_commerce_delivery', facts.key, facts.guardId, facts.values),
         guardRule32: (facts: {
             key: string;
             guardId: string;
             values: (string | null)[];
-        }) => assertion(db, facts.key, facts.guardId, "EXISTS(SELECT 1 FROM attachments WHERE id=? AND owner_type='invoice_payment' AND owner_id=? AND revoked_at IS NULL AND media_type IN ('image/jpeg','image/png','image/webp','application/pdf'))", facts.values)
+        }) => nativeFilesGuard('files_guard_commerce_invoice_payment', facts.key, facts.guardId, facts.values)
     };
 }

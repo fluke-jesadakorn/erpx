@@ -14,20 +14,27 @@ import { nativeCommerceCommand } from './native-owner-write';
 
 const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 
-async function runEffects(db: SqlDatabase, effects: readonly unknown[]): Promise<SqlResult[]> {
+async function runEffects(db: SqlDatabase, effects: readonly unknown[], companyId: string): Promise<SqlResult[]> {
   const results: SqlResult[] = [];
-  const sql: SqlStatement[] = [];
+  const pending: SqlStatement[] = [];
+  const flush = async () => { if (pending.length) results.push(...await db.batch(pending.splice(0))); };
   for (const item of effects) {
     const effect = (item && typeof (item as { then?: unknown }).then === 'function' ? await item : item) as SqlStatement;
     if (!effect) continue;
-    const candidate = effect as SqlStatement & { sql?: unknown };
+    const candidate = effect as SqlStatement & { sql?: unknown; __nativeWrite?: boolean; withContext?: (context: { companyId: string; db: SqlDatabase; now: number }) => SqlStatement };
+    if (candidate.__nativeWrite === true && typeof candidate.withContext === 'function') {
+      await flush();
+      await candidate.withContext({ companyId, db, now: Date.now() }).run();
+      continue;
+    }
     if (typeof candidate.run === 'function' && typeof candidate.sql !== 'string') {
+      await flush();
       await candidate.run();
       continue;
     }
-    sql.push(effect);
+    pending.push(effect);
   }
-  if (sql.length) results.push(...await db.batch(sql));
+  await flush();
   return results;
 }
 
@@ -85,7 +92,7 @@ export async function nativeCommerceCommandCommit<Result>(
       ...iamMutationGuards(db, scoped, key),
       workflowAssignmentGuard(db, scoped, key),
       ...effects,
-    ]);
+    ], actor.companyId);
     await nativeCommerceCommand(
       'command.receipt',
       [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), scoped.userId, key],

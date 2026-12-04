@@ -25,6 +25,19 @@ import {
   type NativeCollaborationFollowup,
 } from '@erpx/collaboration-server/adapters/native-collaboration-command';
 
+async function runGuardEffects(database: SqlDatabase, effects: SqlStatement[], actor: CommandActor, key: string): Promise<void> {
+  const pending: SqlStatement[] = [];
+  const flush = async () => { if (pending.length) await database.batch(pending.splice(0)); };
+  for (const effect of effects) {
+    const candidate = effect as SqlStatement & { __nativeWrite?: boolean; withContext?: (context: { companyId: string; db: SqlDatabase; key: string; now: number }) => SqlStatement };
+    if (candidate.__nativeWrite === true && typeof candidate.withContext === 'function') {
+      await flush();
+      await candidate.withContext({ companyId: actor.companyId, db: database, key, now: Date.now() }).run();
+    } else pending.push(effect);
+  }
+  await flush();
+}
+
 const errorCode = (error: unknown): string | undefined =>
   error && typeof error === 'object' ? (error as { code?: unknown }).code as string | undefined : undefined;
 
@@ -92,12 +105,12 @@ export async function nativeCollaborationCommit<Result>(
 
   const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
   try {
-    await database.batch([
+    await runGuardEffects(database, [
       ...workContextGuards(database, actor, key),
       ...iamMutationGuards(database, actor, key),
       workflowAssignmentGuard(database, actor, key),
       ...guards,
-    ]);
+    ], actor, key);
   } catch (error) {
     throw financialConstraintError(error) ?? error;
   }
