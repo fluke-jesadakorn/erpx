@@ -1,6 +1,5 @@
 import 'server-only';
-import { COMMERCE_POSTING_ABSENT_SQL, COMMERCE_RECEIPT_GUARD_SQL } from './guarded-source-dedupe-sql';
-import { nativeCommerceReadFirst, RD_POSTING_MAPPING_STATE } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT } from './native-commerce-read';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
@@ -19,7 +18,6 @@ import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,
 import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {requireCommercePostingFinanceAuthority,commercePostingFinanceSourceReadLocks,commercePostingFinanceReferences,validateCommercePostingFinanceReferences} from '@erpx/finance-server/public/commerce-posting-setup';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
@@ -59,14 +57,14 @@ export async function commercePostingSetup(actor:WorkContext):Promise<CommercePo
  });
 }
 async function assertNoHistory(database:SqlDatabase,companyId:string){
- const found=await database.prepare(`SELECT EXISTS(SELECT 1 FROM commerce_orders WHERE company_id=?) OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=?) OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=? AND (s.quantity_milli<>0 OR s.value_minor<>0)) OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=?) history`).bind(companyId,companyId,companyId,companyId).first<boolean>('history');
- if(found)throw new ApiError(409,'COMMERCE_POSTING_HISTORY_REQUIRES_REVIEW','Existing Commerce source history needs its original owner reconciliation; initial setup cannot rebind it.');
+ const state=await nativeCommerceReadFirst<{history:boolean}>(RD_POSTING_HISTORY_STATE,[companyId,companyId,companyId,companyId],database);
+ if(state?.history)throw new ApiError(409,'COMMERCE_POSTING_HISTORY_REQUIRES_REVIEW','Existing Commerce source history needs its original owner reconciliation; initial setup cannot rebind it.');
 }
 export async function initializeCommercePostingSetup(actor:WorkContext,raw:unknown,key:string):Promise<CommercePostingSetupResult>{
  const write=await owner(actor);
  try{return await write.transaction(async database=>{
   await leases(database,actor.companyId);const authority=await requireCommercePostingFinanceAuthority(database,actor);
-  const receipt=await database.prepare(COMMERCE_RECEIPT_GUARD_SQL).bind(key,operation,actor.userId,actor.companyId).first();
+  const receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,boundaryKey=`commerce-posting-setup:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${boundaryKey}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${boundaryKey}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
@@ -78,7 +76,7 @@ export async function initializeCommercePostingSetup(actor:WorkContext,raw:unkno
    validate:async input=>{await validateCommercePostingFinanceReferences(database,actor,input);},assertNoHistory:()=>assertNoHistory(database,actor.companyId),
    commit:async(input,command)=>{applied=input;
    return nativePostingCommit(database,actor,command,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>input[field])],[
-    assertion(database,command,'commerce-posting-absent',COMMERCE_POSTING_ABSENT_SQL,[actor.companyId]),
+    nativeCommerceGuard(database,command,'commerce-posting-absent',RD_GUARD_POSTING_ABSENT,[actor.companyId]),
    ]);},
   });
   const result=await run(raw,key),input=applied??commercePostingSetupSchema.parse(raw);

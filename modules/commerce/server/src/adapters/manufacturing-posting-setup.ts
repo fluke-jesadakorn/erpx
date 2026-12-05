@@ -1,6 +1,5 @@
 import 'server-only';
-import { COMMERCE_POSTING_ABSENT_SQL, COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL } from './guarded-source-dedupe-sql';
-import { nativeCommerceReadFirst, RD_POSTING_MAPPING_STATE } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT_RECORD } from './native-commerce-read';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
@@ -15,7 +14,6 @@ import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {manufacturingPostingCommerceReadLocks} from '@erpx/commerce-server/adapters/manufacturing-posting-setup-sources';
 import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -66,7 +64,7 @@ export async function manufacturingPostingSetup(actor:WorkContext):Promise<Manuf
 export async function initializeManufacturingPostingSetup(actor:WorkContext,raw:unknown,key:string):Promise<ManufacturingPostingSetupResult>{
  const input=manufacturingPostingSetupSchema.parse(raw);
  try{return await (await owner(actor)).transaction(async database=>{
-  await leases(database,actor.companyId,true);const authority=await requireManufacturingPostingFinanceAuthority(database,actor),receipt=await database.prepare(COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL).bind(key,operation,actor.companyId,actor.userId,actor.companyId).first(),purpose=receipt?'history' as const:'new-work' as const;
+  await leases(database,actor.companyId,true);const authority=await requireManufacturingPostingFinanceAuthority(database,actor),receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`manufacturing-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
   await database.batch(boundaries.flatMap(item=>item.boundary.before));const configuration=await current(database,actor.companyId),before=await sources(database,actor);let applied=false;
@@ -76,7 +74,7 @@ export async function initializeManufacturingPostingSetup(actor:WorkContext,raw:
    validate:body=>validateManufacturingPostingFinanceState(database,actor,body,before.documents.history).then(()=>undefined),
    commit:async(body,command)=>{applied=true;
    return nativePostingCommit(database,actor,command,operation,body,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>body[field])],[
-    assertion(database,command,'manufacturing-posting-absent',COMMERCE_POSTING_ABSENT_SQL,[actor.companyId]),
+    nativeCommerceGuard(database,command,'manufacturing-posting-absent',RD_GUARD_POSTING_ABSENT,[actor.companyId]),
    ]);},
   });
   const result=await run(input,key);

@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_SALES_SOURCE_ORDER, RD_RETURN_STOCK_LINES} from "./native-commerce-read";
+import {nativeCommerceGuard, nativeCommerceReadFirst, RD_COMMAND_RECEIPT, RD_GUARD_SALES_SOURCE_ORDER, RD_RETURN_STOCK_LINES} from "./native-commerce-read";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -140,8 +140,7 @@ export async function withCommercePurchasedCommand<Result>(actor:WorkContext,com
   const composition=compositions.get(database);
   if(!composition||composition.companyId!==actor.companyId)throw new ApiError(503,"COMMERCE_COMPOSITION_REQUIRED","Commerce requires its complete owned Holding transaction.");
   await database.batch(companyPurchaseReadLocks(database,actor.companyId));
-  const receipt=await database.prepare("SELECT operation,record_id FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?")
-   .bind(command.key,actor.userId,actor.companyId).first<{operation:string;record_id:string}>();
+  const receipt=await nativeCommerceReadFirst<{operation:string;record_id:string}>(RD_COMMAND_RECEIPT,[command.key,actor.userId,actor.companyId],database);
   const target=receipt?receiptTarget(receipt.operation,receipt.record_id,command.target):command.target;
   const record=await source(database,actor,target);
   if(!record&&target.type!=="new"){

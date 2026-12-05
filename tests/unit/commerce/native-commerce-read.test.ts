@@ -16,8 +16,6 @@ import {
   COMMERCE_ACTIVE_WAREHOUSES_SQL,
   COMMERCE_BILLING_TEST_SOURCE_KEY_SQL,
   COMMERCE_MASTER_SOURCE_SQL,
-  COMMERCE_MFG_INITIALIZED_GUARD_SQL,
-  COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL,
   COMMERCE_PRODUCT_ACTIVE_SQL,
   COMMERCE_PURCHASE_ORDER_VERSION_GUARD_SQL,
   COMMERCE_RETURN_INVOICE_UNREJECTED_GUARD_SQL,
@@ -25,7 +23,7 @@ import {
   COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL,
   COMMERCE_WAREHOUSE_IDENTITY_SQL,
 } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
-import { COMMERCE_BRANCH_LABEL_SQL, COMMERCE_FLOW_PARENT_SQL, COMMERCE_FULFILLMENT_ORDER_ID_SQL } from '../../../modules/commerce/server/src/adapters/projection-source-dedupe-sql';
+import { COMMERCE_BRANCH_LABEL_SQL, COMMERCE_FULFILLMENT_ORDER_ID_SQL } from '../../../modules/commerce/server/src/adapters/projection-source-dedupe-sql';
 import { COMMERCE_STOCK_PRODUCT_FOR_UPDATE_SQL, COMMERCE_STOCK_WAREHOUSE_FOR_UPDATE_SQL } from '../../../modules/commerce/server/src/adapters/stock-source-dedupe-sql';
 import { COMMERCE_POSTING_MAPPING_STATE_SQL } from '../../../modules/commerce/server/src/adapters/settings-dedupe-sql';
 import { COMMERCE_SETTLEMENT_BY_ORDER_SQL } from '../../../modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql';
@@ -260,7 +258,7 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
     // three r14 projection-guard literals added to this shared file; the
     // command-id receipt image and the owner-local receipt source image moved
     // to the native owner registry.
-    expect(shared.split('SELECT').length - 1).toBe(14);
+    expect(shared.split('SELECT').length - 1).toBe(13);
   });
 
   it('backs every call site with its shared constant or a native read kind', async () => {
@@ -362,43 +360,99 @@ describe('commerce read-tail r12 stock warehouse lock dedupe', () => {
   });
 });
 
-describe('commerce read-tail r13 posting/flow guard dedupe', () => {
+describe('commerce read-tail r13 posting receipt native cutover', () => {
   const cases = [
     {
-      name: 'COMMERCE_FLOW_PARENT_SQL',
-      value: COMMERCE_FLOW_PARENT_SQL,
-      literal: `SELECT f.order_id FROM commerce_fulfillments f JOIN (${financeProjectionSources.finance_journals}) j ON j.id=f.journal_id WHERE j.id=? AND j.company_id=?`,
-      file: 'workflow-flow-routing-facts.ts',
-      prepares: 2,
+      name: 'RD_POSTING_RECEIPT',
+      wire: 'commerce_rd_posting_receipt',
+      literal: 'SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>\'companyId\'=?',
+      binds: 4,
+      files: ['posting-setup.ts', 'sales-goods-posting-setup.ts', 'pos-startup-masters.ts', 'manufacturing-initial-physical-stock-masters.ts'],
     },
     {
-      name: 'COMMERCE_MFG_INITIALIZED_GUARD_SQL',
-      value: COMMERCE_MFG_INITIALIZED_GUARD_SQL,
-      literal: "SELECT 1 FROM command_receipts WHERE operation='commerce.manufacturing-posting-setup.initialize' AND record_id=? AND authority_json::jsonb->>'companyId'=?",
-      file: 'manufacturing-existing-posting-setup.ts',
-      prepares: 2,
+      name: 'RD_POSTING_RECEIPT_RECORD',
+      wire: 'commerce_rd_posting_receipt_record',
+      literal: 'SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>\'companyId\'=?',
+      binds: 5,
+      files: ['manufacturing-posting-setup.ts', 'pos-posting-setup.ts'],
+    },
+    {
+      name: 'RD_MFG_INITIALIZED_RECEIPT',
+      wire: 'commerce_rd_mfg_initialized_receipt',
+      literal: 'SELECT 1 FROM command_receipts WHERE operation=\'commerce.manufacturing-posting-setup.initialize\' AND record_id=? AND authority_json::jsonb->>\'companyId\'=?',
+      binds: 2,
+      files: ['manufacturing-existing-posting-setup.ts'],
+    },
+    {
+      name: 'RD_COMMAND_RECEIPT',
+      wire: 'commerce_rd_command_receipt',
+      literal: 'SELECT operation,record_id FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>\'companyId\'=?',
+      binds: 3,
+      files: ['purchase-boundary.ts'],
+    },
+    {
+      name: 'RD_FLOW_ASSIGN_RECEIPT',
+      wire: 'commerce_rd_flow_assign_receipt',
+      literal: 'SELECT 1 FROM command_receipts WHERE command_id=? AND operation=\'flow.assign\' AND record_id=? AND actor_id=? AND authority_json::jsonb->>\'companyId\'=?',
+      binds: 4,
+      files: ['workflow-purchases.ts'],
     },
   ] as const;
 
-  it('keeps one byte-identical literal per shared constant', () => {
-    for (const { name, value, literal } of cases) expect(value, name).toBe(literal);
-    expect(COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL).toBe(
-      "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
-    );
+  it('registers byte-identical receipts and the posting-absence guard in Rust and the TS bridge', () => {
+    const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
+    const bridge = readFileSync(adapters('native-commerce-read.ts'), 'utf8');
+    for (const { name, wire, literal, binds } of cases) {
+      expect(plans).toContain(`pub const ${name}: &str = "${wire}";`);
+      expect(plans).toContain(`"${literal}"`);
+      expect(plans).toContain(`kind: ${name},`);
+      expect(plans).toContain(`${binds}usize`);
+      expect(bridge).toContain(`export const ${name} = '${wire}';`);
+    }
+    expect(plans).toContain("pub const RD_GUARD_POSTING_ABSENT: &str = \"commerce_rd_guard_posting_absent\";");
+    expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
+    expect(bridge).toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
+    expect(plans).toContain("pub const RD_POSTING_HISTORY_STATE: &str = \"commerce_rd_posting_history_state\";");
+    expect(bridge).toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
   });
 
-  it('backs every call site with the constant and no inline literal', async () => {
-    for (const { name, literal, file, prepares } of cases) {
-      const text = await readFile(adapters(file), 'utf8');
-      for (const quote of ["'", '"', '`']) {
-        expect(text.split(`database.prepare(${quote}${literal}${quote})`).length - 1, `${name} inline in ${file}`).toBe(0);
+  it('rewires every call site and deletes the shared receipt literals', async () => {
+    const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
+    expect(shared).not.toContain('SELECT 1 FROM command_receipts');
+    for (const { name, literal, files } of cases) {
+      for (const file of files) {
+        const text = await readFile(adapters(file), 'utf8');
+        expect(text, `${name} retired literal in ${file}`).not.toContain(literal);
+        expect(text, `${name} native delegation in ${file}`).toContain(name);
       }
-      expect(text.split(`database.prepare(${name})`).length - 1, `${name} prepares in ${file}`).toBe(prepares);
     }
-    for (const file of ['manufacturing-posting-setup.ts', 'pos-posting-setup.ts']) {
-      const text = await readFile(adapters(file), 'utf8');
-      expect(text.split(COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL).length - 1, file).toBe(0);
-      expect(text.split('database.prepare(COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL)').length - 1, file).toBe(1);
+    expect(await readFile(adapters('posting-setup.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database)',
+    );
+    expect(await readFile(adapters('sales-goods-posting-setup.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database)',
+    );
+    expect(await readFile(adapters('manufacturing-posting-setup.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database)',
+    );
+    expect(await readFile(adapters('pos-posting-setup.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst(RD_POSTING_RECEIPT_RECORD,[key,operation,actor.companyId,actor.userId,actor.companyId],database)',
+    );
+    expect(await readFile(adapters('manufacturing-existing-posting-setup.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst(RD_MFG_INITIALIZED_RECEIPT,[actor.companyId,actor.companyId],database)',
+    );
+    expect(await readFile(adapters('purchase-boundary.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst<{operation:string;record_id:string}>(RD_COMMAND_RECEIPT,[command.key,actor.userId,actor.companyId],database)',
+    );
+    expect(await readFile(adapters('workflow-purchases.ts'), 'utf8')).toContain(
+      'nativeCommerceReadFirst(RD_FLOW_ASSIGN_RECEIPT,[command.key,id,actor.userId,actor.companyId],database)',
+    );
+    for (const file of ['posting-setup.ts', 'sales-goods-posting-setup.ts', 'manufacturing-posting-setup.ts', 'pos-posting-setup.ts']) {
+      expect(await readFile(adapters(file), 'utf8'), `${file} absent guard`).toContain(
+        'nativeCommerceGuard(database,',
+      );
+      expect(await readFile(adapters(file), 'utf8'), `${file} absent kind`).toContain('RD_GUARD_POSTING_ABSENT');
     }
   });
 });
@@ -494,7 +548,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -531,7 +585,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -976,7 +1030,7 @@ describe('Commerce owner-local guards are native command-plan kinds', () => {
       expect(plans).toContain(`kind: ${kind},`);
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
@@ -1090,7 +1144,7 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
     expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
   });
 
   it('rewires every caller and deletes the owner SQL literal', () => {

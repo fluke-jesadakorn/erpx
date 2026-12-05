@@ -15,14 +15,14 @@
 /** r23: byte-identical read-tail head renderers. Text only: every call site
  * still prepares/asserts its own statement with its own binds in its own
  * transaction and no result is cached here. */
-export const commandReceiptsGuardSql = (tail: string) => `SELECT 1 FROM command_receipts WHERE ${tail}`;
 export const commerceFulfillmentGuardSql = (tail: string) => `SELECT 1 FROM commerce_fulfillments WHERE ${tail}`;
 export const commerceReturnsPointSql = (columns: string, tail: string) => `SELECT ${columns} FROM commerce_returns WHERE ${tail}`;
 
+/** Retained byte-parity authority for `public/native_read.rs` only; the
+ * executable posting-setup call sites now resolve
+ * `commerce_rd_guard_posting_absent` through the mounted owner plan. */
 export const COMMERCE_POSTING_ABSENT_SQL = 'NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)';
-export const COMMERCE_RECEIPT_GUARD_SQL = commandReceiptsGuardSql("command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?");
-export const COMMERCE_MFG_INITIALIZED_GUARD_SQL = commandReceiptsGuardSql("operation='commerce.manufacturing-posting-setup.initialize' AND record_id=? AND authority_json::jsonb->>'companyId'=?");
-export const COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL = commandReceiptsGuardSql("command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?");
+
 export const COMMERCE_WAREHOUSE_ACTIVE_SQL = "SELECT	* FROM commerce_warehouses WHERE id=? AND company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?)";
 export const COMMERCE_ACTIVE_WAREHOUSES_SQL = "SELECT	id,name,branch_id FROM commerce_warehouses WHERE company_id=? AND status='active' AND (?::text IS NULL OR branch_id=?) ORDER BY name";
 /** r30: retained byte-parity authority for the residual-read registry; the

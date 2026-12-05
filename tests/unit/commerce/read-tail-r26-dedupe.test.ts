@@ -94,7 +94,7 @@ describe('Commerce r26 order-source image family native cutover', () => {
       expect(plans).toContain(`kind: ${constant},`);
     }
     expect(sha(FAMILY.map((site) => site.sql).join('\n'))).toBe('5649861c056454b2df0d2d659ce6588aff74ff279566966d4db525ae194981c7');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 112);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 119);');
     expect(plans).toContain('fn attachment_order_source_images_keep_their_exact_literals()');
     // Near-miss image heads are not this family and stay untouched.
     expect(read('expense-posting-setup.ts')).not.toContain('SELECT to_jsonb(s)::text image FROM commerce_settings s WHERE s.company_id=?');
@@ -104,7 +104,7 @@ describe('Commerce r26 order-source image family native cutover', () => {
   test('protected r21/r25 renderers, row locks, native registries and accounting locks stay untouched', () => {
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(read('read-tail-r25-dedupe-sql.ts')).toContain('`SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE ${tail}`');
-    expect(read('guarded-source-dedupe-sql.ts')).toContain('`SELECT 1 FROM command_receipts WHERE ${tail}`');
+    expect(read('guarded-source-dedupe-sql.ts')).not.toContain('SELECT 1 FROM command_receipts');
     expect(read('guarded-source-dedupe-sql.ts')).toContain('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`');
     expect(read('attachment-parent-guard-sql.ts')).toContain('`EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.${parent}=child.${child} AND f.order_id=o.id)`');
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
@@ -114,8 +114,8 @@ describe('Commerce r26 order-source image family native cutover', () => {
     expect(read('supply-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 298 (before 337)', () => {
-    expect(count(src, /SELECT /g)).toBe(298);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 291 (before 337)', () => {
+    expect(count(src, /SELECT /g)).toBe(291);
     expect((read('crm-attachment-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('support-attachment-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('sales-package-sources.ts').match(/SELECT /g) ?? []).length).toBe(11);

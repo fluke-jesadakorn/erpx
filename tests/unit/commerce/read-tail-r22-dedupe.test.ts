@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { COMMERCE_OWNER_WRITE_NOOP_SQL } from '../../../modules/commerce/server/src/adapters/native-owner-write';
 
 const root = resolve(import.meta.dirname ?? process.cwd(), '../../..');
 const adapters = resolve(root, 'modules/commerce/server/src/adapters');
@@ -10,6 +9,7 @@ const src = resolve(root, 'modules/commerce/server/src');
 const commerce = () => readFileSync(resolve(adapters, 'commerce.ts'), 'utf8');
 const native = () => readFileSync(resolve(adapters, 'native-owner-write.ts'), 'utf8');
 const norm = (s: string) => s.replace(/\s+/g, ' ');
+const noop = () => native().match(/export const COMMERCE_OWNER_WRITE_NOOP_SQL = "([^"]+)";/)?.[1] ?? '';
 
 /** Byte-for-byte snapshots of the 17 retired call-site lines at the parent SHA. */
 const HEAD_LINES: string[] = [
@@ -36,9 +36,9 @@ const delegate = (line: string) => line.replace("db.prepare('SELECT 1')", 'db.pr
 
 describe('Commerce read-tail r22 noop-delegation retirement', () => {
   test('constant byte oracle: noop text is byte-identical to the retired SELECT 1 literal', () => {
-    expect(COMMERCE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
-    expect(Buffer.from(COMMERCE_OWNER_WRITE_NOOP_SQL)).toEqual(Buffer.from('SELECT 1'));
-    expect(createHash('sha256').update(COMMERCE_OWNER_WRITE_NOOP_SQL, 'utf8').digest('hex')).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
+    expect(noop()).toBe('SELECT 1');
+    expect(Buffer.from(noop())).toEqual(Buffer.from('SELECT 1'));
+    expect(createHash('sha256').update(noop(), 'utf8').digest('hex')).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(native().match(/export const COMMERCE_OWNER_WRITE_NOOP_SQL = "SELECT 1";/g) ?? []).toHaveLength(1);
   });
 
@@ -75,7 +75,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
     for (const [token, n] of Object.entries(counts)) expect(s.split(token).length - 1, token).toBe(n);
   });
 
-  test('pins the owner TypeScript SELECT KPI at 298 (before 337)', () => {
+  test('pins the owner TypeScript SELECT KPI at 291 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -85,7 +85,7 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(298);
+    expect(total).toBe(291);
   });
 });
 

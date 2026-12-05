@@ -125,6 +125,15 @@ export const RD_POLICY_PRODUCT = 'commerce_rd_policy_product';
 /** Allow-listed Commerce posting-prerequisite state witness. */
 export const RD_POSTING_PREREQUISITE_STATE = 'commerce_rd_posting_prerequisite_state';
 
+/** Allow-listed posting/flow receipt replays and the posting-absence guard. */
+export const RD_POSTING_RECEIPT = 'commerce_rd_posting_receipt';
+export const RD_POSTING_RECEIPT_RECORD = 'commerce_rd_posting_receipt_record';
+export const RD_MFG_INITIALIZED_RECEIPT = 'commerce_rd_mfg_initialized_receipt';
+export const RD_COMMAND_RECEIPT = 'commerce_rd_command_receipt';
+export const RD_FLOW_ASSIGN_RECEIPT = 'commerce_rd_flow_assign_receipt';
+export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';
+export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';
+
 /** Allow-listed inventory attachment image reads. */
 export const RD_INVENTORY_ATTACHMENT_WAREHOUSES = 'commerce_rd_inventory_attachment_warehouses';
 export const RD_INVENTORY_ATTACHMENT_PRODUCTS = 'commerce_rd_inventory_attachment_products';

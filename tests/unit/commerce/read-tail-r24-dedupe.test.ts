@@ -4,7 +4,6 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { fulfillmentParentGuardSql } from '../../../modules/commerce/server/src/adapters/attachment-parent-guard-sql';
 import { commerceFulfillmentGuardSql } from '../../../modules/commerce/server/src/adapters/guarded-source-dedupe-sql';
-import { COMMERCE_OWNER_WRITE_NOOP_SQL } from '../../../modules/commerce/server/src/adapters/native-owner-write';
 
 const root = resolve(import.meta.dirname ?? process.cwd(), '../../..');
 const adapters = resolve(root, 'modules/commerce/server/src/adapters');
@@ -12,6 +11,7 @@ const src = resolve(root, 'modules/commerce/server/src');
 const read = (file: string) => readFileSync(resolve(adapters, file), 'utf8');
 const norm = (s: string) => s.replace(/\s+/g, ' ');
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
+const noop = () => read('native-owner-write.ts').match(/export const COMMERCE_OWNER_WRITE_NOOP_SQL = "([^"]+)";/)?.[1] ?? '';
 
 const PENDING = 'order_id=? AND invoice_id IS NULL LIMIT 1';
 const ECOM = 'id=? AND order_id=? AND version=?';
@@ -181,14 +181,14 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('"SELECT id FROM commerce_fulfillments WHERE id=? FOR UPDATE"');
     expect(read('commerce.ts')).toContain("'SELECT id FROM commerce_returns WHERE id=? FOR UPDATE'");
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 112);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 119);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
-    expect(COMMERCE_OWNER_WRITE_NOOP_SQL).toBe('SELECT 1');
-    expect(sha(COMMERCE_OWNER_WRITE_NOOP_SQL)).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
+    expect(noop()).toBe('SELECT 1');
+    expect(sha(noop())).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 298 (before 337)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 291 (before 337)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -198,7 +198,7 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(298);
+    expect(total).toBe(291);
     expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(6);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(7);

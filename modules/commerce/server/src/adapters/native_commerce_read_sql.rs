@@ -1423,6 +1423,78 @@ const READ_GUARD_RETURN_VERSION: NativeCommerceReadStatement = NativeCommerceRea
     bind_count: 3,
 };
 
+/// Native successor of the Commerce posting receipt replay probe. The caller
+/// binds `[command_id, operation, actor_id, company_id]`.
+pub const RD_POSTING_RECEIPT: &str = "commerce_rd_posting_receipt";
+const SQL_POSTING_RECEIPT: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_POSTING_RECEIPT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POSTING_RECEIPT,
+    sql: SQL_POSTING_RECEIPT,
+    bind_count: 4,
+};
+
+/// Native successor of the record-scoped Commerce posting receipt replay
+/// probe. The caller binds `[command_id, operation, record_id, actor_id,
+/// company_id]`.
+pub const RD_POSTING_RECEIPT_RECORD: &str = "commerce_rd_posting_receipt_record";
+const SQL_POSTING_RECEIPT_RECORD: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_POSTING_RECEIPT_RECORD: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POSTING_RECEIPT_RECORD,
+    sql: SQL_POSTING_RECEIPT_RECORD,
+    bind_count: 5,
+};
+
+/// Native successor of the Manufacturing initialization receipt probe. The
+/// caller binds `[record_id, company_id]`.
+pub const RD_MFG_INITIALIZED_RECEIPT: &str = "commerce_rd_mfg_initialized_receipt";
+const SQL_MFG_INITIALIZED_RECEIPT: &str = "SELECT 1 FROM command_receipts WHERE operation='commerce.manufacturing-posting-setup.initialize' AND record_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_MFG_INITIALIZED_RECEIPT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_MFG_INITIALIZED_RECEIPT,
+    sql: SQL_MFG_INITIALIZED_RECEIPT,
+    bind_count: 2,
+};
+
+/// Native successor of the generic purchased-command receipt read. The caller
+/// binds `[command_id, actor_id, company_id]`.
+pub const RD_COMMAND_RECEIPT: &str = "commerce_rd_command_receipt";
+const SQL_COMMAND_RECEIPT: &str = "SELECT operation,record_id FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_COMMAND_RECEIPT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_COMMAND_RECEIPT,
+    sql: SQL_COMMAND_RECEIPT,
+    bind_count: 3,
+};
+
+/// Native successor of the Flow assignment receipt replay probe. The caller
+/// binds `[command_id, record_id, actor_id, company_id]`.
+pub const RD_FLOW_ASSIGN_RECEIPT: &str = "commerce_rd_flow_assign_receipt";
+const SQL_FLOW_ASSIGN_RECEIPT: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_FLOW_ASSIGN_RECEIPT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_FLOW_ASSIGN_RECEIPT,
+    sql: SQL_FLOW_ASSIGN_RECEIPT,
+    bind_count: 4,
+};
+
+/// Native successor of the posting-setup history probe. The caller binds
+/// `[company_id]` four times, once per owner-local predicate.
+pub const RD_POSTING_HISTORY_STATE: &str = "commerce_rd_posting_history_state";
+const SQL_POSTING_HISTORY_STATE: &str = "SELECT EXISTS(SELECT 1 FROM commerce_orders WHERE company_id=?) OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=?) OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=? AND (s.quantity_milli<>0 OR s.value_minor<>0)) OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=?) history";
+const READ_POSTING_HISTORY_STATE: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_POSTING_HISTORY_STATE,
+    sql: SQL_POSTING_HISTORY_STATE,
+    bind_count: 4,
+};
+
+/// Native successor of the posting-absence guard. The caller binds
+/// `[company_id]`.
+pub const RD_GUARD_POSTING_ABSENT: &str = "commerce_rd_guard_posting_absent";
+const SQL_GUARD_POSTING_ABSENT: &str =
+    "NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)";
+const READ_GUARD_POSTING_ABSENT: NativeCommerceReadStatement = NativeCommerceReadStatement {
+    kind: RD_GUARD_POSTING_ABSENT,
+    sql: SQL_GUARD_POSTING_ABSENT,
+    bind_count: 1,
+};
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -1536,6 +1608,13 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_GUARD_SALES_SOURCE_ORDER,
     READ_GUARD_RETURN_CREDIT_CAPACITY,
     READ_GUARD_RETURN_VERSION,
+    READ_POSTING_RECEIPT,
+    READ_POSTING_RECEIPT_RECORD,
+    READ_MFG_INITIALIZED_RECEIPT,
+    READ_COMMAND_RECEIPT,
+    READ_FLOW_ASSIGN_RECEIPT,
+    READ_GUARD_POSTING_ABSENT,
+    READ_POSTING_HISTORY_STATE,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -1882,6 +1961,25 @@ mod tests {
                 3usize,
             ),
             (RD_GUARD_RETURN_VERSION, SQL_GUARD_RETURN_VERSION, 3usize),
+            (RD_POSTING_RECEIPT, SQL_POSTING_RECEIPT, 4usize),
+            (
+                RD_POSTING_RECEIPT_RECORD,
+                SQL_POSTING_RECEIPT_RECORD,
+                5usize,
+            ),
+            (
+                RD_MFG_INITIALIZED_RECEIPT,
+                SQL_MFG_INITIALIZED_RECEIPT,
+                2usize,
+            ),
+            (RD_COMMAND_RECEIPT, SQL_COMMAND_RECEIPT, 3usize),
+            (RD_FLOW_ASSIGN_RECEIPT, SQL_FLOW_ASSIGN_RECEIPT, 4usize),
+            (RD_GUARD_POSTING_ABSENT, SQL_GUARD_POSTING_ABSENT, 1usize),
+            (
+                RD_POSTING_HISTORY_STATE,
+                SQL_POSTING_HISTORY_STATE,
+                4usize,
+            ),
         ];
         for (kind, sql, bind_count) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
@@ -1891,6 +1989,7 @@ mod tests {
             assert!(
                 sql.starts_with("SELECT ")
                     || sql.starts_with("EXISTS(")
+                    || sql.starts_with("NOT EXISTS(")
                     || sql.starts_with("(SELECT ")
                     || sql.starts_with("COALESCE("),
                 "owner read must be SELECT-only or a SELECT guard: {sql}"
@@ -1916,7 +2015,62 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 112);
+        assert_eq!(STATEMENTS.len(), 119);
+    }
+
+    /// The posting and flow replay receipts and the posting-absence guard keep
+    /// their retired literals, bind order and owner operation predicates.
+    #[test]
+    fn posting_receipts_and_absence_keep_their_exact_literals() {
+        for (kind, sql, binds) in [
+            (RD_POSTING_RECEIPT, SQL_POSTING_RECEIPT, 4usize),
+            (
+                RD_POSTING_RECEIPT_RECORD,
+                SQL_POSTING_RECEIPT_RECORD,
+                5usize,
+            ),
+            (
+                RD_MFG_INITIALIZED_RECEIPT,
+                SQL_MFG_INITIALIZED_RECEIPT,
+                2usize,
+            ),
+            (RD_COMMAND_RECEIPT, SQL_COMMAND_RECEIPT, 3usize),
+            (RD_FLOW_ASSIGN_RECEIPT, SQL_FLOW_ASSIGN_RECEIPT, 4usize),
+            (RD_GUARD_POSTING_ABSENT, SQL_GUARD_POSTING_ABSENT, 1usize),
+            (RD_POSTING_HISTORY_STATE, SQL_POSTING_HISTORY_STATE, 4usize),
+        ] {
+            let plan = read_statement(kind).expect("posting receipt read");
+            assert_eq!(plan.sql, sql, "{kind}");
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(sql.matches('?').count(), binds, "{kind}");
+            assert!(!sql.contains(';'), "{kind}");
+            assert!(!sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!sql.contains("FOR SHARE"), "{kind}");
+        }
+        assert_eq!(
+            SQL_POSTING_RECEIPT,
+            "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            SQL_POSTING_RECEIPT_RECORD,
+            "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            SQL_MFG_INITIALIZED_RECEIPT,
+            "SELECT 1 FROM command_receipts WHERE operation='commerce.manufacturing-posting-setup.initialize' AND record_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            SQL_COMMAND_RECEIPT,
+            "SELECT operation,record_id FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            SQL_FLOW_ASSIGN_RECEIPT,
+            "SELECT 1 FROM command_receipts WHERE command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            SQL_GUARD_POSTING_ABSENT,
+            "NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"
+        );
     }
 
     /// The order source-id lookup keeps its exact projection and single bind.

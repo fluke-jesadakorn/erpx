@@ -1,6 +1,6 @@
 import 'server-only';
 import { COMMERCE_MASTER_SOURCE_SQL } from './guarded-source-dedupe-sql';
-import { nativeCommerceReadFirst, RD_EXPENSE_RECEIPT_IMAGE } from './native-commerce-read';
+import { nativeCommerceReadFirst, RD_EXPENSE_RECEIPT_IMAGE, RD_POSTING_RECEIPT } from './native-commerce-read';
 import {randomUUID} from 'node:crypto';
 import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -20,7 +20,6 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {MFG_POS_LOCK_COMMAND_RECEIPTS,MFG_POS_LOCK_PRODUCTS_WAREHOUSES,MFG_POS_LOCK_SETTINGS_SHARE} from './settings-dedupe-sql';
-import { COMMERCE_RECEIPT_GUARD_SQL } from './guarded-source-dedupe-sql';
 import {manufacturingInitialPhysicalStockCommerceSource} from '@erpx/commerce-server/adapters/manufacturing-initial-physical-stock-sources';
 import {createManufacturingInitialPhysicalStockMasterInTransaction} from '@erpx/commerce-server/adapters/commerce';
 import {manufacturingInitialPhysicalStockProductSchema,manufacturingInitialPhysicalStockWarehouseSchema,type ManufacturingInitialPhysicalStockProductInput,type ManufacturingInitialPhysicalStockWarehouseInput,type ManufacturingInitialPhysicalStockMasterResult} from '@erpx/commerce-server/domain/manufacturing-initial-physical-stock-masters';
@@ -74,7 +73,7 @@ async function create(actor:WorkContext,kind:Kind,raw:unknown,key:string):Promis
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Manufacturing Stock master creation requires its original Holding transaction.');
  try{return await owner.transaction(async database=>{
   await leases(database,actor);const current=await authority(database,actor);
-  const receipt=await database.prepare(COMMERCE_RECEIPT_GUARD_SQL).bind(key,operation,actor.userId,actor.companyId).first();
+  const receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database);
   const purpose=receipt?'history' as const:'new-work' as const,guard=`manufacturing-stock-master:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));

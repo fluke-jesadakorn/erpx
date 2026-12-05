@@ -23,8 +23,7 @@ import {manufacturingPostingCommerceReadLocks,manufacturingPostingMappingState,m
 import {manufacturingExistingPostingMarker} from '@erpx/commerce-server/adapters/manufacturing-existing-posting-proof';
 import {manufacturingExistingPostingSetupSchema,type ManufacturingExistingPostingSetupResult,type ManufacturingExistingPostingSetupView} from '@erpx/commerce-server/domain/manufacturing-existing-posting-setup';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import { COMMERCE_MFG_INITIALIZED_GUARD_SQL } from "./guarded-source-dedupe-sql";
-import { nativeCommerceReadFirst, RD_MFG_EXISTING_POSTING_SCHEMA, RD_MFG_EXISTING_SETTINGS_IMAGE, RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE, RD_MFG_EXISTING_RECEIPT_IMAGE } from './native-commerce-read';
+import { nativeCommerceReadFirst, RD_MFG_EXISTING_POSTING_SCHEMA, RD_MFG_EXISTING_SETTINGS_IMAGE, RD_MFG_EXISTING_POSTING_CONFIRMATION_IMAGE, RD_MFG_EXISTING_RECEIPT_IMAGE, RD_MFG_INITIALIZED_RECEIPT } from './native-commerce-read';
 
 const operation='commerce.manufacturing-posting-setup.confirm-existing',capabilities=['manufacturing.materials','manufacturing.costs','inventory.stock-core','finance.production-costing'] as const;
 type StoredResult=ManufacturingExistingPostingSetupResult&{_manufacturingExistingPostingSetup:Record<string,unknown>};
@@ -55,7 +54,7 @@ export async function manufacturingExistingPostingSetup(actor:WorkContext):Promi
  return (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId);const authority=await requireManufacturingPostingFinanceAuthority(database,actor),access=await readPurchasedAccesses(database,'enforced',actor.companyId,capabilities);
   if(!capabilities.every(capability=>access[capability].history))return unavailable(actor.companyId,'purchase-required');
-  const ready=await schema(database),state=await snapshot(database,actor),confirmation=await receiptImage(database,actor.companyId),initialized=!!await database.prepare(COMMERCE_MFG_INITIALIZED_GUARD_SQL).bind(actor.companyId,actor.companyId).first();
+  const ready=await schema(database),state=await snapshot(database,actor),confirmation=await receiptImage(database,actor.companyId),initialized=!!await nativeCommerceReadFirst(RD_MFG_INITIALIZED_RECEIPT,[actor.companyId,actor.companyId],database);
   let reason:ManufacturingExistingPostingSetupView['unavailableReason']=!ready?'schema-required':!state.configuration?'mapping-required':initialized?'already-manufacturing-configured':null;
   if(state.configuration&&!confirmation&&!reason){try{await validateManufacturingExistingPostingFinanceState(database,actor,state.configuration);}catch(error){if(error instanceof ApiError&&[409,422].includes(error.status))reason='invalid-existing-mapping';else throw error;}}
   if(authorityImage(authority)!==authorityImage(await requireManufacturingPostingFinanceAuthority(database,actor)))throw changed();
@@ -80,7 +79,7 @@ export async function confirmExistingManufacturingPostingSetup(actor:WorkContext
   else{
    if(confirmation)throw new ApiError(409,'MANUFACTURING_EXISTING_POSTING_ALREADY_CONFIRMED','Retain the original existing-mapping confirmation.');
    if(!before.configuration||!before.mapping)throw new ApiError(409,'MANUFACTURING_EXISTING_POSTING_MAPPING_REQUIRED','Configure the original nine real posting accounts first.');
-   if(await database.prepare(COMMERCE_MFG_INITIALIZED_GUARD_SQL).bind(actor.companyId,actor.companyId).first())throw new ApiError(409,'MANUFACTURING_EXISTING_POSTING_ALREADY_CONFIRMED','The original Manufacturing initialization already supplies its source.');
+   if(await nativeCommerceReadFirst(RD_MFG_INITIALIZED_RECEIPT,[actor.companyId,actor.companyId],database))throw new ApiError(409,'MANUFACTURING_EXISTING_POSTING_ALREADY_CONFIRMED','The original Manufacturing initialization already supplies its source.');
    if(input.contextKey!==contextKey(authority,before,confirmation))throw new ApiError(409,'MANUFACTURING_POSTING_CONTEXT_CHANGED','Keep the draft and preview the actual existing mapping again.');
    await validateManufacturingExistingPostingFinanceState(database,actor,before.configuration);
    const proof={kind:'manufacturing-existing-posting-setup',companyId:actor.companyId,confirmationCommandId:key,mapping:JSON.parse(before.mapping) as Record<string,unknown>,expectedSalesDefaults:before.finance.expectedSalesDefaults,effectiveService:before.finance.service};

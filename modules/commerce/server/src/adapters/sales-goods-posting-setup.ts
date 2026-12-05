@@ -1,6 +1,5 @@
 import{salesGoodsPostingFulfillmentSources}from '@erpx/commerce-server/public/sales-goods-posting-sources';
-import { COMMERCE_POSTING_ABSENT_SQL, COMMERCE_RECEIPT_GUARD_SQL } from './guarded-source-dedupe-sql';
-import { nativeCommerceReadFirst, RD_POSTING_MAPPING_STATE } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT } from './native-commerce-read';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 export{salesGoodsPostingFulfillmentSources};
@@ -14,7 +13,6 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -82,7 +80,7 @@ export async function initializeSalesGoodsPostingSetup(actor:WorkContext,raw:unk
  const input=salesGoodsPostingSetupSchema.parse(raw);
  try{return await (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId);const authority=await requireSalesGoodsPostingFinanceAuthority(database,actor);
-  const receipt=await database.prepare(COMMERCE_RECEIPT_GUARD_SQL).bind(key,operation,actor.userId,actor.companyId).first(),purpose=receipt?'history' as const:'new-work' as const;
+  const receipt=await nativeCommerceReadFirst(RD_POSTING_RECEIPT,[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const guard=`sales-goods-posting:${randomUUID()}`,boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
   await database.batch(boundaries.flatMap(item=>item.boundary.before));
@@ -95,7 +93,7 @@ export async function initializeSalesGoodsPostingSetup(actor:WorkContext,raw:unk
    if(documents.goods)throw new ApiError(409,'SALES_GOODS_POSTING_HISTORY_REQUIRES_REVIEW','Goods economics without their original mapping require owner reconciliation. Initial Sales setup cannot repair them.');
    await validateSalesGoodsPostingFinanceState(database,actor,input,documents.history);
    result=await nativePostingCommit(database,actor,key,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>input[field])],[
-    assertion(database,key,'sales-goods-posting-absent',COMMERCE_POSTING_ABSENT_SQL,[actor.companyId]),
+    nativeCommerceGuard(database,key,'sales-goods-posting-absent',RD_GUARD_POSTING_ABSENT,[actor.companyId]),
    ]);
   }
   await flushFinanceDeferredEffects(database);

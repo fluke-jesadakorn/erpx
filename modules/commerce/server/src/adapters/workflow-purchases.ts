@@ -10,8 +10,7 @@ import {financialConstraintError} from '@erpx/workflow-server/public/command-gua
 import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuthority,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";
 import {commerceWorkAccess} from "@erpx/commerce-server/adapters/record-purchases";
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/adapters/owner-source-locks";
-import {commandReceiptsGuardSql} from "./guarded-source-dedupe-sql";
-import {nativeCommerceReadFirst, RD_ORDER_STATE_VERSION} from "./native-commerce-read";
+import {nativeCommerceReadFirst, RD_FLOW_ASSIGN_RECEIPT, RD_ORDER_STATE_VERSION} from "./native-commerce-read";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
 /** The generic Flow API supplies its original minimal actor and trusted Holding
@@ -43,8 +42,7 @@ export async function withCommerceFlowAssignment<Result>(owner:SqlDatabase,actor
   const before=await commercePurchaseSource(database,actor,{type:"order",id});
   if(!before)throw new ApiError(404,"FLOW_NOT_FOUND","Workflow document not found in this workspace.");
   if(!hasPermission(actor,"commerce.read"))throw new ApiError(403,"COMMERCE_ACCESS_CHANGED","Choose a current authorized Commerce work role.");
-  const replay=await database.prepare(commandReceiptsGuardSql("command_id=? AND operation='flow.assign' AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"))
-   .bind(command.key,id,actor.userId,actor.companyId).first();
+  const replay=await nativeCommerceReadFirst(RD_FLOW_ASSIGN_RECEIPT,[command.key,id,actor.userId,actor.companyId],database);
   const newWork=command.saveDefault||["draft","submitted"].includes(order?.state??"")||before.kind==="quote"&&order?.state==="confirmed"
    ||["draft","submitted"].includes(command.stepKey)||before.kind==="quote"&&command.stepKey==="confirmed";
   const scope={companyId:actor.companyId,capability:commerceKindCapability(before.kind),purpose:replay?"history" as const:newWork?"new-work" as const:"settle-existing" as const};
