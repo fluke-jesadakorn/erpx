@@ -1,3 +1,4 @@
+import {FINANCE_RD_EXPANSION_WORK_CLOSE_PERIODS,nativeFinanceReadAll} from './native-finance-read';
 import {childBillingRunExistsSql} from './finance-read-tail-r43-sql';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import {financeSourceAccess} from "@erpx/finance-server/adapters/source-purchases";
@@ -46,5 +47,5 @@ export async function financeExpansionWork(actor: WorkContext) {
             status: string;
             prepared_by: string;
             updated_at: number;
-        }>()).results, due: async (actor) => (await write.prepare(`${clock}SELECT id,kind,run_on,status,last_message,updated_at FROM finance_due_drafts r WHERE company_id=? AND status IN ('scheduled','blocked') AND (kind<>'instrument_payment' OR ${purchase('r.company_id','finance.advanced')}) ORDER BY run_on,id LIMIT 500`).bind(actor.companyId).all<DueWorkRow>()).results, periods: async (actor, today) => !access["finance.close"].history?[]:(await write.prepare("SELECT id,name,start_date,end_date FROM finance_periods WHERE company_id=? AND state IN ('open','closing') AND end_date<=? ORDER BY start_date,id LIMIT 6").bind(actor.companyId, today).all<CloseWorkPeriod>()).results, pending: async (company, start, end) => (await financeExpansionClosePending(write,company,start,end)).filter(row=>!row.kind.includes("financing")||access["finance.advanced"].history) })(actor);
+        }>()).results, due: async (actor) => (await write.prepare(`${clock}SELECT id,kind,run_on,status,last_message,updated_at FROM finance_due_drafts r WHERE company_id=? AND status IN ('scheduled','blocked') AND (kind<>'instrument_payment' OR ${purchase('r.company_id','finance.advanced')}) ORDER BY run_on,id LIMIT 500`).bind(actor.companyId).all<DueWorkRow>()).results, periods: async (actor, today) => !access["finance.close"].history?[]:(await nativeFinanceReadAll<CloseWorkPeriod>(FINANCE_RD_EXPANSION_WORK_CLOSE_PERIODS, [actor.companyId, today], write)).results, pending: async (company, start, end) => (await financeExpansionClosePending(write,company,start,end)).filter(row=>!row.kind.includes("financing")||access["finance.advanced"].history) })(actor);
 }

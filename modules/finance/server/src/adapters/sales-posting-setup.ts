@@ -1,5 +1,6 @@
 import { FINANCE_SCOPE_NULL_BIND_SQL } from './finance-read-tail-r44-sql';
 import 'server-only';
+import {FINANCE_RD_SALES_POSTING_DEFAULTS,FINANCE_RD_SALES_POSTING_PARTIES,nativeFinanceReadAll} from './native-finance-read';
 import {nativeFinanceLock,FINANCE_LOCK_WRITER_CHART_ROWX,FINANCE_LOCK_WRITER_ACCOUNT_ROWX,FINANCE_LOCK_WRITER_PERIOD_ROWX,FINANCE_LOCK_WRITER_RATE_ROWX,FINANCE_LOCK_SALES_DEFAULTS_ROWX,FINANCE_LOCK_SALES_DEFAULTS_SRE} from './native-finance-lock';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL, POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
@@ -46,7 +47,7 @@ async function references(database:SqlDatabase,actor:WorkContext){
   database.prepare(POSTING_FINANCE_PERIODS_SQL).bind(actor.companyId).all<Period>(),
   database.prepare(POSTING_COMPANY_FX_RATES_SQL).bind(actor.companyId).all<Rate>(),
   database.prepare(POSTING_COMPANY_MONEY_IMAGE_SQL).bind(actor.companyId,actor.companyId).all<{kind:string;source:string}>(),
-  database.prepare('SELECT d.*,to_jsonb(d)::text source FROM finance_sales_defaults d WHERE d.company_id=? ORDER BY d.id').bind(actor.companyId).all<Edition>(),
+  nativeFinanceReadAll<Edition>(FINANCE_RD_SALES_POSTING_DEFAULTS, [actor.companyId], database),
  ]);
  return {chart:finance.charts,account:finance.accounts,period:periods.results,rate:rates.results,money:money.results,defaults:defaults.results};
 }
@@ -98,7 +99,7 @@ export async function salesDefaultsReferences(actor:WorkContext){
  const mode=await financePackageEnforcementMode();return (await owner(actor)).transaction(async database=>{
   await leases(database,actor.companyId);const selected=await accessFor(database,actor,mode,false,'history'),current=await authority(database,actor,'finance.read',selected.sales);
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:selected.capability,purpose:'history'});
-  const rows=await references(database,actor),parties=(await database.prepare("SELECT id,name,kind,status FROM finance_parties WHERE company_id=? AND kind='customer' AND person_id IS NULL ORDER BY name,id").bind(actor.companyId).all<{id:string;name:string;kind:string;status:string}>()).results;
+  const rows=await references(database,actor),parties=(await nativeFinanceReadAll<{id:string;name:string;kind:string;status:string}>(FINANCE_RD_SALES_POSTING_PARTIES, [actor.companyId], database)).results;
   const final=await authority(database,actor,'finance.read',selected.sales);if(authorityImage(current)!==authorityImage(final))throw new ApiError(409,'SALES_POSTING_CONTEXT_CHANGED','The selected Finance authority changed during defaults discovery.');
   await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:selected.capability,purpose:'history'});
   return {editions:rows.defaults.map(row=>({id:row.id,company_id:row.company_id,chart_id:row.chart_id,currency:row.currency,receivable_account_id:row.receivable_account_id,revenue_account_id:row.revenue_account_id,tax_account_id:row.tax_account_id,status:row.status,version:row.version,reason:row.reason,created_by:row.created_by,reviewed_by:row.reviewed_by,created_at:row.created_at,updated_at:row.updated_at,review_reason:row.review_reason})),options:{charts:rows.chart,accounts:rows.account,parties},usableDefaults:rows.defaults.filter(row=>row.status==='approved'&&usable(rows,row)).map(row=>row.id),issues:rows.defaults.filter(row=>row.status==='approved'&&!usable(rows,row)).map(row=>({currency:row.currency,message:'Restore active receivable, revenue and VAT accounts on the approved ledger, or prepare new sales defaults.'}))};

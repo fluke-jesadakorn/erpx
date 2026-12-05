@@ -1,4 +1,3 @@
-import { bankImportMarkerExistsSql } from './finance-read-tail-r42-sql';
 import 'server-only';
 import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE,FINANCE_LOCK_ACCOUNTS_SRE,FINANCE_LOCK_BANK_STATEMENTS_SRE,FINANCE_LOCK_BOOK_RULES_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
@@ -24,7 +23,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,FINANCE_RD_REFUND_BANK_IMPORT_REPLAY,FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER,FINANCE_RD_REFUND_CONFIRM_REPLAY} from './native-finance-read';
+import {FINANCE_RD_REFUND_BANK_ACCOUNT_ROW,FINANCE_RD_REFUND_BANK_CHART_ROW,FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_IMPORT_REPLAY,FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_CONFIRM_REPLAY,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
@@ -125,7 +124,7 @@ export async function withRefundBankEvidenceImport(actor:WorkContext,id:string,i
   let result:Record<string,unknown>;
   if(prior)result=prior;else{
    validateRefundBankEvidenceInput((...args)=>new ApiError(...args),before.facts,input);
-   const duplicate=await database.prepare(bankImportMarkerExistsSql(`result_json::jsonb->'${markerName}'->>'instructionId'`)).bind(actor.companyId,id).first();
+   const duplicate=await nativeFinanceReadFirst(FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER, [actor.companyId,id], database);
    if(duplicate)throw new ApiError(409,'REFUND_BANK_EVIDENCE_ALREADY_IMPORTED','This exact instruction already has retained imported bank evidence. Review its original bank result.');
    result=await run(database,witness,bankInput);
   }

@@ -1,3 +1,4 @@
+import {FINANCE_RD_OWNED_REVERSAL_SOURCE_JOURNAL,nativeFinanceReadFirst} from './native-finance-read';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { createOwnedJournalReversal } from '@erpx/finance-server/application/owned-reversal';
@@ -12,10 +13,10 @@ export async function prepareOwnedJournalReversal(db: SqlDatabase, actor: WorkCo
     entryDate: string;
     reason: string;
 }, key: string) {
-    const { id, now, source, journalSourceType } = await createOwnedJournalReversal({ error: (...args) => new ApiError(...args), now: Date.now, source: (actor, journalId, sourceType, sourceId) => db.prepare("SELECT version,entry_date FROM finance_journals WHERE id=? AND company_id=? AND source_type=? AND source_id=? AND status='posted'").bind(journalId, actor.companyId, sourceType, sourceId).first<{
+    const { id, now, source, journalSourceType } = await createOwnedJournalReversal({ error: (...args) => new ApiError(...args), now: Date.now, source: (actor, journalId, sourceType, sourceId) => nativeFinanceReadFirst<{
             version: number;
             entry_date: string;
-        }>() })(actor, journalId, sourceType, sourceId, input, key);
+        }>(FINANCE_RD_OWNED_REVERSAL_SOURCE_JOURNAL, [journalId, actor.companyId, sourceType, sourceId], db) })(actor, journalId, sourceType, sourceId, input, key);
     return {
         id,
         steps: [

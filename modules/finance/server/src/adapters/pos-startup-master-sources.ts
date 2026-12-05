@@ -1,4 +1,5 @@
 import 'server-only';
+import {FINANCE_RD_POS_STARTUP_ACCOUNTS,FINANCE_RD_POS_STARTUP_CHART,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
 import { MONEY_SETTINGS_IMAGE_SQL, MONEY_TXN_SNAPSHOT_SOURCE_SQL } from './finance-read-tail-r18-sql';
@@ -35,8 +36,8 @@ export function posStartupProductMoneyMatches(rows:Awaited<ReturnType<typeof pos
  * authority for generated POS accounts, settings and independent approval. */
 export async function posStartupBootstrapFinanceReferences(database:SqlDatabase,companyId:string,mapping:{chartId:string;currency:string;cashAccountId:string;receivableAccountId:string;revenueAccountId:string;outputTaxAccountId:string;inventoryAccountId:string;cogsAccountId:string}){
  const [chart,accounts]=await Promise.all([
-  database.prepare('SELECT id,base_currency,status,to_jsonb(c)::text source FROM finance_charts c WHERE id=? AND company_id=?').bind(mapping.chartId,companyId).first<{id:string;base_currency:string;status:string;source:string}>(),
-  database.prepare('SELECT id,code,name,category,currency,control_kind,status,to_jsonb(a)::text source FROM finance_accounts a WHERE company_id=? AND chart_id=? ORDER BY id').bind(companyId,mapping.chartId).all<{id:string;code:string;name:string;category:string;currency:string|null;control_kind:string;status:string;source:string}>(),
+  nativeFinanceReadFirst<{id:string;base_currency:string;status:string;source:string}>(FINANCE_RD_POS_STARTUP_CHART, [mapping.chartId,companyId], database),
+  nativeFinanceReadAll<{id:string;code:string;name:string;category:string;currency:string|null;control_kind:string;status:string;source:string}>(FINANCE_RD_POS_STARTUP_ACCOUNTS, [companyId,mapping.chartId], database),
  ]);
  const fields={cashAccountId:'asset',receivableAccountId:'asset',revenueAccountId:'revenue',outputTaxAccountId:'liability',inventoryAccountId:'asset',cogsAccountId:'expense'} as const;
  const eligible=(row:typeof accounts.results[number])=>row.status==='active'&&(row.currency===null||row.currency===mapping.currency);

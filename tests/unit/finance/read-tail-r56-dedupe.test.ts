@@ -37,15 +37,9 @@ const CASES: Case[] = [
   { file: "finance.ts", helper: 'bankMatchGuardSql', args: [" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?"],
     call: "bankMatchGuardSql(\" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?\")", expected: "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.id=? AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?)",
     sha: 'a5ca21053d9afcefb67f2693c6f40011b3865f22a95fa3dd53bded86c66b540a', label: "payment bank" },
-  { file: "finance-assets.ts", helper: 'companyIdRowsSql', args: ["id,name,start_date,end_date,state", "finance_periods", " ORDER BY end_date DESC,id"],
-    call: "companyIdRowsSql('id,name,start_date,end_date,state','finance_periods',' ORDER BY end_date DESC,id')", expected: "SELECT id,name,start_date,end_date,state FROM finance_periods WHERE company_id=? ORDER BY end_date DESC,id",
-    sha: 'cc869f6e6067d6f47eeed00816970de36c7155af433b2d44b011dfc960bc45c2', label: "asset period options" },
   { file: "finance-engines.ts", helper: 'companyIdRowsSql', args: ["id,name,start_date,end_date,state", "finance_periods", " ORDER BY start_date DESC LIMIT 24"],
     call: "companyIdRowsSql('id,name,start_date,end_date,state','finance_periods',' ORDER BY start_date DESC LIMIT 24')", expected: "SELECT id,name,start_date,end_date,state FROM finance_periods WHERE company_id=? ORDER BY start_date DESC LIMIT 24",
     sha: '5a8b3cd8da2ebdee37753259bcdcdd88ae349f959c9bd532d6e0e6ff145d375f', label: "engine period list" },
-  { file: "finance-assets.ts", helper: 'companyIdRowsSql', args: ["id,category", "finance_accounts", " AND chart_id=? AND status='active' AND id IN (?,?,?)"],
-    call: "companyIdRowsSql('id,category','finance_accounts',\" AND chart_id=? AND status='active' AND id IN (?,?,?)\")", expected: "SELECT id,category FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id IN (?,?,?)",
-    sha: '5726c087471ae4cbe9ad05330f152a495dbdc9b5b7e3ed8103582adca4315edd', label: "asset disposal accounts" },
   { file: "finance.ts", helper: 'companyIdRowsSql', args: ["id,category", "finance_accounts", " AND chart_id=? AND status='active' AND currency=? AND id IN (?,?)"],
     call: "companyIdRowsSql('id,category','finance_accounts',\" AND chart_id=? AND status='active' AND currency=? AND id IN (?,?)\")", expected: "SELECT id,category FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND currency=? AND id IN (?,?)",
     sha: '0b1d256d00d1b60fabd493399ca4a00f9757a5d79fffdf043881b824df045519', label: "fx adjustment accounts" },
@@ -73,8 +67,8 @@ const imports = (file: string) => file === 'finance.ts'
       : "import { companyIdRowsSql } from './finance-read-tail-r56-sql';";
 
 describe('Finance read-tail r56 closed read-tail renderers', () => {
-  test('all 11 sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(11);
+  test('all 9 sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(9);
     for (const cs of CASES) {
       const got = render(cs);
       expect(got).toBe(cs.expected);
@@ -83,9 +77,9 @@ describe('Finance read-tail r56 closed read-tail renderers', () => {
       expect(count(got, 'SELECT ')).toBe(1);
       expect((got.match(/\?/g) ?? []).length).toBe((cs.args.join('').match(/\?/g) ?? []).length + 1);
     }
-    // The 11 sites span five byte-identical head families.
+    // The 9 sites span five byte-identical head families.
     expect(CASES.filter(c => c.helper === 'bankMatchGuardSql')).toHaveLength(3);
-    expect(CASES.filter(c => c.helper === 'companyIdRowsSql')).toHaveLength(6);
+    expect(CASES.filter(c => c.helper === 'companyIdRowsSql')).toHaveLength(4);
     expect(CASES.filter(c => c.helper === 'receiptIdByPaymentSql')).toHaveLength(2);
     expect(new Set(CASES.map(c => c.expected.split('?')[0])).size).toBe(5);
     expect(bankMatchGuardSql('')).not.toBe(companyIdRowsSql('id', 't', ''));
@@ -115,18 +109,15 @@ describe('Finance read-tail r56 closed read-tail renderers', () => {
     expect(read('refunds.ts')).toContain("[input.bankTransactionId, actor.companyId, input.bankVersion, outgoing ? -amount : amount, owner.currency, row.bank_account]");
     expect(read('finance.ts')).toContain('[bank.id, actor.companyId, input.bankVersion, payment.bank_account, payment.currency, signed, payment.payment_date]');
     // Ledger list tails keep their ORDER BY / LIMIT and bind lists.
-    expect(read('finance-assets.ts')).toContain("' ORDER BY end_date DESC,id'");
     expect(read('finance-engines.ts')).toContain("' ORDER BY start_date DESC LIMIT 24'");
-    expect(read('finance-assets.ts')).toContain('.bind(actor.companyId, chart, input.proceedsAccountId ?? null, input.gainAccountId, input.lossAccountId)');
     expect(read('finance.ts')).toContain('.bind(actor.companyId, input.chartId, calculated.chart.base_currency, input.gainAccountId, input.lossAccountId)');
   });
 
-  test('delegation counts match the 3 bank + 6 company-row + 2 receipt anchors', () => {
+  test('delegation counts match the 3 bank + 4 company-row + 2 receipt anchors', () => {
     expect(count(read('finance-withholding-remittance.ts'), 'bankMatchGuardSql(')).toBe(1);
     expect(count(read('refunds.ts'), 'bankMatchGuardSql(')).toBe(1);
     expect(count(read('finance.ts'), 'bankMatchGuardSql(')).toBe(1);
     expect(count(read('company-money.ts'), 'companyIdRowsSql(')).toBe(2);
-    expect(count(read('finance-assets.ts'), 'companyIdRowsSql(')).toBe(2);
     expect(count(read('finance-engines.ts'), 'companyIdRowsSql(')).toBe(1);
     expect(count(read('finance.ts'), 'companyIdRowsSql(')).toBe(1);
     expect(count(read('customer-receipt-issue.ts'), 'receiptIdByPaymentSql(')).toBe(2);
@@ -151,7 +142,7 @@ describe('Finance read-tail r56 protected families and retirement', () => {
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = new Set(CASES.map(c => c.file));
     expect([...imported].sort()).toEqual([
-      'company-money.ts', 'customer-receipt-issue.ts', 'finance-assets.ts',
+      'company-money.ts', 'customer-receipt-issue.ts',
       'finance-engines.ts', 'finance-withholding-remittance.ts', 'finance.ts', 'refunds.ts',
     ]);
     for (const file of imported) expect(file.startsWith('native-')).toBe(false);
@@ -176,9 +167,9 @@ describe('Finance read-tail r56 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 11 head literals collapse into three helpers (-11 literals, +3 declarations: 1726 -> 1718; r57 then 1718 -> 1710; r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
-    expect(CASES).toHaveLength(11);
-    expect(total).toBe(1179);
-    expect(total).toBe(1179);
+    expect(CASES).toHaveLength(9);
+    expect(total).toBe(1140);
+    expect(total).toBe(1140);
     expect(total).toBeLessThan(1726);
   });
 });

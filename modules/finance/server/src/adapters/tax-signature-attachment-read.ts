@@ -1,4 +1,5 @@
 import 'server-only';
+import {FINANCE_RD_TAX_SIGNATURE_APPROVAL,nativeFinanceReadFirst} from './native-finance-read';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthorityWitness} from '@erpx/identity-access-server/public/private-file-denial-authority';
@@ -45,9 +46,7 @@ export async function withFinanceTaxSignatureAttachmentContentRead<Result extend
   const bytes=await result.object.arrayBuffer();
   deferFinanceSignatureRead(database,actor,async()=>{
    if(await identityImage(database,actor,before.targetId,approval)!==image)throw attachmentReadChanged();
-   if(approval&&!await database.prepare(`SELECT 1 FROM finance_tax_identities identity JOIN attachment_links link ON link.id=identity.signature_link_id JOIN attachments source ON source.id=link.attachment_id AND source.company_id=identity.company_id
-    JOIN command_receipts receipt ON receipt.command_id=? AND receipt.operation='finance.tax-identity.approve' AND receipt.record_id=identity.id AND receipt.actor_id=identity.reviewed_by AND receipt.authority_json::jsonb->>'companyId'=identity.company_id
-    WHERE identity.id=? AND identity.company_id=? AND identity.status='approved' AND identity.reviewed_by=? AND identity.signature_link_id=? AND identity.signature_sha256=source.checksum_sha256 AND receipt.result_json::jsonb->>'signatureSha256'=source.checksum_sha256 AND identity.version=?`).bind(command.key,before.targetId,actor.companyId,actor.userId,linkId,Number(version)+1).first())throw attachmentReadChanged();
+   if(approval&&!await nativeFinanceReadFirst(FINANCE_RD_TAX_SIGNATURE_APPROVAL,[command.key,before.targetId,actor.companyId,actor.userId,linkId,Number(version)+1],database))throw attachmentReadChanged();
    const completed=await identityImage(database,actor,before.targetId,false);
    return async()=>{
     await requirePrivateAttachmentReaderCurrent(database,actor);await authorize(database,before);

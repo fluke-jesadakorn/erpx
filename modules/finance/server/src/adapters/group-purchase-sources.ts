@@ -1,4 +1,5 @@
 import "server-only";
+import {FINANCE_RD_GROUP_EDITION_CONTENT,nativeFinanceReadFirst} from './native-finance-read';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -17,8 +18,7 @@ export async function groupHistoryPredicate() {
 /** A retained edition contains complete source books; never substitute zero
  * balances for a Company whose financial history is unavailable. */
 export async function groupEditionPurchases(database: SqlDatabase, actor: WorkContext, id: string) {
-  const row = await database.prepare("SELECT content_json FROM finance_group_report_editions WHERE id=? AND holding_id=? AND company_id=?")
-    .bind(id,actor.holdingId,actor.companyId).first<{content_json:string}>();
+  const row = await nativeFinanceReadFirst<{content_json:string}>(FINANCE_RD_GROUP_EDITION_CONTENT, [id,actor.holdingId,actor.companyId], database);
   if (!row) return [];
   const content = JSON.parse(row.content_json) as {entities?:{companyId?:string}[]};
   if (!Array.isArray(content.entities) || content.entities.length<2 || content.entities.some(entity => typeof entity.companyId !== "string" || entity.companyId.length===0)) throw new ApiError(409,"GROUP_PURCHASE_SOURCE_INVALID","The retained edition's Company sources are invalid.");

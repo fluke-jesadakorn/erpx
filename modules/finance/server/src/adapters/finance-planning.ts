@@ -5,9 +5,8 @@ import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/fin
 import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { ACTIVE_CHART_BASE_CURRENCY_SQL } from "./chart-base-currency-dedupe-sql";
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
-import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
-import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_PLAN_ACCOUNTS, FINANCE_RD_PLAN_DIMENSION, FINANCE_RD_PLAN_BANK_ACCOUNT, FINANCE_RD_PLAN_EDITIONS, FINANCE_RD_PLAN_SNAPSHOTS, FINANCE_RD_PLAN_CATEGORY, FINANCE_RD_PLAN_EXPORT_ROW, FINANCE_RD_PLAN_SOURCE_SNAPSHOT } from "./native-finance-read";
+import {FINANCE_RD_PLAN_ACCOUNTS,FINANCE_RD_PLAN_ACTUAL,FINANCE_RD_PLAN_BANK_ACCOUNT,FINANCE_RD_PLAN_BUDGET_SOURCE,FINANCE_RD_PLAN_CATEGORY,FINANCE_RD_PLAN_DIMENSION,FINANCE_RD_PLAN_EDITIONS,FINANCE_RD_PLAN_EXPORT_ROW,FINANCE_RD_PLAN_LEDGER,FINANCE_RD_PLAN_SNAPSHOTS,FINANCE_RD_PLAN_SOURCE_SNAPSHOT,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -79,19 +78,9 @@ plan:async(actor,id,kind)=>db
     )
     .bind(id, actor.companyId, kind)
     .first<PlanRow>(),
-actual:async(actor,chartId,accountId,month,dims)=>write
-          .prepare(
-            `SELECT COALESCE(SUM(jl.base_debit_minor-jl.base_credit_minor),0) value FROM finance_journal_lines jl JOIN finance_journals j ON j.id=jl.journal_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND NOT ${fiscalCloseSourceSql()} AND jl.account_id=? AND left(j.entry_date,7)=? AND jl.dimension_json::jsonb @> ?::jsonb`,
-          )
-          .bind(actor.companyId, chartId, accountId, month, dims)
-          .first("value"),
+actual:async(actor,chartId,accountId,month,dims)=>nativeFinanceReadScalarFirst<number>(FINANCE_RD_PLAN_ACTUAL, [actor.companyId, chartId, accountId, month, dims], write, 'value'),
 category:async(accountId)=>nativeFinanceReadFirst<{ category: string }>(FINANCE_RD_PLAN_CATEGORY, [accountId], write),
-ledger:async(actor,chartId,endDate)=>(await db
-      .prepare(
-        `SELECT l.id,j.id AS "journalId",l.account_id AS "accountId",j.entry_date AS "entryDate",l.base_debit_minor AS debit,l.base_credit_minor AS credit,l.dimension_json AS dimensions,j.source_type AS "sourceType",CASE WHEN ${fiscalCloseSourceSql()} THEN 1 ELSE 0 END AS "isFiscalClose",j.source_id AS "sourceId" FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? ORDER BY j.entry_date,j.id,l.ordinal`,
-      )
-      .bind(actor.companyId, chartId, endDate)
-      .all<LedgerLine>()).results,
+ledger:async(actor,chartId,endDate)=>(await nativeFinanceReadAll<LedgerLine>(FINANCE_RD_PLAN_LEDGER, [actor.companyId, chartId, endDate], db)).results,
 lockChart:async(chartId)=>db
       .prepare(FINANCE_ADVISORY_XACT_LOCK_SQL)
       .bind(`finance-book-${chartId}`)
@@ -99,7 +88,7 @@ lockChart:async(chartId)=>db
 snapshotCommit:async(facts)=>{const {actor,id,input,key,op,row,snapshotId,result,sourceHash,csv,exportHash,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, row.version, result, 'collab_plan_snapshot', [snapshotId, actor.companyId, id, input.startDate, input.endDate, JSON.stringify(result), sourceHash, actor.userId, now, csv, exportHash]);},
 exportRow:async(actor,id)=>nativeFinanceReadFirst<{result_json:string;export_content:string|null;export_sha256:string|null}>(FINANCE_RD_PLAN_EXPORT_ROW, [id, actor.companyId], write),
 recordRow:async(actor,id)=>write.prepare(PLAN_EDITION_POINT_SQL).bind(id,actor.companyId).first<PlanRow>(),
-budgetSources:async(actor,chartId,accountId,month,dims,page)=>(await write.prepare(`SELECT jl.*,j.id journal_id,j.journal_number,j.entry_date,j.currency,j.status FROM finance_journal_lines jl JOIN finance_journals j ON j.id=jl.journal_id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND NOT ${fiscalCloseSourceSql()} AND jl.account_id=? AND left(j.entry_date,7)=? AND jl.dimension_json::jsonb @> ?::jsonb ORDER BY j.entry_date,j.id,jl.ordinal LIMIT 31 OFFSET ?`).bind(actor.companyId,chartId,accountId,month,dims,(page-1)*30).all()).results,
+budgetSources:async(actor,chartId,accountId,month,dims,page)=>(await nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_PLAN_BUDGET_SOURCE, [actor.companyId,chartId,accountId,month,dims,(page-1)*30], write)).results,
 sourceSnapshot:async(actor,id)=>nativeFinanceReadFirst<{result_json:string;content_json:string;source_hash:string;chart_id:string;start_date:string;end_date:string}>(FINANCE_RD_PLAN_SOURCE_SNAPSHOT, [id, actor.companyId, actor.companyId], write),
 sourceJournals:async(actor,selected)=>(await write.prepare(`SELECT id journal_id,journal_number,entry_date,currency,status,(SELECT SUM(l.base_debit_minor) FROM finance_journal_lines l WHERE l.journal_id=finance_journals.id) base_debit_minor,(SELECT SUM(l.base_credit_minor) FROM finance_journal_lines l WHERE l.journal_id=finance_journals.id) base_credit_minor FROM finance_journals WHERE company_id=? AND id IN (${selected.map(()=>'?').join(',')}) ORDER BY entry_date,id`).bind(actor.companyId,...selected).all()).results}}
 function nativePlanning(provided?:SqlDatabase,owned=false){const database=async(actor:WorkContext)=>provided??(await holdingResources(actor.holdingId)).write;return createFinancePlanning({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,now:Date.now,id:()=>crypto.randomUUID(),hash:sha256,read:async actor=>nativePlanningRepository(await database(actor)),transaction:async(actor,run)=>owned?run(nativePlanningRepository(await database(actor))):financeTransaction(await database(actor),db=>run(nativePlanningRepository(db))),snapshotTransaction:async(actor,run)=>{const write=await database(actor);if(owned)return run(nativePlanningRepository(write));if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Report snapshots require PostgreSQL.');return financeTransaction(write,db=>run(nativePlanningRepository(db)))}})}

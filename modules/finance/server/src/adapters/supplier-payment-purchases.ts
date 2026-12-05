@@ -1,4 +1,5 @@
 import "server-only";
+import {FINANCE_RD_SUPPLIER_PAYMENT_BATCH_INVOICE_IDS,nativeFinanceReadAll} from './native-finance-read';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -19,7 +20,7 @@ export function supplierBatchOwnedSql(alias:string){return `EXISTS(SELECT 1 FROM
 async function source(database:SqlDatabase,actor:WorkContext,target:BatchTarget){
  const batch=await database.prepare(target.type==="batch"?columnByIdSql('id', 'finance_supplier_batches'):"SELECT b.id FROM finance_supplier_batches b JOIN finance_supplier_instructions i ON i.batch_id=b.id WHERE i.id=? AND b.company_id=?").bind(target.id,actor.companyId).first<{id:string}>();
  if(!batch)throw new ApiError(404,"BATCH_NOT_FOUND","Supplier batch not found in this Company.");
- const invoiceIds=(await database.prepare("SELECT DISTINCT invoice_id FROM finance_supplier_instructions WHERE batch_id=? ORDER BY invoice_id").bind(batch.id).all<{invoice_id:string}>()).results.map(row=>row.invoice_id);if(!invoiceIds.length)throw new ApiError(409,"SUPPLIER_BATCH_SOURCE_REQUIRED","Supplier batches require their original invoice instructions.");return {id:batch.id,invoiceIds};
+ const invoiceIds=(await nativeFinanceReadAll<{invoice_id:string}>(FINANCE_RD_SUPPLIER_PAYMENT_BATCH_INVOICE_IDS, [batch.id], database)).results.map(row=>row.invoice_id);if(!invoiceIds.length)throw new ApiError(409,"SUPPLIER_BATCH_SOURCE_REQUIRED","Supplier batches require their original invoice instructions.");return {id:batch.id,invoiceIds};
 }
 export async function supplierPaymentSourceOptions(database:SqlDatabase,actor:WorkContext,target?:ReadTarget):Promise<{sourceOnly:boolean;purchase?:SupplierPaymentSourcePurchase}>{
  const mode=await financePackageEnforcementMode();if(mode==="disabled")return {sourceOnly:false};

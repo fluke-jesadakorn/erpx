@@ -106,7 +106,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
 
     expect(bankImportMarkerExistsSql("result_json::jsonb->'marker'->>'instructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->'marker'->>'instructionId'=?`);
     expect(bankImportMarkerExistsSql("result_json::jsonb->>'refundInstructionId'")).toBe(`${BANK_MARKER}result_json::jsonb->>'refundInstructionId'=?`);
-    expect(count(read('refund-bank-evidence.ts'), 'bankImportMarkerExistsSql(')).toBe(1);
+    expect(count(read('refund-bank-evidence.ts'), 'bankImportMarkerExistsSql(')).toBe(0);
+    expect(read('refund-bank-evidence.ts')).toContain('FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER');
   });
 
   test('each r42 family is defined exactly once and locks/tax/assertions/native/r15-r41 stay in place', () => {

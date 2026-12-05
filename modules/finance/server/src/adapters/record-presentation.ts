@@ -1,4 +1,4 @@
-import {nativeFinanceReadAll,FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_RECORD_PERIOD_LIST} from './native-finance-read';
+import {FINANCE_RD_RECORD_ACCOUNT_LIST,FINANCE_RD_RECORD_PERIOD_LIST,FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { finPartiesAllByCompanySql } from './finance-read-tail-r57-sql';
 import { ASSIGNMENT_VERSION_SQL } from './finance-read-tail-r40-sql';
 import { DIMENSION_VALUES_ACTIVE_SQL } from './finance-read-tail-r38-sql';
@@ -71,7 +71,7 @@ export async function financeDocumentPresentationAccess(actor:WorkContext,kind:F
  * serialize unrelated rows to construct its background on a hard reload. */
 export async function financeSourceDocumentBackdrop(actor:WorkContext,kind:FinanceDocumentKind,id:string,options:FinanceProductPresentationOptions={}){
  if(kind==='journal'&&(await manufacturingInitialStockJournalMarked((await holdingResources(actor.holdingId)).write,actor.companyId,id)||await posInitialStockJournalMarked((await holdingResources(actor.holdingId)).write,actor.companyId,id)))return withManufacturingInitialStockJournalRead(actor,id,async database=>{
-  const row=await database.prepare('SELECT id,journal_number number,entry_date::text date,status,version FROM finance_journals WHERE id=? AND company_id=?').bind(id,actor.companyId).first<{id:string;number:string;date:string;status:string;version:number}>();
+  const row=await nativeFinanceReadFirst<{id:string;number:string;date:string;status:string;version:number}>(FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT, [id,actor.companyId], database);
   if(!row)throw new ApiError(404,'FINANCE_RECORD_NOT_FOUND','The financial source record is unavailable.');return {kind,...row};
  });
  if(options.strictProduct){const db=(await holdingResources(actor.holdingId)).write,source=await strictProductRecord(db,actor,kind,id),capability=kind==="payment"||kind==="refund"||kind==="supplier-batch"?"finance.banking":"finance.accounting";if(source.capability===capability)return null;if(source.summary)return {kind,...source.summary};}

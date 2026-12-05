@@ -1,3 +1,4 @@
+import {FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER,nativeFinanceReadFirst} from './native-finance-read';
 import {rejectNativeServiceInvoicePaymentEvidence} from './native-service-invoice-payment-evidence';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -14,7 +15,7 @@ import { expenseAuthoritySnapshot } from "@erpx/people-payroll-server/public/exp
 export async function invoicePaymentOwner(db:SqlDatabase,actor:WorkContext,id:string,editable=false) {
   // This source marker only chooses the authoritative runtime. It grants no
   // permission and never becomes an HTTP success guard in this transaction.
-  const marker=await db.prepare("SELECT EXISTS(SELECT 1 FROM finance_invoices WHERE id=? AND source_type='field_service') native").bind(id).first<{native:boolean}>();
+  const marker=await nativeFinanceReadFirst<{native:boolean}>(FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER, [id], db);
   if(!marker||typeof marker.native!=='boolean')throw new ApiError(503,'INVOICE_OWNER_UNAVAILABLE','The invoice owner could not be verified.');
   if(marker.native)return rejectNativeServiceInvoicePaymentEvidence(actor,id);
   const {invoice}=await getInvoice(actor,id,db);

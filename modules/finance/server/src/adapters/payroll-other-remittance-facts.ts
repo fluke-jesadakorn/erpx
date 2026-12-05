@@ -1,5 +1,6 @@
 import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';
 import 'server-only';
+import {FINANCE_RD_PAYROLL_OTHER_BANK_EVIDENCE,FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE,nativeFinanceReadAll,nativeFinanceReadScalarFirst} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {payrollOtherRemittanceTables,type PayrollOtherSource} from '@erpx/people-payroll-server/public/payroll-other-remittance-read-sources';
@@ -10,7 +11,7 @@ export type NativeRow=Record<string,unknown>;
 export function payrollOtherFinanceLeases(database:SqlDatabase,write:boolean){return [database.prepare('LOCK TABLE finance_charts IN SHARE MODE'),database.prepare(`LOCK TABLE finance_accounts,finance_bank_statements,finance_bank_transactions,finance_journals,finance_journal_lines,finance_financial_events,finance_book_postings,money_transaction_snapshots IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`),database.prepare('LOCK TABLE finance_periods,finance_book_rules,finance_book_account_mappings,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE')];}
 const rows=async(database:SqlDatabase,sql:string,args:string[]) =>(await database.prepare(sql).bind(...args).all<{image:string}>()).results.map(row=>JSON.parse(row.image) as NativeRow);
 export async function payrollOtherFinanceState(database:SqlDatabase,companyId:string,source:PayrollOtherSource){
- const journal=await database.prepare("SELECT to_jsonb(j)::text image FROM finance_journals j WHERE j.id=? AND j.company_id=? AND j.status='posted' AND j.source_type='payroll' AND j.source_id=? AND j.currency=?").bind(source.journalId,companyId,source.run.id,source.run.currency).first<string>('image');
+ const journal=await nativeFinanceReadScalarFirst<string>(FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE, [source.journalId,companyId,source.run.id,source.run.currency], database, 'image');
  if(!journal)throw new ApiError(409,'PAYROLL_POSTING_MISSING','Use the original posted Payroll accrual journal.');const header=JSON.parse(journal) as NativeRow;
  const [lines,charts,accounts,periods,money,scales,rates,rules,mappings,remittances,evidence]=await Promise.all([
   rows(database,PAYROLL_LINE_IMAGE_SQL,[source.journalId]),
@@ -23,7 +24,7 @@ export async function payrollOtherFinanceState(database:SqlDatabase,companyId:st
   rows(database,imageByTailSql('r','finance_book_rules','r.company_id=? ORDER BY r.id'),[companyId]),
   rows(database,bookAccountMappingImageSql('image'),[companyId]),
   rows(database,`SELECT to_jsonb(r)::text image FROM (${payrollOtherRemittanceTables.remittances}) r WHERE r.company_id=? AND r.run_id=? ORDER BY r.id`,[companyId,source.run.id]),
-  database.prepare(`SELECT c.command_id,c.actor_id,c.request_hash,c.result_json,c.authority_json,to_jsonb(s)::text statement,to_jsonb(t)::text movement,(SELECT jsonb_agg(to_jsonb(ignored) ORDER BY ignored.command_id)::text FROM command_receipts ignored WHERE ignored.operation='payroll.liability.bank-evidence.ignore' AND ignored.record_id=t.id AND ignored.authority_json::jsonb->>'companyId'=s.company_id) ignored_receipts FROM command_receipts c JOIN finance_bank_statements s ON s.id=c.record_id AND s.company_id=? JOIN finance_bank_transactions t ON t.statement_id=s.id AND t.company_id=s.company_id WHERE c.operation='finance.bank.import' AND c.authority_json::jsonb->>'companyId'=s.company_id AND c.result_json::jsonb->'${payrollOtherBankMarker}'->>'runId'=? ORDER BY c.command_id,t.id`).bind(companyId,source.run.id).all<{command_id:string;actor_id:string;request_hash:string;result_json:string;authority_json:string;statement:string;movement:string;ignored_receipts:string|null}>(),
+  nativeFinanceReadAll<{command_id:string;actor_id:string;request_hash:string;result_json:string;authority_json:string;statement:string;movement:string;ignored_receipts:string|null}>(FINANCE_RD_PAYROLL_OTHER_BANK_EVIDENCE, [companyId,source.run.id], database),
  ]);
  const references={charts,accounts,periods,money,scales,rates,rules,mappings};
  return {header,lines,accrualImage:JSON.stringify([header,lines]),references,referenceImage:JSON.stringify(references),remittances,evidence:evidence.results};

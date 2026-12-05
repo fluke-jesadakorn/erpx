@@ -48,8 +48,8 @@ describe('Finance read-tail r50 Rank2 payment-slip checksum guards', () => {
 
   test('both guards delegate; FOR UPDATE and native writes stay untouched', () => {
     const comm = read('commerce-facts.ts');
-    expect(count(comm, 'paymentSlipChecksumGuardSql(')).toBe(2);
-    expect(count(comm, 'paymentSlipChecksumGuardSql(filesSnapshotSources().commerce_facts_attachments_used_join,filesSnapshotSources().commerce_facts_attachments_proposed_join)')).toBe(2);
+    expect(count(comm, 'paymentSlipChecksumGuardSql(')).toBe(0);
+    expect(count(comm, 'nativeFinanceGuard(FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM')).toBe(2);
     expect(comm).not.toContain('`NOT EXISTS(SELECT 1 FROM finance_payments p ${filesSnapshotSources()');
     expect(comm).toContain('FINANCE_LOCK_INVOICE_ROWU');
     expect(comm).toContain('FINANCE_LOCK_PARTIES_ROWU');
@@ -118,7 +118,7 @@ describe('Finance read-tail r50 helper definitions and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1179);
+    expect(total).toBe(1140);
     expect(total).toBeLessThan(1812);
   });
 });
