@@ -12,6 +12,7 @@ import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/public/
 import {benefitPeopleSourceLocks} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {benefitEligibilitySourceLocks} from "@erpx/learning-server/public/benefit-source-facts";
 import {selectOneFrom} from "@erpx/benefits-server/adapters/benefits-read-sql";
+import {LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE,nativeBenefitLock} from "@erpx/benefits-server/adapters/native-benefit-read";
 
 export type BenefitPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 const permission=(review:boolean)=>review?"benefits.review":"records.write";
@@ -25,7 +26,7 @@ async function current(database:SqlDatabase,actor:WorkContext,key:string,write:b
  if(review)await requirePeopleCurrentAuthority(database,actor,key,permission(true));
 }
 export function benefitSourceReadLocks(database:SqlDatabase){
- return [database.prepare("LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE ROW EXCLUSIVE MODE"),...benefitPeopleSourceLocks(database),...benefitEligibilitySourceLocks(database)];
+ return [nativeBenefitLock(database,LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE),...benefitPeopleSourceLocks(database),...benefitEligibilitySourceLocks(database)];
 }
 export async function benefitPurchaseControls(actor:WorkContext,provided?:SqlDatabase):Promise<BenefitPurchaseControls|undefined>{
  const mode=await peoplePackageEnforcementMode();if(mode==="disabled")return undefined;

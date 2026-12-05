@@ -61,14 +61,13 @@ describe('benefits read-tail r27 retired related-fact head family', () => {
 
   test('the fold adds no write, row-lock, native registry or cross-owner consumer', () => {
     expect(src('attachment-read-sources.ts')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    for (const [name, count] of [
-      ['purchases.ts', 1],
-      ['package-obligations.ts', 1],
-      ['people-package-obligations.ts', 1],
+    for (const [name, kind] of [
+      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
+      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
+      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
     ] as const) {
-      expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(count);
+      expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(0);
+      expect(src(name), name).toContain(kind);
     }
-    expect(src('purchases.ts')).toContain('IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('package-obligations.ts')).toContain('IN SHARE MODE');
   });
 });

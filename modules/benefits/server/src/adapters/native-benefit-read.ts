@@ -1,14 +1,16 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
+import lockContract from './benefits-lock-plans.json' with { type: 'json' };
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
-import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /** Native owner read plans for Benefits attachments and desks. The mounted
  * `benefits/command-plan` route resolves the allow-listed kind; this bridge
  * emits no SQL, accepts no SQL from a caller and executes the returned
- * statement on the caller's already-open unit. */
+ * statement on the caller's already-open unit. Fixed caller-unit locks use the
+ * same closed contract as the Rust `native_benefit_lock_sql` registry. */
 export const NATIVE_BENEFITS_OWNER_READ_CONFIG = 'ERPX_NATIVE_BENEFITS_OWNER_READ_CONFIG';
 export const RD_ATTACHMENT_BENEFIT_DEPENDENTS = 'benefits_rd_attachment_benefit_dependents';
 export const RD_ATTACHMENT_BENEFIT_ELECTIONS = 'benefits_rd_attachment_benefit_elections';
@@ -55,6 +57,29 @@ export const BENEFIT_ATTACHMENT_POLICY_KINDS = {
   election_manage_other: { self: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_SELF, manager: RD_ATTACHMENT_POLICY_ELECTION_MANAGE_OTHER_MANAGER },
 } as const;
 export type BenefitAttachmentPolicyVariant = keyof typeof BENEFIT_ATTACHMENT_POLICY_KINDS;
+
+/** Closed caller-unit lock kinds shared with the owner registry in
+ * `native_benefit_lock_sql.rs`. The exact `LOCK TABLE` text lives only in the
+ * native contract; this bridge accepts no caller SQL and keeps every lock on
+ * the caller's already-open unit so transaction scope and lock order are
+ * unchanged. */
+export const LK_PACKAGE_OBLIGATIONS_SHARE = 'benefits_lk_package_obligations_share';
+export const LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE = 'benefits_lk_people_package_obligations_share';
+export const LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE = 'benefits_lk_source_read_share_row_exclusive';
+const LOCKS: Readonly<Record<string, string>> = lockContract;
+
+/** Prepare one allow-listed fixed lock for the caller's batch or open unit. */
+export function nativeBenefitLock(
+  database: SqlDatabase,
+  kind: string,
+  values: readonly unknown[] = [],
+): SqlStatement {
+  if (!Object.hasOwn(LOCKS, kind)) throw new Error('BENEFIT_LOCK_PLAN_INVALID');
+  const sql = LOCKS[kind]!;
+  if ((sql.match(/\?/g) ?? []).length !== values.length) throw new Error('BENEFIT_LOCK_PLAN_INVALID');
+  return nativeStatement(database, { sql, values });
+}
+
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 export type BenefitOwnerReadConfig = Readonly<{

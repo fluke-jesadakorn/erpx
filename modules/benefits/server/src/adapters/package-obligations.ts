@@ -5,14 +5,14 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {benefitEligibilitySettlementLocks} from "@erpx/learning-server/public/benefit-source-facts";
 import {benefitExistsHead} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadAll,RD_PACKAGE_OBLIGATION_FACTS} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {LK_PACKAGE_OBLIGATIONS_SHARE,nativeBenefitLock,nativeBenefitReadAll,RD_PACKAGE_OBLIGATION_FACTS} from "@erpx/benefits-server/adapters/native-benefit-read";
 import {benefitSettlementEvents} from "./native-lane-settlement/client";
 
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockBenefitPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
- await database.batch([database.prepare("LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs,command_receipts IN SHARE MODE"),...benefitEligibilitySettlementLocks(database)]);
+ await database.batch([nativeBenefitLock(database,LK_PACKAGE_OBLIGATIONS_SHARE),...benefitEligibilitySettlementLocks(database)]);
  sources.set(database,companyId);
 }
 export function assertBenefitPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error("BENEFIT_PACKAGE_OBLIGATION_SOURCE_REQUIRED");}

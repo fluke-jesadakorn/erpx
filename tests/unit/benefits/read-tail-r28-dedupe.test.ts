@@ -113,13 +113,13 @@ describe('benefits read-tail r28 exists-head dedupe', () => {
       expect((src(name).match(/native_/g) ?? []).length, name).toBeLessThanOrEqual(name === 'benefits-read-sql.ts' ? 1 : 0);
       expect(src(name), name).not.toContain('@erpx/benefits-server/adapters/benefits-native-read');
     }
-    for (const [name, count, mode] of [
-      ['purchases.ts', 1, 'IN SHARE ROW EXCLUSIVE MODE'],
-      ['package-obligations.ts', 1, 'IN SHARE MODE'],
-      ['people-package-obligations.ts', 1, 'IN SHARE MODE'],
+    for (const [name, kind] of [
+      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
+      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
+      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
     ] as const) {
-      expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(count);
-      expect(src(name), name).toContain(mode);
+      expect(src(name).match(/LOCK\s+TABLE/g) ?? [], name).toHaveLength(0);
+      expect(src(name), name).toContain(kind);
     }
   });
 

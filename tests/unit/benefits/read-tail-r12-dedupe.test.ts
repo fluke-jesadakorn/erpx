@@ -40,7 +40,8 @@ describe('Benefits read-tail r12 MATERIALIZED scope CTE family', () => {
     expect(text).not.toMatch(/MATERIALIZED\(/);
     expect(text).toContain('RD_PACKAGE_OBLIGATION_FACTS');
     expect(text).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
-    expect(text.match(/LOCK\s+TABLE/g) ?? []).toHaveLength(1);
+    expect(text.match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
+    expect(text).toContain('LK_PACKAGE_OBLIGATIONS_SHARE');
   });
 });
 

@@ -5,8 +5,9 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {assertPeoplePackageObligationSources,peoplePackageSettlementSources as people} from "@erpx/people-payroll-server/public/package-obligations";
 import {benefitPayrollInputOwnerPredicate,benefitElectionFactPrefix,benefitReleasedElectionHandoffPrefix,benefitScopePrefix,benefitWindowFactPrefix,benefitDependentFactPrefix,benefitPlanFactPrefix,benefitFactFinalSelect,benefitSubqueryNotExists,benefitExistsHead} from "@erpx/benefits-server/adapters/benefits-read-sql";
+import {LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE,nativeBenefitLock} from "@erpx/benefits-server/adapters/native-benefit-read";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockPeopleBenefitsPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE benefit_plans,benefit_plan_events,benefit_dependents,benefit_dependent_events,benefit_enrollment_windows,benefit_window_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockPeopleBenefitsPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await nativeBenefitLock(database,LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE).run();sources.set(database,companyId);}
 /** Benefits owns reviewed elections and immutable Payroll deliveries. Its
  * schema has no Roster/Time/Leave/Overtime source FK: unrelated elections cannot
  * block the Workforce add-on. Actual rows still participate in the revision.

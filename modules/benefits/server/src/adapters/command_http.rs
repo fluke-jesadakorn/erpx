@@ -9,6 +9,7 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
+use crate::adapters::native_benefit_lock_sql::lock_statement;
 use crate::adapters::native_owner_read_sql::read_statement;
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::collections::BTreeMap;
@@ -195,9 +196,9 @@ pub fn benefits_command_http_router(
         })))
 }
 
-/// Resolve one allow-listed read kind. Only the typed kind and its positional
-/// values cross the wire; the caller executes the planned statement on its own
-/// open unit.
+/// Resolve one allow-listed read or lock kind. Only the typed kind and its
+/// positional values cross the wire; the caller executes the planned statement
+/// on its own open unit.
 fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| malformed())?;
     let kind = value
@@ -211,12 +212,18 @@ fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
     if values.len() > 64 {
         return Err(malformed());
     }
-    let statement = read_statement(kind).ok_or_else(malformed)?;
-    if values.len() != statement.bind_count {
+    let (sql, bind_count) = match read_statement(kind) {
+        Some(statement) => (statement.sql, statement.bind_count),
+        None => match lock_statement(kind) {
+            Some(statement) => (statement.sql, statement.bind_count),
+            None => return Err(malformed()),
+        },
+    };
+    if values.len() != bind_count {
         return Err(malformed());
     }
     Ok(serde_json::json!({
-        "statements": [{ "sql": statement.sql, "values": values }]
+        "statements": [{ "sql": sql, "values": values }]
     }))
 }
 
@@ -295,6 +302,10 @@ async fn run_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::native_benefit_lock_sql::{
+        LK_PACKAGE_OBLIGATIONS_SHARE, LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE,
+        LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE,
+    };
     use crate::adapters::native_owner_read_sql::{
         RD_ATTACHMENT_BENEFIT_DEPENDENTS, RD_ATTACHMENT_BENEFIT_ELECTIONS,
     };
@@ -319,6 +330,27 @@ mod tests {
             assert_eq!(statement["sql"], registered.sql);
             assert_eq!(statement["values"], serde_json::json!(values));
         }
+    }
+
+    #[test]
+    fn plans_the_registered_lock_kinds() {
+        for kind in [
+            LK_PACKAGE_OBLIGATIONS_SHARE,
+            LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE,
+            LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE,
+        ] {
+            let reply = plan_read_body(&body(kind, &[])).expect("allowed lock plan");
+            let statements = reply["statements"].as_array().expect("one statement");
+            assert_eq!(statements.len(), 1);
+            let statement = &statements[0];
+            let registered = lock_statement(kind).expect("registered lock kind");
+            assert_eq!(statement["sql"], registered.sql);
+            assert_eq!(statement["values"], serde_json::json!([]));
+            assert!(registered.sql.starts_with("LOCK TABLE "));
+        }
+        assert!(
+            plan_read_body(&body(LK_PACKAGE_OBLIGATIONS_SHARE, &[serde_json::json!(1)])).is_err()
+        );
     }
 
     #[test]

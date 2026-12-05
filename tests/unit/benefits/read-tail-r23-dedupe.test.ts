@@ -85,8 +85,10 @@ describe('Benefits read-tail r23 UNION fact-arm family', () => {
 
   test('the new family adds no write or lock statement', () => {
     expect(src('benefits-read-sql.ts')).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(src('package-obligations.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(1);
-    expect(src('people-package-obligations.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(1);
+    expect(src('package-obligations.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
+    expect(src('people-package-obligations.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
+    expect(src('package-obligations.ts')).toContain('LK_PACKAGE_OBLIGATIONS_SHARE');
+    expect(src('people-package-obligations.ts')).toContain('LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE');
   });
 });
 

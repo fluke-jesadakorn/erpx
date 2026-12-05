@@ -2,8 +2,10 @@ import { describe, expect, test, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 vi.mock('server-only', () => ({}));
 import { selectOneFrom } from '../../../modules/benefits/server/src/adapters/benefits-read-sql';
+import { LK_PACKAGE_OBLIGATIONS_SHARE, LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE, LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE, nativeBenefitLock } from '../../../modules/benefits/server/src/adapters/native-benefit-read';
 import { benefitAssignmentSelectSql } from '../../../modules/benefits/server/src/adapters/purchases';
 
 const srcRoot = resolve(__dirname, '../../../modules/benefits/server/src');
@@ -76,8 +78,8 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
       expect(src(name), name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
       expect(src(name), name).not.toContain('@erpx/benefits-server/adapters/benefits-native-read');
     }
-    expect(src('purchases.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(1);
-    expect(src('purchases.ts')).toContain('IN SHARE ROW EXCLUSIVE MODE');
+    expect(src('purchases.ts').match(/LOCK\s+TABLE/g) ?? []).toHaveLength(0);
+    expect(src('purchases.ts')).toContain('LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE');
     const record = src('record-purchases.ts');
     expect(record.match(/benefitAssignmentSelectSql/g) ?? []).toHaveLength(3); // import + two EXISTS callers
   });
@@ -85,5 +87,76 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
   test('retirement:ts-statements is 20, strictly below the r29/r30 BEFORE=26 baseline', () => {
     expect(kpi()).toBe(20);
     expect(kpi()).toBeLessThan(26);
+  });
+});
+
+// The three fixed Benefits source locks retired from the adapters. Their exact
+// `LOCK TABLE` text moved to the native owner contract; callers keep the same
+// synchronous statement lists, batch order and caller-unit transaction scope.
+const lockSql = {
+  [LK_PACKAGE_OBLIGATIONS_SHARE]: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs,command_receipts IN SHARE MODE',
+  [LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE]: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_dependents,benefit_dependent_events,benefit_enrollment_windows,benefit_window_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE MODE',
+  [LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE]: 'LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE ROW EXCLUSIVE MODE',
+} as const;
+const lockContract = () =>
+  JSON.parse(readFileSync(resolve(srcRoot, 'adapters', 'benefits-lock-plans.json'), 'utf8')) as Record<string, string>;
+
+describe('benefits read-tail r31 native lock registry', () => {
+  test('the owner contract carries the three retired LOCK TABLE statements byte for byte', () => {
+    expect(lockContract()).toEqual(lockSql);
+    for (const [kind, sql] of Object.entries(lockSql)) {
+      expect(sql.startsWith('LOCK TABLE '), kind).toBe(true);
+      expect(sql, kind).not.toContain(';');
+      expect(sql.match(/\?/g) ?? [], kind).toHaveLength(0);
+    }
+  });
+
+  test('nativeBenefitLock prepares the fixed statement on the caller unit', async () => {
+    const calls: { sql: string; values: readonly unknown[] }[] = [];
+    const database = {
+      prepare(sql: string) {
+        return {
+          bind(...values: unknown[]) {
+            calls.push({ sql, values });
+            return { run: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }) };
+          },
+        };
+      },
+    } as unknown as SqlDatabase;
+    const statement = nativeBenefitLock(database, LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE);
+    expect((statement as unknown as { then?: unknown }).then).toBeUndefined();
+    await statement.run();
+    expect(calls).toEqual([{ sql: lockSql[LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE], values: [] }]);
+  });
+
+  test('unknown kinds and unexpected binds fail closed', () => {
+    const database = { prepare: () => ({ bind: () => ({}) }) } as unknown as SqlDatabase;
+    expect(() => nativeBenefitLock(database, 'benefits_lk_unknown')).toThrow('BENEFIT_LOCK_PLAN_INVALID');
+    expect(() => nativeBenefitLock(database, LK_PACKAGE_OBLIGATIONS_SHARE, ['unexpected'])).toThrow('BENEFIT_LOCK_PLAN_INVALID');
+  });
+
+  test('the three lock callers delegate without composing LOCK TABLE', () => {
+    for (const [name, kind] of [
+      ['purchases.ts', 'LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE'],
+      ['package-obligations.ts', 'LK_PACKAGE_OBLIGATIONS_SHARE'],
+      ['people-package-obligations.ts', 'LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE'],
+    ] as const) {
+      expect(src(name), name).toContain(kind);
+      expect(src(name), name).toContain('nativeBenefitLock');
+      expect(src(name), name).not.toContain('LOCK TABLE');
+    }
+    expect(src('purchases.ts')).toContain('return [nativeBenefitLock(database,LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE),...benefitPeopleSourceLocks(database),...benefitEligibilitySourceLocks(database)]');
+    expect(src('package-obligations.ts')).toContain('database.batch([nativeBenefitLock(database,LK_PACKAGE_OBLIGATIONS_SHARE),...benefitEligibilitySettlementLocks(database)])');
+    expect(src('people-package-obligations.ts')).toContain('await nativeBenefitLock(database,LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE).run()');
+  });
+
+  test('the Rust registry pins the TypeScript lock contract', () => {
+    const rust = src('native_benefit_lock_sql.rs');
+    for (const [kind, sql] of Object.entries(lockSql)) {
+      expect(rust, kind).toContain(`"${kind}"`);
+      expect(rust, kind).toContain(sql);
+    }
+    expect(rust).toContain('pub fn lock_statement(kind: &str)');
+    expect(rust).toContain('include_str!("benefits-lock-plans.json")');
   });
 });

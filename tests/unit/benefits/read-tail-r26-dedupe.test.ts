@@ -81,9 +81,12 @@ describe('benefits read-tail r26 source-probe head dedupe', () => {
     for (const name of ['benefits-read-sql.ts', 'attachment-purchases.ts']) {
       expect(src(name), name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(src('people-package-obligations.ts')).toContain('LOCK TABLE benefit_plans,benefit_plan_events,benefit_dependents,benefit_dependent_events,benefit_enrollment_windows,benefit_window_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs IN SHARE ROW EXCLUSIVE MODE');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE benefit_plans,benefit_plan_events,benefit_enrollment_windows,benefit_window_events,benefit_dependents,benefit_dependent_events,benefit_elections,benefit_election_events,benefit_payroll_inputs,command_receipts IN SHARE MODE');
+    expect(src('people-package-obligations.ts')).toContain('nativeBenefitLock(database,LK_PEOPLE_PACKAGE_OBLIGATIONS_SHARE)');
+    expect(src('purchases.ts')).toContain('nativeBenefitLock(database,LK_SOURCE_READ_SHARE_ROW_EXCLUSIVE)');
+    expect(src('package-obligations.ts')).toContain('nativeBenefitLock(database,LK_PACKAGE_OBLIGATIONS_SHARE)');
+    for (const name of ['people-package-obligations.ts', 'purchases.ts', 'package-obligations.ts']) {
+      expect(src(name), name).not.toContain('LOCK TABLE');
+    }
   });
 
   test('retirement:ts-statements is 20, strictly below the r26 BEFORE=34 baseline', () => {
