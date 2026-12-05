@@ -79,7 +79,8 @@ describe('Planning read-tail r16 generalized source-row head', () => {
     expect(purchase).toContain('export const planningPurchaseResourceRows=planningSourceRows(');
     expect(purchase).toContain("planningReadTailSources.tableLockShare");
     expect(purchase).not.toContain('.bind(');
-    expect(src('package-obligations.ts')).toContain('.bind(input.companyId,input.packageId==="manufacturing")');
+    expect(src('package-obligations.ts')).toContain('nativePlanningReadAll<Record<string,unknown>>(PLANNING_RD_PACKAGE_OBLIGATIONS');
+    expect(src('package-obligations.ts')).toContain('[input.companyId,input.packageId==="manufacturing"]');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
     expect(planningPurchaseSourceReadLocks({ prepare: () => ({ bind: () => 'locked' }) } as never)).toEqual(['locked']);
   });
@@ -155,7 +156,7 @@ describe('Planning read-tail r16 generalized source-row head', () => {
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(25);
   });
 });

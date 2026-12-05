@@ -57,7 +57,7 @@ describe('Planning r30 command-guard EXISTS head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(10);
   });
 });

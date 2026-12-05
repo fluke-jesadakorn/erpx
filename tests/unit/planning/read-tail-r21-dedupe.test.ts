@@ -42,14 +42,18 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
     expect(guard).toContain("`EXISTS(${planningPackageFactRows('1', table, predicate)})`");
   });
 
-  test('both callers keep composing the wrapper with unchanged binds', () => {
+  test('the closed target callers now select fixed native guard kinds', () => {
     const op = src('attachments-operational-facts.ts');
-    expect(op).toContain('planningAttachmentTargetVersionExists(table)');
-    expect(op).toContain('[targetId, companyId, version]');
+    expect(op).toContain('versionGuard:');
+    expect(op).toContain('versionStep:');
+    expect(op).not.toContain('versionOwners');
+    expect(op).not.toContain('planningAttachmentTargetVersionExists');
     expect(op).not.toContain('SELECT ');
     const service = src('attachments-service-facts.ts');
-    expect(service).toContain('planningAttachmentTargetVersionExists(item.table,item.extra)');
-    expect(service).toContain('[targetId, companyId, version]');
+    expect(service).toContain('PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION');
+    expect(service).toContain('PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP');
+    expect(service).toContain('[targetId, actor.companyId, version]');
+    expect(service).not.toContain('planningAttachmentTargetVersionExists');
     expect(service).not.toContain('SELECT ');
   });
 
@@ -96,7 +100,7 @@ describe('Planning read-tail r21 attachment-target version guard dedupe', () => 
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(17);
   });
 });

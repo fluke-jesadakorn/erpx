@@ -49,7 +49,7 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
       expect(wrapper).toContain('planningPackageFactRows');
       expect(wrapper).not.toContain('planning-select-columns-sql');
     }
-    expect(src('capacity.ts')).toContain('planningPackageFactRows(');
+    expect(src('capacity.ts')).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
     expect(src('capacity.ts')).not.toContain('planningSelectColumnsFrom');
   });
 
@@ -71,7 +71,7 @@ describe('Planning r28 calendar/guard SELECT head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(12);
   });
 });

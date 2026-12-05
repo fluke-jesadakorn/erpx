@@ -151,9 +151,10 @@ impl LaneState {
         }
     }
 
-    /// Resolve one registered caller-unit read plan. The route returns only
-    /// owner-authored SQL and the caller's validated positional values; it
-    /// never opens a connection, executes the plan or accepts caller SQL.
+    /// Resolve one registered caller-unit read, guard or version-step plan. The
+    /// route returns only owner-authored SQL and the caller's validated
+    /// positional values; it never opens a connection, executes the plan or
+    /// accepts caller SQL.
     pub fn read_plan(&self, headers: &HeaderMap, holding_slug: &str, body: &[u8]) -> Response {
         match self.plan_inner(headers, holding_slug, body) {
             Ok(value) => bounded(value),
@@ -200,6 +201,7 @@ impl LaneState {
                 Value::Null => {}
                 Value::String(text) if text.len() <= 4096 => {}
                 Value::Number(number) if number.is_i64() || number.is_u64() => {}
+                Value::Bool(_) => {}
                 _ => return Err(plan_invalid()),
             }
         }
@@ -473,6 +475,17 @@ mod tests {
             state.read_plan(&headers("company-1"), "other", wrong_target).status(),
             StatusCode::NOT_FOUND
         );
+        let package = br#"{"kind":"package.obligations","values":["company-1",true]}"#;
+        let response = state.read_plan(&headers("company-1"), "acme", package);
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
+            response.into_body(),
+            8192,
+        )
+        .await
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(value["data"]["statements"][0]["values"][1], true);
     }
 
     #[tokio::test]

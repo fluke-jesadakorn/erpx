@@ -403,11 +403,13 @@ export type NativePlanningPlan = Readonly<{ sql: string; values: readonly unknow
 const planValue = (value: unknown): boolean =>
   value === null
   || (typeof value === 'string' && new TextEncoder().encode(value).length <= 4096)
-  || (typeof value === 'number' && Number.isSafeInteger(value));
+  || (typeof value === 'number' && Number.isSafeInteger(value))
+  || typeof value === 'boolean';
 
-/** Resolve one registered owner read or guard plan. The mounted owner route is
- * the sole SQL authority: this bridge sends only the closed kind and positional
- * values, validates the exact single-statement envelope and never executes it. */
+/** Resolve one registered owner read, guard or version-step plan. The mounted
+ * owner route is the sole SQL authority: this bridge sends only the closed kind
+ * and positional values, validates the exact single-statement envelope and
+ * never executes it. */
 export async function nativePlanningPlan(
   kind: string,
   values: readonly unknown[],

@@ -65,6 +65,23 @@ pub const RD_GUARD_ALLOCATED_RESOURCE_VERSION: &str =
 pub const RD_GUARD_ALLOCATED_CALENDAR_VERSION: &str =
     "resources.guard-allocated-calendar-version";
 
+// -- r3 fixed tail reads and version step ------------------------------------
+
+pub const CATEGORY_ATTACHMENTS: &str = "planning.attachments";
+pub const CATEGORY_CAPACITY: &str = "planning.capacity";
+pub const CATEGORY_PACKAGES: &str = "planning.packages";
+
+pub const RD_ATTACHMENT_SCENARIO_DESCRIPTOR: &str =
+    "attachments.planning-scenario-descriptor";
+pub const RD_ATTACHMENT_SCENARIO_OPERATIONAL: &str =
+    "attachments.planning-scenario-operational";
+pub const RD_CAPACITY_OPERATIONS: &str = "capacity.operations";
+pub const RD_CAPACITY_CALENDAR: &str = "capacity.calendar";
+pub const RD_CAPACITY_ALLOCATED_MINUTES: &str = "capacity.allocated-minutes";
+pub const RD_PACKAGE_OBLIGATIONS: &str = "package.obligations";
+pub const WR_ATTACHMENT_SCENARIO_VERSION_STEP: &str =
+    "attachments.planning-scenario-version-step";
+
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BindField {
@@ -82,6 +99,10 @@ pub enum BindField {
     UserId,
     Minutes,
     AvailableMinutes,
+    /// Boolean package selector (`manufacturing` full-obligation scope).
+    Full,
+    /// Caller clock for an optimistic version step.
+    Now,
 }
 
 /// Fields a kind needs from its caller before its plan can be bound.
@@ -99,6 +120,8 @@ pub struct ScopeRequirement {
     pub user: bool,
     pub minutes: bool,
     pub available_minutes: bool,
+    pub full: bool,
+    pub now: bool,
 }
 
 /// One caller-unit read plan: exact SQL, ordered binds and the retained
@@ -145,6 +168,8 @@ impl ScopeRequirement {
             user: false,
             minutes: false,
             available_minutes: false,
+            full: false,
+            now: false,
         };
         let mut index = 0;
         while index < fields.len() {
@@ -161,6 +186,8 @@ impl ScopeRequirement {
                 BindField::UserId => scope.user = true,
                 BindField::Minutes => scope.minutes = true,
                 BindField::AvailableMinutes => scope.available_minutes = true,
+                BindField::Full => scope.full = true,
+                BindField::Now => scope.now = true,
             }
             index += 1;
         }
@@ -221,6 +248,12 @@ pub const FRAGMENTS: &[ReadFragment] = &[
         sql: COM_EXECUTIVE_SHORTAGE_PRODUCT,
         token: "${productioncommerceProjection.executiveShortageProduct}",
         source: "server-commerce/production-read-projections",
+    },
+    ReadFragment {
+        name: "routingOperations",
+        sql: "manufacturing_specification_operations o",
+        token: "${productionmanufacturingProjection.routingOperations}",
+        source: "server-manufacturing/production-read-projections",
     },
 ];
 
@@ -467,6 +500,48 @@ const SQL_GUARD_ALLOCATED_RESOURCE_VERSION: &str = concat!(
 );
 const SQL_GUARD_ALLOCATED_CALENDAR_VERSION: &str = SQL_GUARD_CALENDAR_VERSION;
 
+// -- r3 fixed tail statements ------------------------------------------------
+
+const SQL_ATTACHMENT_SCENARIO_DESCRIPTOR: &str = concat!(
+    "SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version ",
+    "FROM planning_scenarios WHERE id=? AND company_id=?"
+);
+const SQL_ATTACHMENT_SCENARIO_OPERATIONAL: &str = concat!(
+    "SELECT company_id,branch_id branch_id,NULL::text department_id,version ",
+    "FROM planning_scenarios WHERE id=? AND company_id=?"
+);
+const SQL_CAPACITY_OPERATIONS: &str = concat!(
+    "SELECT o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id ",
+    "FROM manufacturing_specification_operations o ",
+    "JOIN production_resources r ON r.id=o.resource_id ",
+    "WHERE o.specification_id=? AND r.company_id=? ORDER BY o.ordinal"
+);
+const SQL_CAPACITY_CALENDAR: &str = concat!(
+    "SELECT available_minutes,version FROM production_resource_calendar ",
+    "WHERE resource_id=? AND work_date=?"
+);
+const SQL_CAPACITY_ALLOCATED_MINUTES: &str = concat!(
+    "SELECT COALESCE(sum(minutes),0) minutes FROM planning_resource_allocations ",
+    "WHERE resource_id=? AND work_date=? AND released_at IS NULL"
+);
+const SQL_PACKAGE_OBLIGATIONS: &str = concat!(
+    "WITH scope AS(SELECT ?::text company_id,?::boolean full),scenarios AS MATERIALIZED(SELECT s.*,valid.id IS NOT NULL source_valid FROM planning_scenarios s LEFT JOIN (SELECT s.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,\n",
+    " (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison')) advanced,\n",
+    " jsonb_build_object('scenario',to_jsonb(s)-'status'-'version'-'updated_at','comparison',CASE WHEN comparison.id IS NULL THEN NULL ELSE jsonb_build_array(comparison.id,comparison.company_id,comparison.branch_id,comparison.specification_id,comparison.version) END) witness\n",
+    " FROM planning_scenarios s LEFT JOIN planning_scenarios comparison ON comparison.id=s.context_json::jsonb->>'comparisonScenarioId'\n",
+    " AND comparison.id=s.context_json::jsonb->'comparison'->>'scenarioId' AND comparison.company_id=s.company_id AND comparison.branch_id=s.branch_id AND comparison.specification_id=s.specification_id\n",
+    " AND comparison.version>=(s.context_json::jsonb->'comparison'->>'sourceVersion')::bigint\n",
+    " WHERE (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')='' AND NOT(jsonb_exists(s.context_json::jsonb,'comparison'))) OR comparison.id IS NOT NULL) valid ON valid.id=s.id AND valid.company_id=s.company_id,scope WHERE s.company_id=scope.company_id AND (scope.full OR COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison') OR valid.id IS NULL))\n",
+    " SELECT 'scenario' kind,s.id,to_jsonb(s)::text fact FROM scenarios s WHERE s.status NOT IN ('released','cancelled') OR NOT s.source_valid\n",
+    " UNION ALL SELECT 'recommendation',r.id,to_jsonb(r)::text FROM planning_recommendations r JOIN scenarios s ON s.id=r.scenario_id WHERE r.status NOT IN ('approved','rejected')\n",
+    " UNION ALL SELECT 'capacity',a.id,to_jsonb(a)::text FROM planning_resource_allocations a JOIN scenarios s ON s.id=a.scenario_id WHERE a.released_at IS NULL\n",
+    " ORDER BY kind,id",
+);
+const SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP: &str = concat!(
+    "UPDATE planning_scenarios SET version=version+1,updated_at=? ",
+    "WHERE id=? AND version=?"
+);
+
 macro_rules! plan {
     ($kind:expr, $category:expr, $caller:expr, $sql:expr, [$($bind:expr),* $(,)?], $authority:expr, [$($cross:expr),* $(,)?]) => {
         ReadPlan {
@@ -508,18 +583,56 @@ pub const PLANS: &[ReadPlan] = &[
     plan!(RD_GUARD_ALLOCATED_CALENDAR_VERSION, CATEGORY_RESOURCES, "resources.guardAllocatedCalendarVersion", SQL_GUARD_ALLOCATED_CALENDAR_VERSION, [BindField::ResourceId, BindField::WorkDate, BindField::Version], RESOURCE_WRITE_READ, []),
 ];
 
-/// Resolve a registered read kind. Unknown kinds are rejected at planning time;
-/// they never cause a live read to fail or fall back to a status marker.
+/// r3 fixed tail reads. They are caller-unit statements like [`PLANS`] but
+/// retired later, so their parity is asserted by the r3 native tests rather
+/// than the original 22-plan TypeScript oracle.
+pub const TAIL_PLANS: &[ReadPlan] = &[
+    plan!(RD_ATTACHMENT_SCENARIO_DESCRIPTOR, CATEGORY_ATTACHMENTS, "policyPlanningFacts.readDescriptor", SQL_ATTACHMENT_SCENARIO_DESCRIPTOR, [BindField::RecordId, BindField::CompanyId], READ, []),
+    plan!(RD_ATTACHMENT_SCENARIO_OPERATIONAL, CATEGORY_ATTACHMENTS, "OperationalAttachmentPlanningFacts.readModuleScoped", SQL_ATTACHMENT_SCENARIO_OPERATIONAL, [BindField::RecordId, BindField::CompanyId], READ, []),
+    plan!(RD_CAPACITY_OPERATIONS, CATEGORY_CAPACITY, "calculateProductionCapacity.operations", SQL_CAPACITY_OPERATIONS, [BindField::SpecificationId, BindField::CompanyId], READ, ["manufacturing_specification_operations o"]),
+    plan!(RD_CAPACITY_CALENDAR, CATEGORY_CAPACITY, "calculateProductionCapacity.calendar", SQL_CAPACITY_CALENDAR, [BindField::ResourceId, BindField::WorkDate], READ, []),
+    plan!(RD_CAPACITY_ALLOCATED_MINUTES, CATEGORY_CAPACITY, "calculateProductionCapacity.allocatedMinutes", SQL_CAPACITY_ALLOCATED_MINUTES, [BindField::ResourceId, BindField::WorkDate], READ, []),
+    plan!(RD_PACKAGE_OBLIGATIONS, CATEGORY_PACKAGES, "manufacturingPlanningPackageObligations", SQL_PACKAGE_OBLIGATIONS, [BindField::CompanyId, BindField::Full], READ, []),
+];
+
+/// One fixed optimistic version step owned by the Planning attachment facts.
+/// The plan is served by the same caller-unit plan route and executed by the
+/// caller inside its open unit; the route itself never executes or commits.
+pub const WRITE_PLANS: &[ReadPlan] = &[plan!(
+    WR_ATTACHMENT_SCENARIO_VERSION_STEP,
+    CATEGORY_ATTACHMENTS,
+    "attachmentServicePlanningFacts.versionStep",
+    SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP,
+    [BindField::Now, BindField::RecordId, BindField::Version],
+    RESOURCE_WRITE_READ,
+    []
+)];
+
+/// Resolve a registered read, tail read or version-step kind. Unknown kinds are
+/// rejected at planning time; they never cause a live read to fail or fall back
+/// to a status marker.
 pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
-    PLANS.iter().find(|entry| entry.kind == kind)
+    PLANS
+        .iter()
+        .chain(TAIL_PLANS)
+        .chain(WRITE_PLANS)
+        .find(|entry| entry.kind == kind)
 }
 
 pub fn is_owner_read(kind: &str) -> bool {
-    plan(kind).is_some()
+    PLANS.iter().chain(TAIL_PLANS).any(|entry| entry.kind == kind)
 }
 
 pub fn kinds() -> impl Iterator<Item = &'static str> {
     PLANS.iter().map(|entry| entry.kind)
+}
+
+pub fn tail_kinds() -> impl Iterator<Item = &'static str> {
+    TAIL_PLANS.iter().map(|entry| entry.kind)
+}
+
+pub fn write_kinds() -> impl Iterator<Item = &'static str> {
+    WRITE_PLANS.iter().map(|entry| entry.kind)
 }
 
 /// Invalid-kind validation error for a future native owner-read transport.
@@ -621,6 +734,71 @@ mod tests {
         );
         assert_eq!(plan("bogus.read"), None);
         assert!(!is_owner_read("scenario-prune"));
+    }
+
+    #[test]
+    fn r3_tail_registry_is_closed_and_exact() {
+        assert_eq!(TAIL_PLANS.len(), 6);
+        assert_eq!(WRITE_PLANS.len(), 1);
+        for kind in tail_kinds() {
+            assert!(plan(kind).is_some(), "{kind}");
+            assert!(is_owner_read(kind), "{kind}");
+            assert_eq!(kinds().filter(|registered| *registered == kind).count(), 0);
+        }
+        let step = plan(WR_ATTACHMENT_SCENARIO_VERSION_STEP).expect("version step");
+        assert_eq!(
+            step.sql,
+            "UPDATE planning_scenarios SET version=version+1,updated_at=? WHERE id=? AND version=?"
+        );
+        assert_eq!(
+            step.binds,
+            &[BindField::Now, BindField::RecordId, BindField::Version]
+        );
+        assert!(!is_owner_read(WR_ATTACHMENT_SCENARIO_VERSION_STEP));
+        assert!(plan("bogus.tail").is_none());
+    }
+
+    #[test]
+    fn r3_tail_reads_are_select_only_and_disclose_cross_owner_fragments() {
+        for entry in TAIL_PLANS {
+            assert!(
+                entry.sql.starts_with("SELECT ") || entry.sql.starts_with("WITH "),
+                "{}: {}",
+                entry.kind,
+                entry.sql
+            );
+            for banned in ["INSERT ", "UPDATE ", "DELETE ", "FOR UPDATE", "LOCK TABLE"] {
+                assert!(!entry.sql.contains(banned), "{} contains {banned}", entry.kind);
+            }
+            assert_eq!(
+                placeholder_count(entry.sql),
+                entry.binds.len(),
+                "{} bind count",
+                entry.kind
+            );
+            assert!(entry.authority.contains("records.read"), "{}", entry.kind);
+            for fragment in entry.cross_owner {
+                assert!(
+                    FRAGMENTS.iter().any(|item| item.sql == *fragment),
+                    "{} undisclosed fragment {fragment}",
+                    entry.kind
+                );
+                assert!(entry.sql.contains(fragment), "{} missing {fragment}", entry.kind);
+            }
+        }
+        assert_eq!(
+            plan(RD_CAPACITY_OPERATIONS).unwrap().sql,
+            concat!(
+                "SELECT o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id ",
+                "FROM manufacturing_specification_operations o ",
+                "JOIN production_resources r ON r.id=o.resource_id ",
+                "WHERE o.specification_id=? AND r.company_id=? ORDER BY o.ordinal"
+            )
+        );
+        assert_eq!(
+            plan(RD_PACKAGE_OBLIGATIONS).unwrap().sql,
+            SQL_PACKAGE_OBLIGATIONS
+        );
     }
 
     #[test]

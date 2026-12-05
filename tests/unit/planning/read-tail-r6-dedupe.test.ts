@@ -34,23 +34,25 @@ describe('Planning read-tail r6 parameterized attachment-target family', () => {
     [VERSION_NO_EXTRA, VERSION_WITH_EXTRA].forEach(readOnly);
   });
 
-  test('every former site composes the builders and keeps its own prepare/bind', () => {
+  test('every former site selects a fixed native kind and keeps its binds', () => {
     const op = src('attachments-operational-facts.ts');
-    expect(op).toContain('planningAttachmentTargetRow(');
-    expect(op).toContain('planningAttachmentTargetVersionExists(');
+    expect(op).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL');
+    expect(op).not.toContain('planningAttachmentTarget');
     expect(op).not.toContain('SELECT ');
-    expect(op).toContain('.bind(facts.targetId,facts.companyId).first<TargetRow>()');
-    expect(op).toContain('`attachment-owner-${index}`');
+    expect(op).toContain('[facts.targetId,facts.companyId]');
 
     const policy = src('attachments-policy-facts.ts');
-    expect(policy).toContain('planningAttachmentTargetRow(');
+    expect(policy).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR');
+    expect(policy).not.toContain('planningAttachmentTarget');
     expect(policy).not.toContain('SELECT ');
-    expect(policy).toContain('.bind(facts.targetId,facts.companyId).first<');
+    expect(policy).toContain('[facts.targetId,facts.companyId]');
 
     const service = src('attachments-service-facts.ts');
-    expect(service).toContain('planningAttachmentTargetVersionExists(');
+    expect(service).toContain('PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION');
+    expect(service).toContain('PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP');
+    expect(service).not.toContain('planningAttachmentTarget');
     expect(service).not.toContain('SELECT ');
-    expect(service).toContain('[targetId, companyId, version]');
+    expect(service).toContain('[targetId, actor.companyId, version]');
   });
 
   test('r4/r5 helpers and all lock statements stay untouched', () => {

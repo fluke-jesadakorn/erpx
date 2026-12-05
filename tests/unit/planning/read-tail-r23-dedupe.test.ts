@@ -44,11 +44,11 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/planning-select-columns-sql.ts'))).toBe(false);
   });
 
-  test('both callers keep composing the wrapper with unchanged binds', () => {
+  test('both callers are native-owned and keep their own call-site binds', () => {
     const capacity = src('capacity.ts');
-    expect(capacity).toContain("resourceCalendarByKey('available_minutes,version')");
-    expect(capacity).toContain('.bind(resourceId, date).first<{ available_minutes: number; version: number }>()');
-    expect(capacity).toContain('planning-calendar-source-sql');
+    expect(capacity).toContain('PLANNING_RD_CAPACITY_CALENDAR');
+    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>(PLANNING_RD_CAPACITY_CALENDAR, [resourceId, date], db)');
+    expect(capacity).toContain('native-planning-read');
     expect(capacity).not.toContain(CAPACITY_CALENDAR);
     expect(capacity).not.toContain('SELECT ');
 
@@ -108,7 +108,7 @@ describe('Planning read-tail r23 resource-calendar point-lookup fold', () => {
     walk(srcRoot);
     // r24 folded the scoped single-row family into the single-line projection/FROM builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(16);
   });
 });

@@ -28,12 +28,14 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
     expect(projectionSrc).toContain('"routingOperations": "FROM manufacturing_specification_operations o"');
   });
 
-  test('capacity operations now compose the surviving single-line builder', () => {
+  test('capacity operations now select the fixed native kind', () => {
     const current = src('capacity.ts');
-    expect(current).toContain('planningPackageFactRows(');
+    expect(current).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
+    expect(current).toContain('nativePlanningReadAll<CapacityOperation>(PLANNING_RD_CAPACITY_OPERATIONS, [specificationId, companyId], db)');
     expect(current).not.toContain(NEW_DECL);
     expect(current).not.toContain(ORIG_DECL);
     expect(current).not.toContain('planningSelectFrom(');
+    expect(current).not.toContain('planningPackageFactRows(');
   });
 
   test('the retired shared builder is deleted; its byte oracle stays read-only', () => {
@@ -63,9 +65,9 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
     const capacity = src('capacity.ts');
-    expect(capacity).toContain('planningPackageFactRows(');
-    expect(capacity).toContain('resourceCalendarByKey(');
-    expect(capacity).toContain('planningResourceAllocationRows(');
+    expect(capacity).toContain('PLANNING_RD_CAPACITY_OPERATIONS');
+    expect(capacity).toContain('PLANNING_RD_CAPACITY_CALENDAR');
+    expect(capacity).toContain('PLANNING_RD_CAPACITY_ALLOCATED_MINUTES');
     expect(capacity).not.toContain('LOCK TABLE');
     const read = src('production-command-sources-read.ts');
     expect(read).toContain('nativeExecutiveShortage(');
@@ -101,7 +103,7 @@ describe('Planning read-tail r19 capacity projection/FROM head', () => {
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(19);
   });
 });

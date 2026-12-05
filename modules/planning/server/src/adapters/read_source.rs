@@ -51,6 +51,8 @@ fn scope_required(field: BindField) -> BusinessError {
         BindField::UserId => "The Planning read needs the acting user id.",
         BindField::Minutes => "The Planning read needs the reserved minutes.",
         BindField::AvailableMinutes => "The Planning read needs the available minutes.",
+        BindField::Full => "The Planning package read needs its full-obligation selector.",
+        BindField::Now => "The Planning version step needs its caller clock.",
     };
     BusinessError::invalid("PLANNING_READ_SCOPE_REQUIRED", message)
 }
@@ -69,6 +71,11 @@ fn bind_value<'a>(field: BindField, scope: &'a ReadScope<'_>) -> Option<String> 
         BindField::UserId => scope.user_id.map(str::to_owned),
         BindField::Minutes => scope.minutes.map(|value| value.to_string()),
         BindField::AvailableMinutes => scope.available_minutes.map(|value| value.to_string()),
+        // Tail plans carry the raw boolean/clock on the owner route; the local
+        // binder only exercises the original 22 kinds, so a non-zero minutes
+        // fact is its boolean oracle and the integer version slot its clock.
+        BindField::Full => scope.minutes.map(|value| (value != 0).to_string()),
+        BindField::Now => scope.version.map(|value| value.to_string()),
     }
 }
 
@@ -169,6 +176,49 @@ mod tests {
                 Some("resource-1".to_owned()),
                 Some("2026-11-24".to_owned()),
                 Some("3".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn tail_reads_preserve_the_retired_bind_order() {
+        let scope = ReadScope {
+            specification_id: Some("spec-1"),
+            work_date: Some("2026-11-24"),
+            ..full_scope()
+        };
+        assert_eq!(
+            bind(kinds::RD_ATTACHMENT_SCENARIO_DESCRIPTOR, &scope)
+                .unwrap()
+                .binds,
+            vec![Some("record-1".to_owned()), Some("company-1".to_owned())]
+        );
+        assert_eq!(
+            bind(kinds::RD_CAPACITY_OPERATIONS, &scope).unwrap().binds,
+            vec![Some("spec-1".to_owned()), Some("company-1".to_owned())]
+        );
+        assert_eq!(
+            bind(kinds::RD_CAPACITY_CALENDAR, &scope).unwrap().binds,
+            vec![Some("resource-1".to_owned()), Some("2026-11-24".to_owned())]
+        );
+        assert_eq!(
+            bind(kinds::RD_CAPACITY_ALLOCATED_MINUTES, &scope)
+                .unwrap()
+                .binds,
+            vec![Some("resource-1".to_owned()), Some("2026-11-24".to_owned())]
+        );
+        assert_eq!(
+            bind(kinds::RD_PACKAGE_OBLIGATIONS, &scope).unwrap().binds,
+            vec![Some("company-1".to_owned()), Some("true".to_owned())]
+        );
+        assert_eq!(
+            bind(kinds::WR_ATTACHMENT_SCENARIO_VERSION_STEP, &scope)
+                .unwrap()
+                .binds,
+            vec![
+                Some("3".to_owned()),
+                Some("record-1".to_owned()),
+                Some("3".to_owned())
             ]
         );
     }

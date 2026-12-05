@@ -1,35 +1,16 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {planningAttachmentTargetVersionExists} from "./planning-attachment-target-sql";
-const allowedTargets = new Set<string>(["planning_scenario"]);
-const recordVersionTables: Record<string, {
-    table: string;
-    extra?: string;
-}> = { "planning_scenario": { "table": "planning_scenarios" } };
+import {nativePlanningGuard,nativePlanningWrite,PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION,PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP} from "./native-planning-read";
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
-    if (!allowedTargets.has(targetType))
+    if (targetType !== "planning_scenario")
         return null;
-    const companyId = actor.companyId;
-    const aliases: Record<string, {
-        table: string;
-        extra?: string;
-    }> = { "planning_scenario": { "table": "planning_scenarios" } };
-    const item = aliases[targetType];
-    if (!item)
-        throw new ApiError(422, "ATTACHMENT_TARGET_UNSUPPORTED", "This file target has no atomic version guard.");
-    return assertion(db, commandId, `attachment-owner-${index}`, planningAttachmentTargetVersionExists(item.table,item.extra), [targetId, companyId, version]);
+    return nativePlanningGuard(db, commandId, `attachment-owner-${index}`, PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION, [targetId, actor.companyId, version]);
 }
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
-    if (!allowedTargets.has(targetType))
+    if (targetType !== "planning_scenario")
         return null;
-    const descriptor = recordVersionTables[targetType];
-    if (!descriptor)
-        throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return db.prepare(`UPDATE ${descriptor.table} SET version=version+1${["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? "" : ",updated_at=?"} WHERE id=? AND version=?${descriptor.extra ? ` AND ${descriptor.extra}` : ""}`)
-        .bind(...(["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? [targetId, expectedVersion] : [now, targetId, expectedVersion]));
+    return nativePlanningWrite(PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP, [now, targetId, expectedVersion], db);
 }
 export function attachmentServicePlanningFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [

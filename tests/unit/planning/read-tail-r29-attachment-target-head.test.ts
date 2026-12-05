@@ -40,8 +40,14 @@ describe('Planning r29 attachment-target SELECT head retirement', () => {
     expect(wrapper).toContain('planningPackageFactRows');
     expect(wrapper).toContain('export const planningAttachmentTargetRow =');
     expect(wrapper).toContain('export const planningAttachmentTargetVersionExists =');
-    for (const name of ['attachments-policy-facts.ts', 'attachments-service-facts.ts', 'attachments-operational-facts.ts'])
-      expect(src(name)).toContain('planningAttachmentTarget');
+    for (const [name, kind] of [
+      ['attachments-policy-facts.ts', 'PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR'],
+      ['attachments-service-facts.ts', 'PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION'],
+      ['attachments-operational-facts.ts', 'PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL'],
+    ] as const) {
+      expect(src(name)).toContain(kind);
+      expect(src(name)).not.toContain('planningAttachmentTarget');
+    }
   });
 
   test('retirement:ts-statements drops 11 -> 10', () => {
@@ -54,7 +60,7 @@ describe('Planning r29 attachment-target SELECT head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(11);
   });
 });

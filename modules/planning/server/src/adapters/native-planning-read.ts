@@ -1,6 +1,6 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeAll, executeNativeFirst, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { nativePlanningPlan } from './native-lane-36/client';
@@ -21,6 +21,29 @@ export const PLANNING_GUARD_RELEASED_CAPACITY = 'resources.guard-released-capaci
 export const PLANNING_GUARD_ALLOCATED_RESOURCE_VERSION = 'resources.guard-allocated-resource-version';
 export const PLANNING_GUARD_ALLOCATED_CALENDAR_VERSION = 'resources.guard-allocated-calendar-version';
 
+/** Closed fixed tail reads and the one optimistic version step retired in r3. */
+export const PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR = 'attachments.planning-scenario-descriptor';
+export const PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL = 'attachments.planning-scenario-operational';
+export const PLANNING_RD_CAPACITY_OPERATIONS = 'capacity.operations';
+export const PLANNING_RD_CAPACITY_CALENDAR = 'capacity.calendar';
+export const PLANNING_RD_CAPACITY_ALLOCATED_MINUTES = 'capacity.allocated-minutes';
+export const PLANNING_RD_PACKAGE_OBLIGATIONS = 'package.obligations';
+export const PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION = 'attachments.planning-scenario-version-guard';
+export const PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP = 'attachments.planning-scenario-version-step';
+
+const READS = new Set<string>([
+  PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR,
+  PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL,
+  PLANNING_RD_CAPACITY_OPERATIONS,
+  PLANNING_RD_CAPACITY_CALENDAR,
+  PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,
+  PLANNING_RD_PACKAGE_OBLIGATIONS,
+]);
+
+const WRITES = new Set<string>([
+  PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP,
+]);
+
 const GUARDS = new Set<string>([
   PLANNING_GUARD_ROUTING_RESOURCE,
   PLANNING_GUARD_COMPARISON,
@@ -34,6 +57,7 @@ const GUARDS = new Set<string>([
   PLANNING_GUARD_RELEASED_CAPACITY,
   PLANNING_GUARD_ALLOCATED_RESOURCE_VERSION,
   PLANNING_GUARD_ALLOCATED_CALENDAR_VERSION,
+  PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION,
 ]);
 
 const closed = (kind: string): never => {
@@ -46,7 +70,7 @@ export async function nativePlanningReadAll<T>(
   values: readonly unknown[],
   db: SqlDatabase,
 ): Promise<T[]> {
-  if (!GUARDS.has(kind)) return closed(kind);
+  if (!READS.has(kind)) return closed(kind);
   return (await executeNativeAll<T>(db, await nativePlanningPlan(kind, values))).results;
 }
 
@@ -56,7 +80,7 @@ export async function nativePlanningReadFirst<T>(
   values: readonly unknown[],
   db: SqlDatabase,
 ): Promise<T | null> {
-  if (!GUARDS.has(kind)) return closed(kind);
+  if (!READS.has(kind)) return closed(kind);
   return executeNativeFirst<T>(db, await nativePlanningPlan(kind, values));
 }
 
@@ -93,6 +117,34 @@ export function nativePlanningGuard(
       return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>;
     },
     async raw<T>() { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
+/** Plan one allow-listed fixed version step and execute it on the caller's
+ * open unit. The descriptor is synchronous so retained effect arrays keep
+ * their shape; SQL still comes only from the owner plan route. */
+export function nativePlanningWrite(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): SqlStatement {
+  if (!WRITES.has(kind)) return closed(kind);
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const plan = await nativePlanningPlan(kind, values);
+    return executeNativeRun(context?.db ?? db, plan);
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values,
+    withContext(next: GuardContext) { context = next; return descriptor; },
+    bind() { return descriptor; },
+    run() { return execute(); },
+    async first<T>() { await execute(); return null as T | null; },
+    async all<T>() { return await execute() as SqlResult<T>; },
+    async raw<T>() { await execute(); return [] as T[]; },
   };
   return descriptor as unknown as SqlStatement;
 }

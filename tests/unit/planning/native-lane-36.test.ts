@@ -18,6 +18,24 @@ import {
 import { nativePlanningGuard } from '../../../modules/planning/server/src/adapters/native-planning-read';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { planningPackageFactRows } from '../../../modules/planning/server/src/adapters/planning-package-fact-sql';
+import { planningPurchaseScenarioRows } from '../../../modules/planning/server/src/adapters/purchase-sources';
+import { planningAttachmentTargetRow, planningAttachmentTargetVersionExists } from '../../../modules/planning/server/src/adapters/planning-attachment-target-sql';
+import { resourceCalendarByKey } from '../../../modules/planning/server/src/adapters/planning-calendar-source-sql';
+import { planningResourceAllocationRows } from '../../../modules/planning/server/src/adapters/planning-resource-allocation-sql';
+import { productionReadProjection as productionmanufacturingProjection } from '../../../modules/manufacturing/server/src/public/production-read-projections';
+import {
+  PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION,
+  PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR,
+  PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL,
+  PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,
+  PLANNING_RD_CAPACITY_CALENDAR,
+  PLANNING_RD_CAPACITY_OPERATIONS,
+  PLANNING_RD_PACKAGE_OBLIGATIONS,
+  PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP,
+  nativePlanningReadAll,
+  nativePlanningWrite,
+} from '../../../modules/planning/server/src/adapters/native-planning-read';
 
 const ENV = 'ERPX_NATIVE_PLANNING_LANE36_CONFIG';
 /** Exact development configuration pin: three registered Holdings. */
@@ -362,5 +380,144 @@ describe('Planning r3 native guard plan transport', () => {
       if (entry.endsWith('.ts')) locks += (src(entry).match(/LOCK TABLE/g) ?? []).length;
     }
     expect(locks).toBe(0);
+  });
+});
+
+const rust = readFileSync(resolve(srcRoot, 'public/read_source.rs'), 'utf8');
+const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
+
+/** Reassemble one Rust `concat!` string constant exactly as the owner route
+ * returns it, so the TS byte oracle and the native registry cannot drift. */
+const rustConst = (name: string): string => {
+  const start = rust.indexOf(`const ${name}: &str = concat!(`);
+  expect(start).toBeGreaterThan(-1);
+  const end = rust.indexOf('\n);', start);
+  expect(end).toBeGreaterThan(start);
+  const parts = [...rust.slice(start, end).matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+    .map(match => JSON.parse(`"${match[1]}"`) as string);
+  return parts.join('');
+};
+
+const RUST_KIND: Record<string, string> = {
+  [PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR]: 'RD_ATTACHMENT_SCENARIO_DESCRIPTOR',
+  [PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL]: 'RD_ATTACHMENT_SCENARIO_OPERATIONAL',
+  [PLANNING_RD_CAPACITY_OPERATIONS]: 'RD_CAPACITY_OPERATIONS',
+  [PLANNING_RD_CAPACITY_CALENDAR]: 'RD_CAPACITY_CALENDAR',
+  [PLANNING_RD_CAPACITY_ALLOCATED_MINUTES]: 'RD_CAPACITY_ALLOCATED_MINUTES',
+  [PLANNING_RD_PACKAGE_OBLIGATIONS]: 'RD_PACKAGE_OBLIGATIONS',
+  [PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP]: 'WR_ATTACHMENT_SCENARIO_VERSION_STEP',
+};
+
+const planBinds = (kind: string): string => {
+  const name = RUST_KIND[kind] ?? kind;
+  const at = rust.indexOf(`plan!(${name}`) >= 0
+    ? rust.indexOf(`plan!(${name}`)
+    : rust.indexOf(`\n    ${name},`);
+  expect(at).toBeGreaterThan(-1);
+  const start = rust.lastIndexOf('plan!(', at);
+  expect(start).toBeGreaterThan(-1);
+  const open = rust.indexOf('[', start);
+  const close = rust.indexOf(']', open);
+  expect(close).toBeGreaterThan(open);
+  return rust.slice(open, close + 1);
+};
+
+const PACKAGE_OBLIGATIONS = `WITH scope AS(SELECT ?::text company_id,?::boolean full),scenarios AS MATERIALIZED(SELECT s.*,valid.id IS NOT NULL source_valid FROM planning_scenarios s LEFT JOIN (${planningPurchaseScenarioRows}) valid ON valid.id=s.id AND valid.company_id=s.company_id,scope WHERE s.company_id=scope.company_id AND (scope.full OR COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison') OR valid.id IS NULL))
+ ${planningPackageFactRows("'scenario' kind,s.id,to_jsonb(s)::text fact", 'scenarios s', "s.status NOT IN ('released','cancelled') OR NOT s.source_valid")}
+ UNION ALL ${planningPackageFactRows("'recommendation',r.id,to_jsonb(r)::text", 'planning_recommendations r JOIN scenarios s ON s.id=r.scenario_id', "r.status NOT IN ('approved','rejected')")}
+ UNION ALL ${planningPackageFactRows("'capacity',a.id,to_jsonb(a)::text", 'planning_resource_allocations a JOIN scenarios s ON s.id=a.scenario_id', 'a.released_at IS NULL')}
+ ORDER BY kind,id`;
+
+const CAPACITY_OPERATIONS = planningPackageFactRows(
+  'o.*,r.version resource_version,r.status,r.daily_minutes,r.work_weekdays_json,r.branch_id',
+  `${productionmanufacturingProjection.routingOperations.replace(/^FROM /, '')} JOIN production_resources r ON r.id=o.resource_id`,
+  'o.specification_id=? AND r.company_id=? ORDER BY o.ordinal',
+);
+
+describe('Planning r3 fixed tail native retirement', () => {
+  it('keeps the retired owner statements byte-identical in the native registry', () => {
+    const statements: Array<[string, string]> = [
+      ['SQL_ATTACHMENT_SCENARIO_DESCRIPTOR', planningAttachmentTargetRow('branch_id AS branch_id,NULL AS department_id,version AS version', 'planning_scenarios')],
+      ['SQL_ATTACHMENT_SCENARIO_OPERATIONAL', planningAttachmentTargetRow('branch_id branch_id,NULL::text department_id,version', 'planning_scenarios')],
+      ['SQL_CAPACITY_OPERATIONS', CAPACITY_OPERATIONS],
+      ['SQL_CAPACITY_CALENDAR', resourceCalendarByKey('available_minutes,version')],
+      ['SQL_CAPACITY_ALLOCATED_MINUTES', planningResourceAllocationRows('COALESCE(sum(minutes),0) minutes', 'resource_id=? AND work_date=? AND released_at IS NULL')],
+      ['SQL_PACKAGE_OBLIGATIONS', PACKAGE_OBLIGATIONS],
+    ];
+    for (const [name, expected] of statements) expect(rustConst(name)).toBe(expected);
+    expect(rustConst('SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP'))
+      .toBe('UPDATE planning_scenarios SET version=version+1,updated_at=? WHERE id=? AND version=?');
+    expect(planningAttachmentTargetVersionExists('planning_scenarios'))
+      .toBe('EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)');
+  });
+
+  it('keeps the retired bind order in the closed kind set', () => {
+    expect(planBinds(PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR)).toBe('[BindField::RecordId, BindField::CompanyId]');
+    expect(planBinds(PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL)).toBe('[BindField::RecordId, BindField::CompanyId]');
+    expect(planBinds(PLANNING_RD_CAPACITY_OPERATIONS)).toBe('[BindField::SpecificationId, BindField::CompanyId]');
+    expect(planBinds(PLANNING_RD_CAPACITY_CALENDAR)).toBe('[BindField::ResourceId, BindField::WorkDate]');
+    expect(planBinds(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES)).toBe('[BindField::ResourceId, BindField::WorkDate]');
+    expect(planBinds(PLANNING_RD_PACKAGE_OBLIGATIONS)).toBe('[BindField::CompanyId, BindField::Full]');
+    expect(planBinds(PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP)).toBe('[BindField::Now, BindField::RecordId, BindField::Version]');
+    expect(PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION).toBe('attachments.planning-scenario-version-guard');
+  });
+
+  it('moves every fixed adapter call site onto owner kinds', () => {
+    const capacity = src('capacity.ts');
+    expect(capacity).toContain('nativePlanningReadAll<CapacityOperation>(PLANNING_RD_CAPACITY_OPERATIONS, [specificationId, companyId], db)');
+    expect(capacity).toContain('nativePlanningReadFirst<{ available_minutes: number; version: number }>(PLANNING_RD_CAPACITY_CALENDAR, [resourceId, date], db)');
+    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES, [resourceId, date], db)');
+    expect(capacity).not.toMatch(/\.prepare\(|SELECT |planningPackageFactRows|resourceCalendarByKey|planningResourceAllocationRows/);
+
+    const packages = src('package-obligations.ts');
+    expect(packages).toContain('nativePlanningReadAll<Record<string,unknown>>(PLANNING_RD_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"],database)');
+    expect(packages).toContain('planningPurchaseSourceReadLocks(database)');
+    expect(packages).not.toMatch(/\.prepare\(|SELECT |planningPurchaseScenarioRows|planningPackageFactRows/);
+
+    const operational = src('attachments-operational-facts.ts');
+    expect(operational).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_OPERATIONAL');
+    expect(operational).toContain('[facts.targetId,facts.companyId]');
+    expect(operational).not.toMatch(/versionOwners|allowedTargets|planningAttachmentTarget|\.prepare\(/);
+
+    const policy = src('attachments-policy-facts.ts');
+    expect(policy).toContain('PLANNING_RD_ATTACHMENT_SCENARIO_DESCRIPTOR');
+    expect(policy).toContain('[facts.targetId,facts.companyId]');
+    expect(policy).not.toMatch(/descriptors|planningAttachmentTarget|\.prepare\(/);
+
+    const service = src('attachments-service-facts.ts');
+    expect(service).toContain('PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION');
+    expect(service).toContain('PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP');
+    expect(service).toContain('[targetId, actor.companyId, version]');
+    expect(service).toContain('[now, targetId, expectedVersion]');
+    expect(service).not.toMatch(/allowedTargets|recordVersionTables|planningAttachmentTarget|\.prepare\(|assertion\(/);
+  });
+
+  it('leaves only the dynamic cross-owner executive projection', () => {
+    let prepares = 0;
+    let assertions = 0;
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.ts')) {
+          const text = readFileSync(path, 'utf8');
+          prepares += (text.match(/\.prepare\(/g) ?? []).length;
+          assertions += (text.match(/\bassertion\(/g) ?? []).length;
+        }
+      }
+    };
+    walk(srcRoot);
+    expect(prepares).toBe(1);
+    expect(assertions).toBe(0);
+    expect(src('executive-metric-projections.ts')).toContain('sourceDb.prepare(sql)');
+  });
+
+  it('fails closed on unknown kinds before any owner call', async () => {
+    expect(() => nativePlanningWrite('bogus.write', [], {} as never))
+      .toThrow(/Review the Planning owner read plan./);
+    await expect(nativePlanningReadAll('bogus.read', [], {} as never))
+      .rejects.toThrow(/Review the Planning owner read plan./);
+    expect(selectCount(rustConst('SQL_ATTACHMENT_SCENARIO_DESCRIPTOR'))).toBe(1);
+    expect(selectCount(rustConst('SQL_CAPACITY_OPERATIONS'))).toBe(1);
   });
 });

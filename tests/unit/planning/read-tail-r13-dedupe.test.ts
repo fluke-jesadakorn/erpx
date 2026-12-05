@@ -32,16 +32,13 @@ describe('Planning read-tail r13 parameterized package-fact branch family', () =
     expect(generated).toEqual(ORIGINAL_BRANCHES);
   });
 
-  test('replacing builder calls restores the verbatim pre-dedupe statement block', () => {
-    let restored = src('package-obligations.ts');
-    CALL_EXPRS.forEach((call, i) => {
-      expect(restored).toContain(call);
-      restored = restored.replace(call, ORIGINAL_BRANCHES[i]);
-    });
-    expect(restored).toContain(` ${ORIGINAL_BRANCHES[0]}
- UNION ALL ${ORIGINAL_BRANCHES[1]}
- UNION ALL ${ORIGINAL_BRANCHES[2]}`);
+  test('the fixed package statement is a native kind; the builders stay byte oracles', () => {
     const current = src('package-obligations.ts');
+    expect(current).toContain('nativePlanningReadAll');
+    expect(current).toContain('PLANNING_RD_PACKAGE_OBLIGATIONS');
+    expect(current).toContain('[input.companyId,input.packageId==="manufacturing"]');
+    expect(current).not.toContain('planningPackageFactRows(');
+    for (const call of CALL_EXPRS) expect(current).not.toContain(call);
     for (const original of ORIGINAL_BRANCHES) expect(current).not.toContain(original);
   });
 

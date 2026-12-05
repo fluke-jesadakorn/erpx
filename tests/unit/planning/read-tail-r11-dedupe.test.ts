@@ -23,12 +23,12 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
     expect(generated).toEqual([CAPACITY_MINUTES, ACTIVE_ALLOCATION_GUARD]);
   });
 
-  test('both former sites compose the builder and keep their own prepare/bind', () => {
+  test('both former sites are native-owned and keep their own call-site binds', () => {
     const capacity = src('capacity.ts');
     expect(capacity).not.toContain(CAPACITY_MINUTES);
-    expect(capacity).toContain("planningResourceAllocationRows('COALESCE(sum(minutes),0) minutes', 'resource_id=? AND work_date=? AND released_at IS NULL')");
-    expect(capacity).toContain('.bind(resourceId, date).first<{ minutes: number }>()');
-    expect(capacity).toContain('planning-resource-allocation-sql');
+    expect(capacity).toContain('PLANNING_RD_CAPACITY_ALLOCATED_MINUTES');
+    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES, [resourceId, date], db)');
+    expect(capacity).toContain('native-planning-read');
 
     const resources = src('resources-read.ts');
     expect(resources).not.toContain(ACTIVE_ALLOCATION_GUARD);

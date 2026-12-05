@@ -44,11 +44,11 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
     expect(fact).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
   });
 
-  test('both callers keep composing the wrapper with unchanged binds', () => {
+  test('both callers are native-owned and keep their own call-site binds', () => {
     const capacity = src('capacity.ts');
-    expect(capacity).toContain("planningResourceAllocationRows('COALESCE(sum(minutes),0) minutes', 'resource_id=? AND work_date=? AND released_at IS NULL')");
-    expect(capacity).toContain('.bind(resourceId, date).first<{ minutes: number }>()');
-    expect(capacity).toContain('planning-resource-allocation-sql');
+    expect(capacity).toContain('PLANNING_RD_CAPACITY_ALLOCATED_MINUTES');
+    expect(capacity).toContain('nativePlanningReadFirst<{ minutes: number }>(PLANNING_RD_CAPACITY_ALLOCATED_MINUTES, [resourceId, date], db)');
+    expect(capacity).toContain('native-planning-read');
     expect(capacity).not.toContain('SELECT ');
 
     const resources = src('resources-read.ts');
@@ -105,7 +105,7 @@ describe('Planning read-tail r22 resource-allocation point-lookup fold', () => {
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(17);
   });
 });
