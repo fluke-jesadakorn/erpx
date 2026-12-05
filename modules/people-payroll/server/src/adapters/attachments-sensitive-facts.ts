@@ -5,6 +5,7 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { ppRd26AttachmentTargetScopeSql } from './pp-read-tail-r26-sources';
+import { attachAdvanceScope, attachCaseScope, attachFinalPayScope, attachPersonBranch, attachTaskScope } from './pp-read-tail-r69-native';
 const sensitiveVersionKinds: Record<string, string> = {
   hr_evaluation_assessment: 'pp_attach_sensitive_evaluation',
   hr_person: 'pp_attach_sensitive_person',
@@ -63,38 +64,21 @@ function sensitiveAttachmentRecordVersionStep(
   return nativePpStatement(kind).bind(now, targetId, expectedVersion);
 }
 export function SensitiveAttachmentPeoplePayrollFacts(db:SqlDatabase){return {
-readHrPeople1:(facts:{userId:string;targetId:string;companyId:string;})=>db.prepare(`SELECT p.company_id,p.user_id,p.version,e.branch_id,e.department_id,
-        CASE WHEN iam_same_person(p.user_id,?,p.company_id) THEN 1 ELSE 0 END is_self
-      FROM hr_people p
-      LEFT JOIN LATERAL (
-        SELECT x.branch_id,x.department_id FROM hr_engagements x
-        WHERE x.person_id=p.id AND x.company_id=p.company_id
-        ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id
-        LIMIT 1
-      ) e ON true
-      WHERE p.id=? AND p.company_id=? AND p.merged_into_id IS NULL`).bind(facts.userId,facts.targetId,facts.companyId).first<{
+readHrPeople1:(facts:{userId:string;targetId:string;companyId:string;})=>attachPersonBranch<{
       company_id: string;
       user_id: string | null;
       version: number;
       branch_id: string | null;
       department_id: string | null;
       is_self: number;
-    }>(),
-readPeopleLifecycleCases1:(facts:{targetId:string;companyId:string;})=>db.prepare(`SELECT c.company_id,c.version,e.branch_id,e.department_id
-      FROM people_lifecycle_cases c
-      JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id
-      WHERE c.id=? AND c.company_id=?`).bind(facts.targetId,facts.companyId).first<{
+    }>(db,facts.userId,facts.targetId,facts.companyId),
+readPeopleLifecycleCases1:(facts:{targetId:string;companyId:string;})=>attachCaseScope<{
       company_id: string;
       version: number;
       branch_id: string | null;
       department_id: string | null;
-    }>(),
-readPeoplePreparationTasks1:(facts:{targetId:string;companyId:string;})=>db.prepare(`SELECT t.company_id,t.version,t.status,t.assignee_id,t.completed_by,t.clearance_type,
-        e.branch_id,e.department_id
-      FROM people_preparation_tasks t
-      JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id
-      JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id
-      WHERE t.id=? AND t.company_id=? AND t.clearance_type IS NOT NULL`).bind(facts.targetId,facts.companyId).first<{
+    }>(db,facts.targetId,facts.companyId),
+readPeoplePreparationTasks1:(facts:{targetId:string;companyId:string;})=>attachTaskScope<{
       company_id: string;
       version: number;
       status: string;
@@ -103,14 +87,9 @@ readPeoplePreparationTasks1:(facts:{targetId:string;companyId:string;})=>db.prep
       clearance_type: import("@erpx/people-payroll-ui/lib/retirement").ClearanceKind;
       branch_id: string | null;
       department_id: string | null;
-    }>(),
+    }>(db,facts.targetId,facts.companyId),
 readHrPayrollRuns1:(facts:{targetId:string;companyId:string;})=>db.prepare(ppRd26AttachmentTargetScopeSql('hr_payroll_runs')).bind(facts.targetId,facts.companyId).first<{ company_id: string; branch_id: null; department_id: null; version: number }>(),
-readHrPayrollAdvances1:(facts:{userId:string;targetId:string;companyId:string;})=>db.prepare(`SELECT a.company_id,a.version,a.status,a.requested_by,e.branch_id,e.department_id,
-        CASE WHEN iam_same_person(p.user_id,?,a.company_id) THEN 1 ELSE 0 END is_self
-      FROM hr_payroll_advances a
-      JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id
-      JOIN hr_people p ON p.id=a.person_id AND p.company_id=a.company_id
-      WHERE a.id=? AND a.company_id=?`).bind(facts.userId,facts.targetId,facts.companyId).first<{
+readHrPayrollAdvances1:(facts:{userId:string;targetId:string;companyId:string;})=>attachAdvanceScope<{
       company_id: string;
       version: number;
       status: string;
@@ -118,13 +97,8 @@ readHrPayrollAdvances1:(facts:{userId:string;targetId:string;companyId:string;})
       branch_id: string | null;
       department_id: string | null;
       is_self: number;
-    }>(),
-readHrPayrollFinalPayPreparations1:(facts:{targetId:string;companyId:string;})=>db.prepare(`SELECT fp.company_id,fp.version,fp.status,t.assignee_id,t.completed_by,t.clearance_type,
-        e.branch_id,e.department_id
-      FROM hr_payroll_final_pay_preparations fp
-      JOIN people_preparation_tasks t ON t.id=fp.task_id AND t.company_id=fp.company_id
-      JOIN hr_engagements e ON e.id=fp.engagement_id AND e.company_id=fp.company_id
-      WHERE fp.id=? AND fp.company_id=?`).bind(facts.targetId,facts.companyId).first<{
+    }>(db,facts.userId,facts.targetId,facts.companyId),
+readHrPayrollFinalPayPreparations1:(facts:{targetId:string;companyId:string;})=>attachFinalPayScope<{
       company_id: string;
       version: number;
       status: string;
@@ -133,7 +107,7 @@ readHrPayrollFinalPayPreparations1:(facts:{targetId:string;companyId:string;})=>
       clearance_type: import("@erpx/people-payroll-ui/lib/retirement").ClearanceKind;
       branch_id: string | null;
       department_id: string | null;
-    }>(),
+    }>(db,facts.targetId,facts.companyId),
 readHrPeople2:(facts:{userId:string;targetId:string;companyId:string;})=>db.prepare(`SELECT p.company_id,p.version,NULL::text branch_id,NULL::text department_id,p.status,
         CASE WHEN EXISTS(SELECT 1 FROM hr_people h JOIN hr_engagements e ON e.person_id=h.id AND e.company_id=h.company_id WHERE h.company_id=p.company_id AND h.user_id=? AND h.status='active' AND h.merged_into_id IS NULL AND e.status='active') THEN 1 ELSE 0 END is_employee
       ${benefitsFinalSources.attachments_sensitive_facts_benefit_plans_p_from} WHERE p.id=? AND p.company_id=?`).bind(facts.userId,facts.targetId,facts.companyId).first<{

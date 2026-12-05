@@ -61,7 +61,7 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
       'people-payroll.ts': 1, 'workflow-projection-source.ts': 1,
       'payroll-readiness.ts': 0, 'expense-ai-purchases.ts': 1,
       'work-report-candidates.ts': 1, 'technology-provisioning-projection.ts': 1,
-      'people-iam-purchases.ts': 5, 'leave-self-service.ts': 2,
+      'people-iam-purchases.ts': 0, 'leave-self-service.ts': 2,
       'people-evaluation-ai.ts': 1, 'people-evaluation-read.ts': 0,
       'project-worker-startup-state.ts': 1, 'expense-drafts.ts': 2,
       'calendar-commands-facts.ts': 1,
@@ -96,6 +96,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1387);
-    expect(total).toBe(867);
+    expect(total).toBe(834);
   });
 });

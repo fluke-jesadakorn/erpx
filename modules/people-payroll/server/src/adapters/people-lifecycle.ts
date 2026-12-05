@@ -1,7 +1,6 @@
-import { PP_LOCK_LIFECYCLE_CASE_PENDING_REVIEW, PP_LOCK_LIFECYCLE_CASE_ROW, PP_LOCK_LIFECYCLE_GRANT_ROW, PP_LOCK_LIFECYCLE_PACKAGE_ROW, lifecycleGrantUnassigned, lifecyclePersonUserOk, lifecyclePersonUserSame, lifecyclePositionEngagements, lifecyclePreparationTasks, lifecyclePublishedPackage, lifecycleRevisionByKey, ppLockRows } from './pp-read-tail-r67-native';
+import { PP_GUARD_LIFECYCLE_CASE_NOOP, PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT, PP_LOCK_LIFECYCLE_CASE_PENDING_REVIEW, PP_LOCK_LIFECYCLE_CASE_ROW, PP_LOCK_LIFECYCLE_GRANT_ROW, PP_LOCK_LIFECYCLE_PACKAGE_ROW, lifecycleGrantUnassigned, lifecyclePersonUserOk, lifecyclePersonUserSame, lifecyclePositionEngagements, lifecyclePreparationTasks, lifecyclePublishedPackage, lifecycleRevisionByKey, ppLockRows } from './pp-read-tail-r67-native';
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
 import { PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL } from './pp-read-tail-r29-sources';
-import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
 import { ppRd33StarByTwoPredicates } from './pp-read-tail-r33-sources';
@@ -37,7 +36,6 @@ import { iamCommand, assertIamOwnerTransaction } from "@erpx/identity-access-ser
 import { requireFreshMfa } from "@erpx/identity-access-server/public/iam-mfa";
 import { grantInput, proposeIamReview } from "@erpx/identity-access-server/public/iam-service";
 import {validateIamGrant,insertIamGrant} from '@erpx/identity-access-server/public/iam-grants';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {organizationGuard} from '@erpx/organization-server/public/organization-graph-guard';
 import {validateStaffOrganization} from '@erpx/organization-server/public/organization';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -162,9 +160,9 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         },
         ...peopleLifecycleAuditEffects(database),
         guard37(key: string, value: "case-version", value2: (string | number)[], current: boolean) {
-            return assertion(database, key, value, current
-                ? ppRd27IdVersionStatusInGuard('people_lifecycle_cases', "'draft','waiting_it'")
-                : "?=0", value2);
+            return current
+                ? nativePpGuard(PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT, key, value, value2)
+                : nativePpGuard(PP_GUARD_LIFECYCLE_CASE_NOOP, key, value, value2);
         },
         stageSaveLifecycleEffect6(id: string, companyId: string, personId: string, engagementId: string, kind: "onboarding" | "transfer" | "offboarding" | "suspend", state: "draft" | "scheduled" | "pending_review" | "waiting_it", version: number, effectiveAt: number, value: string | null, value2: number | null, value3: string, userId: string, now: number) {
             return nativePpStatement('people_lifecycle_stmt_3')

@@ -302,7 +302,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 249);');
+    expect(registry).toContain('assert_eq!(READS.len(), 283);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
@@ -314,7 +314,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(start, g.rs).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 117);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 122);');
     expect(registry).toContain('NativeGuardStatement');
   });
 
@@ -407,7 +407,7 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(statutory).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM');
     expect(statutory).not.toContain("assertion(database");
     expect(statutory).toContain('nativePpLock(PP_LOCK_ADVISORY');
-    expect(statutory).toContain('ppRd59ThaiProfilesByCompanySql');
+    expect(statutory).toContain('thaiProfilesOptional');
 
     const overtime = src('overtime.ts');
     for (const literal of [OT_ELIGIBLE, OT_PREVIEW, OT_OVERLAP, OT_ROSTER, OT_REVIEWER, OT_RECORD, OT_CONFLICT]) expect(overtime).not.toContain(literal);

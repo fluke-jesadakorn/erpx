@@ -1,5 +1,7 @@
 import "server-only";
 import {commandReceiptPrior} from './pp-read-tail-r53-native';
+import {PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY, PP_TX_CONSTRAINTS_IMMEDIATE} from './pp-read-tail-r69-native';
+import {ppLockFirst, ppLockRows} from './pp-read-tail-r67-native';
 import { randomUUID } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
@@ -20,10 +22,7 @@ export function rosterPurchasePurpose(input: RosterCommand): CapabilityPurpose {
 
 async function requireCurrentRosterAuthority(database: SqlDatabase, actor: WorkContext, key: string) {
   const now = Date.now();
-  const assignment = await database.prepare(`SELECT id FROM assignments WHERE id=? AND user_id=? AND role=? AND company_id=?
-    AND valid_from<=? AND valid_until>? AND revoked_at IS NULL
-    AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) FOR SHARE`)
-    .bind(actor.assignmentId, actor.userId, actor.role, actor.companyId, now, now, actor.branchId, actor.branchId).first();
+  const assignment = await ppLockFirst(PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY, [actor.assignmentId, actor.userId, actor.role, actor.companyId, now, now, actor.branchId, actor.branchId], database, actor.companyId);
   if (!assignment) throw new ApiError(403, "ROSTER_ACCESS_CHANGED", "Choose a current roster assignment.");
   await database.batch([...workContextGuards(database, actor, key), ...iamMutationGuards(database, actor, key), clearWorkflowCommandAssertions(database, key)]);
 }
@@ -65,7 +64,7 @@ export async function withRosterPurchasedTransaction<Result>(owner: SqlDatabase,
       await transaction.batch(boundary.before);
       await requireCurrentRosterAuthority(transaction, actor, key);
       const result = await run(transaction);
-      await transaction.prepare("SET CONSTRAINTS ALL IMMEDIATE").run();
+      await ppLockRows(PP_TX_CONSTRAINTS_IMMEDIATE, [], transaction, actor.companyId);
       await requireCurrentRosterAuthority(transaction, actor, key);
       const observations = await transaction.batch([...boundary.after, clearWorkflowCommandAssertions(transaction, key)]);
       boundary.observe?.(observations);
@@ -99,7 +98,7 @@ export async function withRosterCoveragePurchasedTransaction<Result>(owner: SqlD
         }
         return access.settleExisting;
       });
-      await transaction.prepare("SET CONSTRAINTS ALL IMMEDIATE").run();
+      await ppLockRows(PP_TX_CONSTRAINTS_IMMEDIATE, [], transaction);
       const observations = await transaction.batch(boundaries.flatMap(({key, boundary}) => [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]));
       boundaries[0]?.boundary.observe?.(observations);
       return result;

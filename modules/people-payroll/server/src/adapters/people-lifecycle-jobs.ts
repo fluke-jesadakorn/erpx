@@ -1,6 +1,6 @@
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { PP_LOCK_LIFECYCLE_CASE_CLAIM, PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW, PP_LOCK_LIFECYCLE_PERSON_ROW, PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM, PP_LOCK_LIFECYCLE_WORKER_TRY, lifecycleCaseSourceImage, ppLockRows } from './pp-read-tail-r67-native';
+import { PP_LOCK_LIFECYCLE_CASE_CLAIM, PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW, PP_LOCK_LIFECYCLE_PERSON_ROW, PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM, PP_LOCK_LIFECYCLE_WORKER_TRY, lifecycleCaseSourceImage, lifecyclePayrollDate, ppLockRows } from './pp-read-tail-r67-native';
 import { lifecycleJobSaved, lifecycleCompensationExists, lifecyclePriorPolicy, lifecycleCaseActive } from './pp-read-tail-r66-native';
 import {projectWorkerJobPreflight,projectWorkerJobMarkedPredicate,projectWorkerJobSourceLocks,prepareProjectWorkerJob} from '@erpx/people-payroll-server/adapters/project-worker-startup-jobs';
 import { drainOrganizationDrafts } from "@erpx/organization-server/public/organization-drafts";
@@ -46,7 +46,7 @@ function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
         applyEffect10(company_id: string, person_id: string, effective_at: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_3', [company_id, person_id, effective_at]); },
         applyEffect11(...args) { return lifecycleIdentityEffects(client).applyEffect11(...args); },
         applyEffect12(id: string) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_4', [id]); },
-        applyEffect13(value: string) { return client.query<Record<string, unknown>>("SELECT set_config('erpx.payroll_assignment_date',$1,true)", [value]); },
+        applyEffect13(value: string) { return lifecyclePayrollDate(database, value).then(result => ({ rows: result.results, rowCount: result.results.length })); },
         applyEffect14(engagement_id: string, id: unknown, value: unknown, value2: unknown, level_id: unknown, manager: string | null, title: unknown, now: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_5', [engagement_id, id, value, value2, level_id, manager, title, now]); },
         readPay(...args) { return lifecycleOrganizationFacts(client).readPay(...args); },
         readExisting(engagement_id: string) { return lifecycleCompensationExists<Record<string, unknown>>(database, engagement_id).then(result => ({ rows: result.results, rowCount: result.results.length })); },

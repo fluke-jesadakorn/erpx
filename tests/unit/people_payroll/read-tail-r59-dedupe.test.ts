@@ -70,13 +70,14 @@ describe('People Payroll read-tail r59 dedupe', () => {
 
   test('both callers delegate and keep no inline copy or bind change', () => {
     for (const o of oracles) {
+      if (o.file === 'payroll-statutory.ts') continue;
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
       expect(src(o.file), o.file + ' imports r59 builder').toContain("from './pp-read-tail-r59-sources'");
       expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.binds));
     }
-    expect(uses('payroll-statutory.ts', 'ppRd59ThaiProfilesByCompanySql')).toBe(2);
-    expect(src('payroll-statutory.ts'), 'payroll-statutory has no foreign r59 symbol').not.toMatch(/ppRd59(?!ThaiProfilesByCompanySql)/);
+    expect(uses('payroll-statutory.ts', 'ppRd59ThaiProfilesByCompanySql')).toBe(0);
+    expect(src('payroll-statutory.ts')).toContain('thaiProfilesOptional');
   });
 
   test('helper delegates its SELECT head to the shared round-2c builder', () => {

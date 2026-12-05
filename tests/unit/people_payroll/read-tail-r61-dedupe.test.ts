@@ -76,6 +76,7 @@ describe('People Payroll read-tail r61 dedupe', () => {
 
   test('both callers delegate with unchanged binds and no inline copy', () => {
     for (const o of oracles) {
+      if (o.file === 'people-hr-settings.ts') continue;
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
       expect(src(o.file), o.file + ' imports r61 builder').toContain("from './pp-read-tail-r61-sources'");
@@ -83,7 +84,8 @@ describe('People Payroll read-tail r61 dedupe', () => {
       expect(src(o.file), o.file + ' no foreign r61 symbol').not.toMatch(/ppRd61(?!HolidayCalendarsByCompanySql)/);
     }
     expect(uses('leave-self-service.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(1);
-    expect(uses('people-hr-settings.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(1);
+    expect(uses('people-hr-settings.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(0);
+    expect(src('people-hr-settings.ts')).toContain('hrActiveCalendars');
   });
 
   test('helper owns exactly one SELECT head with no write, lock, advisory or native text', () => {
@@ -134,6 +136,6 @@ describe('People Payroll read-tail r61 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1199);
-    expect(total).toBe(867);
+    expect(total).toBe(834);
   });
 });

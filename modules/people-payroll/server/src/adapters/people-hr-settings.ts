@@ -22,20 +22,21 @@ import { staffSettings } from "@erpx/operations-server/public/staff-settings";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { createPeopleHrApplication, type PeopleHrRepository } from '@erpx/people-payroll-server/application/people-hr-settings';
+import { hrActiveCalendars, hrActivePolicies, hrAssignments, hrFutureLeaves, hrHolidays } from './pp-read-tail-r69-native';
 import type { PeopleHrTopic } from '@erpx/people-payroll-server/domain/people-hr-settings';
 export { peopleHrTopics } from '@erpx/people-payroll-server/domain/people-hr-settings';
 export type { PeopleHrTopic } from '@erpx/people-payroll-server/domain/people-hr-settings';
 function application() {
     let write: SqlDatabase;
     let lane8Actor: Lane8Actor | undefined;
-    const repository: PeopleHrRepository = { holidays: (companyId: string) => write.prepare("SELECT h.id,h.calendar_id,h.holiday_date,h.name FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id WHERE c.company_id=? ORDER BY h.holiday_date,h.name").bind(companyId).all<{
+    const repository: PeopleHrRepository = { holidays: (companyId: string) => hrHolidays<{
             id: string;
             calendar_id: string;
             holiday_date: string;
             name: string;
-        }>(),
+        }>(write, companyId),
         engagement: (engagementId: string, companyId: string, value: string | null, _value2: string | null, value3: string | null, _value4: string | null) => readHrEngagement(write, companyId, engagementId, value, value3, lane8Actor),
-        assignments: (companyId: string, engagementId: string) => write.prepare("SELECT a.id,a.policy_version_id,a.holiday_calendar_id,a.effective_from,a.effective_to,a.version,p.name policy,p.workweek_json,p.timezone,c.name calendar FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id LEFT JOIN leave_holiday_calendars c ON c.id=a.holiday_calendar_id WHERE a.company_id=? AND a.engagement_id=? ORDER BY a.effective_from DESC").bind(companyId, engagementId).all<{
+        assignments: (companyId: string, engagementId: string) => hrAssignments<{
             id: string;
             policy_version_id: string;
             holiday_calendar_id: string | null;
@@ -46,24 +47,24 @@ function application() {
             workweek_json: number[] | string;
             timezone: string;
             calendar: string | null;
-        }>(),
-        policies: (companyId: string) => write.prepare(ppRd43ActiveLeavePolicyProjection('id,name,version,effective_from')).bind(companyId).all<{
+        }>(write, companyId, engagementId),
+        policies: (companyId: string) => hrActivePolicies<{
             id: string;
             name: string;
             version: number;
             effective_from: string;
-        }>(),
-        calendars: (companyId: string) => write.prepare(ppRd61HolidayCalendarsByCompanySql(' AND active=true ORDER BY name')).bind(companyId).all<{
+        }>(write, companyId),
+        calendars: (companyId: string) => hrActiveCalendars<{
             id: string;
             name: string;
-        }>(),
+        }>(write, companyId),
         eligibility: (engagementId: string, companyId: string) => readHrEligibility(write, companyId, engagementId, lane8Actor),
         affectedPeople: (companyId: string, encoded: string, value: string | null, _value2: string | null, value3: string | null, _value4: string | null) => readHrAffectedPeople(write, companyId, JSON.parse(encoded) as string[], value, value3, lane8Actor),
         futureShifts: (companyId: string, encoded: string, now: number) => readHrFutureShifts(write, companyId, JSON.parse(encoded) as string[], now, lane8Actor),
-        futureLeaves: (companyId: string, today: string, companyId2: string, encoded: string) => write.prepare("SELECT coalesce(l.person_id,e.person_id) person_id,count(*)::int total FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=? AND l.state='approved' AND coalesce(l.end_date::date,l.start_date::date+(l.days::int-1))>=?::date AND coalesce(l.person_id,e.person_id) IN (SELECT person_id FROM hr_engagements WHERE company_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))) GROUP BY coalesce(l.person_id,e.person_id)").bind(companyId, today, companyId2, encoded).all<{
+        futureLeaves: (companyId: string, today: string, companyId2: string, encoded: string) => hrFutureLeaves<{
             person_id: string;
             total: number;
-        }>(),
+        }>(write, companyId, today, companyId2, encoded),
         currentPolicies: (companyId: string, encoded: string, today: string, _today2: string) => readHrCurrentPolicies(write, companyId, JSON.parse(encoded) as string[], today, lane8Actor),
         payGroups: (companyId: string, encoded: string) => readHrPayGroups(write, companyId, JSON.parse(encoded) as string[], lane8Actor) };
     return createPeopleHrApplication({ clock: { now: Date.now }, repository, prepare: async (actor) => { write = (await holdingResources(actor.holdingId)).write; lane8Actor = actor; }, companyAuthority: actor => requireCompanyAuthority(write, actor), staffSettings: actor => staffSettings(write, actor), defaults: actor => defaultCatalog(write, actor), leave: leaveAdministration, payrollOptions: nativePayGroups, organization: actor => organizationOverview(write, actor), templates: actor => peopleTemplatesData(write as PostgresDatabase, iamActorFromWork(actor)), lifecycle: actor => peopleLifecycleData(write, actor), iam: actor => iamOverview(write as PostgresDatabase, iamActorFromWork(actor)), directoryOptions });

@@ -12,6 +12,8 @@ import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_GUARD_EXPENSE_AI_EXISTS} from './pp-read-tail-r69-native';
 import {approvalView} from '@erpx/workflow-server/public/approval-planning';
 import { expenseRoleUsers } from "@erpx/people-payroll-server/adapters/expense-routing";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -83,13 +85,7 @@ export async function expenseAiSource(
   return {
     ...source,
     guards: (key: string) => [
-      assertion(
-        db,
-        key,
-        "ai-claim-source",
-        "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_stage=? AND version=? AND cancelled_at IS NULL)",
-        [id, companyId, claim.workflow_stage, claim.version],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_AI_EXISTS, key, "ai-claim-source", [id, companyId, claim.workflow_stage, claim.version]),
       ...(payment
         ? [
             assertion(

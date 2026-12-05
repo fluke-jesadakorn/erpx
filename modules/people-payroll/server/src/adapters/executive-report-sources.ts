@@ -7,8 +7,9 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { type PreviewAssignmentRow } from '@erpx/platform-runtime-server/public/executive/report-contract';
+import { execPreviewAssignment, execReportAccess } from './pp-read-tail-r69-native';
 export function executiveReportSources(database: SqlDatabase) {
-    return { readReportAccessEffect(companyId: string, userId: string) { return database.prepare("SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) LIMIT 1").bind(companyId, userId).first(); }, readReportLibraryAccessSetup(now: number, now2: number, now3: number, companyId: string) {
+    return { readReportAccessEffect(companyId: string, userId: string) { return execReportAccess(database, companyId, userId); }, readReportLibraryAccessSetup(now: number, now2: number, now3: number, companyId: string) {
             return database.prepare(`SELECT DISTINCT p.id,p.legal_name name,l.level_number level,
     EXISTS(SELECT 1 ${identityaccessFinalSources.executive_report_sources_assignments_a_from} WHERE a.company_id=p.company_id AND a.user_id=p.user_id AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND iam_role_allows(a.role,a.company_id,'executive.access') AND iam_role_allows(a.role,a.company_id,'executive.report.create')) ready
     FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id ${organizationFinalSources.executive_report_sources_staff_levels_l_join} ON l.id=e.level_id AND l.company_id=e.company_id
@@ -33,10 +34,7 @@ export function executiveReportSources(database: SqlDatabase) {
                 legal_name: string;
             }>();
         }, guard21(key: string, value: "share-recipient", recipientId: string, companyId: string, now: number, companyId2: string, recipientId2: string, now2: number, now3: number, now4: number) { return assertion(database, key, value, `iam_principal_active(?,?,?) AND EXISTS(SELECT 1 ${identityaccessFinalSources.executive_report_sources_assignments_from} WHERE company_id=? AND user_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?))`, [recipientId, companyId, now, companyId2, recipientId2, now2, now3, now4]); }, readRecipientPreviewAssignmentsEffect(companyId: string, recipientId: string, now: number) {
-            return database.prepare(`SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id
-    WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'
-      AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
-      AND iam_principal_active(p.user_id,p.company_id,?) LIMIT 1`).bind(companyId, recipientId, now).first();
+            return execPreviewAssignment(database, companyId, recipientId, now);
         }, readRecipientPreviewContextRecipient(companyId: string, recipientId: string) {
             return database.prepare(ppRd42ActivePersonPoint("legal_name","hr_people","company_id","user_id")).bind(companyId, recipientId).first<{
                 legal_name: string;

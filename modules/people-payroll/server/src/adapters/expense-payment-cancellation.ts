@@ -1,6 +1,8 @@
 import 'server-only';
 import { ppRd29FinanceExpenseTreasurySql } from './pp-read-tail-r29-sources';
 import { PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW, PP_LOCK_EXPENSE_ROW, ppLockFirst } from './pp-lock-tail-r68-native';
+import { PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT, PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT } from './pp-read-tail-r69-native';
+import { nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { nativePeopleBatchA } from '@erpx/collaboration-server/public/native/native-people-batch-a';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -59,8 +61,8 @@ function nativeCancellation(database:SqlDatabase){
    });
    return expenseMutation({id,expenseId,status:'cancelled' as const,version:input.expectedVersion+1,expenseVersion:input.expenseVersion,reason:input.reason,paymentNotExecuted:true as const},[
     staffGuard(database,key,actor.companyId,actor.userId),authority.guard(key),
-    assertion(database,key,'payment-cancel-parent','EXISTS(SELECT 1 FROM finance_expenses e WHERE id=? AND company_id=? AND version=? AND to_jsonb(e)=?::jsonb)',[expenseId,actor.companyId,input.expenseVersion,source.expense]),
-    assertion(database,key,'payment-cancel-draft',"EXISTS(SELECT 1 FROM expense_payment_drafts d WHERE id=? AND company_id=? AND expense_id=? AND version=? AND status='draft' AND payment_id IS NULL AND to_jsonb(d)=?::jsonb)",[id,actor.companyId,expenseId,input.expectedVersion,source.draft]),
+    nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT,key,'payment-cancel-parent',[expenseId,actor.companyId,input.expenseVersion,source.expense]),
+    nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT,key,'payment-cancel-draft',[id,actor.companyId,expenseId,input.expectedVersion,source.draft]),
     assertion(database,key,'payment-cancel-native',nativeSource,[id,actor.companyId]),assertion(database,key,'payment-cancel-treasury',independent,independentArgs),
     await nativePeopleBatchA(database).cancelPayment({companyId:actor.companyId,now,id,expectedVersion:input.expectedVersion}),
    ]);

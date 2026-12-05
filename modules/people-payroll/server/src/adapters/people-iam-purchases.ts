@@ -1,6 +1,7 @@
 import {ppRd36NumberedTwoPred} from './pp-read-tail-r36-sources';
 import {ppRd39NumberedThreePred} from './pp-read-tail-r39-sources';
 import {nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID} from './native-people-payroll-read';
+import {iamAccessPackage, iamAssignmentActive, iamCaseGrants, iamCaseImage, iamCaseKindCompany, iamCaseKindId, iamOrgPosition, iamPackageRevisions, iamPositionPackage} from './pp-read-tail-r69-native';
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
@@ -51,8 +52,9 @@ async function prepare(client:PoolClient,actor:IamActor,key:string,capability:st
  return async()=>{if(identity&&JSON.stringify(await identity())!==originalIdentity)throw new ApiError(409,"PEOPLE_IAM_SOURCE_CHANGED","The original People source changed.");expected=JSON.stringify(await source());};
 }
 function lifecycleSource(client:PoolClient,companyId:string,caseId:string){
- const identity=async()=>(await client.query("SELECT to_jsonb(c)-'status'-'version'-'updated_at'-'last_error'-'attempts'-'next_attempt_at' source FROM people_lifecycle_cases c WHERE c.company_id=$1 AND c.id=$2",[companyId,caseId])).rows[0]?.source??null;
- const source=async()=>({case:await identity(),grants:(await client.query("SELECT to_jsonb(g) source FROM people_lifecycle_grants g WHERE g.company_id=$1 AND g.case_id=$2 ORDER BY g.id",[companyId,caseId])).rows.map(r=>r.source)});
+ const database=transactionDatabase(client);
+ const identity=async()=>(await iamCaseImage<{source:string}>(database,companyId,caseId))?.source??null;
+ const source=async()=>({case:await identity(),grants:(await iamCaseGrants<{source:string}>(database,companyId,caseId)).results.map(r=>r.source)});
  return {identity,source};
 }
 export async function preparePeopleIamCommand(client:PoolClient,actor:IamActor,key:string,operation:string,input:unknown){
@@ -61,14 +63,14 @@ export async function preparePeopleIamCommand(client:PoolClient,actor:IamActor,k
  const value=input as Record<string,unknown>;
  if(operation.startsWith("people.package.")){
   const packageInput=value.input as Record<string,unknown>,id=String(packageInput.id??`package-${key}`);
-  return prepare(client,actor,key,"foundation.identity","new-work",async()=>({package:(await client.query(ppRd36NumberedTwoPred("*", "people_access_packages", "company_id", "id"),[actor.companyId,id])).rows[0]??null,revisions:(await client.query("SELECT * FROM people_package_revisions WHERE company_id=$1 AND package_id=$2 ORDER BY revision",[actor.companyId,id])).rows}));
+  return prepare(client,actor,key,"foundation.identity","new-work",async()=>({package:await iamAccessPackage<Record<string,unknown>>(database,actor.companyId,id),revisions:(await iamPackageRevisions<Record<string,unknown>>(database,actor.companyId,id)).results}));
  }
  if(operation.startsWith("people.position.")){
   const id=String(value.positionId);
-  return prepare(client,actor,key,"foundation.identity",operation.endsWith("preview")?"history":"new-work",async()=>({position:(await client.query(ppRd36NumberedTwoPred("*", "organization_positions", "company_id", "id"),[actor.companyId,id])).rows[0]??null,binding:(await client.query(ppRd36NumberedTwoPred("*", "people_position_packages", "company_id", "position_id"),[actor.companyId,id])).rows[0]??null,package:(await client.query(ppRd39NumberedThreePred("*","people_package_revisions","company_id","package_id","revision"),[actor.companyId,value.packageId,value.revision])).rows[0]??null}));
+  return prepare(client,actor,key,"foundation.identity",operation.endsWith("preview")?"history":"new-work",async()=>({position:await iamOrgPosition<Record<string,unknown>>(database,actor.companyId,id),binding:await iamPositionPackage<Record<string,unknown>>(database,actor.companyId,id),package:(await client.query(ppRd39NumberedThreePred("*","people_package_revisions","company_id","package_id","revision"),[actor.companyId,value.packageId,value.revision])).rows[0]??null}));
  }
  if(operation==="people.lifecycle.request-access"){
-  const id=String(value.id),row=(await client.query(ppRd36NumberedTwoPred("kind", "people_lifecycle_cases", "company_id", "id"),[actor.companyId,id])).rows[0];
+  const id=String(value.id),row=await iamCaseKindCompany<{kind:string}>(database,actor.companyId,id);
   if(!row)throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The lifecycle source was not found in this Company.");
   const source=lifecycleSource(client,actor.companyId,id);
   return prepare(client,actor,key,"people.lifecycle",["offboarding","suspend"].includes(row.kind)?"settle-existing":"new-work",source.source,source.identity);
@@ -81,11 +83,11 @@ export async function preparePeopleLifecycleIamReview(client:PoolClient,actor:Ia
  const database=transactionDatabase(client);await database.batch(companyPurchaseReadLocks(database,actor.companyId));
  const row=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;
  if(!row||!String(row.kind).startsWith("people.lifecycle."))return;
- const caseId=String(row.payload.caseId),actual=(await client.query(ppRd36NumberedTwoPred("kind", "people_lifecycle_cases", "id", "company_id"),[caseId,actor.companyId])).rows[0];
+ const caseId=String(row.payload.caseId),actual=await iamCaseKindId<{kind:string}>(database,caseId,actor.companyId);
  if(!actual)throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The lifecycle source was not found in this Company.");
  const original=lifecycleSource(client,actor.companyId,caseId),review=async()=>(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;
  return prepare(client,actor,key,"people.lifecycle",decision==="reject"||["offboarding","suspend"].includes(actual.kind)?"settle-existing":"new-work",async()=>({review:await review(),...await original.source()}),async()=>({case:await original.identity(),review:await review()}),decision!=="approve"?undefined:async()=>{
-  const current=await client.query(`SELECT 1 FROM assignments a WHERE a.id=$1 AND a.company_id=$2 AND a.user_id=$3 AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'iam.manage')`,[row.payload.authorizingAssignmentId,actor.companyId,row.created_by]);
-  if(!current.rowCount)throw new ApiError(403,"PEOPLE_IAM_PROPOSER_CHANGED","The original requester's authority changed before completion.");
+  const current=await iamAssignmentActive(database,String(row.payload.authorizingAssignmentId),actor.companyId,String(row.created_by));
+  if(!current)throw new ApiError(403,"PEOPLE_IAM_PROPOSER_CHANGED","The original requester's authority changed before completion.");
  });
 }

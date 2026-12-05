@@ -66,6 +66,9 @@ pub const PP_LOCK_TABLE_PROJECT_STARTUP: &str = "pp_lock_table_project_startup";
 pub const PP_LOCK_TABLE_QUEUED_AUTHORITY: &str = "pp_lock_table_queued_authority";
 pub const PP_LOCK_TABLE_TALENT_PACKAGE: &str = "pp_lock_table_talent_package";
 
+pub const PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY: &str = "pp_lock_roster_assignment_authority";
+pub const PP_TX_CONSTRAINTS_IMMEDIATE: &str = "pp_tx_constraints_immediate";
+
 pub const PP_TX_SERIALIZABLE_BEGIN: &str = "pp_tx_serializable_begin";
 pub const PP_TX_REPEATABLE_READ_BEGIN: &str = "pp_tx_repeatable_read_begin";
 pub const PP_TX_COMMIT: &str = "pp_tx_commit";
@@ -357,6 +360,16 @@ const LOCKS: &[NativeLockStatement] = &[
         bind_count: 0,
     },
     NativeLockStatement {
+        kind: PP_LOCK_ROSTER_ASSIGNMENT_AUTHORITY,
+        sql: "SELECT id FROM assignments WHERE id=? AND user_id=? AND role=? AND company_id=? AND valid_from<=? AND valid_until>? AND revoked_at IS NULL AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) FOR SHARE",
+        bind_count: 8,
+    },
+    NativeLockStatement {
+        kind: PP_TX_CONSTRAINTS_IMMEDIATE,
+        sql: "SET CONSTRAINTS ALL IMMEDIATE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
         kind: PP_TX_SERIALIZABLE_BEGIN,
         sql: "BEGIN ISOLATION LEVEL SERIALIZABLE",
         bind_count: 0,
@@ -388,7 +401,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 59);
+        assert_eq!(LOCKS.len(), 61);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")
@@ -403,6 +416,7 @@ mod tests {
                     | "BEGIN ISOLATION LEVEL REPEATABLE READ"
                     | "COMMIT"
                     | "ROLLBACK"
+                    | "SET CONSTRAINTS ALL IMMEDIATE"
             );
             assert!(select_lock || table_lock || transaction, "{}", lock.kind);
             assert!(!upper.contains("INSERT"));

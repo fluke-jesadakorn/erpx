@@ -1,5 +1,5 @@
-import { ppRd59ThaiProfilesByCompanySql } from './pp-read-tail-r59-sources';
 import { thaiStatutoryEmployees } from './pp-read-tail-r65-native';
+import { thaiProfilesEffective, thaiProfilesOptional } from './pp-read-tail-r67-native';
 import {
     PP_GUARD_THAI_ENGAGEMENT_VERSION,
     PP_GUARD_THAI_PROFILE_APPROVED,
@@ -50,9 +50,9 @@ function application(provided?: SqlDatabase) {
         guardNonOverlappingApproval(key: string, value: "overlap", engagement_id: string, companyId: string, tax_year: number, effective_to: string, effective_from: string) { return nativePpGuard(PP_GUARD_THAI_PROFILE_OVERLAP, key, value, [engagement_id, companyId, tax_year, effective_to, effective_from]); },
         decideProfile(status: "approved" | "superseded", status2: "approved" | "superseded", userId: string, now: number, id: string, companyId: string) { return payrollStatutory(database).decideProfile({ status, status2, userId, now, id, companyId }); },
         ...payrollStatutoryDecisionEffects(()=>database),
-        profiles(companyId: string, value: string | null, value2: string | null) { return database.prepare(ppRd59ThaiProfilesByCompanySql(" AND (?::text IS NULL OR engagement_id=?) ORDER BY created_at DESC,id")).bind(companyId, value, value2).all(); },
+        profiles(companyId: string, value: string | null, value2: string | null) { return thaiProfilesOptional(database, companyId, value, value2); },
         employees(companyId: string) { return thaiStatutoryEmployees(database, companyId); },
-        employeeProfiles(company_id: string, engagementId: string, year: number, pay_date: string | undefined, pay_date2: string | undefined) { return database.prepare(ppRd59ThaiProfilesByCompanySql(" AND engagement_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?")).bind(company_id, engagementId, year, pay_date, pay_date2).all<Profile>(); },
+        employeeProfiles(company_id: string, engagementId: string, year: number, pay_date: string | undefined, pay_date2: string | undefined) { return thaiProfilesEffective<Profile>(database, company_id, engagementId, year, pay_date, pay_date2); },
         priorItems(company_id: string, engagementId: string, opening_through_date: string, pay_date: string | undefined, id: string, value: string) {
             return thaiPayrollPriorItems<PriorItem>(database, company_id, engagementId, opening_through_date, pay_date, id, value);
         },

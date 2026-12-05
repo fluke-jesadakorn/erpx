@@ -69,7 +69,7 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     expect(src('payroll-readiness.ts')).not.toContain("EXISTS(SELECT 1 FROM hr_payroll_advance_repayments WHERE id=? AND version=? AND status IN ('open','reserved'))");
     expect(uses('payroll-readiness.ts', 'ppRd27IdVersionStatusInGuard')).toBe(0);
     expect(src('people-lifecycle.ts')).not.toContain("EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND version=? AND status IN ('draft','waiting_it'))");
-    expect(uses('people-lifecycle.ts', 'ppRd27IdVersionStatusInGuard')).toBe(2);
+    expect(uses('people-lifecycle.ts', 'ppRd27IdVersionStatusInGuard')).toBe(0);
 
     expect(src('workflow-projection-source.ts')).not.toContain('SELECT state,version,company_id,branch_id,department_id FROM overtime_requests WHERE id=?');
     expect(src('workflow-projection-source.ts')).not.toContain('SELECT state,version,company_id,branch_id,department_id FROM leave_requests WHERE id=?');
@@ -116,6 +116,6 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1443);
-    expect(total).toBe(867);
+    expect(total).toBe(834);
   });
 });

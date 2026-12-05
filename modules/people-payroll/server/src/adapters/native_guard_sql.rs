@@ -127,6 +127,13 @@ pub const PP_GUARD_READINESS_RUN_PREVIEW: &str = "pp_guard_readiness_run_preview
 
 /// Native successors of the fixed hire-handoff person guards. Each keeps the
 /// exact retired condition and positional binds.
+pub const PP_GUARD_EXPENSE_AI_EXISTS: &str = "pp_guard_expense_ai_exists";
+pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT: &str = "pp_guard_expense_payment_cancel_parent";
+pub const PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT: &str = "pp_guard_expense_payment_cancel_draft";
+
+pub const PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT: &str = "pp_guard_lifecycle_case_version_current";
+pub const PP_GUARD_LIFECYCLE_CASE_NOOP: &str = "pp_guard_lifecycle_case_noop";
+
 pub const PP_GUARD_HIRE_EMAIL_RECONCILE: &str = "pp_guard_hire_email_reconcile";
 pub const PP_GUARD_HIRE_PERSON_VERSION: &str = "pp_guard_hire_person_version";
 
@@ -730,6 +737,31 @@ const GUARDS: &[NativeGuardStatement] = &[
         bind_count: 4,
     },
     NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_AI_EXISTS,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND workflow_stage=? AND version=? AND cancelled_at IS NULL)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_CANCEL_PARENT,
+        condition: "EXISTS(SELECT 1 FROM finance_expenses e WHERE id=? AND company_id=? AND version=? AND to_jsonb(e)=?::jsonb)",
+        bind_count: 4,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_EXPENSE_PAYMENT_CANCEL_DRAFT,
+        condition: "EXISTS(SELECT 1 FROM expense_payment_drafts d WHERE id=? AND company_id=? AND expense_id=? AND version=? AND status='draft' AND payment_id IS NULL AND to_jsonb(d)=?::jsonb)",
+        bind_count: 5,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_LIFECYCLE_CASE_VERSION_CURRENT,
+        condition: "EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND version=? AND status IN ('draft','waiting_it'))",
+        bind_count: 2,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_LIFECYCLE_CASE_NOOP,
+        condition: "?=0",
+        bind_count: 1,
+    },
+    NativeGuardStatement {
         kind: PP_GUARD_HIRE_EMAIL_RECONCILE,
         condition: "NOT EXISTS(SELECT 1 FROM hr_people WHERE company_id=? AND lower(email)=lower(?) AND id<>?)",
         bind_count: 3,
@@ -751,10 +783,10 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 117);
+        assert_eq!(GUARDS.len(), 122);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
-            assert!(upper.contains("SELECT"));
+            assert!(upper.contains("SELECT") || upper == "?=0");
             assert!(!upper.contains("INSERT"));
             assert!(!upper.contains("UPDATE"));
             assert!(!upper.contains("DELETE"));
