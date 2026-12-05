@@ -68,7 +68,7 @@ describe('Inventory read-tail r37 attachment-owner version guards', () => {
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
     expect(src('attachment-read-sources.ts')).toContain('INVENTORY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(src('maintenance-settlement-sources.ts')).toContain(
-      'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
+      'INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES',
     );
     expect(shared).not.toMatch(lockRe);
   });

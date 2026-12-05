@@ -6,6 +6,7 @@ import {initialPhysicalStockCountSourceRows,initialPhysicalStockMarkedRows} from
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import "server-only";
 import {landedCostPurchaseSourceRows,landedCostSourceReadLocks} from "@erpx/inventory-server/adapters/landed-cost-purchases";
+import {INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,nativeInventoryLockContract} from './native-inventory-lock';
 import {qualityDisposalCountRows} from "@erpx/inventory-server/adapters/quality-count-purchases";
 import {qualityPurchaseSourceReadLocks} from "@erpx/quality-server/public/purchase-sources";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -48,7 +49,7 @@ const initialPhysicalCountMarkedJournal=countMarkedJournalSql(initialPhysicalSto
 export const inventoryFinanceRecordSources={serviceInitialPhysicalCountJournal,serviceInitialPhysicalCountMarkedJournal,posInitialPhysicalCountJournal,posInitialPhysicalCountMarkedJournal,manufacturingInitialPhysicalCountJournal,manufacturingInitialPhysicalCountMarkedJournal,initialPhysicalCountMarkedJournal,countJournal,transitLossJournal,salesQualityCountJournal,salesInitialPhysicalCountJournal,salesCountJournal:`${salesQualityCountJournal} UNION ${salesInitialPhysicalCountJournal}`,landedCostJournal,journal:`${countJournal} UNION ${transitLossJournal} UNION (${landedCostJournal})`} as const;
 /** Relation leases precede the first business snapshot, including an absent
  * Company source. Files/Finance may then inspect stable actual relationships. */
-export function inventoryFinanceSourceReadLocks(database:SqlDatabase){return [...qualityPurchaseSourceReadLocks(database),...landedCostSourceReadLocks(database),database.prepare("LOCK TABLE inventory_transfers,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE")];}
+export function inventoryFinanceSourceReadLocks(database:SqlDatabase){return [...qualityPurchaseSourceReadLocks(database),...landedCostSourceReadLocks(database),...nativeInventoryLockContract(INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,database)];}
 
 /** Full private proof for Finance byte readers; original tables only. */
 export const manufacturingInitialPhysicalCountFinanceImages=initialPhysicalCountFinanceImagesSql(manufacturingInitialPhysicalStockSourceImages);

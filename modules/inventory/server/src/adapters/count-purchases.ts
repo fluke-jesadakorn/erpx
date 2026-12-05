@@ -3,7 +3,6 @@ import {serviceInitialPhysicalStockCountMarked,serviceCountPersistedMarker,servi
 import {posInitialPhysicalStockCountMarked,posInitialPhysicalStockCapabilities,requirePosInitialPhysicalStockHistory,withPosInitialPhysicalStockCountUnit} from '@erpx/inventory-server/adapters/pos-initial-physical-stock-count-source';
 import {manufacturingInitialPhysicalStockCountMarked,manufacturingInitialPhysicalStockCapabilities,requireManufacturingInitialPhysicalStockHistory,withManufacturingInitialPhysicalStockCountUnit} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source';
 import "server-only";
-import {scopeAllowedSql} from './read-tail-sql';
 import {initialPhysicalStockCountMarked,initialPhysicalStockCapabilities,requireInitialPhysicalStockHistory,withInitialPhysicalStockCountUnit} from "@erpx/inventory-server/adapters/initial-physical-stock-count-source";
 import {qualityDisposalCountSource} from "@erpx/inventory-server/adapters/quality-count-purchases";
 import {purchaseReplayExists} from './native-replay-probe';
@@ -21,7 +20,7 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {nativeInventoryReadFirst,INVENTORY_RD_COUNT_SOURCE_ROW} from './native-inventory-read';
+import {nativeInventoryReadFirst,INVENTORY_RD_COUNT_SCOPE_ALLOWED,INVENTORY_RD_COUNT_SOURCE_ROW} from './native-inventory-read';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
@@ -34,8 +33,7 @@ async function source(database:SqlDatabase,actor:Actor,id:string){
 }
 async function current(database:SqlDatabase,actor:Actor,key:string,permission:string){
  if(actor.departmentId||!hasPermission(actor,permission))throw new ApiError(403,"COUNT_ACCESS_CHANGED","Choose a current inventory assignment.");
- const assignment=await database.prepare(scopeAllowedSql("count_scope",permission))
-  .bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId).first<{allowed:boolean}>();
+ const assignment=await nativeInventoryReadFirst<{allowed:boolean}>(INVENTORY_RD_COUNT_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId],database);
  if(!assignment?.allowed)throw new ApiError(403,"COUNT_ACCESS_CHANGED","Choose a current inventory assignment.");
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }

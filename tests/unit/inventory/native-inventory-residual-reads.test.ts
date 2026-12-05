@@ -6,18 +6,25 @@ vi.mock('@erpx/quality-server/public/purchase-sources',()=>({qualityPurchaseSour
 import { schemaReady,inventoryRecordExists } from '../../../modules/inventory/server/src/adapters/native-scoped-field';
 import { inventoryAttachmentImage,inventoryAttachmentReadSourceLocks } from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
 import { initialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source';
-import { posInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
+import { posInitialPhysicalStockCountImage,posInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
 import { manufacturingInitialPhysicalStockCountImage,manufacturingInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
 import { serviceInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/service-initial-physical-stock-count-source';
 import { transferPurchaseSource } from '../../../modules/inventory/server/src/adapters/transfer-purchases';
 import {commerceEntrypointInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-entrypoint-facts';
 import {attachmentServiceInventoryFacts} from '../../../modules/inventory/server/src/adapters/attachments-service-facts';
 import {
+  INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES,INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES,
+  INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES,INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,
+  INVENTORY_LOCK_LANDED_COST_SOURCES,INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES,
+  INVENTORY_LOCK_POSTING_STOCK_SOURCES,nativeInventoryLockContract,
+} from '../../../modules/inventory/server/src/adapters/native-inventory-lock';
+import {
   INVENTORY_RD_SCHEMA_READY_INITIAL,INVENTORY_RD_SCHEMA_READY_MANUFACTURING,INVENTORY_RD_SCHEMA_READY_POS,
   INVENTORY_RD_RECORD_EXISTS_TRANSFER,INVENTORY_RD_RECORD_EXISTS_TRANSIT,INVENTORY_RD_RECORD_EXISTS_LANDED_COST,
   INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT,INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST,INVENTORY_RD_ATTACHMENT_IMAGE_LOT,
   INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,
   INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
+  INVENTORY_RD_POS_COUNT_SOURCE_IMAGE,
   INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE,INVENTORY_RD_COMMERCE_LOT_RECORDS,
   INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,
   INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
@@ -86,6 +93,30 @@ describe('native Inventory fixed residual reads',()=>{
     expect(await manufacturingInitialPhysicalStockCountImage(db as never,{companyId:'company',branchId:'branch'},'count-1')).toBe('mfg-image');
     expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE]);
     expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
+  });
+
+  it('plans the POS source image with the original four binds',async()=>{
+    const bodies=stub([]),{db}=fakeDb([{image:'pos-image'}]);
+    expect(await posInitialPhysicalStockCountImage(db as never,{companyId:'company',branchId:'branch'},'count-1')).toBe('pos-image');
+    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_POS_COUNT_SOURCE_IMAGE]);
+    expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
+  });
+
+  it('retired the composed initial-entry clock SQL in all four count families',()=>{
+    const sites:[string,string,string][]=[
+      ['initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY','INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW'],
+      ['manufacturing-initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY','INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW'],
+      ['pos-initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY','INVENTORY_RD_INITIAL_ENTRY_POS_NEW'],
+      ['service-initial-physical-stock-count.ts','INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY','INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW'],
+    ];
+    for(const [file,history,created] of sites){
+      const text=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}`,'utf8');
+      expect(text,file).not.toContain('initialEntryClockAssignmentsSql');
+      expect(text,history).toContain(history);
+      expect(text,created).toContain(created);
+    }
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    for(const kind of sites.flatMap(([,history,created])=>[history,created])) expect(rust,kind).toContain(kind.toLowerCase());
   });
 
   it('plans the transfer and transit purchase sources with the unchanged five binds',async()=>{
@@ -197,6 +228,40 @@ describe('native Inventory caller-unit source locks',()=>{
     expect(bodies.map(body=>body.kind)).toEqual([
       INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,
     ]);
+  });
+
+  it('moved the seven fixed table locks into the owner JSON contract and Rust registry',()=>{
+    const plans=JSON.parse(readFileSync(`${root}/modules/inventory/server/src/adapters/inventory-lock-plans.json`,'utf8')) as Record<string,string>;
+    expect(plans).toEqual({
+      [INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES]:'LOCK TABLE inventory_order_reservations,inventory_fulfillment_lot_allocations,inventory_lots,inventory_lot_balances IN SHARE ROW EXCLUSIVE MODE',
+      [INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES]:'LOCK TABLE inventory_order_reservations,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE',
+      [INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES]:'LOCK TABLE inventory_counts,inventory_adjustment_moves,inventory_transfers,inventory_transfer_moves,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE',
+      [INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES]:'LOCK TABLE inventory_transfers,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE',
+      [INVENTORY_LOCK_LANDED_COST_SOURCES]:'LOCK TABLE inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events IN SHARE MODE',
+      [INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES]:'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
+      [INVENTORY_LOCK_POSTING_STOCK_SOURCES]:'LOCK TABLE inventory_counts,inventory_ledger,inventory_lot_balances IN SHARE MODE',
+    });
+    const consumers:[string,string][]=[
+      ['commerce-attachment-sources.ts',INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES],
+      ['commerce-owner-sources.ts',INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES],
+      ['commerce-owner-sources.ts',INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES],
+      ['finance-record-sources.ts',INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES],
+      ['landed-cost-purchases.ts',INVENTORY_LOCK_LANDED_COST_SOURCES],
+      ['maintenance-settlement-sources.ts',INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES],
+      ['manufacturing-posting-setup-sources.ts',INVENTORY_LOCK_POSTING_STOCK_SOURCES],
+      ['pos-startup-sources.ts',INVENTORY_LOCK_POSTING_STOCK_SOURCES],
+    ];
+    for(const [file,kind] of consumers){
+      const text=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}`,'utf8');
+      expect(text,file).not.toContain('LOCK TABLE');
+      expect(text,kind).toContain(kind.toUpperCase());
+    }
+    const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
+    for(const kind of Object.keys(plans)) expect(rust,kind).toContain(kind);
+    const prepared:string[]=[];
+    const db={prepare(sql:string){prepared.push(sql);return {bind(){return this;}};}};
+    for(const kind of Object.keys(plans)) expect(nativeInventoryLockContract(kind,db as never)).toHaveLength(1);
+    expect(prepared).toEqual(Object.values(plans));
   });
 
   it('deleted the moved table-lock SQL and registered the owner lock kinds',()=>{

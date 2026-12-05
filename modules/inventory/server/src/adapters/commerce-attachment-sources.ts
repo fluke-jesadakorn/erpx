@@ -1,7 +1,8 @@
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {nativeInventoryReadFirst,INVENTORY_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE} from './native-inventory-read';
-export function commerceAttachmentStockSourceLocks(database:SqlDatabase){return database.prepare('LOCK TABLE inventory_order_reservations,inventory_fulfillment_lot_allocations,inventory_lots,inventory_lot_balances IN SHARE ROW EXCLUSIVE MODE');}
+import {INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES,nativeInventoryLockStatement} from './native-inventory-lock';
+export function commerceAttachmentStockSourceLocks(database:SqlDatabase){return nativeInventoryLockStatement(INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES,database);}
 /** Actual persisted line IDs originate in the Commerce owner. A source label
  * cannot manufacture a reservation, receipt allocation or lot relationship.
  * Owner-native read: planned by `RD_COMMERCE_ATTACHMENT_STOCK_IMAGE` and

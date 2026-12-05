@@ -60,7 +60,7 @@ describe('Inventory read-tail r38 child-lot projection', () => {
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
     expect(src('attachment-read-sources.ts')).toContain('INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS');
     expect(src('maintenance-settlement-sources.ts')).toContain(
-      'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
+      'INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES',
     );
     expect(shared).not.toMatch(lockRe);
   });

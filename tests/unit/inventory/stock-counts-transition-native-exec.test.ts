@@ -27,8 +27,8 @@ const TS_CLIENT = 'modules/inventory/ui/src/lib/native-stock-count-command.ts';
  * that must disappear when the whole family is split and deleted.
  */
 const SHARED_HANDLER = ROUTE;
+// The compat API alias tree is retired; Sales and Supply remain app re-exports.
 const APP_REEXPORTS = [
-  'apps/compat/src/app/api/v1/holdings/[holdingSlug]/stock-counts/[[...path]]/route.ts',
   'apps/sales/src/app/api/v1/holdings/[holdingSlug]/stock-counts/[[...path]]/route.ts',
   'apps/supply/src/app/api/v1/holdings/[holdingSlug]/stock-counts/[[...path]]/route.ts',
 ];

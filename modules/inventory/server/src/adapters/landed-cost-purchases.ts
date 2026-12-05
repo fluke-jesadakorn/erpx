@@ -1,6 +1,7 @@
 import "server-only";
 import {purchaseReplayExists} from './native-replay-probe';
-import {childJsonAggSql,childJoinJsonAggSql,scopeAllowedSql} from './read-tail-sql';
+import {childJsonAggSql,childJoinJsonAggSql} from './read-tail-sql';
+import {INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED,nativeInventoryReadFirst} from './native-inventory-read';
 import {randomUUID} from "node:crypto";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -15,16 +16,17 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commerceLandedCostReceiptSources,commerceLandedCostReceiptSource,commerceLandedCostSourceReadLocks} from "@erpx/commerce-server/public/landed-cost-purchase-sources";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {INVENTORY_LOCK_LANDED_COST_SOURCES,nativeInventoryLockContract} from './native-inventory-lock';
 const capabilities=["supply.advanced-inventory","supply.receiving","supply.stock"] as const;
 export type LandedCostPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 export const landedCostPurchaseSourceRows=`SELECT c.id,c.company_id,c.branch_id,receipt.warehouse_id,c.fulfillment_id,receipt.order_id,receipt.warehouse_active,
  jsonb_build_object('cost',to_jsonb(c)-'version'-'updated_at'-'status'-'approved_by'-'review_reason'-'journal_id','receipt',receipt.witness,'lines',COALESCE(${childJsonAggSql('inventory_landed_cost_lines','line','line.landed_cost_id=c.id')},'[]'::jsonb),'lots',COALESCE(${childJoinJsonAggSql('inventory_landed_cost_lots','lot','inventory_landed_cost_lines line ON line.id=lot.landed_cost_line_id','line.landed_cost_id=c.id')},'[]'::jsonb)) witness
  FROM inventory_landed_costs c JOIN (${commerceLandedCostReceiptSources}) receipt ON receipt.id=c.fulfillment_id AND receipt.company_id=c.company_id AND receipt.branch_id=c.branch_id`;
-export function landedCostSourceReadLocks(database:SqlDatabase){return [...commerceLandedCostSourceReadLocks(database),database.prepare("LOCK TABLE inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events IN SHARE MODE")];}
+export function landedCostSourceReadLocks(database:SqlDatabase){return [...commerceLandedCostSourceReadLocks(database),...nativeInventoryLockContract(INVENTORY_LOCK_LANDED_COST_SOURCES,database)];}
 async function current(database:SqlDatabase,actor:WorkContext,key:string,permission="finance.read"){
  if(actor.departmentId||!hasPermission(actor,permission)||!hasPermission(actor,"finance.read"))throw new ApiError(403,"LANDED_COST_ACCESS_CHANGED","Choose a current original Finance assignment for landed cost.");
  for(const required of new Set(["finance.read",permission])){
- const row=await database.prepare(scopeAllowedSql("landed_cost_scope",required)).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId).first<{allowed:boolean}>();if(!row?.allowed)throw new ApiError(403,"LANDED_COST_ACCESS_CHANGED","The original landed-cost assignment is no longer current.");}
+ const row=await nativeInventoryReadFirst<{allowed:boolean}>(INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,required,actor.companyId,actor.branchId],database);if(!row?.allowed)throw new ApiError(403,"LANDED_COST_ACCESS_CHANGED","The original landed-cost assignment is no longer current.");}
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }
 async function source(database:SqlDatabase,actor:WorkContext,id:string){const row=await database.prepare(`SELECT id,fulfillment_id,witness::text witness FROM (${landedCostPurchaseSourceRows}) actual_cost WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)`).bind(id,actor.companyId,actor.branchId,actor.branchId).first<{id:string;fulfillment_id:string;witness:string}>();if(!row)throw new ApiError(404,"LANDED_COST_NOT_FOUND","The original landed-cost receipt is unavailable in this workspace.");return row;}

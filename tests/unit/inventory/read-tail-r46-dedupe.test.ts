@@ -103,7 +103,7 @@ describe('Inventory read-tail r46 dedupe', () => {
     expect(shared).toContain('NOT EXISTS(SELECT 1 FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?)');
     expect(shared).toContain('SELECT image FROM (${images}) source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
-    expect(adapter('finance-record-sources.ts')).toContain('LOCK TABLE inventory_transfers,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE');
+    expect(adapter('finance-record-sources.ts')).toContain('INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES');
     expect(shared).not.toMatch(lockRe);
   });
 

@@ -1,6 +1,5 @@
 import "server-only";
-import {scopeAllowedSql} from './read-tail-sql';
-import {nativeInventoryReadFirst,INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE} from './native-inventory-read';
+import {nativeInventoryReadFirst,INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE} from './native-inventory-read';
 import {purchaseReplayExists} from './native-replay-probe';
 import {transferStatus} from './native-scoped-field';
 import {randomUUID} from "node:crypto";
@@ -32,8 +31,7 @@ async function current(database:SqlDatabase,actor:Actor,key:string,permissions:r
  if(actor.departmentId)throw new ApiError(403,"TRANSFER_ACCESS_CHANGED","Choose a current inventory assignment.");
  for(const permission of new Set(["inventory.read",...permissions])){
   if(!hasPermission(actor,permission))throw new ApiError(403,"TRANSFER_ACCESS_CHANGED","Choose a current authorized warehouse assignment.");
-  const assignment=await database.prepare(scopeAllowedSql("transfer_scope",permission))
-   .bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId).first<{allowed:boolean}>();
+  const assignment=await nativeInventoryReadFirst<{allowed:boolean}>(INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,[actor.assignmentId,actor.userId,actor.role,permission,actor.companyId,actor.branchId],database);
   if(!assignment?.allowed)throw new ApiError(403,"TRANSFER_ACCESS_CHANGED","The original warehouse assignment is no longer current.");
  }
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);

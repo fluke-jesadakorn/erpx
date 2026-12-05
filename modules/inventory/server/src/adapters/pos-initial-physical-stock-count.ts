@@ -1,18 +1,15 @@
 import 'server-only';
+import {INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY,INVENTORY_RD_INITIAL_ENTRY_POS_NEW,nativeInventoryReadFirst} from './native-inventory-read';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {minorToDecimal} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {initialEntryClockAssignmentsSql} from './read-tail-sql';
 import {stockHistoryExists,schemaReady} from './native-scoped-field';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {posInitialPhysicalStockCommerceSource,initialPhysicalStockMasterChoices,initialPhysicalStockMasterSource} from '@erpx/commerce-server/public/pos-initial-physical-stock-sources';
 import {initialPhysicalStockCountFinanceSource} from '@erpx/finance-server/public/initial-physical-stock-count-sources';
 import {financeStarterOrganizationNodes} from '@erpx/organization-server/public/finance-starter-sources';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -111,10 +108,6 @@ export async function posInitialPhysicalStockCountProductEntry(database:SqlDatab
  if(scope.departmentId||!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  try{await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const count=target.countId?await posInitialPhysicalStockCountSource(database,scope,target.countId):null;if(target.countId&&!count)return null;
- const result=await database.prepare(`${initialEntryClockAssignmentsSql}
- WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND ${assignmentReadSql('initial_entry_scope','inventory.read')}
- ${target.countId?'':`AND ${assignmentReadSql('initial_entry_scope','inventory.prepare')}`}
- AND ${['pos','inventory','finance'].map(module=>scheduledFeaturePredicate('initial_entry_scope.company_id',module)).join(' AND ')}
- AND ${posInitialPhysicalStockCapabilities.map(cap=>purchasedCapabilityPredicate('initial_entry_scope.company_id',cap,target.countId?'history':'new-work','initial_entry_clock.now_ms')).join(' AND ')}`).bind(scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,...(target.countId?[]:[scope.assignmentId,scope.userId,scope.role])).first();
+ const result=await nativeInventoryReadFirst<{id:string}>(target.countId?INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY:INVENTORY_RD_INITIAL_ENTRY_POS_NEW,[scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,...(target.countId?[]:[scope.assignmentId,scope.userId,scope.role])],database);
  return result?{capability:'inventory.stock-core' as const,purchasePurpose:'history' as const}:null;
 }

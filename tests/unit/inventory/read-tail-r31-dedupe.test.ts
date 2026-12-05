@@ -37,16 +37,28 @@ describe('Inventory read-tail r31 parameterized scope-allowed dedupe', () => {
     expect(src('read-tail-sql.ts').split('scopeAllowedSql =').length - 1).toBe(1);
   });
 
-  test('former inline literals are gone and every call site composes the helper with unchanged binds', () => {
-    const bindTail = '.bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId)';
-    for (const [scope, , file, arg] of sites) {
+  test('permission-scope gates are native kinds with unchanged binds', () => {
+    const nativeSites: [file: string, kind: string, arg: string][] = [
+      ['landed-cost-purchases.ts', 'INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED', 'required'],
+      ['count-purchases.ts', 'INVENTORY_RD_COUNT_SCOPE_ALLOWED', 'permission'],
+      ['transfer-purchases.ts', 'INVENTORY_RD_TRANSFER_SCOPE_ALLOWED', 'permission'],
+    ];
+    for (const [file, kind, arg] of nativeSites) {
       const text = src(file);
-      expect(text).not.toContain('assignmentReadSql');
-      expect(text).not.toContain('allowed FROM (SELECT ?::text company_id');
-      expect(text).toContain(`database.prepare(scopeAllowedSql("${scope}",${arg}))`);
-      expect(text).toContain(bindTail);
-      expect((text.match(/scopeAllowedSql\(/g) ?? []).length).toBe(1); // 1 call site per file
+      expect(text, file).not.toContain('scopeAllowedSql');
+      expect(text, file).not.toContain('assignmentReadSql');
+      expect(text, file).not.toContain('allowed FROM (SELECT ?::text company_id');
+      expect(text, file).toContain(kind);
+      expect(text, file).toContain(
+        `[actor.assignmentId,actor.userId,actor.role,${arg},actor.companyId,actor.branchId]`,
+      );
     }
+    const rust = src('native_command_sql.rs');
+    for (const kind of [
+      'inventory_rd_count_scope_allowed',
+      'inventory_rd_landed_cost_scope_allowed',
+      'inventory_rd_transfer_scope_allowed',
+    ]) expect(rust, kind).toContain(kind);
   });
 
   test('r11-r30 helpers, locks, count source adapters and native registry stay untouched', () => {

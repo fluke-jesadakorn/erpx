@@ -24,9 +24,7 @@ const reservedOwners = [
   ['commerce-joined-facts.ts', 0],
 ] as const;
 const qualityOwners: readonly (readonly [string, number])[] = [];
-const imageOwners = [
-  'pos-initial-physical-stock-count-source.ts',
-] as const;
+const imageOwners = [] as const;
 
 describe('Inventory read-tail r17 parameterized agg/EXISTS-family dedupe', () => {
   test('canonical helpers render the exact byte-identical SQL and stay read-only', () => {
@@ -72,17 +70,20 @@ describe('Inventory read-tail r17 parameterized agg/EXISTS-family dedupe', () =>
     }
   });
 
-  test('initial-count image EXISTS probe is composed, never inlined, in the remaining source adapter', () => {
+  test('initial-count image source adapters use fixed native read plans', () => {
     const inline = 'EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))';
     for (const name of imageOwners) {
       const text = src(name);
       expect(text, name).not.toContain(inline);
       expect(text.match(/initialPhysicalCountImageSql\(/g) ?? [], name).toHaveLength(1);
     }
-    // The manufacturing source image is now a fixed native read plan.
+    // Manufacturing and POS source images are now fixed native read plans.
     const manufacturing = src('manufacturing-initial-physical-stock-count-source.ts');
     expect(manufacturing).not.toContain('initialPhysicalCountImageSql');
     expect(manufacturing).toContain('INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE');
+    const pos = src('pos-initial-physical-stock-count-source.ts');
+    expect(pos).not.toContain('initialPhysicalCountImageSql');
+    expect(pos).toContain('INVENTORY_RD_POS_COUNT_SOURCE_IMAGE');
   });
 
   test('retirement:ts-statements stays strictly below the r17 BEFORE=416 baseline', () => {

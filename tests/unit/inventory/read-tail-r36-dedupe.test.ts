@@ -154,9 +154,9 @@ describe('Inventory read-tail r36 dedupe', () => {
     expect(src('count-record-purchases.ts')).toContain("clockCteSql('count_source_clock')");
     expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    // The maintenance lock statement is untouched.
+    // The maintenance lock statement is planned by the native lock registry.
     expect(src('maintenance-settlement-sources.ts')).toContain(
-      'LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE',
+      'INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES',
     );
     expect(shared).not.toMatch(lockRe);
   });

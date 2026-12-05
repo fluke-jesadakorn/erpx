@@ -948,6 +948,310 @@ const READ_SERVICE_COUNT_SOURCE_PROOF: NativeStatement = NativeStatement {
     scope: "holding",
 };
 
+/// Owner-native fixed read `inventory_rd_pos_count_source_image`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_POS_COUNT_SOURCE_IMAGE: &str = "inventory_rd_pos_count_source_image";
+const SQL_INVENTORY_RD_POS_COUNT_SOURCE_IMAGE: &str = r#"SELECT image FROM (SELECT c.id,c.company_id,c.journal_id,jsonb_build_object('count',to_jsonb(c),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=c.id),'lots',(SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=c.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM inventory_count_decisions d WHERE d.count_id=c.id),'moves',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_adjustment_moves m WHERE m.count_id=c.id),'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'bootstrapReceipt',to_jsonb(bootstrap),'bootstrapAudit',to_jsonb(bootstrap_audit),'approvalReceipt',to_jsonb(approval),'approvalAudit',to_jsonb(approval_audit),'proof',source.source_proof)::text image
+ FROM inventory_counts c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create' AND jsonb_exists(result_json::jsonb,'_posInitialPhysicalStockCount')) marker ON marker.id=c.id
+ LEFT JOIN (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_posInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN command_receipts goods ON goods.command_id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupCommandId' AND goods.record_id=c.company_id AND goods.operation='commerce.pos-posting-setup.initialize' AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'status'='configured' AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupRequestHash'
+ JOIN pos_receipts bootstrap ON bootstrap.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapReceiptId' AND bootstrap.company_id=c.company_id AND bootstrap.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapRequestHash'
+ JOIN pos_audit bootstrap_audit ON bootstrap_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapAuditId' AND bootstrap_audit.company_id=c.company_id AND bootstrap_audit.record_id=c.company_id AND bootstrap_audit.operation='settings.bootstrap' AND bootstrap_audit.branch_id IS NULL AND bootstrap_audit.details_json::jsonb->'result'=bootstrap.result_json::jsonb AND bootstrap.result_json::jsonb->>'id'=c.company_id AND bootstrap.result_json::jsonb->>'warehouseId'=c.warehouse_id
+ JOIN pos_receipts approval ON approval.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalReceiptId' AND approval.company_id=c.company_id AND approval.request_hash=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalRequestHash'
+ JOIN pos_audit approval_audit ON approval_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalAuditId' AND approval_audit.company_id=c.company_id AND approval_audit.record_id=c.company_id AND approval_audit.operation='accounting.approve' AND approval_audit.branch_id IS NULL AND approval_audit.actor_id<>bootstrap_audit.actor_id AND approval_audit.details_json::jsonb->'result'=approval.result_json::jsonb AND approval.result_json::jsonb->>'id'=c.company_id AND approval.result_json::jsonb->>'state'='approved'
+ WHERE to_regclass('inventory_pos_initial_physical_sources') IS NOT NULL AND jsonb_exists(receipt.result_json::jsonb,'_posInitialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND NOT jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount')
+ AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'kind'='pos-initial-physical-stock-count' AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'companyId'=c.company_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1' AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source ON source.id=c.id AND source.company_id=c.company_id
+ LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
+ LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posSetupCommandId'
+ LEFT JOIN pos_receipts bootstrap ON bootstrap.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapReceiptId'
+ LEFT JOIN pos_audit bootstrap_audit ON bootstrap_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posBootstrapAuditId'
+ LEFT JOIN pos_receipts approval ON approval.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalReceiptId'
+ LEFT JOIN pos_audit approval_audit ON approval_audit.id=receipt.result_json::jsonb->'_posInitialPhysicalStockCount'->>'posApprovalAuditId') source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))"#;
+const READ_INVENTORY_RD_POS_COUNT_SOURCE_IMAGE: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_POS_COUNT_SOURCE_IMAGE,
+    sql: SQL_INVENTORY_RD_POS_COUNT_SOURCE_IMAGE,
+    bind_count: 4,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_initial_history`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY: &str = "inventory_rd_initial_entry_initial_history";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY: &str = concat!(
+    r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+"#,
+    " ",
+    r#"
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))"#,
+);
+const READ_INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_initial_new`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW: &str = "inventory_rd_initial_entry_initial_new";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW: &str = r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='sales' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pos' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pms' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='sales' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='manufacturing' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='sales' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))))"#;
+const READ_INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW,
+    bind_count: 12,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_manufacturing_history`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY: &str = "inventory_rd_initial_entry_manufacturing_history";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY: &str = concat!(
+    r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+"#,
+    " ",
+    r#"
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1)))"#,
+);
+const READ_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_manufacturing_new`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW: &str = "inventory_rd_initial_entry_manufacturing_new";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW: &str = r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='manufacturing' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='manufacturing' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pos' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pms' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='sales' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='manufacturing' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='manufacturing' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))))"#;
+const READ_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW,
+    bind_count: 12,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_pos_history`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY: &str = "inventory_rd_initial_entry_pos_history";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY: &str = concat!(
+    r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+"#,
+    " ",
+    r#"
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#,
+);
+const READ_INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_pos_new`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_POS_NEW: &str = "inventory_rd_initial_entry_pos_new";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_POS_NEW: &str = r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pos' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pos' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pms' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='sales' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))) OR (EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='manufacturing' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='pos' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))))"#;
+const READ_INVENTORY_RD_INITIAL_ENTRY_POS_NEW: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_POS_NEW,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_POS_NEW,
+    bind_count: 12,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_service_history`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY: &str = "inventory_rd_initial_entry_service_history";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY: &str = concat!(
+    r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+"#,
+    " ",
+    r#"
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service-parts-assets' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='service' AND parent.package_version IN (1)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=initial_entry_scope.company_id AND starts_at<=initial_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=initial_entry_scope.company_id AND retained_at<=initial_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1)))"#,
+);
+const READ_INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_initial_entry_service_new`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW: &str = "inventory_rd_initial_entry_service_new";
+const SQL_INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW: &str = r#"WITH initial_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) initial_entry_scope CROSS JOIN initial_entry_clock
+ WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=initial_entry_scope.company_id AND a.version=? AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=initial_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=initial_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=initial_entry_scope.department_id))
+ AND TRUE AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='service' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='service-parts-assets' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=initial_entry_scope.company_id AND parent.package_id='service' AND parent.package_version IN (1) AND parent.starts_at<=initial_entry_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>initial_entry_clock.now_ms)))) AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=initial_entry_scope.company_id AND purchase.package_id='service' AND purchase.package_version=1 AND purchase.starts_at<=initial_entry_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>initial_entry_clock.now_ms))))"#;
+const READ_INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW,
+    sql: SQL_INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW,
+    bind_count: 12,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_count_scope_allowed`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_COUNT_SCOPE_ALLOWED: &str = "inventory_rd_count_scope_allowed";
+const SQL_INVENTORY_RD_COUNT_SCOPE_ALLOWED: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=count_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=count_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=count_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) count_scope"#;
+const READ_INVENTORY_RD_COUNT_SCOPE_ALLOWED: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_COUNT_SCOPE_ALLOWED,
+    sql: SQL_INVENTORY_RD_COUNT_SCOPE_ALLOWED,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_landed_cost_scope_allowed`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED: &str = "inventory_rd_landed_cost_scope_allowed";
+const SQL_INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=landed_cost_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=landed_cost_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=landed_cost_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) landed_cost_scope"#;
+const READ_INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED,
+    sql: SQL_INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Owner-native fixed read `inventory_rd_transfer_scope_allowed`. The Rust registry owns the exact
+/// statement; the caller supplies the original binds on its open unit.
+pub const INVENTORY_RD_TRANSFER_SCOPE_ALLOWED: &str = "inventory_rd_transfer_scope_allowed";
+const SQL_INVENTORY_RD_TRANSFER_SCOPE_ALLOWED: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=transfer_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,?)
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=transfer_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=transfer_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) transfer_scope"#;
+const READ_INVENTORY_RD_TRANSFER_SCOPE_ALLOWED: NativeStatement = NativeStatement {
+    kind: INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,
+    sql: SQL_INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,
+    bind_count: 6,
+    scope: "holding",
+};
+
 pub const RD_COUNT_SCOPED: &str = "inventory_rd_count_scoped";
 const SQL_RD_COUNT_SCOPED: &str = r#"SELECT c.*,w.name warehouse_name,chart.base_currency currency FROM inventory_counts c JOIN commerce_warehouses w ON w.id=c.warehouse_id JOIN commerce_settings s ON s.company_id=c.company_id JOIN finance_charts chart ON chart.id=s.chart_id AND chart.company_id=s.company_id WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?)"#;
 const READ_COUNT_SCOPED: NativeStatement = NativeStatement {
@@ -1641,6 +1945,13 @@ pub const LOCK_COUNT_ATTACHMENT_COUNT: &str = "inventory_lock_count_attachment_c
 pub const LOCK_TRANSFER_ATTACHMENT_TRANSFER: &str = "inventory_lock_transfer_attachment_transfer";
 pub const LOCK_TRANSFER_ATTACHMENT_TRANSIT: &str = "inventory_lock_transfer_attachment_transit";
 pub const LOCK_ASSIGNMENT_ROW: &str = "inventory_lock_assignment_row";
+pub const INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES: &str = "inventory_lock_commerce_attachment_stock_sources";
+pub const INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES: &str = "inventory_lock_commerce_owner_stock_sources";
+pub const INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES: &str = "inventory_lock_commerce_owner_movement_sources";
+pub const INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES: &str = "inventory_lock_finance_transfer_sources";
+pub const INVENTORY_LOCK_LANDED_COST_SOURCES: &str = "inventory_lock_landed_cost_sources";
+pub const INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES: &str = "inventory_lock_maintenance_settlement_sources";
+pub const INVENTORY_LOCK_POSTING_STOCK_SOURCES: &str = "inventory_lock_posting_stock_sources";
 
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
@@ -1722,6 +2033,41 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE",
         bind_count: 2,
     },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES,
+        sql: "LOCK TABLE inventory_order_reservations,inventory_fulfillment_lot_allocations,inventory_lots,inventory_lot_balances IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES,
+        sql: "LOCK TABLE inventory_order_reservations,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES,
+        sql: "LOCK TABLE inventory_counts,inventory_adjustment_moves,inventory_transfers,inventory_transfer_moves,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES,
+        sql: "LOCK TABLE inventory_transfers,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_LANDED_COST_SOURCES,
+        sql: "LOCK TABLE inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES,
+        sql: "LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: INVENTORY_LOCK_POSTING_STOCK_SOURCES,
+        sql: "LOCK TABLE inventory_counts,inventory_ledger,inventory_lot_balances IN SHARE MODE",
+        bind_count: 0,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -1787,6 +2133,18 @@ pub fn is_read(kind: &str) -> bool {
             | RD_POS_COUNT_SOURCE_PROOF
             | RD_MANUFACTURING_COUNT_SOURCE_IMAGE
             | RD_MANUFACTURING_COUNT_SOURCE_PROOF
+            | INVENTORY_RD_POS_COUNT_SOURCE_IMAGE
+            | INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY
+            | INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW
+            | INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY
+            | INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW
+            | INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY
+            | INVENTORY_RD_INITIAL_ENTRY_POS_NEW
+            | INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY
+            | INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW
+            | INVENTORY_RD_COUNT_SCOPE_ALLOWED
+            | INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED
+            | INVENTORY_RD_TRANSFER_SCOPE_ALLOWED
             | RD_SERVICE_COUNT_SOURCE_PROOF
             | RD_COUNT_SCOPED
             | RD_COUNT_LINES
@@ -1885,6 +2243,18 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_POS_COUNT_SOURCE_PROOF => Some(&READ_POS_COUNT_SOURCE_PROOF),
         RD_MANUFACTURING_COUNT_SOURCE_IMAGE => Some(&READ_MANUFACTURING_COUNT_SOURCE_IMAGE),
         RD_MANUFACTURING_COUNT_SOURCE_PROOF => Some(&READ_MANUFACTURING_COUNT_SOURCE_PROOF),
+        INVENTORY_RD_POS_COUNT_SOURCE_IMAGE => Some(&READ_INVENTORY_RD_POS_COUNT_SOURCE_IMAGE),
+        INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY),
+        INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW),
+        INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY),
+        INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW),
+        INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY),
+        INVENTORY_RD_INITIAL_ENTRY_POS_NEW => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_POS_NEW),
+        INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY),
+        INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW => Some(&READ_INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW),
+        INVENTORY_RD_COUNT_SCOPE_ALLOWED => Some(&READ_INVENTORY_RD_COUNT_SCOPE_ALLOWED),
+        INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED => Some(&READ_INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED),
+        INVENTORY_RD_TRANSFER_SCOPE_ALLOWED => Some(&READ_INVENTORY_RD_TRANSFER_SCOPE_ALLOWED),
         RD_SERVICE_COUNT_SOURCE_PROOF => Some(&READ_SERVICE_COUNT_SOURCE_PROOF),
         RD_COUNT_SCOPED => Some(&READ_COUNT_SCOPED),
         RD_COUNT_LINES => Some(&READ_COUNT_LINES),
@@ -2019,6 +2389,18 @@ mod tests {
             RD_POS_COUNT_SOURCE_PROOF,
             RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
             RD_MANUFACTURING_COUNT_SOURCE_PROOF,
+            INVENTORY_RD_POS_COUNT_SOURCE_IMAGE,
+            INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY,
+            INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW,
+            INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY,
+            INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW,
+            INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY,
+            INVENTORY_RD_INITIAL_ENTRY_POS_NEW,
+            INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY,
+            INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW,
+            INVENTORY_RD_COUNT_SCOPE_ALLOWED,
+            INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED,
+            INVENTORY_RD_TRANSFER_SCOPE_ALLOWED,
             RD_SERVICE_COUNT_SOURCE_PROOF,
             RD_COUNT_SCOPED,
             RD_COUNT_LINES,
@@ -2600,6 +2982,18 @@ mod tests {
             (RD_INITIAL_COUNT_SOURCE_PROOF, 4, "a827d6f9411094fe5ca64b0e9928b8f246da5305b205352aa2966a74f5c40f67"),
             (RD_POS_COUNT_SOURCE_PROOF, 4, "e87ffb50566c32447641abf8aa408b8b2d957f2e41a21191bc5b8641502dc8a0"),
             (RD_MANUFACTURING_COUNT_SOURCE_IMAGE, 4, "f00766ea04b1238185293a3f96ebff17e52efefb7ab0fa7ac45423d4f6f030c6"),
+            (INVENTORY_RD_POS_COUNT_SOURCE_IMAGE, 4, "358cb80ec4ec42d15128b1c42e590c229164e64460364d00fd1374624d78abc1"),
+            (INVENTORY_RD_INITIAL_ENTRY_INITIAL_HISTORY, 9, "cbfcfeb0ccd099128a1c7b2188a42f5c1a7f4abf9bc238b44e7399d083c6a297"),
+            (INVENTORY_RD_INITIAL_ENTRY_INITIAL_NEW, 12, "d6e3d60799e4daf68c474227e914cf2e9f2b9c8378383aef646929255db46ba9"),
+            (INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_HISTORY, 9, "af151c9514e178c97192c063860107056fda4231b74210e34a97c361ec2f2730"),
+            (INVENTORY_RD_INITIAL_ENTRY_MANUFACTURING_NEW, 12, "a56432584da5b500297e954e7101a5494f875e44a069c75d8222aea7dc52fa6d"),
+            (INVENTORY_RD_INITIAL_ENTRY_POS_HISTORY, 9, "91f0d65f065f30dc38959b088eba4e0b1b3858d9563f0c60a8bd2ba99e54f5b1"),
+            (INVENTORY_RD_INITIAL_ENTRY_POS_NEW, 12, "f50cc409a94f666d010382684772ce66f0fedf7307a759a8b08d1c70c808ef1b"),
+            (INVENTORY_RD_INITIAL_ENTRY_SERVICE_HISTORY, 9, "cbaec1cf960edb64f2e13fb48bf73a83be4c6fb288d40836788d6a4a353086fb"),
+            (INVENTORY_RD_INITIAL_ENTRY_SERVICE_NEW, 12, "2e37d34f4afa33d855b148f92a0b5744450fd7674758793a4952495d557b6231"),
+            (INVENTORY_RD_COUNT_SCOPE_ALLOWED, 6, "6518beb62bb2382c5963495d74633ab091f0ffcc14f2c3c7d3ea73c2861117a9"),
+            (INVENTORY_RD_LANDED_COST_SCOPE_ALLOWED, 6, "186970a460ef6162efe0f959c7ab3e390ca45161abb2697cd523f6992b20dd7c"),
+            (INVENTORY_RD_TRANSFER_SCOPE_ALLOWED, 6, "9ac25a7e251cd6cec3cc8fe0787e712992cd25d8799c12f182dbc83b174c0b37"),
             (RD_MANUFACTURING_COUNT_SOURCE_PROOF, 4, "984135d7e5cdeb47da2bd91ea0153ae3cac4042b1894c168579c081ac422768d"),
             (RD_SERVICE_COUNT_SOURCE_PROOF, 4, "7d213ea0b1884ae1db1afb20165af9ee65d064aa3dbc55e6e16e36047e046613"),
             (RD_COUNT_SCOPED, 4, "576f07da21c42d72f77392888ee6884669590cea4d0f0bc77f2000bdbf05a3eb"),
@@ -2736,7 +3130,7 @@ mod tests {
     #[test]
     fn count_attachment_lock_statements_are_fixed() {
         use sha2::{Digest, Sha256};
-        assert_eq!(LOCKS.len(), 15);
+        assert_eq!(LOCKS.len(), 22);
         for lock in LOCKS {
             assert!(lock.sql.starts_with("LOCK TABLE ") || lock.sql.ends_with(" FOR SHARE"), "{}", lock.kind);
             assert_eq!(lock.sql.matches('?').count(), lock.bind_count, "{}", lock.kind);
@@ -2758,6 +3152,13 @@ mod tests {
             (LOCK_TRANSFER_ATTACHMENT_TRANSFER, "SELECT id FROM inventory_transfers WHERE id=? AND company_id=? FOR SHARE", "d0163cc7a7627fcf23be9da6d8aa02081654546fa3edfbe6e6da84dbc5d3d95c"),
             (LOCK_TRANSFER_ATTACHMENT_TRANSIT, "SELECT id FROM inventory_transit WHERE id=? AND company_id=? FOR SHARE", "e76933a7ff12e4fdbdd3af7b3b2b3ac48c35f8af158b7a93c9e7817d7d940261"),
             (LOCK_ASSIGNMENT_ROW, "SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE", "7a8aa15bcdbf52ad4f4dd847d48ea625d6b4c34fef35cd50ad7ce4c7ace4080e"),
+            (INVENTORY_LOCK_COMMERCE_ATTACHMENT_STOCK_SOURCES, "LOCK TABLE inventory_order_reservations,inventory_fulfillment_lot_allocations,inventory_lots,inventory_lot_balances IN SHARE ROW EXCLUSIVE MODE", "a51d85ee66fa266700baa3de580c73ff5eb247d0724402ced95bd59cc7d9de3b"),
+            (INVENTORY_LOCK_COMMERCE_OWNER_STOCK_SOURCES, "LOCK TABLE inventory_order_reservations,inventory_lots,inventory_lot_balances,inventory_lot_moves,inventory_fulfillment_lot_allocations IN SHARE ROW EXCLUSIVE MODE", "8d96f3c2959ecfc8f9e513c89e941d448748e2334de462c6ddff0f0fce6d382d"),
+            (INVENTORY_LOCK_COMMERCE_OWNER_MOVEMENT_SOURCES, "LOCK TABLE inventory_counts,inventory_adjustment_moves,inventory_transfers,inventory_transfer_moves,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE", "1bf4a034e5a2e2bb652fc15aedd1a7d45f62facf890ab4774474c204aa3118ed"),
+            (INVENTORY_LOCK_FINANCE_TRANSFER_SOURCES, "LOCK TABLE inventory_transfers,inventory_transit,inventory_transit_lines,inventory_transit_events IN SHARE MODE", "0443f2f642125ae640790d769e9473af0f9257acae9e3b6a6c21d3bd2885442c"),
+            (INVENTORY_LOCK_LANDED_COST_SOURCES, "LOCK TABLE inventory_landed_costs,inventory_landed_cost_lines,inventory_landed_cost_lots,inventory_landed_cost_events IN SHARE MODE", "e736416267418213f35e0d0a830fc8894fbe5167599ce942220274a8a886642a"),
+            (INVENTORY_LOCK_MAINTENANCE_SETTLEMENT_SOURCES, "LOCK TABLE operational_inventory_consumptions,operational_inventory_consumption_lots,inventory_lots,inventory_lot_moves,commerce_products,commerce_warehouses IN SHARE MODE", "5d652017162d018d4d563a1e6e023ee7d5e5f160046bbd90bc89337263e0e315"),
+            (INVENTORY_LOCK_POSTING_STOCK_SOURCES, "LOCK TABLE inventory_counts,inventory_ledger,inventory_lot_balances IN SHARE MODE", "0d1463302f466433c422347a3527af7b6a458f03da6c7dd4ada6796eacc7808d"),
         ];
         for (kind, sql, hash) in cases {
             let lock = lock_statement(kind).expect("lock kind");
