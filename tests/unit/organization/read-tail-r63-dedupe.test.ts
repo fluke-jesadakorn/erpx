@@ -87,14 +87,12 @@ describe('Organization read-tail r63 dedupe', () => {
     expect(nodeIdentityHeadSql('')).toBe(HEAD);
   });
 
-  test('both call sites delegate with unchanged tails and binds', () => {
+  test('the retained call site delegates with unchanged tails and binds', () => {
     const workspace = read('workspace-choices.ts');
-    expect(workspace).toContain("import {nodeIdentityHeadSql} from './organization-read-tail-sources-r63';");
-    expect(count(workspace, 'nodeIdentityHeadSql(')).toBe(1);
-    expect(workspace).toContain('nodeIdentityHeadSql(`n.company_id,n.branch_id,b.slug AS branch_slug');
+    expect(workspace).not.toContain("nodeIdentityHeadSql");
     expect(workspace).not.toContain('SELECT n.id,n.kind,n.slug,n.display_name,n.company_id');
-    expect(workspace).toContain('IN (${placeholders})');
-    expect(workspace).toContain('.bind(...companyIds)');
+    expect(workspace).toContain("'workspace_choice_nodes'");
+    expect(workspace).toContain('nativeOrgAll<NodeRow>(write,companyIds[0]');
 
     // The executive evidence read retired to the native lane-23 owner.
     const executive = read('executive-main-evidence-sources.ts');
@@ -142,7 +140,7 @@ describe('Organization read-tail r63 dedupe', () => {
     // r63 folds two node-identity projection head literals into one renderer
     // (-2 literals, +1 declaration): 205 - 2 + 1 = 204.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(151);
+    expect(total).toBe(140);
     expect(total).toBeLessThan(205);
   });
 });

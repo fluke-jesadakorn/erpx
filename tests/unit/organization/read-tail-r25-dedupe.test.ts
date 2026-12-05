@@ -59,7 +59,7 @@ describe('Organization read-tail r25 column/alias-parameterized families', () =>
     expect(directoryFacts.split('companyIdProjection(').length - 1).toBe(4);
     expect(rosterFacts).not.toContain('WITH RECURSIVE subtree AS (');
     expect(rosterFacts).not.toContain('WITH RECURSIVE ancestors AS (');
-    expect(rosterFacts.split('nodeTreeCte(').length - 1).toBe(2);
+    expect(rosterFacts.split('nodeTreeCte(').length - 1).toBe(1);
   });
 });
 

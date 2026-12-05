@@ -74,8 +74,9 @@ describe('Organization read-tail r48 parameterized head', () => {
     // Bind arrays and the separate version guard stay byte-identical.
     expect(authority).toContain('[actor.companyId,actor.companyId,power,actor.userId]');
     expect(authority).toContain('[actor.companyId,authority,authority==="head"?input.departmentId:actor.companyId,actor.userId]');
-    // r57 renders this version guard through the authority-seat EXISTS renderer.
-    expect(authority).toContain("(?=0 AND NOT ${authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=?')}) OR ${authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=? AND version=?')}");
+    // The appointment and flow version guards are native caller-unit assertions.
+    expect(authority).toContain("'dept_auth_guard_appointment_version'");
+    expect(authority).toContain("'dept_auth_guard_flow_version'");
     // Native owner writes are untouched.
     expect(authority.split('nativeOrgStatement(').length - 1).toBe(4);
 
@@ -101,7 +102,7 @@ describe('Organization read-tail r48 parameterized head', () => {
     };
     walk(srcRoot);
     // r48 collapses two authority-seat holder guards into one shared source (-1).
-    expect(space).toBe(151);
+    expect(space).toBe(140);
     expect(space).toBeLessThan(238);
   });
 });

@@ -33,7 +33,6 @@ import type {ChangeFilters,NodeChangeInput,NodeDecisionInput} from '@erpx/organi
 export {positionSchema,organizationNodeChangeSchema,organizationNodeDecisionSchema} from '@erpx/organization-server/domain/organization';
 import {organizationGuard}from '@erpx/organization-server/public/organization-graph-guard';
 import {organizationRoster}from '@erpx/organization-server/public/organization-roster-read';
-import {relocationVersionSnapshot} from './organization-read-tail-sources-r41';
 import {organizationChangeRows} from './organization-read-tail-sources-r42';
 import {impactCount} from './organization-column-alias-families-r29';
 const nodeImpactSql=`SELECT
@@ -47,10 +46,10 @@ async function organizationNodeImpact(db:SqlDatabase,companyId:string,nodeId:str
 }
 async function relocationSnapshot(db:SqlDatabase,companyId:string,departmentId:string){
   const [engagements,positions,assignments,rules,head,legacyHead,flow]=await Promise.all([
-    db.prepare(`SELECT id,version,status FROM (${people_payrollPlatformSources.hr_engagements}) hr_engagements WHERE company_id=? AND department_id=? AND status IN ('draft','onboarding','active','suspended') ORDER BY id`).bind(companyId,departmentId).all(),
+    nativeOrgAll(db,companyId,'org_read_relocation_engagements',[companyId,departmentId]).then(results=>({results})),
     nativeOrgAll(db,companyId,'org_read_relocation_positions',[companyId,departmentId]).then(results=>({results})),
-    db.prepare(relocationVersionSnapshot(`(${identity_accessPlatformSources.assignments}) assignments`, "scope_kind='department' AND scope_node_id=? AND revoked_at IS NULL")).bind(companyId,departmentId).all(),
-    db.prepare(relocationVersionSnapshot(`(${identity_accessPlatformSources.organization_gpo_rules}) organization_gpo_rules`, "target_kind='department' AND target_id=?")).bind(companyId,departmentId).all(),
+    nativeOrgAll(db,companyId,'org_read_relocation_assignment_versions',[companyId,departmentId]).then(results=>({results})),
+    nativeOrgAll(db,companyId,'org_read_relocation_gpo_versions',[companyId,departmentId]).then(results=>({results})),
     nativeOrgOne(db,companyId,'org_read_relocation_head',[companyId,departmentId]),
     nativeOrgOne(db,companyId,'org_read_relocation_legacy_head',[companyId,departmentId]),
     nativeOrgOne(db,companyId,'org_read_relocation_flow',[companyId,departmentId]),
@@ -65,7 +64,7 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  levels:async(companyId)=>nativeOrgAll<{id:string;name:string;level_number:number}>(db,companyId,'org_access_read_levels',[companyId]),
  templates:async(companyId)=>nativeOrgAll<{id:string;name:string;version:number;positions_json:string}>(db,companyId,'org_access_read_templates',[companyId]),
  channelNodes:async(actor)=>(await db.prepare(`SELECT n.id FROM organization_nodes n WHERE n.company_id=? AND n.status='active' AND n.kind IN ('company','branch','department') AND ${organizationMemberSql('n','?')}`).bind(actor.companyId,actor.userId).all<{id:string}>()).results.map(n=>n.id),
- managerGrants:async(companyId,from,to)=>(await db.prepare(`SELECT user_id,scope_kind,scope_node_id FROM (${identity_accessPlatformSources.assignments}) assignments WHERE company_id=? AND iam_role_allows(role,company_id,'spending.approve') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?`).bind(companyId,from,to).all<{user_id:string;scope_kind:string;scope_node_id:string|null}>()).results,
+ managerGrants:async(companyId,from,to)=>nativeOrgAll<{user_id:string;scope_kind:string;scope_node_id:string|null}>(db,companyId,'org_read_spending_manager_grants',[companyId,from,to]),
  changeTotal:async(companyId,filters)=>{const {predicate,args}=changeSelection(companyId,filters);return Number((await db.prepare(`${organizationChangeRows('count(*) total')}${predicate}`).bind(...args).first<{total:number}>())?.total??0);},
  changes:async(actor,filters,page,pageSize)=>{const {predicate,args}=changeSelection(actor.companyId,filters);return (await db.prepare(`${organizationChangeRows('*,NOT iam_same_person(requested_by,?,company_id) independent_reviewer')}${predicate} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).bind(actor.userId,...args,pageSize,(page-1)*pageSize).all<OrganizationNodeChange&{independent_reviewer:boolean}>()).results;},
  events:async(companyId,ids)=>(await db.prepare(`SELECT e.change_id,e.action,e.version,e.created_at,e.snapshot_json,COALESCE(p.legal_name,e.actor_id) actor_name FROM organization_node_change_events e LEFT JOIN (${people_payrollPlatformSources.hr_people}) p ON p.user_id=e.actor_id AND p.company_id=e.company_id AND p.merged_into_id IS NULL WHERE e.company_id=? AND e.change_id IN (${ids.map(()=>'?').join(',')}) ORDER BY e.version,e.created_at,e.id`).bind(companyId,...ids).all<{change_id:string;action:string;version:number;created_at:number;snapshot_json:string;actor_name:string}>()).results,

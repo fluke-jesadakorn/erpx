@@ -11,7 +11,7 @@ import {stageOrganizationLevelLeavePolicy,stageOrganizationPayRecommendation,sta
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createStaffDefaultApplication} from "@erpx/organization-server/application/staff-defaults";
-import { nativeOrgStatement, nativeOrgOne } from './native-organization-owner-write';
+import { nativeOrgAll, nativeOrgStatement, nativeOrgOne } from './native-organization-owner-write';
 import {maxVersionSubquery} from './organization-column-alias-families-r29';
 import {leavePolicyVersionLookup} from './organization-column-alias-families-r37';
 import type {PositionPayDefault,LevelLeaveDefault,DefaultRecommendation,PayDefaultFact,LeaveDefaultFact,ExistingLeaveFact} from "@erpx/organization-server/domain/staff-defaults";
@@ -36,14 +36,14 @@ async function catalog(db:SqlDatabase,actor:WorkContext){
 }
 function application(db:SqlDatabase,actor:WorkContext){return createStaffDefaultApplication({clock:{now:()=>Date.now()},canSeePay:canSeeDefaultPay(actor),async authorizePeople(){actor=requirePermission(actor,'people.manage');},async authorizeLeavePolicy(){actor=requirePermission(actor,'leave.policy.manage');},authorizeCompanyLeavePolicy:async()=>{await requireCompanyAuthority(db,actor,'leave.policy.manage');},catalog:()=>catalog(db,actor),replay:(key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),
  position:async(id)=>!!await nativeOrgOne(db,actor.companyId,'staff_default_position_active',[id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),
- payGroup:async(id,currency)=>!!await db.prepare(`SELECT id FROM (${people_payrollPlatformSources.hr_pay_groups}) hr_pay_groups WHERE id=? AND company_id=? AND status='active' AND frequency='monthly' AND currency=?`).bind(id,actor.companyId,currency).first(),
+ payGroup:async(id,currency)=>!!await nativeOrgOne(db,actor.companyId,'staff_default_pay_group',[id,actor.companyId,currency]),
  payVersion:async(id)=>Number((await nativeOrgOne<{version:number}>(db,actor.companyId,'staff_default_pay_version',[actor.companyId,id]))?.version??0),
  level:(id)=>nativeOrgOne<{level_number:number}>(db,actor.companyId,'staff_default_level',[id,actor.companyId]),
- leaveTypes:async()=>(await db.prepare(`SELECT id,code FROM (${people_payrollPlatformSources.leave_types}) leave_types WHERE company_id=? AND code IN ('annual','sick') AND active=true AND tracked=true`).bind(actor.companyId).all<{id:string;code:string}>()).results,
+ leaveTypes:async()=>nativeOrgAll<{id:string;code:string}>(db,actor.companyId,'staff_default_leave_types',[actor.companyId]),
  leaveVersion:async(id)=>Number((await nativeOrgOne<{version:number}>(db,actor.companyId,'staff_default_leave_version',[actor.companyId,id]))?.version??0),
  savePay:async(m)=>nativeOrganizationCommandCommit(db,actor,m.key,'position.pay-default.save',m.input,m.id,m.input.expectedVersion+1,{id:m.id,version:m.input.expectedVersion+1},[await nativeOrgStatement(db,actor.companyId,'position_pay_default_insert',[m.id,actor.companyId,m.positionId,m.input.expectedVersion+1,m.input.payGroupId,m.input.currency,m.input.monthlyAmount,actor.userId,m.now],m.key,m.now)]),
  saveLeave:async(m)=>{const version=m.input.expectedVersion+1,policyId=`policy-${m.key}`;return nativeOrganizationCommandCommit(db,actor,m.key,'level.leave-default.save',m.input,m.id,version,{id:m.id,version,policyVersionId:policyId},[...stageOrganizationLevelLeavePolicy(db,actor,{policyId,version,levelNumber:m.levelNumber,today:m.today,types:m.types,annualDays:m.input.annualDays,sickDays:m.input.sickDays,now:m.now}),await nativeOrgStatement(db,actor.companyId,'level_leave_default_insert',[m.id,actor.companyId,m.levelId,version,policyId,actor.userId,m.now],m.key,m.now)]);},
- priorCompensation:async(id)=>!!await db.prepare(`SELECT 1 FROM (${people_payrollPlatformSources.hr_compensation_revisions}) hr_compensation_revisions WHERE engagement_id=? LIMIT 1`).bind(id).first(),
+ priorCompensation:async(id)=>!!await nativeOrgOne(db,actor.companyId,'staff_default_prior_compensation',[id]),
  payDefault:(id)=>nativeOrgOne<PayDefaultFact>(db,actor.companyId,'staff_default_pay_default',[actor.companyId,id,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),
  leaveDefault:(id)=>db.prepare(leavePolicyVersionLookup(people_payrollPlatformSources.leave_policy_versions,'?','?')).bind(actor.companyId,id).first<LeaveDefaultFact>(),
  existingLeave:(id,startDate)=>db.prepare(`SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM (${people_payrollPlatformSources.leave_policy_assignments}) a JOIN (${people_payrollPlatformSources.leave_policy_versions}) p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1`).bind(actor.companyId,id,startDate).first<ExistingLeaveFact>(),

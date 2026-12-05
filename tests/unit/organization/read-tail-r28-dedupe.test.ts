@@ -62,7 +62,8 @@ describe('Organization read-tail r28 relation/alias-parameterized families', () 
       expect(projectWorker).not.toContain(`jsonb_agg(to_jsonb(${table === 'organization_positions' ? 'p' : table === 'staff_levels' ? 'l' : 'n'})`);
     }
     expect(graphGuard.split('companySnapshotAggregate(').length - 1).toBe(3);
-    expect(projectWorker.split('companySnapshotAggregate(').length - 1).toBe(3);
+    expect(projectWorker.split('companySnapshotAggregate(').length - 1).toBe(0);
+    expect(projectWorker).toContain("'project_worker_source_image'");
     expect(attachmentRead).not.toContain('(SELECT to_jsonb(branch) FROM organization_nodes branch WHERE branch.id=node.branch_id');
     expect(attachmentRead).not.toContain('(SELECT to_jsonb(node) FROM organization_nodes node WHERE node.id=change.target_node_id');
     expect(attachmentRead).not.toContain('(SELECT to_jsonb(branch) FROM organization_nodes branch WHERE branch.id=change.branch_id');

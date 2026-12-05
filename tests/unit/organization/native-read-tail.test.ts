@@ -185,13 +185,50 @@ describe('Organization owner-local read tail', () => {
     const handle = db();
     await expect(collaborationHomeSources(handle).branches('company', 'branch', 'branch')).resolves.toEqual({results: rows});
     expect(all).toHaveBeenCalledWith(handle, 'company', 'org_read_active_branches', ['company', 'branch', 'branch']);
-    const rowsAll = vi.fn(async () => ({results: rows}));
-    const bind = vi.fn(() => ({all: rowsAll}));
-    const seen: string[] = [];
-    const legacy = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
-    await expect(betaManagementFacts(legacy).branches('company', 'branch', 'branch')).resolves.toEqual(rows);
-    expect(seen).toEqual([ORG_ACTIVE_BRANCHES_SOURCE]);
+    all.mockResolvedValueOnce(rows);
+    await expect(betaManagementFacts(handle).branches('company', 'branch', 'branch')).resolves.toEqual({results: rows});
+    expect(all).toHaveBeenLastCalledWith(handle, 'company', 'org_read_active_branches', ['company', 'branch', 'branch']);
+    expect(handle.prepare).not.toHaveBeenCalled();
     expect(ORG_ACTIVE_BRANCHES_SOURCE).toBe("SELECT id,display_name FROM organization_nodes WHERE kind='branch' AND company_id=? AND status='active' AND (?::text IS NULL OR id=?)");
+  });
+
+  it('routes the roster department tree through one native owner kind', async () => {
+    const {rosterOrganizationFacts} = await import('@erpx/organization-server/adapters/people-roster-facts');
+    all.mockClear();
+    const handle = db();
+    const rows = [{id: 'department', display_name: 'Department', branch_id: null, branch_name: null}] as never[];
+    all.mockResolvedValueOnce(rows);
+    await expect(rosterOrganizationFacts(handle).readDepartments('anchor', 'company', 'company', 'company', null, null, null, true, 'department'))
+      .resolves.toBe(rows);
+    expect(all).toHaveBeenCalledWith(handle, 'company', 'roster_read_departments', ['anchor', 'company', 'company', 'company', null, null, null, true, 'department']);
+    expect(handle.prepare).not.toHaveBeenCalled();
+  });
+
+  it('routes the project-worker organization image through one native owner kind', async () => {
+    const {projectWorkerOrganizationSource} = await import('@erpx/organization-server/adapters/project-worker-startup-sources');
+    all.mockClear();
+    one.mockClear();
+    const handle = db();
+    all.mockResolvedValueOnce([] as never[]);
+    all.mockResolvedValueOnce([] as never[]);
+    all.mockResolvedValueOnce([] as never[]);
+    one.mockResolvedValueOnce({image: 'image'} as never);
+    await expect(projectWorkerOrganizationSource(handle, 'company')).resolves.toEqual({nodes: [], positions: [], levels: [], image: 'image'});
+    expect(one).toHaveBeenCalledWith(handle, 'company', 'project_worker_source_image', ['company', 'company', 'company', 'company']);
+    expect(handle.prepare).not.toHaveBeenCalled();
+  });
+
+  it('routes active front companies by the caller-supplied Company ids', async () => {
+    const {frontActiveCompanies} = await import('@erpx/organization-server/adapters/front-company-options');
+    all.mockClear();
+    const handle = db();
+    const rows = [{id: 'company-a', slug: 'a'}] as never[];
+    all.mockResolvedValueOnce(rows);
+    await expect(frontActiveCompanies(handle, ['company-a', 'company-b'])).resolves.toBe(rows);
+    expect(all).toHaveBeenCalledWith(handle, 'company-a', 'front_active_companies', ['company-a', 'company-b']);
+    all.mockClear();
+    await expect(frontActiveCompanies(handle, [])).resolves.toEqual([]);
+    expect(all).not.toHaveBeenCalled();
   });
 
   it('routes both roster-required reads through one native owner kind', async () => {
@@ -508,7 +545,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(151);
+    expect(total).toBe(140);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.

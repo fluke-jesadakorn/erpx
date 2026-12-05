@@ -73,15 +73,15 @@ describe('Organization read-tail r57 dedupe', () => {
     expect(authoritySeatExistsSql(CASES[0].tail)).not.toBe(authoritySeatExistsSql(CASES[1].tail));
   });
 
-  test('all four call sites delegate with unchanged tails, binds and lock-free heads', () => {
+  test('the retained call sites delegate with unchanged tails, binds and lock-free heads', () => {
     const dept = read('department-authority.ts');
     const org = read('organization.ts');
 
-    expect(dept).toContain(IMPORT_DEPT);
+    expect(dept).not.toContain(IMPORT_DEPT);
+    expect(dept).not.toContain(IMPORT_ORG);
     expect(org).not.toContain(IMPORT_ORG);
-    expect(dept).toContain(
-      "`(?=0 AND NOT ${authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=?')}) OR ${authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=? AND version=?')}`",
-    );
+    expect(dept).toContain("'dept_auth_guard_appointment_version'");
+    expect(dept).toContain("'dept_auth_guard_flow_version'");
     expect(org).toContain("'org_guard_relocation_head'");
     expect(org).toContain("'org_guard_relocation_head_absent'");
 
@@ -90,7 +90,7 @@ describe('Organization read-tail r57 dedupe', () => {
       expect(dept).not.toContain(literal);
       expect(org).not.toContain(literal);
     }
-    expect(count(dept, 'authoritySeatExistsSql(')).toBe(2);
+    expect(count(dept, 'authoritySeatExistsSql(')).toBe(0);
     expect(count(org, 'authoritySeatExistsSql(')).toBe(0);
 
     // Assertion bind arrays remain exactly where they were.
@@ -157,7 +157,7 @@ describe('Organization read-tail r57 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(151);
+    expect(total).toBe(140);
     expect(total).toBeLessThan(214);
   });
 });

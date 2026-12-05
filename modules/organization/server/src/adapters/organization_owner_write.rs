@@ -491,6 +491,48 @@ pub const ATTACHMENT_COMPANY_STOREFRONT_BRAND_GUARD: &str = "attachment_company_
 /// caller keeps its source authority.
 pub const LEGACY_COMPANY_BRAND_SCOPE: &str = "legacy_company_brand_scope";
 
+// -- next-read-family-7: relocation, staff-default and system reads -----------
+/// Fixed relocation snapshot reads retired from `organization.ts`. The first
+/// binds the payroll engagement projection without a join; the assignment and
+/// GPO-version reads bind the identity projections without a join. Each query
+/// keeps the retired SQL byte for byte; the relocation caller keeps its review
+/// authority and transaction. `iam_same_person` stays a scalar function.
+pub const ORG_READ_RELOCATION_ENGAGEMENTS: &str = "org_read_relocation_engagements";
+pub const ORG_READ_RELOCATION_ASSIGNMENT_VERSIONS: &str = "org_read_relocation_assignment_versions";
+pub const ORG_READ_RELOCATION_GPO_VERSIONS: &str = "org_read_relocation_gpo_versions";
+/// Fixed spending-approver grant read retired from the `managerGrants` port of
+/// `organization.ts`. SELECT-only over the identity assignment projection; no
+/// join and no caller SQL.
+pub const ORG_READ_SPENDING_MANAGER_GRANTS: &str = "org_read_spending_manager_grants";
+/// Fixed staff-default payroll reads retired from `staff-defaults.ts`. Each is
+/// a single-relation SELECT over the people_payroll projection; the caller
+/// keeps its permission and scope checks and the SQL text is unchanged.
+pub const STAFF_DEFAULT_PAY_GROUP: &str = "staff_default_pay_group";
+pub const STAFF_DEFAULT_LEAVE_TYPES: &str = "staff_default_leave_types";
+pub const STAFF_DEFAULT_PRIOR_COMPENSATION: &str = "staff_default_prior_compensation";
+/// Fixed roster department tree read retired from `people-roster-facts.ts`.
+/// SELECT-only owner-local CTE over `organization_nodes`; the caller keeps its
+/// roster scope and the optional branch/department windows as bound values.
+pub const ROSTER_READ_DEPARTMENTS: &str = "roster_read_departments";
+/// Fixed project-worker startup organization image retired from
+/// `project-worker-startup-sources.ts`. SELECT-only over the org-owned
+/// node/position/level/seat tables; the caller keeps its worker-source checks.
+pub const PROJECT_WORKER_SOURCE_IMAGE: &str = "project_worker_source_image";
+/// Caller-unit department-authority assertions retired from
+/// `department-authority.ts`. SELECT-only owner-local predicates; the
+/// assertion writer records the audit row and evaluates the condition on the
+/// caller's open unit.
+pub const DEPT_AUTH_GUARD_APPOINTMENT_VERSION: &str = "dept_auth_guard_appointment_version";
+pub const DEPT_AUTH_GUARD_FLOW_VERSION: &str = "dept_auth_guard_flow_version";
+/// Caller-unit attachment change-version guard retired from the Finance
+/// attachment facts. SELECT-only over the org-owned change table.
+pub const ATTACHMENT_CHANGE_VERSION_GUARD: &str = "attachment_change_version_guard";
+/// Zero-bind system reads whose caller supplies the Company ids. The active
+/// Company list and workspace node list keep their closed placeholder set;
+/// the first supplied Company is only the transport context.
+pub const FRONT_ACTIVE_COMPANIES: &str = "front_active_companies";
+pub const WORKSPACE_CHOICE_NODES: &str = "workspace_choice_nodes";
+
 /// Ledger-only kind. Business effects are already owner-native statements on
 /// the caller's unit; this kind writes the caller's workflow-compatible
 /// receipt/audit/outbox under the caller Idempotency-Key. No business SQL runs.
@@ -693,6 +735,20 @@ pub const KINDS: &[&str] = &[
     ATTACHMENT_BRANCH_BRAND_GUARD,
     ATTACHMENT_COMPANY_STOREFRONT_BRAND_GUARD,
     LEGACY_COMPANY_BRAND_SCOPE,
+    ORG_READ_RELOCATION_ENGAGEMENTS,
+    ORG_READ_RELOCATION_ASSIGNMENT_VERSIONS,
+    ORG_READ_RELOCATION_GPO_VERSIONS,
+    ORG_READ_SPENDING_MANAGER_GRANTS,
+    STAFF_DEFAULT_PAY_GROUP,
+    STAFF_DEFAULT_LEAVE_TYPES,
+    STAFF_DEFAULT_PRIOR_COMPENSATION,
+    ROSTER_READ_DEPARTMENTS,
+    PROJECT_WORKER_SOURCE_IMAGE,
+    DEPT_AUTH_GUARD_APPOINTMENT_VERSION,
+    DEPT_AUTH_GUARD_FLOW_VERSION,
+    ATTACHMENT_CHANGE_VERSION_GUARD,
+    FRONT_ACTIVE_COMPANIES,
+    WORKSPACE_CHOICE_NODES,
 ];
 
 /// One fixed caller-unit lock statement. The SQL and bind order live here;
@@ -1408,6 +1464,42 @@ fn sql(kind: &str) -> Option<&'static str> {
         LEGACY_COMPANY_BRAND_SCOPE => {
             "SELECT company_id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'"
         }
+        ORG_READ_RELOCATION_ENGAGEMENTS => {
+            "SELECT id,version,status FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND department_id=? AND status IN ('draft','onboarding','active','suspended') ORDER BY id"
+        }
+        ORG_READ_RELOCATION_ASSIGNMENT_VERSIONS => {
+            "SELECT id,version FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND scope_kind='department' AND scope_node_id=? AND revoked_at IS NULL ORDER BY id"
+        }
+        ORG_READ_RELOCATION_GPO_VERSIONS => {
+            "SELECT id,version FROM (SELECT \"id\",\"company_id\",\"target_kind\",\"target_id\",\"version\",\"revision\",\"connection_id\",\"gpo_id\",\"user_filter_group_id\",\"computer_target_ou_id\",\"active\",\"directory_config_status\",\"directory_config_error\",\"legacy_position_id\",\"last_actor_id\",\"last_reason\",\"updated_at\" FROM organization_gpo_rules) organization_gpo_rules WHERE company_id=? AND target_kind='department' AND target_id=? ORDER BY id"
+        }
+        ORG_READ_SPENDING_MANAGER_GRANTS => {
+            "SELECT user_id,scope_kind,scope_node_id FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND iam_role_allows(role,company_id,'spending.approve') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?"
+        }
+        STAFF_DEFAULT_PAY_GROUP => {
+            "SELECT id FROM (SELECT \"id\",\"company_id\",\"name\",\"country_code\",\"currency\",\"frequency\",\"timezone\",\"calendar_json\",\"status\",\"created_by\",\"created_at\",\"updated_at\",\"overtime_multiplier_bps\",\"proration_method\",\"schedule_enabled\",\"pay_delay_days\",\"schedule_anchor_date\",\"schedule_version\" FROM hr_pay_groups) hr_pay_groups WHERE id=? AND company_id=? AND status='active' AND frequency='monthly' AND currency=?"
+        }
+        STAFF_DEFAULT_LEAVE_TYPES => {
+            "SELECT id,code FROM (SELECT \"id\",\"company_id\",\"code\",\"name\",\"description\",\"tracked\",\"evidence_after_units\",\"evidence_note\",\"private_evidence\",\"active\",\"effective_from\",\"effective_to\",\"created_by\",\"created_at\",\"updated_at\" FROM leave_types) leave_types WHERE company_id=? AND code IN ('annual','sick') AND active=true AND tracked=true"
+        }
+        STAFF_DEFAULT_PRIOR_COMPENSATION => {
+            "SELECT 1 FROM (SELECT \"id\",\"engagement_id\",\"effective_from\",\"effective_to\",\"pay_frequency\",\"base_amount_minor\",\"hourly_rate_minor\",\"expected_hours\",\"currency\",\"components_json\",\"status\",\"version\",\"approved_by\",\"created_by\",\"created_at\",\"updated_at\",\"daily_rate_minor\",\"standard_daily_hours\" FROM hr_compensation_revisions) hr_compensation_revisions WHERE engagement_id=? LIMIT 1"
+        }
+        ROSTER_READ_DEPARTMENTS => {
+            "WITH RECURSIVE subtree AS (\n    SELECT id FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT n.id FROM organization_nodes n JOIN subtree p ON n.parent_id=p.id WHERE n.company_id=? AND n.status='active')\n    SELECT d.id,d.display_name name,d.branch_id,b.display_name branch_name FROM organization_nodes d\n    LEFT JOIN organization_nodes b ON b.id=d.branch_id\n    WHERE d.company_id=? AND d.kind='department' AND d.status='active'\n    AND (?::text IS NULL OR d.branch_id=?) AND (?::text IS NULL OR d.id IN (SELECT id FROM subtree))\n    AND (? OR d.id=?) ORDER BY b.display_name,d.display_name"
+        }
+        PROJECT_WORKER_SOURCE_IMAGE => {
+            "SELECT jsonb_build_object('nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?),'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),'seats',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.kind,s.scope_id) FROM authority_seats s WHERE s.company_id=?))::text image"
+        }
+        DEPT_AUTH_GUARD_APPOINTMENT_VERSION => {
+            "(?=0 AND NOT EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind=? AND scope_id=?)) OR EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind=? AND scope_id=? AND version=?)"
+        }
+        DEPT_AUTH_GUARD_FLOW_VERSION => {
+            "(SELECT COALESCE(MAX(version),0) FROM department_flow_versions WHERE company_id=? AND department_id=?)=?"
+        }
+        ATTACHMENT_CHANGE_VERSION_GUARD => {
+            "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=?)"
+        }
         _ => return None,
     })
 }
@@ -1415,6 +1507,20 @@ fn sql(kind: &str) -> Option<&'static str> {
 fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
     if let Some(lock) = lock_statement(kind) {
         return Some(lock.sql.to_owned());
+    }
+    if kind == FRONT_ACTIVE_COMPANIES || kind == WORKSPACE_CHOICE_NODES {
+        if values.is_empty() || values.len() > 64 || values.iter().any(|value| value.as_str().is_none()) {
+            return None;
+        }
+        let placeholders = std::iter::repeat("?").take(values.len()).collect::<Vec<_>>().join(",");
+        return Some(match kind {
+            FRONT_ACTIVE_COMPANIES => format!(
+                "SELECT id,slug FROM organization_nodes WHERE kind='company' AND status='active' AND id IN ({placeholders})"
+            ),
+            _ => format!(
+                "SELECT n.id,n.kind,n.slug,n.display_name,n.company_id,n.branch_id,b.slug AS branch_slug\n         FROM organization_nodes n\n         LEFT JOIN organization_nodes b\n           ON b.id=n.branch_id AND b.kind='branch' AND b.status='active'\n         WHERE n.company_id IN ({placeholders})\n           AND n.kind IN ('branch','department') AND n.status='active'\n         ORDER BY n.display_name,n.id"
+            ),
+        });
     }
     if kind == ATTACHMENT_OWNER_VERSION_STEP {
         let table = values.first()?.as_str()?;
@@ -1816,8 +1922,12 @@ mod tests {
     fn every_kind_has_parameterized_sql_and_is_allow_listed() {
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
-            if *kind == ATTACHMENT_OWNER_VERSION_STEP || *kind == COMMAND_RECEIPT {
-                continue; // ledger-only and allow-listed-table kinds have no static SQL
+            if *kind == ATTACHMENT_OWNER_VERSION_STEP
+                || *kind == COMMAND_RECEIPT
+                || *kind == FRONT_ACTIVE_COMPANIES
+                || *kind == WORKSPACE_CHOICE_NODES
+            {
+                continue; // ledger-only, allow-listed-table and closed dynamic IN kinds
             }
             let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
             assert!(statement.contains('?'), "write must be parameterized: {kind}");
@@ -3447,6 +3557,122 @@ mod tests {
             assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
             assert!(owner_statement(kind, &[]).is_err(), "{kind}");
         }
+    }
+
+    /// Fixed relocation, staff-default, roster, project-worker, department and
+    /// attachment reads retired from the Organization read family. The SQL is
+    /// pinned byte for byte; the TypeScript callers keep every permission,
+    /// scope and transaction decision. Dynamic kinds below keep a closed
+    /// placeholder set built from caller values, never caller SQL text.
+    #[test]
+    fn next_read_family_7_kinds_are_byte_identical_and_read_only() {
+        const FIXED: &[(&str, &str, usize)] = &[
+            (
+                ORG_READ_RELOCATION_ENGAGEMENTS,
+                "SELECT id,version,status FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND department_id=? AND status IN ('draft','onboarding','active','suspended') ORDER BY id",
+                2,
+            ),
+            (
+                ORG_READ_RELOCATION_ASSIGNMENT_VERSIONS,
+                "SELECT id,version FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND scope_kind='department' AND scope_node_id=? AND revoked_at IS NULL ORDER BY id",
+                2,
+            ),
+            (
+                ORG_READ_RELOCATION_GPO_VERSIONS,
+                "SELECT id,version FROM (SELECT \"id\",\"company_id\",\"target_kind\",\"target_id\",\"version\",\"revision\",\"connection_id\",\"gpo_id\",\"user_filter_group_id\",\"computer_target_ou_id\",\"active\",\"directory_config_status\",\"directory_config_error\",\"legacy_position_id\",\"last_actor_id\",\"last_reason\",\"updated_at\" FROM organization_gpo_rules) organization_gpo_rules WHERE company_id=? AND target_kind='department' AND target_id=? ORDER BY id",
+                2,
+            ),
+            (
+                ORG_READ_SPENDING_MANAGER_GRANTS,
+                "SELECT user_id,scope_kind,scope_node_id FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE company_id=? AND iam_role_allows(role,company_id,'spending.approve') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?",
+                3,
+            ),
+            (
+                STAFF_DEFAULT_PAY_GROUP,
+                "SELECT id FROM (SELECT \"id\",\"company_id\",\"name\",\"country_code\",\"currency\",\"frequency\",\"timezone\",\"calendar_json\",\"status\",\"created_by\",\"created_at\",\"updated_at\",\"overtime_multiplier_bps\",\"proration_method\",\"schedule_enabled\",\"pay_delay_days\",\"schedule_anchor_date\",\"schedule_version\" FROM hr_pay_groups) hr_pay_groups WHERE id=? AND company_id=? AND status='active' AND frequency='monthly' AND currency=?",
+                3,
+            ),
+            (
+                STAFF_DEFAULT_LEAVE_TYPES,
+                "SELECT id,code FROM (SELECT \"id\",\"company_id\",\"code\",\"name\",\"description\",\"tracked\",\"evidence_after_units\",\"evidence_note\",\"private_evidence\",\"active\",\"effective_from\",\"effective_to\",\"created_by\",\"created_at\",\"updated_at\" FROM leave_types) leave_types WHERE company_id=? AND code IN ('annual','sick') AND active=true AND tracked=true",
+                1,
+            ),
+            (
+                STAFF_DEFAULT_PRIOR_COMPENSATION,
+                "SELECT 1 FROM (SELECT \"id\",\"engagement_id\",\"effective_from\",\"effective_to\",\"pay_frequency\",\"base_amount_minor\",\"hourly_rate_minor\",\"expected_hours\",\"currency\",\"components_json\",\"status\",\"version\",\"approved_by\",\"created_by\",\"created_at\",\"updated_at\",\"daily_rate_minor\",\"standard_daily_hours\" FROM hr_compensation_revisions) hr_compensation_revisions WHERE engagement_id=? LIMIT 1",
+                1,
+            ),
+            (
+                ROSTER_READ_DEPARTMENTS,
+                "WITH RECURSIVE subtree AS (\n    SELECT id FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT n.id FROM organization_nodes n JOIN subtree p ON n.parent_id=p.id WHERE n.company_id=? AND n.status='active')\n    SELECT d.id,d.display_name name,d.branch_id,b.display_name branch_name FROM organization_nodes d\n    LEFT JOIN organization_nodes b ON b.id=d.branch_id\n    WHERE d.company_id=? AND d.kind='department' AND d.status='active'\n    AND (?::text IS NULL OR d.branch_id=?) AND (?::text IS NULL OR d.id IN (SELECT id FROM subtree))\n    AND (? OR d.id=?) ORDER BY b.display_name,d.display_name",
+                9,
+            ),
+            (
+                PROJECT_WORKER_SOURCE_IMAGE,
+                "SELECT jsonb_build_object('nodes',(SELECT jsonb_agg(to_jsonb(n) ORDER BY n.id) FROM organization_nodes n WHERE n.company_id=?),'positions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM organization_positions p WHERE p.company_id=?),'levels',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM staff_levels l WHERE l.company_id=?),'seats',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.kind,s.scope_id) FROM authority_seats s WHERE s.company_id=?))::text image",
+                4,
+            ),
+            (
+                DEPT_AUTH_GUARD_APPOINTMENT_VERSION,
+                "(?=0 AND NOT EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind=? AND scope_id=?)) OR EXISTS(SELECT 1 FROM authority_seats WHERE company_id=? AND kind=? AND scope_id=? AND version=?)",
+                8,
+            ),
+            (
+                DEPT_AUTH_GUARD_FLOW_VERSION,
+                "(SELECT COALESCE(MAX(version),0) FROM department_flow_versions WHERE company_id=? AND department_id=?)=?",
+                3,
+            ),
+            (
+                ATTACHMENT_CHANGE_VERSION_GUARD,
+                "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=?)",
+                3,
+            ),
+        ];
+        assert_eq!(FIXED.len(), 12);
+        for (kind, expected, binds) in FIXED {
+            assert!(supported(kind), "kind must be allow listed: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(statement, *expected, "SQL must match the retired literal: {kind}");
+            for forbidden in [
+                "INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE",
+                "LOCK TABLE", "pg_advisory",
+            ] {
+                assert!(
+                    !statement.contains(forbidden),
+                    "kind must not mutate or lock: {kind} contains {forbidden}"
+                );
+            }
+            assert_eq!(
+                statement.matches('?').count(),
+                *binds,
+                "kind parameter count: {kind}"
+            );
+            let values = vec![Value::from("value"); *binds];
+            let (resolved, bound) = owner_statement(kind, &values)
+                .unwrap_or_else(|_| panic!("owner statement must bind every placeholder: {kind}"));
+            assert_eq!(resolved, *expected);
+            assert_eq!(bound.len(), *binds);
+            assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
+            assert!(owner_statement(kind, &[]).is_err(), "{kind}");
+        }
+
+        // Closed dynamic placeholder sets: two caller Company values become
+        // two `?` placeholders and no value is ever interpolated as SQL text.
+        let companies = [Value::from("company-a"), Value::from("company-b")];
+        let (front, bound) = owner_statement(FRONT_ACTIVE_COMPANIES, &companies).expect("front companies");
+        assert_eq!(
+            front,
+            "SELECT id,slug FROM organization_nodes WHERE kind='company' AND status='active' AND id IN (?,?)"
+        );
+        assert_eq!(bound.len(), 2);
+        let (workspace, bound) = owner_statement(WORKSPACE_CHOICE_NODES, &companies).expect("workspace nodes");
+        assert_eq!(
+            workspace,
+            "SELECT n.id,n.kind,n.slug,n.display_name,n.company_id,n.branch_id,b.slug AS branch_slug\n         FROM organization_nodes n\n         LEFT JOIN organization_nodes b\n           ON b.id=n.branch_id AND b.kind='branch' AND b.status='active'\n         WHERE n.company_id IN (?,?)\n           AND n.kind IN ('branch','department') AND n.status='active'\n         ORDER BY n.display_name,n.id"
+        );
+        assert_eq!(bound.len(), 2);
+        assert!(owner_statement(FRONT_ACTIVE_COMPANIES, &[]).is_err());
+        assert!(owner_statement(WORKSPACE_CHOICE_NODES, &[Value::from(1_i64)]).is_err());
     }
 
     /// Caller-unit lock plans. Each kind is a fixed LOCK TABLE / FOR

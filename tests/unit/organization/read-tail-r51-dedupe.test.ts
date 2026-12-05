@@ -123,10 +123,9 @@ describe('Organization read-tail r51 dedupe', () => {
     expect(profile).toContain('[actor.userId, input.version, objectKey]');
 
     // Other version guards, locks, native statements and spaced JOINs stay untouched.
-    // r57 renders these version guards through the authority-seat EXISTS renderer.
-    expect(read('department-authority.ts')).toContain(
-      "authoritySeatExistsSql('WHERE company_id=? AND kind=? AND scope_id=? AND version=?')",
-    );
+    // The appointment and flow version guards are native caller-unit assertions.
+    expect(read('department-authority.ts')).toContain("'dept_auth_guard_appointment_version'");
+    expect(read('department-authority.ts')).toContain("'dept_auth_guard_flow_version'");
     expect(org).toContain("'org_guard_relocation_head'");
     expect(org).toContain("'org_guard_relocation_head_absent'");
     expect(profile).toContain("nativeOrgGuard(input.expectedVersion === 0 ? 'profile_media_version_absent' : 'profile_media_version'");

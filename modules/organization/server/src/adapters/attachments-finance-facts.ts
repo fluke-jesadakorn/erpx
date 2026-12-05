@@ -2,11 +2,9 @@ import "server-only";
 import {headers} from 'next/headers';
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {nativeNodeReferences} from './native-lane-23/client';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {Row} from "@erpx/files-server/public/contracts/attachments-finance";
 import { nativeOrgGuard, nativeOrgOne, nativeOrgStatement } from "./native-organization-owner-write";
-import {ownerVersionGuardSource} from './organization-read-tail-sources';
-const versionDescriptors:Record<string,{table:string;column?:string;extra?:string}>={"organization_change": {"table": "organization_node_changes"}};
+const versionDescriptors:Record<string,{table:string}>={"organization_change": {"table": "organization_node_changes"}};
 const allowedTargets=new Set(["organization_change", "organization_node"]);
 function financeOperationsAttachmentTargetVersionGuard(
   db: SqlDatabase,
@@ -22,8 +20,7 @@ if(!allowedTargets.has(targetType))return null;
     return nativeOrgGuard('attachment_node_version_guard', commandId, `attachment-owner-${index}`, [targetId, companyId, version], db, companyId);
   const item = versionDescriptors[targetType];
   if (!item) return null;
-  const column = item.column ?? "version";
-  return assertion(db, commandId, `attachment-owner-${index}`, ownerVersionGuardSource(item.table, column, item.extra), [targetId, companyId, version]);
+  return nativeOrgGuard('attachment_change_version_guard', commandId, `attachment-owner-${index}`, [targetId, companyId, version], db, companyId);
 }
 /** Owner-owned version step. The SQL is selected by the native owner registry
  * from a typed kind; no SQL text is assembled here. */

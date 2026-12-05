@@ -1,5 +1,6 @@
 import {rosterCoverageGapSql} from '@erpx/organization-server/adapters/roster-source-scope';
 import {nodeTreeCte} from './organization-column-alias-families';
+import {nativeOrgAll} from './native-organization-owner-write';
 import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 import "server-only";
@@ -8,12 +9,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { RosterGap } from '@erpx/people-payroll-server/public/roster-worker-contract';
 export function rosterOrganizationFacts(database: SqlDatabase) {
     return { async readDepartments(fact0: string | null, fact1: string, fact2: string, fact3: string, fact4: string | null, fact5: string | null, fact6: string | null, fact7: boolean, fact8: string | null) {
-            return (await database.prepare(`${nodeTreeCte('subtree', 'id', 'n.id', 'p', 'n.parent_id=p.id')}
-    SELECT d.id,d.display_name name,d.branch_id,b.display_name branch_name FROM organization_nodes d
-    LEFT JOIN organization_nodes b ON b.id=d.branch_id
-    WHERE d.company_id=? AND d.kind='department' AND d.status='active'
-    AND (?::text IS NULL OR d.branch_id=?) AND (?::text IS NULL OR d.id IN (SELECT id FROM subtree))
-    AND (? OR d.id=?) ORDER BY b.display_name,d.display_name`).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8).all<RosterDepartment>()).results;
+            return nativeOrgAll<RosterDepartment>(database, fact1, 'roster_read_departments', [fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8]);
         },
         async readRosterGaps(fact0: string, fact1: string, fact2: string, fact3: string, fact4: string, fact5: string, fact6: string, fact7: string) {
             return (await database.prepare(rosterCoverageGapSql('parameters')).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7).all<RosterGap>()).results;

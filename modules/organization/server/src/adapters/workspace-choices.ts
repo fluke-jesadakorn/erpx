@@ -9,7 +9,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {workspaceChoiceBrands} from "@erpx/brand-server/public/workspace-choice-brand";
 import {createWorkspaceChoiceApplication} from "@erpx/organization-server/application/workspace-choices";
 import type {AssignmentRow,NodeRow} from "@erpx/organization-server/domain/workspace-choices";
-import {nodeIdentityHeadSql} from './organization-read-tail-sources-r63';
+import {nativeOrgAll} from './native-organization-owner-write';
 function application(){const databases=new Map<string,Promise<SqlDatabase>>(),database=(id:string)=>{let value=databases.get(id);if(!value){value=holdingResources(id).then(x=>x.write);databases.set(id,value);}return value;};return createWorkspaceChoiceApplication({clock:{now:()=>Date.now()},userId:async()=>(await currentSession()).session.user.id,holdings:activeHoldingBindings,
  assignments:async(holdingId,userId,assignmentId,now)=>{const write=await database(holdingId);
   return (
@@ -46,22 +46,7 @@ function application(){const databases=new Map<string,Promise<SqlDatabase>>(),da
       .all<AssignmentRow>()
   ).results;
 
-},roleScopes:async(holdingId,companyId,roles)=>new Map([...(await iamRoles(await database(holdingId),companyId,roles))].map(([id,role])=>[id,role.scopes])),nodes:async(holdingId,companyIds)=>{const write=await database(holdingId),placeholders=companyIds.map(()=>'?').join(',');
-  return (
-    await write
-      .prepare(
-        nodeIdentityHeadSql(`n.company_id,n.branch_id,b.slug AS branch_slug
-         FROM organization_nodes n
-         LEFT JOIN organization_nodes b
-           ON b.id=n.branch_id AND b.kind='branch' AND b.status='active'
-         WHERE n.company_id IN (${placeholders})
-           AND n.kind IN ('branch','department') AND n.status='active'
-         ORDER BY n.display_name,n.id`),
-      )
-      .bind(...companyIds)
-      .all<NodeRow>()
-  ).results;
-},brands:async(holdingId,companyIds)=>{const binding=(await activeHoldingBindings()).find(h=>h.id===holdingId);return workspaceChoiceBrands(await database(holdingId),companyIds,binding?{holdingId,holdingSlug:binding.slug}:undefined)}});}
+},roleScopes:async(holdingId,companyId,roles)=>new Map([...(await iamRoles(await database(holdingId),companyId,roles))].map(([id,role])=>[id,role.scopes])),nodes:async(holdingId,companyIds)=>{if(!companyIds.length)return [];const write=await database(holdingId);return nativeOrgAll<NodeRow>(write,companyIds[0],'workspace_choice_nodes',companyIds);},brands:async(holdingId,companyIds)=>{const binding=(await activeHoldingBindings()).find(h=>h.id===holdingId);return workspaceChoiceBrands(await database(holdingId),companyIds,binding?{holdingId,holdingSlug:binding.slug}:undefined)}});}
 export const workspaceChoices=cache(()=>measureReadPhase('workspace_choices',()=>application().all()));
 export const workspaceChoicesForAssignment=(holdingId:string,assignmentId:string)=>application().forAssignment(holdingId,assignmentId);
 
