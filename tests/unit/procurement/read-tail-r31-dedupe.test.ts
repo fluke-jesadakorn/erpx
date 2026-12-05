@@ -41,9 +41,11 @@ describe('Procurement read-tail r31 parameterized family dedupe', () => {
   });
 
   test('callers use the helper and keep no inline family statements', () => {
-    expect(src('attachment-purchases.ts')).toContain('sourceImage("(to_jsonb(r)-\'version\'-\'updated_at\')::text image"');
-    expect(src('attachment-purchases.ts')).toContain('sourceImage(`jsonb_build_object(\'bill\',to_jsonb(r)');
-    expect(src('bill-purchases.ts')).toContain('sourceImage(`jsonb_build_object(\'bill\',to_jsonb(m)');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
+    for (const file of ['attachment-purchases.ts', 'bill-purchases.ts'])
+      expect(src(file)).not.toContain('sourceImage');
     expect(src('attachment-purchases.ts')).not.toContain('SELECT (to_jsonb(r)-\'version\'-\'updated_at\')::text image');
     expect(src('attachment-purchases.ts')).not.toContain("SELECT jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts'");
     expect(src('bill-purchases.ts')).not.toContain("SELECT jsonb_build_object('bill',to_jsonb(m),'receipts'");
@@ -65,9 +67,9 @@ describe('Procurement read-tail r31 parameterized family dedupe', () => {
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r29.ts')).toContain('export const policyVersionGuard =');
     expect(src('read-tail-r30.ts')).toContain('export const assignmentScopeProbe =');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=125', () => {

@@ -82,9 +82,9 @@ describe('Procurement read-tail r32 parameterized family dedupe', () => {
     expect(src('read-tail-r29.ts')).toContain('export const policyVersionGuard =');
     expect(src('read-tail-r30.ts')).toContain('export const orderScopedAggregate =');
     expect(src('read-tail-r31.ts')).toContain('export const sourceImage =');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=123', () => {

@@ -370,6 +370,44 @@ async fn execute_read(
     }
 }
 
+/// Browser-facing fixed caller-unit lock plan. The kind is resolved against the
+/// Procurement native lock registry; the exact lock is returned for the caller
+/// to prepare and run on its own already-open unit, preserving lock order. No
+/// SQL is accepted from the wire and nothing is executed here.
+async fn plan_lock(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let _target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let command: NativeCommand = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if !command.kind.starts_with("procurement_lock_") {
+            return Err(invalid());
+        }
+        let sql = crate::adapters::native_lock_plan::lock_plan_sql(&command.kind)
+            .ok_or_else(invalid)?;
+        if command.values.len() != sql.matches('?').count() {
+            return Err(invalid());
+        }
+        Ok(serde_json::json!({
+            "statements": [{ "sql": sql, "values": command.values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({ "data": data })),
+        Err(error) => error_response(error),
+    }
+}
+
 pub fn native_company_command_router(
     companies: Vec<String>,
     backend: Arc<dyn NativeCommandHttpBackend>,
@@ -427,6 +465,10 @@ pub fn native_command_router(
         .route(
             "/api/v1/holdings/{holding_slug}/procurement/command-plan",
             post(plan_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/procurement/lock-plan",
+            post(plan_lock),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/procurement/native-read",

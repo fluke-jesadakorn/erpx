@@ -30,7 +30,7 @@ describe('Procurement read-tail r23 parameterized family dedupe', () => {
     expect(src('executive-main-evidence-sources.ts')).toContain('returnedWithoutReplacement("latest")');
     expect(src('executive-metric-projections.ts')).toContain('returnedWithoutReplacement("latest")');
     expect(src('bill-source-sql.ts')).toContain('billReceiptBinding(false,"br",alias)');
-    expect(src('bill-purchases.ts')).toContain('billReceiptBinding(false,"br","m")');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
     expect(src('package-obligations.ts')).toContain('billReceiptBinding(true,"binding","bill")');
     expect(norm(src('executive-main-evidence-sources.ts'))).not.toContain(norm('returned_receipt JOIN procurement_bill_match_receipts replacement_receipt'));
     expect(norm(src('executive-metric-projections.ts'))).not.toContain(norm('returned_receipt JOIN procurement_bill_match_receipts replacement_receipt'));
@@ -48,9 +48,9 @@ describe('Procurement read-tail r23 parameterized family dedupe', () => {
     expect(src('read-tail-r20.ts')).toContain('export const hrPersonIn =');
     expect(src('read-tail-r21.ts')).toContain('export const jsonbAggBy =');
     expect(src('read-tail-r22.ts')).toContain('export const jsonbAggJoinBy =');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
     expect(src('command-source.ts')).toContain('jsonbAggJoinBy');
   });
 

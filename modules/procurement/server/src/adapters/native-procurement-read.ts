@@ -1,9 +1,10 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import lockContract from './lock-plan-sources.json' with { type: 'json' };
 
 /**
  * Strict owner transport for the native Procurement `command-plan` read route.
@@ -79,6 +80,27 @@ export const PROCUREMENT_RD_RFQ_WAREHOUSE_GUARD = 'procurement_rd_rfq_warehouse_
 export const PROCUREMENT_RD_RFQ_PRODUCT_GUARD = 'procurement_rd_rfq_product_guard';
 export const PROCUREMENT_RD_RFQ_SUPPLIER_GUARD = 'procurement_rd_rfq_supplier_guard';
 export const PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD = 'procurement_rd_rfq_handoff_source_guard';
+export const PROCUREMENT_RD_SOURCE_RFQ = 'procurement_rd_source_rfq';
+export const PROCUREMENT_RD_SOURCE_PURCHASE = 'procurement_rd_source_purchase';
+export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS = 'procurement_rd_attachment_purchase_rfq_witness';
+export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS = 'procurement_rd_attachment_purchase_bill_witness';
+export const PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE = 'procurement_rd_supplier_bill_purchase_image';
+export const PROCUREMENT_RD_SOURCE_FENCE_RFQ = 'procurement_rd_source_fence_rfq';
+export const PROCUREMENT_RD_SOURCE_FENCE_PURCHASE = 'procurement_rd_source_fence_purchase';
+export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER = 'procurement_rd_attachment_purchase_rfq_owner';
+export const PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER = 'procurement_rd_attachment_purchase_bill_owner';
+
+/** Lock kinds shared with `native_lock_plan.rs` and `lock-plan-sources.json`. */
+export const PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ = 'procurement_lock_attachment_source_read';
+export const PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ = 'procurement_lock_supplier_bill_source_read';
+export const PROCUREMENT_LOCK_COMMERCE_SOURCE_READ = 'procurement_lock_commerce_source_read';
+export const PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES = 'procurement_lock_package_obligation_sources';
+export const PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW = 'procurement_lock_attachment_rfq_row';
+export const PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW = 'procurement_lock_attachment_bill_row';
+export const PROCUREMENT_LOCK_ASSIGNMENT_ROW = 'procurement_lock_assignment_row';
+export const PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW = 'procurement_lock_purchase_receipt_row';
+export const PROCUREMENT_LOCK_SOURCE_RFQ = 'procurement_lock_source_rfq';
+export const PROCUREMENT_LOCK_SOURCE_PURCHASE = 'procurement_lock_source_purchase';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PROCUREMENT_NATIVE_READ_UNAVAILABLE', 'The native Procurement read service is unavailable.');
@@ -115,16 +137,17 @@ function configuration(): Settings {
   return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
-/** Plan an owner read in Rust without executing it. Pure read: the kind selects
- * the SQL; only routing-scoped values cross the wire. */
-export async function nativeProcurementReadPlan(
+/** Plan one owner statement route in Rust without executing it. The kind
+ * selects the SQL; only routing-scoped values cross the wire. */
+async function planStatement(
+  route: 'command-plan' | 'lock-plan',
   kind: string,
   values: readonly unknown[],
 ): Promise<{ sql: string; values: unknown[] }> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = 'procurement-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/procurement/command-plan`, config.privateBaseUrl);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/procurement/${route}`, config.privateBaseUrl);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -159,6 +182,42 @@ export async function nativeProcurementReadPlan(
   const statement = statements[0];
   if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
   return { sql: statement.sql, values: statement.values };
+}
+
+/** Plan an owner read in Rust without executing it. Pure read: the kind selects
+ * the SQL; only routing-scoped values cross the wire. */
+export async function nativeProcurementReadPlan(
+  kind: string,
+  values: readonly unknown[],
+): Promise<{ sql: string; values: unknown[] }> {
+  return planStatement('command-plan', kind, values);
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
+ * unit. The caller batches the returned statement, preserving lock order. */
+export async function nativeProcurementLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement> {
+  if (!/^procurement_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return nativeStatement(db, await planStatement('lock-plan', kind, values));
+}
+
+const LOCKS = lockContract as Readonly<Record<string, string>>;
+
+/** Prepare one allow-listed lock from the owner JSON contract. Used only by
+ * synchronous owner lock chains that cannot await the lock-plan route; the
+ * same contract is bound into Rust by `native_lock_plan.rs`. */
+export function nativeProcurementLockStatement(
+  database: SqlDatabase,
+  kind: string,
+  values: readonly unknown[] = [],
+): SqlStatement {
+  if (!Object.hasOwn(LOCKS, kind)) return unavailable();
+  const sql = LOCKS[kind]!;
+  if ((sql.match(/\?/g) ?? []).length !== values.length) return unavailable();
+  return nativeStatement(database, { sql, values });
 }
 
 /** Plan an owner read in Rust and run it on the caller's open unit. Pure read:

@@ -63,8 +63,7 @@ describe('Procurement read-tail r47 settlement-fact dedupe', () => {
     expect(count(o, '${commandReceiptMissing(')).toBe(4);
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
-    expect(o).toContain('LOCK TABLE procurement_rfqs,');
-    expect(o).toContain('command_receipts IN SHARE MODE');
+    expect(o).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
   });
 
   test('worktree SELECT count is 95 - 6 + 1 = 90', () => {
@@ -80,6 +79,6 @@ describe('Procurement read-tail r47 settlement-fact dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(95);
-    expect(total).toBe(67); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
   });
 });

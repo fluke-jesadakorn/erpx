@@ -123,17 +123,17 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     expect(sha(src('read-tail-r44.ts'))).toBe('f5dc17c41403aded63b04458839a97a5db2ad0025139f88390478638f45239be');
     expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
     expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
-    expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
+    expect(sha(src('package-obligations.ts'))).toBe('40937922b2ae16eb5be4c6583033462c1867d9b64bfcc813e995522cdad186ab');
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
     expect(src('read-tail-r47.ts')).toContain("export { quotedProjection as procurementSettlementFactSelect } from './read-tail-r33';");
     expect(src('read-tail-r48.ts')).toContain('export const supplierDetailSelect =');
     expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
-    expect(src('package-obligations.ts')).toContain('LOCK TABLE procurement_rfqs,');
-    expect(src('package-obligations.ts')).toContain('command_receipts IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
   });
 
   test('worktree SELECT count is 85 - 4 + 1 = 82, then r51 82 - 2 + 1 = 81', () => {
@@ -149,6 +149,6 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(85);
-    expect(total).toBe(67); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
   });
 });

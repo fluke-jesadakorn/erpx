@@ -817,6 +817,132 @@ const READ_RFQ_HANDOFF_SOURCE_GUARD: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `purchases` unlocked RFQ source image.
+/// The caller binds `[rfqId]`.
+pub const RD_SOURCE_RFQ: &str = "procurement_rd_source_rfq";
+const SQL_SOURCE_RFQ: &str = r#"SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),
+ 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),
+ 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),
+ 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image FROM procurement_rfqs r WHERE r.id=?"#;
+const READ_SOURCE_RFQ: NativeReadStatement = NativeReadStatement {
+    kind: RD_SOURCE_RFQ,
+    sql: SQL_SOURCE_RFQ,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchases` unlocked Purchase order source
+/// image. The caller binds `[orderId]`.
+pub const RD_SOURCE_PURCHASE: &str = "procurement_rd_source_purchase";
+const SQL_SOURCE_PURCHASE: &str = r#"SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM (SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind='purchase') line WHERE line.order_id=r.id),
+ 'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM (SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase') receipt WHERE receipt.order_id=r.id),
+ 'promises',(SELECT jsonb_agg(to_jsonb(promise) ORDER BY promise.id) FROM procurement_delivery_promises promise WHERE promise.order_id=r.id),
+ 'promiseLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_delivery_promise_lines line JOIN procurement_delivery_promises promise ON promise.id=line.promise_id WHERE promise.order_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.order_id=r.id))))::text image FROM commerce_orders r WHERE r.id=? AND r.kind='purchase'"#;
+const READ_SOURCE_PURCHASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SOURCE_PURCHASE,
+    sql: SQL_SOURCE_PURCHASE,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `attachment-purchases` RFQ witness. The
+/// caller binds `[rfqId, companyId]`.
+pub const RD_ATTACHMENT_PURCHASE_RFQ_WITNESS: &str =
+    "procurement_rd_attachment_purchase_rfq_witness";
+const SQL_ATTACHMENT_PURCHASE_RFQ_WITNESS: &str =
+    "SELECT (to_jsonb(r)-'version'-'updated_at')::text image FROM procurement_rfqs r WHERE id=? AND company_id=?";
+const READ_ATTACHMENT_PURCHASE_RFQ_WITNESS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PURCHASE_RFQ_WITNESS,
+    sql: SQL_ATTACHMENT_PURCHASE_RFQ_WITNESS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `attachment-purchases` supplier-bill
+/// witness. The caller binds `[billId, companyId]`.
+pub const RD_ATTACHMENT_PURCHASE_BILL_WITNESS: &str =
+    "procurement_rd_attachment_purchase_bill_witness";
+const SQL_ATTACHMENT_PURCHASE_BILL_WITNESS: &str = r#"SELECT jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts',(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id))::text image FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=? AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))"#;
+const READ_ATTACHMENT_PURCHASE_BILL_WITNESS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PURCHASE_BILL_WITNESS,
+    sql: SQL_ATTACHMENT_PURCHASE_BILL_WITNESS,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `bill-purchases` supplier-bill purchase
+/// image. The caller binds `[billId, companyId, branchId, branchId,
+/// departmentId, departmentId]`.
+pub const RD_SUPPLIER_BILL_PURCHASE_IMAGE: &str = "procurement_rd_supplier_bill_purchase_image";
+const SQL_SUPPLIER_BILL_PURCHASE_IMAGE: &str = r#"SELECT jsonb_build_object('bill',to_jsonb(m),'receipts',(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=m.id))::text image FROM procurement_bill_matches m JOIN commerce_fulfillments primary_receipt ON primary_receipt.id=m.fulfillment_id AND primary_receipt.order_id=m.order_id JOIN commerce_orders primary_order ON primary_order.id=m.order_id AND primary_order.company_id=m.company_id AND primary_order.kind='purchase' WHERE m.id=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=m.id AND br.fulfillment_id=m.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=m.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>m.company_id OR o.party_id<>m.supplier_id OR o.currency<>m.currency))"#;
+const READ_SUPPLIER_BILL_PURCHASE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SUPPLIER_BILL_PURCHASE_IMAGE,
+    sql: SQL_SUPPLIER_BILL_PURCHASE_IMAGE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchases` RFQ source fence. The caller
+/// binds `[rfqId, expectedImageJson]`.
+pub const RD_SOURCE_FENCE_RFQ: &str = "procurement_rd_source_fence_rfq";
+const SQL_SOURCE_FENCE_RFQ: &str = r#"EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND (jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),
+ 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),
+ 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),
+ 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))=?::jsonb)"#;
+const READ_SOURCE_FENCE_RFQ: NativeReadStatement = NativeReadStatement {
+    kind: RD_SOURCE_FENCE_RFQ,
+    sql: SQL_SOURCE_FENCE_RFQ,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `purchases` Purchase order source fence.
+/// The caller binds `[orderId, expectedImageJson]`.
+pub const RD_SOURCE_FENCE_PURCHASE: &str = "procurement_rd_source_fence_purchase";
+const SQL_SOURCE_FENCE_PURCHASE: &str = r#"EXISTS(SELECT 1 FROM commerce_orders r WHERE r.id=? AND (jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM (SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind='purchase') line WHERE line.order_id=r.id),
+ 'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM (SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase') receipt WHERE receipt.order_id=r.id),
+ 'promises',(SELECT jsonb_agg(to_jsonb(promise) ORDER BY promise.id) FROM procurement_delivery_promises promise WHERE promise.order_id=r.id),
+ 'promiseLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_delivery_promise_lines line JOIN procurement_delivery_promises promise ON promise.id=line.promise_id WHERE promise.order_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.order_id=r.id))))=?::jsonb AND r.kind='purchase')"#;
+const READ_SOURCE_FENCE_PURCHASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_SOURCE_FENCE_PURCHASE,
+    sql: SQL_SOURCE_FENCE_PURCHASE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `attachment-purchases` RFQ owner witness.
+/// The caller binds `[rfqId, companyId, expectedWitness]`.
+pub const RD_ATTACHMENT_PURCHASE_RFQ_OWNER: &str =
+    "procurement_rd_attachment_purchase_rfq_owner";
+const SQL_ATTACHMENT_PURCHASE_RFQ_OWNER: &str =
+    "(SELECT (to_jsonb(r)-'version'-'updated_at')::text image FROM procurement_rfqs r WHERE id=? AND company_id=?)=?";
+const READ_ATTACHMENT_PURCHASE_RFQ_OWNER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PURCHASE_RFQ_OWNER,
+    sql: SQL_ATTACHMENT_PURCHASE_RFQ_OWNER,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `attachment-purchases` supplier-bill owner
+/// witness. The caller binds `[billId, companyId, expectedWitness]`.
+pub const RD_ATTACHMENT_PURCHASE_BILL_OWNER: &str =
+    "procurement_rd_attachment_purchase_bill_owner";
+const SQL_ATTACHMENT_PURCHASE_BILL_OWNER: &str = r#"(SELECT jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts',(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id))::text image FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=? AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency)))=?"#;
+const READ_ATTACHMENT_PURCHASE_BILL_OWNER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_PURCHASE_BILL_OWNER,
+    sql: SQL_ATTACHMENT_PURCHASE_BILL_OWNER,
+    bind_count: 3,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
@@ -878,6 +1004,15 @@ const READS: &[NativeReadStatement] = &[
     READ_RFQ_PRODUCT_GUARD,
     READ_RFQ_SUPPLIER_GUARD,
     READ_RFQ_HANDOFF_SOURCE_GUARD,
+    READ_SOURCE_RFQ,
+    READ_SOURCE_PURCHASE,
+    READ_ATTACHMENT_PURCHASE_RFQ_WITNESS,
+    READ_ATTACHMENT_PURCHASE_BILL_WITNESS,
+    READ_SUPPLIER_BILL_PURCHASE_IMAGE,
+    READ_SOURCE_FENCE_RFQ,
+    READ_SOURCE_FENCE_PURCHASE,
+    READ_ATTACHMENT_PURCHASE_RFQ_OWNER,
+    READ_ATTACHMENT_PURCHASE_BILL_OWNER,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -956,6 +1091,15 @@ mod tests {
         assert!(is_read(RD_RFQ_PRODUCT_GUARD));
         assert!(is_read(RD_RFQ_SUPPLIER_GUARD));
         assert!(is_read(RD_RFQ_HANDOFF_SOURCE_GUARD));
+        assert!(is_read(RD_SOURCE_RFQ));
+        assert!(is_read(RD_SOURCE_PURCHASE));
+        assert!(is_read(RD_ATTACHMENT_PURCHASE_RFQ_WITNESS));
+        assert!(is_read(RD_ATTACHMENT_PURCHASE_BILL_WITNESS));
+        assert!(is_read(RD_SUPPLIER_BILL_PURCHASE_IMAGE));
+        assert!(is_read(RD_SOURCE_FENCE_RFQ));
+        assert!(is_read(RD_SOURCE_FENCE_PURCHASE));
+        assert!(is_read(RD_ATTACHMENT_PURCHASE_RFQ_OWNER));
+        assert!(is_read(RD_ATTACHMENT_PURCHASE_BILL_OWNER));
         assert!(!is_read("procurement_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
@@ -1640,6 +1784,84 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), binds, "kind {kind}");
             assert_eq!(read.scope, "holding");
             assert!(read.sql.starts_with("EXISTS(SELECT "));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn closed_source_and_witness_reads_match_retired_typescript_literals() {
+        for (kind, binds, sql) in [
+            (
+                RD_SOURCE_RFQ,
+                1usize,
+                r#"SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),
+ 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),
+ 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),
+ 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image FROM procurement_rfqs r WHERE r.id=?"#,
+            ),
+            (
+                RD_SOURCE_PURCHASE,
+                1usize,
+                r#"SELECT r.id,r.company_id,r.branch_id,r.department_id,(jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM (SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind='purchase') line WHERE line.order_id=r.id),
+ 'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM (SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase') receipt WHERE receipt.order_id=r.id),
+ 'promises',(SELECT jsonb_agg(to_jsonb(promise) ORDER BY promise.id) FROM procurement_delivery_promises promise WHERE promise.order_id=r.id),
+ 'promiseLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_delivery_promise_lines line JOIN procurement_delivery_promises promise ON promise.id=line.promise_id WHERE promise.order_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.order_id=r.id))))::text image FROM commerce_orders r WHERE r.id=? AND r.kind='purchase'"#,
+            ),
+            (
+                RD_ATTACHMENT_PURCHASE_RFQ_WITNESS,
+                2usize,
+                "SELECT (to_jsonb(r)-'version'-'updated_at')::text image FROM procurement_rfqs r WHERE id=? AND company_id=?",
+            ),
+            (
+                RD_ATTACHMENT_PURCHASE_BILL_WITNESS,
+                2usize,
+                r#"SELECT jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts',(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id))::text image FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=? AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))"#,
+            ),
+            (
+                RD_SUPPLIER_BILL_PURCHASE_IMAGE,
+                6usize,
+                r#"SELECT jsonb_build_object('bill',to_jsonb(m),'receipts',(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=m.id))::text image FROM procurement_bill_matches m JOIN commerce_fulfillments primary_receipt ON primary_receipt.id=m.fulfillment_id AND primary_receipt.order_id=m.order_id JOIN commerce_orders primary_order ON primary_order.id=m.order_id AND primary_order.company_id=m.company_id AND primary_order.kind='purchase' WHERE m.id=? AND m.company_id=? AND (?::text IS NULL OR m.branch_id=?) AND (?::text IS NULL OR m.department_id=?) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=m.id AND br.fulfillment_id=m.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=m.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>m.company_id OR o.party_id<>m.supplier_id OR o.currency<>m.currency))"#,
+            ),
+            (
+                RD_SOURCE_FENCE_RFQ,
+                2usize,
+                r#"EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND (jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),
+ 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),
+ 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),
+ 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))=?::jsonb)"#,
+            ),
+            (
+                RD_SOURCE_FENCE_PURCHASE,
+                2usize,
+                r#"EXISTS(SELECT 1 FROM commerce_orders r WHERE r.id=? AND (jsonb_build_object('record',to_jsonb(r),
+ 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM (SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind='purchase') line WHERE line.order_id=r.id),
+ 'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM (SELECT receipt.* FROM commerce_fulfillments receipt JOIN commerce_orders parent ON parent.id=receipt.order_id WHERE parent.kind='purchase') receipt WHERE receipt.order_id=r.id),
+ 'promises',(SELECT jsonb_agg(to_jsonb(promise) ORDER BY promise.id) FROM procurement_delivery_promises promise WHERE promise.order_id=r.id),
+ 'promiseLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_delivery_promise_lines line JOIN procurement_delivery_promises promise ON promise.id=line.promise_id WHERE promise.order_id=r.id),
+ 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.order_id=r.id))))=?::jsonb AND r.kind='purchase')"#,
+            ),
+            (
+                RD_ATTACHMENT_PURCHASE_RFQ_OWNER,
+                3usize,
+                "(SELECT (to_jsonb(r)-'version'-'updated_at')::text image FROM procurement_rfqs r WHERE id=? AND company_id=?)=?",
+            ),
+            (
+                RD_ATTACHMENT_PURCHASE_BILL_OWNER,
+                3usize,
+                r#"(SELECT jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts',(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id))::text image FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=? AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency)))=?"#,
+            ),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, binds, "kind {kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "kind {kind}");
+            assert_eq!(read.scope, "holding");
             assert!(is_read(kind));
         }
     }

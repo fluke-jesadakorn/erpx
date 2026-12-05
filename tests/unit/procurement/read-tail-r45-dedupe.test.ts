@@ -68,10 +68,10 @@ describe('Procurement read-tail r45 native attachment source-image cut', () => {
     expect(readdirSync(new URL('../../../modules/procurement/server/src/adapters/', import.meta.url)).includes('read-tail-r45.ts')).toBe(false);
     expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
     expect(src('read-tail-sql.ts')).toContain('export const pointRead =');
-    expect(src('package-obligations.ts')).toContain('command_receipts IN SHARE MODE');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('package-obligations.ts')).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptMissing =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
     for (const [n, e] of [
@@ -98,6 +98,6 @@ describe('Procurement read-tail r45 native attachment source-image cut', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(73);
-    expect(total).toBe(67); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
+    expect(total).toBe(62); // r56 native fixed read family and r46 guard family cut TS SELECT literals (69 -> 67).
   });
 });

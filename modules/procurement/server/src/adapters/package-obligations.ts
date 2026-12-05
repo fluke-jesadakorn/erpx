@@ -6,6 +6,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {supplyCommerceSettlementSources as commerce,supplyCommerceSettlementSourceReadLocks} from "@erpx/commerce-server/public/supply-package-sources";
 import {recordAttachmentVersionSteps,recordAttachmentVersionSourceReadLocks} from "@erpx/files-server/public/record-version-receipts";
+import {nativeProcurementLock,PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES} from './native-procurement-read';
 import {tableRead} from './read-tail-r19';
 import {jsonbAggBy} from './read-tail-r21';
 import {billReceiptBinding} from './read-tail-r23';
@@ -19,10 +20,7 @@ export async function lockSupplyProcurementPackageObligationSources(owner:Postgr
  const {database,companyId}=packageSettlementSource(owner,lock);
  await database.batch(supplyCommerceSettlementSourceReadLocks(database));
  await database.batch(recordAttachmentVersionSourceReadLocks(database));
- await database.prepare(`LOCK TABLE procurement_rfqs,procurement_rfq_lines,procurement_rfq_offers,procurement_rfq_offer_lines,procurement_rfq_events,
- procurement_request_orders,procurement_request_item_commitments,procurement_delivery_promises,procurement_delivery_promise_lines,
- procurement_bill_matches,procurement_bill_match_lines,procurement_bill_match_events,procurement_bill_match_receipts,
- procurement_invoice_policies,procurement_invoice_policy_events,command_receipts IN SHARE MODE`).run();
+ await database.batch([await nativeProcurementLock(PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES,[],database)]);
  sources.set(database,companyId);
 }
 export function assertSupplyProcurementPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error("SUPPLY_PROCUREMENT_PACKAGE_OBLIGATION_SOURCE_REQUIRED");}

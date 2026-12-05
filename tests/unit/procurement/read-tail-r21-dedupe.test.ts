@@ -39,8 +39,8 @@ describe('Procurement read-tail r21 byte-identical / parameterized dedupe', () =
     expect(src('read-tail-r20.ts')).toContain('export const receiptCount =');
     expect(src('read-tail-r20.ts')).toContain('export const expenseAccountBy =');
     expect(src('read-tail-r20.ts')).toContain('export const hrPersonIn =');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=163', () => {

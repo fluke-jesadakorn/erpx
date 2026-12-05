@@ -38,9 +38,9 @@ describe('Procurement read-tail r41 parameterized family dedupe', () => {
       ['r35', 'quotedFromSource'], ['r38', 'lineSourceWitness'], ['r39', 'actualSourceExists'],
       ['r40', 'billMatchProjection'],
     ] as const) expect(src(`read-tail-${n}.ts`)).toContain(`export const ${e} =`);
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
     expect(src('supplier-promises.ts')).toContain('replayCommand(await database(),a,key,operation,id,input)');
   });
 

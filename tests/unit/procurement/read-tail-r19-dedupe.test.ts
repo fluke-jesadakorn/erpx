@@ -72,11 +72,12 @@ describe('Procurement read-tail r19 byte-identical / parameterized dedupe', () =
   test('receipt image aggregate renders the exact original literal', () => {
     const agg = (ref: string) =>
       `(SELECT jsonb_agg(jsonb_build_object('binding',to_jsonb(br),'receipt',to_jsonb(f),'order',to_jsonb(o)) ORDER BY br.id) FROM procurement_bill_match_receipts br JOIN commerce_fulfillments f ON f.id=br.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=${ref})`;
-    for (const [name, ref] of [['attachment-purchases.ts', 'r.id'], ['bill-purchases.ts', 'm.id']] as const) {
+    for (const [name, ref, kind] of [['attachment-purchases.ts', 'r.id', 'PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS'], ['bill-purchases.ts', 'm.id', 'PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE']] as const) {
       const s = src(name);
       expect(receiptImage(ref)).toBe(agg(ref));
       expect(s).not.toContain(agg(ref));
-      expect(s).toContain(`'receipts',\${receiptImage("${ref}")})::text image`);
+      expect(s).toContain(kind);
+      expect(s).not.toContain('receiptImage');
     }
   });
 
@@ -85,8 +86,8 @@ describe('Procurement read-tail r19 byte-identical / parameterized dedupe', () =
     expect(tail).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
     expect(tail).toContain('export const pointRead =');
     expect(tail).toContain('export const orderedRead =');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=181', () => {

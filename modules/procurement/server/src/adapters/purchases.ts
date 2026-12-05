@@ -1,13 +1,11 @@
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/public/owner-source-locks";
-import {procurementCommandSourceImage} from "@erpx/procurement-server/adapters/command-source";
-import {nativeProcurementGuard,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD} from "./native-procurement-read";
+import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_SOURCE_PURCHASE,PROCUREMENT_LOCK_SOURCE_RFQ,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,PROCUREMENT_RD_SOURCE_FENCE_RFQ,PROCUREMENT_RD_SOURCE_PURCHASE,PROCUREMENT_RD_SOURCE_RFQ} from "./native-procurement-read";
 import {commandReplayGuard} from './read-tail-sql';
 import {assignmentScopeProbe} from './read-tail-r30';
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -22,11 +20,14 @@ type Target={kind:"rfq"|"purchase";id:string};
 type Source={id:string;company_id:string;branch_id:string|null;department_id:string|null;image:string};
 type Command={key:string;operation:string;purpose:CapabilityPurpose;permissions:readonly string[];target:Target;creating?:boolean};
 const capability="supply.purchasing";
-const table=(target:Target)=>target.kind==="rfq"?"procurement_rfqs":"commerce_orders";
-const actual=(target:Target)=>target.kind==="purchase"?" AND r.kind='purchase'":"";
+const sourceKind=(target:Target,lock:boolean)=>target.kind==="rfq"?(lock?PROCUREMENT_LOCK_SOURCE_RFQ:PROCUREMENT_RD_SOURCE_RFQ):(lock?PROCUREMENT_LOCK_SOURCE_PURCHASE:PROCUREMENT_RD_SOURCE_PURCHASE);
+const fenceKind=(target:Target)=>target.kind==="rfq"?PROCUREMENT_RD_SOURCE_FENCE_RFQ:PROCUREMENT_RD_SOURCE_FENCE_PURCHASE;
 
 async function source(database:SqlDatabase,actor:WorkContext,target:Target,lock=false):Promise<Source|null>{
- const row=await database.prepare(`SELECT r.id,r.company_id,r.branch_id,r.department_id,(${procurementCommandSourceImage(target.kind,"r")})::text image FROM ${table(target)} r WHERE r.id=?${actual(target)}${lock?" FOR UPDATE":""}`).bind(target.id).first<Source>();
+ const kind=sourceKind(target,lock);
+ const row=lock
+  ? await (await nativeProcurementLock(kind,[target.id],database)).first<Source>()
+  : await nativeProcurementReadFirst<Source>(kind,[target.id],database);
  if(!row||row.company_id!==actor.companyId||actor.branchId&&row.branch_id!==actor.branchId||actor.departmentId&&row.department_id!==actor.departmentId)return null;
  return row;
 }
@@ -40,7 +41,7 @@ async function current(database:SqlDatabase,actor:WorkContext,permissions:readon
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }
 function sourceFence(database:SqlDatabase,target:Target,record:Source,key:string){
- return [assertion(database,key,"procurement-source",`EXISTS(SELECT 1 FROM ${table(target)} r WHERE r.id=? AND (${procurementCommandSourceImage(target.kind,"r")})=?::jsonb${actual(target)})`,[record.id,record.image]),clearWorkflowCommandAssertions(database, key)];
+ return [nativeProcurementGuard(database,key,"procurement-source",fenceKind(target),[record.id,record.image]),clearWorkflowCommandAssertions(database, key)];
 }
 function sourceFailure(error:unknown){
  const failure=error as {code?:string;detail?:string},detail=failure?.detail;

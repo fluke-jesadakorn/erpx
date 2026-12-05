@@ -68,6 +68,27 @@ import {
   PROCUREMENT_RD_RFQ_PRODUCT_GUARD,
   PROCUREMENT_RD_RFQ_SUPPLIER_GUARD,
   PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,
+  PROCUREMENT_RD_SOURCE_RFQ,
+  PROCUREMENT_RD_SOURCE_PURCHASE,
+  PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS,
+  PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,
+  PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE,
+  PROCUREMENT_RD_SOURCE_FENCE_RFQ,
+  PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,
+  PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,
+  PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,
+  nativeProcurementLock,
+  nativeProcurementLockStatement,
+  PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,
+  PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,
+  PROCUREMENT_LOCK_COMMERCE_SOURCE_READ,
+  PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES,
+  PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,
+  PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW,
+  PROCUREMENT_LOCK_ASSIGNMENT_ROW,
+  PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,
+  PROCUREMENT_LOCK_SOURCE_RFQ,
+  PROCUREMENT_LOCK_SOURCE_PURCHASE,
 } from '../../../modules/procurement/server/src/adapters/native-procurement-read';
 import { procurementInvoiceMatchForFinance } from '../../../modules/procurement/server/src/adapters/finance-entrypoint-queries';
 import { requestQuotation } from '../../../modules/procurement/server/src/adapters/people-app-entrypoint-facts';
@@ -81,7 +102,13 @@ import { activeMasterLookup, orderScopedAggregate, versionStatusScopeGuard } fro
 import { requestOrderLink, pointVersionGuard } from '../../../modules/procurement/server/src/adapters/read-tail-r19';
 import { billMatchReceiptHead } from '../../../modules/procurement/server/src/adapters/read-tail-r50';
 import { supplierBillPointGuard } from '../../../modules/procurement/server/src/adapters/read-tail-r34';
-import { rfqLinesAgg, rfqOffersAgg, rfqOfferLinesAgg } from '../../../modules/procurement/server/src/adapters/command-source';
+import { rfqLinesAgg, rfqOffersAgg, rfqOfferLinesAgg, procurementCommandSourceImage } from '../../../modules/procurement/server/src/adapters/command-source';
+import { sourceImage } from '../../../modules/procurement/server/src/adapters/read-tail-r31';
+import { receiptImage } from '../../../modules/procurement/server/src/adapters/read-tail-r19';
+import { billReceiptBinding } from '../../../modules/procurement/server/src/adapters/read-tail-r23';
+import { foreignBillReceiptWitness } from '../../../modules/procurement/server/src/adapters/read-tail-r25';
+import { supplierBillOwnerPredicate } from '../../../modules/procurement/server/src/adapters/bill-source-sql';
+import lockContract from '../../../modules/procurement/server/src/adapters/lock-plan-sources.json' with { type: 'json' };
 import { expenseAccountBy } from '../../../modules/procurement/server/src/adapters/read-tail-r20';
 import { settingsRead } from '../../../modules/procurement/server/src/adapters/read-tail-r27';
 import { supplierDetailSelect } from '../../../modules/procurement/server/src/adapters/read-tail-r48';
@@ -984,6 +1011,86 @@ describe('native Procurement caller-unit read plan', () => {
     );
     expect(purchases).not.toContain('rfqLinesAgg');
     expect(purchases).toContain('PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD');
+  });
+
+  it('plans the closed source/witness reads and the fixed lock plan', async () => {
+    const source=(kind:'rfq'|'purchase')=>`SELECT r.id,r.company_id,r.branch_id,r.department_id,(${procurementCommandSourceImage(kind,'r')})::text image FROM ${kind==='rfq'?'procurement_rfqs':'commerce_orders'} r WHERE r.id=?${kind==='purchase'?" AND r.kind='purchase'":''}`;
+    const rfqWitness=sourceImage("(to_jsonb(r)-'version'-'updated_at')::text image",'procurement_rfqs r','id=? AND company_id=?');
+    const billWitness=sourceImage(`jsonb_build_object('bill',to_jsonb(r)-'version'-'updated_at','receipts',${receiptImage('r.id')})::text image`,'procurement_bill_matches r',`r.id=? AND r.company_id=? AND ${supplierBillOwnerPredicate('r')}`);
+    const billImage=sourceImage(`jsonb_build_object('bill',to_jsonb(m),'receipts',${receiptImage('m.id')})::text image`,`procurement_bill_matches m JOIN commerce_fulfillments primary_receipt ON primary_receipt.id=m.fulfillment_id AND primary_receipt.order_id=m.order_id JOIN commerce_orders primary_order ON primary_order.id=m.order_id AND primary_order.company_id=m.company_id AND primary_order.kind='purchase'`,`m.id=? AND ${branchDepartmentScope('m')} AND ${billReceiptBinding(false,'br','m')} AND ${foreignBillReceiptWitness('m')}`);
+    const reads=[
+      [PROCUREMENT_RD_SOURCE_RFQ,source('rfq'),['rfq-1']],
+      [PROCUREMENT_RD_SOURCE_PURCHASE,source('purchase'),['order-1']],
+      [PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS,rfqWitness,['rfq-1','company']],
+      [PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,billWitness,['bill-1','company']],
+      [PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE,billImage,['bill-1','company','branch','branch',null,null]],
+      [PROCUREMENT_RD_SOURCE_FENCE_RFQ,`EXISTS(SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND (${procurementCommandSourceImage('rfq','r')})=?::jsonb)`,['rfq-1','{"record":{}}']],
+      [PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,`EXISTS(SELECT 1 FROM commerce_orders r WHERE r.id=? AND (${procurementCommandSourceImage('purchase','r')})=?::jsonb AND r.kind='purchase')`,['order-1','{"record":{}}']],
+      [PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,`(${rfqWitness})=?`,['rfq-1','company','witness']],
+      [PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,`(${billWitness})=?`,['bill-1','company','witness']],
+    ] as const;
+    for (const [kind,sql,values] of reads) {
+      const fetchMock=stubFetch({data:{statements:[{sql,values}]}});
+      expect(await nativeProcurementReadPlan(kind,[...values])).toEqual({sql,values:[...values]});
+      const [,init]=fetchMock.mock.calls[0] as unknown as [URL,RequestInit];
+      expect((JSON.parse(init.body as string) as {kind:string}).kind).toBe(kind);
+    }
+
+    const locks=[
+      [PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,[]],
+      [PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,[]],
+      [PROCUREMENT_LOCK_COMMERCE_SOURCE_READ,[]],
+      [PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES,[]],
+      [PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,['rfq-1','company']],
+      [PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW,['bill-1','company']],
+      [PROCUREMENT_LOCK_ASSIGNMENT_ROW,['assignment-1','company']],
+      [PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,['fulfillment-1','company','branch','branch',null,null]],
+      [PROCUREMENT_LOCK_SOURCE_RFQ,['rfq-1']],
+      [PROCUREMENT_LOCK_SOURCE_PURCHASE,['order-1']],
+    ] as const;
+    expect(Object.keys(lockContract)).toHaveLength(10);
+    for (const [kind,values] of locks) {
+      const sql=lockContract[kind];
+      expect(sql).toBeDefined();
+      expect(sql.split('?').length-1).toBe(values.length);
+      expect(sql.startsWith('LOCK TABLE ')||sql.includes(' FOR SHARE')||sql.endsWith(' FOR UPDATE')).toBe(true);
+      const fetchMock=stubFetch({data:{statements:[{sql,values}]}});
+      const {db,prepared,bound}=fakeDb();
+      const statement=await nativeProcurementLock(kind,[...values],db as never);
+      expect(statement).toBeDefined();
+      expect(prepared).toEqual([sql]);
+      expect(bound).toEqual([[...values]]);
+      const [url]=fetchMock.mock.calls[0] as unknown as [URL,RequestInit];
+      expect(String(url)).toContain('/procurement/lock-plan');
+      const sync=fakeDb();
+      nativeProcurementLockStatement(sync.db as never,kind,[...values]);
+      expect(sync.prepared).toEqual([sql]);
+      expect(sync.bound).toEqual([[...values]]);
+    }
+
+    const attachment=readFileSync(new URL('../../../modules/procurement/server/src/adapters/attachment-purchases.ts',import.meta.url),'utf8');
+    expect(attachment).not.toContain('LOCK TABLE');
+    expect(attachment).not.toContain('FOR SHARE');
+    expect(attachment).not.toContain('sourceImage');
+    expect(attachment).toContain('PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ');
+    expect(attachment).toContain('PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS');
+    const bill=readFileSync(new URL('../../../modules/procurement/server/src/adapters/bill-purchases.ts',import.meta.url),'utf8');
+    expect(bill).not.toContain('LOCK TABLE');
+    expect(bill).not.toContain('FOR SHARE');
+    expect(bill).not.toContain('sourceImage');
+    expect(bill).toContain('PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ');
+    expect(bill).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
+    const commerce=readFileSync(new URL('../../../modules/procurement/server/src/adapters/commerce-source-locks.ts',import.meta.url),'utf8');
+    expect(commerce).not.toContain('LOCK TABLE');
+    expect(commerce).toContain('PROCUREMENT_LOCK_COMMERCE_SOURCE_READ');
+    const pkg=readFileSync(new URL('../../../modules/procurement/server/src/adapters/package-obligations.ts',import.meta.url),'utf8');
+    expect(pkg).not.toContain('LOCK TABLE');
+    expect(pkg).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
+    const purchase=readFileSync(new URL('../../../modules/procurement/server/src/adapters/purchases.ts',import.meta.url),'utf8');
+    expect(purchase).not.toContain('FOR UPDATE');
+    expect(purchase).not.toContain('procurementCommandSourceImage');
+    expect(purchase).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(purchase).toContain('PROCUREMENT_RD_SOURCE_FENCE_');
   });
 
   it('fails closed when the native transport is not configured', async () => {

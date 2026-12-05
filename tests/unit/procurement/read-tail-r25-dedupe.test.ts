@@ -40,7 +40,7 @@ describe('Procurement read-tail r25 parameterized family dedupe', () => {
     expect(src('record-purchases.ts')).toContain('sourceScopeExists(bill,scope.where)');
     expect(src('attachment-purchases.ts')).toContain('sourceScopeExists(bill,authority.where)');
     expect(src('bill-source-sql.ts')).toContain('foreignBillReceiptWitness(alias)');
-    expect(src('bill-purchases.ts')).toContain('foreignBillReceiptWitness("m")');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
     expect(src('record-purchases.ts')).not.toContain('`SELECT 1 FROM ${bill?"procurement_bill_matches":"procurement_rfqs"} r WHERE r.id=? AND ${scope.where}`');
     expect(src('attachment-purchases.ts')).not.toContain('`SELECT 1 FROM ${bill?"procurement_bill_matches":"procurement_rfqs"} r WHERE r.id=? AND ${authority.where}`');
     expect(src('bill-source-sql.ts')).not.toContain('NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN');
@@ -60,9 +60,9 @@ describe('Procurement read-tail r25 parameterized family dedupe', () => {
     expect(src('read-tail-r23.ts')).toContain('export const billReceiptBinding =');
     expect(src('read-tail-r24.ts')).toContain('export const memberScopeExclusion =');
     expect(src('read-tail-r24.ts')).toContain('export const eligiblePurchaseCount =');
-    expect(src('purchases.ts')).toContain('FOR UPDATE');
-    expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
-    expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');
   });
 
   test('worktree SELECT count is strictly lower than the recorded BEFORE=140', () => {
