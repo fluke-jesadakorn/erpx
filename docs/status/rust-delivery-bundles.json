@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28325,
+    "revision": 28330,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-p",
       "agentId": "g5-lead",
       "startedAt": "2026-12-05T05:08:37.434Z",
-      "heartbeatAt": "2026-12-05T06:36:45.539Z",
-      "expiresAt": "2026-12-05T07:06:45.539Z",
+      "heartbeatAt": "2026-12-05T06:39:13.086Z",
+      "expiresAt": "2026-12-05T07:09:13.086Z",
       "generation": 296,
       "tokenHash": "fcc5a6481ec7c5e6501c25087e886dfd5a61a517867deb1eac3336aaea1b7e84"
     },
@@ -17697,8 +17697,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:08:54.308Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -18381,8 +18381,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:25:56.603Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": null,
@@ -18459,8 +18459,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:20:05.466Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": null,
@@ -138087,8 +138087,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:35:14.683Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": "6346a742155c4e86ba599f8161891cb0803a1bc1",
@@ -205935,7 +205935,7 @@
         "owner": "pos",
         "title": "pos TS read tail (next round)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205947,7 +205947,14 @@
         "resources": [
           "owner:pos"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:39:00.255Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "generation": 296
+        },
         "baseSha": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
         "implementedCommit": "136cebd4c20149d56192d281fe2fc1d967715a31",
         "lastPushedSha": "136cebd4c20149d56192d281fe2fc1d967715a31",
@@ -205992,8 +205999,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "POS residual 9: Commerce/IAM assignment, Files image and rollout projections.",
+        "blocker": null,
+        "nextAction": "POS IA scope and cross-owner wave at c1343a59ae178e70e0c11991df134f1179ae4dd9.",
         "handoff": {
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
@@ -212990,7 +212997,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -213001,17 +213008,10 @@
         "resources": [
           "owner:inventory"
         ],
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T05:57:59.946Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
-          "generation": 296
-        },
-        "baseSha": "94018d5a18b3020eb3342057dc262e6f25d1eda7",
-        "implementedCommit": "b2dbf391c7bba62e4d1696a9e542e8b258766b2b",
-        "lastPushedSha": "b2dbf391c7bba62e4d1696a9e542e8b258766b2b",
+        "claim": null,
+        "baseSha": "f4d218e50c4d5a09dc9c33bc90ae875640f7afa7",
+        "implementedCommit": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+        "lastPushedSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -213100,18 +213100,38 @@
             "before": 45,
             "after": 29,
             "detail": "Inventory POS/clock/scope/lock sites native; residuals cross-owner package projections and executive metrics."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+            "detail": "118 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/inventory/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+            "detail": "74 files, 460 tests."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c1343a59ae178e70e0c11991df134f1179ae4dd9",
+            "before": 29,
+            "after": 19,
+            "detail": "Count history/transit/landed/quality reads native; package/executive compositions remain."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Inventory package/executive residual wave at 9858dbfdd60d235ef39be90ebebc9d94a2fda777.",
+        "blocker": "handoff",
+        "nextAction": "Inventory residual 19: package-obligation composites, attachment writes, executive metrics.",
         "handoff": {
-          "runId": "run-20261205-g5-lead-n",
+          "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
-          "at": "2026-12-05T03:41:01.385Z",
+          "at": "2026-12-05T06:38:59.772Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Inventory residual 29: dynamic count/transit scopes, version writes, cross-owner package obligations."
+          "nextAction": "Inventory residual 19: package-obligation composites, attachment writes, executive metrics."
         },
         "scopeRefinementRequired": false
       },
@@ -233894,8 +233914,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:35.585Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
@@ -235893,8 +235913,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:34.600Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": "9e1704330e39338427822dc5777f344896331205",
@@ -240150,8 +240170,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:35:15.805Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": "9c73c9d80e626d4e5ea86ac201a06a9970a2673b",
@@ -293321,8 +293341,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:35:16.858Z",
-          "heartbeatAt": "2026-12-05T06:36:45.539Z",
-          "expiresAt": "2026-12-05T07:06:45.539Z",
+          "heartbeatAt": "2026-12-05T06:39:13.086Z",
+          "expiresAt": "2026-12-05T07:09:13.086Z",
           "generation": 296
         },
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
@@ -293383,7 +293403,7 @@
       }
     },
     "lastCoordinatorGeneration": 296,
-    "updatedAt": "2026-12-05T06:36:45.546Z",
+    "updatedAt": "2026-12-05T06:39:13.093Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
