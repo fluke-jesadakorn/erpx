@@ -1787,6 +1787,111 @@ const READ_IAM_PACKAGE_REVISIONS: NativeReadStatement = NativeReadStatement {
     sql: SQL_IAM_PACKAGE_REVISIONS,
     bind_count: 2,
 };
+pub const RD_TECH_VERIFIED_USERS: &str = "people_payroll_rd_tech_verified_users";
+const SQL_TECH_VERIFIED_USERS: &str = "SELECT DISTINCT u.user_id FROM (SELECT user_id FROM hr_people WHERE company_id=? AND id=? UNION SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?) u LEFT JOIN iam_members m ON m.company_id=? AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND COALESCE(m.status,'active')='active' AND (CASE WHEN ?='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=? END) ORDER BY u.user_id";
+const READ_TECH_VERIFIED_USERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_VERIFIED_USERS,
+    sql: SQL_TECH_VERIFIED_USERS,
+    bind_count: 7,
+};
+pub const RD_ORG_DEPARTMENT_POWER_KINDS: &str = "people_payroll_rd_org_department_power_kinds";
+const SQL_ORG_DEPARTMENT_POWER_KINDS: &str = "SELECT DISTINCT s.kind FROM authority_seats s JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=s.person_id AND e.company_id=s.company_id AND e.status='active' WHERE s.company_id=? AND s.scope_id=? AND s.person_id=? AND s.effective_at<=? AND s.kind IN ('ceo','hr')";
+const READ_ORG_DEPARTMENT_POWER_KINDS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_DEPARTMENT_POWER_KINDS,
+    sql: SQL_ORG_DEPARTMENT_POWER_KINDS,
+    bind_count: 4,
+};
+pub const RD_ORG_AUTHORITY_PEOPLE: &str = "people_payroll_rd_org_authority_people";
+const SQL_ORG_AUTHORITY_PEOPLE: &str = "SELECT id FROM hr_people WHERE company_id=? AND iam_same_person(user_id,?,company_id) AND status='active' AND merged_into_id IS NULL";
+const READ_ORG_AUTHORITY_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_AUTHORITY_PEOPLE,
+    sql: SQL_ORG_AUTHORITY_PEOPLE,
+    bind_count: 2,
+};
+pub const RD_ORG_CHANNEL_MEMBER: &str = "people_payroll_rd_org_channel_member";
+const SQL_ORG_CHANNEL_MEMBER: &str = "SELECT n.id FROM organization_nodes n WHERE n.company_id=? AND n.status='active' AND n.kind IN ('company','branch','department') AND EXISTS(SELECT 1 FROM hr_people op JOIN hr_engagements oe ON oe.person_id=op.id AND oe.company_id=op.company_id\n    WHERE op.company_id=n.company_id AND op.user_id=? AND op.status='active' AND op.merged_into_id IS NULL\n    AND oe.status='active' AND oe.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (oe.end_date IS NULL OR oe.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))\n    AND (SELECT count(*) FROM hr_engagements other WHERE other.person_id=op.id AND other.company_id=op.company_id AND other.status='active' AND other.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (other.end_date IS NULL OR other.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))=1\n    AND (n.kind='company' OR (n.kind='branch' AND oe.branch_id=n.id) OR (n.kind='department' AND oe.department_id=n.id))\n    AND EXISTS(SELECT 1 FROM assignments oa WHERE oa.company_id=op.company_id AND oa.user_id=op.user_id AND oa.revoked_at IS NULL AND oa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND oa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))";
+const READ_ORG_CHANNEL_MEMBER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_CHANNEL_MEMBER,
+    sql: SQL_ORG_CHANNEL_MEMBER,
+    bind_count: 2,
+};
+pub const RD_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT: &str = "people_payroll_rd_org_active_engagement_department";
+const SQL_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT: &str = "SELECT id,version,status FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND department_id=? AND status IN ('draft','onboarding','active','suspended') ORDER BY id";
+const READ_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT,
+    sql: SQL_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT,
+    bind_count: 2,
+};
+pub const RD_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE: &str = "people_payroll_rd_org_active_engagement_count_scope";
+const SQL_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE: &str = "SELECT count(*) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND status='active' AND (branch_id=? OR department_id=?)";
+const READ_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE,
+    sql: SQL_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE,
+    bind_count: 3,
+};
+pub const RD_ORG_PAYROLL_PEOPLE_ROWS: &str = "people_payroll_rd_org_payroll_people_rows";
+const SQL_ORG_PAYROLL_PEOPLE_ROWS: &str = "SELECT p.id,p.user_id,p.legal_name,p.preferred_name,p.email,p.country_code,p.status,p.version,\n      e.id AS engagement_id,e.job_title,e.worker_type,e.employment_type,e.status AS engagement_status,e.start_date,e.currency,\n      e.level_id,e.department_id,e.position_id,e.manager_person_id,(SELECT name FROM staff_levels WHERE id=e.level_id) level_name,n.display_name AS branch_name\n    FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p LEFT JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.id=(SELECT x.id FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)\n    LEFT JOIN organization_nodes n ON n.id=e.branch_id\n    WHERE p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)\n    AND (?::text IS NULL OR (?='unset' AND e.level_id IS NULL) OR e.level_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY p.legal_name,p.id";
+const READ_ORG_PAYROLL_PEOPLE_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_PAYROLL_PEOPLE_ROWS,
+    sql: SQL_ORG_PAYROLL_PEOPLE_ROWS,
+    bind_count: 10,
+};
+pub const RD_ORG_DIRECTORY_PERSON: &str = "people_payroll_rd_org_directory_person";
+const SQL_ORG_DIRECTORY_PERSON: &str = "SELECT p.*,e.id AS engagement_id,e.version AS engagement_version,e.branch_id,e.department_id,e.job_title,e.worker_type,e.employment_type,e.start_date,e.end_date,e.currency,e.status AS engagement_status,e.manager_person_id,e.pay_group_id,e.position_id,e.level_id,(SELECT name FROM staff_levels WHERE id=e.level_id) level_name,(SELECT level_number FROM staff_levels WHERE id=e.level_id) level_number\n    FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p LEFT JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.id=(SELECT x.id FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id AND x.worker_type='employee' AND (?::text IS NULL OR x.id=?) ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)\n    WHERE p.id=? AND p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND (?::text IS NULL OR e.id=?) AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)";
+const READ_ORG_DIRECTORY_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_DIRECTORY_PERSON,
+    sql: SQL_ORG_DIRECTORY_PERSON,
+    bind_count: 10,
+};
+pub const RD_ORG_POSITION_PACKAGES_BY_PACKAGE: &str = "people_payroll_rd_org_position_packages_by_package";
+const SQL_ORG_POSITION_PACKAGES_BY_PACKAGE: &str = "SELECT p.id,p.title,p.version FROM (SELECT \"company_id\",\"position_id\",\"package_id\",\"revision\" FROM people_position_packages) b JOIN organization_positions p ON p.id=b.position_id AND p.company_id=b.company_id WHERE b.company_id=? AND b.package_id=? ORDER BY p.id";
+const READ_ORG_POSITION_PACKAGES_BY_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_POSITION_PACKAGES_BY_PACKAGE,
+    sql: SQL_ORG_POSITION_PACKAGES_BY_PACKAGE,
+    bind_count: 2,
+};
+pub const RD_ORG_POSITION_PACKAGES_BY_POSITION: &str = "people_payroll_rd_org_position_packages_by_position";
+const SQL_ORG_POSITION_PACKAGES_BY_POSITION: &str = "SELECT p.id,p.title,p.version,p.requirements,p.branch_id,p.department_id,p.level_id,p.active,b.package_id,b.revision package_revision FROM organization_positions p LEFT JOIN (SELECT \"company_id\",\"position_id\",\"package_id\",\"revision\" FROM people_position_packages) b ON b.company_id=p.company_id AND b.position_id=p.id WHERE p.company_id=? ORDER BY p.title,p.id";
+const READ_ORG_POSITION_PACKAGES_BY_POSITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_POSITION_PACKAGES_BY_POSITION,
+    sql: SQL_ORG_POSITION_PACKAGES_BY_POSITION,
+    bind_count: 1,
+};
+pub const RD_ORG_MANAGER_LEVEL_PROBE: &str = "people_payroll_rd_org_manager_level_probe";
+const SQL_ORG_MANAGER_LEVEL_PROBE: &str = "SELECT level_number FROM staff_levels WHERE id=? AND company_id=? AND active=1";
+const READ_ORG_MANAGER_LEVEL_PROBE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_MANAGER_LEVEL_PROBE,
+    sql: SQL_ORG_MANAGER_LEVEL_PROBE,
+    bind_count: 2,
+};
+pub const RD_ORG_LEVEL_POLICY: &str = "people_payroll_rd_org_level_policy";
+const SQL_ORG_LEVEL_POLICY: &str = "SELECT l.name level_name,max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days,max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days\n    FROM level_leave_defaults d JOIN staff_levels l ON l.id=d.level_id JOIN (SELECT \"policy_version_id\",\"leave_type_id\",\"grant_kind\",\"grant_units\",\"accrual_units\",\"accrual_period\",\"carryover_limit\",\"employee_eligible\",\"contractor_eligible\",\"evidence_min_units\",\"evidence_purpose\",\"evidence_min_count\",\"evidence_due_stage\",\"evidence_grace_days\",\"evidence_note\",\"evidence_privacy\" FROM leave_policy_rules) r ON r.policy_version_id=d.policy_version_id JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"description\",\"tracked\",\"evidence_after_units\",\"evidence_note\",\"private_evidence\",\"active\",\"effective_from\",\"effective_to\",\"created_by\",\"created_at\",\"updated_at\" FROM leave_types) t ON t.id=r.leave_type_id\n    WHERE d.company_id=? AND d.level_id=? AND d.version=(SELECT max(x.version) FROM level_leave_defaults x WHERE x.company_id=d.company_id AND x.level_id=d.level_id) GROUP BY l.name";
+const READ_ORG_LEVEL_POLICY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_LEVEL_POLICY,
+    sql: SQL_ORG_LEVEL_POLICY,
+    bind_count: 2,
+};
+pub const RD_ORG_ROSTER_ESCALATION_DEPARTMENTS: &str = "people_payroll_rd_org_roster_escalation_departments";
+const SQL_ORG_ROSTER_ESCALATION_DEPARTMENTS: &str = "\n    SELECT DISTINCT e.company_id,e.department_id,d.branch_id FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e\n    JOIN organization_positions p ON p.id=e.position_id AND p.company_id=e.company_id AND p.active=1 AND p.roster_required=1\n    JOIN organization_nodes d ON d.id=e.department_id AND d.company_id=e.company_id AND d.kind='department' AND d.status='active'\n    WHERE e.status='active'";
+const READ_ORG_ROSTER_ESCALATION_DEPARTMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ROSTER_ESCALATION_DEPARTMENTS,
+    sql: SQL_ORG_ROSTER_ESCALATION_DEPARTMENTS,
+    bind_count: 0,
+};
+pub const RD_ORG_LEAVE_DEFAULT_CATALOG: &str = "people_payroll_rd_org_leave_default_catalog";
+const SQL_ORG_LEAVE_DEFAULT_CATALOG: &str = "SELECT d.level_id,d.version,d.policy_version_id,p.name,p.effective_from,\n      max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days,\n      max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days\n    FROM level_leave_defaults d JOIN (SELECT \"id\",\"company_id\",\"policy_key\",\"version\",\"name\",\"status\",\"effective_from\",\"effective_to\",\"timezone\",\"workweek_json\",\"allow_negative\",\"created_by\",\"created_at\" FROM leave_policy_versions) p ON p.id=d.policy_version_id\n    JOIN (SELECT \"policy_version_id\",\"leave_type_id\",\"grant_kind\",\"grant_units\",\"accrual_units\",\"accrual_period\",\"carryover_limit\",\"employee_eligible\",\"contractor_eligible\",\"evidence_min_units\",\"evidence_purpose\",\"evidence_min_count\",\"evidence_due_stage\",\"evidence_grace_days\",\"evidence_note\",\"evidence_privacy\" FROM leave_policy_rules) r ON r.policy_version_id=p.id JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"description\",\"tracked\",\"evidence_after_units\",\"evidence_note\",\"private_evidence\",\"active\",\"effective_from\",\"effective_to\",\"created_by\",\"created_at\",\"updated_at\" FROM leave_types) t ON t.id=r.leave_type_id\n    WHERE d.company_id=? AND d.version=(SELECT max(x.version) FROM level_leave_defaults x WHERE x.company_id=d.company_id AND x.level_id=d.level_id)\n    GROUP BY d.level_id,d.version,d.policy_version_id,p.name,p.effective_from";
+const READ_ORG_LEAVE_DEFAULT_CATALOG: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_LEAVE_DEFAULT_CATALOG,
+    sql: SQL_ORG_LEAVE_DEFAULT_CATALOG,
+    bind_count: 1,
+};
+pub const RD_IAM_PERSON_COMPANY_USER: &str = "people_payroll_rd_iam_person_company_user";
+const SQL_IAM_PERSON_COMPANY_USER: &str = "SELECT id FROM (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active'";
+const READ_IAM_PERSON_COMPANY_USER: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_PERSON_COMPANY_USER,
+    sql: SQL_IAM_PERSON_COMPANY_USER,
+    bind_count: 3,
+};
 pub const RD_EXEC_REPORT_ACCESS: &str = "people_payroll_rd_exec_report_access";
 const SQL_EXEC_REPORT_ACCESS: &str = "SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) LIMIT 1";
 const READ_EXEC_REPORT_ACCESS: NativeReadStatement = NativeReadStatement {
@@ -2246,6 +2351,21 @@ const READS: &[NativeReadStatement] = &[
     READ_IAM_CASE_IMAGE,
     READ_IAM_CASE_GRANTS,
     READ_IAM_PACKAGE_REVISIONS,
+    READ_TECH_VERIFIED_USERS,
+    READ_ORG_DEPARTMENT_POWER_KINDS,
+    READ_ORG_AUTHORITY_PEOPLE,
+    READ_ORG_CHANNEL_MEMBER,
+    READ_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT,
+    READ_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE,
+    READ_ORG_PAYROLL_PEOPLE_ROWS,
+    READ_ORG_DIRECTORY_PERSON,
+    READ_ORG_POSITION_PACKAGES_BY_PACKAGE,
+    READ_ORG_POSITION_PACKAGES_BY_POSITION,
+    READ_ORG_MANAGER_LEVEL_PROBE,
+    READ_ORG_LEVEL_POLICY,
+    READ_ORG_ROSTER_ESCALATION_DEPARTMENTS,
+    READ_ORG_LEAVE_DEFAULT_CATALOG,
+    READ_IAM_PERSON_COMPANY_USER,
     READ_EXEC_REPORT_ACCESS,
     READ_EXEC_PREVIEW_ASSIGNMENT,
     READ_IAM_ACCESS_PACKAGE,
@@ -2614,7 +2734,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 283);
+        assert_eq!(READS.len(), 298);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2639,7 +2759,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 283);
+        assert_eq!(READS.len(), 298);
     }
 
     #[test]
