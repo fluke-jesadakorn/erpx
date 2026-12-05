@@ -1,14 +1,12 @@
-import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { primaryChartIdByRuleSql } from './finance-read-tail-r61-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead,requireFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COLLECTION_INVOICE_ROW,FINANCE_RD_COLLECTION_EXISTING_STAGE,FINANCE_RD_COLLECTION_CASE_BY_ID,FINANCE_RD_COLLECTION_CASE_CHILD,FINANCE_RD_COLLECTION_CASE_DELIVERY,FINANCE_RD_COLLECTION_BANK_OPENING,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_GUARD_COLLECTIONS_TOOL,FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,FINANCE_GUARD_COLLECTION_INVOICE_REVISE,FINANCE_GUARD_COLLECTION_INVOICE_DECIDE} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_COLLECTION_INVOICE_ROW,FINANCE_RD_COLLECTION_EXISTING_STAGE,FINANCE_RD_COLLECTION_CASE_BY_ID,FINANCE_RD_COLLECTION_CASE_CHILD,FINANCE_RD_COLLECTION_CASE_DELIVERY,FINANCE_RD_COLLECTION_BANK_OPENING,FINANCE_RD_FIN5_CHART_CURRENCY,FINANCE_GUARD_COLLECTIONS_TOOL,FINANCE_GUARD_COLLECTION_INVOICE_PREPARE,FINANCE_GUARD_COLLECTION_INVOICE_REVISE,FINANCE_GUARD_COLLECTION_INVOICE_DECIDE,FINANCE_GUARD_COLLECTION_REVISE_PARENT,FINANCE_GUARD_COLLECTION_CASE_VERSION} from './native-finance-read';
 import { nativeFinanceCollections } from '@erpx/collaboration-server/public/native/native-finance-collections';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -52,7 +50,7 @@ reviseCommit:async(facts)=>{const {actor,key,op,parentId,input,id,parent,invoice
       stage: parent.stage,
     }, 'collab_finance_collection_revise', [parentId, id, actor.companyId, invoice.id, invoice.version, input.asOf, parent.stage, invoice.outstanding_minor, invoice.currency, message, sourceHash, actor.userId, now, parent.root_id, parent.revision_number + 1, parentId, parent.version + 1, input.reason], [
       nativeFinanceGuard(FINANCE_GUARD_COLLECTIONS_TOOL,key,"tool",[actor.companyId]),
-      assertion(write, key, "parent", versionStatusGuardSql('finance_collection_cases', '?', ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?)'), [parentId, actor.companyId, input.expectedVersion, parent.status, parentId, parent.root_id]),
+      nativeFinanceGuard(FINANCE_GUARD_COLLECTION_REVISE_PARENT,key,"parent",[parentId,actor.companyId,input.expectedVersion,parent.status,parentId,parent.root_id]),
       nativeFinanceGuard(FINANCE_GUARD_COLLECTION_INVOICE_REVISE,key,"invoice",[invoice.id,actor.companyId,invoice.version,invoice.outstanding_minor,invoice.status,invoice.party_version]),
     ]);},
 case:async(actor,id)=>nativeFinanceReadFirst<{
@@ -68,7 +66,7 @@ case:async(actor,id)=>nativeFinanceReadFirst<{
 decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,row,invoice,status,now,payloadHash}=facts;
   const effects = [];
   if (action !== "cancel") effects.push(nativeFinanceGuard(FINANCE_GUARD_COLLECTION_INVOICE_DECIDE,key,"invoice",[invoice!.id,actor.companyId,invoice!.version,invoice!.outstanding_minor,invoice!.status,invoice!.party_version]));
-  effects.push(assertion(write, key, "case-version", versionStatusGuardSql('finance_collection_cases', '?', ''), [id, actor.companyId, input.expectedVersion, row.status]));
+  effects.push(nativeFinanceGuard(FINANCE_GUARD_COLLECTION_CASE_VERSION,key,"case-version",[id,actor.companyId,input.expectedVersion,row.status]));
   const deliver = action === "test-deliver";
   return nativeFinanceCommit(write, actor, key, op, input, id, row.version + 1, { id, status, version: row.version + 1, adapter: deliver ? "test" : null }, deliver ? 'collab_finance_collection_deliver' : 'collab_finance_collection_decide', deliver ? [id, actor.companyId, actor.userId, payloadHash, now, status, status, actor.userId, status, input.reason, status, now, id] : [status, status, actor.userId, status, input.reason, status, now, id], effects);},
 picker:async(actor,asOf,query,search)=>{  const [invoices, cases] = await Promise.all([

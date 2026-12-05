@@ -26,7 +26,7 @@ import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION} from './native-finance-read';
 import {createFinanceInstruments,type InstrumentRepository} from '@erpx/finance-server/application/instruments';
 import type {InstrumentRow as Row,instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 import type {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
@@ -59,12 +59,7 @@ accounts:async(actor,chartId,ids)=>(await db
         .bind(actor.companyId, chartId, ...ids)
         .all<Row>()).results,
 bank:async(actor,bankId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_BANK,[bankId, actor.companyId],db),
-history:async(id)=>(await db
-      .prepare(
-        "SELECT r.id,r.ordinal,r.result_json,r.source_hash,j.status journal_status,j.entry_date FROM finance_instrument_runs r JOIN finance_journals j ON j.id=r.journal_id WHERE r.instrument_id=? AND r.status='posted' ORDER BY r.ordinal",
-      )
-      .bind(id)
-      .all<Row>()).results,
+history:async(id)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_HISTORY,[id],db)).results,
 pendingRuns:async(id)=>db
         .prepare(
           instrumentRunExistsSql(" AND status='draft'"),
@@ -156,12 +151,7 @@ laterRuns:async(id,ordinal)=>db
         )
         .bind(id, ordinal)
         .first(),
-laterEdition:async(id)=>db
-        .prepare(
-          "SELECT 1 FROM finance_instrument_editions WHERE parent_id=? AND status='draft'",
-        )
-        .bind(id)
-        .first(),
+laterEdition:async(id)=>nativeFinanceReadFirst(FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,[id],db),
 reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,now}=facts;const reversal=reversals.get(reversalId)!;return nativeFinanceCommit(
       db,
       actor,

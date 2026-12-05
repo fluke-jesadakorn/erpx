@@ -9,7 +9,7 @@ import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/fin
 import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
 import { DIMENSION_DEFINITIONS_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceAssets } from '@erpx/collaboration-server/public/native/native-finance-assets';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_ASSET_ACCOUNT_ROWS, FINANCE_RD_ASSET_EVENT_LIST, FINANCE_RD_ASSET_DISPOSAL_LIST, FINANCE_RD_ASSET_REVIEWED_POLICY, FINANCE_RD_ASSET_DEPRECIATION_HISTORY, FINANCE_RD_ASSET_LATEST_DEPRECIATION, FINANCE_RD_ASSET_RETAINED_POLICY_HASH, FINANCE_RD_ASSET_DIMENSION_VALUES } from './native-finance-read';
+import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, nativeFinanceGuard, FINANCE_GUARD_ASSET_POLICY_ABSENT, FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT, FINANCE_RD_ASSET_ACCOUNT_ROWS, FINANCE_RD_ASSET_EVENT_LIST, FINANCE_RD_ASSET_DISPOSAL_LIST, FINANCE_RD_ASSET_REVIEWED_POLICY, FINANCE_RD_ASSET_DEPRECIATION_HISTORY, FINANCE_RD_ASSET_LATEST_DEPRECIATION, FINANCE_RD_ASSET_RETAINED_POLICY_HASH, FINANCE_RD_ASSET_DIMENSION_VALUES } from './native-finance-read';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { z } from "zod";
@@ -99,7 +99,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         commitDepreciation: async ({ actor, input, key, id, asset, next, index, amount, target, now, result, journalId }) => {
             const write = await database(actor);
             const journal = journals.get(journalId)!;
-            return nativeFinanceCommit(write, actor, key, "finance.asset.depreciate", input, id, next, result, 'collab_asset_depreciate', [`asset-depreciation-${key}`, id, actor.companyId, input.entryDate.slice(0, 7), index + 1, input.periodId, input.entryDate, amount, journal.result.id, next, key, now, Number(target), next, now, id, `asset-event-${key}`, id, actor.companyId, "depreciated", next, key, JSON.stringify({ ...input, amountMinor: amount, journalId: journal.result.id }), actor.userId, now], [...assetGuards(write, actor, key, asset), assertion(write, key, "asset-policy-owner", "NOT EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE asset_id=? AND status IN ('active','superseded'))", [id]), assertion(write, key, "asset-disposal", "NOT EXISTS(SELECT 1 FROM finance_asset_disposals WHERE asset_id=? AND status='draft')", [id]), ...journal.steps]);
+            return nativeFinanceCommit(write, actor, key, "finance.asset.depreciate", input, id, next, result, 'collab_asset_depreciate', [`asset-depreciation-${key}`, id, actor.companyId, input.entryDate.slice(0, 7), index + 1, input.periodId, input.entryDate, amount, journal.result.id, next, key, now, Number(target), next, now, id, `asset-event-${key}`, id, actor.companyId, "depreciated", next, key, JSON.stringify({ ...input, amountMinor: amount, journalId: journal.result.id }), actor.userId, now], [...assetGuards(write, actor, key, asset), nativeFinanceGuard(FINANCE_GUARD_ASSET_POLICY_ABSENT, key, "asset-policy-owner", [id]), nativeFinanceGuard(FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT, key, "asset-disposal", [id]), ...journal.steps]);
         },
         commitPrepareDisposal: async ({ actor, input, key, id, asset, disposalId, amount, now, result, policy }) => {
             const write = await database(actor);

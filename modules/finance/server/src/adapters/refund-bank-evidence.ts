@@ -28,7 +28,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance
 import {csvCell,createRefundPolicy,type Row} from '@erpx/finance-server/domain/refunds';
 import {validateRefundBankEvidenceInput,type RefundBankEvidenceInput,type RefundBankEvidenceFacts} from '@erpx/finance-server/domain/refund-bank-evidence';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT,FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,FINANCE_RD_REFUND_BANK_MAPPINGS,FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION} from './native-finance-read';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'REFUND_BANK_EVIDENCE_SOURCE_CHANGED','The original refund instruction or its exact bank evidence changed. Review the original owner workflow.');
@@ -86,7 +86,7 @@ function publicReceipt(value:Record<string,unknown>,key:string,id:string,obligat
  return {id:value.id,imported:1,status:'imported',refundInstructionId:id,refundObligationId:obligationId,bankTransactionId:value.bankTransactionId};
 }
 async function retained(database:SqlDatabase,actor:WorkContext,original:Source,bankId:string){
- const found=await database.prepare(`SELECT c.command_id,c.actor_id,c.record_id,c.result_json,c.authority_json,to_jsonb(s)::text statement,to_jsonb(t)::text movement FROM command_receipts c JOIN finance_bank_statements s ON s.id=c.record_id AND s.company_id=? AND s.imported_by=c.actor_id JOIN finance_bank_transactions t ON t.statement_id=s.id AND t.company_id=s.company_id WHERE c.operation='finance.bank.import' AND c.authority_json::jsonb->>'companyId'=s.company_id AND t.id=? AND c.result_json::jsonb->'${markerName}'->>'instructionId'=?`).bind(actor.companyId,bankId,original.row.id).first<{command_id:string;actor_id:string;record_id:string;result_json:string;authority_json:string;statement:string;movement:string}>();
+ const found=await nativeFinanceReadFirst<{command_id:string;actor_id:string;record_id:string;result_json:string;authority_json:string;statement:string;movement:string}>(FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT,[actor.companyId,bankId,original.row.id],database);
  if(!found)return null;const result=parsed(found.result_json),s=parsed(found.statement),t=parsed(found.movement),authority=parsed(found.authority_json),marker=result?.[markerName];
  if(!result||!s||!t||!record(marker)||!authority||marker.format!=='refund-instruction-bank-evidence/v1'||marker.companyId!==actor.companyId||marker.actorId!==found.actor_id||marker.instructionId!==original.row.id||marker.obligationId!==original.owner.id||marker.sourceFingerprint!==original.fingerprint||authority.companyId!==actor.companyId||authority.branchId!==null||authority.departmentId!==null||found.record_id!==`statement-${found.command_id}`||t.id!==`bankrow-${found.command_id}-0`||result.refundInstructionId!==original.row.id||result.refundObligationId!==original.owner.id||result.bankTransactionId!==t.id||result.id!==s.id||result.imported!==1||result.status!=='imported'||marker.bankFingerprint!==digest([statementImage(s as Row),rowImage(t as Row)]))return null;
  const count=await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT,[s.id],database,'count');if(Number(count)!==1)return null;
@@ -144,7 +144,7 @@ export async function withRefundBankEvidenceImport(actor:WorkContext,id:string,i
  },database));
 }
 async function markedInstruction(database:SqlDatabase,actor:WorkContext,bankId:string){
- return database.prepare(`SELECT c.result_json::jsonb->'${markerName}'->>'instructionId' instruction_id FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id AND s.company_id=t.company_id JOIN command_receipts c ON c.record_id=s.id AND c.operation='finance.bank.import' AND c.authority_json::jsonb->>'companyId'=s.company_id WHERE t.id=? AND t.company_id=? AND (c.result_json::jsonb->'${markerName}' IS NOT NULL OR c.result_json::jsonb->'refundInstructionId' IS NOT NULL)`).bind(bankId,actor.companyId).first<{instruction_id:string|null}>();
+ return nativeFinanceReadFirst<{instruction_id:string|null}>(FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION,[bankId,actor.companyId],database);
 }
 export type RefundBankEvidenceReadScope={functionalCurrencies:Record<string,string>;candidates(owner:Row,candidates:Row[]):Promise<Row[]>;canImport(owner:Row,instruction:Row):Promise<boolean>};
 /** Keep original unmarked Banking imports under the identical old candidate

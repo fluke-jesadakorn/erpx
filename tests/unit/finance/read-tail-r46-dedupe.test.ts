@@ -74,15 +74,12 @@ describe('Finance read-tail r46 Rank2 party kind guards', () => {
   test('replaces all four inline party guards with four binds each', () => {
     const commerce = read('commerce-facts.ts');
     const finance = read('finance.ts');
-    expect(count(commerce, 'partyKindGuardSql(')).toBe(2);
-    expect(count(finance, 'partyKindGuardSql(')).toBe(2);
+    expect(count(commerce, 'partyKindGuardSql(')).toBe(0);
+    expect(count(finance, 'partyKindGuardSql(')).toBe(0);
     expect(commerce).not.toContain(`${PARTY} AND `);
     expect(finance).not.toContain(`${PARTY} AND `);
-    expect(commerce).toContain('partyKindGuardSql(" AND status=\'active\' AND currency=? AND person_id IS NULL")');
-    expect(commerce).toContain('partyKindGuardSql(" AND version=? AND person_id IS NULL")');
-    expect(count(finance, 'partyKindGuardSql(" AND currency=? AND status=\'active\' AND person_id IS NULL")')).toBe(2);
-    expect(finance).toContain('[input.partyId!, actor.companyId, input.kind === "payable" ? "supplier" : "customer", input.currency]');
-    expect(finance).toContain('[input.partyId!, actor.companyId, input.kind === "payment" ? "supplier" : "customer", currency]');
+    expect(commerce).toContain('FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY');
+    expect(commerce).toContain('FINANCE_GUARD_COMMERCE_PARTY_VERSION');
   });
 });
 
@@ -90,10 +87,10 @@ describe('Finance read-tail r46 Rank3 FX posted-run guard', () => {
   test('shares one exact guard at both prepare and approve sites', () => {
     expect(FX_RUN_POSTED_GUARD_SQL).toBe(FX);
     const finance = read('finance.ts');
-    expect(count(finance, 'FX_RUN_POSTED_GUARD_SQL')).toBe(3); // import + two sites
+    expect(count(finance, 'FX_RUN_POSTED_GUARD_SQL')).toBe(0);
     expect(finance).not.toContain(FX);
-    expect(finance).toContain('"posted-run", FX_RUN_POSTED_GUARD_SQL, [input.periodId, input.chartId]');
-    expect(finance).toContain('"posted-run", FX_RUN_POSTED_GUARD_SQL, [run.period_id, run.chart_id]');
+    expect(finance).toContain("nativeFinanceGuard('finance_guard_fx_run_posted', key, 'posted-run', [input.periodId, input.chartId])");
+    expect(finance).toContain("nativeFinanceGuard('finance_guard_fx_run_posted', key, \"posted-run\", [run.period_id, run.chart_id])");
   });
 });
 
@@ -130,7 +127,7 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Twelve inline SELECTs collapse into three r46 helpers: -9 (1860 -> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1346);
+    expect(total).toBe(1324);
     expect(total).toBeLessThan(1860);
   });
 });

@@ -2,7 +2,7 @@ import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { idCompanyStatusVersionGuard, aggByCompany } from './finance-read-tail-r20-sql';
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from './finance-read-tail-r24-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE} from "./native-finance-read";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,nativeFinanceGuard,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_PARTY_VERSION,FINANCE_GUARD_TAX_PROFILE_STATUTORY,FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT,FINANCE_GUARD_TAX_CLOSE_PROFILE,FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT,FINANCE_GUARD_TAX_PROFILE_APPROVED,FINANCE_GUARD_TAX_CALCULATION_PREPARED} from "./native-finance-read";
 import {FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS,FINANCE_RD_TAX_REGISTER_MISSING_SOURCES,FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES,FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES,FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS,FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS,FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY,FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS,FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE,FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT} from "./native-finance-read";
 import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/public/native/native-finance-tax-register';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
@@ -55,8 +55,8 @@ function sourceGuards(write: SqlDatabase, actor: WorkContext, key: string, type:
     const table = type === "invoice" ? "finance_invoices" : "finance_billing_corrections";
     return [
         type === "commerce_return" ? financeTaxSourceVersion(write).guard(key, `${prefix}tax-source-version`, source.id as string, actor.companyId, source.version as number) : assertion(write, key, `${prefix}tax-source-version`, `EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`, [source.id, actor.companyId, source.version]),
-        assertion(write, key, `${prefix}tax-party-version`, "EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND version=?)", [source.party_id, actor.companyId, source.party_version]),
-        assertion(write, key, `${prefix}statutory-profile`, "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE company_id=? AND statutory_chart_id=? AND status='approved' AND effective_date<=?)", [actor.companyId, source.chart_id, source.accounting_date]),
+        nativeFinanceGuard(FINANCE_GUARD_TAX_PARTY_VERSION, key, `${prefix}tax-party-version`, [source.party_id, actor.companyId, source.party_version]),
+        nativeFinanceGuard(FINANCE_GUARD_TAX_PROFILE_STATUTORY, key, `${prefix}statutory-profile`, [actor.companyId, source.chart_id, source.accounting_date]),
     ];
 }
 function decision(write: SqlDatabase, actor: WorkContext, key: string, id: string, operation: string, version: number, input: unknown) {
@@ -116,8 +116,8 @@ function reconciliationGuards(write: SqlDatabase, actor: WorkContext, key: strin
 export async function calculateVatCloseEvidence(write: SqlDatabase, actor: WorkContext, endDate: string): Promise<VatCloseEvidence | null> { return vatService(write).calculateVatCloseEvidence(actor, endDate); }
 export function vatCloseGuards(write: SqlDatabase, actor: WorkContext, key: string, endDate: string, evidence: VatCloseEvidence | null) {
     if (!evidence)
-        return [assertion(write, key, "close-vat-profile-absent", "NOT EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE company_id=? AND status='approved' AND effective_date<=?)", [actor.companyId, endDate])];
-    return [assertion(write, key, "close-vat-profile", "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND statutory_chart_id=? AND status='approved' AND effective_date=?)", [evidence.profileId, actor.companyId, evidence.chartId, evidence.effectiveDate]),
+        return [nativeFinanceGuard(FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT, key, "close-vat-profile-absent", [actor.companyId, endDate])];
+    return [nativeFinanceGuard(FINANCE_GUARD_TAX_CLOSE_PROFILE, key, "close-vat-profile", [evidence.profileId, actor.companyId, evidence.chartId, evidence.effectiveDate]),
         ...reconciliationGuards(write, actor, key, evidence.chartId, evidence.endDate, evidence.effectiveDate, evidence.rows)];
 }
 function registerGuard(write: SqlDatabase, actor: WorkContext, key: string, p: TaxRow, json: string) {
@@ -147,7 +147,7 @@ function vatService(provided?: SqlDatabase) {
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "finance.tax.prepare", input, id, 1, { id, status: "prepared", version: 1, taxMinor: ledger, deductibleMinor: deductible }, 'collab_tax_entry_insert', [taxEntry.id, actor.companyId, taxEntry.chartId, taxEntry.financialEventId, taxEntry.taxAccountId, taxEntry.sourceType, taxEntry.sourceId, taxEntry.sourceVersion, taxEntry.originalEntryId, taxEntry.direction, taxEntry.documentDate, taxEntry.accountingDate, taxEntry.taxPointDate, taxEntry.claimMonth, taxEntry.documentReference, taxEntry.treatment, taxEntry.deductibleBps, taxEntry.taxableMinor, taxEntry.taxMinor, taxEntry.deductibleMinor, taxEntry.sourceHash, taxEntry.evidenceJson, actor.userId, taxEntry.createdAt, taxEntry.replacesEntryId, taxEntry.correctionId], [
                 ...sourceGuards(write, actor, key, input.sourceType, source),
-                assertion(write, key, "tax-family-correction", "NOT EXISTS(SELECT 1 FROM finance_vat_corrections WHERE company_id=? AND family_source_id=? AND status='prepared')", [actor.companyId, familyId]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT, key, "tax-family-correction", [actor.companyId, familyId]),
             ]);
         }, entry: async (facts) => { const { id, actor } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_ENTRY,[id, actor.companyId],await db(actor)); }, commitReviewVatEntry: async (facts) => {
             const { actor, key, operation, input, id, status, verifiedSource, entry } = facts;
@@ -186,7 +186,7 @@ function vatService(provided?: SqlDatabase) {
             ], [
                 registerGuard(write, actor, key, { chart_id: input.chartId, filing_month: input.filingMonth }, r.json),
                 ...reconciliationGuards(write, actor, key, input.chartId, dates.end, String(p.effective_date), reconciliation.rows),
-                assertion(write, key, "vat-profile", "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND status='approved')", [p.id, actor.companyId]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_PROFILE_APPROVED, key, "vat-profile", [p.id, actor.companyId]),
             ]);
         }, commitApproveVatPackage: async (facts) => {
             const { actor, key, operation, input, id, p, r, currentProfile, current } = facts;
@@ -196,7 +196,7 @@ function vatService(provided?: SqlDatabase) {
                 actor.userId, actor.userId, now, p.calculation_run_id,
             ], [
                 assertion(write, key, "vat-package", idCompanyStatusVersionGuard("finance_statutory_packages", "prepared"), [id, actor.companyId, input.expectedVersion]),
-                assertion(write, key, "vat-calculation", "EXISTS(SELECT 1 FROM finance_calculation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1)", [p.calculation_run_id, actor.companyId]),
+                nativeFinanceGuard(FINANCE_GUARD_TAX_CALCULATION_PREPARED, key, "vat-calculation", [p.calculation_run_id, actor.companyId]),
                 registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),

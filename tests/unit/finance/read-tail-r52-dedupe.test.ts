@@ -16,8 +16,6 @@ const CASES: Case[] = [
   { file: 'finance-accruals.ts', table: 'finance_accrual_schedules', status: '?', tail: '', expected: 'EXISTS(SELECT 1 FROM finance_accrual_schedules WHERE id=? AND company_id=? AND version=? AND status=?)', binds: '[scheduleId, actor.companyId, input.expectedVersion, row.status]' },
   { file: 'finance-assets.ts', table: 'finance_assets', status: '?', tail: '', expected: 'EXISTS(SELECT 1 FROM finance_assets WHERE id=? AND company_id=? AND version=? AND status=?)', binds: '[asset.id, actor.companyId, asset.version, asset.status]' },
   { file: 'finance-bank-automation.ts', table: 'finance_journals', status: "'posted'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND version=? AND status='posted')", binds: '[l.journal_id, actor.companyId, l.version]' },
-  { file: 'finance-collections.ts', table: 'finance_collection_cases', status: '?', tail: ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?', expected: 'EXISTS(SELECT 1 FROM finance_collection_cases WHERE id=? AND company_id=? AND version=? AND status=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?)', binds: '[parentId, actor.companyId, input.expectedVersion, parent.status, parentId, parent.root_id]' },
-  { file: 'finance-collections.ts', table: 'finance_collection_cases', status: '?', tail: '', expected: 'EXISTS(SELECT 1 FROM finance_collection_cases WHERE id=? AND company_id=? AND version=? AND status=?)', binds: '[id, actor.companyId, input.expectedVersion, row.status]' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_editions', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_runs', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_instrument_runs WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
   { file: 'finance-planning.ts', table: 'finance_plan_editions', status: "'approved'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_plan_editions WHERE id=? AND company_id=? AND version=? AND status='approved')", binds: '[base.parentId, actor.companyId, base.expectedVersion!]' },
@@ -32,8 +30,8 @@ const CASES: Case[] = [
 ];
 
 describe('Finance read-tail r52 version/status guards', () => {
-  test('all 17 sites render byte-identically with version before status', () => {
-    expect(CASES).toHaveLength(17);
+  test('all 15 sites render byte-identically with version before status', () => {
+    expect(CASES).toHaveLength(15);
     for (const c of CASES) {
       const rendered = versionStatusGuardSql(c.table, c.status, c.tail);
       expect(rendered).toBe(c.expected);
@@ -56,7 +54,7 @@ describe('Finance read-tail r52 version/status guards', () => {
     for (const c of CASES) expect(read(c.file)).not.toContain(JSON.stringify(c.expected));
     const expected: Record<string, number> = {
       'accounting-profiles.ts': 1, 'finance-accruals.ts': 1, 'finance-asset-policies.ts': 0,
-      'finance-assets.ts': 1, 'finance-bank-automation.ts': 1, 'finance-collections.ts': 2,
+      'finance-assets.ts': 1, 'finance-bank-automation.ts': 1, 'finance-collections.ts': 0,
       'finance-instruments.ts': 2, 'finance-planning.ts': 2, 'finance-tax-register.ts': 2,
       'finance-withholding-remittance.ts': 1, 'finance-withholding.ts': 2, 'refunds.ts': 2, 'finance.ts': 0,
     };
@@ -103,8 +101,8 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(CASES).toHaveLength(17);
-    expect(total).toBe(1346);
+    expect(CASES).toHaveLength(15);
+    expect(total).toBe(1324);
     expect(total).toBeLessThan(1783);
   });
 });
