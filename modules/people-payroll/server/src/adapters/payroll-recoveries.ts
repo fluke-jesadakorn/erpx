@@ -1,5 +1,5 @@
-import { PP_GUARD_RECOVERY_CURRENT_MAPPING, PP_GUARD_RECOVERY_OWN_CONSENT, PP_GUARD_RECOVERY_RECOGNITION_VERSION, PP_GUARD_RECOVERY_REVIEW_VERSION, PP_GUARD_RECOVERY_SOURCE_BOUND, recoveryConsentName, recoveryRecognizeMapping, recoveryRequestEmployee, recoveryRequestPaid, recoveryRow } from './pp-read-tail-r67-native';
-import { nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { PP_GUARD_RECOVERY_CURRENT_MAPPING, PP_GUARD_RECOVERY_OWN_CONSENT, PP_GUARD_RECOVERY_RECOGNITION_VERSION, PP_GUARD_RECOVERY_REVIEW_VERSION, PP_GUARD_RECOVERY_SOURCE_BOUND, PP_LOCK_ADVISORY, PP_LOCK_RECOVERY_ROW, recoveryConsentName, recoveryRecognizeMapping, recoveryRequestEmployee, recoveryRequestPaid, recoveryRow } from './pp-read-tail-r67-native';
+import { nativePpLock, nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import "server-only";
 import { z } from "zod";
@@ -33,7 +33,7 @@ function application(provided?: SqlDatabase) {
                 legal_name: string;
             }>(database, engagement_id, companyId); },
         readRequestPayrollRecoveryPaid(companyId: string, runId: string, value: string) { return recoveryRequestPaid<Row>(database, companyId, runId, value); },
-        stageRequestPayrollRecoveryEffect(value: string) { return database.prepare('SELECT pg_advisory_xact_lock(hashtextextended(?,0))').bind(value); },
+        stageRequestPayrollRecoveryEffect(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value]); },
         guard8(key: string, value: "recovery-source-bound", amountMinor: number, originalItemId: string, originalItemId2: string) { return nativePpGuard(PP_GUARD_RECOVERY_SOURCE_BOUND, key, value, [amountMinor, originalItemId, originalItemId2]); },
         guard9(key: string, value: "recovery-first-period", companyId: string, value2: string, firstDeductionPeriod: string, firstDeductionPeriod2: string) { return nativePpGuard("pp_guard_recovery_first_period", key, value, [companyId, value2, firstDeductionPeriod, firstDeductionPeriod2]); },
         stageRequestPayrollRecoveryEffect2(id: string, companyId: string, runId: string, originalItemId: string, engagement_id: unknown, person_id: string, user_id: string, sourceRef: string, source: string, value: string, policy: string, value2: string, amountMinor: number, installmentCount: number, firstDeductionPeriod: string, reason: string, evidenceRef: string, userId: string, now: number, now2: number) { return nativePpStatement('pp_payroll_recoveries_stmt_2').bind(id, companyId, runId, originalItemId, engagement_id, person_id, user_id, sourceRef, source, value, policy, value2, amountMinor, installmentCount, firstDeductionPeriod, reason, evidenceRef, userId, now, now2); },
@@ -51,8 +51,8 @@ function application(provided?: SqlDatabase) {
             }>(database, companyId, pay_group_id);
         },
         readRecognizePayrollRecoveryChart(...args) { return payrollRecoveryChart(database).readRecognizePayrollRecoveryChart(...args); },
-        stageRecognizePayrollRecoverySteps(value: string) { return database.prepare('SELECT pg_advisory_xact_lock(hashtextextended(?,0))').bind(value); },
-        stageRecognizePayrollRecoverySteps2(id: string) { return database.prepare('SELECT id FROM hr_payroll_recoveries WHERE id=? FOR UPDATE').bind(id); },
+        stageRecognizePayrollRecoverySteps(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value]); },
+        stageRecognizePayrollRecoverySteps2(id: string) { return nativePpLock(PP_LOCK_RECOVERY_ROW, [id]); },
         guard20(key: string, value: "recovery-recognition-version", id: string, companyId: string, expectedVersion: number, value2: string) { return nativePpGuard(PP_GUARD_RECOVERY_RECOGNITION_VERSION, key, value, [id, companyId, expectedVersion, value2]); },
         guard21(key: string, value: "recovery-current-mapping", id: string, companyId: string, version: number) { return nativePpGuard(PP_GUARD_RECOVERY_CURRENT_MAPPING, key, value, [id, companyId, version]); },
         guard22(key: string, value: "recovery-current-schedule", companyId: string, value2: string, value3: string, value4: string) { return nativePpGuard("pp_guard_recovery_first_period", key, value, [companyId, value2, value3, value4]); },

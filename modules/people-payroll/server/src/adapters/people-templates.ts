@@ -1,4 +1,4 @@
-import { holdingTemplate, holdingTemplatesAdopted } from './pp-read-tail-r67-native';
+import { PP_LOCK_HOLDING_TEMPLATE_ROW, PP_LOCK_LIFECYCLE_SETTINGS_ROW, holdingTemplate, holdingTemplatesAdopted, ppLockRows } from './pp-read-tail-r67-native';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
@@ -22,7 +22,7 @@ function repository(client: PoolClient | Pool, database: SqlDatabase): PeopleTem
             return holdingTemplatesAdopted<TemplateRow>(database, companyId, holdingId);
         },
         publishedTemplate(id: string, holdingId: string | null) {
-            return client.query<TemplateRow>("SELECT * FROM people_holding_templates WHERE id=$1 AND holding_id=$2 FOR UPDATE", [id, holdingId]);
+            return ppLockRows<TemplateRow>(PP_LOCK_HOLDING_TEMPLATE_ROW, [id, holdingId], database);
         },
         updateTemplate(name: string, value: string, now: number, id: string) {
             return nativePpQuery<TemplateRow>('pp_people_templates_stmt_1', [name, value, now, id]);
@@ -41,7 +41,7 @@ function repository(client: PoolClient | Pool, database: SqlDatabase): PeopleTem
             return holdingTemplate<TemplateRow>(database, templateId, holdingId);
         },
         settings(companyId: string) {
-            return client.query<SettingsRow>("SELECT * FROM people_lifecycle_settings WHERE company_id=$1 FOR UPDATE", [companyId]);
+            return ppLockRows<SettingsRow>(PP_LOCK_LIFECYCLE_SETTINGS_ROW, [companyId], database, companyId);
         },
         attributes(...args) { return peopleTemplateAttributes(client as PoolClient).attributes(...args); },
         activeRole(...args) { return peopleTemplateAttributes(client as PoolClient).activeRole(...args); },

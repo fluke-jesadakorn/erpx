@@ -1668,6 +1668,13 @@ const READ_LIFECYCLE_CASE_SOURCE_IMAGE: NativeReadStatement = NativeReadStatemen
     sql: SQL_LIFECYCLE_CASE_SOURCE_IMAGE,
     bind_count: 1,
 };
+pub const RD_HIRE_MATCHES: &str = "people_payroll_rd_hire_matches";
+const SQL_HIRE_MATCHES: &str = "SELECT id,version,status,merged_into_id FROM hr_people WHERE company_id=? AND lower(email)=lower(?)";
+const READ_HIRE_MATCHES: NativeReadStatement = NativeReadStatement {
+    kind: RD_HIRE_MATCHES,
+    sql: SQL_HIRE_MATCHES,
+    bind_count: 2,
+};
 
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
@@ -1907,6 +1914,7 @@ const READS: &[NativeReadStatement] = &[
     READ_HOLDING_TEMPLATES_ADOPTED,
     READ_HOLDING_TEMPLATE,
     READ_LIFECYCLE_CASE_SOURCE_IMAGE,
+    READ_HIRE_MATCHES,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2246,7 +2254,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 237);
+        assert_eq!(READS.len(), 238);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2271,7 +2279,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 237);
+        assert_eq!(READS.len(), 238);
     }
 
     #[test]

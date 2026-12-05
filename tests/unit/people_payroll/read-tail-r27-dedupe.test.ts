@@ -98,7 +98,7 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
   test('lock-bearing reads in touched owners remain untouched', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
-    expect(src('payroll-recoveries.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('leave-self-service.ts')).toContain('FOR UPDATE');
     expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
   });
@@ -116,6 +116,6 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1443);
-    expect(total).toBe(912);
+    expect(total).toBe(893);
   });
 });

@@ -44,7 +44,7 @@ describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
     expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
     expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36NumberedTwoPred');
     expect(src('pp-read-tail-r32-sources.ts')).toContain('export const ppRd32TwoColProjection');
-    expect(src('people-lifecycle.ts')).toContain("SELECT * FROM people_access_packages WHERE company_id=$1 AND id=$2 FOR UPDATE");
+    expect(src('people-lifecycle.ts')).toContain('PP_LOCK_LIFECYCLE_PACKAGE_ROW');
     expect(src('people-lifecycle.ts')).toContain('nativePpQuery');
   });
 
@@ -61,6 +61,6 @@ describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1342);
-    expect(total).toBe(912);
+    expect(total).toBe(893);
   });
 });

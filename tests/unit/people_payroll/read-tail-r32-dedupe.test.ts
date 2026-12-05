@@ -57,7 +57,7 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
 
   test('lock-bearing and cross-owner reads in touched files remain untouched', () => {
     expect(src('payroll-purchases.ts')).toContain('"SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=? FOR SHARE"');
-    expect(src('people-lifecycle.ts')).toContain('"SELECT * FROM people_access_packages WHERE company_id=$1 AND id=$2 FOR UPDATE"');
+    expect(src('people-lifecycle.ts')).toContain('PP_LOCK_LIFECYCLE_PACKAGE_ROW');
     expect(src('people-evaluation.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
     expect(src('people-evaluation.ts')).toContain('"SELECT id FROM hr_engagements WHERE id=? FOR UPDATE"');
   });
@@ -75,6 +75,6 @@ describe('People Payroll read-tail r32 two-column projection family dedupe', () 
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1409);
-    expect(total).toBe(912);
+    expect(total).toBe(893);
   });
 });

@@ -42,7 +42,7 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
     expect(src('pp-read-tail-r38-sources.ts')).toContain('export const ppRd38SinglePredTail');
     expect(src('pp-read-tail-r37-sources.ts')).toContain('export const ppRd37StatusGuard5');
     expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36NumberedTwoPred');
-    expect(src('people-lifecycle.ts')).toContain('SELECT * FROM people_access_packages WHERE company_id=$1 AND id=$2 FOR UPDATE');
+    expect(src('people-lifecycle.ts')).toContain('ppLockRows<AccessPackage>(PP_LOCK_LIFECYCLE_PACKAGE_ROW');
     expect(src('people-lifecycle.ts')).toContain('nativePpQuery');
     expect(src('people-iam-purchases.ts')).toContain('ppRd36NumberedTwoPred');
   });
@@ -60,6 +60,6 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1344);
-    expect(total).toBe(912);
+    expect(total).toBe(893);
   });
 });

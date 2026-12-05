@@ -10,7 +10,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativePpLedgerCommit} from './native-people-payroll-commit';
-import {nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {nativePpGuard, nativePpLock} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {PP_LOCK_ADVISORY, hireMatches} from './pp-read-tail-r67-native';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -34,19 +35,19 @@ function application(provided?:SqlDatabase) {
             currency: string;
             frequency: string;
         }>(); },
-        readConsumeHireHandoffMatches(companyId: string, email: string) { return database.prepare("SELECT id,version,status,merged_into_id FROM hr_people WHERE company_id=? AND lower(email)=lower(?)").bind(companyId, email).all<{
+        readConsumeHireHandoffMatches(companyId: string, email: string) { return hireMatches<{
             id: string;
             version: number;
             status: string;
             merged_into_id: string | null;
-        }>(); },
+        }>(database, companyId, email); },
         readConsumeHireHandoffPerson(reconcilePersonId: string, companyId: string) { return database.prepare(ppRd33FourColByIdCompany('id,version,status,merged_into_id', 'hr_people')).bind(reconcilePersonId, companyId).first<{
             id: string;
             version: number;
             status: string;
             merged_into_id: string | null;
         }>(); },
-        stageConsumeHireHandoffEffect(value: string) { return database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(value); },
+        stageConsumeHireHandoffEffect(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value]); },
         stageConsumeHireHandoffEffect2(...args) { return peopleHireHandoffFacts(database).stageConsumeHireHandoffEffect2(...args); },
         guard9(...args) { return peopleHireHandoffFacts(database).guard9(...args); },
         guard10(...args) { return peopleHireHandoffFacts(database).guard10(...args); },

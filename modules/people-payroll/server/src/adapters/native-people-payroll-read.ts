@@ -257,6 +257,7 @@ export const PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENT = 'people_payroll_rd_evalua
 export const PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED = 'people_payroll_rd_holding_templates_adopted';
 export const PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE = 'people_payroll_rd_holding_template';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE = 'people_payroll_rd_lifecycle_case_source_image';
+export const PEOPLE_PAYROLL_RD_HIRE_MATCHES = 'people_payroll_rd_hire_matches';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

@@ -57,12 +57,12 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
   });
 
   test('lock-bearing and advisory reads in touched files remain untouched', () => {
-    expect(src('payroll-readiness.ts')).toContain('"SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=? AND g.status=\'active\' AND g.schedule_enabled AND g.schedule_version=? FOR SHARE"');
-    expect(src('people-handoffs.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE');
+    expect(src('people-handoffs.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('payroll-adjustments.ts')).toContain('"SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE"');
     expect(src('payroll-adjustments.ts')).toContain('"SELECT id FROM hr_time_entries WHERE id=? FOR SHARE"');
-    expect(src('payroll-recoveries.ts')).toContain("'SELECT id FROM hr_payroll_recoveries WHERE id=? FOR UPDATE'");
-    expect(src('people-lifecycle.ts')).toContain('"SELECT * FROM people_lifecycle_cases WHERE company_id=$1 AND id=$2 FOR UPDATE"');
+    expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_RECOVERY_ROW');
+    expect(src('people-lifecycle.ts')).toContain('PP_LOCK_LIFECYCLE_CASE_ROW');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1399 r32 baseline', () => {

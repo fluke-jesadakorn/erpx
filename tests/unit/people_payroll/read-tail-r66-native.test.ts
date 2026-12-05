@@ -104,7 +104,25 @@ import {
   PP_GUARD_RECOVERY_RECOGNITION_VERSION,
   PP_GUARD_RECOVERY_REVIEW_VERSION,
   PP_GUARD_RECOVERY_SOURCE_BOUND,
+  PP_LOCK_ADVISORY,
+  PP_LOCK_HOLDING_TEMPLATE_ROW,
+  PP_LOCK_LIFECYCLE_CASE_CLAIM,
+  PP_LOCK_LIFECYCLE_CASE_PENDING_REVIEW,
+  PP_LOCK_LIFECYCLE_CASE_ROW,
+  PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW,
+  PP_LOCK_LIFECYCLE_GRANT_ROW,
+  PP_LOCK_LIFECYCLE_PACKAGE_ROW,
+  PP_LOCK_LIFECYCLE_PERSON_ROW,
+  PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM,
+  PP_LOCK_LIFECYCLE_SETTINGS_ROW,
+  PP_LOCK_LIFECYCLE_WORKER_TRY,
+  PP_LOCK_PAY_GROUP_IMAGE_RUN,
+  PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE,
+  PP_LOCK_PAYROLL_PREVIEW_RUN,
+  PP_LOCK_RECOVERY_ROW,
   drainScheduledEngagements,
+  hireMatches,
+  ppLockRows,
   drainScheduledIncomplete,
   evaluationAssessmentRow,
   evaluationDefinitionRow,
@@ -267,7 +285,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 237);');
+    expect(registry).toContain('assert_eq!(READS.len(), 238);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
@@ -349,8 +367,9 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(jobs).toContain('lifecycleCompensationExists<Record<string, unknown>>(database, engagement_id)');
     expect(jobs).toContain('lifecyclePriorPolicy<{');
     expect(jobs).toContain('lifecycleCaseActive<{ ok: boolean }>(database, id, now)');
-    expect(jobs).toContain('pg_try_advisory_xact_lock(821039320)');
-    expect(jobs).toContain('FOR UPDATE SKIP LOCKED');
+    expect(jobs).toContain('PP_LOCK_LIFECYCLE_WORKER_TRY');
+    expect(jobs).toContain('PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM');
+    expect(jobs).toContain('PP_LOCK_LIFECYCLE_CASE_CLAIM');
     expect(jobs).toContain("BEGIN ISOLATION LEVEL SERIALIZABLE");
   });
 
@@ -414,6 +433,25 @@ const R67_EVAL_ASSESSMENT = 'SELECT * FROM hr_evaluation_assessments WHERE id=? 
 const R67_TEMPLATES = 'SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=? WHERE t.holding_id=? ORDER BY t.name';
 const R67_TEMPLATE = 'SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?';
 const R67_SOURCE_IMAGE = "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?";
+const R67_HIRE_MATCHES = 'SELECT id,version,status,merged_into_id FROM hr_people WHERE company_id=? AND lower(email)=lower(?)';
+const R67_PREVIEW_RUN = "SELECT r.id,r.company_id,r.pay_group_id,r.period_start,r.period_end,r.pay_date,r.currency,r.status,r.version,r.revision,g.timezone,\n          g.overtime_multiplier_bps,g.proration_method FROM hr_payroll_runs r JOIN hr_pay_groups g ON g.id=r.pay_group_id\n          WHERE r.id=? AND r.mode='preview' AND r.created_by='system:payroll-schedule' AND r.status IN ('draft','failed')\n            AND g.status='active' AND g.schedule_enabled=TRUE FOR UPDATE OF r SKIP LOCKED";
+const r67Locks = [
+  { kind: PP_LOCK_LIFECYCLE_WORKER_TRY, sql: 'SELECT pg_try_advisory_xact_lock(821039320) AS available', values: [] },
+  { kind: PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM, sql: "SELECT * FROM people_lifecycle_cases WHERE status='scheduled' AND effective_at<=? AND next_attempt_at<=? ORDER BY effective_at,id FOR UPDATE SKIP LOCKED LIMIT 1", values: [1, 1] },
+  { kind: PP_LOCK_LIFECYCLE_PERSON_ROW, sql: 'SELECT * FROM hr_people WHERE id=? AND company_id=? FOR UPDATE', values: ['p', 'company'] },
+  { kind: PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW, sql: 'SELECT * FROM hr_engagements WHERE id=? AND person_id=? AND company_id=? FOR UPDATE', values: ['e', 'p', 'company'] },
+  { kind: PP_LOCK_LIFECYCLE_CASE_CLAIM, sql: "SELECT c.* FROM people_lifecycle_cases c WHERE c.id=? AND c.company_id=? AND c.status='scheduled' AND c.effective_at<=? AND c.next_attempt_at<=? FOR UPDATE OF c SKIP LOCKED", values: ['c', 'company', 1, 1] },
+  { kind: PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE, sql: "SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=? AND g.status='active' AND g.schedule_enabled AND g.schedule_version=? FOR SHARE", values: ['g', 'company', 1] },
+  { kind: PP_LOCK_PAY_GROUP_IMAGE_RUN, sql: "SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=? AND g.status='active' AND g.schedule_enabled AND g.timezone=? AND g.overtime_multiplier_bps=? AND g.proration_method=? FOR SHARE", values: ['g', 'company', 'Asia/Bangkok', 10000, 'calendar_days'] },
+  { kind: PP_LOCK_PAYROLL_PREVIEW_RUN, sql: R67_PREVIEW_RUN, values: ['r'] },
+  { kind: PP_LOCK_RECOVERY_ROW, sql: 'SELECT id FROM hr_payroll_recoveries WHERE id=? FOR UPDATE', values: ['r'] },
+  { kind: PP_LOCK_LIFECYCLE_PACKAGE_ROW, sql: 'SELECT * FROM people_access_packages WHERE company_id=? AND id=? FOR UPDATE', values: ['company', 'p'] },
+  { kind: PP_LOCK_LIFECYCLE_CASE_ROW, sql: 'SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=? FOR UPDATE', values: ['company', 'c'] },
+  { kind: PP_LOCK_LIFECYCLE_CASE_PENDING_REVIEW, sql: "SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=? AND status='pending_review' FOR UPDATE", values: ['company', 'c'] },
+  { kind: PP_LOCK_LIFECYCLE_GRANT_ROW, sql: 'SELECT * FROM people_lifecycle_grants WHERE id=? AND company_id=? AND case_id=? FOR UPDATE', values: ['g', 'company', 'c'] },
+  { kind: PP_LOCK_HOLDING_TEMPLATE_ROW, sql: 'SELECT * FROM people_holding_templates WHERE id=? AND holding_id=? FOR UPDATE', values: ['t', 'h'] },
+  { kind: PP_LOCK_LIFECYCLE_SETTINGS_ROW, sql: 'SELECT * FROM people_lifecycle_settings WHERE company_id=? FOR UPDATE', values: ['company'] },
+];
 
 const r67Cases = [
   { name: 'recovery-employee', kind: 'people_payroll_rd_recovery_request_employee', rs: 'RECOVERY_REQUEST_EMPLOYEE', sql: R67_EMPLOYEE, values: ['eng-1', 'company'], run: (db: never) => recoveryRequestEmployee(db, 'eng-1', 'company') },
@@ -437,6 +475,7 @@ const r67Cases = [
   { name: 'templates', kind: 'people_payroll_rd_holding_templates_adopted', rs: 'HOLDING_TEMPLATES_ADOPTED', sql: R67_TEMPLATES, values: ['company', 'holding-1'], run: (db: never) => holdingTemplatesAdopted(db, 'company', 'holding-1') },
   { name: 'template', kind: 'people_payroll_rd_holding_template', rs: 'HOLDING_TEMPLATE', sql: R67_TEMPLATE, values: ['template-1', 'holding-1'], run: (db: never) => holdingTemplate(db, 'template-1', 'holding-1') },
   { name: 'source-image', kind: 'people_payroll_rd_lifecycle_case_source_image', rs: 'LIFECYCLE_CASE_SOURCE_IMAGE', sql: R67_SOURCE_IMAGE, values: ['case-1'], run: (db: never) => lifecycleCaseSourceImage(db, 'case-1') },
+  { name: 'hire-matches', kind: 'people_payroll_rd_hire_matches', rs: 'HIRE_MATCHES', sql: R67_HIRE_MATCHES, values: ['company', 'a@b'], run: (db: never) => hireMatches(db, 'company', 'a@b') },
 ];
 
 const r67Guards = [
@@ -495,6 +534,42 @@ describe('People Payroll r67 native point reads and guards', () => {
     }
   });
 
+  test('the Rust lock registry plans each caller-unit lock byte-for-byte with exact binds', () => {
+    const registry = src('native_lock_sql.rs');
+    for (const l of r67Locks) {
+      const rs = l.kind.replace('pp_lock_', '').toUpperCase();
+      expect(l.sql.match(/\?/g) ?? [], l.kind).toHaveLength(l.values.length);
+      expect(registry, l.kind + ' constant').toContain(`pub const PP_LOCK_${rs}: &str = "${l.kind}";`);
+      expect(registry, l.kind + ' literal').toContain(`sql: ${JSON.stringify(l.sql)},`);
+      const start = registry.indexOf(`kind: PP_LOCK_${rs},`);
+      expect(start, l.kind + ' statement').toBeGreaterThan(-1);
+      expect(registry.slice(start, start + 700), l.kind + ' bind count').toContain(`bind_count: ${l.values.length},`);
+    }
+  });
+
+  test('lock helpers plan each fixed lock and execute it on the caller unit', async () => {
+    for (const l of r67Locks) {
+      const bodies: { kind: string; values: unknown[] }[] = [];
+      nativeRequest.mockImplementationOnce(async (_url: URL, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
+        bodies.push({ kind: body.kind, values: body.values });
+        return new Response(JSON.stringify({ data: { sql: l.sql, values: body.values } }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      });
+      const { db, prepared, bound } = fakeDb();
+      const result = await ppLockRows(l.kind, l.values, db as never, 'company');
+
+      expect(bodies, l.kind).toEqual([{ kind: l.kind, values: l.values }]);
+      expect(prepared, l.kind + ' planned literal').toEqual([l.sql]);
+      expect(bound, l.kind + ' caller binds').toEqual([l.values]);
+      expect(result.rows, l.kind).toEqual([{ ok: true }]);
+      const [url, init] = nativeRequest.mock.calls.at(-1) as unknown as [URL, { headers: Record<string, string> }];
+      expect(url.toString()).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/people-payroll/lock-plan');
+      expect(init.headers.origin).toBe('https://acme.example.com');
+    }
+  });
+
   test('each wrapper sends its exact kind and binds and runs the planned statement on the caller unit', async () => {
     for (const c of r67Cases) {
       const bodies: { kind: string; values: unknown[] }[] = [];
@@ -535,8 +610,8 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(recovery).not.toContain('ppRd37RecoveryGuard');
     expect(recovery).not.toContain('ppRd26IdCompanyVersionStatusGuard');
     expect(recovery).not.toContain('ppRd27IdCompanyVersionStatusLiteralGuard');
-    expect(recovery).toContain('pg_advisory_xact_lock');
-    expect(recovery).toContain('FOR UPDATE');
+    expect(recovery).toContain('PP_LOCK_ADVISORY');
+    expect(recovery).toContain('PP_LOCK_RECOVERY_ROW');
   });
 
   test('the readiness callers keep no retired SQL while schedule locks stay', () => {
@@ -552,8 +627,9 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(readiness).not.toContain('ppRd37StatusGuard5');
     expect(readiness).not.toContain('ppRd56EngagementGuard');
     expect(readiness).not.toContain('ppRd64TimeEntryIdGuard');
-    expect(readiness).toContain('FOR SHARE');
-    expect(readiness).toContain('FOR UPDATE OF r SKIP LOCKED');
+    expect(readiness).toContain('PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE');
+    expect(readiness).toContain('PP_LOCK_PAY_GROUP_IMAGE_RUN');
+    expect(readiness).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
     expect(readiness).toContain('ppRd44PurchaseClockProbe');
   });
 
@@ -571,8 +647,10 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(lifecycle).not.toContain('SELECT 1 FROM people_lifecycle_grants WHERE case_id=$1 AND assignment_id IS NULL');
     expect(lifecycle).not.toContain('ppRd38SinglePredTail');
     expect(lifecycle).not.toContain('ppRd39NumberedThreePred');
-    expect(lifecycle).toContain('SELECT * FROM people_access_packages WHERE company_id=$1 AND id=$2 FOR UPDATE');
-    expect(lifecycle).toContain('SELECT * FROM people_lifecycle_cases WHERE company_id=$1 AND id=$2 FOR UPDATE');
+    expect(lifecycle).toContain('PP_LOCK_LIFECYCLE_PACKAGE_ROW');
+    expect(lifecycle).toContain('PP_LOCK_LIFECYCLE_CASE_ROW');
+    expect(lifecycle).toContain('PP_LOCK_LIFECYCLE_CASE_PENDING_REVIEW');
+    expect(lifecycle).toContain('PP_LOCK_LIFECYCLE_GRANT_ROW');
   });
 
   test('the expense callers route their fixed guards natively', () => {
@@ -602,6 +680,13 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(expenses).not.toContain('ppRd56ExpenseClaimStatusGuard');
   });
 
+  test('the hire-handoff caller keeps no retired SQL and routes matches and its advisory lock natively', () => {
+    const handoffs = src('people-handoffs.ts');
+    expect(handoffs).not.toContain(R67_HIRE_MATCHES);
+    expect(handoffs).toContain('hireMatches<');
+    expect(handoffs).toContain('nativePpLock(PP_LOCK_ADVISORY');
+  });
+
   test('evaluation, template and lifecycle-job reads route through the native wrappers', () => {
     const evaluation = src('people-evaluation-read.ts');
     for (const literal of [R67_EVAL_HISTORY, R67_EVAL_CURRENT, R67_EVAL_ASSESSMENT]) expect(evaluation, literal.slice(0, 40)).not.toContain(literal);
@@ -620,6 +705,6 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(jobs).not.toContain('sourceImageSql=');
     expect(jobs).toContain('lifecycleCaseSourceImage(database, row.id)');
     expect(jobs).toContain('lifecycleCaseSourceImage(database, selected.id)');
-    expect(jobs).toContain('FOR UPDATE SKIP LOCKED');
+    expect(jobs).toContain('PP_LOCK_LIFECYCLE_CASE_CLAIM');
   });
 });

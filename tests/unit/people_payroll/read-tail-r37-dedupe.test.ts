@@ -53,8 +53,8 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
   test('lock-bearing reads and r1-r36 families stay untouched', () => {
     expect(src('pp-read-tail-r36-sources.ts')).toContain('export const ppRd36SinglePred');
     expect(src('pp-read-tail-r35-sources.ts')).toContain('export const ppRd35PayrollItemsByRun');
-    expect(src('payroll-recoveries.ts')).toContain("'SELECT id FROM hr_payroll_recoveries WHERE id=? FOR UPDATE'");
-    expect(src('payroll-recoveries.ts')).toContain('pg_advisory_xact_lock');
+    expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_RECOVERY_ROW');
+    expect(src('payroll-recoveries.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-roster.ts')).toContain('nativePpLock("pp_lock_roster_person"');
   });
 
@@ -71,6 +71,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1356);
-    expect(total).toBe(912);
+    expect(total).toBe(893);
   });
 });

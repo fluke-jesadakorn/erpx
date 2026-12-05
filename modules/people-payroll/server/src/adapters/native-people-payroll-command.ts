@@ -464,19 +464,24 @@ export function nativePpGuard(kind: string, key: string, step: string, values: r
 /** Owner-planned caller-unit lock. The Rust lock route returns the fixed
  * SELECT ... FOR UPDATE/SHARE statement; this descriptor executes it on the
  * caller's already-open unit. */
-export function nativePpLock(kind: string, values: readonly unknown[]): SqlStatement {
+export function nativePpLock(
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement & { withContext(next: { companyId?: string; now?: number; db?: SqlDatabase }): SqlStatement } {
   const bound = [...values];
   const context: { companyId?: string; now?: number; db?: SqlDatabase } = {};
   const load = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const config = configuration();
     const companyId = context.companyId ?? '';
     if (!identifier(kind)) return unavailable();
-    const holding = config.holdings.find(item => item.companyId === companyId);
+    // System workers without a Company still need global locks; use the same
+    // configured holding fallback as the read transport.
+    const holding = config.holdings.find(item => item.companyId === companyId) ?? config.holdings[0];
     if (!holding) return unavailable();
     const headers = target(config, holding);
     const key = `pp-lock-${createHash('sha256').update(kind).update('\0').update(JSON.stringify(bound)).digest('hex').slice(0, 32)}`;
     headers['idempotency-key'] = key;
-    headers['x-erpx-context-company'] = companyId;
+    headers['x-erpx-context-company'] = companyId || holding.companyId;
     const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/people-payroll/lock-plan`, config.privateBaseUrl);
     const body = JSON.stringify({ kind, values: bound, now: context.now ?? Date.now() });
     let response: Response;

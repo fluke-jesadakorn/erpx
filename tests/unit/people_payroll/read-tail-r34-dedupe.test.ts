@@ -55,7 +55,7 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     expect(src('people-handoffs.ts')).toContain('"pp_guard_pay_group_currency"');
     expect(src('people-payroll.ts')).toContain('"pp_guard_pay_group_currency"');
     expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(src('people-handoffs.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
+    expect(src('people-handoffs.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1393 r33 baseline', () => {
@@ -71,6 +71,6 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1393);
-    expect(total).toBe(912);
+    expect(total).toBe(893);
   });
 });

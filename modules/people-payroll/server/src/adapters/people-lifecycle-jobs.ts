@@ -1,6 +1,6 @@
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { lifecycleCaseSourceImage } from './pp-read-tail-r67-native';
+import { PP_LOCK_LIFECYCLE_CASE_CLAIM, PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW, PP_LOCK_LIFECYCLE_PERSON_ROW, PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM, PP_LOCK_LIFECYCLE_WORKER_TRY, lifecycleCaseSourceImage, ppLockRows } from './pp-read-tail-r67-native';
 import { lifecycleJobSaved, lifecycleCompensationExists, lifecyclePriorPolicy, lifecycleCaseActive } from './pp-read-tail-r66-native';
 import {projectWorkerJobPreflight,projectWorkerJobMarkedPredicate,projectWorkerJobSourceLocks,prepareProjectWorkerJob} from '@erpx/people-payroll-server/adapters/project-worker-startup-jobs';
 import { drainOrganizationDrafts } from "@erpx/organization-server/public/organization-drafts";
@@ -22,14 +22,14 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
     const database = transactionDatabase(client);
-    return { readAvailable() { return client.query<{
+    return { readAvailable() { return ppLockRows<{
             available: boolean;
-        }>("SELECT pg_try_advisory_xact_lock(821039320) AS available"); },
-        readRow(now: number) { return client.query<LifecycleCase>("SELECT * FROM people_lifecycle_cases WHERE status='scheduled' AND effective_at<=$1 AND next_attempt_at<=$1 ORDER BY effective_at,id FOR UPDATE SKIP LOCKED LIMIT 1", [now]); },
-        readPeople(person_id: string, company_id: string) { return client.query<{
+        }>(PP_LOCK_LIFECYCLE_WORKER_TRY, [], database); },
+        readRow(now: number) { return ppLockRows<LifecycleCase>(PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM, [now, now], database); },
+        readPeople(person_id: string, company_id: string) { return ppLockRows<{
             status: string;
-        }>("SELECT * FROM hr_people WHERE id=$1 AND company_id=$2 FOR UPDATE", [person_id, company_id]); },
-        readEngagement(engagement_id: string, person_id: string, company_id: string) { return client.query<LifecycleEngagementFacts>("SELECT * FROM hr_engagements WHERE id=$1 AND person_id=$2 AND company_id=$3 FOR UPDATE", [engagement_id, person_id, company_id]); },
+        }>(PP_LOCK_LIFECYCLE_PERSON_ROW, [person_id, company_id], database, company_id); },
+        readEngagement(engagement_id: string, person_id: string, company_id: string) { return ppLockRows<LifecycleEngagementFacts>(PP_LOCK_LIFECYCLE_ENGAGEMENT_ROW, [engagement_id, person_id, company_id], database, company_id); },
         applyEffect(...args) { return lifecycleIdentityEffects(client).applyEffect(...args); },
         applyEffect2(...args) { return lifecycleIdentityEffects(client).applyEffect2(...args); },
         applyEffect3(engagement_id: string, value: "ended" | "suspended", lastWorkingDate: string | null, now: number) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_1', [engagement_id, value, lastWorkingDate, now]); },
@@ -75,7 +75,7 @@ export async function drainPeopleLifecycle(raw: PostgresDatabase, now = Date.now
                 let selected:Pick<LifecycleCase,'id'|'company_id'|'person_id'|'engagement_id'|'kind'>|undefined,boundary:ReturnType<typeof purchaseCommandBoundary>,boundaryKey:string|undefined,queuedAuthority:string|undefined,sourceImage:string|null=null;
                 if(!projectTarget&&mode!=="disabled")await database.batch(holdingPurchaseReadLocks(database));
                 const guarded={...original,readPeople:async(personId:string,companyId:string)=>{if(projectTarget&&!projectJob)projectJob=await prepareProjectWorkerJob(database,projectTarget);return original.readPeople(personId,companyId);},readRow:async(time:number)=>{
-                    if(projectTarget){const rows=await client.query<LifecycleCase>("SELECT c.* FROM people_lifecycle_cases c WHERE c.id=$1 AND c.company_id=$2 AND c.status='scheduled' AND c.effective_at<=$3 AND c.next_attempt_at<=$3 FOR UPDATE OF c SKIP LOCKED",[projectTarget.id,projectTarget.company_id,time]);return rows;}
+                    if(projectTarget){const rows=await ppLockRows<LifecycleCase>(PP_LOCK_LIFECYCLE_CASE_CLAIM,[projectTarget.id,projectTarget.company_id,time,time],database);return rows;}
                     const rows=mode!=="enforced"?await client.query<LifecycleCase>(`SELECT c.* FROM people_lifecycle_cases c WHERE c.status='scheduled' AND c.effective_at<=$1 AND c.next_attempt_at<=$1 AND NOT ${projectWorkerJobMarkedPredicate} ORDER BY c.effective_at,c.id FOR UPDATE OF c SKIP LOCKED LIMIT 1`,[time]):await client.query<LifecycleCase>(`WITH people_job_clock AS MATERIALIZED ${PP_RD21_CLOCK_NOW_MS_SQL} SELECT c.* FROM people_lifecycle_cases c CROSS JOIN people_job_clock WHERE c.status='scheduled' AND c.effective_at<=$1 AND c.next_attempt_at<=$1 AND NOT ${projectWorkerJobMarkedPredicate} AND ((c.kind IN ('offboarding','suspend') AND ${purchasedCapabilityPredicate("c.company_id","people.lifecycle","settle-existing","people_job_clock.now_ms")}) OR (c.kind NOT IN ('offboarding','suspend') AND ${purchasedCapabilityPredicate("c.company_id","people.lifecycle","new-work","people_job_clock.now_ms")})) ORDER BY c.effective_at,c.id FOR UPDATE OF c SKIP LOCKED LIMIT 1`,[time]);
                     const row=rows.rows[0];if(mode!=="disabled"&&row){selected={id:row.id,company_id:row.company_id,person_id:row.person_id,engagement_id:row.engagement_id,kind:row.kind};sourceImage=await lifecycleCaseSourceImage(database, row.id);if(row.workflow==="placement")queuedAuthority=(row as LifecycleCase&{authorizing_assignment_id?:string}).authorizing_assignment_id;const scope={companyId:row.company_id,capability:"people.lifecycle",purpose:["offboarding","suspend"].includes(row.kind)?"settle-existing" as const:"new-work" as const};await checkPurchasedCapability(database,mode,scope);boundaryKey=`people-lifecycle-job:${crypto.randomUUID()}`;boundary=purchaseCommandBoundary(database,mode,boundaryKey,scope);await database.batch(boundary!.before);}
                     return rows;
