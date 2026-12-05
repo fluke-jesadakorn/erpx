@@ -1,0 +1,3 @@
+{
+  "selectHead": "SELECT {projection}{tail}"
+}

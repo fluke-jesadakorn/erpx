@@ -1,0 +1,1 @@
+export {messagingGuard,messagingRoom,messagingPeople,createMessagingRoom,createMessagingChannel,manageMessaging,sendMessagingMessage,roomSchema,teamSchema,channelSchema,manageSchema,messageSchema} from '@erpx/collaboration-server/adapters/messaging';

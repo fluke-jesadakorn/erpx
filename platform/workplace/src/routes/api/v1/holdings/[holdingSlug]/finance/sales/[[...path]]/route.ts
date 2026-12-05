@@ -1,0 +1,60 @@
+import {nativeServiceCustomerReceiptReadback,nativeSalesInvoiceCreate,nativeSalesDefaultsPrepare,nativeSalesDefaultsDecide,nativeSalesReceiptIssue,requireNativeSalesReceipt,requireNativeSalesReceiptExport} from '@erpx/finance-ui/public/server';
+import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
+import { z } from "zod";
+import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
+import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
+import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
+import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
+import {salesWorkspace,salesDefaultsWorkspace} from '@erpx/finance-server/public/sales';
+type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
+const headers = { "Cache-Control": "private, no-store" };
+export async function GET(request: Request, context: Context) {
+  try {
+    const { holdingSlug, path = [] } = await context.params;
+    const actor = requirePermission(await requireWorkContext(holdingSlug), "finance.read");
+    if(path[0]==='receipts'&&path[1]&&(path.length===2||path.length===3&&path[2]==='export')){
+      if(process.env.ERPX_NATIVE_FINANCE_SERVICE_PAYMENT_CONFIG!==undefined){
+        const native=await nativeServiceCustomerReceiptReadback(request,actor,holdingSlug,path[1],path[2]==='export');
+        if(native)return native;
+      }
+      if(path.length===3)return await requireNativeSalesReceiptExport(request,actor,holdingSlug,path[1]);
+      const data=await requireNativeSalesReceipt(actor,holdingSlug,path[1],request.headers);
+      return Response.json(canonicalDestinationLinks({data}),{headers});
+    }
+    if (!path.length) return Response.json(canonicalDestinationLinks({ data: await salesWorkspace(actor, Object.fromEntries(new URL(request.url).searchParams)) }), { headers });
+    if (path[0] === "defaults" && path.length === 1) return Response.json(canonicalDestinationLinks({ data: await salesDefaultsWorkspace(actor) }), { headers });
+    throw new ApiError(404, "NOT_FOUND", "Sales interface not found.");
+  } catch (error) { return failure(error); }
+}
+export async function POST(request: Request, context: Context) {
+  try {
+    const origin = request.headers.get("origin"); if (origin && origin !== requestPublicOrigin(request)) throw new ApiError(403, "ORIGIN_FORBIDDEN", "Use the application origin.");
+    const { holdingSlug, path = [] } = await context.params;
+    if (path[0] === "invoices" && path.length === 1) {
+      const native = await nativeSalesInvoiceCreate(request.clone(), holdingSlug);
+      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
+      return native;
+    }
+    if (path[0] === "defaults" && path.length === 1) {
+      const native = await nativeSalesDefaultsPrepare(request.clone(), holdingSlug);
+      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
+      return native;
+    }
+    if (path[0] === "defaults" && path.length === 3 && path[2] === "decide") {
+      const native = await nativeSalesDefaultsDecide(request.clone(), holdingSlug, path[1]);
+      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
+      return native;
+    }
+    if (path[0] === "receipts" && path.length === 3 && path[2] === "issue") {
+      const native = await nativeSalesReceiptIssue(request.clone(), holdingSlug, path[1]);
+      if (!native) throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales command service is unavailable.");
+      return native;
+    }
+    throw new ApiError(404, "NOT_FOUND", "Sales command not found.");
+  } catch (error) { return failure(error); }
+}
+function failure(error: unknown) {
+  if (error instanceof z.ZodError) return errorResponse(new ApiError(422, "VALIDATION_FAILED", error.issues[0]?.message ?? "Check the sales form."));
+  if (error instanceof SyntaxError) return errorResponse(new ApiError(422, "INVALID_JSON", "Use valid JSON."));
+  return errorResponse(error);
+}

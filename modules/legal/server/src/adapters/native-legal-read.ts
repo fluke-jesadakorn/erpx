@@ -1,0 +1,199 @@
+import 'server-only';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import contract from './legal-read-plan-sources.json' with { type: 'json' };
+import guards from './legal-guard-plan-sources.json' with { type: 'json' };
+
+/**
+ * Strict owner transport for the fixed Legal native read contract.
+ *
+ * The allow-listed kind selects one complete read-only statement from the
+ * owner's JSON contract; this bridge emits no SQL, accepts no SQL from a
+ * caller, and executes the returned statement on the caller's already-open
+ * unit. Reads keep observing uncommitted effects under the caller's
+ * transaction and locks; there is no TypeScript fallback.
+ */
+export const LEGAL_RD_PORTAL_DOCUMENT_SUMMARY = 'legal_rd_portal_document_summary';
+export const LEGAL_RD_PORTAL_COMMENTS = 'legal_rd_portal_comments';
+export const LEGAL_RD_PORTAL_ENVELOPES = 'legal_rd_portal_envelopes';
+export const LEGAL_RD_PORTAL_BILLING = 'legal_rd_portal_billing';
+export const LEGAL_RD_PORTAL_DOCUMENT = 'legal_rd_portal_document';
+export const LEGAL_RD_PORTAL_RECEIPT = 'legal_rd_portal_receipt';
+export const LEGAL_RD_PORTAL_ENABLED = 'legal_rd_portal_enabled';
+export const LEGAL_RD_PORTAL_ACTIONABLE_ENVELOPE = 'legal_rd_portal_actionable_envelope';
+export const LEGAL_RD_PORTAL_UPLOAD_RECEIPT = 'legal_rd_portal_upload_receipt';
+export const LEGAL_RD_PORTAL_ITEM = 'legal_rd_portal_item';
+export const LEGAL_RD_PORTAL_RETENTION_FROZEN = 'legal_rd_portal_retention_frozen';
+export const LEGAL_RD_SERVICE_DOCUMENTS = 'legal_rd_service_documents';
+export const LEGAL_RD_SERVICE_EVENTS = 'legal_rd_service_events';
+export const LEGAL_RD_SERVICE_MEMBERS = 'legal_rd_service_members';
+export const LEGAL_RD_SERVICE_COMMENTS = 'legal_rd_service_comments';
+export const LEGAL_RD_SERVICE_ENVELOPES = 'legal_rd_service_envelopes';
+export const LEGAL_RD_SERVICE_SIGNERS = 'legal_rd_service_signers';
+export const LEGAL_RD_SERVICE_SHARES = 'legal_rd_service_shares';
+export const LEGAL_RD_LAW_INSPECTION_OCR = 'legal_rd_law_inspection_ocr';
+export const LEGAL_RD_LAW_SOURCE_ACTIVE = 'legal_rd_law_source_active';
+export const LEGAL_RD_LAW_SOURCE_CHECK_PENDING = 'legal_rd_law_source_check_pending';
+export const LEGAL_RD_LAW_REVISION_APPROVED = 'legal_rd_law_revision_approved';
+export const LEGAL_RD_LAW_APPLICABILITY_POINT = 'legal_rd_law_applicability_point';
+export const LEGAL_RD_OPS_DOCUMENTS = 'legal_rd_ops_documents';
+export const LEGAL_RD_OPS_EVENTS = 'legal_rd_ops_events';
+export const LEGAL_RD_OPS_ACCESSES = 'legal_rd_ops_accesses';
+export const LEGAL_RD_OPS_RETENTION = 'legal_rd_ops_retention';
+export const LEGAL_RD_NEXT_DOCUMENT_VERSION = 'legal_rd_next_document_version';
+export const LEGAL_RD_APPROVED_VERSION = 'legal_rd_approved_version';
+export const LEGAL_RD_DOCUMENT = 'legal_rd_document';
+export const LEGAL_RD_DOCUMENT_DISPOSED = 'legal_rd_document_disposed';
+export const LEGAL_RD_DOCUMENT_DESTROYING = 'legal_rd_document_destroying';
+export const LEGAL_RD_ITEM_IMAGE = 'legal_rd_item_image';
+export const LEGAL_RD_SETTINGS_ENABLED = 'legal_rd_settings_enabled';
+export const LEGAL_RD_SERVICE_SUBMISSIONS = 'legal_rd_service_submissions';
+export const LEGAL_RD_MEMBER_EDIT_POINT = 'legal_rd_member_edit_point';
+export const LEGAL_RD_ELIGIBLE_PROBE = 'legal_rd_eligible_probe';
+export const LEGAL_RD_OPS_ENVELOPES = 'legal_rd_ops_envelopes';
+export const LEGAL_RD_OPS_FEATURE_HISTORY = 'legal_rd_ops_feature_history';
+export const LEGAL_RD_OPS_PROPOSED_AI = 'legal_rd_ops_proposed_ai';
+export const LEGAL_RD_DOCUMENT_SUBMISSION = 'legal_rd_document_submission';
+export const LEGAL_RD_COMMAND_RECEIPT = 'legal_rd_command_receipt';
+export const LEGAL_RD_LAW_REVIEW = 'legal_rd_law_review';
+export const LEGAL_RD_LAW_TEXT_REVIEW = 'legal_rd_law_text_review';
+export const LEGAL_RD_RETENTION_POLICY = 'legal_rd_retention_policy';
+export const LEGAL_RD_RETENTION_POLICY_APPROVED = 'legal_rd_retention_policy_approved';
+export const LEGAL_RD_RETENTION_ASSIGNMENT_ELIGIBLE = 'legal_rd_retention_assignment_eligible';
+export const LEGAL_RD_RETENTION_DESTRUCTION = 'legal_rd_retention_destruction';
+export const LEGAL_RD_SIGNING_ENVELOPE = 'legal_rd_signing_envelope';
+export const LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE = 'legal_rd_destruction_assignment_eligible';
+export const LEGAL_RD_LAW_SOURCE = 'legal_rd_law_source';
+export const LEGAL_RD_LAW_SOURCE_CHECK_UNCHANGED = 'legal_rd_law_source_check_unchanged';
+export const LEGAL_RD_RUNTIME_PRESERVATION = 'legal_rd_runtime_preservation';
+export const LEGAL_RD_RUNTIME_MINIO_PRESERVATION = 'legal_rd_runtime_minio_preservation';
+export const LEGAL_RD_SETTINGS_AI_ENABLED = 'legal_rd_settings_ai_enabled';
+export const LEGAL_RD_SETTINGS_ENABLED_AI = 'legal_rd_settings_enabled_ai';
+export const LEGAL_RD_FACT_REQUEST = 'legal_rd_fact_request';
+export const LEGAL_RD_FACT_MATTER = 'legal_rd_fact_matter';
+export const LEGAL_RD_FACT_CONTRACT = 'legal_rd_fact_contract';
+export const LEGAL_RD_FACT_OBLIGATION = 'legal_rd_fact_obligation';
+export const LEGAL_RD_FACT_COMPLIANCE = 'legal_rd_fact_compliance';
+export const LEGAL_RD_FACT_LICENSE = 'legal_rd_fact_license';
+export const LEGAL_RD_FACT_CORPORATE = 'legal_rd_fact_corporate';
+export const LEGAL_RD_FACT_IP = 'legal_rd_fact_ip';
+export const LEGAL_RD_FACT_PRIVACY = 'legal_rd_fact_privacy';
+export const LEGAL_RD_FACT_COUNSEL = 'legal_rd_fact_counsel';
+export const LEGAL_RD_FACT_TEMPLATE = 'legal_rd_fact_template';
+export const LEGAL_RD_FACT_RULE = 'legal_rd_fact_rule';
+export const LEGAL_RD_CONFIGURATION_SETTINGS = 'legal_rd_configuration_settings';
+export const LEGAL_RD_CONFIGURATION_INTAKE_FORM = 'legal_rd_configuration_intake_form';
+export const LEGAL_RD_CONFIGURATION_RETENTION_POLICY = 'legal_rd_configuration_retention_policy';
+export const LEGAL_RD_MEMBER_PRESENT = 'legal_rd_member_present';
+export const LEGAL_RD_DOCUMENT_ITEM_PAIR = 'legal_rd_document_item_pair';
+export const LEGAL_RD_COUNSEL_CONFLICT = 'legal_rd_counsel_conflict';
+export const LEGAL_RD_COUNSEL_FEES = 'legal_rd_counsel_fees';
+export const LEGAL_RD_INTAKE_FORM = 'legal_rd_intake_form';
+export const LEGAL_RD_INTAKE_FORM_APPROVED = 'legal_rd_intake_form_approved';
+export const LEGAL_RD_AUTHORITY = 'legal_rd_authority';
+export const LEGAL_RD_ITEM_KIND = 'legal_rd_item_kind';
+export const LEGAL_RD_SETTINGS_ENABLED_FLAG = 'legal_rd_settings_enabled_flag';
+export const LEGAL_RD_RETENTION_EXECUTION_SOURCE = 'legal_rd_retention_execution_source';
+export const LEGAL_RD_DESTRUCTION_DRAIN = 'legal_rd_destruction_drain';
+export const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK = 'legal_rd_evidence_attachment_link';
+export const LEGAL_RD_PORTAL_ACCESS_AUDIT = 'legal_rd_portal_access_audit';
+
+/** Caller-unit guard kinds. Each value is the exact assertion condition the
+ * retired TypeScript built; the Workflow assertion writer keeps the audit row
+ * and executes the condition on the caller's open unit. */
+export const LEGAL_GUARD_LAW_SOURCE_CURRENT = 'legal_guard_law_source_current';
+export const LEGAL_GUARD_LAW_SOURCE_CHECK_CURRENT = 'legal_guard_law_source_check_current';
+export const LEGAL_GUARD_SETTINGS_ENABLED = 'legal_guard_settings_enabled';
+export const LEGAL_GUARD_SETTINGS_ENABLED_TRUE = 'legal_guard_settings_enabled_true';
+export const LEGAL_GUARD_ITEMS_PREPARATION = 'legal_guard_items_preparation';
+export const LEGAL_GUARD_DESTRUCTION_ACTIVE = 'legal_guard_destruction_active';
+export const LEGAL_GUARD_HOLD_PRESERVABLE = 'legal_guard_hold_preservable';
+export const LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE = 'legal_guard_hold_sources_preservable';
+export const LEGAL_GUARD_EXECUTED_APPROVAL = 'legal_guard_executed_approval';
+export const LEGAL_GUARD_EXECUTED_AUTHORITY = 'legal_guard_executed_authority';
+export const LEGAL_GUARD_LAW_REVISION_CURRENT = 'legal_guard_law_revision_current';
+export const LEGAL_GUARD_LAW_APPLICABILITY_CURRENT = 'legal_guard_law_applicability_current';
+export const LEGAL_GUARD_RETENTION_POLICY_VERSION = 'legal_guard_retention_policy_version';
+export const LEGAL_GUARD_RETENTION_NO_HOLD = 'legal_guard_retention_no_hold';
+export const LEGAL_GUARD_SIGNING_ENVELOPE = 'legal_guard_signing_envelope';
+export const LEGAL_GUARD_LAW_REVIEW_RETIRING = 'legal_guard_law_review_retiring';
+export const LEGAL_GUARD_LAW_REVIEW_CURRENT = 'legal_guard_law_review_current';
+export const LEGAL_GUARD_TEXT_REVIEW_RETIRING = 'legal_guard_text_review_retiring';
+export const LEGAL_GUARD_TEXT_REVIEW_CURRENT = 'legal_guard_text_review_current';
+export const LEGAL_GUARD_FORM_DRAFT = 'legal_guard_form_draft';
+export const LEGAL_GUARD_AUTHORITY_VERSION = 'legal_guard_authority_version';
+export const LEGAL_GUARD_TRUST_VERSION = 'legal_guard_trust_version';
+export const LEGAL_GUARD_MEMBER_PRESENT = 'legal_guard_member_present';
+
+const MAX_SQL = 20_000;
+const MAX_VALUE = 200;
+const WRITE = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i;
+const KINDS: Readonly<Record<string, string>> = contract;
+const GUARDS: Readonly<Record<string, string>> = guards;
+
+function invalid(): never {
+  throw new ApiError(
+    500,
+    'NATIVE_LEGAL_READ_PLAN_INVALID',
+    'The native Legal read plan was invalid.',
+  );
+}
+
+function statement(source: Readonly<Record<string, string>>, kind: string): string {
+  if (!Object.hasOwn(source, kind)) invalid();
+  const sql = source[kind];
+  if (typeof sql !== 'string' || sql.length > MAX_SQL || WRITE.test(sql)) invalid();
+  return sql;
+}
+
+function planned(
+  source: Readonly<Record<string, string>>,
+  kind: string,
+  values: readonly (string | number | null)[],
+): string {
+  const sql = statement(source, kind);
+  if (values.length !== (sql.match(/\?/g) ?? []).length) invalid();
+  for (const value of values) {
+    if (value === null) continue;
+    if (typeof value === 'string') {
+      if (!value.length || value.length > MAX_VALUE) invalid();
+    } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+  }
+  return sql;
+}
+
+/** Execute one allow-listed fixed Legal read on the caller's open unit. */
+export async function nativeLegalReadAll<T>(
+  kind: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const [result] = await executeNativePlan<T>(db, [
+    { sql: planned(KINDS, kind, values), values },
+  ]);
+  return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+}
+
+/** Execute one fixed Legal read and return its single row, or null. */
+export async function nativeLegalReadFirst<T>(
+  kind: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): Promise<T | null> {
+  return (await nativeLegalReadAll<T>(kind, values, db)).results[0] ?? null;
+}
+
+/** Plan one allow-listed caller-unit guard and hand it to the unchanged
+ * Workflow assertion writer, which records the audit row and executes the
+ * condition on the caller's open unit. */
+export function nativeLegalGuard(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly (string | number | null)[],
+  db: SqlDatabase,
+): SqlStatement {
+  return assertionPlan(db, key, step, { sql: planned(GUARDS, kind, values), values });
+}

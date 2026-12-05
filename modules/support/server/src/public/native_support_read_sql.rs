@@ -1,0 +1,18 @@
+pub use crate::adapters::native_support_read_sql::{
+    SupportTicketAttachmentPmsSource, SupportTicketAttachmentSource,
+    lock_support_ticket_attachment_owner_sources, read_support_ticket_attachment_pms_source,
+    read_support_ticket_attachment_source,
+    IncidentAttachmentSource, IncidentAttachmentSourceLink, lock_incident_attachment_owner_sources,
+    read_incident_attachment_source, read_incident_attachment_source_links,
+    read_fragment, read_statement, NativeSupportReadFragment, NativeSupportReadStatement,
+    guard_statement, NativeSupportGuard,
+    RD_CALENDAR_SUPPORT_INCIDENTS,
+    RD_CALENDAR_SUPPORT_TICKETS, RD_EXEC_INCIDENT_METRIC, RD_EXEC_TICKET_METRIC,
+    RD_PORTAL_BINDINGS_INSTALLED, RD_SALES_CUSTOMER_SOURCE_CASES, RD_SALES_OPEN_SUPPORT_CASES,
+    RD_SALES_SUPPORT_COUNTS, RD_SERVICE_COVERAGE_HISTORY, RD_SERVICE_TEAM_COVERAGE,
+    RD_SERVICE_MEMBER, RD_COMPANY_MEMBER, RD_TICKET_PORTAL_DECISION_REPLAY,
+    RD_TICKET_PORTAL_RESPONSE_REPLAY, RD_TICKET_PORTAL_VALID_BINDINGS,
+    RD_TICKET_PORTAL_CUSTOMER_PURCHASE,
+    RD_TICKET_PORTAL_IMAGE_FULL, RD_TICKET_PORTAL_IMAGE_CORE,
+    RD_SUPPORT_PACKAGE_OBLIGATION_FACTS, RD_SUPPORT_PACKAGE_PORTAL_BINDINGS,
+};

@@ -1,0 +1,68 @@
+import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
+import { tableByIdSql } from './finance-read-tail-r49-sql';
+import { withFinancePurchasedRead, withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
+import { ACTIVE_CHART_BASE_CURRENCY_SQL } from "./chart-base-currency-dedupe-sql";
+import { CHART_EXISTS_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
+import { ACTIVE_THB_CHART_GUARD_SQL, NO_APPROVED_PROFILE_GUARD_SQL } from './finance-read-tail-r45-sql';
+import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
+import { createAccountingProfiles } from '@erpx/finance-server/application/accounting-profiles';
+import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
+import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
+import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
+import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_PROFILE_LIST, FINANCE_RD_PROFILE_APPROVED_EXISTS, FINANCE_RD_PROFILE_EVENTS } from './native-finance-read';
+import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
+export { accountingProfileSchema, accountingProfileDecisionSchema, type AccountingProfile } from '@erpx/finance-server/domain/accounting-profiles';
+import { accountingProfileSchema, accountingProfileDecisionSchema, type AccountingProfile } from '@erpx/finance-server/domain/accounting-profiles';
+export async function accountingProfiles(actor: WorkContext) { return withFinancePurchasedRead(actor,db=>profileService(db).accountingProfiles(actor),"finance.accounting",true); }
+export async function prepareAccountingProfile(actor: WorkContext, input: z.input<typeof accountingProfileSchema>, key: string) { return withFinanceConfigurationCommand(actor,{key,operation:"finance.profile.prepare",purpose:"new-work"},tx=>profileService(tx).prepareAccountingProfile(actor,input,key)); }
+export async function decideAccountingProfile(actor: WorkContext, id: string, decision: "approve" | "reject", input: z.input<typeof accountingProfileDecisionSchema>, key: string) { return withFinanceConfigurationCommand(actor,{key,operation:`finance.profile.${decision}`,purpose:"settle-existing"},tx=>profileService(tx).decideAccountingProfile(actor,id,decision,input,key)); }
+export async function financialEvents(actor: WorkContext, query: {
+    chartId: string;
+    startDate?: string;
+    endDate?: string;
+}) { return withFinancePurchasedRead(actor,db=>profileService(db).financialEvents(actor,query)); }
+function profileService(provided?: SqlDatabase) {
+    let pending: Promise<SqlDatabase> | undefined = provided ? Promise.resolve(provided) : undefined;
+    const db = (actor: WorkContext) => pending ??= holdingResources(actor.holdingId).then(r => r.write);
+    return createAccountingProfiles({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, replay: async <Result>(actor:WorkContext,key:string,operation:string,id:string,input:unknown) => replayCommand<Result>(await db(actor), actor, key, operation, id, input), profiles: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<AccountingProfile>(FINANCE_RD_PROFILE_LIST, [actor.companyId], write)).results; }, activeChart: async (facts) => {
+            const { input, actor } = facts;
+            const write = await db(actor);
+            return write.prepare(ACTIVE_CHART_BASE_CURRENCY_SQL).bind(input.statutoryChartId, actor.companyId).first<{
+                base_currency: string;
+            }>();
+        }, approvedExists: async (facts) => { const { actor } = facts; const write = await db(actor); return !!await nativeFinanceReadFirst<Record<string, unknown>>(FINANCE_RD_PROFILE_APPROVED_EXISTS, [actor.companyId], write); }, commitPrepareProfile: async (facts) => {
+            const { actor, key, input, id } = facts;
+            const write = await db(actor);
+            return nativeFinanceCommit(write, actor, key, "finance.profile.prepare", input, id, 1, { id, status: "draft", version: 1 }, 'collab_finance_accounting_profile_create', [
+                id, actor.companyId, input.statutoryChartId, input.standard, input.fiscalStartMonth, input.effectiveDate,
+                input.eligibilityEvidence, input.policyEvidence, input.taxBasis, input.inventoryPolicy,
+                input.depreciationPolicy, actor.userId, Date.now(),
+            ], [
+                assertion(write, key, "ledger", ACTIVE_THB_CHART_GUARD_SQL, [input.statutoryChartId, actor.companyId]),
+                assertion(write, key, "profile", NO_APPROVED_PROFILE_GUARD_SQL, [actor.companyId]),
+            ]);
+        }, profile: async (facts) => { const { id, actor } = facts; const write = await db(actor); return write.prepare(tableByIdSql('finance_accounting_profiles')).bind(id, actor.companyId).first<AccountingProfile>(); }, commitProfileDecision: async (facts) => {
+            const { actor, key, operation, input, id, status, decision, profile, now } = facts;
+            const write = await db(actor);
+            return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1 }, 'collab_finance_accounting_profile_decide', [
+                status, actor.userId, input.reason, now, id, actor.companyId,
+            ], [
+                assertion(write, key, "profile", versionStatusGuardSql('finance_accounting_profiles', "'draft'", ''), [id, actor.companyId, input.expectedVersion]),
+                ...(decision === "approve" ? [
+                    assertion(write, key, "ledger", ACTIVE_THB_CHART_GUARD_SQL, [profile.statutory_chart_id, actor.companyId]),
+                    assertion(write, key, "single-statutory-ledger", NO_APPROVED_PROFILE_GUARD_SQL, [actor.companyId]),
+                ] : []),
+                financeOwnerDecisionEffects(write).appendRetainedLayoutDecision({id:crypto.randomUUID(),commandId:key,recordId:id,action:operation,actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:createHash("sha256").update(JSON.stringify(input)).digest("hex"),createdAt:now}),
+            ]);
+        }, chartExists: async (facts) => { const { query, actor } = facts; const write = await db(actor); return !!await write.prepare(CHART_EXISTS_BY_COMPANY_SQL).bind(query.chartId, actor.companyId).first(); }, events: async (facts) => {
+            const { actor, query } = facts;
+            const write = await db(actor);
+            return (await nativeFinanceReadAll<AccountingProfile>(FINANCE_RD_PROFILE_EVENTS, [actor.companyId, query.chartId, query.startDate ?? null, query.startDate ?? null, query.endDate ?? null, query.endDate ?? null], write)).results;
+        } });
+}

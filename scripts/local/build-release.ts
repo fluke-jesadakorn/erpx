@@ -28,7 +28,7 @@ await cp(await realpath(join(root,'node_modules')),join(work,'node_modules'),{re
 if(await runtimeSourceFingerprint(work)!==sourceFingerprint||await runtimeSourceFingerprint(root)!==sourceFingerprint)
   throw new Error('RELEASE_SOURCE_CHANGED_DURING_COPY');
 const softwareVersion=`release-${sourceFingerprint}`;
-await writeFile(join(work,'packages/catalogue/src/release-artifact.json'),JSON.stringify({softwareVersion})+'\n');
+await writeFile(join(work,'platform/catalogue/src/release-artifact.json'),JSON.stringify({softwareVersion})+'\n');
 // No development .env, database, fixture state or secrets enter the build tree.
 const inheritedNodeOptions=process.env.NODE_OPTIONS??'';
 const nodeOptions=/(?:^|\s)--max-old-space-size(?:=|\s+)\d+/.test(inheritedNodeOptions)
@@ -46,9 +46,16 @@ await cp(join(work,'ops/macos/clamav'),join(release,'ops/macos/clamav'),{recursi
 await cp(join(work,'ops/macos/install-attachment-runtime.py'),join(release,'ops/macos/install-attachment-runtime.py'));
 await cp(join(work,'ops/macos/attachment-rollout.md'),join(release,'ops/macos/attachment-rollout.md'));
 for(const name of ['erpxctl.py','offsite.py','recovery_status.py'])await cp(join(work,'ops/macos',name),join(release,'ops/macos',name));
-await cp(join(work,'scripts/legal'),join(release,'scripts/legal'),{recursive:true});
+// Only the compiled DOCX extractor enters the release. The Python conformance
+// oracle and its setup tooling remain development-only under tests/scripts.
 // Disabled unless the isolated booking launcher attests an exact fictional cohort.
 await mkdir(join(release,'tools'),{recursive:true});
+const readiness = Bun.spawn(['cargo','build','--locked','--release','-p','erpx-platform-runtime-server','--bin','erpx-operator-readiness'],{
+  cwd:root,stdout:'inherit',stderr:'inherit',
+});
+if(await readiness.exited!==0)throw new Error('OPERATOR_READINESS_BUILD_FAILED');
+await cp(join(resolve(process.env.CARGO_TARGET_DIR??'target'),'release','erpx-operator-readiness'),
+  join(release,'tools','erpx-operator-readiness'));
 await cp(join(work,'scripts/local/pms-provider-fixture.mjs'),join(release,'tools/pms-provider-fixture.mjs'));
 const productionDefines={'process.env.NODE_ENV':JSON.stringify('production')};
 const extraction=await Bun.build({entrypoints:[join(work,'scripts/legal/extract_docx.mjs')],outdir:join(release,'scripts/legal'),target:'node',format:'esm',naming:'extract_docx.mjs',env:'disable',define:productionDefines});

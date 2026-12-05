@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest';
+import { readFile } from 'node:fs/promises';
+
+const src = (name: string) =>
+  new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
+
+const scopeArm =
+  'EXISTS(SELECT 1 FROM calendar_attendees ap WHERE ap.appointment_id=x.id AND ap.user_id=?)';
+
+describe('work_projection read-tail r16 dedupe', () => {
+  it('keeps one canonical builder for the attendee scope arm and no inline copies', async () => {
+    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    expect(shared.split('export const attendeeScopeExistsSql =')).toHaveLength(2);
+
+    const facts = await readFile(src('calendar-appointments-facts.ts'), 'utf8');
+    expect(facts).not.toContain(scopeArm);
+    expect(facts).not.toContain('attendeeScopeExistsSql');
+    expect(facts).toContain('nativeAppointmentCandidates(');
+  });
+
+  it('emits the original byte-identical scope arm for every interpolated caller', async () => {
+    const { attendeeScopeExistsSql } = await import(
+      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+    );
+    expect(attendeeScopeExistsSql).toBe(scopeArm);
+  });
+
+  it('leaves the r9-r15 helpers, locks and retained consumers intact', async () => {
+    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
+    for (const helper of [
+      'inList',       'occurrenceExceptionPointSql',
+      'reminderAttendeePointSql',
+    ]) {
+      expect(shared).toContain(`export const ${helper} =`);
+    }
+    expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
+      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
+    );
+    expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain(
+      'WP_LOCK_PAGE_LAYOUT',
+    );
+    expect(await readFile(src('calendar/reminder-authority.ts'), 'utf8')).toContain(
+      'calendarReminderConfiguration(database,actor.companyId,id,recipient.user_id)',
+    );
+  });
+});

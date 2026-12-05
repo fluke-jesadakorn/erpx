@@ -1,0 +1,109 @@
+import { bankMatchGuardSql } from './finance-read-tail-r56-sql';
+import {materializedClockCteSql} from './finance-read-tail-r19-sql';
+import {withRefundBankEvidenceConfirmation,withRefundBankEvidenceWorkspace,type RefundBankEvidenceReadScope} from '@erpx/finance-server/adapters/refund-bank-evidence';
+import { nativeFinanceRefunds } from '@erpx/collaboration-server/public/native/native-finance-refunds';
+import {FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED,FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED,FINANCE_GUARD_REFUND_INSTRUCTION_STATUS_VERSION,FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR,FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE,FINANCE_GUARD_REFUND_OBLIGATION_PENDING,FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,FINANCE_RD_FIN4_BANK_TXN_ROW,FINANCE_RD_REFUND_ACTIVE_CHART_CURRENCY,FINANCE_RD_REFUND_FX_ACCOUNTS,FINANCE_RD_REFUND_INSTRUCTION_POINT,FINANCE_RD_REFUND_OBLIGATION_POINT_OBLIGATION,FINANCE_RD_REFUND_WORKSPACE_FX_ACCOUNTS,FINANCE_RD_REFUND_WORKSPACE_INSTRUCTIONS,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
+import {financeRefundHistoryPredicate} from "@erpx/finance-server/adapters/document-purchases";
+import {financePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {packageClockSql} from "@erpx/commercial-server/public/purchased-capability-sql";
+import {financeSourceAccess} from "@erpx/finance-server/adapters/source-purchases";
+import {withRefundPurchasedRead,withRefundPurchasedCommand,withServiceRefundCashPreparation,refundSourcePurchase,type ServiceRefundCashPreparationScope} from "@erpx/finance-server/adapters/refund-purchases";
+import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
+import {financeOwnedSnapshotSources as commerceSnapshotSources} from "@erpx/commerce-server/public/finance-owned-snapshot-sources";
+import { refundCashAccounts, refundCashAccountGuard, refundForeignCreditGuard } from '@erpx/commerce-server/public/finance-refund-source';
+import { createRefunds } from '@erpx/finance-server/application/refunds';
+import { refundApprovalSchema, refundInstructionSchema, refundExportSchema, refundConfirmationSchema, refundExceptionSchema, type Row } from '@erpx/finance-server/domain/refunds';
+import { financeRefundProofFacts } from '@erpx/files-server/public/finance-refund-proof-sources';
+import 'server-only';
+import {nativeFinanceLockEffect,FINANCE_LOCK_REFUND_OBLIGATIONS_ROWU} from './native-finance-lock';
+import { nativeRefundNotification } from "./native-refund-notification";
+import { z } from 'zod';
+import { createHash } from 'node:crypto';
+import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
+import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
+import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
+import { ApiError } from "@erpx/platform-runtime-server/public/http";
+import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit,nativeFinanceCommandCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
+import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
+import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
+import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
+import {snapshotMoney} from '@erpx/finance-server/public/company-money';
+export { refundApprovalSchema, refundInstructionSchema, refundExportSchema, refundConfirmationSchema, refundExceptionSchema } from '@erpx/finance-server/domain/refunds';
+function scope(actor: WorkContext, alias = 'o') {
+    return { sql: `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, args: [actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId] };
+}
+export async function getRefund(actor: WorkContext, id: string) { return withRefundPurchasedRead(actor,{type:"obligation",id},db=>refundService(db).getRefund(actor,id)); }
+export async function listRefunds(actor: WorkContext, forWork = false) { return withFinancePurchasedRead(actor,db=>refundService(db).listRefunds(actor,forWork),"finance.banking"); }
+export async function refundWorkspace(actor: WorkContext, id: string) { return withRefundBankEvidenceWorkspace(actor,id,async(db,bankScope)=>{const sourcePurchase=await refundSourcePurchase(db,actor,id),data=await refundService(db,{historyOnly:sourcePurchase?!sourcePurchase.settleExisting:false,sourceOnly:!!sourcePurchase&&sourcePurchase.capability!=="finance.banking"},undefined,bankScope).refundWorkspace(actor,id),bankEvidenceImportable=Object.fromEntries(await Promise.all(data.instructions.map(async instruction=>[String(instruction.id),await bankScope.canImport(data.owner,instruction)] as const)));return {...data,sourcePurchase,...(data.instructions.length?{bankEvidenceImportable}:{}),...(Object.keys(bankScope.functionalCurrencies).length?{bankEvidenceFunctionalCurrencies:{...bankScope.functionalCurrencies}}:{})};}); }
+export async function approveRefund(actor: WorkContext, id: string, input: z.input<typeof refundApprovalSchema>, key: string) { return withRefundPurchasedCommand(actor,{type:"obligation",id},{key,operation:"finance.refund.approve"},tx=>refundService(tx).approveRefund(actor,id,input,key)); }
+export async function prepareRefundInstruction(actor: WorkContext, id: string, input: z.input<typeof refundInstructionSchema>, key: string) { return withServiceRefundCashPreparation(actor,id,key,(tx,cashScope)=>refundService(tx,undefined,cashScope).prepareRefundInstruction(actor,id,input,key)); }
+/** Immutable export receipt; exporting never moves cash or marks an obligation paid. */
+export async function exportRefundInstructions(actor: WorkContext, input: z.input<typeof refundExportSchema>, key: string) { const parsed=refundExportSchema.parse(input);return withRefundPurchasedCommand(actor,{type:"instructions",ids:parsed.instructions.map(row=>row.id)},{key,operation:"finance.refund.export"},tx=>refundService(tx).exportRefundInstructions(actor,parsed,key)); }
+export async function recordRefundException(actor: WorkContext, id: string, input: z.input<typeof refundExceptionSchema>, key: string) { return withRefundPurchasedCommand(actor,{type:"instructions",ids:[id]},{key,operation:"finance.refund.exception"},tx=>refundService(tx).recordRefundException(actor,id,input,key)); }
+export async function confirmRefundInstruction(actor: WorkContext, id: string, input: z.input<typeof refundConfirmationSchema>, key: string) { return withRefundBankEvidenceConfirmation(actor,id,refundConfirmationSchema.parse(input),key,tx=>refundService(tx).confirmRefundInstruction(actor,id,input,key),()=>withRefundPurchasedCommand(actor,{type:"instructions",ids:[id]},{key,operation:"finance.refund.confirm"},tx=>refundService(tx).confirmRefundInstruction(actor,id,input,key))); }
+export async function refundWork(actor: WorkContext): Promise<WorkItem[]> {
+ const database=(await holdingResources(actor.holdingId)).write,access=await financeSourceAccess(database,actor,["finance.banking","finance.sales-posting","finance.inventory-valuation"]);
+ if(!Object.values(access).some(value=>value.history))return [];
+ const items=await refundService(database).refundWork(actor);
+ return Promise.all(items.map(async item=>{const source=await refundSourcePurchase(database,actor,item.id);return !source||source.settleExisting?item:{...item,canAct:false,actionKind:"work" as const,queue:item.queue==="completed"?"completed" as const:"waiting" as const,nextAction:"Review refund history",relationships:["team" as const]};}));
+}
+export async function recoverRefundExport(actor: WorkContext, id: string) { return withRefundPurchasedRead(actor,{type:"instructions",ids:[id]},db=>refundService(db).recoverRefundExport(actor,id),true); }
+function refundService(provided?:SqlDatabase,presentation?:{historyOnly:boolean;sourceOnly:boolean},cashScope?:ServiceRefundCashPreparationScope,bankScope?:RefundBankEvidenceReadScope) {
+    let pending: Promise<SqlDatabase> | undefined=provided?Promise.resolve(provided):undefined;
+    const db = (actor: WorkContext) => pending ??= holdingResources(actor.holdingId).then(r => r.write);
+    const journals = new Map<string, Awaited<ReturnType<typeof prepareJournal>>>();
+    let stagedMoney: Awaited<ReturnType<typeof snapshotMoney>>['statement'] | undefined, proofBinding: Awaited<ReturnType<typeof prepareAttachmentBinding>> | null = null;
+    return createRefunds({ error: (...args) => new ApiError(...args), permission: requirePermission, ready: async (actor) => { await db(actor); }, now: Date.now, hashBytes: value => createHash('sha256').update(value, 'utf8').digest('hex'), replay: async <Result>(actor:WorkContext,key:string,operation:string,id:string,input:unknown) => replayCommand<Result>(await db(actor), actor, key, operation, id, input), obligation: async (actor, id) => nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_OBLIGATION_POINT_OBLIGATION, [id, actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId], await db(actor)), instruction: async (actor, id) => nativeFinanceReadFirst<Row>(FINANCE_RD_REFUND_INSTRUCTION_POINT,[id, actor.companyId],await db(actor)), chart: async (actor, id) => nativeFinanceReadFirst<{
+            base_currency: string;
+        }>(FINANCE_RD_REFUND_ACTIVE_CHART_CURRENCY,[id, actor.companyId],await db(actor)), fxAccounts: async (actor, chartId, currency, gainId, lossId) => (await nativeFinanceReadAll<Row>(FINANCE_RD_REFUND_FX_ACCOUNTS,[actor.companyId, chartId, currency, gainId ?? '', lossId ?? ''],await db(actor))).results, prepareMoney: async (actor, input) => { stagedMoney = (await snapshotMoney(await db(actor), actor, input)).statement; }, prepareJournal: async (actor, input, key, status) => { const journal = await prepareJournal(await db(actor), actor, input, key, status); journals.set(journal.result.id, journal); return { result: { id: journal.result.id, fxRateMicros: journal.result.fxRateMicros } }; }, prepareProof: async (actor, input) => { proofBinding = await prepareAttachmentBinding(await db(actor), actor, input); }, list: async (facts) => { const { forWork, actor } = facts; const write = await db(actor); const s = scope(actor),filtered=forWork&&await financePackageEnforcementMode()==="enforced",clock=filtered?`${materializedClockCteSql('refund_work_clock', packageClockSql, true)} `:"",purchase=filtered?` AND (SELECT ${financeRefundHistoryPredicate("o","refund_work_clock.now_ms")} FROM refund_work_clock)`:""; return (await write.prepare(`${clock}SELECT o.*,COALESCE(r.number,c.number) return_number,p.name party_name,r.order_id,COALESCE(r.requested_by,c.prepared_by) return_requested_by,(SELECT COUNT(*) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status='unknown') uncertain_count,(SELECT COUNT(*) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status IN ('exported','unknown') AND i.prepared_by<>?) reviewable_exceptions FROM finance_refund_obligations o LEFT ${commerceSnapshotSources().refunds_commerce_returns_r_join} ON r.id=o.return_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id JOIN finance_parties p ON p.id=o.party_id WHERE ${s.sql}${purchase} ORDER BY o.updated_at DESC${forWork ? '' : ' LIMIT 200'}`).bind(actor.userId, ...s.args).all<Row>()).results; }, workspaceInstructions: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<Row>(FINANCE_RD_REFUND_WORKSPACE_INSTRUCTIONS,[id],write)).results; }, cashAccounts: async (facts) => { const { actor, owner } = facts; const write = await db(actor); return await refundCashAccounts(write, actor, owner); }, openPeriods: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,[actor.companyId],write)).results; }, workspaceBank: async (facts) => { const { actor, owner } = facts; if(presentation?.historyOnly)return [];const write = await db(actor),cash=presentation?.sourceOnly?await refundCashAccounts(write,actor,owner):null;if(cash&&!cash.length)return [];const relevant=cash?` AND s.bank_account IN (${cash.map(()=>"?").join(",")}) AND t.amount_minor*? BETWEEN 1 AND ?`:"";const candidates=(await write.prepare(`SELECT t.*,s.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=? AND t.currency=? AND t.match_status IN ('unmatched','proposed')${relevant} ORDER BY t.transaction_date DESC LIMIT 200`).bind(actor.companyId,owner.currency,...(cash?[...cash.map(account=>account.id),owner.direction==="outgoing"?-1:1,owner.outstanding_minor]:[])).all<Row>()).results;return bankScope?bankScope.candidates(owner,candidates):candidates; }, workspaceFx: async (facts) => { const { actor, owner } = facts; const write = await db(actor); return (await nativeFinanceReadAll<Row>(FINANCE_RD_REFUND_WORKSPACE_FX_ACCOUNTS,[actor.companyId, owner.chart_id],write)).results; }, commitApproveRefund: async (facts) => {
+            const { actor, key, input, id, now } = facts;
+            const write = await db(actor);
+            return nativeFinanceCommit(write, actor, key, 'finance.refund.approve', input, id, input.expectedVersion + 1, { id, status: 'approved', version: input.expectedVersion + 1 }, 'collab_refund_approve', [input.beneficiaryName, input.beneficiaryAccount, input.reason, actor.userId, now, now, id], [
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_OBLIGATION_PENDING,key,'obligation',[id,actor.companyId,input.expectedVersion]),
+            ]);
+        }, commitPrepareRefundInstruction: async (facts) => {
+            const { actor, key, commandInput, instructionId, id, input, amount, row, now } = facts;
+            const write = await db(actor);
+            const serviceCash=await cashScope?.capture(id,input.cashAccountId);
+            return nativeFinanceCommit(write, actor, key, 'finance.refund.prepare', commandInput, instructionId, 1, { id: instructionId, obligationId: id, status: 'prepared', version: 1 }, 'collab_refund_prepare', [instructionId, id, actor.companyId, amount, input.plannedDate, input.bankAccount, input.cashAccountId, input.fxGainAccountId ?? null, input.fxLossAccountId ?? null, actor.userId, now, now, now, id], [
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE,key,'available',[id,actor.companyId,input.expectedVersion,amount]),
+                refundCashAccountGuard(write, actor, key, { cashAccountId: input.cashAccountId, chartId: row.chart_id, balanceAccountId: row.balance_account_id, billingCorrectionId: row.billing_correction_id ?? null,serviceCash:serviceCash??undefined }),
+            ]);
+        }, commitExportRefundInstructions: async (facts) => {
+            const { actor, key, input, content, sha256, rows, now } = facts;
+            const write = await db(actor);
+            const exportSteps = rows.map(({ row }) => nativeFinanceGuard(FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED,key,`instruction-${row.id}`,[row.id,actor.companyId,row.version]));
+            return nativeFinanceCommit(write, actor, key, 'finance.refund.export', input, key, 1, { id: key, format: 'csv', content, sha256, rows: rows.length, confirmationRequired: true }, 'collab_refund_export', [sha256, rows.length, ...rows.map(({ row }) => row.id)], exportSteps);
+        }, commitRecordRefundException: async (facts) => {
+            const { actor, key, input, id, row, now, owner } = facts;
+            const write = await db(actor);
+            return nativeFinanceCommit(write, actor, key, 'finance.refund.exception', input, id, input.expectedVersion + 1, { id, status: input.outcome, version: input.expectedVersion + 1 }, 'collab_refund_exception', [input.outcome, input.evidence, actor.userId, now, id, now, owner.id], [
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_INSTRUCTION_STATUS_VERSION,key,'instruction',[id,actor.companyId,input.expectedVersion,row.status]),
+            ]);
+        }, bank: async (facts) => { const { input, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<Row>(FINANCE_RD_FIN4_BANK_TXN_ROW,[input.bankTransactionId, actor.companyId],write); }, proofSets: async (facts) => { const { actor, input } = facts; const write = await db(actor); return (await financeRefundProofFacts(write).readRefundProofSets(actor.companyId, input.attachmentSetIds)).results; }, commitConfirmRefundInstruction: async (facts) => {
+            const { actor, key, input, id, paymentId, journal: journalPlan, fxJournal: fxJournalPlan, carrying, cashBase, gain, loss, owner, amount, foreignSource, sourceBase, outgoing, row, bank, now } = facts;
+            const write = await db(actor);
+            const journal = journals.get(journalPlan.result.id)!, fxJournal = fxJournalPlan ? journals.get(fxJournalPlan.result.id)! : null, snapshot = { statement: stagedMoney! }, attachmentBinding = proofBinding;
+            return nativeFinanceCommandCommit(write, actor, key, 'finance.refund.confirm', input, id, input.expectedVersion + 1, { id, status: 'confirmed', version: input.expectedVersion + 1, paymentId, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, baseCarryingMinor: carrying, cashBaseMinor: cashBase, realizedFxMinor: gain - loss, bankTransactionId: input.bankTransactionId }, [
+                ...(attachmentBinding?.guards ?? []),
+                nativeFinanceLockEffect(FINANCE_LOCK_REFUND_OBLIGATIONS_ROWU, [owner.id,actor.companyId], write),
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED,key,'instruction',[id,actor.companyId,input.expectedVersion]),
+                nativeFinanceGuard(FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR,key,'obligation',[owner.id,actor.companyId,owner.version,amount]),
+                ...(foreignSource ? [refundForeignCreditGuard(write, key, owner.id, sourceBase)] : []),
+                assertion(write, key, 'bank', bankMatchGuardSql(" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND t.amount_minor=? AND t.currency=? AND s.bank_account=?"), [input.bankTransactionId, actor.companyId, input.bankVersion, outgoing ? -amount : amount, owner.currency, row.bank_account]),
+                ...journal.steps,
+                ...(fxJournal?.steps ?? []),
+                await nativeFinanceRefunds(write, actor.companyId).paymentInsert([paymentId, actor.companyId, owner.party_id, outgoing ? 'refund' : 'receipt', `RF-${key}`, bank.transaction_date, owner.currency, amount, row.bank_account, journal.result.id, journal.result.fxRateMicros, cashBase, fxJournal?.result.id ?? null, actor.userId, owner.approved_by, actor.userId, now, now]),
+                snapshot.statement,
+                await nativeFinanceRefunds(write, actor.companyId).bankMatch([paymentId, input.bankTransactionId]),
+                await nativeFinanceRefunds(write, actor.companyId).instructionConfirm([input.bankReference, input.evidence, paymentId, input.bankTransactionId, actor.userId, carrying, cashBase, fxJournal?.result.id ?? null, now, id]),
+                await nativeFinanceRefunds(write, actor.companyId).obligationSettle([amount, sourceBase, carrying, amount, now, owner.id]),
+                ...(attachmentBinding?.steps ?? []),
+                await nativeRefundNotification(write, actor, key, String(owner.id), 'completed', 'Refund bank evidence matched: review the remaining obligation', actor.userId),
+            ]);
+        }, exportReceipt: async (facts) => { const { row, actor } = facts; const write = await db(actor); return financeCommandReceipts(write).refundExport(row.export_command_id); } });
+}

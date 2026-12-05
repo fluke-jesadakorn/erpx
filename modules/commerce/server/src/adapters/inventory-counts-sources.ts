@@ -1,0 +1,24 @@
+import {commerceInventoryCountsSourcesStockEffects} from '@erpx/inventory-server/public/commerce-stock-owner-effects';
+import { nativeCommerceGuard, nativeCommerceReadAll, nativeCommerceReadFirst, RD_COUNT_ACTIVE_PRODUCTS, RD_GUARD_PRODUCT_ACTIVE_VERSION, RD_GUARD_STOCK_ABSENT, RD_GUARD_STOCK_SNAPSHOT, RD_GUARD_WAREHOUSE_COMPANY_ACTIVE, RD_GUARD_WAREHOUSE_VERSION_ACTIVE, RD_COUNT_STOCK_OPTIONS, RD_PRODUCT_ACTIVE, RD_STOCK_BY_WAREHOUSE_PRODUCT, RD_WAREHOUSE_ACTIVE, RD_WAREHOUSES_ACTIVE } from './native-commerce-read';
+import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { CountRow } from '@erpx/inventory-server/public/count-contract';
+export function inventoryCountSources(db: SqlDatabase) {
+    return { async activeWarehouses(companyId: string, branchId: string | null, branchId2: string | null) { return { results: await nativeCommerceReadAll<CountRow>(RD_WAREHOUSES_ACTIVE, [companyId, branchId, branchId2], db) }; },
+        async activeProducts(companyId: string) { return { results: await nativeCommerceReadAll<CountRow>(RD_COUNT_ACTIVE_PRODUCTS, [companyId], db) }; },
+        async stockOptions(companyId: string, branchId: string | null, branchId2: string | null) { return {results:await nativeCommerceReadAll<CountRow>(RD_COUNT_STOCK_OPTIONS,[companyId, branchId, branchId2],db)}; },
+        guardAbsentStock(key: string, value: string, warehouse: string | number | null, product_id: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_ABSENT, [warehouse, product_id]); },
+        guardStockSnapshot(key: string, value: string, warehouse: string | number | null, product_id: string | number | null, snapshot_version: string | number | null, snapshot_quantity_milli: string | number | null, snapshot_value_minor: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_STOCK_SNAPSHOT, [warehouse, product_id, snapshot_version, snapshot_quantity_milli, snapshot_value_minor]); },
+        async activeWarehouse(warehouseId: string, companyId: string, branchId: string | null, branchId2: string | null) { return nativeCommerceReadFirst<CountRow>(RD_WAREHOUSE_ACTIVE, [warehouseId, companyId, branchId, branchId2], db); },
+        async activeProduct(productId: string, companyId: string) { return nativeCommerceReadFirst<CountRow>(RD_PRODUCT_ACTIVE, [productId, companyId], db); },
+        async currentStock(id: string | number | null, productId: string) { return nativeCommerceReadFirst<CountRow>(RD_STOCK_BY_WAREHOUSE_PRODUCT,[id,productId],db); },
+        guardProductVersion(key: string, value: string, productId: string, version: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_ACTIVE_VERSION, [productId, version]); },
+        guardWarehouseVersion(key: string, value: "warehouse", id: string | number | null, version: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_WAREHOUSE_VERSION_ACTIVE, [id, version]); },
+        guardWarehouseActive(key: string, value: "warehouse", warehouse_id: string | number | null, companyId: string) { return nativeCommerceGuard(db, key, value, RD_GUARD_WAREHOUSE_COMPANY_ACTIVE, [warehouse_id, companyId]); },
+        guardReviewProductVersion(key: string, value: string, product_id: string | number | null, product_version: string | number | null) { return nativeCommerceGuard(db, key, value, RD_GUARD_PRODUCT_ACTIVE_VERSION, [product_id, product_version]); },
+        prepareStock(warehouse_id: string | number | null, product_id: string | number | null) {
+            return commerceInventoryCountsSourcesStockEffects(db).prepareStock(warehouse_id, product_id);
+        },
+        prepareCountedStock(counted_quantity_milli: string | number | null, counted_value_minor: string | number | null, warehouse_id: string | number | null, product_id: string | number | null) {
+            return commerceInventoryCountsSourcesStockEffects(db).prepareCountedStock(counted_quantity_milli, counted_value_minor, warehouse_id, product_id);
+        } };
+}

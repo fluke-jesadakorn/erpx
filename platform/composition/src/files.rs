@@ -1,0 +1,2451 @@
+//! Native Files attachment metadata read assembly. Current Account/Holding
+//! authority remains with the selected coordinator; owner ports supply the
+//! bounded attachment-set and link-status facts.
+use crate::business_http::BusinessScopeSlugs;
+#[cfg(feature = "field-service")]
+use erpx_collaboration_server::public::messaging_native::{
+    MessagingActor, read_room, require_member,
+};
+#[cfg(feature = "existing-business")]
+use erpx_customer_authority_server::public::portal_session::{
+    PgPortalEnrollment, PortalCustomerRequest, PortalSessionEvidence, PortalSessionFuture,
+    PortalSessionVerifier, resolve_portal_customer,
+};
+use erpx_files_server::public::attachment_command::{
+    AttachmentWithdrawAuthority, WithdrawAttachmentRequest, WithdrawOwnerAccess, WithdrawTarget,
+    normalize_withdrawal, withdraw_attachment, withdraw_owner_access,
+};
+use erpx_files_server::public::attachment_http::{
+    AttachmentCommandHttpWithdrawRequest, AttachmentReadHttpBackend, AttachmentReadHttpFuture,
+    AttachmentReadHttpListRequest, AttachmentReadHttpReply, AttachmentReadHttpStatusRequest,
+};
+#[cfg(feature = "existing-business")]
+use erpx_files_server::public::{
+    attachment_http::{AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, PmsRecordBindHttpError, PmsRecordBindHttpRequest},
+    canonical_original::LocalOriginalStore,
+    project_attachment::{ProjectAttachmentContentVariant, project_attachment_link_target_id},
+};
+#[cfg(feature = "existing-business")]
+use erpx_projects_server::public::project_attachment_read_http::ProjectAttachmentContentHttpResponse;
+#[cfg(feature = "existing-business")]
+use erpx_records_server::public::legal_request_attachment_source::{
+    legal_request_attachment_source_image, lock_legal_request_attachment_sources,
+};
+#[cfg(feature = "existing-business")]
+use erpx_legal_server::public::record_policy::lock_legal_record_sources;
+use erpx_files_server::public::attachment_read::{
+    AttachmentListFilter, AttachmentReader, AttachmentTarget, AttachmentTargetAuthority,
+    AttachmentTargetScope, PostgresAttachmentRead, attachment_link_status, list_attachment_sets,
+};
+#[cfg(feature = "existing-business")]
+use erpx_files_server::public::portal_attachment_http::{
+    PortalAttachmentHttpBackend, PortalAttachmentHttpFuture, PortalAttachmentHttpReply,
+    PortalAttachmentHttpWithdrawRequest,
+};
+use erpx_identity_access_server::public::portal_session::{
+    PortalSessionReadRequest, verify_portal_session,
+};
+use erpx_identity_access_server::public::{
+    AccountPolicy, DeviceProof, RequestAudience,
+    account_inbound_http::{parse_inbound_account_request, unique_request_header},
+    effective_authority::{
+        AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
+        WorkAuthorizationRequest,
+    },
+    selected_command_authority::require_selected_actor_current,
+    work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
+};
+use erpx_platform_runtime_server::public::http_support::HeaderMap;
+#[cfg(feature = "existing-business")]
+use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgUnitOfWork, TransactionOptions};
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CompanyId, FailureKind, HoldingId, RecordId,
+};
+use serde_json::Value;
+use sqlx::PgConnection;
+use std::sync::Arc;
+
+type Error = PgTransactionError<BusinessError>;
+
+fn scope() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "FILES_SCOPE_REQUIRED",
+        "Choose the current authorized Company workspace.",
+    )
+}
+
+fn not_found() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+
+fn unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "FILES_UNAVAILABLE",
+        "The Files workspace is unavailable.",
+    )
+}
+
+fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => unavailable(),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FilesSources;
+
+impl HoldingWorkSourcePreparation for FilesSources {
+    fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct RecordBindSources { shared: bool }
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for RecordBindSources {
+    fn prepare<'a>(&'a self, c: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c).await?;
+            if self.shared {
+                crate::field_attachment_link_routing::lock_bind_set_routing_sources(c).await?;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct LinkContentOwnerSources;
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for LinkContentOwnerSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection))
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct SupplierBillContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for SupplierBillContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::supplier_bill_attachment_leases::lock_supplier_bill_attachment_sources(
+                connection, self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct MessagingContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for MessagingContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::messaging_attachment_leases::lock_messaging_attachment_sources(
+                connection, self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct IncidentContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for IncidentContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::incident_attachment_sources::lock_incident_attachment_sources(
+                connection, self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct SupportTicketContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for SupportTicketContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::support_ticket_attachment_sources::lock_support_ticket_attachment_sources(
+                connection, self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct BrandContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for BrandContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::brand_attachment_content::lock_brand_content_sources(
+                connection,
+                self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+/// Employee-evidence source leases for the caller's already-open serializable
+/// unit. The retired `employee-evidence-read.ts` batched the Records
+/// employee-request leases with the private-link and private-file authority
+/// fences before the first source snapshot; the native Records port owns that
+/// exact order here.
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+pub struct EmployeeEvidenceContentSources;
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for EmployeeEvidenceContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            lock_legal_request_attachment_sources(connection).await?;
+            crate::messaging_attachment_leases::lock_private_file_authority_sources(connection)
+                .await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection)
+                .await
+        })
+    }
+}
+
+/// Legal-preservation source leases for the original Legal transaction. The
+/// retired `evidence-attachment-read.ts` took them inside the preservation
+/// preparation phase, after the Legal item fence and before the Legal Company
+/// advisory lock; the Legal fence precedes the Records leases here.
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+pub struct LegalPreservationContentSources;
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for LegalPreservationContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            lock_legal_record_sources(connection).await?;
+            lock_legal_request_attachment_sources(connection).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection)
+                .await
+        })
+    }
+}
+
+fn attachment_read_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ATTACHMENT_FILE_READ_CHANGED",
+        "The private file routing, evidence or current authority changed while it was being read.",
+    )
+}
+
+fn legal_evidence_read_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "LEGAL_EVIDENCE_FILE_READ_CHANGED",
+        "The original preserved evidence or selected authority changed before Legal completed its copy.",
+    )
+}
+
+fn legal_evidence_missing() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "ATTACHMENT_TARGET_NOT_FOUND",
+        "The original evidence owner is unavailable.",
+    )
+}
+
+/// Observe the unredacted Records employee-request image on the consumer's
+/// already-open, source-leased serializable transaction. This is the
+/// before/after change witness both retired TypeScript callers read through
+/// the plan path; it is never returned to an HTTP caller.
+#[cfg(feature = "existing-business")]
+pub async fn read_attachment_evidence_source_image(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    request: &RecordId,
+) -> Result<Option<String>, Error> {
+    Ok(legal_request_attachment_source_image(connection, company, request).await?)
+}
+
+/// Before/after witness of `employee-evidence-read.ts`: an absent or changed
+/// source image refuses the read exactly like `attachmentReadChanged()`.
+#[cfg(feature = "existing-business")]
+pub async fn require_employee_evidence_source_unchanged(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    request: &RecordId,
+    before: Option<&str>,
+) -> Result<(), Error> {
+    let Some(before) = before else {
+        return Err(attachment_read_changed().into());
+    };
+    if read_attachment_evidence_source_image(connection, company, request)
+        .await?
+        .as_deref()
+        != Some(before)
+    {
+        return Err(attachment_read_changed().into());
+    }
+    Ok(())
+}
+
+/// Before/after witness of `evidence-attachment-read.ts`: the original
+/// preserved evidence owner must stay identical through the Legal copy.
+#[cfg(feature = "existing-business")]
+pub async fn require_legal_preservation_source_unchanged(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    request: &RecordId,
+    before: Option<&str>,
+) -> Result<(), Error> {
+    if read_attachment_evidence_source_image(connection, company, request)
+        .await?
+        .as_deref()
+        != before
+    {
+        return Err(legal_evidence_read_changed().into());
+    }
+    Ok(())
+}
+
+/// The Legal preservation witness before any bytes are read: the original
+/// evidence owner must exist in this Company, like the retired 404 guard.
+#[cfg(feature = "existing-business")]
+pub async fn require_legal_preservation_source_present(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    request: &RecordId,
+) -> Result<String, Error> {
+    read_attachment_evidence_source_image(connection, company, request)
+        .await?
+        .ok_or_else(|| PgTransactionError::Business(legal_evidence_missing()))
+}
+
+#[cfg(feature = "existing-business")]
+struct PmsBindIdentifiers;
+
+#[cfg(feature = "existing-business")]
+impl erpx_platform_shared_server::public::IdentifierSource for PmsBindIdentifiers {
+    fn next(&mut self) -> erpx_platform_shared_server::public::RecordId {
+        erpx_platform_shared_server::public::RecordId::new(uuid::Uuid::new_v4().to_string())
+            .expect("UUID is a valid record identifier")
+    }
+}
+
+#[cfg(feature = "existing-business")]
+fn pms_bind_purchase_mode() -> Result<erpx_commercial_server::public::purchases::PackageEnforcementMode, BusinessError> {
+    use erpx_commercial_server::public::purchases::PackageEnforcementMode::{Disabled, Enforced, Shadow};
+    let mode = match std::env::var("ERPX_PMS_PACKAGE_ENFORCEMENT").as_deref() {
+        Ok("disabled") | Err(std::env::VarError::NotPresent) => Disabled,
+        Ok("shadow") => Shadow,
+        Ok("enforced") => Enforced,
+        _ => return Err(BusinessError::new(
+            FailureKind::Unavailable, "PACKAGE_ENFORCEMENT_CONFIGURATION", "Package enforcement is unavailable.",
+        )),
+    };
+    if mode != Disabled && std::env::var("ERPX_ENVIRONMENT").as_deref() != Ok("local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
+}
+
+#[cfg(feature = "existing-business")]
+pub(crate) trait WithdrawalOwners: Send + Sync {
+    fn generic_company_allowed(&self, holding: &HoldingId, company: &CompanyId) -> bool;
+
+    fn legacy_field_alias(&self, holding: &HoldingId) -> bool;
+
+    fn legacy_generic_company_allowed(&self, holding: &HoldingId, company: &CompanyId) -> bool;
+
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection)
+        -> PgWorkFuture<'a, (), BusinessError>;
+
+    fn withdraw<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a AuthorizedWorkContext,
+        route: crate::field_attachment_link_routing::WithdrawLinkRoute,
+        link_id: &'a str,
+        key: &'a str,
+        reason: &'a str,
+    ) -> PgWorkFuture<'a, AttachmentReadHttpReply, BusinessError>;
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone)]
+struct WithdrawalSources(Arc<dyn WithdrawalOwners>);
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for WithdrawalSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection)
+        -> PgWorkFuture<'a, (), BusinessError>
+    {
+        self.0.prepare(connection)
+    }
+}
+
+#[derive(Clone)]
+pub struct FilesConfiguration {
+    holding: HoldingId,
+    holding_slug: String,
+    company: CompanyId,
+}
+
+impl FilesConfiguration {
+    pub fn new(holding: HoldingId, holding_slug: String, company: CompanyId) -> Self {
+        Self {
+            holding,
+            holding_slug,
+            company,
+        }
+    }
+
+    pub fn holding(&self) -> &HoldingId {
+        &self.holding
+    }
+
+    pub fn holding_slug(&self) -> &str {
+        &self.holding_slug
+    }
+
+    pub fn company(&self) -> &CompanyId {
+        &self.company
+    }
+}
+
+/// Private Customer portal transport facts for the native Files withdraw. The
+/// Control pool verifies the opaque product session; the Holding pool owns the
+/// customer binding, the Files rows and their one Serializable transaction.
+#[cfg(feature = "existing-business")]
+#[derive(Clone)]
+pub struct PortalFilesRuntime {
+    control: DatabasePool,
+    holding: DatabasePool,
+    environment: String,
+}
+
+fn context(current: &AuthorizedWorkContext) -> Value {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    serde_json::json!({
+        "userId": current.user_id().as_str(),
+        "holdingId": current.holding_id().as_str(),
+        "companyId": workspace.company_id.as_str(),
+        "branchId": workspace.branch_id.as_ref().map(|value| value.as_str()),
+        "departmentId": workspace.department_id.as_ref().map(|value| value.as_str()),
+        "branchSlug": workspace.branch_slug,
+        "departmentSlug": workspace.department_slug,
+        "assignmentId": assignment.id.as_str(),
+        "assignmentVersion": assignment.version,
+        "revision": selected.revision(),
+        "role": assignment.role,
+        "assignmentScopeKind": match assignment.scope_kind {
+            WorkScopeKind::Holding => "holding",
+            WorkScopeKind::Branch => "branch",
+            WorkScopeKind::Department => "department",
+        },
+        "modules": current.modules(),
+        "permissions": current.command_iam_metadata().permissions,
+        "expiresAt": current.expires_at(),
+    })
+}
+
+#[derive(Clone)]
+struct CurrentAttachmentAuthority {
+    company_id: CompanyId,
+    branch_id: Option<String>,
+    department_id: Option<String>,
+    version: i64,
+}
+
+impl AttachmentTargetAuthority for CurrentAttachmentAuthority {
+    fn authorize_read<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        reader: &'a AttachmentReader,
+        _target: &'a AttachmentTarget<'a>,
+    ) -> PgWorkFuture<'a, AttachmentTargetScope, BusinessError> {
+        let company_id = self.company_id.clone();
+        let branch_id = self.branch_id.clone();
+        let department_id = self.department_id.clone();
+        let version = if self.version > 0 { self.version } else { 1 };
+        Box::pin(async move {
+            if reader.company_id() != &company_id {
+                return Err(scope().into());
+            }
+            AttachmentTargetScope::new(company_id, branch_id, department_id, version)
+                .map_err(Into::into)
+        })
+    }
+}
+
+/// Perform the generic Files withdrawal with the actor and connection already
+/// authorized for the caller's transaction.
+async fn withdraw_generic<C: Clock + Send + Sync>(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    link_id: &str,
+    reason: &str,
+    command_key: &str,
+    clock: &C,
+) -> Result<AttachmentReadHttpReply, Error> {
+    current.require_permission("records.write")?;
+    current.require_permission("records.read")?;
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    let normalized =
+        normalize_withdrawal(reason, command_key).map_err(PgTransactionError::Business)?;
+    let reader = AttachmentReader::new(
+        current.user_id().as_str().to_owned(),
+        workspace.company_id.clone(),
+        workspace
+            .branch_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        workspace
+            .department_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        current.expires_at(),
+    )
+    .map_err(PgTransactionError::Business)?;
+    let authority = CurrentWithdrawAuthority {
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        current,
+        clock,
+    };
+    let now = clock.now();
+    withdraw_attachment(
+        connection,
+        &authority,
+        WithdrawAttachmentRequest {
+            actor_id: current.user_id().as_str(),
+            company_id: workspace.company_id.as_str(),
+            link_id,
+            reason: &normalized.reason,
+            command_key: &normalized.command_key,
+            now: now.get(),
+        },
+    )
+    .await?;
+    let read_authority = CurrentAttachmentAuthority {
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        version: assignment.version,
+    };
+    let ports = PostgresAttachmentRead::new(read_authority);
+    let data = attachment_link_status(
+        connection,
+        &ports,
+        &reader,
+        link_id,
+        false,
+        now.get(),
+    )
+    .await?;
+    let data = serde_json::to_value(data)
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
+    Ok(AttachmentReadHttpReply {
+        data,
+        context: context(current),
+    })
+}
+
+fn owner_denied() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ATTACHMENT_FORBIDDEN",
+        "Your current assignment cannot read this file's record.",
+    )
+}
+
+fn owner_missing() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "ATTACHMENT_TARGET_NOT_FOUND",
+        "The file owner was not found in this Company.",
+    )
+}
+
+fn owner_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ATTACHMENT_WITHDRAW_AUTHORITY_CHANGED",
+        "The selected role or file record changed. Reload and retry.",
+    )
+}
+
+/// Withdraw-only owner authority. The generic Files scope is not enough: the
+/// owning read port must also prove the current actor may read the target, and
+/// the same proof is repeated after the Files row lock so a grant revoked in
+/// between cannot withdraw a draft.
+struct CurrentWithdrawAuthority<'a, C> {
+    company_id: CompanyId,
+    branch_id: Option<String>,
+    department_id: Option<String>,
+    current: &'a AuthorizedWorkContext,
+    clock: &'a C,
+}
+
+impl<'a, C: Clock + Send + Sync> CurrentWithdrawAuthority<'a, C> {
+    async fn authorize<'b>(
+        &'b self,
+        c: &'b mut PgConnection,
+        target: &'b WithdrawTarget<'b>,
+    ) -> Result<(), BusinessError> {
+        if target.company_id != self.company_id.as_str() {
+            return Err(scope());
+        }
+        if let (Some(current), Some(set)) = (&self.branch_id, target.branch_id)
+            && current != set
+        {
+            return Err(scope());
+        }
+        if let (Some(current), Some(set)) = (&self.department_id, target.department_id)
+            && current != set
+        {
+            return Err(scope());
+        }
+        self.current
+            .require_permission("records.read")
+            .map_err(|_| owner_denied())?;
+        match withdraw_owner_access(target.target_type) {
+            WithdrawOwnerAccess::RecordsRead => {}
+            WithdrawOwnerAccess::Brand => {
+                if !self.current.modules().iter().any(|value| value == "brand") {
+                    return Err(owner_denied());
+                }
+                match target.target_type {
+                    "holding_brand" if target.target_id != self.current.holding_id().as_str() => {
+                        return Err(owner_missing());
+                    }
+                    "company_storefront_brand" if target.target_id != self.company_id.as_str() => {
+                        return Err(owner_missing());
+                    }
+                    "branch_brand" => {
+                        if let Some(branch) = &self.branch_id
+                            && target.target_id != branch
+                        {
+                            return Err(owner_missing());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            WithdrawOwnerAccess::Legal => {
+                self.current
+                    .require_permission("legal.read")
+                    .map_err(|_| owner_denied())?;
+            }
+            WithdrawOwnerAccess::Messaging => {
+                #[cfg(feature = "field-service")]
+                {
+                    if !self
+                        .current
+                        .modules()
+                        .iter()
+                        .any(|value| value == "collaboration")
+                    {
+                        return Err(owner_denied());
+                    }
+                    let room = read_room(c, &self.company_id, target.target_id)
+                        .await
+                        .map_err(business)?
+                        .ok_or_else(owner_missing)?;
+                    let actor = MessagingActor {
+                        user_id: self.current.user_id().as_str().to_owned(),
+                        display_name: self.current.user_id().as_str().to_owned(),
+                        company_id: self.company_id.as_str().to_owned(),
+                    };
+                    require_member(&actor, &room)?;
+                }
+                #[cfg(not(feature = "field-service"))]
+                {
+                    let _ = (c, target);
+                    return Err(owner_denied());
+                }
+            }
+            WithdrawOwnerAccess::Portal => {
+                if !self.current.has_permission("commerce.read")
+                    && !self.current.has_permission("support.read")
+                {
+                    return Err(owner_denied());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<C: Clock + Send + Sync> AttachmentWithdrawAuthority for CurrentWithdrawAuthority<'_, C> {
+    fn authorize_withdraw<'c>(
+        &'c self,
+        c: &'c mut PgConnection,
+        target: &'c WithdrawTarget<'c>,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            self.authorize(c, target).await?;
+            Ok(())
+        })
+    }
+
+    fn revalidate_withdraw<'c>(
+        &'c self,
+        c: &'c mut PgConnection,
+        target: &'c WithdrawTarget<'c>,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            self.authorize(c, target).await?;
+            let now = self.clock.now().get();
+            if now >= self.current.expires_at() {
+                return Err(owner_changed().into());
+            }
+            require_selected_actor_current(c, self.current, now).await?;
+            Ok(())
+        })
+    }
+}
+
+pub struct FilesService<C> {
+    authorizer: Arc<HoldingWorkAuthorizer>,
+    configuration: FilesConfiguration,
+    clock: Arc<C>,
+    portal: Option<PortalFilesRuntime>,
+    #[cfg(feature = "existing-business")]
+    project_bind: Option<(CompanyId, Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>)>,
+    #[cfg(feature = "existing-business")]
+    project_content_store: Option<Arc<LocalOriginalStore>>,
+    #[cfg(feature = "existing-business")]
+    supplier_bill_content: Option<crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration>,
+    #[cfg(feature = "existing-business")]
+    messaging_content: Option<crate::messaging_attachment_content::MessagingAttachmentContentConfiguration>,
+    #[cfg(feature = "existing-business")]
+    incident_content: Option<crate::incident_attachment_content::IncidentAttachmentContentConfiguration>,
+    #[cfg(feature = "existing-business")]
+    brand_content: Option<crate::brand_attachment_content::BrandAttachmentContentConfiguration>,
+    #[cfg(feature = "existing-business")]
+    support_ticket_content: Option<crate::support_ticket_attachment_content::SupportTicketAttachmentContentConfiguration>,
+}
+
+impl<C: Clock + Send + Sync + 'static> FilesService<C> {
+    pub fn new(
+        authorizer: Arc<HoldingWorkAuthorizer>,
+        configuration: FilesConfiguration,
+        clock: Arc<C>,
+    ) -> Self {
+        Self {
+            authorizer,
+            configuration,
+            clock,
+            portal: None,
+            #[cfg(feature = "existing-business")]
+            project_bind: None,
+            #[cfg(feature = "existing-business")]
+            project_content_store: None,
+            #[cfg(feature = "existing-business")]
+            supplier_bill_content: None,
+            #[cfg(feature = "existing-business")]
+            messaging_content: None,
+            #[cfg(feature = "existing-business")]
+            incident_content: None,
+            #[cfg(feature = "existing-business")]
+            support_ticket_content: None,
+            #[cfg(feature = "existing-business")]
+            brand_content: None,
+        }
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_project_bind(
+        mut self,
+        company: CompanyId,
+        catalogue: Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>,
+    ) -> Self {
+        self.project_bind = Some((company, catalogue));
+        self
+    }
+
+    #[cfg(all(feature = "existing-business", feature = "files-scan-worker"))]
+    pub(crate) fn with_project_content_store(mut self, store: Option<Arc<LocalOriginalStore>>) -> Self {
+        self.project_content_store = store;
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_supplier_bill_content(
+        mut self,
+        configuration: crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration,
+    ) -> Self {
+        self.supplier_bill_content = Some(configuration);
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_messaging_content(
+        mut self,
+        configuration: crate::messaging_attachment_content::MessagingAttachmentContentConfiguration,
+    ) -> Self {
+        self.messaging_content = Some(configuration);
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_incident_content(
+        mut self,
+        configuration: crate::incident_attachment_content::IncidentAttachmentContentConfiguration,
+    ) -> Self {
+        self.incident_content = Some(configuration);
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_support_ticket_content(
+        mut self,
+        configuration: crate::support_ticket_attachment_content::SupportTicketAttachmentContentConfiguration,
+    ) -> Self {
+        self.support_ticket_content = Some(configuration);
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_brand_content(
+        mut self,
+        configuration: crate::brand_attachment_content::BrandAttachmentContentConfiguration,
+    ) -> Self {
+        self.brand_content = Some(configuration);
+        self
+    }
+
+    /// Attach the exact Control/Holding pools used by the external Customer
+    /// portal. The portal session is verified here; no staff header or account
+    /// cookie can reach this path.
+    #[cfg(feature = "existing-business")]
+    pub fn with_portal(
+        mut self,
+        control: DatabasePool,
+        holding: DatabasePool,
+        environment: String,
+    ) -> Self {
+        self.portal = Some(PortalFilesRuntime {
+            control,
+            holding,
+            environment,
+        });
+        self
+    }
+
+    pub fn company(&self) -> &CompanyId {
+        self.configuration.company()
+    }
+
+    fn access() -> WorkAuthorizationRequest {
+        WorkAuthorizationRequest {
+            permission: "records.read".into(),
+            module: Some("files".into()),
+            destination: "files".into(),
+            api: true,
+        }
+    }
+
+    fn write_access() -> WorkAuthorizationRequest {
+        WorkAuthorizationRequest {
+            permission: "records.write".into(),
+            module: Some("files".into()),
+            destination: "files".into(),
+            api: true,
+        }
+    }
+
+    fn input<Input>(
+        &self,
+        input: Input,
+    ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let company = self.configuration.company.clone();
+        move || {
+            let mut request = input()?;
+            if request.company_id != company {
+                return Err(scope());
+            }
+            request.mutation = false;
+            Ok(request)
+        }
+    }
+
+    pub async fn list<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        filter: AttachmentListFilter,
+        read_only: bool,
+    ) -> Result<AttachmentReadHttpReply, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        let filter = filter.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::access(),
+                FilesSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let filter = filter.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        current.require_permission("records.read")?;
+                        let selected = current.selection();
+                        let workspace = selected.workspace();
+                        let assignment = selected.assignment();
+                        let reader = AttachmentReader::new(
+                            current.user_id().as_str().to_owned(),
+                            workspace.company_id.clone(),
+                            workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            workspace
+                                .department_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            current.expires_at(),
+                        )
+                        .map_err(PgTransactionError::Business)?;
+                        let authority = CurrentAttachmentAuthority {
+                            company_id: workspace.company_id.clone(),
+                            branch_id: workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            department_id: workspace
+                                .department_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            version: assignment.version,
+                        };
+                        let mut ports = PostgresAttachmentRead::new(authority);
+                        let now = clock.now();
+                        let data = list_attachment_sets(
+                            connection,
+                            &ports,
+                            &reader,
+                            &filter,
+                            read_only,
+                            now.get(),
+                        )
+                        .await?;
+                        let data = serde_json::to_value(data)
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                        Ok(AttachmentReadHttpReply {
+                            data,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
+    pub async fn status<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        link_id: String,
+    ) -> Result<AttachmentReadHttpReply, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        let link_id = link_id.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::access(),
+                FilesSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        current.require_permission("records.read")?;
+                        let selected = current.selection();
+                        let workspace = selected.workspace();
+                        let assignment = selected.assignment();
+                        let reader = AttachmentReader::new(
+                            current.user_id().as_str().to_owned(),
+                            workspace.company_id.clone(),
+                            workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            workspace
+                                .department_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            current.expires_at(),
+                        )
+                        .map_err(PgTransactionError::Business)?;
+                        let authority = CurrentAttachmentAuthority {
+                            company_id: workspace.company_id.clone(),
+                            branch_id: workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            department_id: workspace
+                                .department_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            version: assignment.version,
+                        };
+                        let mut ports = PostgresAttachmentRead::new(authority);
+                        let now = clock.now();
+                        let data = attachment_link_status(
+                            connection,
+                            &ports,
+                            &reader,
+                            &link_id,
+                            false,
+                            now.get(),
+                        )
+                        .await?;
+                        let data = serde_json::to_value(data)
+                            .map_err(|_| PgTransactionError::Business(unavailable()))?;
+                        Ok(AttachmentReadHttpReply {
+                            data,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
+    #[cfg(feature = "existing-business")]
+    async fn bind_pms_record(
+        &self,
+        proof: DeviceProof,
+        selection: erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation,
+        request: PmsRecordBindHttpRequest<'_>,
+    ) -> Result<AttachmentReadHttpReply, PmsRecordBindHttpError> {
+        use crate::field_attachment_link_routing::{BindSetRoute, NativeGenericBindOwner, inspect_bind_set_routing};
+        use crate::generic_attachment_bind::{
+            GenericBindResult, PmsAttachmentPurchases, SharedGenericBindOutcome, bind_pms_record_in_unit,
+            bind_ready_shared_generic_in_unit,
+        };
+        use erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement;
+        use erpx_commercial_server::public::purchases::current_package_catalogue;
+        use erpx_files_server::public::field_visit_bind::read_generic_bind_set;
+
+        let holding = self.configuration.holding.clone();
+        let clock = self.clock.clone();
+        let id = request.set_id.to_owned();
+        let key = request.command_key.to_owned();
+        let expected = request.expected_version;
+        let shared = request.shared;
+        let project_bind = self.project_bind.clone();
+        let synthesized_precondition =
+            unique_request_header(request.headers, "x-erpx-legacy-bind-precondition")
+                .map_err(|error| PmsRecordBindHttpError { error, message: None })?
+                .map(str::to_owned);
+        // Keep the authorized set's dynamic wire detail outside the business
+        // error so returning the error still rolls back the entire owner unit.
+        let required_message = Arc::new(std::sync::Mutex::new(None));
+        let action_message = required_message.clone();
+        self.authorizer.execute_with_sources_deferred(
+            request.host,
+            proof,
+            move || selection.resolve(),
+            WorkAuthorizationRequest {
+                permission: if shared {
+                    WorkPermissionRequirement::SelectedAssignment
+                } else {
+                    "pms.read".into()
+                },
+                module: None,
+                destination: if shared { "files".into() } else { "pms".into() },
+                api: true,
+            },
+            RecordBindSources { shared },
+            move |c, current| {
+                let (clock, holding, id, key) = (clock.clone(), holding.clone(), id.clone(), key.clone());
+                let action_message = action_message.clone();
+                let project_bind = project_bind.clone();
+                let synthesized_precondition = synthesized_precondition.clone();
+                Box::pin(async move {
+                    if current.holding_id() != &holding {
+                        return Err(scope().into());
+                    }
+                    let company = &current.selection().workspace().company_id;
+                    let mut native_owner = None;
+                    if shared {
+                        let route = inspect_bind_set_routing(c, company, &id).await?;
+                        native_owner = route.native_generic_owner();
+                        if native_owner.is_none() {
+                            let name = match route.route() {
+                                BindSetRoute::FinanceJournal => "financeJournal",
+                                BindSetRoute::FinancePayment => {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Unavailable,
+                                        "NATIVE_SERVICE_PAYMENT_REQUIRED",
+                                        "Bind this evidence through the current payment confirmation.",
+                                    ).into());
+                                }
+                                BindSetRoute::Field => "field",
+                                BindSetRoute::Project => {
+                                    let unavailable = || BusinessError::new(
+                                        FailureKind::Unavailable, "NATIVE_PROJECTS_UNAVAILABLE",
+                                        "The native Projects service is unavailable.",
+                                    );
+                                    match synthesized_precondition.as_deref() {
+                                        Some("context") => return Err(BusinessError::new(
+                                            FailureKind::Conflict, "WORK_CONTEXT_CHANGED",
+                                            "Your work role changed. Reload and review before retrying.",
+                                        ).into()),
+                                        Some(_) => return Err(BusinessError::new(
+                                            FailureKind::Unavailable, "NATIVE_PROJECTS_UNAVAILABLE",
+                                            "The native Projects reader is unavailable.",
+                                        ).into()),
+                                        None => {}
+                                    }
+                                    let (configured_company, catalogue) = project_bind.as_ref().ok_or_else(unavailable)?;
+                                    if current.beta() && !erpx_identity_access_server::public::work_admission::beta_destination_allowed("projects", true) {
+                                        return Err(BusinessError::new(
+                                            FailureKind::Forbidden, "BETA_CAPABILITY_UNAVAILABLE",
+                                            "This capability is not part of the public beta.",
+                                        ).into());
+                                    }
+                                    if !current.modules().iter().any(|module| module == "projects") {
+                                        return Err(BusinessError::new(
+                                            FailureKind::Forbidden, "MODULE_UNAVAILABLE",
+                                            "This module is unavailable for the current role.",
+                                        ).into());
+                                    }
+                                    let response = crate::projects::ProjectsService::<C>::bind_project_attachment_in_unit(
+                                        c, current, &holding, configured_company, catalogue,
+                                        clock.as_ref(), &id, expected, &key,
+                                    ).await.map_err(|error| -> Error { match error {
+                                        PgTransactionError::Business(error) if error.kind == FailureKind::NotFound => BusinessError::new(
+                                            FailureKind::NotFound, "NOT_FOUND", "Project not found in this scope.",
+                                        ).into(),
+                                        PgTransactionError::Business(error) if error.kind != FailureKind::Unavailable => error.into(),
+                                        _ => unavailable().into(),
+                                    }})?;
+                                    route.require_current(c).await?;
+                                    let result: GenericBindResult =
+                                        serde_json::from_value(response.data).map_err(|_| unavailable())?;
+                                    if result.set_id != id || expected.checked_add(1) != Some(result.version)
+                                        || result.manifest.is_empty() || result.manifest.len() > 100
+                                    {
+                                        return Err(unavailable().into());
+                                    }
+                                    return Ok(AttachmentReadHttpReply {
+                                        data: serde_json::json!({"kind": "applied", "result": result}),
+                                        context: response.context,
+                                    });
+                                }
+                                BindSetRoute::Generic => "generic",
+                            };
+                            return Ok(AttachmentReadHttpReply {
+                                data: serde_json::json!({
+                                    "kind": "retained",
+                                    "route": name,
+                                    "compatibilityAdapter": route.uses_compatibility_adapter(),
+                                }),
+                                context: context(current),
+                            });
+                        }
+                    }
+                    if std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true") {
+                        return Err(BusinessError::new(
+                            FailureKind::NotFound, "ATTACHMENTS_DISABLED", "The attachment platform is not enabled for this release.",
+                        ).into());
+                    }
+                    let missing = || BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Hotel file set not found.");
+                    let set = read_generic_bind_set(c, company, &id).await.map_err(|error| match error {
+                        PgTransactionError::Business(error) if !shared && error.code == "ATTACHMENT_SET_NOT_FOUND" => missing().into(),
+                        other => other,
+                    })?;
+                    if !shared && !matches!(
+                        set.data().target_type.as_str(),
+                        "pms_task" | "pms_guest" | "pms_reservation" | "pms_stay" | "pms_lost_property"
+                    ) {
+                        return Err(missing().into());
+                    }
+                    let mode = if native_owner == Some(NativeGenericBindOwner::BrandPublication) {
+                        erpx_commercial_server::public::purchases::PackageEnforcementMode::Disabled
+                    } else {
+                        pms_bind_purchase_mode()?
+                    };
+                    let catalogue = current_package_catalogue().map_err(|_| unavailable())?;
+                    let purchases = PmsAttachmentPurchases { catalogue: &catalogue, mode };
+                    let bind = if shared {
+                        match bind_ready_shared_generic_in_unit(
+                            c, current, clock.as_ref(), &mut PmsBindIdentifiers,
+                            purchases, &id, &key, expected,
+                        ).await {
+                            Ok(SharedGenericBindOutcome::Applied(result)) => Ok(result),
+                            Ok(SharedGenericBindOutcome::Retained { .. }) => Err(BusinessError::new(
+                                FailureKind::Conflict, "FILES_BIND_SET_ROUTE_CHANGED", "The attachment set routing source changed.",
+                            ).into()),
+                            Err(error) => Err(error),
+                        }
+                    } else {
+                        bind_pms_record_in_unit(
+                            c, current, clock.as_ref(), &mut PmsBindIdentifiers,
+                            purchases, &id, &key, expected,
+                        ).await
+                    };
+                    let result = bind.map_err(|error| {
+                        if matches!(&error, PgTransactionError::Business(failure) if failure.code == "ATTACHMENT_REQUIRED") {
+                            let set = set.data();
+                            *action_message.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!(
+                                "At least {} {} file(s) are required.", set.required_count, set.purpose_key,
+                            ));
+                        }
+                        error
+                    })?;
+                    Ok(AttachmentReadHttpReply {
+                        data: if shared {
+                            serde_json::json!({"kind": "applied", "result": result})
+                        } else {
+                            serde_json::to_value(result).map_err(|_| unavailable())?
+                        },
+                        context: context(current),
+                    })
+                })
+            },
+        ).await.map_err(|error| {
+            let error = business(error);
+            let message = if error.code == "ATTACHMENT_REQUIRED" {
+                required_message.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+            } else {
+                None
+            };
+            PmsRecordBindHttpError { error, message }
+        })
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Owner unit, exact authority, target, command key and reason are all required"
+    )]
+    pub async fn withdraw<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        link_id: String,
+        reason: String,
+        command_key: String,
+    ) -> Result<AttachmentReadHttpReply, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let action_company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                move || {
+                    let request = input()?;
+                    if request.company_id != company {
+                        return Err(scope());
+                    }
+                    if !request.mutation {
+                        return Err(scope());
+                    }
+                    Ok(request)
+                },
+                Self::write_access(),
+                FilesSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let action_company = action_company.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let reason = reason.clone();
+                    let command_key = command_key.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != action_company
+                        {
+                            return Err(scope().into());
+                        }
+                        withdraw_generic(
+                            connection, current, &link_id, &reason, &command_key, clock.as_ref(),
+                        )
+                        .await
+                    })
+                },
+            )
+            .await
+    }
+
+    #[cfg(feature = "existing-business")]
+    async fn withdraw_public(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        request: AttachmentCommandHttpWithdrawRequest<'_>,
+        owners: Arc<dyn WithdrawalOwners>,
+        rendered: bool,
+        legacy_field: bool,
+    ) -> Result<AttachmentReadHttpReply, Error> {
+        use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+        use erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement;
+
+        let holding = self.configuration.holding.clone();
+        let company = selection.company_id.clone();
+        let clock = self.clock.clone();
+        let link_id = request.link_id.to_owned();
+        let reason = request.reason.to_owned();
+        let key = request.command_key.to_owned();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                move || Ok(selection),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::AnyOf(vec![
+                        "records.write".into(),
+                        "module.finance.read".into(),
+                    ]),
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                WithdrawalSources(owners.clone()),
+                move |connection, current| {
+                    let (holding, company, clock, owners, link_id, key, reason) =
+                        (holding.clone(), company.clone(), clock.clone(), owners.clone(),
+                            link_id.clone(), key.clone(), reason.clone());
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        if legacy_field {
+                            return owners.withdraw(connection, current, WithdrawLinkRoute::Field,
+                                &link_id, &key, &reason).await;
+                        }
+                        let lineage = inspect_withdraw_link_routing(connection, &company, &link_id).await?;
+                        lineage.require_current(connection).await?;
+                        let mut reply = match lineage.route() {
+                            WithdrawLinkRoute::Generic => {
+                                if !owners.generic_company_allowed(&holding, &company) {
+                                    return Err(not_found().into());
+                                }
+                                if !current.modules().iter().any(|module| module == "files") {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Forbidden, "MODULE_UNAVAILABLE",
+                                        "This module is unavailable for the current role.",
+                                    ).into());
+                                }
+                                let mut reply = withdraw_generic(
+                                    connection, current, &link_id, &reason, &key, clock.as_ref(),
+                                ).await?;
+                                reply.context = Value::Null;
+                                reply
+                            }
+                            route => {
+                                if !rendered {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Conflict, "WORK_CONTEXT_CHANGED",
+                                        "Your work role changed. Reload before withdrawing files.",
+                                    ).into());
+                                }
+                                let mut reply = owners.withdraw(connection, current, route, &link_id, &key, &reason).await?;
+                                if route == WithdrawLinkRoute::Field {
+                                    reply.context = Value::Null;
+                                }
+                                reply
+                            }
+                        };
+                        lineage.require_current(connection).await?;
+                        erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut reply.data);
+                        Ok(reply)
+                    })
+                },
+            )
+            .await
+    }
+
+    fn portal_cookie_token(headers: &HeaderMap) -> Result<String, BusinessError> {
+        let raw = headers
+            .get("cookie")
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(portal_session_required)?;
+        raw.split(';')
+            .filter_map(|part| part.trim().split_once('='))
+            .find(|(name, _)| *name == "__Host-erpx-product")
+            .map(|(_, value)| value.to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(portal_session_required)
+    }
+
+    /// Withdraw one staged external-customer file through the verified portal
+    /// product session. The session, the exact customer binding and the Files
+    /// link commit in one serializable Holding transaction; a missing native
+    /// portal runtime or a changed binding fails closed.
+    #[cfg(feature = "existing-business")]
+    pub async fn portal_withdraw(
+        &self,
+        host: &str,
+        headers: &HeaderMap,
+        link_id: String,
+        reason: String,
+        command_key: String,
+    ) -> Result<AttachmentReadHttpReply, Error> {
+        let portal = self
+            .portal
+            .as_ref()
+            .ok_or_else(|| PgTransactionError::Business(portal_unavailable()))?;
+        let token = Self::portal_cookie_token(headers)?;
+        let normalized = normalize_withdrawal(&reason, &command_key)?;
+        let now = self.clock.now().get();
+        let environment = portal.environment.clone();
+        let holding_id = self.configuration.holding().as_str().to_owned();
+        let holding_slug = self.configuration.holding_slug().to_owned();
+        let request = PortalCustomerRequest {
+            token: &token,
+            audience: Some(host),
+            environment: &environment,
+            holding_id: &holding_id,
+            holding_slug: &holding_slug,
+        };
+        let mut control = portal
+            .control
+            .raw()
+            .acquire()
+            .await
+            .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+        let mut holding = portal
+            .holding
+            .raw()
+            .acquire()
+            .await
+            .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+        let (proof, expires_at) = {
+            let mut verifier = PortalSessionVerifierImpl {
+                connection: &mut control,
+                expires_at: 0,
+            };
+            let mut enrollment = PgPortalEnrollment::new(&mut holding);
+            let proof = resolve_portal_customer(&mut verifier, &mut enrollment, &request, now)
+                .await
+                .map_err(|error| match error {
+                    PgTransactionError::Business(error) => error,
+                    PgTransactionError::Persistence(_) => portal_unavailable(),
+                })?;
+            (proof, verifier.expires_at)
+        };
+        drop(holding);
+        drop(control);
+        if expires_at <= now || proof.holding_id.as_deref() != Some(holding_id.as_str()) {
+            return Err(PgTransactionError::Business(portal_session_required()));
+        }
+        let company = self.configuration.company.clone();
+        let user_id = proof.user_id;
+        let email = proof.email;
+        let normalized_reason = normalized.reason;
+        let normalized_key = normalized.command_key;
+        PgUnitOfWork::new(portal.holding.clone())
+            .run(TransactionOptions::default(), move |connection| {
+                let company = company.clone();
+                let user_id = user_id.clone();
+                let email = email.clone();
+                let link_id = link_id.clone();
+                let normalized_reason = normalized_reason.clone();
+                let normalized_key = normalized_key.clone();
+                Box::pin(async move {
+                    let binding: Option<String> = sqlx::query_scalar(
+                        "SELECT s.target_id FROM attachment_links l \
+                             JOIN attachment_sets s ON s.id=l.set_id \
+                             WHERE l.id=$1 AND s.company_id=$2 \
+                             AND s.target_type='customer_access_binding'",
+                    )
+                    .bind(&link_id)
+                    .bind(company.as_str())
+                    .fetch_optional(&mut *connection)
+                    .await?;
+                    let binding =
+                        binding.ok_or_else(|| PgTransactionError::Business(portal_missing()))?;
+                    let authority = PortalWithdrawAuthority {
+                        company_id: company.as_str(),
+                        user_id: &user_id,
+                        email: &email,
+                        now,
+                    };
+                    withdraw_attachment(
+                        connection,
+                        &authority,
+                        WithdrawAttachmentRequest {
+                            actor_id: &user_id,
+                            company_id: company.as_str(),
+                            link_id: &link_id,
+                            reason: &normalized_reason,
+                            command_key: &normalized_key,
+                            now,
+                        },
+                    )
+                    .await?;
+                    let reader =
+                        AttachmentReader::new(user_id, company.clone(), None, None, expires_at)
+                            .map_err(PgTransactionError::Business)?;
+                    let mut ports = PostgresAttachmentRead::new(PortalAttachmentReadAuthority {
+                        company_id: company,
+                        binding_id: binding,
+                    });
+                    let view =
+                        attachment_link_status(connection, &ports, &reader, &link_id, false, now)
+                            .await?;
+                    let data = serde_json::to_value(view)
+                        .map_err(|_| PgTransactionError::Business(portal_unavailable()))?;
+                    Ok(AttachmentReadHttpReply {
+                        data,
+                        context: Value::Object(Default::default()),
+                    })
+                })
+            })
+            .await
+            .map_err(|error| match error {
+                PgTransactionError::Business(error) => PgTransactionError::Business(error),
+                PgTransactionError::Persistence(_) => {
+                    PgTransactionError::Business(portal_unavailable())
+                }
+            })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+fn portal_session_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unauthenticated,
+        "CUSTOMER_PORTAL_SESSION_REQUIRED",
+        "Sign in to the customer portal.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn portal_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "CUSTOMER_PORTAL_FILES_UNAVAILABLE",
+        "The customer portal file service is unavailable.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn portal_missing() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "ATTACHMENT_LINK_NOT_FOUND",
+        "File link not found.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn portal_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "CUSTOMER_PORTAL_ATTACHMENT_FORBIDDEN",
+        "This customer file cannot be changed by the current sign-in.",
+    )
+}
+
+#[cfg(feature = "existing-business")]
+fn portal_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "CUSTOMER_PORTAL_ATTACHMENT_CHANGED",
+        "The original customer document or file authority changed.",
+    )
+}
+
+/// The session verifier proves the opaque product session with the Control
+/// Authority and retains its exact expiry for the Holding reader.
+#[cfg(feature = "existing-business")]
+struct PortalSessionVerifierImpl<'c> {
+    connection: &'c mut PgConnection,
+    expires_at: i64,
+}
+
+#[cfg(feature = "existing-business")]
+impl PortalSessionVerifier for PortalSessionVerifierImpl<'_> {
+    type Error = PgTransactionError<BusinessError>;
+
+    fn verify_session<'a>(
+        &'a mut self,
+        request: &'a PortalCustomerRequest<'_>,
+        now: i64,
+    ) -> PortalSessionFuture<'a, Option<PortalSessionEvidence>, Self::Error> {
+        Box::pin(async move {
+            let read = PortalSessionReadRequest {
+                token: request.token,
+                audience: request.audience,
+                environment: request.environment,
+            };
+            let proof = verify_portal_session(&mut *self.connection, &read, now).await?;
+            if let Some(proof) = &proof {
+                self.expires_at = proof.expires_at;
+            }
+            Ok(proof.map(|proof| PortalSessionEvidence {
+                session_id: proof.session_id,
+                user_id: proof.user_id,
+                email: proof.email,
+                email_verified: proof.email_verified,
+                authenticated_at: proof.authenticated_at,
+                expires_at: proof.expires_at,
+            }))
+        })
+    }
+}
+
+/// External-customer authority for one Files draft. The Customer Authority
+/// binding must still be approved, unexpired and owned by the verified session
+/// identity, and the link must still belong to that exact binding.
+#[cfg(feature = "existing-business")]
+struct PortalWithdrawAuthority<'a> {
+    company_id: &'a str,
+    user_id: &'a str,
+    email: &'a str,
+    now: i64,
+}
+
+#[cfg(feature = "existing-business")]
+impl PortalWithdrawAuthority<'_> {
+    fn current<'b>(
+        &'b self,
+        connection: &'b mut PgConnection,
+        target: &'b WithdrawTarget<'b>,
+    ) -> PgWorkFuture<'b, (), BusinessError> {
+        Box::pin(async move {
+            if target.company_id != self.company_id
+                || target.target_type != "customer_access_binding"
+            {
+                return Err(portal_missing().into());
+            }
+            if target.created_by != self.user_id {
+                return Err(portal_forbidden().into());
+            }
+            let current: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM customer_access_bindings binding \
+                 JOIN customer_access_identities identity ON identity.binding_id=binding.id \
+                 WHERE binding.id=$1 AND binding.company_id=$2 AND binding.status='approved' \
+                 AND binding.expires_at>$3 AND identity.user_id=$4 AND identity.email=$5 \
+                 AND binding.email=$5)",
+            )
+            .bind(target.target_id)
+            .bind(self.company_id)
+            .bind(self.now)
+            .bind(self.user_id)
+            .bind(self.email)
+            .fetch_one(&mut *connection)
+            .await?;
+            if !current {
+                return Err(portal_changed().into());
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+impl AttachmentWithdrawAuthority for PortalWithdrawAuthority<'_> {
+    fn authorize_withdraw<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+        target: &'c WithdrawTarget<'c>,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        self.current(connection, target)
+    }
+
+    fn revalidate_withdraw<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+        target: &'c WithdrawTarget<'c>,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        self.current(connection, target)
+    }
+}
+
+/// The portal status read is confined to the exact customer binding that owned
+/// the withdrawn link. Staff branch/department scope never applies.
+#[cfg(feature = "existing-business")]
+struct PortalAttachmentReadAuthority {
+    company_id: CompanyId,
+    binding_id: String,
+}
+
+#[cfg(feature = "existing-business")]
+impl AttachmentTargetAuthority for PortalAttachmentReadAuthority {
+    fn authorize_read<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        reader: &'a AttachmentReader,
+        target: &'a AttachmentTarget<'a>,
+    ) -> PgWorkFuture<'a, AttachmentTargetScope, BusinessError> {
+        Box::pin(async move {
+            if reader.company_id() != &self.company_id
+                || target.target_type != "customer_access_binding"
+                || target.target_id != self.binding_id.as_str()
+            {
+                return Err(portal_missing().into());
+            }
+            AttachmentTargetScope::new(self.company_id.clone(), None, None, 1).map_err(Into::into)
+        })
+    }
+}
+
+pub struct FilesBackend<C> {
+    policy: Arc<AccountPolicy>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    service: Arc<FilesService<C>>,
+    #[cfg(feature = "existing-business")]
+    withdrawal_owners: Option<Arc<dyn WithdrawalOwners>>,
+}
+
+impl<C: Clock + Send + Sync + 'static> FilesBackend<C> {
+    pub fn new(
+        policy: Arc<AccountPolicy>,
+        scopes: Arc<dyn BusinessScopeSlugs>,
+        service: Arc<FilesService<C>>,
+    ) -> Self {
+        Self {
+            policy,
+            scopes,
+            service,
+            #[cfg(feature = "existing-business")]
+            withdrawal_owners: None,
+        }
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_withdrawal_owners(mut self, owners: Arc<dyn WithdrawalOwners>) -> Self {
+        self.withdrawal_owners = Some(owners);
+        self
+    }
+
+    fn context(
+        &self,
+        headers: &HeaderMap,
+    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+            return Err(not_found());
+        }
+        let (branch, department) = self.scopes.slugs(headers)?;
+        Ok((
+            inbound.into_proof(),
+            HoldingWorkspaceRequest {
+                company_id: self.service.company().clone(),
+                branch_slug: branch,
+                department_slug: department,
+                expected: None,
+                mutation: false,
+            },
+        ))
+    }
+
+    fn mutation_context(
+        &self,
+        headers: &HeaderMap,
+    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+            return Err(not_found());
+        }
+        let company =
+            unique_request_header(headers, "x-erpx-context-company")?.ok_or_else(scope)?;
+        if company != self.service.company().as_str() {
+            return Err(scope());
+        }
+        let assignment =
+            unique_request_header(headers, "x-erpx-context-assignment")?.ok_or_else(scope)?;
+        let revision: i64 = unique_request_header(headers, "x-erpx-context-revision")?
+            .ok_or_else(scope)?
+            .parse()
+            .map_err(|_| scope())?;
+        let assignment_version: i64 =
+            unique_request_header(headers, "x-erpx-context-assignment-version")?
+                .ok_or_else(scope)?
+                .parse()
+                .map_err(|_| scope())?;
+        if !(1..=9_007_199_254_740_991).contains(&revision)
+            || !(1..=9_007_199_254_740_991).contains(&assignment_version)
+        {
+            return Err(scope());
+        }
+        let (branch, department) = self.scopes.slugs(headers)?;
+        Ok((
+            inbound.into_proof(),
+            HoldingWorkspaceRequest {
+                company_id: self.service.company().clone(),
+                branch_slug: branch,
+                department_slug: department,
+                expected: Some(ExpectedWorkSelection {
+                    revision,
+                    assignment_id: AssignmentId::new(assignment)?,
+                    assignment_version,
+                }),
+                mutation: true,
+            },
+        ))
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBackend<C> {
+    #[cfg(feature = "existing-business")]
+    fn uses_field_withdrawal_alias(&self) -> bool {
+        self.withdrawal_owners.as_ref().is_some_and(|owners| {
+            owners.legacy_field_alias(self.service.configuration.holding())
+        })
+    }
+
+    fn list<'a>(
+        &'a self,
+        request: AttachmentReadHttpListRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .list(
+                    request.host,
+                    proof,
+                    move || Ok(selection),
+                    request.filter.clone(),
+                    request.read_only,
+                )
+                .await
+                .map_err(business)
+        })
+    }
+
+    fn status<'a>(
+        &'a self,
+        request: AttachmentReadHttpStatusRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .status(
+                    request.host,
+                    proof,
+                    move || Ok(selection),
+                    request.link_id.to_owned(),
+                )
+                .await
+                .map_err(business)
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn content_owner<'a>(
+        &'a self,
+        request: AttachmentReadHttpStatusRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async move {
+            use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let holding = self.service.configuration.holding.clone();
+            let link_id = request.link_id.to_owned();
+            let brand_content_enabled = self.service.brand_content.is_some();
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        let route = inspect_withdraw_link_routing(connection, company, &link_id).await?;
+                        route.require_current(connection).await?;
+                        let route = match route.route() {
+                            WithdrawLinkRoute::FinanceJournal => "financeJournal",
+                            WithdrawLinkRoute::FinancePayment => "financePayment",
+                            WithdrawLinkRoute::Field => "field",
+                            WithdrawLinkRoute::Generic => {
+                                let target_type: Option<String> = sqlx::query_scalar(
+                                    "SELECT s.target_type FROM attachment_links l \
+                                     JOIN attachment_sets s ON s.id=l.set_id \
+                                     WHERE l.id=$1 AND s.company_id=$2",
+                                )
+                                .bind(&link_id)
+                                .bind(company.as_str())
+                                .fetch_optional(connection)
+                                .await?;
+                                match target_type.as_deref() {
+                                    Some("supplier_bill") => "supplier-bill",
+                                    Some("messaging_room") => "messaging",
+                                    Some("support_incident") => "support-incident",
+                                    Some("support_ticket") => "support-ticket",
+                                    Some("holding_brand" | "branch_brand" | "company_storefront_brand") if brand_content_enabled => "brand",
+                                    _ => "generic",
+                                }
+                            }
+                        };
+                        Ok(AttachmentReadHttpReply {
+                            data: serde_json::json!({"route": route}),
+                            context: context(current),
+                        })
+                    })
+                },
+            ).await.map_err(|error| match error {
+                PgTransactionError::Business(error) => error,
+                PgTransactionError::Persistence(_) => BusinessError::new(
+                    FailureKind::Unavailable, "ATTACHMENT_OWNER_UNAVAILABLE",
+                    "File evidence ownership is unavailable.",
+                ),
+            })
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_project_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<ProjectAttachmentContentHttpResponse>> {
+        Box::pin(async move {
+            use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let missing_hints = unique_request_header(request.headers, "x-erpx-project-context-missing")?.is_some();
+            let variant = ProjectAttachmentContentVariant::parse(request.variant)?;
+            let holding = self.service.configuration.holding.clone();
+            let expected_company = self.service.project_bind.as_ref().map(|(company, _)| company.clone());
+            let store = self.service.project_content_store.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let expected_company = expected_company.clone();
+                    let store = store.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        let route = inspect_withdraw_link_routing(connection, company, &link_id).await?;
+                        route.require_current(connection).await?;
+                        if route.route() != WithdrawLinkRoute::Generic {
+                            return Err(BusinessError::new(
+                                FailureKind::Conflict,
+                                "FIELD_LINK_ROUTE_CHANGED",
+                                "The file routing source changed.",
+                            ).into());
+                        }
+                        if expected_company.as_ref() != Some(company) {
+                            let project = project_attachment_link_target_id(
+                                connection, company.as_str(), &link_id,
+                            ).await?;
+                            return if project.is_some() { Err(scope().into()) } else { Ok(None) };
+                        }
+                        crate::projects::read_shared_project_link_content(
+                            connection, current, company, &link_id, variant, store.as_deref(),
+                            clock.now(), missing_hints,
+                        ).await
+                    })
+                },
+            ).await.map_err(business)
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_supplier_bill_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.supplier_bill_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-supplier-bill-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                SupplierBillContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::supplier_bill_attachment_content::read_supplier_bill_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_messaging_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.messaging_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-messaging-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                MessagingContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::messaging_attachment_content::read_messaging_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_incident_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.incident_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-incident-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                IncidentContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::incident_attachment_content::read_incident_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_ticket_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.support_ticket_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-ticket-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                SupportTicketContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::support_ticket_attachment_content::read_support_ticket_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_brand_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.brand_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-brand-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                BrandContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::brand_attachment_content::read_brand_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn bind_pms_record<'a>(
+        &'a self,
+        request: PmsRecordBindHttpRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply, PmsRecordBindHttpError> {
+        Box::pin(async move {
+            use erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation;
+
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found().into());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            self.service.bind_pms_record(inbound.into_proof(), selection, request)
+                .await
+        })
+    }
+
+    fn withdraw<'a>(
+        &'a self,
+        request: AttachmentCommandHttpWithdrawRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async move {
+            #[cfg(feature = "existing-business")]
+            if let Some(owners) = self.withdrawal_owners.clone()
+                && (unique_request_header(request.headers, "x-erpx-api-transport")? == Some("public")
+                    || self.uses_field_withdrawal_alias())
+            {
+                let legacy_field = unique_request_header(request.headers, "x-erpx-api-transport")? != Some("public");
+                let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+                if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                    return Err(not_found());
+                }
+                let (branch, department) = self.scopes.slugs(request.headers)?;
+                let selection = erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation::capture(
+                    request.headers, branch, department,
+                ).resolve()?;
+                let rendered = unique_request_header(request.headers, "x-erpx-withdraw-rendered")? == Some("1");
+                return self.service.withdraw_public(
+                    request.host, inbound.into_proof(), selection, request, owners, rendered, legacy_field,
+                ).await.map_err(business);
+            }
+            let (proof, selection) = self.mutation_context(request.headers)?;
+            #[cfg(feature = "existing-business")]
+            if self.withdrawal_owners.as_ref().is_some_and(|owners| {
+                !owners.legacy_generic_company_allowed(self.service.configuration.holding(), &selection.company_id)
+            }) {
+                return Err(not_found());
+            }
+            self.service
+                .withdraw(
+                    request.host,
+                    proof,
+                    move || Ok(selection),
+                    request.link_id.to_owned(),
+                    request.reason.to_owned(),
+                    request.command_key.to_owned(),
+                )
+                .await
+                .map_err(business)
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
+impl<C: Clock + Send + Sync + 'static> PortalAttachmentHttpBackend for FilesBackend<C> {
+    fn withdraw<'a>(
+        &'a self,
+        request: PortalAttachmentHttpWithdrawRequest<'a>,
+    ) -> PortalAttachmentHttpFuture<'a, PortalAttachmentHttpReply> {
+        Box::pin(async move {
+            let reply = self
+                .service
+                .portal_withdraw(
+                    request.host,
+                    request.headers,
+                    request.link_id.to_owned(),
+                    request.reason.to_owned(),
+                    request.command_key.to_owned(),
+                )
+                .await
+                .map_err(business)?;
+            Ok(PortalAttachmentHttpReply { data: reply.data })
+        })
+    }
+}

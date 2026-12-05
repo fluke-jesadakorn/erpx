@@ -1,0 +1,3041 @@
+//! Owner-owned caller-unit read plans for People Payroll. Generated from the
+//! retired TypeScript SELECT literal with its exact positional payload; the
+//! axum `command-plan` route resolves the kind here and returns the statement
+//! for the caller to prepare and execute on its own already-open unit.
+//!
+//! Reads carry no receipt/audit/outbox ledger: the caller runs them on the same
+//! unit as the surrounding work, so they observe uncommitted effects. No SQL is
+//! ever accepted from the wire and no TypeScript SQL remains for these kinds.
+
+/// A planned owner read. `kind` is the allow-listed discriminator, `sql` the
+/// exact statement the retired owner literal bound and `bind_count` the
+/// positional argument count.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeReadStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+/// Native successor of the TypeScript `records-record-details-owned-facts`
+/// posted-payroll-run supplement rows read. The owner plans this literal; the
+/// caller executes it on its open unit with the same
+/// `[companyId, payMonth, currency, offset]` binds.
+pub const RD_RECORD_SUPPLEMENT_ROWS: &str = "people_payroll_rd_record_supplement_rows";
+const SQL_RECORD_SUPPLEMENT_ROWS: &str = "SELECT r.id,r.period_start,r.period_end,r.pay_date,r.currency,r.status,COUNT(i.id) headcount,SUM(i.gross_minor) gross_minor,SUM(i.deductions_minor) deductions_minor,SUM(i.net_minor) net_minor FROM hr_payroll_runs r JOIN hr_payroll_items i ON i.run_id=r.id WHERE r.company_id=? AND r.status='posted' AND substring(r.pay_date FROM 1 FOR 7)=? AND r.currency=? GROUP BY r.id ORDER BY r.pay_date DESC,r.id LIMIT 31 OFFSET ?";
+const READ_RECORD_SUPPLEMENT_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_SUPPLEMENT_ROWS,
+    sql: SQL_RECORD_SUPPLEMENT_ROWS,
+    bind_count: 4,
+};
+
+/// Native successor of the TypeScript `organization-roster-facts`
+/// active-exit-engagement-ids read: same literal and two positional binds.
+pub const RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS: &str = "people_payroll_rd_org_roster_exit_engagement_ids";
+const SQL_ORG_ROSTER_EXIT_ENGAGEMENT_IDS: &str = "SELECT id FROM hr_engagements WHERE company_id=? AND position_id=? AND status='active'";
+const READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
+    sql: SQL_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
+    bind_count: 2,
+};
+
+/// Native successor of the TypeScript `organization-roster-facts`
+/// active-monthly-pay-groups read: same literal and one positional bind.
+pub const RD_ORG_MONTHLY_PAY_GROUPS: &str = "people_payroll_rd_org_monthly_pay_groups";
+const SQL_ORG_MONTHLY_PAY_GROUPS: &str = "SELECT id,name,currency FROM hr_pay_groups WHERE company_id=? AND status='active' AND frequency='monthly' ORDER BY name";
+const READ_ORG_MONTHLY_PAY_GROUPS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_MONTHLY_PAY_GROUPS,
+    sql: SQL_ORG_MONTHLY_PAY_GROUPS,
+    bind_count: 1,
+};
+
+/// Native successor of the TypeScript `work-report-facts` people-name read:
+/// same literal and one positional bind.
+pub const RD_WORK_REPORT_PEOPLE: &str = "people_payroll_rd_work_report_people";
+const SQL_WORK_REPORT_PEOPLE: &str = "SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id IS NULL";
+const READ_WORK_REPORT_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORK_REPORT_PEOPLE,
+    sql: SQL_WORK_REPORT_PEOPLE,
+    bind_count: 1,
+};
+
+/// Native successor of the TypeScript `final-pay-cancellation-sources`
+/// schema-availability probe: same literal and no positional binds.
+pub const RD_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE: &str = "people_payroll_rd_final_pay_cancellation_schema_available";
+const SQL_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE: &str = "SELECT to_regprocedure('hr_final_pay_cancellation_candidate(hr_payroll_runs)') IS NOT NULL AND to_regprocedure('hr_final_pay_cancellation_valid(text,text)') IS NOT NULL ready";
+const READ_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE,
+    sql: SQL_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE,
+    bind_count: 0,
+};
+
+/// Native successor of the TypeScript `pp-read-tail-r15` final-pay
+/// cancellation validity read: same literal and one positional bind; the
+/// caller executes it on its open unit with the same `[preparation_id]` bind.
+pub const RD_FINAL_PAY_VALID: &str = "people_payroll_rd_final_pay_valid";
+const SQL_FINAL_PAY_VALID: &str = "SELECT hr_final_pay_cancellation_valid(?) valid";
+const READ_FINAL_PAY_VALID: NativeReadStatement = NativeReadStatement {
+    kind: RD_FINAL_PAY_VALID,
+    sql: SQL_FINAL_PAY_VALID,
+    bind_count: 1,
+};
+
+/// Native successor of the TypeScript `payroll-other-remittance-sources`
+/// schema-availability probe: same literal and no positional binds.
+pub const RD_PAYROLL_OTHER_SCHEMA_AVAILABLE: &str = "people_payroll_rd_payroll_other_schema_available";
+const SQL_PAYROLL_OTHER_SCHEMA_AVAILABLE: &str = "SELECT 1 FROM erpx_migration_receipts() WHERE name='1066_payroll_other_liability_remittances.sql'";
+const READ_PAYROLL_OTHER_SCHEMA_AVAILABLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_OTHER_SCHEMA_AVAILABLE,
+    sql: SQL_PAYROLL_OTHER_SCHEMA_AVAILABLE,
+    bind_count: 0,
+};
+
+/// Native successor of the two identical TypeScript `workflow-flow-routing-facts`
+/// legal-name reads (prepare-flow-command person and assign-flow-primary
+/// administrator). Canonical owner read deduped into one kind: same literal and
+/// two positional binds, executed on the caller's open unit.
+pub const RD_FLOW_ROUTING_PERSON_LEGAL_NAME: &str = "people_payroll_rd_flow_routing_person_legal_name";
+const SQL_FLOW_ROUTING_PERSON_LEGAL_NAME: &str = "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL";
+const READ_FLOW_ROUTING_PERSON_LEGAL_NAME: NativeReadStatement = NativeReadStatement {
+    kind: RD_FLOW_ROUTING_PERSON_LEGAL_NAME,
+    sql: SQL_FLOW_ROUTING_PERSON_LEGAL_NAME,
+    bind_count: 2,
+};
+
+/// Native successor of the TypeScript `work-ui-staff-facts` head-placement
+/// read: same literal and three positional binds. The owner plans this
+/// statement; the caller executes it on its open unit with the same
+/// `[company_id, department_id, person_id]` binds.
+pub const RD_WORK_UI_HEAD_PLACEMENT: &str = "people_payroll_rd_work_ui_head_placement";
+const SQL_WORK_UI_HEAD_PLACEMENT: &str = "SELECT e.position_id FROM hr_engagements e WHERE e.company_id=? AND e.department_id=? AND e.person_id=? AND e.status='active' ORDER BY e.updated_at DESC LIMIT 1";
+const READ_WORK_UI_HEAD_PLACEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORK_UI_HEAD_PLACEMENT,
+    sql: SQL_WORK_UI_HEAD_PLACEMENT,
+    bind_count: 3,
+};
+
+/// Native successors of the TypeScript `attachment-migration-facts`
+/// attachment-storage reconciliation reads: same literals and zero positional
+/// binds. The owner plans each statement; the caller executes it on its open
+/// unit with no binds.
+pub const RD_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS: &str = "people_payroll_rd_attachment_migration_payment_exports";
+const SQL_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS: &str = "SELECT id,file_key,file_checksum FROM hr_payment_batches WHERE file_key IS NOT NULL ORDER BY id";
+const READ_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS,
+    sql: SQL_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS,
+    bind_count: 0,
+};
+
+/// Native successor of the TypeScript `attachment-migration-facts`
+/// payroll-review-export reconciliation read: same literal and zero binds.
+pub const RD_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS: &str = "people_payroll_rd_attachment_migration_payroll_review_exports";
+const SQL_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS: &str = "SELECT id,file_key,checksum_sha256 FROM hr_payroll_review_exports ORDER BY id";
+const READ_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS,
+    sql: SQL_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS,
+    bind_count: 0,
+};
+
+/// Native successor of the three identical TypeScript
+/// `expense-payment-cancellation`, `expense-command-policy` and
+/// `document-page-payment-source` expense-id reads. The owner plans this
+/// literal once; the caller executes it on its open unit with the same
+/// `[id, company_id]` binds. Deduped into one owner read kind.
+pub const RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID: &str = "people_payroll_rd_expense_payment_draft_expense_id";
+const SQL_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID: &str = "SELECT expense_id FROM expense_payment_drafts WHERE id=? AND company_id=?";
+const READ_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID,
+    sql: SQL_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID,
+    bind_count: 2,
+};
+
+/// Native successor of the TypeScript `operations-leave-legacy-facts`
+/// create-leave employee read: same literal and two positional binds. The
+/// owner plans this statement; the caller executes it on its open unit.
+pub const RD_LEAVE_LEGACY_EMPLOYEE: &str = "people_payroll_rd_leave_legacy_employee";
+const SQL_LEAVE_LEGACY_EMPLOYEE: &str = "SELECT id FROM employees WHERE person_id=? AND company_id=?";
+const READ_LEAVE_LEGACY_EMPLOYEE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEAVE_LEGACY_EMPLOYEE,
+    sql: SQL_LEAVE_LEGACY_EMPLOYEE,
+    bind_count: 2,
+};
+
+/// Native successor of the two identical TypeScript `people-payroll`
+/// active-pay-group reads (payroll options and posting-options groups). The
+/// owner plans this literal once; the caller executes it on its open unit with
+/// the same `[company_id]` bind. Deduped into one owner read kind.
+pub const RD_PAYROLL_OPTIONS_GROUPS: &str = "people_payroll_rd_payroll_options_groups";
+const SQL_PAYROLL_OPTIONS_GROUPS: &str = "SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=? AND status='active' ORDER BY name";
+const READ_PAYROLL_OPTIONS_GROUPS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_OPTIONS_GROUPS,
+    sql: SQL_PAYROLL_OPTIONS_GROUPS,
+    bind_count: 1,
+};
+
+/// Native successor of the two identical TypeScript
+/// `project-worker-startup-state` and `project-worker-startup-jobs`
+/// person-user reads. The owner plans this literal once; the caller executes it
+/// on its open unit with the same `[person_id, company_id]` binds. Deduped into
+/// one owner read kind.
+pub const RD_PROJECT_WORKER_PERSON_USER: &str = "people_payroll_rd_project_worker_person_user";
+const SQL_PROJECT_WORKER_PERSON_USER: &str = "SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND merged_into_id IS NULL";
+const READ_PROJECT_WORKER_PERSON_USER: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_WORKER_PERSON_USER,
+    sql: SQL_PROJECT_WORKER_PERSON_USER,
+    bind_count: 2,
+};
+
+/// Native successor of the two identical TypeScript `payroll-readiness`
+/// payroll-item source-rows reads (readSourceBlockersRows and
+/// readPayrollSourceGuardsRows). The owner plans this literal once; the caller
+/// executes it on its open unit with the same `[run_id]` bind. Deduped into one
+/// owner read kind.
+pub const RD_PAYROLL_ITEM_SOURCE_ROWS: &str = "people_payroll_rd_payroll_item_source_rows";
+const SQL_PAYROLL_ITEM_SOURCE_ROWS: &str = "SELECT engagement_id,input_snapshot_json FROM hr_payroll_items WHERE run_id=? ORDER BY engagement_id";
+const READ_PAYROLL_ITEM_SOURCE_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ITEM_SOURCE_ROWS,
+    sql: SQL_PAYROLL_ITEM_SOURCE_ROWS,
+    bind_count: 1,
+};
+
+/// Native successor of the two identical TypeScript `people-evaluation.ts`
+/// engagement-timezone reads (today-group and role-period-zone). The owner
+/// plans this literal once; the caller executes it on its open unit with the
+/// same `[engagement_id]` bind. Deduped into one owner read kind.
+pub const RD_EVALUATION_ENGAGEMENT_TIMEZONE: &str = "people_payroll_rd_evaluation_engagement_timezone";
+const SQL_EVALUATION_ENGAGEMENT_TIMEZONE: &str = "SELECT g.timezone FROM hr_engagements e JOIN hr_pay_groups g ON g.id=e.pay_group_id AND g.company_id=e.company_id WHERE e.id=?";
+const READ_EVALUATION_ENGAGEMENT_TIMEZONE: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ENGAGEMENT_TIMEZONE,
+    sql: SQL_EVALUATION_ENGAGEMENT_TIMEZONE,
+    bind_count: 1,
+};
+
+/// Native successor of the two identical TypeScript `people-evaluation.ts`
+/// pay-basis row reads (workspace basis row and compensation-draft basis). The
+/// owner plans this literal once; the caller executes it on its open unit with
+/// the same `[engagement_id, company_id, effective_from]` binds. Deduped into
+/// one owner read kind.
+pub const RD_EVALUATION_PAY_BASIS_ROW: &str = "people_payroll_rd_evaluation_pay_basis_row";
+const SQL_EVALUATION_PAY_BASIS_ROW: &str = "SELECT version,payload_json FROM hr_evaluation_pay_basis WHERE engagement_id=? AND company_id=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1";
+const READ_EVALUATION_PAY_BASIS_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_PAY_BASIS_ROW,
+    sql: SQL_EVALUATION_PAY_BASIS_ROW,
+    bind_count: 3,
+};
+
+/// Native successors of the four TypeScript `pp-read-tail-r20` roster-assignment
+/// point reads. The owner plans each literal once; callers execute it on their
+/// open unit with the original `[id]` / `[shift_id]` binds. Locked variants stay
+/// at the caller and are never registered here.
+pub const RD_ROSTER_ASSIGNMENT_BY_ID: &str = "people_payroll_rd_roster_assignment_by_id";
+const SQL_ROSTER_ASSIGNMENT_BY_ID: &str = "SELECT * FROM people_roster_assignments WHERE id=?";
+const READ_ROSTER_ASSIGNMENT_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_ASSIGNMENT_BY_ID,
+    sql: SQL_ROSTER_ASSIGNMENT_BY_ID,
+    bind_count: 1,
+};
+
+pub const RD_ROSTER_ASSIGNMENT_BY_SHIFT: &str = "people_payroll_rd_roster_assignment_by_shift";
+const SQL_ROSTER_ASSIGNMENT_BY_SHIFT: &str = "SELECT * FROM people_roster_assignments WHERE shift_id=? AND state='assigned'";
+const READ_ROSTER_ASSIGNMENT_BY_SHIFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_ASSIGNMENT_BY_SHIFT,
+    sql: SQL_ROSTER_ASSIGNMENT_BY_SHIFT,
+    bind_count: 1,
+};
+
+/// Native successor of the six TypeScript `pp-read-tail-r15` command-receipt
+/// replay-prior reads. Same literal, same `[command_id, operation, actor_id,
+/// company_id]` binds; the surrounding purchase/lock fences stay at the caller.
+pub const RD_COMMAND_RECEIPT_PRIOR: &str = "people_payroll_rd_command_receipt_prior";
+const SQL_COMMAND_RECEIPT_PRIOR: &str = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+const READ_COMMAND_RECEIPT_PRIOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_COMMAND_RECEIPT_PRIOR,
+    sql: SQL_COMMAND_RECEIPT_PRIOR,
+    bind_count: 4,
+};
+
+/// Native successor of the three TypeScript `pp-read-tail-r15` active-payee
+/// reads. Same literal and `[id, company_id]` binds.
+pub const RD_ACTIVE_PAYEE: &str = "people_payroll_rd_active_payee";
+const SQL_ACTIVE_PAYEE: &str = "SELECT id,version,legal_name,preferred_name FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL";
+const READ_ACTIVE_PAYEE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ACTIVE_PAYEE,
+    sql: SQL_ACTIVE_PAYEE,
+    bind_count: 2,
+};
+
+/// Native successors of the three static TypeScript payroll-settings reads:
+/// the country-pack list, the Thai statutory employee list and the posting
+/// account-mapping list. Same literals and binds; the callers execute them on
+/// their open unit with no TypeScript SQL left for these kinds.
+pub const RD_COUNTRY_PACKS: &str = "people_payroll_rd_country_packs";
+const SQL_COUNTRY_PACKS: &str = "SELECT id,country_code,version,status,effective_from,effective_to,adapter_id,source_digest,record_version,export_formats_json,validated_by,updated_at FROM hr_country_packs ORDER BY country_code,version DESC";
+const READ_COUNTRY_PACKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_COUNTRY_PACKS,
+    sql: SQL_COUNTRY_PACKS,
+    bind_count: 0,
+};
+
+pub const RD_THAI_STATUTORY_EMPLOYEES: &str = "people_payroll_rd_thai_statutory_employees";
+const SQL_THAI_STATUTORY_EMPLOYEES: &str = "SELECT e.id,e.version,e.status,e.worker_type,e.employment_type,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.currency='THB' AND e.worker_type='employee' ORDER BY p.legal_name,e.id";
+const READ_THAI_STATUTORY_EMPLOYEES: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_STATUTORY_EMPLOYEES,
+    sql: SQL_THAI_STATUTORY_EMPLOYEES,
+    bind_count: 1,
+};
+
+pub const RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS: &str = "people_payroll_rd_payroll_posting_account_mappings";
+const SQL_PAYROLL_POSTING_ACCOUNT_MAPPINGS: &str = "SELECT id,pay_group_id,chart_id,accounts_json,status,version,created_by,approved_by FROM hr_payroll_account_mappings WHERE company_id=? AND status IN ('draft','approved') ORDER BY pay_group_id,created_at DESC";
+const READ_PAYROLL_POSTING_ACCOUNT_MAPPINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
+    sql: SQL_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
+    bind_count: 1,
+};
+
+/// Payment-batch reads. Each kind carries the exact retired inline SELECT and
+/// the same positional binds; the caller executes it on its open unit.
+pub const RD_PAYMENT_BATCH_DUPLICATE: &str = "people_payroll_rd_payment_batch_duplicate";
+const READ_PAYMENT_BATCH_DUPLICATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_DUPLICATE,
+    sql: "SELECT id FROM hr_payment_batches WHERE company_id=? AND source_type=? AND source_id=? AND status NOT IN ('cancelled') LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYMENT_BATCH_SOURCE: &str = "people_payroll_rd_payment_batch_source";
+const READ_PAYMENT_BATCH_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_SOURCE,
+    sql: "SELECT id,status,currency FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_POSTED: &str = "people_payroll_rd_payment_batch_posted";
+const READ_PAYMENT_BATCH_POSTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_POSTED,
+    sql: "SELECT id,engagement_id,net_minor,currency,input_snapshot_json FROM hr_payroll_items WHERE run_id=? AND net_minor>0 AND status='posted' ORDER BY engagement_id",
+    bind_count: 1,
+};
+pub const RD_PAYMENT_BATCH_RETRY: &str = "people_payroll_rd_payment_batch_retry";
+const READ_PAYMENT_BATCH_RETRY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_RETRY,
+    sql: "SELECT source_type,source_id,status,version FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_FAILED_COUNT: &str = "people_payroll_rd_payment_batch_failed_count";
+const READ_PAYMENT_BATCH_FAILED_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_FAILED_COUNT,
+    sql: "SELECT COUNT(*) count FROM hr_payment_batch_items WHERE batch_id=? AND status='failed'",
+    bind_count: 1,
+};
+pub const RD_PAYMENT_BATCH_APPROVE: &str = "people_payroll_rd_payment_batch_approve";
+const READ_PAYMENT_BATCH_APPROVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_APPROVE,
+    sql: "SELECT status,version,source_type,created_by,retry_requested_by FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_EXPORT: &str = "people_payroll_rd_payment_batch_export";
+const READ_PAYMENT_BATCH_EXPORT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_EXPORT,
+    sql: "SELECT id,status,version,source_type,source_id,format_code,retry_requested_by FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_EXPORT_ITEMS: &str = "people_payroll_rd_payment_batch_export_items";
+const READ_PAYMENT_BATCH_EXPORT_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_EXPORT_ITEMS,
+    sql: "SELECT id,reference,person_id,payee_name,amount_minor,currency,status FROM hr_payment_batch_items WHERE batch_id=? AND status=? ORDER BY reference",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_EXPORT_POSTED: &str = "people_payroll_rd_payment_batch_export_posted";
+const READ_PAYMENT_BATCH_EXPORT_POSTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_EXPORT_POSTED,
+    sql: "SELECT id,engagement_id,net_minor,currency,input_snapshot_json FROM hr_payroll_items WHERE run_id=? AND status='posted' AND ?=('PAY-'||?||'-'||id)",
+    bind_count: 3,
+};
+pub const RD_PAYMENT_BATCH_CONFIRM: &str = "people_payroll_rd_payment_batch_confirm";
+const READ_PAYMENT_BATCH_CONFIRM: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_CONFIRM,
+    sql: "SELECT id,status,version,source_type,source_id,currency,bank_account_id FROM hr_payment_batches WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYMENT_BATCH_CONFIRM_ITEMS: &str = "people_payroll_rd_payment_batch_confirm_items";
+const READ_PAYMENT_BATCH_CONFIRM_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_CONFIRM_ITEMS,
+    sql: "SELECT id,reference,status,amount_minor,engagement_id FROM hr_payment_batch_items WHERE batch_id=?",
+    bind_count: 1,
+};
+pub const RD_PAYMENT_BATCH_CONFIRM_ITEM: &str = "people_payroll_rd_payment_batch_confirm_item";
+const READ_PAYMENT_BATCH_CONFIRM_ITEM: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_CONFIRM_ITEM,
+    sql: "SELECT id,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? AND engagement_id=? AND net_minor=?",
+    bind_count: 3,
+};
+pub const RD_PAYMENT_BATCH_FILE: &str = "people_payroll_rd_payment_batch_file";
+const READ_PAYMENT_BATCH_FILE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYMENT_BATCH_FILE,
+    sql: "SELECT file_key,file_checksum FROM hr_payment_batches WHERE id=? AND company_id=? AND status IN ('exported','partially_settled','settled')",
+    bind_count: 2,
+};
+
+/// Payroll-run, correction and review reads moved from the compatibility
+/// adapter. Each kind keeps the exact retired SELECT and bind order.
+pub const RD_PAYROLL_ACCRUAL_RUN: &str = "people_payroll_rd_payroll_accrual_run";
+const READ_PAYROLL_ACCRUAL_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCRUAL_RUN,
+    sql: "SELECT r.*, COUNT(i.id) item_count, COUNT(i.id) FILTER (WHERE i.status NOT IN ('calculated','approved','posted')) invalid_items FROM hr_payroll_runs r LEFT JOIN hr_payroll_items i ON i.run_id=r.id WHERE r.id=? AND r.company_id=? GROUP BY r.id",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ACCRUAL_ITEMS: &str = "people_payroll_rd_payroll_accrual_items";
+const READ_PAYROLL_ACCRUAL_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCRUAL_ITEMS,
+    sql: "SELECT id,worker_type,gross_minor,deductions_minor,employer_cost_minor,net_minor,input_snapshot_json,result_json FROM hr_payroll_items WHERE run_id=? ORDER BY id",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_APPROVE_RUN: &str = "people_payroll_rd_payroll_approve_run";
+const READ_PAYROLL_APPROVE_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_APPROVE_RUN,
+    sql: "SELECT submitted_by FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_CORRECTION_RUN: &str = "people_payroll_rd_payroll_correction_run";
+const READ_PAYROLL_CORRECTION_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CORRECTION_RUN,
+    sql: "SELECT id,status,version,revision,input_digest,totals_json FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_CORRECTION_DETAIL: &str = "people_payroll_rd_payroll_correction_detail";
+const READ_PAYROLL_CORRECTION_DETAIL: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CORRECTION_DETAIL,
+    sql: "SELECT c.*,r.status run_status,r.version current_run_version,r.revision current_run_revision,r.input_digest current_input_digest FROM hr_payroll_corrections c JOIN hr_payroll_runs r ON r.id=c.run_id WHERE c.id=? AND c.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_EXPORT_RUN: &str = "people_payroll_rd_payroll_export_run";
+const READ_PAYROLL_EXPORT_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_EXPORT_RUN,
+    sql: "SELECT id,status,revision,input_digest,currency,period_start,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_EXPORT_EXISTING: &str = "people_payroll_rd_payroll_export_existing";
+const READ_PAYROLL_EXPORT_EXISTING: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_EXPORT_EXISTING,
+    sql: "SELECT checksum_sha256 FROM hr_payroll_review_exports WHERE run_id=? AND run_revision=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_REVIEW_ITEMS: &str = "people_payroll_rd_payroll_review_items";
+const READ_PAYROLL_REVIEW_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_REVIEW_ITEMS,
+    sql: "SELECT p.legal_name,i.worker_type,i.gross_minor,i.deductions_minor,i.employer_cost_minor,i.net_minor,i.currency,i.input_snapshot_json FROM hr_payroll_items i JOIN hr_engagements e ON e.id=i.engagement_id JOIN hr_people p ON p.id=e.person_id WHERE i.run_id=? ORDER BY p.legal_name",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_REVIEW_FILE: &str = "people_payroll_rd_payroll_review_file";
+const READ_PAYROLL_REVIEW_FILE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_REVIEW_FILE,
+    sql: "SELECT e.file_key,e.checksum_sha256 FROM hr_payroll_review_exports e JOIN hr_payroll_runs r ON r.id=e.run_id WHERE e.run_id=? AND e.run_revision=? AND r.company_id=?",
+    bind_count: 3,
+};
+
+/// Payroll-readiness reads moved from the compatibility adapter. The exact
+/// SELECT, predicates and bind order are preserved.
+pub const RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS: &str = "people_payroll_rd_payroll_cost_evidence_engagements";
+const READ_PAYROLL_COST_EVIDENCE_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS,
+    sql: "SELECT e.id,e.start_date,e.end_date,p.id person_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_SOURCE_CURRENT: &str = "people_payroll_rd_payroll_source_current";
+const READ_PAYROLL_SOURCE_CURRENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_CURRENT,
+    sql: "SELECT e.id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) ORDER BY e.id",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_SOURCE_GROUP: &str = "people_payroll_rd_payroll_source_group";
+const READ_PAYROLL_SOURCE_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_GROUP,
+    sql: "SELECT overtime_multiplier_bps,proration_method FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SOURCE_ENGAGEMENT: &str = "people_payroll_rd_payroll_source_engagement";
+const READ_PAYROLL_SOURCE_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_ENGAGEMENT,
+    sql: "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id FROM hr_engagements e WHERE e.id=? AND e.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SOURCE_FRESH_RUN: &str = "people_payroll_rd_payroll_source_fresh_run";
+const READ_PAYROLL_SOURCE_FRESH_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_FRESH_RUN,
+    sql: "SELECT id,company_id,pay_group_id,country_pack_id,scope_engagement_id,period_start,period_end,pay_date,currency,mode,status,version,revision,input_digest,submitted_by,submitted_digest,adjustment_of_run_id FROM hr_payroll_runs WHERE id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_SOURCE_GUARDS_RUN: &str = "people_payroll_rd_payroll_source_guards_run";
+const READ_PAYROLL_SOURCE_GUARDS_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_GUARDS_RUN,
+    sql: "SELECT id,company_id,pay_group_id,country_pack_id,pay_date,mode,period_start,period_end,currency,scope_engagement_id,adjustment_of_run_id FROM hr_payroll_runs WHERE id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_READINESS_RUN: &str = "people_payroll_rd_payroll_readiness_run";
+const READ_PAYROLL_READINESS_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_RUN,
+    sql: "SELECT id,company_id,pay_group_id,country_pack_id,scope_engagement_id,period_start,period_end,pay_date,currency,mode,status,version,revision,input_digest,submitted_by,submitted_digest,adjustment_of_run_id FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_READINESS_TODAY: &str = "people_payroll_rd_payroll_readiness_today";
+const READ_PAYROLL_READINESS_TODAY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_TODAY,
+    sql: "SELECT timezone FROM hr_pay_groups WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SUBMIT_REVIEW_RUN: &str = "people_payroll_rd_payroll_submit_review_run";
+const READ_PAYROLL_SUBMIT_REVIEW_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUBMIT_REVIEW_RUN,
+    sql: "SELECT id,status,version,input_digest FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SCHEDULE_GROUP: &str = "people_payroll_rd_payroll_schedule_group";
+const READ_PAYROLL_SCHEDULE_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SCHEDULE_GROUP,
+    sql: "SELECT id,frequency,timezone,currency,schedule_enabled,pay_delay_days,schedule_anchor_date,schedule_version FROM hr_pay_groups WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_SCHEDULE_EXISTING: &str = "people_payroll_rd_payroll_schedule_existing";
+const READ_PAYROLL_SCHEDULE_EXISTING: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SCHEDULE_EXISTING,
+    sql: "SELECT id FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND period_start=? AND period_end=? AND mode!='final_pay' AND adjustment_of_run_id IS NULL AND status!='cancelled' LIMIT 1",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_READINESS_EMPLOYEES: &str = "people_payroll_rd_payroll_readiness_employees";
+const READ_PAYROLL_READINESS_EMPLOYEES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_EMPLOYEES,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?)",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_READINESS_CONTRACTORS: &str = "people_payroll_rd_payroll_readiness_contractors";
+const READ_PAYROLL_READINESS_CONTRACTORS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_CONTRACTORS,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_READINESS_PENDING_TIME: &str = "people_payroll_rd_payroll_readiness_pending_time";
+const READ_PAYROLL_READINESS_PENDING_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_PENDING_TIME,
+    sql: "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')",
+    bind_count: 4,
+};
+
+/// People evaluation reads moved from the compatibility adapter.
+pub const RD_EVALUATION_DEFINITIONS: &str = "people_payroll_rd_evaluation_definitions";
+const READ_EVALUATION_DEFINITIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DEFINITIONS,
+    sql: "SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE company_id=? ORDER BY kind,id",
+    bind_count: 1,
+};
+pub const RD_EVALUATION_ASSESSMENTS: &str = "people_payroll_rd_evaluation_assessments";
+const READ_EVALUATION_ASSESSMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ASSESSMENTS,
+    sql: "SELECT * FROM hr_evaluation_assessments WHERE company_id=? AND cycle_id=? AND period_start<=? ORDER BY period_start,id",
+    bind_count: 3,
+};
+pub const RD_EVALUATION_EVIDENCE_PROJECTION: &str = "people_payroll_rd_evaluation_evidence_projection";
+const READ_EVALUATION_EVIDENCE_PROJECTION: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_EVIDENCE_PROJECTION,
+    sql: "SELECT id,observed_on FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_DETAIL_EVIDENCE: &str = "people_payroll_rd_evaluation_detail_evidence";
+const READ_EVALUATION_DETAIL_EVIDENCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DETAIL_EVIDENCE,
+    sql: "SELECT id,source_type,source_id,description,observed_on,created_by,created_at FROM hr_evaluation_evidence WHERE assessment_id=? AND company_id=? ORDER BY created_at,id",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_DETAIL_HISTORY: &str = "people_payroll_rd_evaluation_detail_history";
+const READ_EVALUATION_DETAIL_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DETAIL_HISTORY,
+    sql: "SELECT version,status,content_json,actor_id,reason,created_at,period_start,period_end,role_id,role_version FROM hr_evaluation_assessment_history WHERE id=? AND company_id=? ORDER BY version DESC",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_DETAIL_SALARY: &str = "people_payroll_rd_evaluation_detail_salary";
+const READ_EVALUATION_DETAIL_SALARY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DETAIL_SALARY,
+    sql: "SELECT d.id,d.compensation_id,d.version,d.status,d.reason,d.review_reason,d.created_by,d.approved_by,d.previous_json,d.proposed_json,c.effective_from,c.base_amount_minor,c.hourly_rate_minor,c.daily_rate_minor FROM hr_evaluation_compensation_drafts d JOIN hr_compensation_revisions c ON c.id=d.compensation_id WHERE d.assessment_id=? AND d.company_id=? ORDER BY d.created_at DESC",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_EVIDENCE_BY_ID: &str = "people_payroll_rd_evaluation_evidence_by_id";
+const READ_EVALUATION_EVIDENCE_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_EVIDENCE_BY_ID,
+    sql: "SELECT * FROM hr_evaluation_evidence WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_ENGAGEMENT: &str = "people_payroll_rd_evaluation_engagement";
+const READ_EVALUATION_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ENGAGEMENT,
+    sql: "SELECT pay_group_id,status FROM hr_engagements WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_LAST_RUN: &str = "people_payroll_rd_evaluation_last_run";
+const READ_EVALUATION_LAST_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_LAST_RUN,
+    sql: "SELECT period_end FROM hr_payroll_runs WHERE company_id=? AND pay_group_id=? AND status IN ('approved','posted') ORDER BY period_end DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_COMPENSATION_DRAFT: &str = "people_payroll_rd_evaluation_compensation_draft";
+const READ_EVALUATION_COMPENSATION_DRAFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_COMPENSATION_DRAFT,
+    sql: "SELECT d.*,c.engagement_id,c.effective_from,c.version compensation_version FROM hr_evaluation_compensation_drafts d JOIN hr_compensation_revisions c ON c.id=d.compensation_id WHERE d.id=? AND d.company_id=?",
+    bind_count: 2,
+};
+pub const RD_EVALUATION_COMPENSATION_DRAFT_BY_ID: &str = "people_payroll_rd_evaluation_compensation_draft_by_id";
+const READ_EVALUATION_COMPENSATION_DRAFT_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_COMPENSATION_DRAFT_BY_ID,
+    sql: "SELECT * FROM hr_evaluation_compensation_drafts WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
+/// Remaining payroll-readiness reads moved from the compatibility adapter.
+pub const RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS: &str = "people_payroll_rd_payroll_cost_evidence_assignments";
+const READ_PAYROLL_COST_EVIDENCE_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS,
+    sql: "SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_COST_EVIDENCE_TIME: &str = "people_payroll_rd_payroll_cost_evidence_time";
+const READ_PAYROLL_COST_EVIDENCE_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_EVIDENCE_TIME,
+    sql: "SELECT work_date,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_COMPENSATION: &str = "people_payroll_rd_payroll_source_compensation";
+const READ_PAYROLL_SOURCE_COMPENSATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_COMPENSATION,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('active','approved') AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_ENTRIES: &str = "people_payroll_rd_payroll_source_entries";
+const READ_PAYROLL_SOURCE_ENTRIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_ENTRIES,
+    sql: "SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_COST_ASSIGNMENTS: &str = "people_payroll_rd_payroll_source_cost_assignments";
+const READ_PAYROLL_SOURCE_COST_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_COST_ASSIGNMENTS,
+    sql: "SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status,version FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id",
+    bind_count: 4,
+};
+pub const RD_PAYROLL_SOURCE_HANDOFFS: &str = "people_payroll_rd_payroll_source_handoffs";
+const READ_PAYROLL_SOURCE_HANDOFFS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_HANDOFFS,
+    sql: "SELECT id,request_id,request_version,minutes,work_date FROM overtime_payroll_handoffs WHERE engagement_id=? AND work_date BETWEEN ? AND ? ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SOURCE_ADVANCES: &str = "people_payroll_rd_payroll_source_advances";
+const READ_PAYROLL_SOURCE_ADVANCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SOURCE_ADVANCES,
+    sql: "SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved') AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?) ORDER BY r.sequence",
+    bind_count: 5,
+};
+pub const RD_PAYROLL_READINESS_MISSING: &str = "people_payroll_rd_payroll_readiness_missing";
+const READ_PAYROLL_READINESS_MISSING: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_MISSING,
+    sql: "SELECT e.id,p.legal_name,p.id person_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=? AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.status IN ('active','approved') AND c.currency=? AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?)) ORDER BY e.id LIMIT 20",
+    bind_count: 10,
+};
+pub const RD_PAYROLL_READINESS_MISSING_OVERTIME: &str = "people_payroll_rd_payroll_readiness_missing_overtime";
+const READ_PAYROLL_READINESS_MISSING_OVERTIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_READINESS_MISSING_OVERTIME,
+    sql: "SELECT p.id person_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id JOIN LATERAL (SELECT c.hourly_rate_minor FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.status IN ('active','approved') AND c.currency=? AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?) ORDER BY c.effective_from DESC LIMIT 1) c ON TRUE WHERE e.company_id=? AND e.pay_group_id=? AND e.employment_type='salaried' AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) AND (?::text IS NULL OR e.id=?) AND COALESCE(c.hourly_rate_minor,0)<=0 AND (EXISTS(SELECT 1 FROM hr_time_entries t WHERE t.engagement_id=e.id AND t.work_date BETWEEN ? AND ? AND t.status='approved' AND t.overtime_hours>0) OR EXISTS(SELECT 1 FROM overtime_payroll_handoffs h WHERE h.engagement_id=e.id AND h.work_date BETWEEN ? AND ? AND h.minutes>0)) ORDER BY e.id LIMIT 20",
+    bind_count: 13,
+};
+
+/// People Payroll compatibility-adapter reads moved to owner plans.
+pub const RD_PAYROLL_COST_ENGAGEMENT: &str = "people_payroll_rd_payroll_cost_engagement";
+const READ_PAYROLL_COST_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_ENGAGEMENT,
+    sql: "SELECT id FROM hr_engagements WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COST_ASSIGNMENTS: &str = "people_payroll_rd_payroll_cost_assignments";
+const READ_PAYROLL_COST_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_ASSIGNMENTS,
+    sql: "SELECT a.id,a.effective_from,a.effective_to,a.branch_id,a.department_id,a.evidence_status,a.source,a.version,v.evidence_ref,v.verified_by,v.created_at verified_at FROM hr_payroll_cost_assignments a LEFT JOIN hr_payroll_cost_assignment_verifications v ON v.assignment_id=a.id WHERE a.engagement_id=? AND a.company_id=? AND a.status='active' ORDER BY a.effective_from,a.id",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COST_ASSIGNMENT_DETAIL: &str = "people_payroll_rd_payroll_cost_assignment_detail";
+const READ_PAYROLL_COST_ASSIGNMENT_DETAIL: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_ASSIGNMENT_DETAIL,
+    sql: "SELECT a.id,a.engagement_id,a.effective_from,a.effective_to,a.branch_id,a.department_id,a.evidence_status,a.source,a.version,e.start_date,e.branch_id current_branch_id,e.department_id current_department_id FROM hr_payroll_cost_assignments a JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COST_HISTORY: &str = "people_payroll_rd_payroll_cost_history";
+const READ_PAYROLL_COST_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COST_HISTORY,
+    sql: "SELECT 1 FROM staff_organization_history WHERE engagement_id=? AND company_id=? LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COMMAND_RECEIPT: &str = "people_payroll_rd_payroll_command_receipt";
+const READ_PAYROLL_COMMAND_RECEIPT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COMMAND_RECEIPT,
+    sql: "SELECT 1 FROM hr_command_receipts WHERE command_id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_PERSON_COMPENSATION: &str = "people_payroll_rd_payroll_person_compensation";
+const READ_PAYROLL_PERSON_COMPENSATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PERSON_COMPENSATION,
+    sql: "SELECT base_amount_minor,hourly_rate_minor,pay_frequency,effective_from AS compensation_effective_from FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (effective_to IS NULL OR effective_to>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY effective_from DESC LIMIT 1",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_PERSON_REVISIONS: &str = "people_payroll_rd_payroll_person_revisions";
+const READ_PAYROLL_PERSON_REVISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PERSON_REVISIONS,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? ORDER BY effective_from DESC,created_at DESC",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_COUNTRY_PACK: &str = "people_payroll_rd_payroll_country_pack";
+const READ_PAYROLL_COUNTRY_PACK: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COUNTRY_PACK,
+    sql: "SELECT status,country_code,version,rules_json,created_by,record_version,source_digest,adapter_id FROM hr_country_packs WHERE id=?",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_POST_RUN: &str = "people_payroll_rd_payroll_post_run";
+const READ_PAYROLL_POST_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_POST_RUN,
+    sql: "SELECT pay_group_id,period_end FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
+pub const RD_PAYROLL_FINAL_PAY_TASK: &str = "people_payroll_rd_payroll_final_pay_task";
+const READ_PAYROLL_FINAL_PAY_TASK: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_FINAL_PAY_TASK,
+    sql: "SELECT t.id,t.version,t.status,t.assignee_id,t.clearance_type,t.case_id,c.person_id,c.definition,e.id engagement_id,e.pay_group_id,e.currency,e.end_date FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE t.id=? AND t.company_id=?",
+    bind_count: 2,
+};
+
+pub const RD_PAYROLL_RECOMMENDED_PAY: &str = "people_payroll_rd_payroll_recommended_pay";
+const READ_PAYROLL_RECOMMENDED_PAY: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_RECOMMENDED_PAY,
+    sql: "SELECT currency,monthly_amount_minor,version FROM (SELECT \"id\",\"company_id\",\"position_id\",\"version\",\"pay_group_id\",\"currency\",\"monthly_amount_minor\",\"created_by\",\"created_at\" FROM position_pay_defaults) position_pay_defaults WHERE company_id=? AND position_id=? ORDER BY version DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_RECOMMENDED_LEAVE: &str = "people_payroll_rd_payroll_recommended_leave";
+const READ_PAYROLL_RECOMMENDED_LEAVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_RECOMMENDED_LEAVE,
+    sql: "SELECT p.name,d.version, max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days, max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days FROM (SELECT \"id\",\"company_id\",\"level_id\",\"version\",\"policy_version_id\",\"created_by\",\"created_at\" FROM level_leave_defaults) d JOIN leave_policy_versions p ON p.id=d.policy_version_id JOIN leave_policy_rules r ON r.policy_version_id=p.id JOIN leave_types t ON t.id=r.leave_type_id WHERE d.company_id=? AND d.level_id=? AND d.version=(SELECT max(x.version) FROM (SELECT \"id\",\"company_id\",\"level_id\",\"version\",\"policy_version_id\",\"created_by\",\"created_at\" FROM level_leave_defaults) x WHERE x.company_id=d.company_id AND x.level_id=d.level_id) GROUP BY p.name,d.version",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_LEAVE_ASSIGNMENT: &str = "people_payroll_rd_payroll_leave_assignment";
+const READ_PAYROLL_LEAVE_ASSIGNMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_LEAVE_ASSIGNMENT,
+    sql: "SELECT p.name,p.version,a.effective_from,a.effective_to FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND a.effective_from<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (a.effective_to IS NULL OR a.effective_to>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) ORDER BY a.effective_from DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_PERSON_ENGAGEMENT: &str = "people_payroll_rd_payroll_person_engagement";
+const READ_PAYROLL_PERSON_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PERSON_ENGAGEMENT,
+    sql: "SELECT id FROM hr_people WHERE id=? AND company_id=? AND status!='archived'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ENGAGEMENT_SCOPED: &str = "people_payroll_rd_payroll_engagement_scoped";
+const READ_PAYROLL_ENGAGEMENT_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ENGAGEMENT_SCOPED,
+    sql: "SELECT e.* FROM hr_engagements e WHERE e.id=? AND e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_COMPENSATION_DRAFT: &str = "people_payroll_rd_payroll_compensation_draft";
+const READ_PAYROLL_COMPENSATION_DRAFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COMPENSATION_DRAFT,
+    sql: "SELECT 1 FROM hr_evaluation_compensation_drafts WHERE compensation_id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_COMPENSATION_SCOPED: &str = "people_payroll_rd_payroll_compensation_scoped";
+const READ_PAYROLL_COMPENSATION_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_COMPENSATION_SCOPED,
+    sql: "SELECT c.*,e.person_id,e.branch_id,e.department_id FROM hr_compensation_revisions c JOIN hr_engagements e ON e.id=c.engagement_id WHERE c.id=? AND e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_ENGAGEMENT_USER_SCOPED: &str = "people_payroll_rd_payroll_engagement_user_scoped";
+const READ_PAYROLL_ENGAGEMENT_USER_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ENGAGEMENT_USER_SCOPED,
+    sql: "SELECT e.*,p.user_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED: &str = "people_payroll_rd_payroll_active_engagement_user_scoped";
+const READ_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED,
+    sql: "SELECT e.*,p.user_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 6,
+};
+pub const RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT: &str = "people_payroll_rd_payroll_advance_request_engagement";
+const READ_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT,
+    sql: "SELECT e.id,e.company_id,e.currency,e.status,e.pay_group_id,p.id person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ADVANCE_ROW: &str = "people_payroll_rd_payroll_advance_row";
+const READ_PAYROLL_ADVANCE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_ROW,
+    sql: "SELECT a.*,p.user_id FROM hr_payroll_advances a JOIN hr_people p ON p.id=a.person_id WHERE a.id=? AND a.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV: &str = "people_payroll_rd_payroll_advance_page_rows_priv";
+const READ_PAYROLL_ADVANCE_PAGE_ROWS_PRIV: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_PAGE_ROWS_PRIV,
+    sql: "SELECT a.*,p.legal_name,e.job_title,e.currency,e.pay_group_id FROM hr_payroll_advances a JOIN hr_people p ON p.id=a.person_id JOIN hr_engagements e ON e.id=a.engagement_id WHERE a.company_id=? AND (TRUE) ORDER BY a.created_at DESC,a.id DESC",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN: &str = "people_payroll_rd_payroll_advance_page_rows_own";
+const READ_PAYROLL_ADVANCE_PAGE_ROWS_OWN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_PAGE_ROWS_OWN,
+    sql: "SELECT a.*,p.legal_name,e.job_title,e.currency,e.pay_group_id FROM hr_payroll_advances a JOIN hr_people p ON p.id=a.person_id JOIN hr_engagements e ON e.id=a.engagement_id WHERE a.company_id=? AND (p.user_id=?) ORDER BY a.created_at DESC,a.id DESC",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ADVANCE_OPTIONS_PRIV: &str = "people_payroll_rd_payroll_advance_options_priv";
+const READ_PAYROLL_ADVANCE_OPTIONS_PRIV: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_OPTIONS_PRIV,
+    sql: "SELECT e.id engagement_id,p.legal_name,e.currency,e.pay_group_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.status IN ('active','suspended') AND e.pay_group_id IS NOT NULL AND p.status='active' AND TRUE ORDER BY p.legal_name,e.id",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_ADVANCE_OPTIONS_OWN: &str = "people_payroll_rd_payroll_advance_options_own";
+const READ_PAYROLL_ADVANCE_OPTIONS_OWN: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ADVANCE_OPTIONS_OWN,
+    sql: "SELECT e.id engagement_id,p.legal_name,e.currency,e.pay_group_id FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.status IN ('active','suspended') AND e.pay_group_id IS NOT NULL AND p.status='active' AND p.user_id=? ORDER BY p.legal_name,e.id",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_CALC_COMPENSATION: &str = "people_payroll_rd_payroll_calc_compensation";
+const READ_PAYROLL_CALC_COMPENSATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_COMPENSATION,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('active','approved') AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_CALC_TIME: &str = "people_payroll_rd_payroll_calc_time";
+const READ_PAYROLL_CALC_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_TIME,
+    sql: "SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND work_date BETWEEN ? AND ? AND status='approved' ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_CALC_HANDOFFS: &str = "people_payroll_rd_payroll_calc_handoffs";
+const READ_PAYROLL_CALC_HANDOFFS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_HANDOFFS,
+    sql: "SELECT id,request_id,request_version,minutes,work_date FROM overtime_payroll_handoffs WHERE engagement_id=? AND work_date BETWEEN ? AND ? ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_CALC_COST_ASSIGNMENTS: &str = "people_payroll_rd_payroll_calc_cost_assignments";
+const READ_PAYROLL_CALC_COST_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_COST_ASSIGNMENTS,
+    sql: "SELECT id,effective_from,effective_to,branch_id,department_id,evidence_status,version FROM hr_payroll_cost_assignments WHERE engagement_id=? AND company_id=? AND status='active' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from,id",
+    bind_count: 4,
+};
+
+pub const RD_PAYROLL_CALC_ADVANCE_REPAYMENTS: &str = "people_payroll_rd_payroll_calc_advance_repayments";
+const READ_PAYROLL_CALC_ADVANCE_REPAYMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CALC_ADVANCE_REPAYMENTS,
+    sql: "SELECT r.id,r.version,r.amount_minor,r.due_period_start,r.due_period_end,a.reason FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id WHERE r.company_id=? AND a.engagement_id=? AND a.status='approved' AND r.status IN ('open','reserved') AND r.due_period_start<=? AND r.due_period_end>=? AND (r.payroll_run_id IS NULL OR r.payroll_run_id=?) ORDER BY r.sequence",
+    bind_count: 5,
+};
+
+pub const RD_PAYROLL_RUNS_OPEN_COUNT: &str = "people_payroll_rd_payroll_runs_open_count";
+const READ_PAYROLL_RUNS_OPEN_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_RUNS_OPEN_COUNT,
+    sql: "SELECT COUNT(*) AS count FROM hr_payroll_runs WHERE company_id=? AND status IN ('draft','calculating','preview')",
+    bind_count: 1,
+};
+pub const RD_PAYROLL_TIME_ENTRY_SCOPED: &str = "people_payroll_rd_payroll_time_entry_scoped";
+const READ_PAYROLL_TIME_ENTRY_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_TIME_ENTRY_SCOPED,
+    sql: "SELECT t.*,e.start_date,e.end_date FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE t.id=? AND t.company_id=? AND t.submitted_by=? AND e.status='active' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)",
+    bind_count: 7,
+};
+pub const RD_PAYROLL_ACCOUNT_MAPPING_APPROVED: &str = "people_payroll_rd_payroll_account_mapping_approved";
+const READ_PAYROLL_ACCOUNT_MAPPING_APPROVED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCOUNT_MAPPING_APPROVED,
+    sql: "SELECT id,chart_id,accounts_json,version FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID: &str = "people_payroll_rd_payroll_account_mapping_approved_id";
+const READ_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID,
+    sql: "SELECT id,chart_id,accounts_json,version FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' AND id=? ORDER BY created_at DESC LIMIT 1",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_ACTIVE_PAY_GROUP: &str = "people_payroll_rd_payroll_active_pay_group";
+const READ_PAYROLL_ACTIVE_PAY_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACTIVE_PAY_GROUP,
+    sql: "SELECT id,currency FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'",
+    bind_count: 2,
+};
+pub const RD_PAYROLL_ACCOUNT_MAPPING_ROW: &str = "people_payroll_rd_payroll_account_mapping_row";
+const READ_PAYROLL_ACCOUNT_MAPPING_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_ACCOUNT_MAPPING_ROW,
+    sql: "SELECT id,pay_group_id,created_by,status,version FROM hr_payroll_account_mappings WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
+pub const RD_PAYROLL_SUMMARY_PEOPLE: &str = "people_payroll_rd_payroll_summary_people";
+const READ_PAYROLL_SUMMARY_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_PEOPLE,
+    sql: "SELECT COUNT(DISTINCT p.id) AS count FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND p.status!='archived' AND p.merged_into_id IS NULL",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SUMMARY_ACTIVE: &str = "people_payroll_rd_payroll_summary_active";
+const READ_PAYROLL_SUMMARY_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_ACTIVE,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND e.status='active'",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SUMMARY_CONTRACTOR: &str = "people_payroll_rd_payroll_summary_contractor";
+const READ_PAYROLL_SUMMARY_CONTRACTOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_CONTRACTOR,
+    sql: "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND e.worker_type='contractor' AND e.status='active'",
+    bind_count: 3,
+};
+pub const RD_PAYROLL_SUMMARY_PENDING_LEAVE: &str = "people_payroll_rd_payroll_summary_pending_leave";
+const READ_PAYROLL_SUMMARY_PENDING_LEAVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_SUMMARY_PENDING_LEAVE,
+    sql: "SELECT COUNT(*) AS count FROM leave_requests e WHERE e.company_id=? AND (CASE ? WHEN 'department' THEN e.department_id WHEN 'branch' THEN e.branch_id ELSE e.company_id END)=? AND e.state='pending_approval' AND (?=1 OR e.created_by=?)",
+    bind_count: 5,
+};
+
+pub const RD_LIFECYCLE_POSITION_TASK: &str = "people_payroll_rd_lifecycle_position_task";
+const READ_LIFECYCLE_POSITION_TASK: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_POSITION_TASK,
+    sql: "SELECT 1 FROM people_preparation_tasks WHERE company_id=? AND position_id=? AND kind='position' AND status='completed'",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_ACTIVE_CASE: &str = "people_payroll_rd_lifecycle_active_case";
+const READ_LIFECYCLE_ACTIVE_CASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ACTIVE_CASE,
+    sql: "SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND kind IN ('onboarding','transfer') AND status IN ('scheduled','completed') AND id<>?",
+    bind_count: 3,
+};
+
+pub const RD_LIFECYCLE_LEGACY_CASE_ROW: &str = "people_payroll_rd_lifecycle_legacy_case_row";
+const READ_LIFECYCLE_LEGACY_CASE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_LEGACY_CASE_ROW,
+    sql: "SELECT c.id,c.version,c.status,c.kind,c.effective_at,e.branch_id,e.department_id FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND c.person_id=? AND c.workflow='legacy' AND c.status IN ('waiting_it','pending_review','scheduled')",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_ACCESS_PACKAGES: &str = "people_payroll_rd_lifecycle_access_packages";
+const READ_LIFECYCLE_ACCESS_PACKAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ACCESS_PACKAGES,
+    sql: "SELECT * FROM people_access_packages WHERE company_id=? ORDER BY definition->>'name',id",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_SETTINGS: &str = "people_payroll_rd_lifecycle_settings";
+const READ_LIFECYCLE_SETTINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_SETTINGS,
+    sql: "SELECT version,definition FROM people_lifecycle_settings WHERE company_id=?",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_ACTIVE_PEOPLE: &str = "people_payroll_rd_lifecycle_active_people";
+const READ_LIFECYCLE_ACTIVE_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ACTIVE_PEOPLE,
+    sql: "SELECT DISTINCT p.id,p.legal_name name FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.status='active' AND e.worker_type='employee' AND e.status='active' ORDER BY p.legal_name,p.id",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PACKAGE_ENGAGEMENTS: &str = "people_payroll_rd_lifecycle_package_engagements";
+const READ_LIFECYCLE_PACKAGE_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PACKAGE_ENGAGEMENTS,
+    sql: "SELECT e.id,e.version,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id JOIN people_position_packages b ON b.company_id=e.company_id AND b.position_id=e.position_id WHERE b.company_id=? AND b.package_id=? AND e.status!='ended' ORDER BY e.id",
+    bind_count: 2,
+};
+
+pub const RD_LIFECYCLE_ROSTER: &str = "people_payroll_rd_lifecycle_roster";
+const READ_LIFECYCLE_ROSTER: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ROSTER,
+    sql: "SELECT p.id,p.legal_name \"name\",e.id \"engagementId\",e.position_id \"positionId\",e.manager_person_id \"managerPersonId\",e.status FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND (e.status!='ended' OR EXISTS(SELECT 1 FROM people_lifecycle_cases lc WHERE lc.engagement_id=e.id AND lc.company_id=e.company_id)) AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY p.legal_name,e.id",
+    bind_count: 5,
+};
+pub const RD_LIFECYCLE_PACKAGE_REVISIONS: &str = "people_payroll_rd_lifecycle_package_revisions";
+const READ_LIFECYCLE_PACKAGE_REVISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PACKAGE_REVISIONS,
+    sql: "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? ORDER BY revision",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_PACKAGE_ROW: &str = "people_payroll_rd_lifecycle_package_row";
+const READ_LIFECYCLE_PACKAGE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PACKAGE_ROW,
+    sql: "SELECT version,definition FROM people_access_packages WHERE company_id=? AND id=?",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_ENGAGEMENT_PERSON: &str = "people_payroll_rd_lifecycle_engagement_person";
+const READ_LIFECYCLE_ENGAGEMENT_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ENGAGEMENT_PERSON,
+    sql: "SELECT e.*,p.legal_name,p.user_id,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.person_id=? AND e.company_id=? AND p.merged_into_id IS NULL",
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_REVISION_DEFINITION: &str = "people_payroll_rd_lifecycle_revision_definition";
+const READ_LIFECYCLE_REVISION_DEFINITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_REVISION_DEFINITION,
+    sql: "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?",
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_CASE_ROW: &str = "people_payroll_rd_lifecycle_case_row";
+const READ_LIFECYCLE_CASE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_CASE_ROW,
+    sql: "SELECT * FROM people_lifecycle_cases WHERE company_id=? AND id=?",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_POSITION_PACKAGE: &str = "people_payroll_rd_lifecycle_position_package";
+const READ_LIFECYCLE_POSITION_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_POSITION_PACKAGE,
+    sql: "SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_SETTINGS_DEFINITION: &str = "people_payroll_rd_lifecycle_settings_definition";
+const READ_LIFECYCLE_SETTINGS_DEFINITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_SETTINGS_DEFINITION,
+    sql: "SELECT definition FROM people_lifecycle_settings WHERE company_id=?",
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_MANAGER_USER: &str = "people_payroll_rd_lifecycle_manager_user";
+const READ_LIFECYCLE_MANAGER_USER: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_MANAGER_USER,
+    sql: "SELECT p.user_id FROM hr_engagements e JOIN hr_people p ON p.id=e.manager_person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.status='active' AND p.merged_into_id IS NULL",
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_ENGAGEMENT_STATUS: &str = "people_payroll_rd_lifecycle_engagement_status";
+const READ_LIFECYCLE_ENGAGEMENT_STATUS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_ENGAGEMENT_STATUS,
+    sql: "SELECT e.*,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.company_id=? AND e.id=? AND e.person_id=? AND p.merged_into_id IS NULL",
+    bind_count: 3,
+};
+
+pub const RD_ADJ_ORIGINAL_RUN: &str = "people_payroll_rd_adj_original_run";
+const READ_ADJ_ORIGINAL_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_ORIGINAL_RUN,
+    sql: "SELECT to_jsonb(r)::text source FROM hr_payroll_runs r WHERE id=? AND company_id=? AND status='posted' AND mode='production' AND adjustment_of_run_id IS NULL",
+    bind_count: 2,
+};
+pub const RD_ADJ_ORIGINAL_ITEM: &str = "people_payroll_rd_adj_original_item";
+const READ_ADJ_ORIGINAL_ITEM: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_ORIGINAL_ITEM,
+    sql: "SELECT to_jsonb(i)::text source FROM hr_payroll_items i WHERE id=? AND run_id=? AND status='posted'",
+    bind_count: 2,
+};
+pub const RD_ADJ_ORIGINAL_SLIPS: &str = "people_payroll_rd_adj_original_slips";
+const READ_ADJ_ORIGINAL_SLIPS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_ORIGINAL_SLIPS,
+    sql: "SELECT id,source_digest,export_sha256 FROM hr_issued_payslips WHERE run_id=? AND item_id=? ORDER BY id",
+    bind_count: 2,
+};
+pub const RD_ADJ_EDIT_ROW: &str = "people_payroll_rd_adj_edit_row";
+const READ_ADJ_EDIT_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_EDIT_ROW,
+    sql: "SELECT a.*,r.status,r.submitted_by,r.created_by preparer,r.version,r.pay_date FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id WHERE a.run_id=? AND a.company_id=?",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_RUN: &str = "people_payroll_rd_adj_panel_run";
+const READ_ADJ_PANEL_RUN: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_RUN,
+    sql: "SELECT * FROM hr_payroll_runs WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_REVISIONS: &str = "people_payroll_rd_adj_panel_revisions";
+const READ_ADJ_PANEL_REVISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_REVISIONS,
+    sql: "SELECT revision,taxable_arrears_minor,non_taxable_arrears_minor,time_entries_json,reason,created_at FROM hr_payroll_adjustment_revisions WHERE run_id=? ORDER BY revision",
+    bind_count: 1,
+};
+
+pub const RD_ROSTER_WEEK: &str = "people_payroll_rd_roster_week";
+const READ_ROSTER_WEEK: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_WEEK,
+    sql: "SELECT * FROM people_roster_weeks WHERE company_id=? AND id=?",
+    bind_count: 2,
+};
+pub const RD_ROSTER_SHIFT: &str = "people_payroll_rd_roster_shift";
+const READ_ROSTER_SHIFT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_SHIFT,
+    sql: "SELECT s.*,w.company_id,w.branch_id,w.department_id,w.week_start,w.timezone,w.state week_state FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id WHERE s.id=? AND w.company_id=?",
+    bind_count: 2,
+};
+pub const RD_ROSTER_CAPACITY: &str = "people_payroll_rd_roster_capacity";
+const READ_ROSTER_CAPACITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_CAPACITY,
+    sql: "SELECT count(*)::int n FROM people_roster_assignments WHERE shift_id=? AND state='assigned' AND NOT(id=ANY(?::text[]))",
+    bind_count: 2,
+};
+pub const RD_ROSTER_NOTICE: &str = "people_payroll_rd_roster_notice";
+const READ_ROSTER_NOTICE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_NOTICE,
+    sql: "SELECT user_id FROM hr_people WHERE id=? AND company_id=? AND user_id IS NOT NULL",
+    bind_count: 2,
+};
+pub const RD_ROSTER_REQUEST: &str = "people_payroll_rd_roster_request";
+const READ_ROSTER_REQUEST: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_REQUEST,
+    sql: "SELECT * FROM people_roster_requests WHERE company_id=? AND id=?",
+    bind_count: 2,
+};
+pub const RD_ROSTER_PARTICIPANTS: &str = "people_payroll_rd_roster_participants";
+const READ_ROSTER_PARTICIPANTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_PARTICIPANTS,
+    sql: "SELECT 1 FROM hr_people WHERE id=? AND company_id=? AND iam_same_person(user_id,?,company_id)",
+    bind_count: 3,
+};
+pub const RD_ROSTER_TEMPLATE: &str = "people_payroll_rd_roster_template";
+const READ_ROSTER_TEMPLATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TEMPLATE,
+    sql: "SELECT * FROM people_roster_templates WHERE id=? AND company_id=? AND department_id=?",
+    bind_count: 3,
+};
+pub const RD_ROSTER_TIMEZONE: &str = "people_payroll_rd_roster_timezone";
+const READ_ROSTER_TIMEZONE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TIMEZONE,
+    sql: "SELECT 1 FROM pg_timezone_names WHERE name=?",
+    bind_count: 1,
+};
+pub const RD_ROSTER_WEEK_EXISTS: &str = "people_payroll_rd_roster_week_exists";
+const READ_ROSTER_WEEK_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_WEEK_EXISTS,
+    sql: "SELECT 1 FROM people_roster_weeks WHERE company_id=? AND department_id=? AND week_start=?::date",
+    bind_count: 3,
+};
+pub const RD_ROSTER_TEMPLATE_ACTIVE: &str = "people_payroll_rd_roster_template_active";
+const READ_ROSTER_TEMPLATE_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TEMPLATE_ACTIVE,
+    sql: "SELECT 1 FROM people_roster_templates WHERE id=? AND company_id=? AND department_id=? AND active",
+    bind_count: 3,
+};
+
+pub const RD_ROSTER_TIMES: &str = "people_payroll_rd_roster_times";
+const READ_ROSTER_TIMES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_TIMES,
+    sql: "SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at, (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at, to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD HH24:MI') local_start, to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD HH24:MI') local_end",
+    bind_count: 10,
+};
+pub const RD_ROSTER_ISSUE_TIME: &str = "people_payroll_rd_roster_issue_time";
+const READ_ROSTER_ISSUE_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_ISSUE_TIME,
+    sql: "SELECT to_char(to_timestamp(?::bigint/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') first_day,to_char(to_timestamp((?::bigint-1)/1000.0) AT TIME ZONE ?,'YYYY-MM-DD') last_day",
+    bind_count: 4,
+};
+pub const RD_ROSTER_LEAVE_ISSUE: &str = "people_payroll_rd_roster_leave_issue";
+const READ_ROSTER_LEAVE_ISSUE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_LEAVE_ISSUE,
+    sql: "SELECT l.id FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=? AND l.state='approved' AND coalesce(l.person_id,e.person_id)=? AND EXISTS(SELECT 1 FROM ( SELECT ds.leave_date::date absence_date FROM leave_day_segments ds WHERE ds.request_id=l.id AND ds.company_id=l.company_id UNION ALL SELECT generate_series(l.start_date::date,coalesce(l.end_date::date,l.start_date::date+l.days::int-1),interval '1 day')::date WHERE NOT EXISTS(SELECT 1 FROM leave_day_segments ds WHERE ds.request_id=l.id) ) absence WHERE absence_date<=?::date AND absence_date>=?::date) LIMIT 1",
+    bind_count: 4,
+};
+pub const RD_ROSTER_OVERLAP_ISSUE: &str = "people_payroll_rd_roster_overlap_issue";
+const READ_ROSTER_OVERLAP_ISSUE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_OVERLAP_ISSUE,
+    sql: "SELECT a.id FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id WHERE w.company_id=? AND a.person_id=? AND a.state='assigned' AND s.state='active' AND s.starts_at<? AND s.ends_at>? AND NOT (a.id=ANY(?::text[])) LIMIT 1",
+    bind_count: 5,
+};
+pub const RD_ROSTER_SHIFTS_ACTIVE_ORDER: &str = "people_payroll_rd_roster_shifts_active_order";
+const READ_ROSTER_SHIFTS_ACTIVE_ORDER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_SHIFTS_ACTIVE_ORDER,
+    sql: "SELECT * FROM people_roster_shifts WHERE week_id=? AND state='active' ORDER BY starts_at,id",
+    bind_count: 1,
+};
+pub const RD_ROSTER_SHIFTS_ACTIVE: &str = "people_payroll_rd_roster_shifts_active";
+const READ_ROSTER_SHIFTS_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_SHIFTS_ACTIVE,
+    sql: "SELECT * FROM people_roster_shifts WHERE week_id=? AND state='active'",
+    bind_count: 1,
+};
+pub const RD_ROSTER_REQUEST_PENDING: &str = "people_payroll_rd_roster_request_pending";
+const READ_ROSTER_REQUEST_PENDING: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_REQUEST_PENDING,
+    sql: "SELECT 1 FROM people_roster_requests WHERE company_id=? AND requester_person_id=? AND target_shift_id=? AND state IN ('pending_coworker','pending_manager')",
+    bind_count: 3,
+};
+pub const RD_ROSTER_DATA_WEEKS: &str = "people_payroll_rd_roster_data_weeks";
+const READ_ROSTER_DATA_WEEKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_WEEKS,
+    sql: "SELECT * FROM people_roster_weeks WHERE company_id=? AND department_id=? AND (? OR state='published') AND week_start BETWEEN ?::date AND ?::date ORDER BY week_start",
+    bind_count: 5,
+};
+pub const RD_ROSTER_DATA_SHIFTS: &str = "people_payroll_rd_roster_data_shifts";
+const READ_ROSTER_DATA_SHIFTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_SHIFTS,
+    sql: "SELECT * FROM people_roster_shifts WHERE week_id=ANY(?::text[]) ORDER BY starts_at,name,id",
+    bind_count: 1,
+};
+pub const RD_ROSTER_DATA_ASSIGNMENTS: &str = "people_payroll_rd_roster_data_assignments";
+const READ_ROSTER_DATA_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_ASSIGNMENTS,
+    sql: "SELECT a.*,p.legal_name person_name FROM people_roster_assignments a JOIN hr_people p ON p.id=a.person_id JOIN people_roster_shifts s ON s.id=a.shift_id WHERE s.week_id=ANY(?::text[]) AND a.state='assigned' ORDER BY p.legal_name",
+    bind_count: 1,
+};
+pub const RD_ROSTER_DATA_TEMPLATES: &str = "people_payroll_rd_roster_data_templates";
+const READ_ROSTER_DATA_TEMPLATES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_TEMPLATES,
+    sql: "SELECT * FROM people_roster_templates WHERE company_id=? AND department_id=? ORDER BY start_time,name",
+    bind_count: 2,
+};
+pub const RD_ROSTER_DATA_REQUESTS: &str = "people_payroll_rd_roster_data_requests";
+const READ_ROSTER_DATA_REQUESTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_REQUESTS,
+    sql: "SELECT r.*,p.legal_name requester_name,c.legal_name coworker_name FROM people_roster_requests r JOIN hr_people p ON p.id=r.requester_person_id LEFT JOIN hr_people c ON c.id=r.coworker_person_id WHERE r.company_id=? AND r.department_id=? AND (? OR r.requester_person_id=? OR r.coworker_person_id=?) ORDER BY r.created_at DESC LIMIT 200",
+    bind_count: 5,
+};
+pub const RD_ROSTER_DATA_ASSIGNMENT: &str = "people_payroll_rd_roster_data_assignment";
+const READ_ROSTER_DATA_ASSIGNMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_ASSIGNMENT,
+    sql: "SELECT a.*,p.legal_name person_name FROM people_roster_assignments a JOIN hr_people p ON p.id=a.person_id WHERE a.id=?",
+    bind_count: 1,
+};
+pub const RD_ROSTER_DATA_HISTORY: &str = "people_payroll_rd_roster_data_history";
+const READ_ROSTER_DATA_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ROSTER_DATA_HISTORY,
+    sql: "SELECT h.id,h.record_id,h.action,h.reason,h.created_at,COALESCE(p.legal_name,'Roster manager') actor_name FROM people_roster_history h LEFT JOIN hr_people p ON p.user_id=h.actor_id AND p.company_id=h.company_id AND p.merged_into_id IS NULL WHERE h.company_id=? AND h.department_id=? AND ((? AND (h.week_id=? OR h.request_id IS NOT NULL)) OR h.request_id IN (SELECT id FROM people_roster_requests WHERE company_id=? AND (requester_person_id=? OR coworker_person_id=?))) ORDER BY h.created_at DESC LIMIT 60",
+    bind_count: 7,
+};
+
+pub const RD_ADJ_INPUTS_ROW: &str = "people_payroll_rd_adj_inputs_row";
+const READ_ADJ_INPUTS_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_INPUTS_ROW,
+    sql: "SELECT a.*,v.id revision_id,v.taxable_arrears_minor,v.non_taxable_arrears_minor,v.social_security_wage_minor,v.time_entries_json,v.reason,v.evidence_ref FROM hr_payroll_adjustments a JOIN hr_payroll_adjustment_revisions v ON v.run_id=a.run_id AND v.revision=a.source_revision WHERE a.run_id=? AND a.company_id=? AND a.active",
+    bind_count: 2,
+};
+pub const RD_ADJ_PRIOR_ADJUSTMENTS: &str = "people_payroll_rd_adj_prior_adjustments";
+const READ_ADJ_PRIOR_ADJUSTMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PRIOR_ADJUSTMENTS,
+    sql: "SELECT a.run_id,i.result_json,r.input_digest FROM hr_payroll_adjustments a JOIN hr_payroll_runs r ON r.id=a.run_id JOIN hr_payroll_items i ON i.run_id=r.id WHERE a.original_item_id=? AND r.status='posted' AND r.id<>? ORDER BY r.pay_date,r.id",
+    bind_count: 2,
+};
+pub const RD_ADJ_SOURCE_FRESH_ROW: &str = "people_payroll_rd_adj_source_fresh_row";
+const READ_ADJ_SOURCE_FRESH_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_SOURCE_FRESH_ROW,
+    sql: "SELECT input_snapshot_json FROM hr_payroll_items WHERE run_id=?",
+    bind_count: 1,
+};
+pub const RD_ADJ_PANEL_ADJUSTMENTS: &str = "people_payroll_rd_adj_panel_adjustments";
+const READ_ADJ_PANEL_ADJUSTMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_ADJUSTMENTS,
+    sql: "SELECT r.id,r.status,r.pay_date,r.version,a.source_ref FROM hr_payroll_runs r JOIN hr_payroll_adjustments a ON a.run_id=r.id WHERE a.original_run_id=? AND a.company_id=? ORDER BY r.created_at,r.id",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_SOURCE: &str = "people_payroll_rd_adj_panel_source";
+const READ_ADJ_PANEL_SOURCE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_SOURCE,
+    sql: "SELECT a.*,v.taxable_arrears_minor,v.non_taxable_arrears_minor,v.social_security_wage_minor,v.time_entries_json,v.reason,v.evidence_ref FROM hr_payroll_adjustments a JOIN hr_payroll_adjustment_revisions v ON v.run_id=a.run_id AND v.revision=a.source_revision WHERE a.run_id=? AND a.company_id=?",
+    bind_count: 2,
+};
+pub const RD_ADJ_PANEL_TIME_OPTIONS: &str = "people_payroll_rd_adj_panel_time_options";
+const READ_ADJ_PANEL_TIME_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_PANEL_TIME_OPTIONS,
+    sql: "SELECT t.id,t.engagement_id,t.work_date,t.overtime_hours,p.legal_name FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id JOIN hr_people p ON p.id=e.person_id JOIN hr_payroll_items i ON i.engagement_id=e.id AND i.run_id=? WHERE t.company_id=? AND t.status='approved' AND t.regular_hours=0 AND t.overtime_hours>0 AND t.work_date BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(i.input_snapshot_json::jsonb->'hours'->'entries') old WHERE old->>'id'=t.id) AND NOT EXISTS(SELECT 1 FROM hr_payroll_adjustment_time_claims c WHERE c.time_entry_id=t.id AND c.active) ORDER BY t.work_date,t.id",
+    bind_count: 4,
+};
+
+pub const RD_ADJ_TIME_SOURCES: &str = "people_payroll_rd_adj_time_sources";
+const READ_ADJ_TIME_SOURCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_TIME_SOURCES,
+    sql: "SELECT id,version,work_date,regular_hours,overtime_hours,cost_assignment_id,cost_branch_id,cost_department_id FROM hr_time_entries WHERE engagement_id=? AND company_id=? AND status='approved' AND id=ANY(?::text[]) ORDER BY id",
+    bind_count: 3,
+};
+pub const RD_ADJ_INPUTS_ENGAGEMENT: &str = "people_payroll_rd_adj_inputs_engagement";
+const READ_ADJ_INPUTS_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ADJ_INPUTS_ENGAGEMENT,
+    sql: "SELECT id,version,person_id,worker_type,employment_type,start_date,end_date,job_title,branch_id,department_id FROM hr_engagements WHERE id=? AND company_id=? AND status IN ('active','ended')",
+    bind_count: 2,
+};
+
+pub const RD_EVAL_WORKSPACE_WAGES: &str = "people_payroll_rd_eval_workspace_wages";
+const READ_EVAL_WORKSPACE_WAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVAL_WORKSPACE_WAGES,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?) ORDER BY effective_from DESC",
+    bind_count: 3,
+};
+pub const RD_EVAL_DETAIL_SALARY: &str = "people_payroll_rd_eval_detail_salary";
+const READ_EVAL_DETAIL_SALARY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVAL_DETAIL_SALARY,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status IN ('approved','superseded') ORDER BY effective_from DESC",
+    bind_count: 1,
+};
+pub const RD_EVAL_DRAFT_WAGES: &str = "people_payroll_rd_eval_draft_wages";
+const READ_EVAL_DRAFT_WAGES: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVAL_DRAFT_WAGES,
+    sql: "SELECT * FROM hr_compensation_revisions WHERE engagement_id=? AND status='approved' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",
+    bind_count: 3,
+};
+
+/// Native successors of the retired r23 TypeScript read-tail fragments. Each
+/// keeps the exact retired literal and positional binds; the caller executes
+/// the planned statement on its own already-open unit.
+pub const RD_DEPARTMENT_OVERRIDE_APPROVER_NAME: &str = "people_payroll_rd_department_override_approver_name";
+const READ_DEPARTMENT_OVERRIDE_APPROVER_NAME: NativeReadStatement = NativeReadStatement {
+    kind: RD_DEPARTMENT_OVERRIDE_APPROVER_NAME,
+    sql: "SELECT legal_name FROM hr_people WHERE company_id=? AND iam_same_person(user_id,?,company_id) AND merged_into_id IS NULL LIMIT 1",
+    bind_count: 2,
+};
+pub const RD_PAY_GROUP_IMAGE: &str = "people_payroll_rd_pay_group_image";
+const READ_PAY_GROUP_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAY_GROUP_IMAGE,
+    sql: "SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=?",
+    bind_count: 2,
+};
+pub const RD_PROJECT_WORKER_ENGAGEMENT: &str = "people_payroll_rd_project_worker_engagement";
+const READ_PROJECT_WORKER_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_WORKER_ENGAGEMENT,
+    sql: "SELECT * FROM hr_engagements WHERE id=? AND person_id=? AND company_id=?",
+    bind_count: 3,
+};
+pub const RD_LEAVE_TYPE_ID_COMPANY_EXISTS: &str = "people_payroll_rd_leave_type_id_company_exists";
+const READ_LEAVE_TYPE_ID_COMPANY_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LEAVE_TYPE_ID_COMPANY_EXISTS,
+    sql: "SELECT 1 FROM leave_types WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS: &str = "people_payroll_rd_hr_engagement_id_company_exists";
+const READ_HR_ENGAGEMENT_ID_COMPANY_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS,
+    sql: "SELECT 1 FROM hr_engagements WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+pub const RD_IAM_REVIEW_BY_ID: &str = "people_payroll_rd_iam_review_by_id";
+const READ_IAM_REVIEW_BY_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_REVIEW_BY_ID,
+    sql: "SELECT id,kind,payload,created_by,created_person FROM iam_reviews WHERE id=? AND company_id=?",
+    bind_count: 2,
+};
+
+/// Native successors of the r66 expense, expense-AI, technology-provisioning
+/// and lifecycle-job point reads. Each keeps the exact retired literal and its
+/// positional bind order; callers execute them on their own already-open unit.
+pub const RD_EXPENSE_DECISIONS: &str = "people_payroll_rd_expense_decisions";
+const SQL_EXPENSE_DECISIONS: &str = "SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM expense_decisions d LEFT JOIN hr_people p ON p.user_id=d.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE d.expense_id=? ORDER BY d.created_at DESC";
+const READ_EXPENSE_DECISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_DECISIONS,
+    sql: SQL_EXPENSE_DECISIONS,
+    bind_count: 2,
+};
+pub const RD_EXPENSE_PEOPLE_OPTIONS: &str = "people_payroll_rd_expense_people_options";
+const SQL_EXPENSE_PEOPLE_OPTIONS: &str = "SELECT p.id,p.legal_name,p.user_id,e.branch_id FROM hr_people p JOIN hr_engagements e ON e.id=(SELECT id FROM hr_engagements WHERE person_id=p.id AND status='active' ORDER BY start_date DESC LIMIT 1) WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND (p.user_id=? OR ((?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND ?=1)) ORDER BY p.legal_name";
+const READ_EXPENSE_PEOPLE_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_PEOPLE_OPTIONS,
+    sql: SQL_EXPENSE_PEOPLE_OPTIONS,
+    bind_count: 7,
+};
+pub const RD_EXPENSE_AI_PROPOSALS: &str = "people_payroll_rd_expense_ai_proposals";
+const SQL_EXPENSE_AI_PROPOSALS: &str = "SELECT * FROM expense_ai_proposals WHERE expense_id=? AND company_id=? AND payment_draft_id IS NOT DISTINCT FROM ? ORDER BY created_at DESC LIMIT 5";
+const READ_EXPENSE_AI_PROPOSALS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_PROPOSALS,
+    sql: SQL_EXPENSE_AI_PROPOSALS,
+    bind_count: 3,
+};
+pub const RD_EXPENSE_AI_EXISTING: &str = "people_payroll_rd_expense_ai_existing";
+const SQL_EXPENSE_AI_EXISTING: &str = "SELECT id,state FROM expense_ai_proposals WHERE company_id=? AND expense_id=? AND payment_draft_id IS NOT DISTINCT FROM ? AND stage=? AND source_version=? AND evidence_digest=? AND provider_json=? AND actor_json=? ORDER BY created_at DESC LIMIT 1";
+const READ_EXPENSE_AI_EXISTING: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_EXISTING,
+    sql: SQL_EXPENSE_AI_EXISTING,
+    bind_count: 8,
+};
+pub const RD_EXPENSE_AI_PROPOSAL_ROW: &str = "people_payroll_rd_expense_ai_proposal_row";
+const SQL_EXPENSE_AI_PROPOSAL_ROW: &str = "SELECT * FROM expense_ai_proposals WHERE id=?";
+const READ_EXPENSE_AI_PROPOSAL_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_PROPOSAL_ROW,
+    sql: SQL_EXPENSE_AI_PROPOSAL_ROW,
+    bind_count: 1,
+};
+pub const RD_EXPENSE_AI_LEASE: &str = "people_payroll_rd_expense_ai_lease";
+const SQL_EXPENSE_AI_LEASE: &str = "SELECT 1 FROM expense_ai_proposals WHERE id=? AND state='running' AND lease_token=?";
+const READ_EXPENSE_AI_LEASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_LEASE,
+    sql: SQL_EXPENSE_AI_LEASE,
+    bind_count: 2,
+};
+pub const RD_EXPENSE_AI_QUEUED: &str = "people_payroll_rd_expense_ai_queued";
+const SQL_EXPENSE_AI_QUEUED: &str = "SELECT id FROM expense_ai_proposals WHERE (state='queued' OR (state='running' AND claim_until<?)) AND (?::text IS NULL OR expense_id=?) ORDER BY created_at LIMIT 2";
+const READ_EXPENSE_AI_QUEUED: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXPENSE_AI_QUEUED,
+    sql: SQL_EXPENSE_AI_QUEUED,
+    bind_count: 3,
+};
+/// `people_application_active`'s argument is the retired `$2` and the Company
+/// predicate the retired `$1`, so the wrapper binds `[observedNow, companyId]`.
+pub const RD_TECH_APPLICATIONS: &str = "people_payroll_rd_tech_applications";
+const SQL_TECH_APPLICATIONS: &str = "SELECT ap.*,people_application_active(ap.id,?) active FROM people_applied_packages ap WHERE company_id=? ORDER BY created_at DESC";
+const READ_TECH_APPLICATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_APPLICATIONS,
+    sql: SQL_TECH_APPLICATIONS,
+    bind_count: 2,
+};
+pub const RD_TECH_ACTIVE_APPLICATIONS: &str = "people_payroll_rd_tech_active_applications";
+const SQL_TECH_ACTIVE_APPLICATIONS: &str = "SELECT ap.* FROM people_applied_packages ap WHERE company_id=? AND ended_at IS NULL ORDER BY id";
+const READ_TECH_ACTIVE_APPLICATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_ACTIVE_APPLICATIONS,
+    sql: SQL_TECH_ACTIVE_APPLICATIONS,
+    bind_count: 1,
+};
+pub const RD_TECH_ENGAGEMENT: &str = "people_payroll_rd_tech_engagement";
+const SQL_TECH_ENGAGEMENT: &str = "SELECT e.*,p.legal_name,p.user_id,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.merged_into_id IS NULL";
+const READ_TECH_ENGAGEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_ENGAGEMENT,
+    sql: SQL_TECH_ENGAGEMENT,
+    bind_count: 2,
+};
+pub const RD_TECH_RESTORATION_PLACEMENT: &str = "people_payroll_rd_tech_restoration_placement";
+const SQL_TECH_RESTORATION_PLACEMENT: &str = "SELECT 1 FROM people_lifecycle_cases c WHERE c.company_id=? AND c.engagement_id=? AND c.status='completed' AND c.workflow='placement' AND c.kind IN ('onboarding','transfer') AND c.effective_at>(SELECT max(effective_at) FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL)";
+const READ_TECH_RESTORATION_PLACEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_RESTORATION_PLACEMENT,
+    sql: SQL_TECH_RESTORATION_PLACEMENT,
+    bind_count: 4,
+};
+pub const RD_TECH_POSITION_PACKAGE: &str = "people_payroll_rd_tech_position_package";
+const SQL_TECH_POSITION_PACKAGE: &str = "SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?";
+const READ_TECH_POSITION_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_POSITION_PACKAGE,
+    sql: SQL_TECH_POSITION_PACKAGE,
+    bind_count: 2,
+};
+pub const RD_TECH_PACKAGE_REVISION: &str = "people_payroll_rd_tech_package_revision";
+const SQL_TECH_PACKAGE_REVISION: &str = "SELECT r.definition FROM people_package_revisions r WHERE r.company_id=? AND r.package_id=? AND r.revision=?";
+const READ_TECH_PACKAGE_REVISION: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_PACKAGE_REVISION,
+    sql: SQL_TECH_PACKAGE_REVISION,
+    bind_count: 3,
+};
+pub const RD_TECH_PERSON_IN_PROGRESS: &str = "people_payroll_rd_tech_person_in_progress";
+const SQL_TECH_PERSON_IN_PROGRESS: &str = "SELECT 1 FROM people_provision_operations op, jsonb_array_elements(op.evidence->'plans') p WHERE op.company_id=? AND op.status IN ('queued','running','retry','pending_review') AND p->>'personId'=?";
+const READ_TECH_PERSON_IN_PROGRESS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_PERSON_IN_PROGRESS,
+    sql: SQL_TECH_PERSON_IN_PROGRESS,
+    bind_count: 2,
+};
+pub const RD_TECH_REVIEWER_IS_PERSON: &str = "people_payroll_rd_tech_reviewer_is_person";
+const SQL_TECH_REVIEWER_IS_PERSON: &str = "SELECT people_person_user(?,?,?) same";
+const READ_TECH_REVIEWER_IS_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_REVIEWER_IS_PERSON,
+    sql: SQL_TECH_REVIEWER_IS_PERSON,
+    bind_count: 3,
+};
+pub const RD_TECH_GRANT_USER_IS_PERSON: &str = "people_payroll_rd_tech_grant_user_is_person";
+const SQL_TECH_GRANT_USER_IS_PERSON: &str = "SELECT people_person_user(?,?,?) ok";
+const READ_TECH_GRANT_USER_IS_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_GRANT_USER_IS_PERSON,
+    sql: SQL_TECH_GRANT_USER_IS_PERSON,
+    bind_count: 3,
+};
+pub const RD_TECH_DUE_OPERATIONS: &str = "people_payroll_rd_tech_due_operations";
+const SQL_TECH_DUE_OPERATIONS: &str = "SELECT id FROM people_provision_operations WHERE status IN ('queued','running','retry') ORDER BY created_at LIMIT 30";
+const READ_TECH_DUE_OPERATIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_DUE_OPERATIONS,
+    sql: SQL_TECH_DUE_OPERATIONS,
+    bind_count: 0,
+};
+pub const RD_TECH_RESTORED_PLACEMENT: &str = "people_payroll_rd_tech_restored_placement";
+const SQL_TECH_RESTORED_PLACEMENT: &str = "SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND status='completed' AND workflow='placement' AND kind IN ('onboarding','transfer') AND effective_at>?";
+const READ_TECH_RESTORED_PLACEMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_RESTORED_PLACEMENT,
+    sql: SQL_TECH_RESTORED_PLACEMENT,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_JOB_SAVED: &str = "people_payroll_rd_lifecycle_job_saved";
+const SQL_LIFECYCLE_JOB_SAVED: &str = "SELECT review_snapshot FROM people_lifecycle_cases WHERE id=?";
+const READ_LIFECYCLE_JOB_SAVED: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_JOB_SAVED,
+    sql: SQL_LIFECYCLE_JOB_SAVED,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_COMPENSATION_EXISTS: &str = "people_payroll_rd_lifecycle_compensation_exists";
+const SQL_LIFECYCLE_COMPENSATION_EXISTS: &str = "SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? LIMIT 1";
+const READ_LIFECYCLE_COMPENSATION_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_COMPENSATION_EXISTS,
+    sql: SQL_LIFECYCLE_COMPENSATION_EXISTS,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PRIOR_POLICY: &str = "people_payroll_rd_lifecycle_prior_policy";
+const SQL_LIFECYCLE_PRIOR_POLICY: &str = "SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1";
+const READ_LIFECYCLE_PRIOR_POLICY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PRIOR_POLICY,
+    sql: SQL_LIFECYCLE_PRIOR_POLICY,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_CASE_ACTIVE: &str = "people_payroll_rd_lifecycle_case_active";
+const SQL_LIFECYCLE_CASE_ACTIVE: &str = "SELECT people_case_active(?,?) ok";
+const READ_LIFECYCLE_CASE_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_CASE_ACTIVE,
+    sql: SQL_LIFECYCLE_CASE_ACTIVE,
+    bind_count: 2,
+};
+
+/// Native successors of the r26 payroll-statutory, overtime and payroll-readiness
+/// fixed point reads. Each keeps the exact retired literal and positional bind
+/// order; callers execute them on their own already-open unit.
+pub const RD_THAI_PAYROLL_PROFILE: &str = "people_payroll_rd_thai_payroll_profile";
+const SQL_THAI_PAYROLL_PROFILE: &str = "SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?";
+const READ_THAI_PAYROLL_PROFILE: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_PAYROLL_PROFILE,
+    sql: SQL_THAI_PAYROLL_PROFILE,
+    bind_count: 2,
+};
+pub const RD_THAI_PAYROLL_PRIOR_ITEMS: &str = "people_payroll_rd_thai_payroll_prior_items";
+const SQL_THAI_PAYROLL_PRIOR_ITEMS: &str = "SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id";
+const READ_THAI_PAYROLL_PRIOR_ITEMS: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_PAYROLL_PRIOR_ITEMS,
+    sql: SQL_THAI_PAYROLL_PRIOR_ITEMS,
+    bind_count: 6,
+};
+pub const RD_OVERTIME_ELIGIBILITY: &str = "people_payroll_rd_overtime_eligibility";
+const SQL_OVERTIME_ELIGIBILITY: &str = "SELECT eligible FROM overtime_eligibility WHERE company_id=? AND engagement_id=?";
+const READ_OVERTIME_ELIGIBILITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_ELIGIBILITY,
+    sql: SQL_OVERTIME_ELIGIBILITY,
+    bind_count: 2,
+};
+pub const RD_OVERTIME_PREVIEW_TIME: &str = "people_payroll_rd_overtime_preview_time";
+const SQL_OVERTIME_PREVIEW_TIME: &str = "SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,(extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,\n to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_start,to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_end";
+const READ_OVERTIME_PREVIEW_TIME: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_PREVIEW_TIME,
+    sql: SQL_OVERTIME_PREVIEW_TIME,
+    bind_count: 10,
+};
+pub const RD_OVERTIME_OVERLAP: &str = "people_payroll_rd_overtime_overlap";
+const SQL_OVERTIME_OVERLAP: &str = "SELECT id FROM overtime_requests WHERE company_id=? AND engagement_id=? AND id IS DISTINCT FROM ? AND state NOT IN ('draft','withdrawn','rejected') AND starts_at<? AND ends_at>? LIMIT 1";
+const READ_OVERTIME_OVERLAP: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_OVERLAP,
+    sql: SQL_OVERTIME_OVERLAP,
+    bind_count: 5,
+};
+pub const RD_OVERTIME_ROSTER_SHIFT_EFFECT: &str = "people_payroll_rd_overtime_roster_shift_effect";
+const SQL_OVERTIME_ROSTER_SHIFT_EFFECT: &str = "SELECT 1 FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id JOIN people_roster_assignments a ON a.shift_id=s.id WHERE s.id=? AND w.company_id=? AND w.state='published' AND s.state='active' AND a.state='assigned' AND a.engagement_id=?";
+const READ_OVERTIME_ROSTER_SHIFT_EFFECT: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_ROSTER_SHIFT_EFFECT,
+    sql: SQL_OVERTIME_ROSTER_SHIFT_EFFECT,
+    bind_count: 3,
+};
+pub const RD_OVERTIME_REVIEWER: &str = "people_payroll_rd_overtime_reviewer";
+const SQL_OVERTIME_REVIEWER: &str = "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=?";
+const READ_OVERTIME_REVIEWER: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_REVIEWER,
+    sql: SQL_OVERTIME_REVIEWER,
+    bind_count: 2,
+};
+pub const RD_OVERTIME_RECORD: &str = "people_payroll_rd_overtime_record";
+const SQL_OVERTIME_RECORD: &str = "SELECT * FROM overtime_requests WHERE id=? AND company_id=?";
+const READ_OVERTIME_RECORD: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_RECORD,
+    sql: SQL_OVERTIME_RECORD,
+    bind_count: 2,
+};
+pub const RD_OVERTIME_TIME_CONFLICT: &str = "people_payroll_rd_overtime_time_conflict";
+const SQL_OVERTIME_TIME_CONFLICT: &str = "SELECT id FROM hr_time_entries WHERE company_id=? AND engagement_id=? AND work_date BETWEEN ? AND ? AND overtime_hours>0 AND status IN ('draft','submitted','approved') LIMIT 1";
+const READ_OVERTIME_TIME_CONFLICT: NativeReadStatement = NativeReadStatement {
+    kind: RD_OVERTIME_TIME_CONFLICT,
+    sql: SQL_OVERTIME_TIME_CONFLICT,
+    bind_count: 4,
+};
+pub const RD_PAYROLL_PENDING_TIME_COUNT: &str = "people_payroll_rd_payroll_pending_time_count";
+const SQL_PAYROLL_PENDING_TIME_COUNT: &str = "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')";
+const READ_PAYROLL_PENDING_TIME_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_PENDING_TIME_COUNT,
+    sql: SQL_PAYROLL_PENDING_TIME_COUNT,
+    bind_count: 4,
+};
+pub const RD_PAYROLL_CONTRACTOR_COUNT: &str = "people_payroll_rd_payroll_contractor_count";
+const SQL_PAYROLL_CONTRACTOR_COUNT: &str = "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)";
+const READ_PAYROLL_CONTRACTOR_COUNT: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_CONTRACTOR_COUNT,
+    sql: SQL_PAYROLL_CONTRACTOR_COUNT,
+    bind_count: 4,
+};
+
+/// Native successors of the remaining fixed payroll-recovery reads.
+pub const RD_RECOVERY_REQUEST_EMPLOYEE: &str = "people_payroll_rd_recovery_request_employee";
+const SQL_RECOVERY_REQUEST_EMPLOYEE: &str = "SELECT e.person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND p.user_id IS NOT NULL";
+const READ_RECOVERY_REQUEST_EMPLOYEE: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_REQUEST_EMPLOYEE,
+    sql: SQL_RECOVERY_REQUEST_EMPLOYEE,
+    bind_count: 2,
+};
+pub const RD_RECOVERY_REQUEST_PAID: &str = "people_payroll_rd_recovery_request_paid";
+const SQL_RECOVERY_REQUEST_PAID: &str = "SELECT b.id batch_id,s.id settlement_id,s.journal_id,i.reference,i.amount_minor,i.settled_at FROM hr_payment_batches b JOIN hr_payment_batch_items i ON i.batch_id=b.id JOIN hr_payroll_payment_settlements s ON s.batch_id=b.id AND s.batch_item_id=i.id WHERE b.company_id=? AND b.source_type='payroll' AND b.source_id=? AND b.status='settled' AND i.person_id=? AND i.status='settled' ORDER BY s.id";
+const READ_RECOVERY_REQUEST_PAID: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_REQUEST_PAID,
+    sql: SQL_RECOVERY_REQUEST_PAID,
+    bind_count: 3,
+};
+pub const RD_RECOVERY_CONSENT_NAME: &str = "people_payroll_rd_recovery_consent_name";
+const SQL_RECOVERY_CONSENT_NAME: &str = "SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL";
+const READ_RECOVERY_CONSENT_NAME: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_CONSENT_NAME,
+    sql: SQL_RECOVERY_CONSENT_NAME,
+    bind_count: 3,
+};
+pub const RD_RECOVERY_RECOGNIZE_MAPPING: &str = "people_payroll_rd_recovery_recognize_mapping";
+const SQL_RECOVERY_RECOGNIZE_MAPPING: &str = "SELECT id,version,chart_id,accounts_json FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1";
+const READ_RECOVERY_RECOGNIZE_MAPPING: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_RECOGNIZE_MAPPING,
+    sql: SQL_RECOVERY_RECOGNIZE_MAPPING,
+    bind_count: 2,
+};
+
+/// Native successors of the fixed payroll-schedule drain reads.
+pub const RD_DRAIN_SCHEDULED_ENGAGEMENTS: &str = "people_payroll_rd_drain_scheduled_engagements";
+const SQL_DRAIN_SCHEDULED_ENGAGEMENTS: &str = "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id\n          FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n            AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL\n            AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) ORDER BY e.id";
+const READ_DRAIN_SCHEDULED_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_DRAIN_SCHEDULED_ENGAGEMENTS,
+    sql: SQL_DRAIN_SCHEDULED_ENGAGEMENTS,
+    bind_count: 5,
+};
+pub const RD_DRAIN_SCHEDULED_INCOMPLETE: &str = "people_payroll_rd_drain_scheduled_incomplete";
+const SQL_DRAIN_SCHEDULED_INCOMPLETE: &str = "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n          AND e.worker_type='employee' AND e.status IN ('active','ended') AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)\n          AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.currency=?\n            AND c.status IN ('active','approved') AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?))";
+const READ_DRAIN_SCHEDULED_INCOMPLETE: NativeReadStatement = NativeReadStatement {
+    kind: RD_DRAIN_SCHEDULED_INCOMPLETE,
+    sql: SQL_DRAIN_SCHEDULED_INCOMPLETE,
+    bind_count: 8,
+};
+
+/// Native successors of the fixed people-lifecycle preparation, package and
+/// position reads. Row locks stay at their callers.
+pub const RD_LIFECYCLE_PREPARATION_TASKS: &str = "people_payroll_rd_lifecycle_preparation_tasks";
+const SQL_LIFECYCLE_PREPARATION_TASKS: &str = "SELECT * FROM people_preparation_tasks WHERE company_id=? ORDER BY updated_at DESC,id";
+const READ_LIFECYCLE_PREPARATION_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PREPARATION_TASKS,
+    sql: SQL_LIFECYCLE_PREPARATION_TASKS,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY: &str = "people_payroll_rd_lifecycle_preparation_tasks_directory";
+const SQL_LIFECYCLE_PREPARATION_TASKS_DIRECTORY: &str = "SELECT id,position_id,case_id,kind,title,status,assignee_id,version,updated_at,application_id,clearance_type FROM people_preparation_tasks WHERE company_id=? AND (clearance_type IS NULL OR clearance_type='directory') ORDER BY updated_at DESC,id";
+const READ_LIFECYCLE_PREPARATION_TASKS_DIRECTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    sql: SQL_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    bind_count: 1,
+};
+pub const RD_LIFECYCLE_PUBLISHED_PACKAGE: &str = "people_payroll_rd_lifecycle_published_package";
+const SQL_LIFECYCLE_PUBLISHED_PACKAGE: &str = "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?";
+const READ_LIFECYCLE_PUBLISHED_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PUBLISHED_PACKAGE,
+    sql: SQL_LIFECYCLE_PUBLISHED_PACKAGE,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_POSITION_ENGAGEMENTS: &str = "people_payroll_rd_lifecycle_position_engagements";
+const SQL_LIFECYCLE_POSITION_ENGAGEMENTS: &str = "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id";
+const READ_LIFECYCLE_POSITION_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_POSITION_ENGAGEMENTS,
+    sql: SQL_LIFECYCLE_POSITION_ENGAGEMENTS,
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_REVISION_BY_KEY: &str = "people_payroll_rd_lifecycle_revision_by_key";
+const SQL_LIFECYCLE_REVISION_BY_KEY: &str = "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?";
+const READ_LIFECYCLE_REVISION_BY_KEY: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_REVISION_BY_KEY,
+    sql: SQL_LIFECYCLE_REVISION_BY_KEY,
+    bind_count: 3,
+};
+
+/// Native successors of the remaining fixed payroll-recovery, lifecycle,
+/// evaluation and holding-template reads.
+pub const RD_RECOVERY_ROW: &str = "people_payroll_rd_recovery_row";
+const SQL_RECOVERY_ROW: &str = "SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?";
+const READ_RECOVERY_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_ROW,
+    sql: SQL_RECOVERY_ROW,
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_GRANT_UNASSIGNED: &str = "people_payroll_rd_lifecycle_grant_unassigned";
+const SQL_LIFECYCLE_GRANT_UNASSIGNED: &str = "SELECT 1 FROM people_lifecycle_grants WHERE case_id=? AND assignment_id IS NULL";
+const READ_LIFECYCLE_GRANT_UNASSIGNED: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_GRANT_UNASSIGNED,
+    sql: SQL_LIFECYCLE_GRANT_UNASSIGNED,
+    bind_count: 1,
+};
+pub const RD_EVALUATION_DEFINITION_HISTORY: &str = "people_payroll_rd_evaluation_definition_history";
+const SQL_EVALUATION_DEFINITION_HISTORY: &str = "SELECT id,kind,version,payload_json,created_at updated_at FROM hr_evaluation_definition_history WHERE id=? AND kind=? AND company_id=? AND version=?";
+const READ_EVALUATION_DEFINITION_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DEFINITION_HISTORY,
+    sql: SQL_EVALUATION_DEFINITION_HISTORY,
+    bind_count: 4,
+};
+pub const RD_EVALUATION_DEFINITION_CURRENT: &str = "people_payroll_rd_evaluation_definition_current";
+const SQL_EVALUATION_DEFINITION_CURRENT: &str = "SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE id=? AND kind=? AND company_id=?";
+const READ_EVALUATION_DEFINITION_CURRENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DEFINITION_CURRENT,
+    sql: SQL_EVALUATION_DEFINITION_CURRENT,
+    bind_count: 3,
+};
+pub const RD_EVALUATION_ASSESSMENT: &str = "people_payroll_rd_evaluation_assessment";
+const SQL_EVALUATION_ASSESSMENT: &str = "SELECT * FROM hr_evaluation_assessments WHERE id=? AND company_id=?";
+const READ_EVALUATION_ASSESSMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ASSESSMENT,
+    sql: SQL_EVALUATION_ASSESSMENT,
+    bind_count: 2,
+};
+pub const RD_HOLDING_TEMPLATES_ADOPTED: &str = "people_payroll_rd_holding_templates_adopted";
+const SQL_HOLDING_TEMPLATES_ADOPTED: &str = "SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=? WHERE t.holding_id=? ORDER BY t.name";
+const READ_HOLDING_TEMPLATES_ADOPTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_HOLDING_TEMPLATES_ADOPTED,
+    sql: SQL_HOLDING_TEMPLATES_ADOPTED,
+    bind_count: 2,
+};
+pub const RD_HOLDING_TEMPLATE: &str = "people_payroll_rd_holding_template";
+const SQL_HOLDING_TEMPLATE: &str = "SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?";
+const READ_HOLDING_TEMPLATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_HOLDING_TEMPLATE,
+    sql: SQL_HOLDING_TEMPLATE,
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_CASE_SOURCE_IMAGE: &str = "people_payroll_rd_lifecycle_case_source_image";
+const SQL_LIFECYCLE_CASE_SOURCE_IMAGE: &str = "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?";
+const READ_LIFECYCLE_CASE_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_CASE_SOURCE_IMAGE,
+    sql: SQL_LIFECYCLE_CASE_SOURCE_IMAGE,
+    bind_count: 1,
+};
+pub const RD_HIRE_MATCHES: &str = "people_payroll_rd_hire_matches";
+const SQL_HIRE_MATCHES: &str = "SELECT id,version,status,merged_into_id FROM hr_people WHERE company_id=? AND lower(email)=lower(?)";
+const READ_HIRE_MATCHES: NativeReadStatement = NativeReadStatement {
+    kind: RD_HIRE_MATCHES,
+    sql: SQL_HIRE_MATCHES,
+    bind_count: 2,
+};
+pub const RD_THAI_PROFILES_OPTIONAL: &str = "people_payroll_rd_thai_profiles_optional";
+const SQL_THAI_PROFILES_OPTIONAL: &str = "SELECT * FROM hr_thai_payroll_profiles WHERE company_id=? AND (?::text IS NULL OR engagement_id=?) ORDER BY created_at DESC,id";
+const READ_THAI_PROFILES_OPTIONAL: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_PROFILES_OPTIONAL,
+    sql: SQL_THAI_PROFILES_OPTIONAL,
+    bind_count: 3,
+};
+pub const RD_THAI_PROFILES_EFFECTIVE: &str = "people_payroll_rd_thai_profiles_effective";
+const SQL_THAI_PROFILES_EFFECTIVE: &str = "SELECT * FROM hr_thai_payroll_profiles WHERE company_id=? AND engagement_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?";
+const READ_THAI_PROFILES_EFFECTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_PROFILES_EFFECTIVE,
+    sql: SQL_THAI_PROFILES_EFFECTIVE,
+    bind_count: 5,
+};
+pub const RD_RECOVERY_PAGE_ALL: &str = "people_payroll_rd_recovery_page_all";
+const SQL_RECOVERY_PAGE_ALL: &str = "SELECT r.*,p.legal_name FROM hr_payroll_recoveries r JOIN hr_people p ON p.id=r.person_id AND p.company_id=r.company_id WHERE r.company_id=? ORDER BY r.created_at DESC,r.id";
+const READ_RECOVERY_PAGE_ALL: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_PAGE_ALL,
+    sql: SQL_RECOVERY_PAGE_ALL,
+    bind_count: 1,
+};
+pub const RD_RECOVERY_PAGE_OWN: &str = "people_payroll_rd_recovery_page_own";
+const SQL_RECOVERY_PAGE_OWN: &str = "SELECT r.*,p.legal_name FROM hr_payroll_recoveries r JOIN hr_people p ON p.id=r.person_id AND p.company_id=r.company_id WHERE r.company_id=? AND r.employee_user_id=? AND p.user_id=? AND p.merged_into_id IS NULL ORDER BY r.created_at DESC,r.id";
+const READ_RECOVERY_PAGE_OWN: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_PAGE_OWN,
+    sql: SQL_RECOVERY_PAGE_OWN,
+    bind_count: 3,
+};
+pub const RD_LIFECYCLE_PAYROLL_DATE: &str = "people_payroll_rd_lifecycle_payroll_date";
+const SQL_LIFECYCLE_PAYROLL_DATE: &str = "SELECT set_config('erpx.payroll_assignment_date',?,true)";
+const READ_LIFECYCLE_PAYROLL_DATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_PAYROLL_DATE,
+    sql: SQL_LIFECYCLE_PAYROLL_DATE,
+    bind_count: 1,
+};
+pub const RD_HR_HOLIDAYS: &str = "people_payroll_rd_hr_holidays";
+const SQL_HR_HOLIDAYS: &str = "SELECT h.id,h.calendar_id,h.holiday_date,h.name FROM leave_holidays h JOIN leave_holiday_calendars c ON c.id=h.calendar_id WHERE c.company_id=? ORDER BY h.holiday_date,h.name";
+const READ_HR_HOLIDAYS: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_HOLIDAYS,
+    sql: SQL_HR_HOLIDAYS,
+    bind_count: 1,
+};
+pub const RD_HR_ASSIGNMENTS: &str = "people_payroll_rd_hr_assignments";
+const SQL_HR_ASSIGNMENTS: &str = "SELECT a.id,a.policy_version_id,a.holiday_calendar_id,a.effective_from,a.effective_to,a.version,p.name policy,p.workweek_json,p.timezone,c.name calendar FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id LEFT JOIN leave_holiday_calendars c ON c.id=a.holiday_calendar_id WHERE a.company_id=? AND a.engagement_id=? ORDER BY a.effective_from DESC";
+const READ_HR_ASSIGNMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_ASSIGNMENTS,
+    sql: SQL_HR_ASSIGNMENTS,
+    bind_count: 2,
+};
+pub const RD_HR_FUTURE_LEAVES: &str = "people_payroll_rd_hr_future_leaves";
+const SQL_HR_FUTURE_LEAVES: &str = "SELECT coalesce(l.person_id,e.person_id) person_id,count(*)::int total FROM leave_requests l LEFT JOIN employees e ON e.id=l.employee_id AND e.company_id=l.company_id WHERE l.company_id=? AND l.state='approved' AND coalesce(l.end_date::date,l.start_date::date+(l.days::int-1))>=?::date AND coalesce(l.person_id,e.person_id) IN (SELECT person_id FROM hr_engagements WHERE company_id=? AND id IN (SELECT jsonb_array_elements_text(?::jsonb))) GROUP BY coalesce(l.person_id,e.person_id)";
+const READ_HR_FUTURE_LEAVES: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_FUTURE_LEAVES,
+    sql: SQL_HR_FUTURE_LEAVES,
+    bind_count: 4,
+};
+pub const RD_HR_ACTIVE_POLICIES: &str = "people_payroll_rd_hr_active_policies";
+const SQL_HR_ACTIVE_POLICIES: &str = "SELECT id,name,version,effective_from FROM leave_policy_versions WHERE company_id=? AND status='active' ORDER BY name,version DESC";
+const READ_HR_ACTIVE_POLICIES: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_ACTIVE_POLICIES,
+    sql: SQL_HR_ACTIVE_POLICIES,
+    bind_count: 1,
+};
+pub const RD_HR_ACTIVE_CALENDARS: &str = "people_payroll_rd_hr_active_calendars";
+const SQL_HR_ACTIVE_CALENDARS: &str = "SELECT id,name FROM leave_holiday_calendars WHERE company_id=? AND active=true ORDER BY name";
+const READ_HR_ACTIVE_CALENDARS: NativeReadStatement = NativeReadStatement {
+    kind: RD_HR_ACTIVE_CALENDARS,
+    sql: SQL_HR_ACTIVE_CALENDARS,
+    bind_count: 1,
+};
+pub const RD_PROJECT_PEOPLE: &str = "people_payroll_rd_project_people";
+const SQL_PROJECT_PEOPLE: &str = "SELECT * FROM hr_people WHERE company_id=? AND merged_into_id IS NULL AND (user_id=? OR lower(email)=lower(?) OR id=?) ORDER BY id";
+const READ_PROJECT_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_PEOPLE,
+    sql: SQL_PROJECT_PEOPLE,
+    bind_count: 4,
+};
+pub const RD_PROJECT_ENGAGEMENTS: &str = "people_payroll_rd_project_engagements";
+const SQL_PROJECT_ENGAGEMENTS: &str = "SELECT * FROM hr_engagements WHERE company_id=? AND person_id=? AND status!='ended' ORDER BY id";
+const READ_PROJECT_ENGAGEMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_ENGAGEMENTS,
+    sql: SQL_PROJECT_ENGAGEMENTS,
+    bind_count: 2,
+};
+pub const RD_PROJECT_ACTIVE_SOURCES: &str = "people_payroll_rd_project_active_sources";
+const SQL_PROJECT_ACTIVE_SOURCES: &str = "SELECT p.id,p.legal_name name,to_jsonb(p)::text person_source,to_jsonb(e)::text engagement_source FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' ORDER BY p.id,e.id";
+const READ_PROJECT_ACTIVE_SOURCES: NativeReadStatement = NativeReadStatement {
+    kind: RD_PROJECT_ACTIVE_SOURCES,
+    sql: SQL_PROJECT_ACTIVE_SOURCES,
+    bind_count: 1,
+};
+pub const RD_IAM_CASE_IMAGE: &str = "people_payroll_rd_iam_case_image";
+const SQL_IAM_CASE_IMAGE: &str = "SELECT to_jsonb(c)-'status'-'version'-'updated_at'-'last_error'-'attempts'-'next_attempt_at' source FROM people_lifecycle_cases c WHERE c.company_id=? AND c.id=?";
+const READ_IAM_CASE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_CASE_IMAGE,
+    sql: SQL_IAM_CASE_IMAGE,
+    bind_count: 2,
+};
+pub const RD_IAM_CASE_GRANTS: &str = "people_payroll_rd_iam_case_grants";
+const SQL_IAM_CASE_GRANTS: &str = "SELECT to_jsonb(g) source FROM people_lifecycle_grants g WHERE g.company_id=? AND g.case_id=? ORDER BY g.id";
+const READ_IAM_CASE_GRANTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_CASE_GRANTS,
+    sql: SQL_IAM_CASE_GRANTS,
+    bind_count: 2,
+};
+pub const RD_IAM_PACKAGE_REVISIONS: &str = "people_payroll_rd_iam_package_revisions";
+const SQL_IAM_PACKAGE_REVISIONS: &str = "SELECT * FROM people_package_revisions WHERE company_id=? AND package_id=? ORDER BY revision";
+const READ_IAM_PACKAGE_REVISIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_PACKAGE_REVISIONS,
+    sql: SQL_IAM_PACKAGE_REVISIONS,
+    bind_count: 2,
+};
+pub const RD_TECH_VERIFIED_USERS: &str = "people_payroll_rd_tech_verified_users";
+const SQL_TECH_VERIFIED_USERS: &str = "SELECT DISTINCT u.user_id FROM (SELECT user_id FROM hr_people WHERE company_id=? AND id=? UNION SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?) u LEFT JOIN iam_members m ON m.company_id=? AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND COALESCE(m.status,'active')='active' AND (CASE WHEN ?='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=? END) ORDER BY u.user_id";
+const READ_TECH_VERIFIED_USERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_VERIFIED_USERS,
+    sql: SQL_TECH_VERIFIED_USERS,
+    bind_count: 7,
+};
+pub const RD_ORG_DEPARTMENT_POWER_KINDS: &str = "people_payroll_rd_org_department_power_kinds";
+const SQL_ORG_DEPARTMENT_POWER_KINDS: &str = "SELECT DISTINCT s.kind FROM authority_seats s JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=s.person_id AND e.company_id=s.company_id AND e.status='active' WHERE s.company_id=? AND s.scope_id=? AND s.person_id=? AND s.effective_at<=? AND s.kind IN ('ceo','hr')";
+const READ_ORG_DEPARTMENT_POWER_KINDS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_DEPARTMENT_POWER_KINDS,
+    sql: SQL_ORG_DEPARTMENT_POWER_KINDS,
+    bind_count: 4,
+};
+pub const RD_ORG_AUTHORITY_PEOPLE: &str = "people_payroll_rd_org_authority_people";
+const SQL_ORG_AUTHORITY_PEOPLE: &str = "SELECT id FROM hr_people WHERE company_id=? AND iam_same_person(user_id,?,company_id) AND status='active' AND merged_into_id IS NULL";
+const READ_ORG_AUTHORITY_PEOPLE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_AUTHORITY_PEOPLE,
+    sql: SQL_ORG_AUTHORITY_PEOPLE,
+    bind_count: 2,
+};
+pub const RD_ORG_CHANNEL_MEMBER: &str = "people_payroll_rd_org_channel_member";
+const SQL_ORG_CHANNEL_MEMBER: &str = "SELECT n.id FROM organization_nodes n WHERE n.company_id=? AND n.status='active' AND n.kind IN ('company','branch','department') AND EXISTS(SELECT 1 FROM hr_people op JOIN hr_engagements oe ON oe.person_id=op.id AND oe.company_id=op.company_id\n    WHERE op.company_id=n.company_id AND op.user_id=? AND op.status='active' AND op.merged_into_id IS NULL\n    AND oe.status='active' AND oe.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (oe.end_date IS NULL OR oe.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))\n    AND (SELECT count(*) FROM hr_engagements other WHERE other.person_id=op.id AND other.company_id=op.company_id AND other.status='active' AND other.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (other.end_date IS NULL OR other.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))=1\n    AND (n.kind='company' OR (n.kind='branch' AND oe.branch_id=n.id) OR (n.kind='department' AND oe.department_id=n.id))\n    AND EXISTS(SELECT 1 FROM assignments oa WHERE oa.company_id=op.company_id AND oa.user_id=op.user_id AND oa.revoked_at IS NULL AND oa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND oa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))";
+const READ_ORG_CHANNEL_MEMBER: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_CHANNEL_MEMBER,
+    sql: SQL_ORG_CHANNEL_MEMBER,
+    bind_count: 2,
+};
+pub const RD_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT: &str = "people_payroll_rd_org_active_engagement_department";
+const SQL_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT: &str = "SELECT id,version,status FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND department_id=? AND status IN ('draft','onboarding','active','suspended') ORDER BY id";
+const READ_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT,
+    sql: SQL_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT,
+    bind_count: 2,
+};
+pub const RD_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE: &str = "people_payroll_rd_org_active_engagement_count_scope";
+const SQL_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE: &str = "SELECT count(*) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) hr_engagements WHERE company_id=? AND status='active' AND (branch_id=? OR department_id=?)";
+const READ_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE,
+    sql: SQL_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE,
+    bind_count: 3,
+};
+pub const RD_ORG_PAYROLL_PEOPLE_ROWS: &str = "people_payroll_rd_org_payroll_people_rows";
+const SQL_ORG_PAYROLL_PEOPLE_ROWS: &str = "SELECT p.id,p.user_id,p.legal_name,p.preferred_name,p.email,p.country_code,p.status,p.version,\n      e.id AS engagement_id,e.job_title,e.worker_type,e.employment_type,e.status AS engagement_status,e.start_date,e.currency,\n      e.level_id,e.department_id,e.position_id,e.manager_person_id,(SELECT name FROM staff_levels WHERE id=e.level_id) level_name,n.display_name AS branch_name\n    FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p LEFT JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.id=(SELECT x.id FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)\n    LEFT JOIN organization_nodes n ON n.id=e.branch_id\n    WHERE p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)\n    AND (?::text IS NULL OR (?='unset' AND e.level_id IS NULL) OR e.level_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY p.legal_name,p.id";
+const READ_ORG_PAYROLL_PEOPLE_ROWS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_PAYROLL_PEOPLE_ROWS,
+    sql: SQL_ORG_PAYROLL_PEOPLE_ROWS,
+    bind_count: 10,
+};
+pub const RD_ORG_DIRECTORY_PERSON: &str = "people_payroll_rd_org_directory_person";
+const SQL_ORG_DIRECTORY_PERSON: &str = "SELECT p.*,e.id AS engagement_id,e.version AS engagement_version,e.branch_id,e.department_id,e.job_title,e.worker_type,e.employment_type,e.start_date,e.end_date,e.currency,e.status AS engagement_status,e.manager_person_id,e.pay_group_id,e.position_id,e.level_id,(SELECT name FROM staff_levels WHERE id=e.level_id) level_name,(SELECT level_number FROM staff_levels WHERE id=e.level_id) level_number\n    FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p LEFT JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.id=(SELECT x.id FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) x WHERE x.person_id=p.id AND x.company_id=p.company_id AND x.worker_type='employee' AND (?::text IS NULL OR x.id=?) ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1)\n    WHERE p.id=? AND p.company_id=? AND p.merged_into_id IS NULL AND e.worker_type='employee' AND (?::text IS NULL OR e.id=?) AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)";
+const READ_ORG_DIRECTORY_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_DIRECTORY_PERSON,
+    sql: SQL_ORG_DIRECTORY_PERSON,
+    bind_count: 10,
+};
+pub const RD_ORG_POSITION_PACKAGES_BY_PACKAGE: &str = "people_payroll_rd_org_position_packages_by_package";
+const SQL_ORG_POSITION_PACKAGES_BY_PACKAGE: &str = "SELECT p.id,p.title,p.version FROM (SELECT \"company_id\",\"position_id\",\"package_id\",\"revision\" FROM people_position_packages) b JOIN organization_positions p ON p.id=b.position_id AND p.company_id=b.company_id WHERE b.company_id=? AND b.package_id=? ORDER BY p.id";
+const READ_ORG_POSITION_PACKAGES_BY_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_POSITION_PACKAGES_BY_PACKAGE,
+    sql: SQL_ORG_POSITION_PACKAGES_BY_PACKAGE,
+    bind_count: 2,
+};
+pub const RD_ORG_POSITION_PACKAGES_BY_POSITION: &str = "people_payroll_rd_org_position_packages_by_position";
+const SQL_ORG_POSITION_PACKAGES_BY_POSITION: &str = "SELECT p.id,p.title,p.version,p.requirements,p.branch_id,p.department_id,p.level_id,p.active,b.package_id,b.revision package_revision FROM organization_positions p LEFT JOIN (SELECT \"company_id\",\"position_id\",\"package_id\",\"revision\" FROM people_position_packages) b ON b.company_id=p.company_id AND b.position_id=p.id WHERE p.company_id=? ORDER BY p.title,p.id";
+const READ_ORG_POSITION_PACKAGES_BY_POSITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_POSITION_PACKAGES_BY_POSITION,
+    sql: SQL_ORG_POSITION_PACKAGES_BY_POSITION,
+    bind_count: 1,
+};
+pub const RD_ORG_MANAGER_LEVEL_PROBE: &str = "people_payroll_rd_org_manager_level_probe";
+const SQL_ORG_MANAGER_LEVEL_PROBE: &str = "SELECT level_number FROM staff_levels WHERE id=? AND company_id=? AND active=1";
+const READ_ORG_MANAGER_LEVEL_PROBE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_MANAGER_LEVEL_PROBE,
+    sql: SQL_ORG_MANAGER_LEVEL_PROBE,
+    bind_count: 2,
+};
+pub const RD_ORG_LEVEL_POLICY: &str = "people_payroll_rd_org_level_policy";
+const SQL_ORG_LEVEL_POLICY: &str = "SELECT l.name level_name,max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days,max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days\n    FROM level_leave_defaults d JOIN staff_levels l ON l.id=d.level_id JOIN (SELECT \"policy_version_id\",\"leave_type_id\",\"grant_kind\",\"grant_units\",\"accrual_units\",\"accrual_period\",\"carryover_limit\",\"employee_eligible\",\"contractor_eligible\",\"evidence_min_units\",\"evidence_purpose\",\"evidence_min_count\",\"evidence_due_stage\",\"evidence_grace_days\",\"evidence_note\",\"evidence_privacy\" FROM leave_policy_rules) r ON r.policy_version_id=d.policy_version_id JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"description\",\"tracked\",\"evidence_after_units\",\"evidence_note\",\"private_evidence\",\"active\",\"effective_from\",\"effective_to\",\"created_by\",\"created_at\",\"updated_at\" FROM leave_types) t ON t.id=r.leave_type_id\n    WHERE d.company_id=? AND d.level_id=? AND d.version=(SELECT max(x.version) FROM level_leave_defaults x WHERE x.company_id=d.company_id AND x.level_id=d.level_id) GROUP BY l.name";
+const READ_ORG_LEVEL_POLICY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_LEVEL_POLICY,
+    sql: SQL_ORG_LEVEL_POLICY,
+    bind_count: 2,
+};
+pub const RD_ORG_ROSTER_ESCALATION_DEPARTMENTS: &str = "people_payroll_rd_org_roster_escalation_departments";
+const SQL_ORG_ROSTER_ESCALATION_DEPARTMENTS: &str = "\n    SELECT DISTINCT e.company_id,e.department_id,d.branch_id FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e\n    JOIN organization_positions p ON p.id=e.position_id AND p.company_id=e.company_id AND p.active=1 AND p.roster_required=1\n    JOIN organization_nodes d ON d.id=e.department_id AND d.company_id=e.company_id AND d.kind='department' AND d.status='active'\n    WHERE e.status='active'";
+const READ_ORG_ROSTER_ESCALATION_DEPARTMENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ROSTER_ESCALATION_DEPARTMENTS,
+    sql: SQL_ORG_ROSTER_ESCALATION_DEPARTMENTS,
+    bind_count: 0,
+};
+pub const RD_ORG_LEAVE_DEFAULT_CATALOG: &str = "people_payroll_rd_org_leave_default_catalog";
+const SQL_ORG_LEAVE_DEFAULT_CATALOG: &str = "SELECT d.level_id,d.version,d.policy_version_id,p.name,p.effective_from,\n      max(CASE WHEN t.code='annual' THEN r.grant_units END) annual_days,\n      max(CASE WHEN t.code='sick' THEN r.grant_units END) sick_days\n    FROM level_leave_defaults d JOIN (SELECT \"id\",\"company_id\",\"policy_key\",\"version\",\"name\",\"status\",\"effective_from\",\"effective_to\",\"timezone\",\"workweek_json\",\"allow_negative\",\"created_by\",\"created_at\" FROM leave_policy_versions) p ON p.id=d.policy_version_id\n    JOIN (SELECT \"policy_version_id\",\"leave_type_id\",\"grant_kind\",\"grant_units\",\"accrual_units\",\"accrual_period\",\"carryover_limit\",\"employee_eligible\",\"contractor_eligible\",\"evidence_min_units\",\"evidence_purpose\",\"evidence_min_count\",\"evidence_due_stage\",\"evidence_grace_days\",\"evidence_note\",\"evidence_privacy\" FROM leave_policy_rules) r ON r.policy_version_id=p.id JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"description\",\"tracked\",\"evidence_after_units\",\"evidence_note\",\"private_evidence\",\"active\",\"effective_from\",\"effective_to\",\"created_by\",\"created_at\",\"updated_at\" FROM leave_types) t ON t.id=r.leave_type_id\n    WHERE d.company_id=? AND d.version=(SELECT max(x.version) FROM level_leave_defaults x WHERE x.company_id=d.company_id AND x.level_id=d.level_id)\n    GROUP BY d.level_id,d.version,d.policy_version_id,p.name,p.effective_from";
+const READ_ORG_LEAVE_DEFAULT_CATALOG: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_LEAVE_DEFAULT_CATALOG,
+    sql: SQL_ORG_LEAVE_DEFAULT_CATALOG,
+    bind_count: 1,
+};
+pub const RD_IAM_PERSON_COMPANY_USER: &str = "people_payroll_rd_iam_person_company_user";
+const SQL_IAM_PERSON_COMPANY_USER: &str = "SELECT id FROM (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active'";
+const READ_IAM_PERSON_COMPANY_USER: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_PERSON_COMPANY_USER,
+    sql: SQL_IAM_PERSON_COMPANY_USER,
+    bind_count: 3,
+};
+pub const RD_ORG_AUTHORITY_SEAT_OVERVIEW: &str = "people_payroll_rd_org_authority_seat_overview";
+const SQL_ORG_AUTHORITY_SEAT_OVERVIEW: &str = "SELECT s.*,p.legal_name person_name,pos.title position_title,n.display_name department_name FROM authority_seats s LEFT JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.id=s.person_id LEFT JOIN organization_positions pos ON pos.id=s.position_id LEFT JOIN organization_nodes n ON n.id=s.scope_id AND s.kind='head' WHERE s.company_id=? ORDER BY CASE s.kind WHEN 'ceo' THEN 0 WHEN 'hr' THEN 1 ELSE 2 END,n.display_name";
+const READ_ORG_AUTHORITY_SEAT_OVERVIEW: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_AUTHORITY_SEAT_OVERVIEW,
+    sql: SQL_ORG_AUTHORITY_SEAT_OVERVIEW,
+    bind_count: 1,
+};
+pub const RD_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT: &str = "people_payroll_rd_org_engagement_active_level_absent";
+const SQL_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT: &str = "SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND (l.id IS NULL OR l.active!=1)";
+const READ_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT,
+    sql: SQL_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT,
+    bind_count: 2,
+};
+pub const RD_ORG_POSITION_PACKAGE_BY_POSITION: &str = "people_payroll_rd_org_position_package_by_position";
+const SQL_ORG_POSITION_PACKAGE_BY_POSITION: &str = "SELECT p.*,b.package_id,b.revision FROM organization_positions p LEFT JOIN (SELECT \"company_id\",\"position_id\",\"package_id\",\"revision\" FROM people_position_packages) b ON b.position_id=p.id AND b.company_id=p.company_id WHERE p.company_id=? AND p.id=? AND p.active=1";
+const READ_ORG_POSITION_PACKAGE_BY_POSITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_POSITION_PACKAGE_BY_POSITION,
+    sql: SQL_ORG_POSITION_PACKAGE_BY_POSITION,
+    bind_count: 2,
+};
+pub const RD_ORG_MANAGER_LEVEL_COMPARE: &str = "people_payroll_rd_org_manager_level_compare";
+const SQL_ORG_MANAGER_LEVEL_COMPARE: &str = "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id JOIN staff_levels l ON l.id=e.level_id JOIN staff_levels target ON target.id=$3 WHERE p.id=$1 AND p.company_id=$2 AND p.status='active' AND e.status='active' AND l.level_number<target.level_number";
+const READ_ORG_MANAGER_LEVEL_COMPARE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_MANAGER_LEVEL_COMPARE,
+    sql: SQL_ORG_MANAGER_LEVEL_COMPARE,
+    bind_count: 3,
+};
+pub const RD_ORG_LEVEL_POLICY_VERSION: &str = "people_payroll_rd_org_level_policy_version";
+const SQL_ORG_LEVEL_POLICY_VERSION: &str = "SELECT d.policy_version_id,p.effective_from FROM level_leave_defaults d JOIN (SELECT \"id\",\"company_id\",\"policy_key\",\"version\",\"name\",\"status\",\"effective_from\",\"effective_to\",\"timezone\",\"workweek_json\",\"allow_negative\",\"created_by\",\"created_at\" FROM leave_policy_versions) p ON p.id=d.policy_version_id WHERE d.company_id=? AND d.level_id=? ORDER BY d.version DESC LIMIT 1";
+const READ_ORG_LEVEL_POLICY_VERSION: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_LEVEL_POLICY_VERSION,
+    sql: SQL_ORG_LEVEL_POLICY_VERSION,
+    bind_count: 2,
+};
+pub const RD_ORG_ROSTER_NOTIFY_MANAGERS: &str = "people_payroll_rd_org_roster_notify_managers";
+const SQL_ORG_ROSTER_NOTIFY_MANAGERS: &str = "WITH RECURSIVE ancestors AS (\n    SELECT id,parent_id FROM organization_nodes WHERE id=? AND company_id=?\n    UNION ALL SELECT n.id,n.parent_id FROM organization_nodes n JOIN ancestors c ON n.id=c.parent_id WHERE n.company_id=? AND n.status='active')\n    SELECT DISTINCT a.user_id FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.company_id=? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND iam_role_allows(a.role,a.company_id,'roster.approve')\n    AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id IN (SELECT id FROM ancestors))\n    AND NOT EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p WHERE p.id=ANY(?::text[]) AND iam_same_person(p.user_id,a.user_id,p.company_id))";
+const READ_ORG_ROSTER_NOTIFY_MANAGERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ROSTER_NOTIFY_MANAGERS,
+    sql: SQL_ORG_ROSTER_NOTIFY_MANAGERS,
+    bind_count: 8,
+};
+pub const RD_ORG_ACTIVE_RESERVATION_DEPARTMENT: &str = "people_payroll_rd_org_active_reservation_department";
+const SQL_ORG_ACTIVE_RESERVATION_DEPARTMENT: &str = "SELECT 1 FROM organization_draft_reservations r WHERE r.company_id=? AND ((r.kind='position' AND EXISTS(SELECT 1 FROM organization_positions p WHERE p.id=r.entity_id AND p.company_id=r.company_id AND p.department_id=?)) OR (r.kind='person' AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e WHERE e.id=r.entity_id AND e.company_id=r.company_id AND e.department_id=?))) LIMIT 1";
+const READ_ORG_ACTIVE_RESERVATION_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_ORG_ACTIVE_RESERVATION_DEPARTMENT,
+    sql: SQL_ORG_ACTIVE_RESERVATION_DEPARTMENT,
+    bind_count: 3,
+};
+pub const RD_IAM_SERVICE_PEOPLE_SCOPE: &str = "people_payroll_rd_iam_service_people_scope";
+const SQL_IAM_SERVICE_PEOPLE_SCOPE: &str = "SELECT id,user_id,legal_name FROM (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) hr_people WHERE company_id=? AND status='active' AND (? OR EXISTS(SELECT 1 FROM (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e WHERE e.person_id=hr_people.id AND e.status='active' AND (e.branch_id=? OR e.department_id=?)))";
+const READ_IAM_SERVICE_PEOPLE_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_SERVICE_PEOPLE_SCOPE,
+    sql: SQL_IAM_SERVICE_PEOPLE_SCOPE,
+    bind_count: 4,
+};
+pub const RD_IAM_LIFECYCLE_CASES_HR: &str = "people_payroll_rd_iam_lifecycle_cases_hr";
+const SQL_IAM_LIFECYCLE_CASES_HR: &str = "SELECT c.*,CASE WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active') THEN 'not_required' WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active' AND NOT EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=c.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'kind'='account.disable' AND o.definition->'action'->>'caseId'=c.id AND o.definition->'action'->>'objectId'=i.external_id)) THEN 'verified' ELSE 'pending' END AS \"directoryStatus\" FROM (SELECT \"id\", \"company_id\", \"person_id\", \"engagement_id\", \"kind\", \"status\", \"version\", \"effective_at\", \"package_id\", \"package_revision\", \"attempts\", \"next_attempt_at\", \"last_error\", \"definition\", \"review_snapshot\", \"authorizing_assignment_id\", \"created_by\", \"updated_at\", \"departure_reason\", \"workflow\" FROM people_lifecycle_cases) c JOIN (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY c.updated_at DESC,c.id";
+const READ_IAM_LIFECYCLE_CASES_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_CASES_HR,
+    sql: SQL_IAM_LIFECYCLE_CASES_HR,
+    bind_count: 5,
+};
+pub const RD_IAM_LIFECYCLE_CASES_RESTRICTED: &str = "people_payroll_rd_iam_lifecycle_cases_restricted";
+const SQL_IAM_LIFECYCLE_CASES_RESTRICTED: &str = "SELECT c.id,c.company_id,c.person_id,c.engagement_id,c.kind,c.status,c.version,c.effective_at,c.package_id,c.package_revision,c.updated_at,CASE WHEN c.last_error IS NOT NULL THEN 'Preparation needs attention' ELSE NULL END AS last_error,CASE WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active') THEN 'not_required' WHEN NOT EXISTS(SELECT 1 FROM iam_identities i JOIN iam_members m ON m.identity_id=i.id AND m.user_id=i.user_id AND m.company_id=i.company_id WHERE m.company_id=c.company_id AND m.person_id=c.person_id AND m.status='active' AND NOT EXISTS(SELECT 1 FROM people_directory_operations o WHERE o.company_id=c.company_id AND o.connection_id=i.connection_id AND o.status='completed' AND o.result->>'verified'='true' AND o.definition->'action'->>'kind'='account.disable' AND o.definition->'action'->>'caseId'=c.id AND o.definition->'action'->>'objectId'=i.external_id)) THEN 'verified' ELSE 'pending' END AS \"directoryStatus\" FROM (SELECT \"id\", \"company_id\", \"person_id\", \"engagement_id\", \"kind\", \"status\", \"version\", \"effective_at\", \"package_id\", \"package_revision\", \"attempts\", \"next_attempt_at\", \"last_error\", \"definition\", \"review_snapshot\", \"authorizing_assignment_id\", \"created_by\", \"updated_at\", \"departure_reason\", \"workflow\" FROM people_lifecycle_cases) c JOIN (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.company_id=? AND e.worker_type='employee' AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) ORDER BY c.updated_at DESC,c.id";
+const READ_IAM_LIFECYCLE_CASES_RESTRICTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_CASES_RESTRICTED,
+    sql: SQL_IAM_LIFECYCLE_CASES_RESTRICTED,
+    bind_count: 5,
+};
+pub const RD_IAM_LIFECYCLE_PREPARATION: &str = "people_payroll_rd_iam_lifecycle_preparation";
+const SQL_IAM_LIFECYCLE_PREPARATION: &str = "SELECT ap.engagement_id,ap.position_id,ap.package_id,ap.package_revision,people_application_active(ap.id,?) active,op.status,EXISTS(SELECT 1 FROM (SELECT \"id\", \"operation_id\", \"application_id\", \"definition\", \"review_id\", \"assignment_id\" FROM people_provision_grants) g JOIN iam_reviews r ON r.id=g.review_id WHERE g.application_id=ap.id AND r.status='pending') OR EXISTS(SELECT 1 FROM (SELECT \"id\", \"company_id\", \"position_id\", \"case_id\", \"kind\", \"title\", \"status\", \"assignee_id\", \"version\", \"updated_at\", \"due_date\", \"responsibility\", \"privileged\", \"completed_by\", \"completed_at\", \"clearance_type\", \"completion_reason\", \"document_references\", \"application_id\" FROM people_preparation_tasks) t WHERE t.application_id=ap.id AND t.status='pending') AS pending FROM (SELECT \"id\", \"company_id\", \"person_id\", \"engagement_id\", \"position_id\", \"package_id\", \"package_revision\", \"definition\", \"source_kind\", \"scope\", \"case_id\", \"operation_id\", \"authorizing_assignment_id\", \"valid_from\", \"valid_until\", \"ended_at\", \"created_at\" FROM people_applied_packages) ap LEFT JOIN (SELECT \"id\", \"company_id\", \"definition\", \"evidence\", \"status\", \"version\", \"created_by\", \"assignment_id\", \"session_id\", \"created_at\", \"updated_at\", \"last_error\", \"steps\", \"next_attempt_at\" FROM people_provision_operations) op ON op.id=ap.operation_id WHERE ap.company_id=? AND ap.ended_at IS NULL";
+const READ_IAM_LIFECYCLE_PREPARATION: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_PREPARATION,
+    sql: SQL_IAM_LIFECYCLE_PREPARATION,
+    bind_count: 2,
+};
+pub const RD_IAM_LIFECYCLE_CLEARANCE_OWNERS: &str = "people_payroll_rd_iam_lifecycle_clearance_owners";
+const SQL_IAM_LIFECYCLE_CLEARANCE_OWNERS: &str = "SELECT a.user_id id,coalesce(max(p.legal_name),a.user_id) name,bool_or(iam_role_allows(a.role,a.company_id,'payroll.prepare') AND a.scope_kind='holding') payroll,bool_or(iam_role_allows(a.role,a.company_id,'finance.write') AND a.scope_kind='holding') finance,true equipment FROM assignments a LEFT JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id AND p.merged_into_id IS NULL WHERE a.company_id=? AND iam_assignment_active(a.id,?) GROUP BY a.user_id ORDER BY name";
+const READ_IAM_LIFECYCLE_CLEARANCE_OWNERS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_CLEARANCE_OWNERS,
+    sql: SQL_IAM_LIFECYCLE_CLEARANCE_OWNERS,
+    bind_count: 2,
+};
+pub const RD_IAM_LIFECYCLE_LINKED_ACCOUNTS: &str = "people_payroll_rd_iam_lifecycle_linked_accounts";
+const SQL_IAM_LIFECYCLE_LINKED_ACCOUNTS: &str = "SELECT DISTINCT u.user_id FROM (SELECT user_id FROM (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) hr_people WHERE company_id=? AND id=? UNION SELECT user_id FROM iam_members WHERE company_id=? AND person_id=?) u LEFT JOIN iam_members m ON m.company_id=? AND m.user_id=u.user_id WHERE u.user_id IS NOT NULL AND (NOT ?::boolean OR COALESCE(m.status,'active')='active') AND (?::text IS NULL OR CASE WHEN ?='local' THEN COALESCE(m.login_policy,'local')!='directory' ELSE m.login_policy='directory' AND m.connection_id=? END) ORDER BY u.user_id";
+const READ_IAM_LIFECYCLE_LINKED_ACCOUNTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_LIFECYCLE_LINKED_ACCOUNTS,
+    sql: SQL_IAM_LIFECYCLE_LINKED_ACCOUNTS,
+    bind_count: 9,
+};
+pub const RD_EXEC_REPORT_ACCESS: &str = "people_payroll_rd_exec_report_access";
+const SQL_EXEC_REPORT_ACCESS: &str = "SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) LIMIT 1";
+const READ_EXEC_REPORT_ACCESS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_REPORT_ACCESS,
+    sql: SQL_EXEC_REPORT_ACCESS,
+    bind_count: 2,
+};
+pub const RD_EXEC_PREVIEW_ASSIGNMENT: &str = "people_payroll_rd_exec_preview_assignment";
+const SQL_EXEC_PREVIEW_ASSIGNMENT: &str = "SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) AND iam_principal_active(p.user_id,p.company_id,?) LIMIT 1";
+const READ_EXEC_PREVIEW_ASSIGNMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_PREVIEW_ASSIGNMENT,
+    sql: SQL_EXEC_PREVIEW_ASSIGNMENT,
+    bind_count: 3,
+};
+pub const RD_IAM_ACCESS_PACKAGE: &str = "people_payroll_rd_iam_access_package";
+const SQL_IAM_ACCESS_PACKAGE: &str = "SELECT * FROM people_access_packages WHERE company_id=? AND id=?";
+const READ_IAM_ACCESS_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_ACCESS_PACKAGE,
+    sql: SQL_IAM_ACCESS_PACKAGE,
+    bind_count: 2,
+};
+pub const RD_IAM_ORG_POSITION: &str = "people_payroll_rd_iam_org_position";
+const SQL_IAM_ORG_POSITION: &str = "SELECT * FROM organization_positions WHERE company_id=? AND id=?";
+const READ_IAM_ORG_POSITION: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_ORG_POSITION,
+    sql: SQL_IAM_ORG_POSITION,
+    bind_count: 2,
+};
+pub const RD_IAM_POSITION_PACKAGE: &str = "people_payroll_rd_iam_position_package";
+const SQL_IAM_POSITION_PACKAGE: &str = "SELECT * FROM people_position_packages WHERE company_id=? AND position_id=?";
+const READ_IAM_POSITION_PACKAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_POSITION_PACKAGE,
+    sql: SQL_IAM_POSITION_PACKAGE,
+    bind_count: 2,
+};
+pub const RD_IAM_CASE_KIND_COMPANY: &str = "people_payroll_rd_iam_case_kind_company";
+const SQL_IAM_CASE_KIND_COMPANY: &str = "SELECT kind FROM people_lifecycle_cases WHERE company_id=? AND id=?";
+const READ_IAM_CASE_KIND_COMPANY: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_CASE_KIND_COMPANY,
+    sql: SQL_IAM_CASE_KIND_COMPANY,
+    bind_count: 2,
+};
+pub const RD_IAM_CASE_KIND_ID: &str = "people_payroll_rd_iam_case_kind_id";
+const SQL_IAM_CASE_KIND_ID: &str = "SELECT kind FROM people_lifecycle_cases WHERE id=? AND company_id=?";
+const READ_IAM_CASE_KIND_ID: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_CASE_KIND_ID,
+    sql: SQL_IAM_CASE_KIND_ID,
+    bind_count: 2,
+};
+pub const RD_IAM_ASSIGNMENT_ACTIVE: &str = "people_payroll_rd_iam_assignment_active";
+const SQL_IAM_ASSIGNMENT_ACTIVE: &str = "SELECT 1 FROM assignments a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'iam.manage')";
+const READ_IAM_ASSIGNMENT_ACTIVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_IAM_ASSIGNMENT_ACTIVE,
+    sql: SQL_IAM_ASSIGNMENT_ACTIVE,
+    bind_count: 3,
+};
+pub const RD_BENEFIT_ACTIVE_PERSON: &str = "people_payroll_rd_benefit_active_person";
+const SQL_BENEFIT_ACTIVE_PERSON: &str = "SELECT p.id,e.id engagement_id,e.branch_id,e.department_id FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' LIMIT 1";
+const READ_BENEFIT_ACTIVE_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_BENEFIT_ACTIVE_PERSON,
+    sql: SQL_BENEFIT_ACTIVE_PERSON,
+    bind_count: 2,
+};
+pub const RD_BENEFIT_SOURCE_WITNESS: &str = "people_payroll_rd_benefit_source_witness";
+const SQL_BENEFIT_SOURCE_WITNESS: &str = "SELECT jsonb_build_object('person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id),'engagements',(SELECT jsonb_agg(jsonb_build_object('id',e.id,'companyId',e.company_id,'personId',e.person_id,'branchId',e.branch_id,'departmentId',e.department_id,'status',e.status,'version',e.version,'startDate',e.start_date,'endDate',e.end_date) ORDER BY e.id) FROM hr_engagements e WHERE e.person_id=p.id AND e.company_id=p.company_id))::text image FROM hr_people p WHERE p.company_id=? AND p.id=?";
+const READ_BENEFIT_SOURCE_WITNESS: NativeReadStatement = NativeReadStatement {
+    kind: RD_BENEFIT_SOURCE_WITNESS,
+    sql: SQL_BENEFIT_SOURCE_WITNESS,
+    bind_count: 2,
+};
+pub const RD_BENEFIT_READ_IMAGE: &str = "people_payroll_rd_benefit_read_image";
+const SQL_BENEFIT_READ_IMAGE: &str = "SELECT COALESCE(jsonb_agg(jsonb_build_object('person',to_jsonb(person),'engagements',(SELECT jsonb_agg(to_jsonb(engagement) ORDER BY engagement.id) FROM hr_engagements engagement WHERE engagement.person_id=person.id AND engagement.company_id=person.company_id)) ORDER BY person.id),'[]'::jsonb)::text image FROM hr_people person WHERE person.company_id=? AND (person.id=? OR person.user_id=?)";
+const READ_BENEFIT_READ_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BENEFIT_READ_IMAGE,
+    sql: SQL_BENEFIT_READ_IMAGE,
+    bind_count: 3,
+};
+pub const RD_ATTACH_PERSON_BRANCH: &str = "people_payroll_rd_attach_person_branch";
+const SQL_ATTACH_PERSON_BRANCH: &str = "SELECT p.company_id,p.user_id,p.version,e.branch_id,e.department_id,CASE WHEN iam_same_person(p.user_id,?,p.company_id) THEN 1 ELSE 0 END is_self FROM hr_people p LEFT JOIN LATERAL (SELECT x.branch_id,x.department_id FROM hr_engagements x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status IN ('active','onboarding','suspended') THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON true WHERE p.id=? AND p.company_id=? AND p.merged_into_id IS NULL";
+const READ_ATTACH_PERSON_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACH_PERSON_BRANCH,
+    sql: SQL_ATTACH_PERSON_BRANCH,
+    bind_count: 3,
+};
+pub const RD_ATTACH_CASE_SCOPE: &str = "people_payroll_rd_attach_case_scope";
+const SQL_ATTACH_CASE_SCOPE: &str = "SELECT c.company_id,c.version,e.branch_id,e.department_id FROM people_lifecycle_cases c JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE c.id=? AND c.company_id=?";
+const READ_ATTACH_CASE_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACH_CASE_SCOPE,
+    sql: SQL_ATTACH_CASE_SCOPE,
+    bind_count: 2,
+};
+pub const RD_ATTACH_TASK_SCOPE: &str = "people_payroll_rd_attach_task_scope";
+const SQL_ATTACH_TASK_SCOPE: &str = "SELECT t.company_id,t.version,t.status,t.assignee_id,t.completed_by,t.clearance_type,e.branch_id,e.department_id FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id WHERE t.id=? AND t.company_id=? AND t.clearance_type IS NOT NULL";
+const READ_ATTACH_TASK_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACH_TASK_SCOPE,
+    sql: SQL_ATTACH_TASK_SCOPE,
+    bind_count: 2,
+};
+pub const RD_ATTACH_ADVANCE_SCOPE: &str = "people_payroll_rd_attach_advance_scope";
+const SQL_ATTACH_ADVANCE_SCOPE: &str = "SELECT a.company_id,a.version,a.status,a.requested_by,e.branch_id,e.department_id,CASE WHEN iam_same_person(p.user_id,?,a.company_id) THEN 1 ELSE 0 END is_self FROM hr_payroll_advances a JOIN hr_engagements e ON e.id=a.engagement_id AND e.company_id=a.company_id JOIN hr_people p ON p.id=a.person_id AND p.company_id=a.company_id WHERE a.id=? AND a.company_id=?";
+const READ_ATTACH_ADVANCE_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACH_ADVANCE_SCOPE,
+    sql: SQL_ATTACH_ADVANCE_SCOPE,
+    bind_count: 3,
+};
+pub const RD_ATTACH_FINAL_PAY_SCOPE: &str = "people_payroll_rd_attach_final_pay_scope";
+const SQL_ATTACH_FINAL_PAY_SCOPE: &str = "SELECT fp.company_id,fp.version,fp.status,t.assignee_id,t.completed_by,t.clearance_type,e.branch_id,e.department_id FROM hr_payroll_final_pay_preparations fp JOIN people_preparation_tasks t ON t.id=fp.task_id AND t.company_id=fp.company_id JOIN hr_engagements e ON e.id=fp.engagement_id AND e.company_id=fp.company_id WHERE fp.id=? AND fp.company_id=?";
+const READ_ATTACH_FINAL_PAY_SCOPE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACH_FINAL_PAY_SCOPE,
+    sql: SQL_ATTACH_FINAL_PAY_SCOPE,
+    bind_count: 2,
+};
+pub const RD_PERSON_LEGAL_NAME: &str = "people_payroll_rd_person_legal_name";
+const SQL_PERSON_LEGAL_NAME: &str = "SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND merged_into_id IS NULL";
+const READ_PERSON_LEGAL_NAME: NativeReadStatement = NativeReadStatement {
+    kind: RD_PERSON_LEGAL_NAME,
+    sql: SQL_PERSON_LEGAL_NAME,
+    bind_count: 2,
+};
+pub const RD_PERSON_EMAIL_LINKED: &str = "people_payroll_rd_person_email_linked";
+const SQL_PERSON_EMAIL_LINKED: &str = "SELECT 1 FROM hr_people WHERE company_id=? AND lower(email)=? AND user_id IS NOT NULL";
+const READ_PERSON_EMAIL_LINKED: NativeReadStatement = NativeReadStatement {
+    kind: RD_PERSON_EMAIL_LINKED,
+    sql: SQL_PERSON_EMAIL_LINKED,
+    bind_count: 2,
+};
+pub const RD_HIRE_PAY_GROUP: &str = "people_payroll_rd_hire_pay_group";
+const SQL_HIRE_PAY_GROUP: &str = "SELECT id,currency,frequency FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'";
+const READ_HIRE_PAY_GROUP: NativeReadStatement = NativeReadStatement {
+    kind: RD_HIRE_PAY_GROUP,
+    sql: SQL_HIRE_PAY_GROUP,
+    bind_count: 2,
+};
+pub const RD_HIRE_PERSON: &str = "people_payroll_rd_hire_person";
+const SQL_HIRE_PERSON: &str = "SELECT id,version,status,merged_into_id FROM hr_people WHERE id=? AND company_id=?";
+const READ_HIRE_PERSON: NativeReadStatement = NativeReadStatement {
+    kind: RD_HIRE_PERSON,
+    sql: SQL_HIRE_PERSON,
+    bind_count: 2,
+};
+pub const RD_TECH_ACCESS_CUTOFF: &str = "people_payroll_rd_tech_access_cutoff";
+const SQL_TECH_ACCESS_CUTOFF: &str = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=?";
+const READ_TECH_ACCESS_CUTOFF: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_ACCESS_CUTOFF,
+    sql: SQL_TECH_ACCESS_CUTOFF,
+    bind_count: 3,
+};
+pub const RD_TECH_EFFECTIVE_CUTOFF: &str = "people_payroll_rd_tech_effective_cutoff";
+const SQL_TECH_EFFECTIVE_CUTOFF: &str = "SELECT max(effective_at) at FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL AND effective_at<=?";
+const READ_TECH_EFFECTIVE_CUTOFF: NativeReadStatement = NativeReadStatement {
+    kind: RD_TECH_EFFECTIVE_CUTOFF,
+    sql: SQL_TECH_EFFECTIVE_CUTOFF,
+    bind_count: 3,
+};
+pub const RD_RETIREMENT_TASKS: &str = "people_payroll_rd_retirement_tasks";
+const SQL_RETIREMENT_TASKS: &str = "SELECT t.*,p.legal_name,c.status case_status,e.branch_id,e.department_id FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE t.company_id=? AND t.clearance_type IS NOT NULL AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)";
+const READ_RETIREMENT_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_TASKS,
+    sql: SQL_RETIREMENT_TASKS,
+    bind_count: 5,
+};
+pub const RD_RETIREMENT_CASE_ROW: &str = "people_payroll_rd_retirement_case_row";
+const SQL_RETIREMENT_CASE_ROW: &str = "SELECT c.id,c.status,c.effective_at,c.definition,p.legal_name FROM people_lifecycle_cases c JOIN hr_people p ON p.id=c.person_id AND p.company_id=c.company_id WHERE c.id=? AND c.company_id=?";
+const READ_RETIREMENT_CASE_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_CASE_ROW,
+    sql: SQL_RETIREMENT_CASE_ROW,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_CASE_TASKS: &str = "people_payroll_rd_retirement_case_tasks";
+const SQL_RETIREMENT_CASE_TASKS: &str = "SELECT * FROM people_preparation_tasks WHERE case_id=? AND company_id=? ORDER BY id";
+const READ_RETIREMENT_CASE_TASKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_CASE_TASKS,
+    sql: SQL_RETIREMENT_CASE_TASKS,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_FINAL_PAYS: &str = "people_payroll_rd_retirement_final_pays";
+const SQL_RETIREMENT_FINAL_PAYS: &str = "SELECT fp.task_id,fp.id preparation_id,fp.run_id,fp.status,fp.version,r.pay_group_id,r.currency,r.period_start,r.period_end,r.pay_date,r.status run_status,r.version run_version\n   FROM hr_payroll_final_pay_preparations fp JOIN hr_payroll_runs r ON r.id=fp.run_id\n   WHERE fp.company_id=? AND fp.case_id=? ORDER BY fp.created_at DESC";
+const READ_RETIREMENT_FINAL_PAYS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_FINAL_PAYS,
+    sql: SQL_RETIREMENT_FINAL_PAYS,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_FINAL_PAY_OPTIONS: &str = "people_payroll_rd_retirement_final_pay_options";
+const SQL_RETIREMENT_FINAL_PAY_OPTIONS: &str = "SELECT t.id task_id,e.pay_group_id,e.currency,COALESCE(e.end_date,c.definition->>'lastWorkingDate') last_working_date\n   FROM people_preparation_tasks t JOIN people_lifecycle_cases c ON c.id=t.case_id AND c.company_id=t.company_id JOIN hr_engagements e ON e.id=c.engagement_id AND e.company_id=c.company_id\n   WHERE t.company_id=? AND t.case_id=? AND t.clearance_type='payroll'";
+const READ_RETIREMENT_FINAL_PAY_OPTIONS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_FINAL_PAY_OPTIONS,
+    sql: SQL_RETIREMENT_FINAL_PAY_OPTIONS,
+    bind_count: 2,
+};
+pub const RD_RETIREMENT_ACCESS_ENDED: &str = "people_payroll_rd_retirement_access_ended";
+const SQL_RETIREMENT_ACCESS_ENDED: &str = "SELECT 1 FROM people_access_cutoffs WHERE company_id=? AND case_id=? AND cancelled_at IS NULL AND effective_at<=? AND restored_at IS NULL";
+const READ_RETIREMENT_ACCESS_ENDED: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_ACCESS_ENDED,
+    sql: SQL_RETIREMENT_ACCESS_ENDED,
+    bind_count: 3,
+};
+pub const RD_RETIREMENT_COUNTRY_PACKS: &str = "people_payroll_rd_retirement_country_packs";
+const SQL_RETIREMENT_COUNTRY_PACKS: &str = "SELECT id,version,effective_from,effective_to FROM hr_country_packs WHERE country_code='TH' AND status='active' AND adapter_id='thai-payroll-v1' ORDER BY effective_from DESC,id";
+const READ_RETIREMENT_COUNTRY_PACKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RETIREMENT_COUNTRY_PACKS,
+    sql: SQL_RETIREMENT_COUNTRY_PACKS,
+    bind_count: 0,
+};
+
+const READS: &[NativeReadStatement] = &[
+    READ_RECORD_SUPPLEMENT_ROWS,
+    READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
+    READ_ORG_MONTHLY_PAY_GROUPS,
+    READ_WORK_REPORT_PEOPLE,
+    READ_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE,
+    READ_FINAL_PAY_VALID,
+    READ_PAYROLL_OTHER_SCHEMA_AVAILABLE,
+    READ_FLOW_ROUTING_PERSON_LEGAL_NAME,
+    READ_WORK_UI_HEAD_PLACEMENT,
+    READ_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS,
+    READ_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS,
+    READ_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID,
+    READ_LEAVE_LEGACY_EMPLOYEE,
+    READ_PAYROLL_OPTIONS_GROUPS,
+    READ_PROJECT_WORKER_PERSON_USER,
+    READ_PAYROLL_ITEM_SOURCE_ROWS,
+    READ_EVALUATION_ENGAGEMENT_TIMEZONE,
+    READ_EVALUATION_PAY_BASIS_ROW,
+    READ_ROSTER_ASSIGNMENT_BY_ID,
+    READ_ROSTER_ASSIGNMENT_BY_SHIFT,
+    READ_COMMAND_RECEIPT_PRIOR,
+    READ_ACTIVE_PAYEE,
+    READ_COUNTRY_PACKS,
+    READ_THAI_STATUTORY_EMPLOYEES,
+    READ_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
+    READ_PAYMENT_BATCH_DUPLICATE,
+    READ_PAYMENT_BATCH_SOURCE,
+    READ_PAYMENT_BATCH_POSTED,
+    READ_PAYMENT_BATCH_RETRY,
+    READ_PAYMENT_BATCH_FAILED_COUNT,
+    READ_PAYMENT_BATCH_APPROVE,
+    READ_PAYMENT_BATCH_EXPORT,
+    READ_PAYMENT_BATCH_EXPORT_ITEMS,
+    READ_PAYMENT_BATCH_EXPORT_POSTED,
+    READ_PAYMENT_BATCH_CONFIRM,
+    READ_PAYMENT_BATCH_CONFIRM_ITEMS,
+    READ_PAYMENT_BATCH_CONFIRM_ITEM,
+    READ_PAYMENT_BATCH_FILE,
+    READ_PAYROLL_ACCRUAL_RUN,
+    READ_PAYROLL_ACCRUAL_ITEMS,
+    READ_PAYROLL_APPROVE_RUN,
+    READ_PAYROLL_CORRECTION_RUN,
+    READ_PAYROLL_CORRECTION_DETAIL,
+    READ_PAYROLL_EXPORT_RUN,
+    READ_PAYROLL_EXPORT_EXISTING,
+    READ_PAYROLL_REVIEW_ITEMS,
+    READ_PAYROLL_REVIEW_FILE,
+    READ_PAYROLL_COST_EVIDENCE_ENGAGEMENTS,
+    READ_PAYROLL_SOURCE_CURRENT,
+    READ_PAYROLL_SOURCE_GROUP,
+    READ_PAYROLL_SOURCE_ENGAGEMENT,
+    READ_PAYROLL_SOURCE_FRESH_RUN,
+    READ_PAYROLL_SOURCE_GUARDS_RUN,
+    READ_PAYROLL_READINESS_RUN,
+    READ_PAYROLL_READINESS_TODAY,
+    READ_PAYROLL_SUBMIT_REVIEW_RUN,
+    READ_PAYROLL_SCHEDULE_GROUP,
+    READ_PAYROLL_SCHEDULE_EXISTING,
+    READ_PAYROLL_READINESS_EMPLOYEES,
+    READ_PAYROLL_READINESS_CONTRACTORS,
+    READ_PAYROLL_READINESS_PENDING_TIME,
+    READ_EVALUATION_DEFINITIONS,
+    READ_EVALUATION_ASSESSMENTS,
+    READ_EVALUATION_EVIDENCE_PROJECTION,
+    READ_EVALUATION_DETAIL_EVIDENCE,
+    READ_EVALUATION_DETAIL_HISTORY,
+    READ_EVALUATION_DETAIL_SALARY,
+    READ_EVALUATION_EVIDENCE_BY_ID,
+    READ_EVALUATION_ENGAGEMENT,
+    READ_EVALUATION_LAST_RUN,
+    READ_EVALUATION_COMPENSATION_DRAFT,
+    READ_EVALUATION_COMPENSATION_DRAFT_BY_ID,
+    READ_PAYROLL_COST_EVIDENCE_ASSIGNMENTS,
+    READ_PAYROLL_COST_EVIDENCE_TIME,
+    READ_PAYROLL_SOURCE_COMPENSATION,
+    READ_PAYROLL_SOURCE_ENTRIES,
+    READ_PAYROLL_SOURCE_COST_ASSIGNMENTS,
+    READ_PAYROLL_SOURCE_HANDOFFS,
+    READ_PAYROLL_SOURCE_ADVANCES,
+    READ_PAYROLL_READINESS_MISSING,
+    READ_PAYROLL_READINESS_MISSING_OVERTIME,
+    READ_PAYROLL_COST_ENGAGEMENT,
+    READ_PAYROLL_COST_ASSIGNMENTS,
+    READ_PAYROLL_COST_ASSIGNMENT_DETAIL,
+    READ_PAYROLL_COST_HISTORY,
+    READ_PAYROLL_COMMAND_RECEIPT,
+    READ_PAYROLL_PERSON_COMPENSATION,
+    READ_PAYROLL_PERSON_REVISIONS,
+    READ_PAYROLL_COUNTRY_PACK,
+    READ_PAYROLL_POST_RUN,
+    READ_PAYROLL_FINAL_PAY_TASK,
+    READ_PAYROLL_RECOMMENDED_PAY,
+    READ_PAYROLL_RECOMMENDED_LEAVE,
+    READ_PAYROLL_LEAVE_ASSIGNMENT,
+    READ_PAYROLL_PERSON_ENGAGEMENT,
+    READ_PAYROLL_ENGAGEMENT_SCOPED,
+    READ_PAYROLL_COMPENSATION_DRAFT,
+    READ_PAYROLL_COMPENSATION_SCOPED,
+    READ_PAYROLL_ENGAGEMENT_USER_SCOPED,
+    READ_PAYROLL_ACTIVE_ENGAGEMENT_USER_SCOPED,
+    READ_PAYROLL_ADVANCE_REQUEST_ENGAGEMENT,
+    READ_PAYROLL_ADVANCE_ROW,
+    READ_PAYROLL_ADVANCE_PAGE_ROWS_PRIV,
+    READ_PAYROLL_ADVANCE_PAGE_ROWS_OWN,
+    READ_PAYROLL_ADVANCE_OPTIONS_PRIV,
+    READ_PAYROLL_ADVANCE_OPTIONS_OWN,
+    READ_PAYROLL_CALC_COMPENSATION,
+    READ_PAYROLL_CALC_TIME,
+    READ_PAYROLL_CALC_HANDOFFS,
+    READ_PAYROLL_CALC_COST_ASSIGNMENTS,
+    READ_PAYROLL_CALC_ADVANCE_REPAYMENTS,
+    READ_PAYROLL_RUNS_OPEN_COUNT,
+    READ_PAYROLL_TIME_ENTRY_SCOPED,
+    READ_PAYROLL_ACCOUNT_MAPPING_APPROVED,
+    READ_PAYROLL_ACCOUNT_MAPPING_APPROVED_ID,
+    READ_PAYROLL_ACTIVE_PAY_GROUP,
+    READ_PAYROLL_ACCOUNT_MAPPING_ROW,
+    READ_PAYROLL_SUMMARY_PEOPLE,
+    READ_PAYROLL_SUMMARY_ACTIVE,
+    READ_PAYROLL_SUMMARY_CONTRACTOR,
+    READ_PAYROLL_SUMMARY_PENDING_LEAVE,
+    READ_LIFECYCLE_POSITION_TASK,
+    READ_LIFECYCLE_ACTIVE_CASE,
+    READ_LIFECYCLE_LEGACY_CASE_ROW,
+    READ_LIFECYCLE_ACCESS_PACKAGES,
+    READ_LIFECYCLE_SETTINGS,
+    READ_LIFECYCLE_ACTIVE_PEOPLE,
+    READ_LIFECYCLE_PACKAGE_ENGAGEMENTS,
+    READ_LIFECYCLE_ROSTER,
+    READ_LIFECYCLE_PACKAGE_REVISIONS,
+    READ_LIFECYCLE_PACKAGE_ROW,
+    READ_LIFECYCLE_ENGAGEMENT_PERSON,
+    READ_LIFECYCLE_REVISION_DEFINITION,
+    READ_LIFECYCLE_CASE_ROW,
+    READ_LIFECYCLE_POSITION_PACKAGE,
+    READ_LIFECYCLE_SETTINGS_DEFINITION,
+    READ_LIFECYCLE_MANAGER_USER,
+    READ_LIFECYCLE_ENGAGEMENT_STATUS,
+    READ_ADJ_ORIGINAL_RUN,
+    READ_ADJ_ORIGINAL_ITEM,
+    READ_ADJ_ORIGINAL_SLIPS,
+    READ_ADJ_EDIT_ROW,
+    READ_ADJ_PANEL_RUN,
+    READ_ADJ_PANEL_REVISIONS,
+    READ_ROSTER_WEEK,
+    READ_ROSTER_SHIFT,
+    READ_ROSTER_CAPACITY,
+    READ_ROSTER_NOTICE,
+    READ_ROSTER_REQUEST,
+    READ_ROSTER_PARTICIPANTS,
+    READ_ROSTER_TEMPLATE,
+    READ_ROSTER_TIMEZONE,
+    READ_ROSTER_WEEK_EXISTS,
+    READ_ROSTER_TEMPLATE_ACTIVE,
+    READ_ROSTER_TIMES,
+    READ_ROSTER_ISSUE_TIME,
+    READ_ROSTER_LEAVE_ISSUE,
+    READ_ROSTER_OVERLAP_ISSUE,
+    READ_ROSTER_SHIFTS_ACTIVE_ORDER,
+    READ_ROSTER_SHIFTS_ACTIVE,
+    READ_ROSTER_REQUEST_PENDING,
+    READ_ROSTER_DATA_WEEKS,
+    READ_ROSTER_DATA_SHIFTS,
+    READ_ROSTER_DATA_ASSIGNMENTS,
+    READ_ROSTER_DATA_TEMPLATES,
+    READ_ROSTER_DATA_REQUESTS,
+    READ_ROSTER_DATA_ASSIGNMENT,
+    READ_ROSTER_DATA_HISTORY,
+    READ_ADJ_INPUTS_ROW,
+    READ_ADJ_PRIOR_ADJUSTMENTS,
+    READ_ADJ_SOURCE_FRESH_ROW,
+    READ_ADJ_PANEL_ADJUSTMENTS,
+    READ_ADJ_PANEL_SOURCE,
+    READ_ADJ_PANEL_TIME_OPTIONS,
+    READ_ADJ_TIME_SOURCES,
+    READ_ADJ_INPUTS_ENGAGEMENT,
+    READ_EVAL_WORKSPACE_WAGES,
+    READ_EVAL_DETAIL_SALARY,
+    READ_EVAL_DRAFT_WAGES,
+    READ_DEPARTMENT_OVERRIDE_APPROVER_NAME,
+    READ_PAY_GROUP_IMAGE,
+    READ_PROJECT_WORKER_ENGAGEMENT,
+    READ_LEAVE_TYPE_ID_COMPANY_EXISTS,
+    READ_HR_ENGAGEMENT_ID_COMPANY_EXISTS,
+    READ_IAM_REVIEW_BY_ID,
+    READ_EXPENSE_DECISIONS,
+    READ_EXPENSE_PEOPLE_OPTIONS,
+    READ_EXPENSE_AI_PROPOSALS,
+    READ_EXPENSE_AI_EXISTING,
+    READ_EXPENSE_AI_PROPOSAL_ROW,
+    READ_EXPENSE_AI_LEASE,
+    READ_EXPENSE_AI_QUEUED,
+    READ_TECH_APPLICATIONS,
+    READ_TECH_ACTIVE_APPLICATIONS,
+    READ_TECH_ENGAGEMENT,
+    READ_TECH_RESTORATION_PLACEMENT,
+    READ_TECH_POSITION_PACKAGE,
+    READ_TECH_PACKAGE_REVISION,
+    READ_TECH_PERSON_IN_PROGRESS,
+    READ_TECH_REVIEWER_IS_PERSON,
+    READ_TECH_GRANT_USER_IS_PERSON,
+    READ_TECH_DUE_OPERATIONS,
+    READ_TECH_RESTORED_PLACEMENT,
+    READ_LIFECYCLE_JOB_SAVED,
+    READ_LIFECYCLE_COMPENSATION_EXISTS,
+    READ_LIFECYCLE_PRIOR_POLICY,
+    READ_LIFECYCLE_CASE_ACTIVE,
+    READ_THAI_PAYROLL_PROFILE,
+    READ_THAI_PAYROLL_PRIOR_ITEMS,
+    READ_OVERTIME_ELIGIBILITY,
+    READ_OVERTIME_PREVIEW_TIME,
+    READ_OVERTIME_OVERLAP,
+    READ_OVERTIME_ROSTER_SHIFT_EFFECT,
+    READ_OVERTIME_REVIEWER,
+    READ_OVERTIME_RECORD,
+    READ_OVERTIME_TIME_CONFLICT,
+    READ_PAYROLL_PENDING_TIME_COUNT,
+    READ_PAYROLL_CONTRACTOR_COUNT,
+    READ_RECOVERY_REQUEST_EMPLOYEE,
+    READ_RECOVERY_REQUEST_PAID,
+    READ_RECOVERY_CONSENT_NAME,
+    READ_RECOVERY_RECOGNIZE_MAPPING,
+    READ_DRAIN_SCHEDULED_ENGAGEMENTS,
+    READ_DRAIN_SCHEDULED_INCOMPLETE,
+    READ_LIFECYCLE_PREPARATION_TASKS,
+    READ_LIFECYCLE_PREPARATION_TASKS_DIRECTORY,
+    READ_LIFECYCLE_PUBLISHED_PACKAGE,
+    READ_LIFECYCLE_POSITION_ENGAGEMENTS,
+    READ_LIFECYCLE_REVISION_BY_KEY,
+    READ_RECOVERY_ROW,
+    READ_LIFECYCLE_GRANT_UNASSIGNED,
+    READ_EVALUATION_DEFINITION_HISTORY,
+    READ_EVALUATION_DEFINITION_CURRENT,
+    READ_EVALUATION_ASSESSMENT,
+    READ_HOLDING_TEMPLATES_ADOPTED,
+    READ_HOLDING_TEMPLATE,
+    READ_LIFECYCLE_CASE_SOURCE_IMAGE,
+    READ_HIRE_MATCHES,
+    READ_THAI_PROFILES_OPTIONAL,
+    READ_THAI_PROFILES_EFFECTIVE,
+    READ_RECOVERY_PAGE_ALL,
+    READ_RECOVERY_PAGE_OWN,
+    READ_LIFECYCLE_PAYROLL_DATE,
+    READ_HR_HOLIDAYS,
+    READ_HR_ASSIGNMENTS,
+    READ_HR_FUTURE_LEAVES,
+    READ_HR_ACTIVE_POLICIES,
+    READ_HR_ACTIVE_CALENDARS,
+    READ_PROJECT_PEOPLE,
+    READ_PROJECT_ENGAGEMENTS,
+    READ_PROJECT_ACTIVE_SOURCES,
+    READ_IAM_CASE_IMAGE,
+    READ_IAM_CASE_GRANTS,
+    READ_IAM_PACKAGE_REVISIONS,
+    READ_TECH_VERIFIED_USERS,
+    READ_ORG_DEPARTMENT_POWER_KINDS,
+    READ_ORG_AUTHORITY_PEOPLE,
+    READ_ORG_CHANNEL_MEMBER,
+    READ_ORG_ACTIVE_ENGAGEMENT_DEPARTMENT,
+    READ_ORG_ACTIVE_ENGAGEMENT_COUNT_SCOPE,
+    READ_ORG_PAYROLL_PEOPLE_ROWS,
+    READ_ORG_DIRECTORY_PERSON,
+    READ_ORG_POSITION_PACKAGES_BY_PACKAGE,
+    READ_ORG_POSITION_PACKAGES_BY_POSITION,
+    READ_ORG_MANAGER_LEVEL_PROBE,
+    READ_ORG_LEVEL_POLICY,
+    READ_ORG_ROSTER_ESCALATION_DEPARTMENTS,
+    READ_ORG_LEAVE_DEFAULT_CATALOG,
+    READ_IAM_PERSON_COMPANY_USER,
+    READ_ORG_AUTHORITY_SEAT_OVERVIEW,
+    READ_ORG_ENGAGEMENT_ACTIVE_LEVEL_ABSENT,
+    READ_ORG_POSITION_PACKAGE_BY_POSITION,
+    READ_ORG_MANAGER_LEVEL_COMPARE,
+    READ_ORG_LEVEL_POLICY_VERSION,
+    READ_ORG_ROSTER_NOTIFY_MANAGERS,
+    READ_ORG_ACTIVE_RESERVATION_DEPARTMENT,
+    READ_IAM_SERVICE_PEOPLE_SCOPE,
+    READ_IAM_LIFECYCLE_CASES_HR,
+    READ_IAM_LIFECYCLE_CASES_RESTRICTED,
+    READ_IAM_LIFECYCLE_PREPARATION,
+    READ_IAM_LIFECYCLE_CLEARANCE_OWNERS,
+    READ_IAM_LIFECYCLE_LINKED_ACCOUNTS,
+    READ_EXEC_REPORT_ACCESS,
+    READ_EXEC_PREVIEW_ASSIGNMENT,
+    READ_IAM_ACCESS_PACKAGE,
+    READ_IAM_ORG_POSITION,
+    READ_IAM_POSITION_PACKAGE,
+    READ_IAM_CASE_KIND_COMPANY,
+    READ_IAM_CASE_KIND_ID,
+    READ_IAM_ASSIGNMENT_ACTIVE,
+    READ_BENEFIT_ACTIVE_PERSON,
+    READ_BENEFIT_SOURCE_WITNESS,
+    READ_BENEFIT_READ_IMAGE,
+    READ_ATTACH_PERSON_BRANCH,
+    READ_ATTACH_CASE_SCOPE,
+    READ_ATTACH_TASK_SCOPE,
+    READ_ATTACH_ADVANCE_SCOPE,
+    READ_ATTACH_FINAL_PAY_SCOPE,
+    READ_PERSON_LEGAL_NAME,
+    READ_PERSON_EMAIL_LINKED,
+    READ_HIRE_PAY_GROUP,
+    READ_HIRE_PERSON,
+    READ_TECH_ACCESS_CUTOFF,
+    READ_TECH_EFFECTIVE_CUTOFF,
+    READ_RETIREMENT_TASKS,
+    READ_RETIREMENT_CASE_ROW,
+    READ_RETIREMENT_CASE_TASKS,
+    READ_RETIREMENT_FINAL_PAYS,
+    READ_RETIREMENT_FINAL_PAY_OPTIONS,
+    READ_RETIREMENT_ACCESS_ENDED,
+    READ_RETIREMENT_COUNTRY_PACKS,
+];
+
+/// Whether a kind is an allow-listed owner read (never a write command).
+pub fn is_read(kind: &str) -> bool {
+    read_statement(kind).is_some()
+}
+
+/// Resolve an owner read kind to its planned statement.
+pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
+    READS.iter().find(|statement| statement.kind == kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_RECORD_SUPPLEMENT_ROWS).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert_eq!(read.bind_count, 4);
+        assert_eq!(read.sql.matches('?').count(), 4);
+        assert!(is_read(RD_RECORD_SUPPLEMENT_ROWS));
+        assert!(!is_read("people_payroll_stmt_1"));
+        assert!(read_statement("not_a_native_read").is_none());
+    }
+
+    #[test]
+    fn organization_roster_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds) in [
+            (RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS, 2usize),
+            (RD_ORG_MONTHLY_PAY_GROUPS, 1usize),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+            assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+            assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+            assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn work_report_people_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_WORK_REPORT_PEOPLE).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(is_read(RD_WORK_REPORT_PEOPLE));
+    }
+
+    #[test]
+    fn final_pay_cancellation_schema_probe_is_ledger_free_and_zero_bound() {
+        let read = read_statement(RD_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 0);
+        assert_eq!(read.sql.matches('?').count(), 0);
+        assert!(read.sql.contains("to_regprocedure"));
+        assert!(is_read(RD_FINAL_PAY_CANCELLATION_SCHEMA_AVAILABLE));
+    }
+
+    #[test]
+    fn payroll_other_schema_probe_is_ledger_free_and_zero_bound() {
+        let read = read_statement(RD_PAYROLL_OTHER_SCHEMA_AVAILABLE).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 0);
+        assert_eq!(read.sql.matches('?').count(), 0);
+        assert!(read.sql.contains("erpx_migration_receipts"));
+        assert!(read.sql.contains("1066_payroll_other_liability_remittances.sql"));
+        assert!(is_read(RD_PAYROLL_OTHER_SCHEMA_AVAILABLE));
+    }
+
+    #[test]
+    fn flow_routing_person_legal_name_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_FLOW_ROUTING_PERSON_LEGAL_NAME).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert!(is_read(RD_FLOW_ROUTING_PERSON_LEGAL_NAME));
+    }
+
+    #[test]
+    fn work_ui_head_placement_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_WORK_UI_HEAD_PLACEMENT).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE "));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 3);
+        assert_eq!(read.sql.matches('?').count(), 3);
+        assert!(read.sql.contains("hr_engagements"));
+        assert!(is_read(RD_WORK_UI_HEAD_PLACEMENT));
+    }
+
+    #[test]
+    fn expense_payment_draft_expense_id_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert!(read.sql.contains("expense_payment_drafts"));
+        assert!(is_read(RD_EXPENSE_PAYMENT_DRAFT_EXPENSE_ID));
+    }
+
+    #[test]
+    fn leave_legacy_employee_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_LEAVE_LEGACY_EMPLOYEE).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert!(read.sql.contains("employees"));
+        assert!(is_read(RD_LEAVE_LEGACY_EMPLOYEE));
+    }
+
+    #[test]
+    fn payroll_options_groups_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_PAYROLL_OPTIONS_GROUPS).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(read.sql.contains("hr_pay_groups"));
+        assert!(is_read(RD_PAYROLL_OPTIONS_GROUPS));
+    }
+
+    #[test]
+    fn project_worker_person_user_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_PROJECT_WORKER_PERSON_USER).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert!(read.sql.contains("merged_into_id"));
+        assert!(is_read(RD_PROJECT_WORKER_PERSON_USER));
+    }
+
+    #[test]
+    fn payroll_item_source_rows_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_PAYROLL_ITEM_SOURCE_ROWS).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(read.sql.contains("hr_payroll_items"));
+        assert!(read.sql.contains("ORDER BY engagement_id"));
+        assert!(is_read(RD_PAYROLL_ITEM_SOURCE_ROWS));
+    }
+
+    #[test]
+    fn evaluation_engagement_timezone_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_EVALUATION_ENGAGEMENT_TIMEZONE).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(read.sql.contains("hr_pay_groups"));
+        assert!(is_read(RD_EVALUATION_ENGAGEMENT_TIMEZONE));
+    }
+
+    #[test]
+    fn evaluation_pay_basis_row_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_EVALUATION_PAY_BASIS_ROW).expect("read kind");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 3);
+        assert_eq!(read.sql.matches('?').count(), 3);
+        assert!(read.sql.contains("hr_evaluation_pay_basis"));
+        assert!(is_read(RD_EVALUATION_PAY_BASIS_ROW));
+    }
+
+    #[test]
+    fn payroll_run_review_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_PAYROLL_ACCRUAL_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_ACCRUAL_ITEMS, 1usize, "hr_payroll_items"),
+            (RD_PAYROLL_APPROVE_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_CORRECTION_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_CORRECTION_DETAIL, 2usize, "hr_payroll_corrections"),
+            (RD_PAYROLL_EXPORT_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_EXPORT_EXISTING, 2usize, "hr_payroll_review_exports"),
+            (RD_PAYROLL_REVIEW_ITEMS, 1usize, "hr_payroll_items"),
+            (RD_PAYROLL_REVIEW_FILE, 3usize, "hr_payroll_review_exports"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn payroll_readiness_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, 7usize, "hr_engagements"),
+            (RD_PAYROLL_SOURCE_CURRENT, 7usize, "hr_engagements"),
+            (RD_PAYROLL_SOURCE_GROUP, 2usize, "hr_pay_groups"),
+            (RD_PAYROLL_SOURCE_ENGAGEMENT, 2usize, "hr_engagements"),
+            (RD_PAYROLL_SOURCE_FRESH_RUN, 1usize, "hr_payroll_runs"),
+            (RD_PAYROLL_SOURCE_GUARDS_RUN, 1usize, "hr_payroll_runs"),
+            (RD_PAYROLL_READINESS_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_READINESS_TODAY, 2usize, "hr_pay_groups"),
+            (RD_PAYROLL_SUBMIT_REVIEW_RUN, 2usize, "hr_payroll_runs"),
+            (RD_PAYROLL_SCHEDULE_GROUP, 2usize, "hr_pay_groups"),
+            (RD_PAYROLL_SCHEDULE_EXISTING, 4usize, "hr_payroll_runs"),
+            (RD_PAYROLL_READINESS_EMPLOYEES, 7usize, "hr_engagements"),
+            (RD_PAYROLL_READINESS_CONTRACTORS, 4usize, "hr_engagements"),
+            (RD_PAYROLL_READINESS_PENDING_TIME, 4usize, "hr_time_entries"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn evaluation_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_EVALUATION_DEFINITIONS, 1usize, "hr_evaluation_definitions"),
+            (RD_EVALUATION_ASSESSMENTS, 3usize, "hr_evaluation_assessments"),
+            (RD_EVALUATION_EVIDENCE_PROJECTION, 2usize, "hr_evaluation_evidence"),
+            (RD_EVALUATION_DETAIL_EVIDENCE, 2usize, "hr_evaluation_evidence"),
+            (RD_EVALUATION_DETAIL_HISTORY, 2usize, "hr_evaluation_assessment_history"),
+            (RD_EVALUATION_DETAIL_SALARY, 2usize, "hr_evaluation_compensation_drafts"),
+            (RD_EVALUATION_EVIDENCE_BY_ID, 2usize, "hr_evaluation_evidence"),
+            (RD_EVALUATION_ENGAGEMENT, 2usize, "hr_engagements"),
+            (RD_EVALUATION_LAST_RUN, 2usize, "hr_payroll_runs"),
+            (RD_EVALUATION_COMPENSATION_DRAFT, 2usize, "hr_evaluation_compensation_drafts"),
+            (RD_EVALUATION_COMPENSATION_DRAFT_BY_ID, 2usize, "hr_evaluation_compensation_drafts"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT "));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE "));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn readiness_source_blocker_reads_are_ledger_free_and_bounded() {
+        for (kind, binds, table) in [
+            (RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, 4usize, "hr_payroll_cost_assignments"),
+            (RD_PAYROLL_COST_EVIDENCE_TIME, 3usize, "hr_time_entries"),
+            (RD_PAYROLL_SOURCE_COMPENSATION, 3usize, "hr_compensation_revisions"),
+            (RD_PAYROLL_SOURCE_ENTRIES, 3usize, "hr_time_entries"),
+            (RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, 4usize, "hr_payroll_cost_assignments"),
+            (RD_PAYROLL_SOURCE_HANDOFFS, 3usize, "overtime_payroll_handoffs"),
+            (RD_PAYROLL_SOURCE_ADVANCES, 5usize, "hr_payroll_advance_repayments"),
+            (RD_PAYROLL_READINESS_MISSING, 10usize, "hr_compensation_revisions"),
+            (RD_PAYROLL_READINESS_MISSING_OVERTIME, 13usize, "overtime_payroll_handoffs"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT "));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE "));
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r53_read_registry_matches_retired_literals_and_binds() {
+        let cases = [
+            (RD_ROSTER_ASSIGNMENT_BY_ID, "SELECT * FROM people_roster_assignments WHERE id=?", 1usize),
+            (RD_ROSTER_ASSIGNMENT_BY_SHIFT, "SELECT * FROM people_roster_assignments WHERE shift_id=? AND state='assigned'", 1usize),
+            (RD_COMMAND_RECEIPT_PRIOR, "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?", 4usize),
+            (RD_ACTIVE_PAYEE, "SELECT id,version,legal_name,preferred_name FROM hr_people WHERE id=? AND company_id=? AND status='active' AND merged_into_id IS NULL", 2usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+        assert_eq!(READS.len(), 311);
+        assert!(!is_read("people_payroll_stmt_1"));
+    }
+
+    #[test]
+    fn r65_payroll_settings_read_registry_matches_retired_literals_and_binds() {
+        let cases = [
+            (RD_COUNTRY_PACKS, "SELECT id,country_code,version,status,effective_from,effective_to,adapter_id,source_digest,record_version,export_formats_json,validated_by,updated_at FROM hr_country_packs ORDER BY country_code,version DESC", 0usize),
+            (RD_THAI_STATUTORY_EMPLOYEES, "SELECT e.id,e.version,e.status,e.worker_type,e.employment_type,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.currency='THB' AND e.worker_type='employee' ORDER BY p.legal_name,e.id", 1usize),
+            (RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS, "SELECT id,pay_group_id,chart_id,accounts_json,status,version,created_by,approved_by FROM hr_payroll_account_mappings WHERE company_id=? AND status IN ('draft','approved') ORDER BY pay_group_id,created_at DESC", 1usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+        assert_eq!(READS.len(), 311);
+    }
+
+    #[test]
+    fn final_pay_valid_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_FINAL_PAY_VALID).expect("read kind");
+        assert_eq!(read.sql, "SELECT hr_final_pay_cancellation_valid(?) valid");
+        assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(is_read(RD_FINAL_PAY_VALID));
+    }
+
+    #[test]
+    fn attachment_migration_reconciliation_read_plans_are_ledger_free_and_zero_bound() {
+        for (kind, table) in [
+            (RD_ATTACHMENT_MIGRATION_PAYMENT_EXPORTS, "hr_payment_batches"),
+            (RD_ATTACHMENT_MIGRATION_PAYROLL_REVIEW_EXPORTS, "hr_payroll_review_exports"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert!(read.sql.to_ascii_uppercase().starts_with("SELECT"));
+            assert!(!read.sql.to_ascii_uppercase().contains("INSERT"));
+            assert!(!read.sql.to_ascii_uppercase().contains("UPDATE"));
+            assert!(!read.sql.to_ascii_uppercase().contains("DELETE"));
+            assert_eq!(read.bind_count, 0);
+            assert_eq!(read.sql.matches('?').count(), 0);
+            assert!(read.sql.contains(table));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r23_retired_read_tail_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_DEPARTMENT_OVERRIDE_APPROVER_NAME, "SELECT legal_name FROM hr_people WHERE company_id=? AND iam_same_person(user_id,?,company_id) AND merged_into_id IS NULL LIMIT 1", 2usize),
+            (RD_PAY_GROUP_IMAGE, "SELECT to_jsonb(g)::text image FROM hr_pay_groups g WHERE g.id=? AND g.company_id=?", 2usize),
+            (RD_PROJECT_WORKER_ENGAGEMENT, "SELECT * FROM hr_engagements WHERE id=? AND person_id=? AND company_id=?", 3usize),
+            (RD_LEAVE_TYPE_ID_COMPANY_EXISTS, "SELECT 1 FROM leave_types WHERE id=? AND company_id=?", 2usize),
+            (RD_HR_ENGAGEMENT_ID_COMPANY_EXISTS, "SELECT 1 FROM hr_engagements WHERE id=? AND company_id=?", 2usize),
+            (RD_IAM_REVIEW_BY_ID, "SELECT id,kind,payload,created_by,created_person FROM iam_reviews WHERE id=? AND company_id=?", 2usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r66_retired_read_tail_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_EXPENSE_DECISIONS, "SELECT d.*,COALESCE(p.legal_name,d.actor_id) actor_name FROM expense_decisions d LEFT JOIN hr_people p ON p.user_id=d.actor_id AND p.company_id=? AND p.merged_into_id IS NULL WHERE d.expense_id=? ORDER BY d.created_at DESC", 2usize),
+            (RD_EXPENSE_PEOPLE_OPTIONS, "SELECT p.id,p.legal_name,p.user_id,e.branch_id FROM hr_people p JOIN hr_engagements e ON e.id=(SELECT id FROM hr_engagements WHERE person_id=p.id AND status='active' ORDER BY start_date DESC LIMIT 1) WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND (p.user_id=? OR ((?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?) AND ?=1)) ORDER BY p.legal_name", 7usize),
+            (RD_EXPENSE_AI_PROPOSALS, "SELECT * FROM expense_ai_proposals WHERE expense_id=? AND company_id=? AND payment_draft_id IS NOT DISTINCT FROM ? ORDER BY created_at DESC LIMIT 5", 3usize),
+            (RD_EXPENSE_AI_EXISTING, "SELECT id,state FROM expense_ai_proposals WHERE company_id=? AND expense_id=? AND payment_draft_id IS NOT DISTINCT FROM ? AND stage=? AND source_version=? AND evidence_digest=? AND provider_json=? AND actor_json=? ORDER BY created_at DESC LIMIT 1", 8usize),
+            (RD_EXPENSE_AI_PROPOSAL_ROW, "SELECT * FROM expense_ai_proposals WHERE id=?", 1usize),
+            (RD_EXPENSE_AI_LEASE, "SELECT 1 FROM expense_ai_proposals WHERE id=? AND state='running' AND lease_token=?", 2usize),
+            (RD_EXPENSE_AI_QUEUED, "SELECT id FROM expense_ai_proposals WHERE (state='queued' OR (state='running' AND claim_until<?)) AND (?::text IS NULL OR expense_id=?) ORDER BY created_at LIMIT 2", 3usize),
+            (RD_TECH_APPLICATIONS, "SELECT ap.*,people_application_active(ap.id,?) active FROM people_applied_packages ap WHERE company_id=? ORDER BY created_at DESC", 2usize),
+            (RD_TECH_ACTIVE_APPLICATIONS, "SELECT ap.* FROM people_applied_packages ap WHERE company_id=? AND ended_at IS NULL ORDER BY id", 1usize),
+            (RD_TECH_ENGAGEMENT, "SELECT e.*,p.legal_name,p.user_id,p.status person_status FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE e.id=? AND e.company_id=? AND p.merged_into_id IS NULL", 2usize),
+            (RD_TECH_RESTORATION_PLACEMENT, "SELECT 1 FROM people_lifecycle_cases c WHERE c.company_id=? AND c.engagement_id=? AND c.status='completed' AND c.workflow='placement' AND c.kind IN ('onboarding','transfer') AND c.effective_at>(SELECT max(effective_at) FROM people_access_cutoffs WHERE company_id=? AND person_id=? AND cancelled_at IS NULL AND restored_at IS NULL)", 4usize),
+            (RD_TECH_POSITION_PACKAGE, "SELECT package_id,revision FROM people_position_packages WHERE company_id=? AND position_id=?", 2usize),
+            (RD_TECH_PACKAGE_REVISION, "SELECT r.definition FROM people_package_revisions r WHERE r.company_id=? AND r.package_id=? AND r.revision=?", 3usize),
+            (RD_TECH_PERSON_IN_PROGRESS, "SELECT 1 FROM people_provision_operations op, jsonb_array_elements(op.evidence->'plans') p WHERE op.company_id=? AND op.status IN ('queued','running','retry','pending_review') AND p->>'personId'=?", 2usize),
+            (RD_TECH_REVIEWER_IS_PERSON, "SELECT people_person_user(?,?,?) same", 3usize),
+            (RD_TECH_GRANT_USER_IS_PERSON, "SELECT people_person_user(?,?,?) ok", 3usize),
+            (RD_TECH_DUE_OPERATIONS, "SELECT id FROM people_provision_operations WHERE status IN ('queued','running','retry') ORDER BY created_at LIMIT 30", 0usize),
+            (RD_TECH_RESTORED_PLACEMENT, "SELECT 1 FROM people_lifecycle_cases WHERE company_id=? AND engagement_id=? AND status='completed' AND workflow='placement' AND kind IN ('onboarding','transfer') AND effective_at>?", 3usize),
+            (RD_LIFECYCLE_JOB_SAVED, "SELECT review_snapshot FROM people_lifecycle_cases WHERE id=?", 1usize),
+            (RD_LIFECYCLE_COMPENSATION_EXISTS, "SELECT 1 FROM hr_compensation_revisions WHERE engagement_id=? LIMIT 1", 1usize),
+            (RD_LIFECYCLE_PRIOR_POLICY, "SELECT a.id,a.effective_from,a.effective_to,p.policy_key FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND (a.effective_to IS NULL OR a.effective_to>=?) ORDER BY a.effective_from DESC LIMIT 1", 3usize),
+            (RD_LIFECYCLE_CASE_ACTIVE, "SELECT people_case_active(?,?) ok", 2usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r26_tail_retired_read_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_THAI_PAYROLL_PROFILE, "SELECT * FROM hr_thai_payroll_profiles WHERE id=? AND company_id=?", 2usize),
+            (RD_THAI_PAYROLL_PRIOR_ITEMS, "SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id", 6usize),
+            (RD_OVERTIME_ELIGIBILITY, "SELECT eligible FROM overtime_eligibility WHERE company_id=? AND engagement_id=?", 2usize),
+            (RD_OVERTIME_PREVIEW_TIME, "SELECT (extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint starts_at,(extract(epoch FROM (?::timestamp AT TIME ZONE ?))*1000)::bigint ends_at,\n to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_start,to_char((?::timestamp AT TIME ZONE ?) AT TIME ZONE ?,'YYYY-MM-DD\"T\"HH24:MI') local_end", 10usize),
+            (RD_OVERTIME_OVERLAP, "SELECT id FROM overtime_requests WHERE company_id=? AND engagement_id=? AND id IS DISTINCT FROM ? AND state NOT IN ('draft','withdrawn','rejected') AND starts_at<? AND ends_at>? LIMIT 1", 5usize),
+            (RD_OVERTIME_ROSTER_SHIFT_EFFECT, "SELECT 1 FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id JOIN people_roster_assignments a ON a.shift_id=s.id WHERE s.id=? AND w.company_id=? AND w.state='published' AND s.state='active' AND a.state='assigned' AND a.engagement_id=?", 3usize),
+            (RD_OVERTIME_REVIEWER, "SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=?", 2usize),
+            (RD_OVERTIME_RECORD, "SELECT * FROM overtime_requests WHERE id=? AND company_id=?", 2usize),
+            (RD_OVERTIME_TIME_CONFLICT, "SELECT id FROM hr_time_entries WHERE company_id=? AND engagement_id=? AND work_date BETWEEN ? AND ? AND overtime_hours>0 AND status IN ('draft','submitted','approved') LIMIT 1", 4usize),
+            (RD_PAYROLL_PENDING_TIME_COUNT, "SELECT COUNT(*) AS count FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id WHERE e.company_id=? AND e.pay_group_id=? AND t.work_date BETWEEN ? AND ? AND t.status IN ('draft','submitted')", 4usize),
+            (RD_PAYROLL_CONTRACTOR_COUNT, "SELECT COUNT(*) AS count FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.worker_type='contractor' AND e.status IN ('active','ended') AND p.status='active' AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)", 4usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("UPDATE"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+
+    #[test]
+    fn r67_tail_retired_read_plans_match_retired_literals_and_binds() {
+        let cases = [
+            (RD_RECOVERY_REQUEST_EMPLOYEE, "SELECT e.person_id,p.user_id,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.id=? AND e.company_id=? AND e.status='active' AND p.status='active' AND p.user_id IS NOT NULL", 2usize),
+            (RD_RECOVERY_REQUEST_PAID, "SELECT b.id batch_id,s.id settlement_id,s.journal_id,i.reference,i.amount_minor,i.settled_at FROM hr_payment_batches b JOIN hr_payment_batch_items i ON i.batch_id=b.id JOIN hr_payroll_payment_settlements s ON s.batch_id=b.id AND s.batch_item_id=i.id WHERE b.company_id=? AND b.source_type='payroll' AND b.source_id=? AND b.status='settled' AND i.person_id=? AND i.status='settled' ORDER BY s.id", 3usize),
+            (RD_RECOVERY_CONSENT_NAME, "SELECT legal_name FROM hr_people WHERE id=? AND company_id=? AND user_id=? AND status='active' AND merged_into_id IS NULL", 3usize),
+            (RD_RECOVERY_RECOGNIZE_MAPPING, "SELECT id,version,chart_id,accounts_json FROM hr_payroll_account_mappings WHERE company_id=? AND pay_group_id=? AND status='approved' ORDER BY created_at DESC LIMIT 1", 2usize),
+            (RD_DRAIN_SCHEDULED_ENGAGEMENTS, "SELECT e.id,e.version,e.person_id,e.worker_type,e.employment_type,e.start_date,e.end_date,e.job_title,e.branch_id,e.department_id\n          FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n            AND e.worker_type='employee' AND e.status IN ('active','ended') AND p.status='active' AND p.merged_into_id IS NULL\n            AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?) ORDER BY e.id", 5usize),
+            (RD_DRAIN_SCHEDULED_INCOMPLETE, "SELECT COUNT(*) AS count FROM hr_engagements e WHERE e.company_id=? AND e.pay_group_id=? AND e.currency=?\n          AND e.worker_type='employee' AND e.status IN ('active','ended') AND e.start_date<=? AND (e.end_date IS NULL OR e.end_date>=?)\n          AND NOT EXISTS(SELECT 1 FROM hr_compensation_revisions c WHERE c.engagement_id=e.id AND c.currency=?\n            AND c.status IN ('active','approved') AND c.effective_from<=? AND (c.effective_to IS NULL OR c.effective_to>=?))", 8usize),
+            (RD_LIFECYCLE_PREPARATION_TASKS, "SELECT * FROM people_preparation_tasks WHERE company_id=? ORDER BY updated_at DESC,id", 1usize),
+            (RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY, "SELECT id,position_id,case_id,kind,title,status,assignee_id,version,updated_at,application_id,clearance_type FROM people_preparation_tasks WHERE company_id=? AND (clearance_type IS NULL OR clearance_type='directory') ORDER BY updated_at DESC,id", 1usize),
+            (RD_LIFECYCLE_PUBLISHED_PACKAGE, "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?", 3usize),
+            (RD_LIFECYCLE_POSITION_ENGAGEMENTS, "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id", 2usize),
+            (RD_LIFECYCLE_REVISION_BY_KEY, "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?", 3usize),
+            (RD_RECOVERY_ROW, "SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?", 2usize),
+            (RD_LIFECYCLE_GRANT_UNASSIGNED, "SELECT 1 FROM people_lifecycle_grants WHERE case_id=? AND assignment_id IS NULL", 1usize),
+            (RD_EVALUATION_DEFINITION_HISTORY, "SELECT id,kind,version,payload_json,created_at updated_at FROM hr_evaluation_definition_history WHERE id=? AND kind=? AND company_id=? AND version=?", 4usize),
+            (RD_EVALUATION_DEFINITION_CURRENT, "SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE id=? AND kind=? AND company_id=?", 3usize),
+            (RD_EVALUATION_ASSESSMENT, "SELECT * FROM hr_evaluation_assessments WHERE id=? AND company_id=?", 2usize),
+            (RD_HOLDING_TEMPLATES_ADOPTED, "SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=? WHERE t.holding_id=? ORDER BY t.name", 2usize),
+            (RD_HOLDING_TEMPLATE, "SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?", 2usize),
+            (RD_LIFECYCLE_CASE_SOURCE_IMAGE, "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?", 1usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT "));
+            assert!(!upper.contains("UPDATE "));
+            assert!(!upper.contains("DELETE "));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+    }
+}

@@ -1,0 +1,803 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+const nextHeaders = vi.hoisted(() => ({ value: new Headers() }));
+vi.mock("next/headers", () => ({ headers: async () => nextHeaders.value }));
+
+import {
+  createProjectActualsReader,
+  createProjectSsrReader,
+  nativeProjectVisibleProjects,
+  readProjectCostSources,
+  readSelectedProjectCostAllocations,
+  readSelectedProjectWorkLogs,
+  type ActualsTransport,
+  type ProjectActualsActor,
+} from "../../../modules/projects/server/src/adapters/native-lane-27/client";
+
+import { nativeProjectCommand } from "../../../modules/projects/server/src/adapters/native-project-commands";
+import {
+  nativeProjectLockStatement,
+  PROJECTS_LOCK_PROJECT_MEMBERS_SHARE,
+  PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE,
+} from "../../../modules/projects/server/src/adapters/native-projects-read";
+
+const ENV = "ERPX_NATIVE_PROJECTS_CONFIG";
+
+/** Exact development value for ERPX_NATIVE_PROJECTS_CONFIG. */
+const configValue = {
+  privateBaseUrl: "http://127.0.0.1:3198",
+  timeoutMs: 10000,
+  holdings: [
+    { origin: "https://acme.jesadakorn.com", host: "acme.jesadakorn.com", holdingId: "h001", holdingSlug: "acme" },
+    { origin: "https://northstar.jesadakorn.com", host: "northstar.jesadakorn.com", holdingId: "h002", holdingSlug: "northstar" },
+    { origin: "https://erpx-internal.jesadakorn.com", host: "erpx-internal.jesadakorn.com", holdingId: "h003", holdingSlug: "erpx" },
+  ],
+};
+const env = { [ENV]: JSON.stringify(configValue) };
+const makeEnv = (value: unknown): Record<string, string | undefined> => ({ [ENV]: JSON.stringify(value) });
+
+const actor: ProjectActualsActor = {
+  companyId: "company-1",
+  userId: "user-1",
+  holdingId: "h001",
+  holdingSlug: "acme",
+};
+const incomingFor = (host: string) => ({
+  get: (name: string) =>
+    name === "host" ? host : name === "origin" ? `https://${host}` : null,
+});
+const incoming = incomingFor("acme.jesadakorn.com");
+/** Normal SSR navigation headers: registered Host, no Origin. */
+const ssrIncoming = (host: string | null, origin: string | null = null) => ({
+  get: (name: string) => (name === "host" ? host : name === "origin" ? origin : null),
+});
+
+it("carries the signed project cost-source scope and preserves exact native amounts", async () => {
+  const scoped = {
+    ...actor,
+    authority: { revision: 2, assignmentVersion: 3 },
+    assignmentId: "assignment-1",
+    branchId: "branch-1",
+    departmentId: "department-1",
+    role: "reviewer",
+    scope: { kind: "department", branchSlug: "north", departmentSlug: "accounts" },
+  } as Parameters<typeof readProjectCostSources>[0];
+  const headers = new Headers({ host: "acme.jesadakorn.com", cookie: "session=fixture" });
+  const source = {
+    source_line_id: "line-1", journal_id: "journal-1", journal_number: "GJ-1",
+    entry_date: "2026-11-25", currency: "THB", account_id: "account-1",
+    account_code: "6100", account_name: "Supplies", description: "",
+    debit_minor: "900719925474099301", remaining_minor: "2500",
+    debit: "9007199254740993.01", remaining: "25.00",
+  };
+  const context = {
+    ...actor, branchId: scoped.branchId, departmentId: scoped.departmentId,
+    role: scoped.role, assignmentId: scoped.assignmentId, revision: 2, assignmentVersion: 3,
+  };
+  const reply = (responseContext: object) => ({
+    status: 200, contentType: "application/json",
+    text: JSON.stringify({ data: [source], context: responseContext }),
+  });
+  const transport = vi.fn<ActualsTransport>().mockResolvedValue(reply(context));
+
+  await expect(readProjectCostSources(scoped, "project-1", headers, env, transport)).resolves.toEqual([source]);
+  expect(transport).toHaveBeenCalledExactlyOnceWith(
+    new URL("http://127.0.0.1:3198/api/v1/holdings/acme/projects/project-1/cost-sources"),
+    expect.objectContaining({
+      host: "acme.jesadakorn.com", origin: "https://acme.jesadakorn.com", cookie: "session=fixture",
+      "x-erpx-context-assignment": "assignment-1", "x-erpx-context-revision": "2",
+      "x-erpx-context-assignment-version": "3", "x-erpx-workspace-branch": "north",
+      "x-erpx-workspace-department": "accounts",
+    }),
+    10000,
+  );
+  transport.mockResolvedValue(reply({ ...context, departmentId: "other" }));
+  await expect(readProjectCostSources(scoped, "project-1", headers, env, transport))
+    .rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED" });
+});
+
+it("routes allocation-only reviews directly to the signed native owner", async () => {
+  const paths: Array<string | undefined> = [];
+  const server = createServer((request, response) => {
+    paths.push(request.url);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({
+      data: { id: "allocation-1", version: 2, state: "approved" },
+      context: {
+        userId: "user-1", holdingId: "h001", companyId: "company-1",
+        branchId: null, departmentId: null, branchSlug: null, departmentSlug: null,
+        assignmentId: "assignment-1", assignmentVersion: 3, revision: 2,
+        role: "reviewer", assignmentScopeKind: "holding", modules: ["projects"],
+        permissions: ["finance.approve"], expiresAt: Date.now() + 60_000,
+      },
+    }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const previous = process.env[ENV];
+  try {
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("missing loopback port");
+    process.env[ENV] = JSON.stringify({ ...configValue, privateBaseUrl: `http://127.0.0.1:${address.port}` });
+    const headers = {
+      host: "acme.jesadakorn.com", origin: "https://acme.jesadakorn.com", cookie: "session=fixture",
+      "x-erpx-context-company": "company-1", "x-erpx-context-assignment": "assignment-1",
+      "x-erpx-context-revision": "2", "x-erpx-context-assignment-version": "3",
+    };
+    const input = {
+      operation: "cost-allocation.review", recordId: "allocation-1", key: "review-allocation-1",
+      body: { action: "approve", expectedVersion: 1, reason: "Review the allocation." },
+    } as const;
+    for (const projectId of [undefined, "project-1"]) {
+      const request = new Request("https://acme.jesadakorn.com", { method: "POST", headers });
+      await expect(nativeProjectCommand(request, "acme", { ...input, projectId }))
+        .resolves.toEqual({ id: "allocation-1", version: 2, state: "approved" });
+    }
+    expect(paths).toEqual([
+      "/api/v1/holdings/acme/projects/cost-allocations/allocation-1/decision",
+      "/api/v1/holdings/acme/projects/project-1/cost-allocations/allocation-1/decision",
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env[ENV];
+    else process.env[ENV] = previous;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+const workLog = {
+  id: "log-1",
+  project_id: "project-1",
+  user_id: "user-1",
+  work_date: "2026-11-25",
+  minutes: 60,
+  state: "submitted",
+  version: 1,
+  reviewed_by: null,
+  rejection_reason: "",
+  created_at: 1,
+  updated_at: 2,
+  is_actor: true,
+  can_review: false,
+};
+const cost = {
+  id: "cost-1",
+  project_id: "project-1",
+  journal_line_id: "line-1",
+  amount_minor: "1250",
+  amount: "12.50",
+  state: "draft",
+  version: 1,
+  created_by: "user-1",
+  approved_by: null,
+  rejection_reason: "",
+  created_at: 1,
+  updated_at: 2,
+  journal_id: "journal-1",
+  journal_number: "JV-1",
+  entry_date: "2026-11-25",
+  currency: "THB",
+  journal_status: "posted",
+  account_code: "5000",
+  account_name: "Expense",
+  can_review: true,
+  is_creator: true,
+};
+
+it("reads signed work and cost actuals with the selected scope and exact rows", async () => {
+  const scoped = {
+    ...actor,
+    authority: { revision: 2, assignmentVersion: 3 },
+    assignmentId: "assignment-1",
+    branchId: "branch-1",
+    departmentId: "department-1",
+    role: "reviewer",
+    scope: { kind: "department", branchSlug: "north", departmentSlug: "accounts" },
+  } as Parameters<typeof readSelectedProjectWorkLogs>[0];
+  const headers = new Headers({
+    host: "acme.jesadakorn.com",
+    cookie: "session=fixture",
+    "x-erpx-context-assignment": "untrusted-role",
+    "x-erpx-workspace-department": "untrusted-department",
+  });
+  const context = {
+    ...actor, branchId: scoped.branchId, departmentId: scoped.departmentId,
+    role: scoped.role, assignmentId: scoped.assignmentId, revision: 2, assignmentVersion: 3,
+  };
+  const cases = [
+    ["work-logs", readSelectedProjectWorkLogs, workLog],
+    ["cost-allocations", readSelectedProjectCostAllocations, cost],
+  ] as const;
+  for (const [route, read, row] of cases) {
+    const reply = (data: unknown[], responseContext = context) => ({
+      status: 200, contentType: "application/json", text: JSON.stringify({ data, context: responseContext }),
+    });
+    const transport = vi.fn<ActualsTransport>().mockResolvedValueOnce(reply([row]))
+      .mockResolvedValueOnce(reply([{ ...row, project_id: "foreign-project" }]))
+      .mockResolvedValueOnce(reply([row], { ...context, revision: 1 }));
+    await expect(read(scoped, "project-1", headers, env, transport)).resolves.toEqual([row]);
+    expect(transport).toHaveBeenCalledExactlyOnceWith(
+      new URL(`http://127.0.0.1:3198/api/v1/holdings/acme/projects/project-1/${route}`),
+      {
+        host: "acme.jesadakorn.com", origin: "https://acme.jesadakorn.com",
+        accept: "application/json", "cache-control": "no-cache", cookie: "session=fixture",
+        "x-erpx-context-company": "company-1", "x-erpx-context-assignment": "assignment-1",
+        "x-erpx-context-revision": "2", "x-erpx-context-assignment-version": "3",
+        "x-erpx-workspace-branch": "north", "x-erpx-workspace-department": "accounts",
+      },
+      10000,
+    );
+    await expect(read(scoped, "project-1", headers, env, transport))
+      .rejects.toMatchObject({ code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(read(scoped, "project-1", headers, env, transport))
+      .rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED" });
+    await expect(read(scoped, "project-1", new Headers({ host: "acme.jesadakorn.com" }), env, transport))
+      .rejects.toMatchObject({ status: 401, code: "SESSION_REQUIRED" });
+    expect(transport).toHaveBeenCalledTimes(3);
+  }
+});
+
+const handoff = {
+  id: "handoff-1",
+  company_id: "company-1",
+  project_id: "project-1",
+  source_project_version: 4,
+  recipient_id: "user-2",
+  status: "pending",
+  version: 1,
+  snapshot_json: '{"packages":[],"tasks":[],"actuals":[],"edges":[],"unassignedTasks":[]}',
+  snapshot_sha256: "a".repeat(64),
+  evidence: "handoff evidence",
+  prepared_by: "user-1",
+  prepared_at: 100,
+  decided_by: null,
+  decided_at: null,
+  decision_reason: null,
+};
+const handoffWork = {
+  id: "handoff-1",
+  version: 1,
+  project_id: "project-1",
+  recipient_id: "user-2",
+  prepared_by: "user-1",
+  status: "pending",
+  prepared_at: 100,
+  decided_at: null,
+  title: "Project 1",
+  lifecycle_status: "handoff_pending",
+};
+
+const projectRow = {
+  id: "project-1",
+  company_id: "company-1",
+  branch_id: null,
+  department_id: null,
+  title: "Project 1",
+  description: "Owner-local visible row",
+  owner_user_id: "user-1",
+  lifecycle_status: "active",
+  version: 4,
+  updated_at: 100,
+};
+
+const reply = (body: unknown, status = 200): ActualsTransport => async () => ({
+  status,
+  contentType: "application/json",
+  text: JSON.stringify(body),
+});
+
+const reader = (
+  transport: ActualsTransport,
+  environment: Readonly<Record<string, string | undefined>> = env,
+  who: ProjectActualsActor = actor,
+  current = incoming,
+) => createProjectActualsReader(who, current, environment, transport);
+
+const failure = (run: () => unknown) => {
+  try {
+    run();
+  } catch (error) {
+    return error as { status: number; code: string };
+  }
+  throw new Error("expected the native reader to fail closed");
+};
+
+describe("native lane 27 projects actuals transport", () => {
+  it("pins the owner KPI after the cutover", () => {
+    const root = resolve(__dirname, "../../../modules/projects/server/src");
+    let total = 0;
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith(".ts"))
+          total += (readFileSync(path, "utf8").match(/SELECT /g) ?? []).length;
+      }
+    };
+    walk(root);
+    // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
+    // visible-row head (1) are native; other owners keep the shared heads (66).
+    expect(total).toBe(49); // Native allocation decisions resolve the project in Rust.
+  });
+
+  it("pins the native SQL and result oracle", () => {
+    const source = readFileSync(
+      new URL(
+        "../../../modules/projects/server/src/adapters/native_lane_27/postgres.rs",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const hashes = ["WORK_LOGS", "COST_ALLOCATIONS", "HANDOFFS", "HANDOFF_PROJECT", "HANDOFF_WORK", "VISIBLE_PROJECT", "VISIBLE_PROJECTS"].map((name) => {
+      const literal = source.match(new RegExp(`const ${name}: &str = "([\\s\\S]*?)";`));
+      expect(literal).not.toBeNull();
+      const rendered = literal![1].replace(/\\\n\s*/g, "");
+      return createHash("sha256").update(rendered).digest("hex");
+    });
+    expect(hashes).toEqual([
+      "112978010bf58a747a04dc28b8c111b9676eec80f75ea0060f42c87bc5922492",
+      "2001014144c420d77301ba166715aac166a844fae06f7f8c62f287a1278e7827",
+      "2d0e7f0c956f8885ac03cf63817f88ad2d6c5ef065fcbdb5b87e1530f4f292ee",
+      "4c0832698a78ad2a8c2140281e40a14f90fcfebe5ddffe5b0ea60a47f4f14088",
+      "448802783721ce211f4a2255044369446fadd00da432005cb02737d8b7bb2ded",
+      "de899bfe2067cf067f839b66d835ac6f792c4b320010d8c8411233a5b2a7bf47",
+      "30b6f9068cdb06f8462e9ba4f315d254df02dc1d6668ff22f43cf105e79e90ec",
+    ]);
+    expect(
+      createHash("sha256")
+        .update(JSON.stringify({ workLogs: [workLog], costAllocations: [cost] }))
+        .digest("hex"),
+    ).toBe("c6333aab03720cd3a36feb9bc6a1e4f99fb94372a5c168a5d8e06eec2de76cb1");
+  });
+
+  it("carries bounded identity headers and pins response shape", async () => {
+    const seen: Array<{ url: string; headers: Record<string, string> }> = [];
+    const transport: ActualsTransport = async (url, headers) => {
+      seen.push({ url: url.toString(), headers: { ...headers } });
+      return { status: 200, contentType: "application/json", text: JSON.stringify({ workLogs: [workLog] }) };
+    };
+    const rows = await reader(transport).workLogs("project-1");
+    expect(rows).toEqual([workLog]);
+    expect(seen[0]!.url).toBe(
+      "http://127.0.0.1:3198/api/v1/holdings/acme/projects/actuals/work-logs",
+    );
+    expect(seen[0]!.headers).toMatchObject({
+      host: "acme.jesadakorn.com",
+      origin: "https://acme.jesadakorn.com",
+      accept: "application/json",
+      "x-erpx-context-company": "company-1",
+      "x-erpx-context-user": "user-1",
+      "x-erpx-context-project": "project-1",
+    });
+  });
+
+  it("selects the caller's Holding and never defaults to the first", async () => {
+    const cases = [
+      { who: { ...actor, holdingId: "h002", holdingSlug: "northstar" }, host: "northstar.jesadakorn.com", slug: "northstar" },
+      { who: { ...actor, holdingId: "h003", holdingSlug: "erpx" }, host: "erpx-internal.jesadakorn.com", slug: "erpx" },
+    ] as const;
+    for (const item of cases) {
+      const seen: string[] = [];
+      const transport: ActualsTransport = async (url, headers) => {
+        seen.push(url.toString());
+        expect(headers.host).toBe(item.host);
+        expect(headers.origin).toBe(`https://${item.host}`);
+        return { status: 200, contentType: "application/json", text: JSON.stringify({ workLogs: [] }) };
+      };
+      await reader(transport, env, item.who, incomingFor(item.host)).workLogs("project-1");
+      expect(seen).toEqual([
+        `http://127.0.0.1:3198/api/v1/holdings/${item.slug}/projects/actuals/work-logs`,
+      ]);
+    }
+  });
+
+  it("refuses unknown targets, wrong origins and company binding changes", async () => {
+    expect(failure(() => reader(reply({ workLogs: [] }), env, { ...actor, holdingId: "h999" })))
+      .toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    expect(failure(() => reader(reply({ workLogs: [] }), env, { ...actor, holdingSlug: "erpx" })))
+      .toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    expect(failure(() => reader(reply({ workLogs: [] }), env, actor, incomingFor("northstar.jesadakorn.com"))))
+      .toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    const bound = {
+      ...configValue,
+      holdings: configValue.holdings.map((holding, index) =>
+        index === 0 ? { ...holding, companyId: "bound-company" } : holding,
+      ),
+    };
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv(bound))))
+      .toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    await expect(
+      createProjectActualsReader(
+        { ...actor, companyId: "bound-company" },
+        incoming,
+        makeEnv(bound),
+        reply({ workLogs: [] }),
+      ).workLogs("project-1"),
+    ).resolves.toEqual([]);
+  });
+
+  it("accepts 1..64 registered holdings and rejects invalid registries", async () => {
+    const one = { ...configValue, holdings: [configValue.holdings[0]!] };
+    await expect(reader(reply({ workLogs: [] }), makeEnv(one)).workLogs("project-1")).resolves.toEqual([]);
+    const many = {
+      ...configValue,
+      holdings: Array.from({ length: 64 }, (_, index) => ({
+        origin: `https://h${index}.jesadakorn.com`,
+        host: `h${index}.jesadakorn.com`,
+        holdingId: `id-${index}`,
+        holdingSlug: `slug-${index}`,
+      })),
+    };
+    // 64 registrations are accepted; the caller must still match one exactly.
+    await expect(
+      createProjectActualsReader(
+        { ...actor, holdingId: "id-63", holdingSlug: "slug-63" },
+        incomingFor("h63.jesadakorn.com"),
+        makeEnv(many),
+        reply({ workLogs: [] }),
+      ).workLogs("project-1"),
+    ).resolves.toEqual([]);
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv(many))))
+      .toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    const tooMany = { ...many, holdings: [...many.holdings, { ...many.holdings[0]!, holdingId: "id-64", holdingSlug: "slug-64", origin: "https://h64.jesadakorn.com", host: "h64.jesadakorn.com" }] };
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv(tooMany))))
+      .toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_CONFIG_INVALID" });
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv({ ...configValue, holdings: [] }))))
+      .toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_CONFIG_INVALID" });
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv({ ...configValue, holdings: [
+      configValue.holdings[0]!, { ...configValue.holdings[1]!, holdingId: "h001", holdingSlug: "acme", origin: "https://other.jesadakorn.com", host: "other.jesadakorn.com" },
+    ] })))).toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_CONFIG_INVALID" });
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv({ ...configValue, holdings: [
+      { ...configValue.holdings[0]!, host: "wrong.jesadakorn.com" },
+    ] })))).toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_CONFIG_INVALID" });
+  });
+
+  it("accepts the Rust-owned amount projection", async () => {
+    const rows = await reader(reply({ costAllocations: [cost] })).costAllocations("project-1");
+    expect(rows[0]!.amount).toBe("12.50");
+    expect(rows[0]!.amount_minor).toBe("1250");
+  });
+
+  it("fails closed on an unavailable native route", async () => {
+    await expect(reader(reply({ error: { code: "X", message: "down" } }, 503)).workLogs("project-1"))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_UNAVAILABLE" });
+    const failing: ActualsTransport = async () => { throw new Error("socket"); };
+    await expect(reader(failing).costAllocations("project-1"))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_UNAVAILABLE" });
+  });
+
+  it("fails closed on an invalid or off-shape reply", async () => {
+    await expect(reader(reply({ workLogs: [{ ...workLog, minutes: 0 }] })).workLogs("project-1"))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(reader(reply({ workLogs: [workLog], extra: 1 })).workLogs("project-1"))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(reader(reply({ costAllocations: [{ ...cost, amount: "12.5" }] })).costAllocations("project-1"))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+  });
+
+  it("fails closed without valid configuration", () => {
+    expect(failure(() => reader(reply({ workLogs: [] }), {} as Record<string, string | undefined>)))
+      .toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_CONFIG_REQUIRED" });
+    expect(failure(() => reader(reply({ workLogs: [] }), makeEnv({ ...configValue, timeoutMs: 100 }))))
+      .toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_CONFIG_INVALID" });
+  });
+
+  it("routes handoff reads with bounded identity headers", async () => {
+    const seen: Array<{ url: string; headers: Record<string, string> }> = [];
+    const transport: ActualsTransport = async (url, headers) => {
+      seen.push({ url: url.toString(), headers: { ...headers } });
+      const body = url.pathname.endsWith("handoff-project")
+        ? { handoff: { project_id: "project-1" } }
+        : { handoffs: url.pathname.endsWith("handoff-work") ? [handoffWork] : [handoff] };
+      return { status: 200, contentType: "application/json", text: JSON.stringify(body) };
+    };
+    const native = reader(transport);
+    expect(await native.handoffs("project-1")).toEqual([handoff]);
+    expect(seen[0]!.url).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/projects/handoffs");
+    expect(seen[0]!.headers["x-erpx-context-project"]).toBe("project-1");
+
+    expect(await native.handoffWork()).toEqual([handoffWork]);
+    expect(seen[1]!.url).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/projects/handoff-work");
+    expect(seen[1]!.headers["x-erpx-context-project"]).toBeUndefined();
+    expect(seen[1]!.headers["x-erpx-context-user"]).toBe("user-1");
+
+    expect(await native.handoffProject("handoff-1")).toEqual({ project_id: "project-1" });
+    expect(seen[2]!.url).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/projects/handoff-project");
+    expect(seen[2]!.headers["x-erpx-context-handoff"]).toBe("handoff-1");
+  });
+
+  it("selects the caller's Holding for handoff reads too", async () => {
+    const seen: string[] = [];
+    const transport: ActualsTransport = async (url, headers) => {
+      seen.push(url.toString());
+      expect(headers.host).toBe("northstar.jesadakorn.com");
+      return { status: 200, contentType: "application/json", text: JSON.stringify({ handoffs: [] }) };
+    };
+    await reader(
+      transport,
+      env,
+      { ...actor, holdingId: "h002", holdingSlug: "northstar" },
+      incomingFor("northstar.jesadakorn.com"),
+    ).handoffs("project-1");
+    expect(seen).toEqual(["http://127.0.0.1:3198/api/v1/holdings/northstar/projects/handoffs"]);
+  });
+
+  it("fails closed on off-shape handoff replies and missing handoff identities", async () => {
+    await expect(
+      reader(reply({ handoffs: [{ ...handoff, snapshot_sha256: "A".repeat(64) }] })).handoffs("project-1"),
+    ).rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(
+      reader(reply({ handoffs: [{ ...handoffWork, status: "archived" }] })).handoffWork(),
+    ).rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(
+      reader(reply({ handoff: { project_id: "bad/id" } })).handoffProject("handoff-1"),
+    ).rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(reader(reply({ handoff: null })).handoffProject("")).rejects.toMatchObject({
+      status: 503,
+      code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID",
+    });
+    await expect(reader(reply({ handoffs: [] })).handoffs("")).rejects.toMatchObject({
+      status: 503,
+      code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID",
+    });
+  });
+
+  it("preserves native 4xx semantics", async () => {
+    await expect(
+      reader(reply({ error: { code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID", message: "bad" } }, 422)).workLogs("project-1"),
+    ).rejects.toMatchObject({ status: 422, code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID" });
+  });
+
+  it("carries bounded identity for visible project reads", async () => {
+    const seen: Array<{ url: string; headers: Record<string, string> }> = [];
+    const transport: ActualsTransport = async (url, headers) => {
+      seen.push({ url: url.toString(), headers: { ...headers } });
+      return {
+        status: 200,
+        contentType: "application/json",
+        text: JSON.stringify(url.pathname.endsWith("visible-projects") ? { projects: [projectRow] } : { project: projectRow }),
+      };
+    };
+    const native = reader(transport);
+    expect(await native.visibleProject("project-1")).toEqual(projectRow);
+    expect(seen[0]!.url).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/projects/visible-project");
+    expect(seen[0]!.headers["x-erpx-context-project"]).toBe("project-1");
+    expect(await native.visibleProjects()).toEqual([projectRow]);
+    expect(seen[1]!.url).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/projects/visible-projects");
+    expect(seen[1]!.headers["x-erpx-context-project"]).toBeUndefined();
+    expect(seen[1]!.headers["x-erpx-context-company"]).toBe("company-1");
+    expect(seen[1]!.headers["x-erpx-context-user"]).toBe("user-1");
+  });
+
+  it("fails closed on off-shape visible project replies", async () => {
+    await expect(reader(reply({ project: { ...projectRow, lifecycle_status: "unknown" } })).visibleProject("project-1"))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(reader(reply({ projects: [{ ...projectRow, extra: true }] })).visibleProjects())
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID" });
+    await expect(reader(reply({ project: null })).visibleProject(""))
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID" });
+    await expect(reader(reply({ projects: [projectRow] }, 503)).visibleProjects())
+      .rejects.toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_UNAVAILABLE" });
+  });
+
+  it("selects the caller's Holding for visible project reads", async () => {
+    const seen: string[] = [];
+    const transport: ActualsTransport = async (url) => {
+      seen.push(url.toString());
+      return { status: 200, contentType: "application/json", text: JSON.stringify({ projects: [] }) };
+    };
+    await reader(
+      transport,
+      env,
+      { ...actor, holdingId: "h002", holdingSlug: "northstar" },
+      incomingFor("northstar.jesadakorn.com"),
+    ).visibleProjects();
+    expect(seen).toEqual(["http://127.0.0.1:3198/api/v1/holdings/northstar/projects/visible-projects"]);
+  });
+});
+
+describe("native lane 27 SSR origin binding", () => {
+  it("binds a missing Origin from the exact configured Host for the trusted SSR wrapper", async () => {
+    const seen: Array<{ url: string; headers: Record<string, string> }> = [];
+    const transport: ActualsTransport = async (url, headers) => {
+      seen.push({ url: url.toString(), headers: { ...headers } });
+      const body = url.pathname.endsWith("visible-projects") ? { projects: [projectRow] } : { workLogs: [] };
+      return { status: 200, contentType: "application/json", text: JSON.stringify(body) };
+    };
+    const native = createProjectSsrReader(actor, ssrIncoming("acme.jesadakorn.com"), env, transport);
+    await expect(native.visibleProjects()).resolves.toEqual([projectRow]);
+    await expect(native.workLogs("project-1")).resolves.toEqual([]);
+    expect(seen.map((call) => call.url)).toEqual([
+      "http://127.0.0.1:3198/api/v1/holdings/acme/projects/visible-projects",
+      "http://127.0.0.1:3198/api/v1/holdings/acme/projects/actuals/work-logs",
+    ]);
+    for (const call of seen) {
+      expect(call.headers).toMatchObject({
+        host: "acme.jesadakorn.com",
+        origin: "https://acme.jesadakorn.com",
+        accept: "application/json",
+        "x-erpx-context-company": "company-1",
+        "x-erpx-context-user": "user-1",
+      });
+    }
+  });
+
+  it("keeps the strict factory closed when the Origin is missing", () => {
+    const never: ActualsTransport = async () => {
+      throw new Error("the strict factory must not send a request without an Origin");
+    };
+    expect(failure(() =>
+      createProjectActualsReader(actor, ssrIncoming("acme.jesadakorn.com"), env, never),
+    )).toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID" });
+  });
+
+  it("rejects a foreign Origin, an unmatched Host and a malformed Origin in the SSR wrapper", () => {
+    let calls = 0;
+    const transport: ActualsTransport = async () => {
+      calls += 1;
+      throw new Error("the SSR wrapper must fail closed before any request");
+    };
+    expect(failure(() =>
+      createProjectSsrReader(actor, ssrIncoming("acme.jesadakorn.com", "https://evil.example"), env, transport),
+    )).toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    expect(failure(() =>
+      createProjectSsrReader(actor, ssrIncoming("northstar.jesadakorn.com"), env, transport),
+    )).toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+    expect(failure(() =>
+      createProjectSsrReader(actor, ssrIncoming(null), env, transport),
+    )).toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID" });
+    expect(failure(() =>
+      createProjectSsrReader(actor, ssrIncoming("acme.jesadakorn.com", "not a url"), env, transport),
+    )).toMatchObject({ status: 503, code: "PROJECT_ACTUALS_LANE27_REQUEST_INVALID" });
+    expect(calls).toBe(0);
+  });
+
+  it("keeps the exact explicit Origin and Company binding guards in the SSR wrapper", async () => {
+    const seen: string[] = [];
+    const transport: ActualsTransport = async (_url, headers) => {
+      seen.push(String(headers.origin));
+      return { status: 200, contentType: "application/json", text: JSON.stringify({ projects: [] }) };
+    };
+    await expect(
+      createProjectSsrReader(
+        actor,
+        ssrIncoming("acme.jesadakorn.com", "https://acme.jesadakorn.com"),
+        env,
+        transport,
+      ).visibleProjects(),
+    ).resolves.toEqual([]);
+    expect(seen).toEqual(["https://acme.jesadakorn.com"]);
+
+    const bound = {
+      ...configValue,
+      holdings: configValue.holdings.map((holding, index) =>
+        index === 0 ? { ...holding, companyId: "bound-company" } : holding,
+      ),
+    };
+    expect(failure(() =>
+      createProjectSsrReader(actor, ssrIncoming("acme.jesadakorn.com"), makeEnv(bound), transport),
+    )).toMatchObject({ status: 503, code: "WORK_CONTEXT_CHANGED" });
+  });
+
+  it("serves a Host-only SSR navigation through the shared native transport", async () => {
+    const seen: Array<{ host: string | undefined; origin: string | undefined; path: string | undefined }> = [];
+    const server = createServer((req, res) => {
+      seen.push({ host: req.headers.host, origin: req.headers.origin, path: req.url });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ projects: [] }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const previous = process.env[ENV];
+    nextHeaders.value = new Headers({ host: "acme.jesadakorn.com" });
+    try {
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("missing loopback port");
+      process.env[ENV] = JSON.stringify({
+        ...configValue,
+        privateBaseUrl: `http://127.0.0.1:${address.port}`,
+      });
+      await expect(nativeProjectVisibleProjects(actor)).resolves.toEqual([]);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({
+        host: "acme.jesadakorn.com",
+        origin: "https://acme.jesadakorn.com",
+        path: "/api/v1/holdings/acme/projects/visible-projects",
+      });
+    } finally {
+      if (previous === undefined) delete process.env[ENV];
+      else process.env[ENV] = previous;
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  });
+});
+
+/** Extract one single-line Rust `&str` constant and unescape its newlines. */
+function nativeLiteral(source: string, name: string): string {
+  const match = source.match(new RegExp(`const ${name}: &str = "([^"]*)";`));
+  expect(match, name).not.toBeNull();
+  return match![1]!.replaceAll('\\\\', '\\').replaceAll('\\n', '\n');
+}
+
+describe("native Projects synchronous lock contract", () => {
+  const db = () => {
+    const prepared: Array<{ sql: string; values: unknown[] }> = [];
+    return {
+      prepared,
+      database: {
+        prepare(sql: string) {
+          const row = { sql, values: [] as unknown[] };
+          prepared.push(row);
+          return { bind(...values: unknown[]) { row.values = values; return row; } };
+        },
+      } as never,
+    };
+  };
+
+  it("prepares the exact owner lock bytes synchronously with zero binds", () => {
+    const share = db();
+    const exclusive = db();
+    nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, [], share.database);
+    nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE, [], exclusive.database);
+    expect(share.prepared).toEqual([{
+      sql: "LOCK TABLE staff_projects,staff_project_members IN SHARE MODE",
+      values: [],
+    }]);
+    expect(exclusive.prepared).toEqual([{
+      sql: "LOCK TABLE staff_projects,staff_project_members IN SHARE ROW EXCLUSIVE MODE",
+      values: [],
+    }]);
+  });
+
+  it("fails closed for unregistered kinds and mismatched binds", () => {
+    const target = db();
+    expect(() => nativeProjectLockStatement("projects_lock_unknown", [], target.database))
+      .toThrowError(expect.objectContaining({ status: 503, code: "PROJECTS_NATIVE_READ_UNAVAILABLE" }));
+    expect(() => nativeProjectLockStatement(PROJECTS_LOCK_PROJECT_MEMBERS_SHARE, ["extra"], target.database))
+      .toThrowError(expect.objectContaining({ status: 503, code: "PROJECTS_NATIVE_READ_UNAVAILABLE" }));
+    expect(target.prepared).toEqual([]);
+  });
+});
+
+describe("native Projects r9 read and lock cutover", () => {
+  const root = resolve(__dirname, "../../../modules/projects/server/src/adapters");
+  const reads = readFileSync(resolve(root, "native_read_sql.rs"), "utf8");
+  const locks = readFileSync(resolve(root, "native_lock_sql.rs"), "utf8");
+  const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+
+  it("keeps the retired fixed reads byte-identical to the captured TS renders", () => {
+    const oracle: Record<string, string> = {
+      SQL_RD_PURCHASE_TARGET_MILESTONE: "55d9f8d40baac6bdbec7c29545788c7dd9eb87c5ef4a2289bd75632708bb8fb0",
+      SQL_RD_PURCHASE_TARGET_WORK_LOG: "c2d413611843952ebebdcff2fcb449a3a493fbb6c276c4dc103f8c882a995a1e",
+      SQL_RD_PURCHASE_TARGET_WORK_DATE: "04c6c45c29ac8022413213b201f7ddd5c96493b78e92c6106deba55b5de38b05",
+      SQL_RD_PURCHASE_TARGET_ALLOCATION: "a259dae64c2bf5bfd15df2c229eba93e0e9ba732e21c196cc819f84603c90aa9",
+      SQL_RD_PURCHASE_TARGET_COST_LINE: "04415f4df76c583936523bec6ba40c971e388854b541aa56b16bd972e8a89e39",
+      SQL_RD_PURCHASE_TARGET_HANDOFF: "cc8e6e6b4f1428bde2445ee0d6255a5093759dc9be444e971e2b8a5d100c458f",
+      SQL_RD_PURCHASE_ASSIGNMENT_AUTHORITY: "5d1dfe873bd62432f402208303225cc2ed8434aff3cdd66333ee0879c40d3a7c",
+      SQL_RD_METRIC_ASSIGNMENT_AUTHORITY: "e5d2abe6082b76f6597efac95c11b6dbd63ea7b90064fdc80ae4831820835d4e",
+      SQL_RD_NATIVE_SOURCE_IDENTITY: "891b39859ad725f728f61f95d193e052d9863e1b7a5a8d42264d02c1fd6b1070",
+      SQL_RD_TASK_SOURCE: "75726364af3f066a102fccbfb44f9a38063b0942184f443c015f41e3392322fe",
+    };
+    for (const [name, hash] of Object.entries(oracle)) {
+      expect(sha256(nativeLiteral(reads, name)), name).toBe(hash);
+    }
+  });
+
+  it("keeps the retired fixed locks byte-identical to the captured TS renders", () => {
+    const oracle: Record<string, string> = {
+      SQL_PROJECTS_LOCK_ALERT_SOURCE: "edb4bb11d663dc8f63b336f0c7b0be936eb57313584d02da9877c16cc98919ec",
+      SQL_PROJECTS_LOCK_PROJECT_SHARE: "7eaa90fab23efe0ecf96eacb580b4ed4675e09b96cb51df4aaeab9c42a78a7b8",
+      SQL_PROJECTS_LOCK_ASSIGNMENT_SHARE: "4080f2070f9053b79931b0d5aa52e504ab07af4f4eaf5d3052d60e7e3f6e0140",
+      SQL_PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE: "ca71dc3bae0aafacb85539c1196af90bfb4e66b58368641ff6ae40b7fb7f3ff2",
+      SQL_PROJECTS_LOCK_PACKAGE_OBLIGATIONS: "77d7e8f50d7fb76ebcf87496853776628c1362ed75295f3eaad059ce155c7a85",
+      SQL_PROJECTS_LOCK_TASK_SOURCE: "3e712ea090172eca731fc7e5291aab63f1f015b521c549028fe3cd7b9e317616",
+    };
+    for (const [name, hash] of Object.entries(oracle)) {
+      expect(sha256(nativeLiteral(locks, name)), name).toBe(hash);
+    }
+  });
+});

@@ -1,0 +1,9 @@
+//! Owner-local HTTP routers for native Files attachment reads and commands.
+//! The shared core also hosts the private Supplier Bill content ingress.
+pub use crate::adapters::attachment_http::{
+    AttachmentCommandHttpWithdrawRequest, AttachmentContentHttpByAttachmentRequest,
+    AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, AttachmentReadHttpBackend,
+    AttachmentReadHttpFuture, AttachmentReadHttpListRequest, AttachmentReadHttpReply,
+    AttachmentReadHttpStatusRequest, AttachmentReadHttpTarget, PmsRecordBindHttpError, PmsRecordBindHttpRequest, attachment_read_router,
+    attachment_read_router_without_withdraw, attachment_withdraw_router, content_http_reply, pms_record_bind_router,
+};

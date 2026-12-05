@@ -1,0 +1,5 @@
+import "server-only";
+import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
+import {nativeCrmReadFirst,CRM_RD_ATTACHMENT_ACCOUNT_POLICY,CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY} from './native-crm-read';
+export function policyCrmFacts(db:SqlDatabase){return {readCrmAccount:(facts:{targetId:string;companyId:string;branchId:string | null;userId:string;departmentId:string | null;})=>nativeCrmReadFirst<{ company_id: string; version: number; }>(CRM_RD_ATTACHMENT_ACCOUNT_POLICY,[facts.targetId,facts.companyId,facts.branchId,facts.userId,facts.branchId,facts.departmentId,facts.departmentId],db),
+readCrmOpportunity:(facts:{targetId:string;companyId:string;branchId:string | null;departmentId:string | null;})=>nativeCrmReadFirst<{ company_id: string; branch_id: string; department_id: string | null; owner_id: string; version: number; owner_eligible: number; }>(CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY,[facts.targetId,facts.companyId,facts.branchId,facts.branchId,facts.departmentId,facts.departmentId],db)};}

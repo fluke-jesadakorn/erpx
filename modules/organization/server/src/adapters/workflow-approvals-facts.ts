@@ -1,0 +1,12 @@
+import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
+import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {assertion} from "@erpx/workflow-server/public/command-assertions";
+import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';
+import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';
+export function createApprovalsSourceRepository(database:SqlDatabase){return {readCanOverrideStaffStepAppointed(companyId:string,person_id:string,now:number){return nativeOrgOne(database,companyId,'org_read_appointed_authority',[companyId,person_id,now]);},
+guard12(key:string,value:string,company_id:string,appointedPersonId:string,userId:string){return assertion(database,key,value,
+                  authoritySeatExistsSql(`seat JOIN (${people_payrollPlatformSources.hr_people}) person ON person.id=seat.person_id AND person.company_id=seat.company_id WHERE seat.company_id=? AND seat.kind='hr' AND seat.scope_id=seat.company_id AND seat.person_id=? AND iam_same_person(person.user_id,?,person.company_id) AND person.status='active' AND seat.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint`),
+                  [company_id,appointedPersonId,userId]);},
+guard33(key:string,value:"appointed-approval-current",value2:(string | null)[], policyStep:boolean){return policyStep
+      ? nativeOrgGuard('org_guard_appointed_policy_person',key,value,value2,database,value2[1]!)
+      : nativeOrgGuard('org_guard_appointed_policy_authority',key,value,value2,database,value2[0]!);}};}

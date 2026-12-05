@@ -1,0 +1,803 @@
+import 'server-only';
+import { createHash } from 'node:crypto';
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+
+/**
+ * Strict owner transport for the native Finance `command-plan` read route.
+ *
+ * The axum owner plans the exact statement for a registered read kind; this
+ * bridge emits no SQL, accepts no SQL from a caller, and executes the returned
+ * statement on the caller's already-open unit so the read observes uncommitted
+ * effects in the caller's serializable transaction. Read kinds carry no
+ * receipt/audit/outbox ledger. Missing configuration or any configured failure
+ * fails closed with no TypeScript fallback.
+ */
+type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string; companyId: string }>;
+type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
+
+/** Read-kind ids shared with the Rust read registry in `native_finance_read_sql.rs`. */
+export const FINANCE_RD_ASSET_POLICY_ROW = 'finance_rd_asset_policy_row';
+export const FINANCE_RD_ASSET_POLICY_RUNS = 'finance_rd_asset_policy_runs';
+export const FINANCE_RD_INSTRUMENT_EDITION = 'finance_rd_instrument_edition';
+export const FINANCE_RD_INSTRUMENT_RUNS = 'finance_rd_instrument_runs';
+export const FINANCE_RD_COLLECTION_CASE_ROW = 'finance_rd_collection_case_row';
+export const FINANCE_RD_BUSINESS_BILL_ROW = 'finance_rd_business_bill_row';
+export const FINANCE_RD_PERIOD_END_DATES = 'finance_rd_period_end_dates';
+export const FINANCE_RD_ALL_PERIODS = 'finance_rd_all_periods';
+export const FINANCE_RD_SUPPLIER_BATCH_ROW = 'finance_rd_supplier_batch_row';
+export const FINANCE_RD_SUPPLIER_INSTRUCTION_ROW = 'finance_rd_supplier_instruction_row';
+export const FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list';
+export const FINANCE_RD_SUPPLIER_BATCH_WORK_LIST = 'finance_rd_supplier_batch_work_list';
+export const FINANCE_RD_SUPPLIER_BATCH_ITEMS = 'finance_rd_supplier_batch_items';
+export const FINANCE_RD_SUPPLIER_BATCH_INVOICES = 'finance_rd_supplier_batch_invoices';
+export const FINANCE_RD_SUPPLIER_BATCH_INVOICE = 'finance_rd_supplier_batch_invoice';
+export const FINANCE_RD_SUPPLIER_BATCH_ACCOUNTS = 'finance_rd_supplier_batch_accounts';
+export const FINANCE_RD_SUPPLIER_BATCH_PERIODS = 'finance_rd_supplier_batch_periods';
+export const FINANCE_RD_SUPPLIER_BATCH_BANK = 'finance_rd_supplier_batch_bank';
+export const FINANCE_RD_TAX_PROFILE = 'finance_rd_tax_profile';
+export const FINANCE_RD_TAX_PACKAGE = 'finance_rd_tax_package';
+export const FINANCE_RD_TAX_CORRECTION = 'finance_rd_tax_correction';
+export const FINANCE_RD_TAX_ENTRY = 'finance_rd_tax_entry';
+export const FINANCE_RD_TAX_PREVIOUS_ENTRY = 'finance_rd_tax_previous_entry';
+export const FINANCE_RD_TAX_ORIGINAL_ENTRY = 'finance_rd_tax_original_entry';
+export const FINANCE_RD_TAX_PENDING_FAMILY = 'finance_rd_tax_pending_family';
+export const FINANCE_RD_TAX_PROFILES = 'finance_rd_tax_profiles';
+export const FINANCE_RD_TAX_CHART = 'finance_rd_tax_chart';
+export const FINANCE_RD_TAX_CURRENT_ENTRY = 'finance_rd_tax_current_entry';
+export const FINANCE_RD_TAX_PENDING_CORRECTION_COUNT = 'finance_rd_tax_pending_correction_count';
+export const FINANCE_RD_TAX_CLOSE_PROFILE = 'finance_rd_tax_close_profile';
+export const FINANCE_RD_BANK_IMPORTED_FILE = 'finance_rd_bank_imported_file';
+export const FINANCE_RD_TAX_IDENTITY_ACTIVE_PARTY = 'finance_rd_tax_identity_active_party';
+export const FINANCE_RD_TAX_IDENTITY_PREDECESSOR = 'finance_rd_tax_identity_predecessor';
+export const FINANCE_RD_TAX_IDENTITY_ROW = 'finance_rd_tax_identity_row';
+export const FINANCE_RD_TAX_IDENTITY_REVIEWED = 'finance_rd_tax_identity_reviewed';
+export const FINANCE_RD_TAX_IDENTITY_LIST = 'finance_rd_tax_identity_list';
+export const FINANCE_RD_TAX_IDENTITY_PARTY_LIST = 'finance_rd_tax_identity_party_list';
+export const FINANCE_RD_ASSET_ACCOUNT_ROWS = 'finance_rd_asset_account_rows';
+export const FINANCE_RD_ASSET_EVENT_LIST = 'finance_rd_asset_event_list';
+export const FINANCE_RD_ASSET_DISPOSAL_LIST = 'finance_rd_asset_disposal_list';
+export const FINANCE_RD_ASSET_REVIEWED_POLICY = 'finance_rd_asset_reviewed_policy';
+export const FINANCE_RD_ASSET_DEPRECIATION_HISTORY = 'finance_rd_asset_depreciation_history';
+export const FINANCE_RD_ASSET_LATEST_DEPRECIATION = 'finance_rd_asset_latest_depreciation';
+export const FINANCE_RD_ASSET_RETAINED_POLICY_HASH = 'finance_rd_asset_retained_policy_hash';
+export const FINANCE_RD_ASSET_DIMENSION_VALUES = 'finance_rd_asset_dimension_values';
+export const FINANCE_RD_REPORT_REVISION = 'finance_rd_report_revision';
+export const FINANCE_RD_REPORT_PROFILE = 'finance_rd_report_profile';
+export const FINANCE_RD_REPORT_PACKAGE_LIST = 'finance_rd_report_package_list';
+export const FINANCE_RD_REPORT_CLOSING_LIST = 'finance_rd_report_closing_list';
+export const FINANCE_RD_REPORT_ACCOUNT_LIST = 'finance_rd_report_account_list';
+export const FINANCE_RD_REPORT_STATEMENT_HISTORY = 'finance_rd_report_statement_history';
+export const FINANCE_RD_REPORT_PREVIOUS_PACKAGE = 'finance_rd_report_previous_package';
+export const FINANCE_RD_REPORT_NEXT_EDITION = 'finance_rd_report_next_edition';
+export const FINANCE_RD_REPORT_CHART = 'finance_rd_report_chart';
+export const FINANCE_RD_REPORT_CHART_EXISTS = 'finance_rd_report_chart_exists';
+export const FINANCE_RD_REPORT_EXISTING_CLOSING = 'finance_rd_report_existing_closing';
+export const FINANCE_RD_REPORT_PERIOD = 'finance_rd_report_period';
+export const FINANCE_RD_REPORT_PACKAGE = 'finance_rd_report_package';
+export const FINANCE_RD_REPORT_YEAR_CLOSING = 'finance_rd_report_year_closing';
+export const FINANCE_RD_REPORT_EQUITY_ACCOUNT = 'finance_rd_report_equity_account';
+export const FINANCE_RD_WITHHOLDING_BANK_ACCOUNT = 'finance_rd_withholding_bank_account';
+export const FINANCE_RD_WITHHOLDING_LIABILITY_ACCOUNT = 'finance_rd_withholding_liability_account';
+export const FINANCE_RD_WITHHOLDING_INVOICE = 'finance_rd_withholding_invoice';
+export const FINANCE_RD_WITHHOLDING_CONFIGURED_OWNER = 'finance_rd_withholding_configured_owner';
+export const FINANCE_RD_WITHHOLDING_APPROVED_ASSESSMENT = 'finance_rd_withholding_approved_assessment';
+export const FINANCE_RD_WITHHOLDING_CONSUMED_ASSESSMENT = 'finance_rd_withholding_consumed_assessment';
+export const FINANCE_RD_WITHHOLDING_PAYMENT_DOCUMENTS = 'finance_rd_withholding_payment_documents';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_IDENTITIES = 'finance_rd_withholding_workspace_identities';
+export const FINANCE_RD_WITHHOLDING_REMIT_PACKAGE = 'finance_rd_withholding_remit_package';
+export const FINANCE_RD_WITHHOLDING_REMIT_DOCUMENT = 'finance_rd_withholding_remit_document';
+export const FINANCE_RD_WITHHOLDING_REMIT_JOURNAL_VALUE = 'finance_rd_withholding_remit_journal_value';
+export const FINANCE_RD_WITHHOLDING_REMIT_BANK_TXN = 'finance_rd_withholding_remit_bank_txn';
+export const FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_EDITION = 'finance_rd_withholding_remit_package_edition';
+export const FINANCE_RD_WITHHOLDING_REMIT_ROW = 'finance_rd_withholding_remit_row';
+export const FINANCE_RD_WITHHOLDING_REMIT_PACKAGE_LIST = 'finance_rd_withholding_remit_package_list';
+export const FINANCE_RD_WITHHOLDING_REMIT_BANK_CANDIDATES = 'finance_rd_withholding_remit_bank_candidates';
+export const FINANCE_RD_PLAN_ACCOUNTS = 'finance_rd_plan_accounts';
+export const FINANCE_RD_PLAN_DIMENSION = 'finance_rd_plan_dimension';
+export const FINANCE_RD_PLAN_BANK_ACCOUNT = 'finance_rd_plan_bank_account';
+export const FINANCE_RD_PLAN_EDITIONS = 'finance_rd_plan_editions';
+export const FINANCE_RD_PLAN_SNAPSHOTS = 'finance_rd_plan_snapshots';
+export const FINANCE_RD_PLAN_CATEGORY = 'finance_rd_plan_category';
+export const FINANCE_RD_PLAN_EXPORT_ROW = 'finance_rd_plan_export_row';
+export const FINANCE_RD_PLAN_SOURCE_SNAPSHOT = 'finance_rd_plan_source_snapshot';
+export const FINANCE_RD_CONTRACT_CUSTOMER = 'finance_rd_contract_customer';
+export const FINANCE_RD_CONTRACT_DIMENSIONS = 'finance_rd_contract_dimensions';
+export const FINANCE_RD_CONTRACT_DIMENSION_VALUE = 'finance_rd_contract_dimension_value';
+export const FINANCE_RD_CONTRACT_TAX_CODE = 'finance_rd_contract_tax_code';
+export const FINANCE_RD_CONTRACT_BILLING_RUN = 'finance_rd_contract_billing_run';
+export const FINANCE_RD_CONTRACT_BILLING_EXISTS = 'finance_rd_contract_billing_exists';
+export const FINANCE_RD_CONTRACT_BILL_SOURCE = 'finance_rd_contract_bill_source';
+export const FINANCE_RD_CONTRACT_POSTED_CORRECTION = 'finance_rd_contract_posted_correction';
+export const FINANCE_RD_CONTRACT_POINT = 'finance_rd_contract_point';
+export const FINANCE_RD_CONTRACT_CHART_POINT = 'finance_rd_contract_chart_point';
+export const FINANCE_RD_CONTRACT_SECONDARY_RULE = 'finance_rd_contract_secondary_rule';
+export const FINANCE_RD_CONTRACT_BILLED_WINDOW = 'finance_rd_contract_billed_window';
+export const FINANCE_RD_CONTRACT_POSTED_CREDIT = 'finance_rd_contract_posted_credit';
+export const FINANCE_RD_CONTRACT_CHILD_BILL = 'finance_rd_contract_child_bill';
+export const FINANCE_RD_CONTRACT_RECOGNITION_EXISTS = 'finance_rd_contract_recognition_exists';
+export const FINANCE_RD_CONTRACT_BILL_CONTRACT_ID = 'finance_rd_contract_bill_contract_id';
+export const FINANCE_RD_CONTRACT_RECOGNITION_INVOICE = 'finance_rd_contract_recognition_invoice';
+export const FINANCE_RD_CONTRACT_OPEN_PERIOD = 'finance_rd_contract_open_period';
+export const FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS = 'finance_rd_contract_recognition_item_exists';
+export const FINANCE_RD_CONTRACT_RECOGNITION_ROW = 'finance_rd_contract_recognition_row';
+export const FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW = 'finance_rd_contract_posted_recognition_row';
+export const FINANCE_RD_CONTRACT_ZERO_BILL_ROW = 'finance_rd_contract_zero_bill_row';
+export const FINANCE_RD_CONTRACT_PARENT_BILL_ROW = 'finance_rd_contract_parent_bill_row';
+export const FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS = 'finance_rd_contract_workspace_contracts';
+export const FINANCE_RD_CONTRACT_WORKSPACE_BILLS = 'finance_rd_contract_workspace_bills';
+export const FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS = 'finance_rd_contract_workspace_recognitions';
+export const FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS = 'finance_rd_contract_workspace_accounts';
+export const FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS = 'finance_rd_contract_workspace_customers';
+export const FINANCE_RD_CONTRACT_WORKSPACE_CHARTS = 'finance_rd_contract_workspace_charts';
+export const FINANCE_RD_CONTRACT_WORKSPACE_PERIODS = 'finance_rd_contract_workspace_periods';
+export const FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS = 'finance_rd_contract_workspace_corrections';
+export const FINANCE_RD_INVOICE_REPORT_CHARTS = 'finance_rd_invoice_report_charts';
+export const FINANCE_RD_INVOICE_ACCOUNTS = 'finance_rd_invoice_accounts';
+export const FINANCE_RD_INVOICE_LINE_HISTORY = 'finance_rd_invoice_line_history';
+export const FINANCE_RD_INVOICE_THAI_DOCUMENTS = 'finance_rd_invoice_thai_documents';
+export const FINANCE_RD_INVOICE_PAYMENT_REVERSAL = 'finance_rd_invoice_payment_reversal';
+export const FINANCE_RD_INVOICE_OPEN_PERIODS = 'finance_rd_invoice_open_periods';
+export const FINANCE_RD_INVOICE_STATEMENT_ROWS = 'finance_rd_invoice_statement_rows';
+export const FINANCE_RD_INVOICE_OPEN_INVOICES = 'finance_rd_invoice_open_invoices';
+export const FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT = 'finance_rd_invoice2_invoice_snapshot';
+export const FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS = 'finance_rd_invoice2_invoice_allocations';
+export const FINANCE_RD_INVOICE2_PAYMENTS = 'finance_rd_invoice2_payments';
+export const FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS = 'finance_rd_invoice2_payment_allocations';
+export const FINANCE_RD_INVOICE2_BANK_CANDIDATES = 'finance_rd_invoice2_bank_candidates';
+export const FINANCE_RD_INVOICE2_BANK_ACCOUNTS = 'finance_rd_invoice2_bank_accounts';
+export const FINANCE_RD_INVOICE2_BANK_STATEMENT = 'finance_rd_invoice2_bank_statement';
+export const FINANCE_RD_AI_POLICY = 'finance_rd_ai_policy';
+export const FINANCE_RD_AI_PROPOSAL_EXACT = 'finance_rd_ai_proposal_exact';
+export const FINANCE_RD_AI_CLAIMABLE = 'finance_rd_ai_claimable';
+export const FINANCE_RD_AI_EVENTS = 'finance_rd_ai_events';
+export const FINANCE_RD_AI_DUE_POLICIES = 'finance_rd_ai_due_policies';
+export const FINANCE_RD_AI_BANK_CANDIDATES = 'finance_rd_ai_bank_candidates';
+export const FINANCE_RD_AI_REPORT_CHARTS = 'finance_rd_ai_report_charts';
+export const FINANCE_RD_AI_PROPOSAL_BY_SOURCE = 'finance_rd_ai_proposal_by_source';
+export const FINANCE_RD_ASSET_POLICY_RULE = 'finance_rd_asset_policy_rule';
+export const FINANCE_RD_ASSET_POLICY_MAPPINGS = 'finance_rd_asset_policy_mappings';
+export const FINANCE_RD_ASSET_POLICY_POSTED_RUNS = 'finance_rd_asset_policy_posted_runs';
+export const FINANCE_RD_ASSET_POLICY_LEGACY = 'finance_rd_asset_policy_legacy';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_ASSETS = 'finance_rd_asset_policy_workspace_assets';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_BOOKS = 'finance_rd_asset_policy_workspace_books';
+export const FINANCE_RD_ASSET_POLICY_DISPOSAL = 'finance_rd_asset_policy_disposal';
+export const FINANCE_RD_ASSET_POLICY_GAIN_LOSS = 'finance_rd_asset_policy_gain_loss';
+export const FINANCE_RD_ASSET_POLICY_ASSET = 'finance_rd_asset_policy_asset';
+export const FINANCE_RD_ASSET_POLICY_DISPOSAL_PENDING = 'finance_rd_asset_policy_disposal_pending';
+export const FINANCE_RD_ASSET_POLICY_EDITION_ROW = 'finance_rd_asset_policy_edition_row';
+export const FINANCE_RD_ASSET_POLICY_LEGACY_COUNT = 'finance_rd_asset_policy_legacy_count';
+export const FINANCE_RD_ASSET_POLICY_RUN_PENDING = 'finance_rd_asset_policy_run_pending';
+export const FINANCE_RD_ASSET_POLICY_OPEN_PERIOD = 'finance_rd_asset_policy_open_period';
+export const FINANCE_RD_ASSET_POLICY_RUN_ROW = 'finance_rd_asset_policy_run_row';
+export const FINANCE_RD_ASSET_POLICY_EDITION_PENDING = 'finance_rd_asset_policy_edition_pending';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_POLICIES = 'finance_rd_asset_policy_workspace_policies';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_RUNS = 'finance_rd_asset_policy_workspace_runs';
+export const FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS = 'finance_rd_asset_policy_workspace_periods';
+export const FINANCE_RD_ASSET_POLICY_DISPOSAL_ASSET = 'finance_rd_asset_policy_disposal_asset';
+export const FINANCE_RD_FIN_COMMAND_EXISTS = 'finance_rd_fin_command_exists';
+export const FINANCE_RD_FIN_CHART_ROW = 'finance_rd_fin_chart_row';
+export const FINANCE_RD_FIN_ACCOUNT_ROW = 'finance_rd_fin_account_row';
+export const FINANCE_RD_FIN_ACCOUNT_BY_CODE = 'finance_rd_fin_account_by_code';
+export const FINANCE_RD_FIN_JOURNAL_DEBIT = 'finance_rd_fin_journal_debit';
+export const FINANCE_RD_FIN_JOURNAL_ROW = 'finance_rd_fin_journal_row';
+export const FINANCE_RD_FIN_JOURNAL_LINES = 'finance_rd_fin_journal_lines';
+export const FINANCE_RD_FIN_OPEN_PERIOD = 'finance_rd_fin_open_period';
+export const FINANCE_RD_FIN2_ACCOUNT_INVOICE = 'finance_rd_fin2_account_invoice';
+export const FINANCE_RD_FIN2_BUSINESS_BILLED = 'finance_rd_fin2_business_billed';
+export const FINANCE_RD_FIN2_EDITABLE_INVOICE = 'finance_rd_fin2_editable_invoice';
+export const FINANCE_RD_FIN2_POSTABLE_INVOICE = 'finance_rd_fin2_postable_invoice';
+export const FINANCE_RD_FIN2_INVOICE_CHART = 'finance_rd_fin2_invoice_chart';
+export const FINANCE_RD_FIN2_SETTLED_MONEY = 'finance_rd_fin2_settled_money';
+export const FINANCE_RD_FIN2_APPROVED_PAYMENT = 'finance_rd_fin2_approved_payment';
+export const FINANCE_RD_FIN2_FX_RUNS = 'finance_rd_fin2_fx_runs';
+export const FINANCE_RD_FIN3_BANK_ACCOUNT = 'finance_rd_fin3_bank_account';
+export const FINANCE_RD_FIN3_PAID_PAYMENT = 'finance_rd_fin3_paid_payment';
+export const FINANCE_RD_FIN3_PAYMENT_ALLOCATIONS = 'finance_rd_fin3_payment_allocations';
+export const FINANCE_RD_FIN3_CORRECTION_EXISTS = 'finance_rd_fin3_correction_exists';
+export const FINANCE_RD_FIN3_FX_RUN_PERIOD = 'finance_rd_fin3_fx_run_period';
+export const FINANCE_RD_FIN3_PERIOD_BY_ID = 'finance_rd_fin3_period_by_id';
+export const FINANCE_RD_FIN3_BOOK_MAPPING = 'finance_rd_fin3_book_mapping';
+export const FINANCE_RD_FIN3_OTHER_ACCOUNTS = 'finance_rd_fin3_other_accounts';
+export const FINANCE_RD_FIN4_CUSTOMER_PARTY = 'finance_rd_fin4_customer_party';export const FINANCE_RD_FIN4_REVENUE_CONTRACT_ROW = 'finance_rd_fin4_revenue_contract_row';export const FINANCE_RD_FIN4_PAYMENT_ROW = 'finance_rd_fin4_payment_row';export const FINANCE_RD_FIN4_ACTIVE_CHART_ROW = 'finance_rd_fin4_active_chart_row';export const FINANCE_RD_FIN4_PERIOD_ROW = 'finance_rd_fin4_period_row';export const FINANCE_RD_FIN4_BANK_TXN_ROW = 'finance_rd_fin4_bank_txn_row';export const FINANCE_RD_FIN4_CONTROL_ACCOUNTS = 'finance_rd_fin4_control_accounts';export const FINANCE_RD_FIN4_BANK_CLOSING = 'finance_rd_fin4_bank_closing';export const FINANCE_RD_FIN4_LEDGER_SIGNED = 'finance_rd_fin4_ledger_signed';
+export const FINANCE_RD_FIN5_PAYMENT_BANK_RECEIPTS = 'finance_rd_fin5_payment_bank_receipts';
+export const FINANCE_RD_FIN5_DRAFT_ACCOUNT_USAGE = 'finance_rd_fin5_draft_account_usage';
+export const FINANCE_RD_FIN5_CHART_CURRENCY = 'finance_rd_fin5_chart_currency';
+export const FINANCE_RD_FIN5_ACCOUNT_UNUSED = 'finance_rd_fin5_account_unused';
+export const FINANCE_RD_FIN5_CONFIRMATION_PAYMENT = 'finance_rd_fin5_confirmation_payment';
+export const FINANCE_RD_FIN5_REALIZED_FX_ACCOUNTS = 'finance_rd_fin5_realized_fx_accounts';
+export const FINANCE_RD_FIN5_BANK_ACCOUNT = 'finance_rd_fin5_bank_account';
+export const FINANCE_RD_FIN5_FX_EXPOSURE_ROWS = 'finance_rd_fin5_fx_exposure_rows';
+export const FINANCE_RD_FIN5_FX_CURRENCIES = 'finance_rd_fin5_fx_currencies';
+export const FINANCE_RD_FIN5_CLOSE_SUBLEDGER = 'finance_rd_fin5_close_subledger';
+export const FINANCE_RD_TAX_REGISTER_RECONCILIATION_ROWS = 'finance_rd_tax_register_reconciliation_rows';
+export const FINANCE_RD_TAX_REGISTER_MISSING_SOURCES = 'finance_rd_tax_register_missing_sources';
+export const FINANCE_RD_TAX_REGISTER_REPLACEMENT_ENTRIES = 'finance_rd_tax_register_replacement_entries';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_ENTRIES = 'finance_rd_tax_register_workspace_entries';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_CANDIDATES = 'finance_rd_tax_register_workspace_candidates';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_PACKAGES = 'finance_rd_tax_register_workspace_packages';
+export const FINANCE_RD_TAX_REGISTER_WORKSPACE_CORRECTIONS = 'finance_rd_tax_register_workspace_corrections';
+export const FINANCE_RD_TAX_REGISTER_CORRECTION_DETAIL_ROWS = 'finance_rd_tax_register_correction_detail_rows';
+export const FINANCE_RD_TAX_REGISTER_ENTRY_HISTORY = 'finance_rd_tax_register_entry_history';
+export const FINANCE_RD_TAX_REGISTER_PACKAGE_EVENTS = 'finance_rd_tax_register_package_events';
+export const FINANCE_RD_MONEY_SCALE = 'finance_rd_money_scale';
+export const FINANCE_RD_MONEY_SETTINGS = 'finance_rd_money_settings';
+export const FINANCE_RD_MONEY_PREFERENCE = 'finance_rd_money_preference';
+export const FINANCE_RD_MONEY_CARRY_SOURCE = 'finance_rd_money_carry_source';
+export const FINANCE_RD_MONEY_REVERSAL_SOURCE = 'finance_rd_money_reversal_source';
+export const FINANCE_RD_PROFILE_LIST = 'finance_rd_profile_list';
+export const FINANCE_RD_PROFILE_APPROVED_EXISTS = 'finance_rd_profile_approved_exists';
+export const FINANCE_RD_PROFILE_EVENTS = 'finance_rd_profile_events';
+export const FINANCE_RD_WORKSPACE_DUE_AMOUNTS = 'finance_rd_workspace_due_amounts';
+export const FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS = 'finance_rd_workspace_generic_payments';
+export const FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES = 'finance_rd_workspace_supplier_batches';
+export const FINANCE_RD_WORKSPACE_PARTIES = 'finance_rd_workspace_parties';
+export const FINANCE_RD_WORKSPACE_PROFILE_COUNT = 'finance_rd_workspace_profile_count';
+export const FINANCE_RD_WORKSPACE_CONTROL_COUNT = 'finance_rd_workspace_control_count';
+export const FINANCE_RD_COMMERCE_SETTINGS_IMAGE = 'finance_rd_commerce_settings_image';
+export const FINANCE_RD_COMMERCE_SALES_DEFAULTS = 'finance_rd_commerce_sales_defaults';
+export const FINANCE_RD_COMMERCE_ORDER_ROW = 'finance_rd_commerce_order_row';
+export const FINANCE_RD_COMMERCE_ORDER_LIST = 'finance_rd_commerce_order_list';
+export const FINANCE_RD_COMMERCE_ORDER_WORK_LIST = 'finance_rd_commerce_order_work_list';
+export const FINANCE_RD_COMMERCE_FULFILLMENT_LIST = 'finance_rd_commerce_fulfillment_list';
+export const FINANCE_RD_COMMERCE_RETURN_LIST = 'finance_rd_commerce_return_list';
+export const FINANCE_RD_COMMERCE_FULFILLMENT_ROW = 'finance_rd_commerce_fulfillment_row';
+export const FINANCE_RD_COMMERCE_RETURN_ROW = 'finance_rd_commerce_return_row';
+export const FINANCE_RD_COMMERCE_FULFILLMENT_JOURNAL = 'finance_rd_commerce_fulfillment_journal';
+export const FINANCE_RD_COMMERCE_RETURN_INVOICE = 'finance_rd_commerce_return_invoice';
+export const FINANCE_RD_THAI_DOCUMENT_SEQUENCE = 'finance_rd_thai_document_sequence';
+export const FINANCE_RD_THAI_INVOICE_SOURCE = 'finance_rd_thai_invoice_source';
+export const FINANCE_RD_THAI_INVOICE_DOCUMENT_EXISTS = 'finance_rd_thai_invoice_document_exists';
+export const FINANCE_RD_THAI_DOCUMENT_IDENTITIES = 'finance_rd_thai_document_identities';
+export const FINANCE_RD_THAI_DOCUMENT_EXPORT = 'finance_rd_thai_document_export';
+export const FINANCE_RD_CONSOLIDATION_ENTITIES = 'finance_rd_consolidation_entities';
+export const FINANCE_RD_CONSOLIDATION_PERIOD = 'finance_rd_consolidation_period';
+export const FINANCE_RD_CONSOLIDATION_SNAPSHOT_ACCOUNTS = 'finance_rd_consolidation_snapshot_accounts';
+export const FINANCE_RD_CONSOLIDATION_ELIMINATION_ROW = 'finance_rd_consolidation_elimination_row';
+export const FINANCE_RD_CONSOLIDATION_JOURNAL_LINE_COUNT = 'finance_rd_consolidation_journal_line_count';
+export const FINANCE_RD_CONSOLIDATION_RUN_DUPLICATE = 'finance_rd_consolidation_run_duplicate';
+export const FINANCE_RD_CONSOLIDATION_ELIMINATION_DETAIL = 'finance_rd_consolidation_elimination_detail';
+export const FINANCE_RD_INTERCOMPANY_ENTITIES = 'finance_rd_intercompany_entities';
+export const FINANCE_RD_INTERCOMPANY_JOURNAL = 'finance_rd_intercompany_journal';
+export const FINANCE_RD_INTERCOMPANY_WORKSPACE_ENTITIES = 'finance_rd_intercompany_workspace_entities';
+export const FINANCE_RD_INTERCOMPANY_AVAILABLE_COMPANIES = 'finance_rd_intercompany_available_companies';
+export const FINANCE_RD_INTERCOMPANY_EXISTING_ENTITY = 'finance_rd_intercompany_existing_entity';
+export const FINANCE_RD_INTERCOMPANY_PREVIOUS_ACTOR = 'finance_rd_intercompany_previous_actor';
+export const FINANCE_RD_BOOK_OPENING_BALANCES = 'finance_rd_book_opening_balances';
+export const FINANCE_RD_BOOK_SOURCE_POSTED_SINCE = 'finance_rd_book_source_posted_since';
+export const FINANCE_RD_BOOK_SECONDARY_RULE_ACTIVE = 'finance_rd_book_secondary_rule_active';
+export const FINANCE_RD_BOOK_POSTED_CHART = 'finance_rd_book_posted_chart';
+export const FINANCE_RD_BOOK_WORKSPACE_RULES = 'finance_rd_book_workspace_rules';
+export const FINANCE_RD_BOOK_WORKSPACE_MAPPINGS = 'finance_rd_book_workspace_mappings';
+export const FINANCE_RD_BOOK_WORKSPACE_DEFINITIONS = 'finance_rd_book_workspace_definitions';
+export const FINANCE_RD_BOOK_WORKSPACE_VALUES = 'finance_rd_book_workspace_values';
+export const FINANCE_RD_BOOK_ACTIVE_CHARTS = 'finance_rd_book_active_charts';
+export const FINANCE_RD_BOOK_WORKSPACE_ACCOUNTS = 'finance_rd_book_workspace_accounts';
+export const FINANCE_RD_BOOK_CHART_PAIR = 'finance_rd_book_chart_pair';
+export const FINANCE_RD_BOOK_CHAIN = 'finance_rd_book_chain';
+export const FINANCE_RD_BOOK_PRIMARY_CHART_BY_RULE = 'finance_rd_book_primary_chart_by_rule';
+export const FINANCE_RD_BOOK_OPEN_PERIOD = 'finance_rd_book_open_period';
+export const FINANCE_RD_BOOK_ACCOUNTS = 'finance_rd_book_accounts';
+export const FINANCE_RD_BOOK_MAPPING_CHANGED = 'finance_rd_book_mapping_changed';
+export const FINANCE_RD_TAX_REGISTER_SOURCE_INVOICE = 'finance_rd_tax_register_source_invoice';
+export const FINANCE_RD_TAX_REGISTER_SOURCE_BILLING_CREDIT = 'finance_rd_tax_register_source_billing_credit';
+export const FINANCE_RD_WITHHOLDING_PREVIOUS_INCOME = 'finance_rd_withholding_previous_income';
+export const FINANCE_RD_WITHHOLDING_ASSESSMENT_ROW = 'finance_rd_withholding_assessment_row';
+export const FINANCE_RD_WITHHOLDING_CONFIGURED_SUPPLIER = 'finance_rd_withholding_configured_supplier';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_INVOICES = 'finance_rd_withholding_workspace_invoices';
+export const FINANCE_RD_REFUND_BANK_EXPORT_RECEIPT = 'finance_rd_refund_bank_export_receipt';
+export const FINANCE_RD_REFUND_BANK_TRANSACTION_COUNT = 'finance_rd_refund_bank_transaction_count';
+export const FINANCE_RD_REFUND_BANK_MAPPINGS = 'finance_rd_refund_bank_mappings';
+export const FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION = 'finance_rd_group_edition_source_registration';
+export const FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP = 'finance_rd_group_edition_source_ownership';
+export const FINANCE_RD_GROUP_EDITION_SOURCE_CALC = 'finance_rd_group_edition_source_calc';
+export const FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY = 'finance_rd_group_edition_source_calc_currency';
+export const FINANCE_RD_INSTRUMENT_BANK = 'finance_rd_instrument_bank';
+export const FINANCE_RD_INSTRUMENT_WORKSPACE_BANK = 'finance_rd_instrument_workspace_bank';
+export const FINANCE_RD_COMMERCE_JOURNAL_LINES = 'finance_rd_commerce_journal_lines';
+export const FINANCE_RD_COMMERCE_JOURNAL_LINE_NET = 'finance_rd_commerce_journal_line_net';
+export const FINANCE_RD_COMMERCE_SUPPLIER_INSTRUCTION = 'finance_rd_commerce_supplier_instruction';
+export const FINANCE_GUARD_WITHHOLDING_BANK_ACCOUNT = 'finance_guard_withholding_bank_account';
+export const FINANCE_GUARD_GROUP_EDITION_VERSION = 'finance_guard_group_edition_version';
+export const FINANCE_GUARD_COMMERCE_FULFILLMENT_INVOICED = 'finance_guard_commerce_fulfillment_invoiced';
+export const FINANCE_GUARD_COMMERCE_RETURN_POSTED = 'finance_guard_commerce_return_posted';
+export const FINANCE_GUARD_COMMERCE_RETURN_FX_JOURNAL = 'finance_guard_commerce_return_fx_journal';
+export const FINANCE_GUARD_THAI_DOCUMENT_NUMBER = 'finance_guard_thai_document_number';
+export const FINANCE_GUARD_THAI_INVOICE_SOURCE = 'finance_guard_thai_invoice_source';
+export const FINANCE_GUARD_THAI_SINGLE_DOCUMENT = 'finance_guard_thai_single_document';
+export const FINANCE_GUARD_CONSOLIDATION_ELIMINATION_SOURCE_UNIQUE = 'finance_guard_consolidation_elimination_source_unique';
+export const FINANCE_GUARD_CONSOLIDATION_ELIMINATION_VERSION = 'finance_guard_consolidation_elimination_version';
+export const FINANCE_GUARD_CONSOLIDATION_JOURNAL_NOT_REVERSED = 'finance_guard_consolidation_journal_not_reversed';
+export const FINANCE_GUARD_CONSOLIDATION_JOURNAL_LINE_UNIQUE = 'finance_guard_consolidation_journal_line_unique';
+export const FINANCE_GUARD_CONSOLIDATION_RUN_UNIQUE = 'finance_guard_consolidation_run_unique';
+export const FINANCE_GUARD_CONSOLIDATION_RUN_VERSION = 'finance_guard_consolidation_run_version';
+export const FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE = 'finance_guard_intercompany_entity_unique';
+export const FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT = 'finance_guard_intercompany_event_independent';
+export const FINANCE_GUARD_ASSET_POLICY_EDITION_VERSION = 'finance_guard_asset_policy_edition_version';
+export const FINANCE_GUARD_ASSET_POLICY_RUN_VERSION = 'finance_guard_asset_policy_run_version';
+export const FINANCE_RD_COLLECTION_INVOICE_ROW = 'finance_rd_collection_invoice_row';
+export const FINANCE_RD_COLLECTION_EXISTING_STAGE = 'finance_rd_collection_existing_stage';
+export const FINANCE_RD_COLLECTION_CASE_BY_ID = 'finance_rd_collection_case_by_id';
+export const FINANCE_RD_COLLECTION_CASE_CHILD = 'finance_rd_collection_case_child';
+export const FINANCE_RD_COLLECTION_CASE_DELIVERY = 'finance_rd_collection_case_delivery';
+export const FINANCE_RD_PAYROLL_PAYMENT_BATCH_INVOICE = 'finance_rd_payroll_payment_batch_invoice';
+export const FINANCE_RD_PAYROLL_PAYABLES = 'finance_rd_payroll_payables';
+export const FINANCE_RD_COMMERCE_INVOICE_ROW = 'finance_rd_commerce_invoice_row';
+export const FINANCE_RD_COMMERCE_JOURNAL_POSTED = 'finance_rd_commerce_journal_posted';
+export const FINANCE_RD_COMMERCE_BANK_ACCOUNT = 'finance_rd_commerce_bank_account';
+export const FINANCE_RD_REFUND_INSTRUCTION_POINT = 'finance_rd_refund_instruction_point';
+export const FINANCE_RD_REFUND_WORKSPACE_INSTRUCTIONS = 'finance_rd_refund_workspace_instructions';
+export const FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS = 'finance_rd_document_command_receipt_exists';
+export const FINANCE_RD_DOCUMENT_SOURCE_TYPE = 'finance_rd_document_source_type';
+export const FINANCE_RD_COLLECTION_BANK_OPENING = 'finance_rd_collection_bank_opening';
+export const FINANCE_RD_PAYROLL_PAYMENT_BATCH_TRANSACTION = 'finance_rd_payroll_payment_batch_transaction';
+export const FINANCE_RD_DOCUMENT_LEGACY_FIELD_JOURNAL = 'finance_rd_document_legacy_field_journal';
+export const FINANCE_RD_REFUND_BANK_RETAINED_RECEIPT = 'finance_rd_refund_bank_retained_receipt';
+export const FINANCE_RD_REFUND_BANK_MARKED_INSTRUCTION = 'finance_rd_refund_bank_marked_instruction';
+export const FINANCE_RD_ACCRUAL_EXISTING_RUN = 'finance_rd_accrual_existing_run';
+export const FINANCE_RD_ACCRUAL_RUN_ROW = 'finance_rd_accrual_run_row';
+export const FINANCE_RD_INSTRUMENT_HISTORY = 'finance_rd_instrument_history';
+export const FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION = 'finance_rd_instrument_draft_child_edition';
+export const FINANCE_RD_REFUND_BANK_ACCOUNT_ROW = 'finance_rd_refund_bank_account_row';
+export const FINANCE_RD_REFUND_BANK_CHART_ROW = 'finance_rd_refund_bank_chart_row';
+export const FINANCE_RD_ACCRUAL_SCHEDULE_POINT = 'finance_rd_accrual_schedule_point';
+export const FINANCE_RD_ASSET_ROW = 'finance_rd_asset_row';
+export const FINANCE_RD_ASSET_DISPOSAL_ROW = 'finance_rd_asset_disposal_row';
+export const FINANCE_RD_INSTRUMENT_EDITION_ROW = 'finance_rd_instrument_edition_row';
+export const FINANCE_RD_INSTRUMENT_RUN_ROW = 'finance_rd_instrument_run_row';
+export const FINANCE_RD_INSTRUMENT_CHART_POINT = 'finance_rd_instrument_chart_point';
+export const FINANCE_RD_ASSET_DEPRECIATIONS = 'finance_rd_asset_depreciations';
+export const FINANCE_RD_SECONDARY_CHART_RULE_APPROVED = 'finance_rd_secondary_chart_rule_approved';
+export const FINANCE_RD_ACTIVE_ACCOUNT_LIST = 'finance_rd_active_account_list';
+export const FINANCE_RD_ACTIVE_ACCOUNT_CHART_ID = 'finance_rd_active_account_chart_id';
+export const FINANCE_RD_COMMERCE_OPEN_PERIODS = 'finance_rd_commerce_open_periods';
+export const FINANCE_RD_COMMERCE_ACTIVE_PARTIES = 'finance_rd_commerce_active_parties';
+export const FINANCE_RD_REFUND_FX_ACCOUNTS = 'finance_rd_refund_fx_accounts';
+export const FINANCE_RD_REFUND_WORKSPACE_FX_ACCOUNTS = 'finance_rd_refund_workspace_fx_accounts';
+export const FINANCE_RD_WITHHOLDING_REMITTED = 'finance_rd_withholding_remitted';
+export const FINANCE_RD_REFUND_BANK_IMPORT_REPLAY = 'finance_rd_refund_bank_import_replay';
+export const FINANCE_RD_REFUND_BANK_INSTRUCTION_MARKER = 'finance_rd_refund_bank_instruction_marker';
+export const FINANCE_RD_REFUND_CONFIRM_REPLAY = 'finance_rd_refund_confirm_replay';
+export const FINANCE_RD_ACCRUAL_OPEN_PERIODS = 'finance_rd_accrual_open_periods';
+export const FINANCE_RD_ACCRUAL_SCHEDULE_DETAIL = 'finance_rd_accrual_schedule_detail';
+export const FINANCE_RD_ACCRUAL_RUN_DETAIL = 'finance_rd_accrual_run_detail';
+export const FINANCE_RD_ASSET_REFERENCE_LIST = 'finance_rd_asset_reference_list';
+export const FINANCE_RD_ASSET_DRAFT_DISPOSAL = 'finance_rd_asset_draft_disposal';
+export const FINANCE_RD_COMMERCE_ACCOUNT_PROBE = 'finance_rd_commerce_account_probe';
+export const FINANCE_RD_REFUND_ACTIVE_CHART_CURRENCY = 'finance_rd_refund_active_chart_currency';
+export const FINANCE_GUARD_TAX_STATUTORY_PACKAGE_EXPORTED = 'finance_guard_tax_statutory_package_exported';
+export const FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT = 'finance_guard_withholding_payment_draft';
+export const FINANCE_GUARD_INSTRUMENT_RUN_DRAFT = 'finance_guard_instrument_run_draft';
+export const FINANCE_GUARD_PERIOD_OPEN_DATES = 'finance_guard_period_open_dates';
+export const FINANCE_GUARD_TAX_VAT_CORRECTION_PREPARED = 'finance_guard_tax_vat_correction_prepared';
+export const FINANCE_GUARD_TAX_STATUTORY_PACKAGE_PREPARED = 'finance_guard_tax_statutory_package_prepared';
+export const FINANCE_GUARD_TAX_STATUTORY_PACKAGE_APPROVED_FOR_EXPORT = 'finance_guard_tax_statutory_package_approved_for_export';
+export const FINANCE_GUARD_TAX_ENTRY_PREPARED = 'finance_guard_tax_entry_prepared';
+export const FINANCE_GUARD_TAX_CURRENT_ENTRY_APPROVED = 'finance_guard_tax_current_entry_approved';
+export const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_CONSUMED = 'finance_guard_withholding_assessment_consumed';
+export const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_DRAFT = 'finance_guard_withholding_assessment_draft';
+export const FINANCE_GUARD_ACCRUAL_SCHEDULE_ACTIVE = 'finance_guard_accrual_schedule_active';
+export const FINANCE_GUARD_ASSET_DISPOSAL_DRAFT = 'finance_guard_asset_disposal_draft';
+export const FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT = 'finance_guard_instrument_edition_draft';
+export const FINANCE_GUARD_TAX_VAT_CORRECTION_VOLUME = 'finance_guard_tax_vat_correction_volume';
+export const FINANCE_GUARD_TAX_STATUTORY_PACKAGE_OPEN = 'finance_guard_tax_statutory_package_open';
+export const FINANCE_GUARD_WITHHOLDING_UNREMITTED = 'finance_guard_withholding_unremitted';
+export const FINANCE_GUARD_WITHHOLDING_LIABILITY_ACCOUNT_ACTIVE = 'finance_guard_withholding_liability_account_active';
+export const FINANCE_GUARD_WITHHOLDING_PAYMENT_DRAFT_CREATOR = 'finance_guard_withholding_payment_draft_creator';
+export const FINANCE_GUARD_ACCRUAL_SCHEDULE_VERSION = 'finance_guard_accrual_schedule_version';
+export const FINANCE_GUARD_ASSET_VERSION = 'finance_guard_asset_version';
+export const FINANCE_GUARD_COMMERCE_ACCOUNT_CHART_ACTIVE = 'finance_guard_commerce_account_chart_active';
+export const FINANCE_GUARD_COMMERCE_BANK_CHART_ACTIVE = 'finance_guard_commerce_bank_chart_active';
+export const FINANCE_GUARD_REFUND_INSTRUCTION_STATUS_VERSION = 'finance_guard_refund_instruction_status_version';
+export const FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR = 'finance_guard_refund_obligation_approved_floor';
+export const FINANCE_GUARD_TAX_PARTY_VERSION = 'finance_guard_tax_party_version';
+export const FINANCE_GUARD_TAX_PROFILE_STATUTORY = 'finance_guard_tax_profile_statutory';
+export const FINANCE_GUARD_TAX_CLOSE_PROFILE_ABSENT = 'finance_guard_tax_close_profile_absent';
+export const FINANCE_GUARD_TAX_CLOSE_PROFILE = 'finance_guard_tax_close_profile';
+export const FINANCE_GUARD_TAX_FAMILY_CORRECTION_ABSENT = 'finance_guard_tax_family_correction_absent';
+export const FINANCE_GUARD_TAX_PROFILE_APPROVED = 'finance_guard_tax_profile_approved';
+export const FINANCE_GUARD_TAX_CALCULATION_PREPARED = 'finance_guard_tax_calculation_prepared';
+export const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_APPROVED = 'finance_guard_withholding_assessment_approved';
+export const FINANCE_GUARD_WITHHOLDING_INVOICE_POSTED = 'finance_guard_withholding_invoice_posted';
+export const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_ABSENT = 'finance_guard_withholding_assessment_absent';
+export const FINANCE_GUARD_ACCRUAL_RUN_PREPARED = 'finance_guard_accrual_run_prepared';
+export const FINANCE_GUARD_ACCRUAL_PERIOD_OPEN = 'finance_guard_accrual_period_open';
+export const FINANCE_GUARD_ASSET_POLICY_ABSENT = 'finance_guard_asset_policy_absent';
+export const FINANCE_GUARD_ASSET_DRAFT_DISPOSAL_ABSENT = 'finance_guard_asset_draft_disposal_absent';
+export const FINANCE_GUARD_COLLECTION_REVISE_PARENT = 'finance_guard_collection_revise_parent';
+export const FINANCE_GUARD_COLLECTION_CASE_VERSION = 'finance_guard_collection_case_version';
+export const FINANCE_GUARD_COMMERCE_PARTY_ACTIVE_CURRENCY = 'finance_guard_commerce_party_active_currency';
+export const FINANCE_GUARD_COMMERCE_PARTY_VERSION = 'finance_guard_commerce_party_version';
+export const FINANCE_GUARD_SUPPLIER_RESERVATION = 'finance_guard_supplier_reservation';
+export const FINANCE_GUARD_COLLECTIONS_TOOL = 'finance_guard_collections_tool';
+export const FINANCE_GUARD_COLLECTION_INVOICE_PREPARE = 'finance_guard_collection_invoice_prepare';
+export const FINANCE_GUARD_COLLECTION_INVOICE_REVISE = 'finance_guard_collection_invoice_revise';
+export const FINANCE_GUARD_COLLECTION_INVOICE_DECIDE = 'finance_guard_collection_invoice_decide';
+export const FINANCE_GUARD_COMMERCE_JOURNAL_PERIODS_OPEN = 'finance_guard_commerce_journal_periods_open';
+export const FINANCE_GUARD_COMMERCE_CHART_INVOICE_FX = 'finance_guard_commerce_chart_invoice_fx';
+export const FINANCE_GUARD_COMMERCE_INVOICE_OUTSTANDING = 'finance_guard_commerce_invoice_outstanding';
+export const FINANCE_GUARD_REFUND_OBLIGATION_PENDING = 'finance_guard_refund_obligation_pending';
+export const FINANCE_GUARD_REFUND_OBLIGATION_AVAILABLE = 'finance_guard_refund_obligation_available';
+export const FINANCE_GUARD_REFUND_INSTRUCTION_PREPARED = 'finance_guard_refund_instruction_prepared';
+export const FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED = 'finance_guard_refund_instruction_exported';
+export const FINANCE_GUARD_PAYROLL_SUPPLIER_INSTRUCTION = 'finance_guard_payroll_supplier_instruction';
+export const FINANCE_GUARD_WITHHOLDING_ASSESSMENT_SOURCE = 'finance_guard_withholding_assessment_source';
+export const FINANCE_GUARD_WITHHOLDING_PACKAGE_PENDING = 'finance_guard_withholding_package_pending';
+export const FINANCE_GUARD_WITHHOLDING_SOURCE_COUNT = 'finance_guard_withholding_source_count';
+export const FINANCE_GUARD_WITHHOLDING_SOURCE_DOCUMENT = 'finance_guard_withholding_source_document';
+
+const unavailable = (): never => {
+  throw new ApiError(503, 'FINANCE_NATIVE_READ_UNAVAILABLE', 'The native Finance read service is unavailable.');
+};
+const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const reservedPorts = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
+
+function configuration(): Settings {
+  const raw = process.env.ERPX_NATIVE_FINANCE_READ_CONFIG;
+  if (!raw) return unavailable();
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return unavailable(); }
+  if (!record(value) || typeof value.privateBaseUrl !== 'string' || !Array.isArray(value.holdings)) return unavailable();
+  if (typeof value.timeoutMs !== 'number' || !Number.isSafeInteger(value.timeoutMs) || value.timeoutMs < 250 || value.timeoutMs > 30_000) return unavailable();
+  let base: URL;
+  try { base = new URL(value.privateBaseUrl); } catch { return unavailable(); }
+  const port = Number(base.port);
+  if (
+    base.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(base.hostname) || !base.port ||
+    reservedPorts.has(port) || (port >= 3200 && port <= 3299) || base.username || base.password ||
+    value.privateBaseUrl !== base.origin
+  ) return unavailable();
+  const holdings = value.holdings.map((item: unknown) => {
+    if (!record(item) || typeof item.origin !== 'string' || typeof item.holdingSlug !== 'string' ||
+        typeof item.holdingId !== 'string' || typeof item.companyId !== 'string') return unavailable();
+    let origin: URL;
+    try { origin = new URL(item.origin); } catch { return unavailable(); }
+    if (origin.protocol !== 'https:' || item.origin !== origin.origin || origin.username || origin.password ||
+        !/^[a-z0-9_-]{1,128}$/.test(item.holdingSlug)) return unavailable();
+    return { origin: item.origin, holdingSlug: item.holdingSlug, holdingId: item.holdingId, companyId: item.companyId };
+  });
+  if (holdings.length < 1 || holdings.length > 64) return unavailable();
+  return { privateBaseUrl: base.origin, timeoutMs: value.timeoutMs, holdings };
+}
+
+/** Test seam: the production transport always preserves the explicit Host. */
+let financeReadTransport: ((url: URL, init: RequestInit) => Promise<Response>) | undefined;
+
+export function setNativeFinanceReadTransportForTest(
+  transport: (url: URL, init: RequestInit) => Promise<Response>,
+): void {
+  financeReadTransport = transport;
+}
+
+/** Plan one owner statement in Rust and prepare it for the caller's unit. The
+ * kind selects the SQL; only routing-scoped values cross the wire. */
+async function financePlanStatements(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  path: 'command-plan' | 'lock-plan',
+  suppliedKey?: string,
+  operation?: string,
+): Promise<SqlStatement[]> {
+  const config = configuration();
+  const holding = config.holdings[0]!;
+  const key = suppliedKey ?? 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/finance/${path}`, config.privateBaseUrl);
+  let response: Response;
+  try {
+    const init: RequestInit = {
+      method: 'POST',
+      headers: {
+        host: new URL(holding.origin).host,
+        origin: holding.origin,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'idempotency-key': key,
+        'x-erpx-context-company': holding.companyId,
+      },
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(operation ? { operation } : {}) }),
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(config.timeoutMs),
+    };
+    response = financeReadTransport
+      ? await financeReadTransport(url, init)
+      : await nativeRequest(url, {
+          method: 'POST',
+          headers: Object.fromEntries(new Headers(init.headers).entries()),
+          body: typeof init.body === 'string' ? init.body : undefined,
+          signal: init.signal ?? undefined,
+        }, config.timeoutMs);
+  } catch { return unavailable(); }
+  if (response.status !== 200) {
+    void response.body?.cancel().catch(() => undefined);
+    const payload = await response.json().catch((): unknown => null);
+    const err = record(payload) ? (payload as { error?: { code?: string; message?: string } }).error : undefined;
+    if (response.status >= 400 && response.status < 500) {
+      throw new ApiError(response.status, err?.code ?? 'FINANCE_NATIVE_READ_FAILED', err?.message ?? 'The native Finance read was rejected.');
+    }
+    return unavailable();
+  }
+  const payload = await response.json().catch((): unknown => null);
+  const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
+  if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
+  return statements.map((statement: unknown) => {
+    if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
+    return db.prepare(statement.sql).bind(...statement.values);
+  });
+}
+
+async function financePlan<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  suppliedKey?: string,
+  operation?: string,
+): Promise<SqlResult<T>> {
+  const results = await db.batch<T>(await financePlanStatements(kind, values, db, 'command-plan', suppliedKey, operation));
+  return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+}
+
+export async function nativeFinanceReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  return financePlan<T>(kind, values, db);
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
+ * unit. The caller batches the returned statement, preserving lock order and
+ * the surrounding serializable transaction. */
+export async function nativeFinanceLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  if (!/^finance_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return financePlanStatements(kind, values, db, 'lock-plan');
+}
+
+type FinanceLockContext = { db?: SqlDatabase };
+type FinanceLock = SqlStatement & { __nativeWrite: true; withContext(next: FinanceLockContext): FinanceLock };
+/** Owner-planned caller-unit lock descriptor. Plans on execution so callers
+ * can keep synchronous effect arrays and batch the returned statement in
+ * order with the surrounding guards and writes. */
+export function nativeFinanceLockEffect(kind: string, values: readonly unknown[], db?: SqlDatabase): FinanceLock {
+  if (!/^finance_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  const bound = [...values];
+  const context: FinanceLockContext = { db };
+  const execute = async (): Promise<SqlResult> => {
+    if (!context.db) return unavailable();
+    const [result] = await context.db.batch(await financePlanStatements(kind, bound, context.db, 'lock-plan'));
+    return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+  };
+  const descriptor: FinanceLock = {
+    __nativeWrite: true as const,
+    withContext(next: FinanceLockContext) { Object.assign(context, next); return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    async run<T = Record<string, unknown>>() { return await execute() as SqlResult<T>; },
+    async first<T = Record<string, unknown>>() { return ((await execute()).results[0] ?? null) as T | null; },
+    async all<T = Record<string, unknown>>() { return await execute() as SqlResult<T>; },
+    async raw<T = unknown[]>() { return (await execute()).results as T[]; },
+  };
+  return descriptor;
+}
+
+type FinanceGuardContext = { db?: SqlDatabase; companyId?: string };
+type FinanceGuard = SqlStatement & { __nativeWrite: true; withContext(next: FinanceGuardContext): FinanceGuard };
+export function nativeFinanceGuard(kind: string, key: string, step: string, values: readonly unknown[]): FinanceGuard {
+  const context: FinanceGuardContext = {};
+  const execute = async (): Promise<SqlResult> => {
+    if (!context.db) return unavailable();
+    return financePlan(kind, values, context.db, key, step);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: FinanceGuardContext) { Object.assign(context, next); return descriptor; },
+    bind() { return descriptor; },
+    async run<T = Record<string, unknown>>() { return await execute() as SqlResult<T>; },
+    async first<T = Record<string, unknown>>() { await execute(); return null as T | null; },
+    async all<T = Record<string, unknown>>() { const result = await execute(); return { ...result, results: [] as T[] }; },
+    async raw<T = unknown[]>() { await execute(); return [] as T[]; },
+  };
+  return descriptor;
+}
+
+/** Planned owner read returning a single row. The retired TypeScript
+ * `.first()` ran the same statement on the caller's unit and took `rows[0]`;
+ * the native plan is executed the same way and the first row is returned (or
+ * null), so the shape and fail-closed behavior are unchanged. */
+export async function nativeFinanceReadFirst<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<T | null> {
+  const result = await nativeFinanceReadAll<T>(kind, values, db);
+  return result.results[0] ?? null;
+}
+
+/** Planned owner read returning one named column of the first row. Mirrors the
+ * retired `.first<T>(column)` used by the VAT count ports: a count row is
+ * `{count: ...}`, so extracting the column yields the scalar rather than
+ * the whole row object. A zero-row result mirrors `.first(column)`'s null. The
+ * registered SQL bytes are unchanged; only the caller-side projection differs. */
+export async function nativeFinanceReadScalarFirst<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  column: string,
+): Promise<T | null> {
+  const result = await nativeFinanceReadAll<Record<string, unknown>>(kind, values, db);
+  const row = result.results[0];
+  if (!row || typeof row !== 'object') return null;
+  const value = (row as Record<string, unknown>)[column];
+  return value === undefined ? null : value as T;
+}
+
+/** r10 fixed native Finance read and guard kinds. */
+export const FINANCE_RD_AI_DAILY_EXISTS = 'finance_rd_ai_daily_exists';
+export const FINANCE_RD_AI_SCAN_INVOICES = 'finance_rd_ai_scan_invoices';
+export const FINANCE_RD_AI_PROPOSAL_LIST = 'finance_rd_ai_proposal_list';
+export const FINANCE_RD_BOOK_ADJ_CHART_LIST = 'finance_rd_book_adj_chart_list';
+export const FINANCE_RD_BOOK_ADJ_ACCOUNT_OPTIONS = 'finance_rd_book_adj_account_options';
+export const FINANCE_RD_BOOK_ADJ_POSTED_JOURNALS = 'finance_rd_book_adj_posted_journals';
+export const FINANCE_RD_BOOK_ADJ_OPEN_PERIODS = 'finance_rd_book_adj_open_periods';
+export const FINANCE_RD_BOOK_ADJ_JOURNAL_ROW = 'finance_rd_book_adj_journal_row';
+export const FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST = 'finance_rd_book_adj_workspace_list';
+export const FINANCE_RD_BILLING_CORRECTION_INVOICE_ROW = 'finance_rd_billing_correction_invoice_row';
+export const FINANCE_RD_BILLING_CORRECTION_RECOGNITION_RUNS = 'finance_rd_billing_correction_recognition_runs';
+export const FINANCE_RD_BILLING_CORRECTION_JOURNAL_LINES = 'finance_rd_billing_correction_journal_lines';
+export const FINANCE_RD_BILLING_CORRECTION_ALLOCATIONS = 'finance_rd_billing_correction_allocations';
+export const FINANCE_RD_BILLING_CORRECTION_EXISTS = 'finance_rd_billing_correction_exists';
+export const FINANCE_RD_ENGINE_RUN_COUNTS = 'finance_rd_engine_run_counts';
+export const FINANCE_RD_ENGINE_POLICY_APPROVED = 'finance_rd_engine_policy_approved';
+export const FINANCE_RD_ENGINE_RUN_EVENTS = 'finance_rd_engine_run_events';
+export const FINANCE_RD_ENGINE_RUN_LIST = 'finance_rd_engine_run_list';
+export const FINANCE_RD_REPORTING_SOURCE_LINES = 'finance_rd_reporting_source_lines';
+export const FINANCE_RD_GROUP_EDITION_OWNERSHIP = 'finance_rd_group_edition_ownership';
+export const FINANCE_RD_GROUP_EDITION_APPROVED_RUNS = 'finance_rd_group_edition_approved_runs';
+export const FINANCE_RD_INTERCOMPANY_PAIR_LINES = 'finance_rd_intercompany_pair_lines';
+export const FINANCE_RD_OPENING_JOURNAL_EXISTS = 'finance_rd_opening_journal_exists';
+export const FINANCE_RD_TAX_SOURCE_VERSION_INVOICE = 'finance_rd_tax_source_version_invoice';
+export const FINANCE_RD_TAX_SOURCE_VERSION_BILLING = 'finance_rd_tax_source_version_billing';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_ACCOUNTS = 'finance_rd_withholding_workspace_accounts';
+export const FINANCE_RD_INSTRUMENT_PENDING_RUNS = 'finance_rd_instrument_pending_runs';
+export const FINANCE_RD_INSTRUMENT_LATER_RUNS = 'finance_rd_instrument_later_runs';
+export const FINANCE_RD_INSTRUMENT_EDITION_LIST = 'finance_rd_instrument_edition_list';
+export const FINANCE_RD_INSTRUMENT_RUN_LIST = 'finance_rd_instrument_run_list';
+export const FINANCE_RD_INSTRUMENT_ACCOUNT_OPTIONS = 'finance_rd_instrument_account_options';
+export const FINANCE_RD_ASSET_PERIOD_OPTIONS = 'finance_rd_asset_period_options';
+export const FINANCE_RD_ASSET_DIMENSION_OPTIONS = 'finance_rd_asset_dimension_options';
+export const FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS = 'finance_rd_invoice_workspace_accounts';
+export const FINANCE_RD_BANK_CSV_MAPPING_LIST = 'finance_rd_bank_csv_mapping_list';
+export const FINANCE_RD_WORKSPACE_CHART_LIST = 'finance_rd_workspace_chart_list';
+export const FINANCE_RD_RECORD_ACCOUNT_LIST = 'finance_rd_record_account_list';
+export const FINANCE_RD_RECORD_PERIOD_LIST = 'finance_rd_record_period_list';
+export const FINANCE_RD_COMPANY_TOOL_LIST = 'finance_rd_company_tool_list';
+export const FINANCE_GUARD_AI_POLICY_ENABLED = 'finance_guard_ai_policy_enabled';
+export const FINANCE_GUARD_AI_POLICY_VERSION = 'finance_guard_ai_policy_version';
+export const FINANCE_GUARD_AI_LEASE = 'finance_guard_ai_lease';
+export const FINANCE_GUARD_AI_PROPOSAL_EDITABLE = 'finance_guard_ai_proposal_editable';
+export const FINANCE_GUARD_AI_PROPOSAL_READY = 'finance_guard_ai_proposal_ready';
+export const FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION = 'finance_guard_business_contract_status_version';
+export const FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION = 'finance_guard_business_billing_run_version';
+export const FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT = 'finance_guard_business_billing_run_draft';
+export const FINANCE_GUARD_ENGINE_RUN_VERSION = 'finance_guard_engine_run_version';
+export const FINANCE_GUARD_REPORTING_REVISION = 'finance_guard_reporting_revision';
+export const FINANCE_GUARD_REPORTING_PROFILE = 'finance_guard_reporting_profile';
+export const FINANCE_GUARD_STATEMENT_EDITION_NEW = 'finance_guard_statement_edition_new';
+export const FINANCE_GUARD_YEAR_DRAFT_JOURNALS = 'finance_guard_year_draft_journals';
+export const FINANCE_GUARD_INTERCOMPANY_PAIR_VERSION = 'finance_guard_intercompany_pair_version';
+export const FINANCE_GUARD_POSTING_CHART_ACTIVE = 'finance_guard_posting_chart_active';
+export const FINANCE_GUARD_OPENING_JOURNAL_ABSENT = 'finance_guard_opening_journal_absent';
+export const FINANCE_GUARD_TAX_CORRECTION_FAMILY = 'finance_guard_tax_correction_family';
+export const FINANCE_GUARD_TAX_SOURCE_VERSION_INVOICE = 'finance_guard_tax_source_version_invoice';
+export const FINANCE_GUARD_TAX_SOURCE_VERSION_BILLING = 'finance_guard_tax_source_version_billing';
+export const FINANCE_GUARD_INSTRUMENT_BANK_MATCH = 'finance_guard_instrument_bank_match';
+
+/** r11 fixed native Finance read and guard kinds. */
+export const FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE = 'finance_rd_supplier_correction_original_probe';
+export const FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT = 'finance_rd_supplier_correction_created_receipt';
+export const FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW = 'finance_rd_supplier_correction_payment_row';
+export const FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY = 'finance_rd_supplier_correction_receipt_replay';
+export const FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE = 'finance_rd_supplier_correction_bank_probe';
+export const FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE = 'finance_rd_supplier_correction_pending_probe';
+export const FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT = 'finance_rd_supplier_correction_captured_payment';
+export const FINANCE_RD_AI_SOURCE_INVOICE_CHART = 'finance_rd_ai_source_invoice_chart';
+export const FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS = 'finance_rd_ai_source_invoice_accounts';
+export const FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS = 'finance_rd_ai_source_compatible_payments';
+export const FINANCE_RD_AI_SOURCE_PERIOD_VERSION = 'finance_rd_ai_source_period_version';
+export const FINANCE_RD_AI_SOURCE_REPORT_CHART = 'finance_rd_ai_source_report_chart';
+export const FINANCE_RD_ASSET_CARRYING_RUNS = 'finance_rd_asset_carrying_runs';
+export const FINANCE_RD_ASSET_CARRYING_OPENING_RULE = 'finance_rd_asset_carrying_opening_rule';
+export const FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING = 'finance_rd_asset_carrying_mapped_opening';
+export const FINANCE_RD_INVOICE_WORK_ROWS = 'finance_rd_invoice_work_rows';
+export const FINANCE_RD_INVOICE_PAYMENT_POINT = 'finance_rd_invoice_payment_point';
+export const FINANCE_RD_INVOICE_RELEASED_PAYMENTS = 'finance_rd_invoice_released_payments';
+export const FINANCE_RD_HOSPITALITY_TAX_DOCUMENT = 'finance_rd_hospitality_tax_document';
+export const FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS = 'finance_rd_hospitality_tax_documents';
+export const FINANCE_RD_INVOICE_LINE_PARTY = 'finance_rd_invoice_line_party';
+export const FINANCE_RD_INVOICE_LINE_BILLING_CONTENT = 'finance_rd_invoice_line_billing_content';
+export const FINANCE_RD_COMPANY_TOOL_ENABLED = 'finance_rd_company_tool_enabled';
+export const FINANCE_RD_ASSET_JOURNAL_IDS = 'finance_rd_asset_journal_ids';
+export const FINANCE_RD_ASSET_FINANCIAL_INVALID = 'finance_rd_asset_financial_invalid';
+export const FINANCE_RD_COMMERCE_EDITED_PARTY_KIND = 'finance_rd_commerce_edited_party_kind';
+export const FINANCE_RD_COMMERCE_POSTING_CHARTS = 'finance_rd_commerce_posting_charts';
+export const FINANCE_RD_COMMERCE_POSTING_ACCOUNTS = 'finance_rd_commerce_posting_accounts';
+export const FINANCE_RD_STARTER_CHART_EXISTS = 'finance_rd_starter_chart_exists';
+export const FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT = 'finance_rd_pms_import_receivable_count';
+export const FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE = 'finance_rd_pms_import_account_balance';
+export const FINANCE_RD_BETA_AI_USAGE_COUNT = 'finance_rd_beta_ai_usage_count';
+export const FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS = 'finance_rd_customer_receipt_allocations';
+export const FINANCE_RD_APPROVED_SALES_DEFAULTS = 'finance_rd_approved_sales_defaults';
+export const FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE = 'finance_rd_crm_attachment_customer_image';
+export const FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT = 'finance_rd_asset_unit_command_receipt';
+export const FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT = 'finance_rd_expense_native_snapshot';
+export const FINANCE_RD_ACCRUAL_ACCOUNT_PAIR = 'finance_rd_accrual_account_pair';
+export const FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP = 'finance_rd_group_ownership_source_overlap';
+export const FINANCE_RD_DUE_DRAFT_ROW = 'finance_rd_due_draft_row';
+export const FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION = 'finance_guard_tax_identity_approved_version';
+export const FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION = 'finance_guard_tax_identity_draft_version';
+export const FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY = 'finance_guard_tax_identity_active_party';
+export const FINANCE_GUARD_TAX_IDENTITY_PREVIOUS = 'finance_guard_tax_identity_previous';
+export const FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT = 'finance_guard_tax_identity_one_current';
+export const FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT = 'finance_guard_hospitality_tax_document_current';
+export const FINANCE_GUARD_COMPANY_TOOL_VERSION = 'finance_guard_company_tool_version';
+export const FINANCE_GUARD_STARTER_CHART_ABSENT = 'finance_guard_starter_chart_absent';
+export const FINANCE_GUARD_INTERCOMPANY_VERSION = 'finance_guard_intercompany_version';
+export const FINANCE_GUARD_MARKETING_POSTED_EXPENSE = 'finance_guard_marketing_posted_expense';
+export const FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION = 'finance_guard_group_ownership_draft_version';
+export const FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION = 'finance_guard_due_draft_schedule_version';
+
+/** r12 fixed native Finance read and guard kinds. */
+export const FINANCE_RD_ASSET_OPTIONS_ACCOUNTS = 'finance_rd_asset_options_accounts';
+export const FINANCE_RD_ASSET_DISPOSAL_ACCOUNTS = 'finance_rd_asset_disposal_accounts';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_ASSESSMENTS = 'finance_rd_withholding_workspace_assessments';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_ASSESSMENTS_PAYMENT = 'finance_rd_withholding_workspace_assessments_payment';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_DOCUMENTS = 'finance_rd_withholding_workspace_documents';
+export const FINANCE_RD_WITHHOLDING_WORKSPACE_DOCUMENTS_PAYMENT = 'finance_rd_withholding_workspace_documents_payment';
+export const FINANCE_RD_TAX_REGISTER_SOURCE_COMMERCE_RETURN = 'finance_rd_tax_register_source_commerce_return';
+export const FINANCE_RD_REFUND_OBLIGATION_POINT_OBLIGATION = 'finance_rd_refund_obligation_point_obligation';
+export const FINANCE_RD_REFUND_BANK_DUPLICATE_MARKER = 'finance_rd_refund_bank_duplicate_marker';
+export const FINANCE_RD_PLAN_ACTUAL = 'finance_rd_plan_actual';
+export const FINANCE_RD_PLAN_LEDGER = 'finance_rd_plan_ledger';
+export const FINANCE_RD_PLAN_BUDGET_SOURCE = 'finance_rd_plan_budget_source';
+export const FINANCE_RD_PAYROLL_REMITTANCE_CREDITS = 'finance_rd_payroll_remittance_credits';
+export const FINANCE_RD_PAYROLL_REMITTANCE_BANK_TRANSACTION = 'finance_rd_payroll_remittance_bank_transaction';
+export const FINANCE_RD_PAYROLL_REMITTANCE_BANK_ACCOUNT = 'finance_rd_payroll_remittance_bank_account';
+export const FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE = 'finance_rd_payroll_other_journal_image';
+export const FINANCE_RD_PAYROLL_OTHER_BANK_EVIDENCE = 'finance_rd_payroll_other_bank_evidence';
+export const FINANCE_RD_COMMERCE_RETURN_INVOICE_CONTROL = 'finance_rd_commerce_return_invoice_control';
+export const FINANCE_RD_COMMERCE_RETURN_TRANSACTION_TOTAL = 'finance_rd_commerce_return_transaction_total';
+export const FINANCE_RD_COMMERCE_RETURN_JOURNAL_LINES = 'finance_rd_commerce_return_journal_lines';
+export const FINANCE_RD_LANDED_COST_CREDIT_ACCOUNTS = 'finance_rd_landed_cost_credit_accounts';
+export const FINANCE_RD_LANDED_COST_CREDIT_ACCOUNT = 'finance_rd_landed_cost_credit_account';
+export const FINANCE_RD_OWNED_REVERSAL_SOURCE_JOURNAL = 'finance_rd_owned_reversal_source_journal';
+export const FINANCE_RD_LANDED_COST_RECEIPT_JOURNAL = 'finance_rd_landed_cost_receipt_journal';
+export const FINANCE_RD_TRANSIT_OPEN_PERIODS = 'finance_rd_transit_open_periods';
+export const FINANCE_RD_TRANSIT_LOSS_ACCOUNTS = 'finance_rd_transit_loss_accounts';
+export const FINANCE_RD_SALES_EDITOR_CUSTOMERS = 'finance_rd_sales_editor_customers';
+export const FINANCE_RD_SALES_POSTING_DEFAULTS = 'finance_rd_sales_posting_defaults';
+export const FINANCE_RD_SALES_POSTING_PARTIES = 'finance_rd_sales_posting_parties';
+export const FINANCE_RD_SALES_LINE_INVOICE_ACCOUNTS = 'finance_rd_sales_line_invoice_accounts';
+export const FINANCE_RD_PMS_ROLLOUT_FINANCE_READY = 'finance_rd_pms_rollout_finance_ready';
+export const FINANCE_RD_INVOICE_PAYMENT_NATIVE_MARKER = 'finance_rd_invoice_payment_native_marker';
+export const FINANCE_RD_SERVICE_NO_CHARGE_SCHEMA = 'finance_rd_service_no_charge_schema';
+export const FINANCE_RD_SUPPLIER_PAYMENT_BATCH_INVOICE_IDS = 'finance_rd_supplier_payment_batch_invoice_ids';
+export const FINANCE_RD_EXPANSION_WORK_CLOSE_PERIODS = 'finance_rd_expansion_work_close_periods';
+export const FINANCE_RD_GROUP_EDITION_CONTENT = 'finance_rd_group_edition_content';
+export const FINANCE_RD_POS_STARTUP_CHART = 'finance_rd_pos_startup_chart';
+export const FINANCE_RD_POS_STARTUP_ACCOUNTS = 'finance_rd_pos_startup_accounts';
+export const FINANCE_RD_RECORD_PRESENTATION_JOURNAL_POINT = 'finance_rd_record_presentation_journal_point';
+export const FINANCE_RD_DOCUMENT_SERVICE_PARTS_JOURNAL = 'finance_rd_document_service_parts_journal';
+export const FINANCE_GUARD_PAYROLL_REMITTANCE_BANK_MATCH = 'finance_guard_payroll_remittance_bank_match';
+export const FINANCE_GUARD_COMMERCE_RETURN_BALANCED = 'finance_guard_commerce_return_balanced';
+export const FINANCE_GUARD_COMMERCE_PAYMENT_SLIP_CHECKSUM = 'finance_guard_commerce_payment_slip_checksum';
+export const FINANCE_RD_TAX_SIGNATURE_APPROVAL = 'finance_rd_tax_signature_approval';
+
+/** Customer 360 prerequisite kinds. */
+export const FINANCE_RD_CUSTOMER_PARTY_DIRECTORY = 'finance_rd_customer_party_directory';
+export const FINANCE_RD_CUSTOMER_PARTY = 'finance_rd_customer_party';

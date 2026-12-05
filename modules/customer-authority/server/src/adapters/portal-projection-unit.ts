@@ -1,0 +1,50 @@
+import 'server-only';
+import {createHash} from 'node:crypto';
+import {z} from 'zod';
+import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
+import {ApiError} from '@erpx/platform-runtime-server/public/http';
+import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
+import {commerceCompleteOwnerSourceReadLocks} from '@erpx/commerce-server/public/owner-source-locks';
+import {portalPreviewSupportSourceReadLocks} from '@erpx/support-server/public/portal-preview-sources';
+import {attachmentPrivateReadSourceLocks} from '@erpx/files-server/public/private-attachment-reads';
+import {customerPortalPreviewRow,customerPortalSharedPreviewSource} from '@erpx/files-server/public/customer-portal-files';
+import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
+import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
+import {customerPortalSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-source-locks';
+import {portalSupportInstalled,portalSupportSourceReadLocks} from '@erpx/customer-authority-server/adapters/portal-support-sources';
+import {customerPortalPurchaseAllowed} from '@erpx/customer-authority-server/adapters/portal-read-purchases';
+import {CA_RD_PORTAL_PROJECTION_CORE,CA_RD_PORTAL_PROJECTION_CURRENT,nativePortalReadFirst} from './native-owner-read';
+
+type Actor={userId:string;email:string};
+type Projection={items:{binding_id:string;sharedFiles:{linkId:string}[]}[]};
+const nativeRow=z.object({id:z.string(),image:z.string()});
+const sourceSchema=z.object({core:z.string(),identities:z.array(nativeRow.extend({userId:z.string(),email:z.string()})),reads:z.array(nativeRow.extend({bindingId:z.string(),userId:z.string(),bindingVersion:z.number().int().positive(),projectionVersion:z.string()}))});
+type SourceImage=z.infer<typeof sourceSchema>;
+const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const changed=()=>new ApiError(409,'CUSTOMER_PORTAL_PROJECTION_CHANGED','The verified customer document projection changed before its read committed.');
+
+async function source(database:SqlDatabase,actor:Actor,installed:boolean):Promise<SourceImage>{
+ const row=await nativePortalReadFirst<{core:string;identities:string;reads:string}>(CA_RD_PORTAL_PROJECTION_CORE,[actor.email.toLowerCase(),actor.userId,installed],database);
+ if(!row)throw changed();return sourceSchema.parse({core:row.core,identities:JSON.parse(row.identities),reads:JSON.parse(row.reads)});
+}
+
+/** Original direct/native projections keep their legacy constructor. HTTP and
+ * SSR requests use this closed unit so identity/read audits and the complete
+ * Support enrichment remain under the same final Control authority check. */
+export async function withCustomerPortalRequestProjection<Result extends Projection>(owner:SqlDatabase,actor:Actor,read:(database:SqlDatabase)=>Promise<Result>,assertCurrent:()=>Promise<void>):Promise<Result>{
+ if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'CUSTOMER_PORTAL_PROJECTION_TRANSACTION_REQUIRED','Customer document requests require their fresh read transaction.');
+ const installed=await portalSupportInstalled(owner),context=JSON.stringify(actor);
+ return owner.transaction(async database=>{
+  await lockPackageSettlementSources(database);
+  await database.batch([...commerceCompleteOwnerSourceReadLocks(database),...customerPortalSourceReadLocks(database),...(installed?portalSupportSourceReadLocks(database):[]),portalPreviewSupportSourceReadLocks(database),attachmentPrivateReadSourceLocks(database)]);
+  await lockScheduledFeatureSources(database);
+  await assertCurrent();const before=await source(database,actor,installed),result=await read(database),after=await source(database,actor,installed),oldReads=new Map(before.reads.map(row=>[row.id,row.image])),oldIdentities=new Map(before.identities.map(row=>[row.id,row.image])),nextReads=new Map(after.reads.map(row=>[row.id,row.image])),nextIdentities=new Map(after.identities.map(row=>[row.id,row.image])),bindings=new Set(result.items.map(item=>item.binding_id)),newReads=after.reads.filter(row=>!oldReads.has(row.id)),newIdentities=after.identities.filter(row=>!oldIdentities.has(row.id));
+   if(before.core!==after.core||before.reads.some(row=>nextReads.get(row.id)!==row.image)||before.identities.some(row=>nextIdentities.get(row.id)!==row.image)||newReads.length!==result.items.length||newReads.some(row=>!bindings.has(row.bindingId)||row.userId!==actor.userId||row.projectionVersion!=='customer-order-v1')||newIdentities.some(row=>!bindings.has(row.id)||row.userId!==actor.userId||row.email!==actor.email.toLowerCase()))throw changed();
+   const links=[...new Set(result.items.flatMap(item=>item.sharedFiles.map(file=>file.linkId)))],fileImages=new Map(await Promise.all(links.map(async id=>[id,(await customerPortalSharedPreviewSource(database,actor,id))?.witness] as const)));
+   await flushFinanceDeferredEffects(database);
+   if(JSON.stringify(actor)!==context||digest(await source(database,actor,installed))!==digest(after))throw changed();
+   if(newReads.length){const current=await nativePortalReadFirst<{n:number;companies:string}>(CA_RD_PORTAL_PROJECTION_CURRENT,[JSON.stringify(newReads.map(row=>row.id)),actor.userId,actor.email.toLowerCase(),Date.now()],database);if(!current||current.n!==newReads.length)throw changed();for(const company of JSON.parse(current.companies) as string[])if(!await customerPortalPurchaseAllowed(database,company,'history'))throw changed();}
+   for(const id of links)if(!fileImages.get(id)||!await customerPortalPreviewRow(database,actor,id,Date.now())||(await customerPortalSharedPreviewSource(database,actor,id))?.witness!==fileImages.get(id))throw changed();
+   await assertCurrent();return result;
+ });
+}
