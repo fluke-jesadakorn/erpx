@@ -25,6 +25,12 @@ pub struct ReadScope<'a> {
     pub user_id: Option<&'a str>,
     pub now: Option<i64>,
     pub ordinal: Option<i64>,
+    pub assignment_id: Option<&'a str>,
+    pub module: Option<&'a str>,
+    pub command_id: Option<&'a str>,
+    pub operation: Option<&'a str>,
+    pub record_id: Option<&'a str>,
+    pub actor_id: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -50,6 +56,12 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::UserId => "The Manufacturing read needs the current user.",
         BindField::Now => "The Manufacturing read needs the current time.",
         BindField::Ordinal => "The Manufacturing read needs an operation ordinal.",
+        BindField::AssignmentId => "The Manufacturing read needs the current assignment.",
+        BindField::Module => "The Manufacturing read needs a selected module.",
+        BindField::CommandId => "The Manufacturing read needs a command id.",
+        BindField::Operation => "The Manufacturing read needs a command operation.",
+        BindField::RecordId => "The Manufacturing read needs a record id.",
+        BindField::ActorId => "The Manufacturing read needs the current actor.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
@@ -69,6 +81,12 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
             BindField::UserId => scope.user_id.map(str::to_owned),
             BindField::Now => scope.now.map(|value| value.to_string()),
             BindField::Ordinal => scope.ordinal.map(|value| value.to_string()),
+            BindField::AssignmentId => scope.assignment_id.map(str::to_owned),
+            BindField::Module => scope.module.map(str::to_owned),
+            BindField::CommandId => scope.command_id.map(str::to_owned),
+            BindField::Operation => scope.operation.map(str::to_owned),
+            BindField::RecordId => scope.record_id.map(str::to_owned),
+            BindField::ActorId => scope.actor_id.map(str::to_owned),
         };
         match value {
             Some(value) => binds.push(Some(value)),
@@ -121,6 +139,12 @@ mod tests {
             user_id: Some("user-1"),
             now: Some(1000),
             ordinal: Some(2),
+            assignment_id: Some("assignment-1"),
+            module: Some("manufacturing"),
+            command_id: Some("command-1"),
+            operation: Some("manufacturing.order.reserve"),
+            record_id: Some("record-1"),
+            actor_id: Some("user-1"),
         }
     }
 
@@ -274,6 +298,44 @@ mod tests {
                 Some("spec-1".to_owned()),
                 Some("2".to_owned()),
                 Some("order-1".to_owned()),
+            ]
+        );
+        let scoped = bind(kinds::RD_SCOPED_ORDER, &full_scope()).unwrap();
+        assert_eq!(
+            scoped.binds,
+            vec![
+                Some("record-1".to_owned()),
+                Some("company-1".to_owned()),
+                Some("branch-1".to_owned()),
+                Some("branch-1".to_owned()),
+            ]
+        );
+        let selected = bind(kinds::RD_PRODUCTION_MODULE_CURRENT, &full_scope()).unwrap();
+        assert_eq!(
+            selected.binds,
+            vec![
+                Some("manufacturing".to_owned()),
+                Some("assignment-1".to_owned()),
+            ]
+        );
+        let receipt = bind(kinds::RD_COMMAND_RECEIPT, &full_scope()).unwrap();
+        assert_eq!(
+            receipt.binds,
+            vec![
+                Some("command-1".to_owned()),
+                Some("manufacturing.order.reserve".to_owned()),
+                Some("record-1".to_owned()),
+                Some("user-1".to_owned()),
+                Some("company-1".to_owned()),
+            ]
+        );
+        let order_guard = bind_guard(kinds::GUARD_ATTACHMENT_ORDER_VERSION, &full_scope()).unwrap();
+        assert_eq!(
+            order_guard.binds,
+            vec![
+                Some("record-1".to_owned()),
+                Some("company-1".to_owned()),
+                Some("3".to_owned()),
             ]
         );
     }

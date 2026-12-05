@@ -22,16 +22,8 @@ import {manufacturingPurchaseRecordBranchSelect} from "./manufacturing-read-tail
 import {manufacturingAccountingProfileSelect} from "./manufacturing-read-tail-r19-sql";
 import {manufacturingAllowedSelect} from "./manufacturing-read-tail-r31-sql";
 import {manufacturingProjectionFromSelect} from "./manufacturing-read-tail-r37-sql";
-import {manufacturingLockStatement,MANUFACTURING_LOCK_SOURCES,MANUFACTURING_LOCK_SOURCES_ROW_SHARE,MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE} from "./native-manufacturing-read";
+import {manufacturingLockStatement,MANUFACTURING_LOCK_SOURCES,MANUFACTURING_LOCK_SOURCES_ROW_SHARE,MANUFACTURING_LOCK_PLANNING_SOURCES_ROW_SHARE,nativeManufacturingReadFirst,MANUFACTURING_RD_COMMAND_RECEIPT,MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT} from "./native-manufacturing-read";
 export type ManufacturingPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
-/** Owner-local fixed read: one command receipt on the caller transaction. This
- * idempotency/replay witness is identical in the purchased-command and
- * accounting-profile command paths; a single definition keeps both atomic
- * guards from drifting and removes the redundant TypeScript SQL. The owner-local
- * r37 emitter renders its projection-from-source head. It stays a live
- * TypeScript read on the same transaction and snapshot, and is deliberately
- * outside the RD_* read-plan registry (an atomic witness, not a projection). */
-export const commandReceiptSelect = manufacturingProjectionFromSelect("1", "command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?");
 /** Shared text-only clock CTE: one definition for every purchased manufacturing
  * read that pins its source/purchase predicates to a stable now_ms snapshot. */
 export const manufacturingClockCte=(name:string)=>`${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`;
@@ -100,7 +92,7 @@ async function current(database:SqlDatabase,actor:WorkContext,key:string,permiss
  if(!hasPermission(actor,required))throw new ApiError(403,"MANUFACTURING_ACCESS_CHANGED","Choose a current original production assignment.");
  const row=await database.prepare(manufacturingAllowedSelect(assignmentReadSql("production_scope",required),`FROM ${manufacturingActorScopeRows()} production_scope`)).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<{allowed:boolean}>();
  if(!row?.allowed)throw new ApiError(403,"MANUFACTURING_ACCESS_CHANGED","The original production assignment is no longer current.");}
- if(module){const selection=await database.prepare(manufacturingAllowedSelect("(jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array(?::text))","FROM assignments WHERE id=?")).bind(module,actor.assignmentId).first<{allowed:boolean}>();if(!selection?.allowed)throw new ApiError(403,"MANUFACTURING_ACCESS_CHANGED","The current assignment no longer selects the original production module.");}
+ if(module){const selection=await nativeManufacturingReadFirst<{allowed:boolean}>(MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT,{module,assignmentId:actor.assignmentId},database);if(!selection?.allowed)throw new ApiError(403,"MANUFACTURING_ACCESS_CHANGED","The current assignment no longer selects the original production module.");}
  await runOwnerUnitEffects(database,actor.companyId,key,[...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearCommandAssertions(database,key)]);
 }
 async function source(database:SqlDatabase,actor:WorkContext,target:ManufacturingPurchaseTarget){const row=await database.prepare(manufacturingPurchaseSourceSelect(target.kind)).bind(target.id,actor.companyId,actor.branchId,actor.branchId).first<{id:string;advanced:boolean;witness:string}>();if(!row)throw new ApiError(404,"PRODUCTION_SOURCE_NOT_FOUND","The original production source is unavailable in this workspace.");return row;}
@@ -131,7 +123,7 @@ export async function withManufacturingPurchasedCommand<Result>(owner:SqlDatabas
  const mode=await manufacturingPackageEnforcementMode();if(mode==="disabled")return run(owner);if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,"PRODUCTION_TRANSACTION_REQUIRED","Production requires its original owned Holding transaction.");
  try{return await owner.transaction(async database=>{
  const locks=companyPurchaseReadLocks(database,actor.companyId);await database.batch([locks[0],...manufacturingPurchaseSourceReadLocks(database,true),...locks.slice(1)]);const key=`production-purchase:${randomUUID()}`;await current(database,actor,key,command.permission,command.module);
- const replay=await database.prepare(commandReceiptSelect).bind(command.key,command.operation,command.target.id,actor.userId,actor.companyId).first(),purpose=replay?"history" as const:command.purpose,before=command.existing||replay?await source(database,actor,command.target):null;
+ const replay=await nativeManufacturingReadFirst(MANUFACTURING_RD_COMMAND_RECEIPT,{commandId:command.key,operation:command.operation,recordId:command.target.id,actorId:actor.userId,companyId:actor.companyId},database),purpose=replay?"history" as const:command.purpose,before=command.existing||replay?await source(database,actor,command.target):null;
  const sources=await Promise.all((command.sources??[]).map(async target=>({target,value:await source(database,actor,target)}))),advanced=before?.advanced||sources.some(item=>item.value.advanced)||command.advanced,
  capabilities=[...new Set([...(command.capabilities??base(command.target.kind)),...(advanced?["planning.advanced-mrp"]:[])])],scopes=capabilities.map(capability=>({companyId:actor.companyId,capability,purpose})),boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await runOwnerUnitEffects(database,actor.companyId,key,boundaries.flatMap(item=>item.boundary.before));const result=await run(database);await flushFinanceDeferredEffects(database);

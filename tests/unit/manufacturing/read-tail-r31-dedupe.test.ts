@@ -38,7 +38,7 @@ describe('manufacturing read-tail r31 allowed-select head family', () => {
     const attachment = src('attachment-purchases.ts');
     const purchases = src('purchases.ts');
     expect(attachment.split('manufacturingAllowedSelect(').length - 1).toBe(1); // one call site
-    expect(purchases.split('manufacturingAllowedSelect(').length - 1).toBe(2); // two call sites
+    expect(purchases.split('manufacturingAllowedSelect(').length - 1).toBe(1); // assignment scope call site remains
     expect(attachment).not.toContain('`SELECT ${sourcePredicate(');
     expect(purchases).not.toContain('`SELECT ${assignmentReadSql(');
     expect(purchases).not.toContain('"SELECT (jsonb_array_length(');
@@ -66,7 +66,7 @@ describe('manufacturing read-tail r31 allowed-select head family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(31); // r30 left 55; r31 parameterizes the allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(30); // r30 left 55; r31 parameterizes the allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(55);
   });
 });

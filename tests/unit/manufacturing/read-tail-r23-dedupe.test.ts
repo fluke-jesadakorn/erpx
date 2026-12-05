@@ -60,8 +60,6 @@ describe('manufacturing read-tail r23 stock-footprint select family', () => {
     const fragments = src('manufacturing-read-sql-fragments.ts');
     expect(fragments).toContain('export const manufacturingRowsSelect');
     expect(fragments).toContain('export const manufacturingIdSelect');
-    expect(fragments).toContain('export const manufacturingAttachmentVersionGuard');
-    expect(src('manufacturing-read-tail-r15-sql.ts')).toContain('export const manufacturingOrderJoinSelect');
     expect(src('manufacturing-read-tail-r16-sql.ts')).toContain('export const manufacturingPurchaseRecordSelect');
     expect(src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
     expect(src('manufacturing-read-tail-r18-sql.ts')).toContain('export const manufacturingPurchaseRecordBranchSelect');
@@ -87,7 +85,7 @@ describe('manufacturing read-tail r23 stock-footprint select family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(31); // r23 left 72; r24 72->70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(30); // r23 left 72; r24 72->70; r25 70->65; r26 EXISTS guards -> 60; r27 journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(60);
   });
 });

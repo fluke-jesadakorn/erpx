@@ -71,8 +71,8 @@ describe('manufacturing read-tail r20 EXISTS-guard family', () => {
     for (const [file, needle] of [
       ['manufacturing-read-tail-r20-sql.ts', 'EXISTS(${manufacturingExistsSelect('],
       ['manufacturing-read-sql-fragments.ts', 'EXISTS(${manufacturingExistsSelect('],
-      ['posting-setup-sources.ts', 'EXISTS(${manufacturingExistsSelect(table,predicate)})'],
-      ['production-command-sources.ts', 'NOT EXISTS(${manufacturingExistsSelect('],
+      ['posting-setup-sources.ts', 'MANUFACTURING_RD_POSTING_SOURCE_STATE'],
+      ['production-command-sources.ts', 'MANUFACTURING_GUARD_COMPLETED_ROUTING'],
     ] as const) expect(src(file)).toContain(needle);
     // The initial-physical-stock history guard moved to the native lane-28
     // owner: its adapter is a strict transport with no inline guard.
@@ -80,7 +80,7 @@ describe('manufacturing read-tail r20 EXISTS-guard family', () => {
     expect(stock).not.toContain('EXISTS(${manufacturingExistsSelect(');
     expect(stock).toContain('nativeManufacturingLane28StockHistory');
     // The r26 exclusions stay inline and untouched.
-    expect(src('purchases.ts')).toContain('export const commandReceiptSelect');
+    expect(src('purchases.ts')).toContain('MANUFACTURING_RD_COMMAND_RECEIPT');
     expect(probe).toContain('export const manufacturingNativeProductionProbe');
     expect(src('attachment-purchases.ts')).toContain('function sourcePredicate(');
   });
@@ -89,7 +89,6 @@ describe('manufacturing read-tail r20 EXISTS-guard family', () => {
     const fragments = src('manufacturing-read-sql-fragments.ts');
     expect(fragments).toContain('export const manufacturingRowsSelect');
     expect(fragments).toContain('export const manufacturingIdSelect');
-    expect(src('manufacturing-read-tail-r15-sql.ts')).toContain('export const manufacturingOrderJoinSelect');
     expect(src('manufacturing-read-tail-r16-sql.ts')).toContain('export const manufacturingPurchaseRecordSelect');
     expect(src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
     expect(src('manufacturing-read-tail-r18-sql.ts')).toContain('export const manufacturingPurchaseRecordBranchSelect');

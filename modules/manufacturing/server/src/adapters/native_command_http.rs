@@ -39,6 +39,12 @@ pub struct NativeReadPlanScope {
     pub user_id: Option<String>,
     pub now: Option<i64>,
     pub ordinal: Option<i64>,
+    pub assignment_id: Option<String>,
+    pub module: Option<String>,
+    pub command_id: Option<String>,
+    pub operation: Option<String>,
+    pub record_id: Option<String>,
+    pub actor_id: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -55,6 +61,12 @@ impl NativeReadPlanScope {
             user_id: self.user_id.as_deref(),
             now: self.now,
             ordinal: self.ordinal,
+            assignment_id: self.assignment_id.as_deref(),
+            module: self.module.as_deref(),
+            command_id: self.command_id.as_deref(),
+            operation: self.operation.as_deref(),
+            record_id: self.record_id.as_deref(),
+            actor_id: self.actor_id.as_deref(),
         }
     }
 }
@@ -164,6 +176,12 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.product_id.as_deref(),
         scope.status.as_deref(),
         scope.user_id.as_deref(),
+        scope.assignment_id.as_deref(),
+        scope.module.as_deref(),
+        scope.command_id.as_deref(),
+        scope.operation.as_deref(),
+        scope.record_id.as_deref(),
+        scope.actor_id.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -398,6 +416,12 @@ mod tests {
             user_id: Some("user-1".into()),
             now: Some(1000),
             ordinal: Some(2),
+            assignment_id: Some("assignment-1".into()),
+            module: Some("manufacturing".into()),
+            command_id: Some("command-1".into()),
+            operation: Some("manufacturing.order.reserve".into()),
+            record_id: Some("record-1".into()),
+            actor_id: Some("user-1".into()),
         }
     }
 

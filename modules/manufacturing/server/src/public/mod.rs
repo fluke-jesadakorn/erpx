@@ -7,6 +7,7 @@ pub mod bom_http;
 pub mod lots;
 pub mod native_command;
 pub mod native_command_http;
+pub mod native_plan;
 pub use crate::adapters::native_command_sql::{bind, BoundPlan, ReadScope};
 pub mod order_events;
 pub mod order_events_http;

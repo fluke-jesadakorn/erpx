@@ -47,7 +47,6 @@ describe('manufacturing read-tail r32 metric breakdown head family', () => {
 
   it('leaves the r4/r11/r15-r31 helpers, locks and branch-label fragment untouched', () => {
     expect(src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingExistsSelect');
-    expect(src('manufacturing-read-sql-fragments.ts')).toContain('export const manufacturingTargetDescriptorSelect');
     expect(src('manufacturing-read-tail-r29-sql.ts')).toContain('export const manufacturingScopedExistsProbe');
     expect(src('manufacturing-read-tail-r30-sql.ts')).toContain('export const manufacturingScopeCte');
     expect(src('manufacturing-read-tail-r31-sql.ts')).toContain('export const manufacturingAllowedSelect');
@@ -68,7 +67,7 @@ describe('manufacturing read-tail r32 metric breakdown head family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(31); // r31 left 53; r32 parameterizes the metric breakdown head family 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(30); // r31 left 53; r32 parameterizes the metric breakdown head family 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(53);
   });
 });

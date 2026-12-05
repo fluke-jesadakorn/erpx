@@ -50,8 +50,6 @@ describe('manufacturing read-tail r21 attachment-image select family', () => {
     const fragments = src('manufacturing-read-sql-fragments.ts');
     expect(fragments).toContain('export const manufacturingRowsSelect');
     expect(fragments).toContain('export const manufacturingIdSelect');
-    expect(fragments).toContain('export const manufacturingAttachmentVersionGuard');
-    expect(src('manufacturing-read-tail-r15-sql.ts')).toContain('export const manufacturingOrderJoinSelect');
     expect(src('manufacturing-read-tail-r16-sql.ts')).toContain('export const manufacturingPurchaseRecordSelect');
     expect(src('manufacturing-read-tail-r17-sql.ts')).toContain('export const manufacturingSettlementFactSelect');
     expect(src('manufacturing-read-tail-r18-sql.ts')).toContain('export const manufacturingPurchaseRecordBranchSelect');

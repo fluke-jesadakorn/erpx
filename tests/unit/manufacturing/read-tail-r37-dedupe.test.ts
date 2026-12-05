@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { manufacturingSettlementFactSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r17-sql';
 import {
-  commandReceiptSelect,
   manufacturingApprovedSpecificationSelect,
   manufacturingPurchaseOrderRows,
   manufacturingPurchaseScopedRows,
@@ -81,11 +80,6 @@ const PURCHASED: readonly {
   sha256: string;
 }[] = [
   {
-    name: 'purchase/receipt',
-    render: () => commandReceiptSelect,
-    sha256: '58c5e07caec8ad8d4cd9f965735c4d6a0e425dd60f57532d5984cc5362e8f27f',
-  },
-  {
     name: 'purchase/scoped-rows',
     render: () => manufacturingPurchaseScopedRows('production_source'),
     sha256: '549893ae5bc32963dc689aba5a6f5ec36215e04a5153ed435a9e08d4d8bbd79d',
@@ -127,10 +121,10 @@ const PURCHASED: readonly {
 const SETTLEMENT_HELPER_SHA256 = '6148599099b4f976ed67ce0b00159ace964e446d550ad4bc2d4ee3c2a8b7a846';
 const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0e01e57318b2baa';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r37. */
-const NATIVE_COMMAND_SHA256 = 'cd5cf076df281c98c33cb12793234e718179213af997e6577f79179ddb358dfb';
-const FINANCE_RECORD_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
-const COMMAND_CALLER_SHA256 = 'a7578860bf5703d02737dc9baec97840025807fdb14d544a72f7d073746938cb';
-const OBLIGATIONS_CALLER_SHA256 = '9c8af89973e5cc6df0dee2fecc6de87916220787a3b37d299fe070db7d6c37ba';
+const NATIVE_COMMAND_SHA256 = '2fcfda5a8bd0ba0504d713ad98c702ed77026418f8207d2e6a1ac5822282d92e';
+const FINANCE_RECORD_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
+const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
+const OBLIGATIONS_CALLER_SHA256 = '079ed0689cd226efaa5d78bc1f0e2464cf6b59dc27e96247496277063d4f42a2';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -142,7 +136,7 @@ async function tsFiles(directory: URL): Promise<URL[]> {
 }
 
 describe('manufacturing read-tail r37 projection-from-source head-family fold', () => {
-  it('renders the eight purchased-production source heads byte-identically', () => {
+  it('renders the seven purchased-production source heads byte-identically', () => {
     for (const { name, render, sha256: expected } of PURCHASED) {
       const text = render();
       expect(sha256(text), name).toBe(expected);
@@ -154,7 +148,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
   it('routes every purchased source head through the one projection emitter', async () => {
     const purchases = await readFile(adapter('purchases.ts'), 'utf8');
     expect(purchases).toContain('from "./manufacturing-read-tail-r37-sql"');
-    expect(purchases.split('manufacturingProjectionFromSelect(').length - 1).toBe(7);
+    expect(purchases.split('manufacturingProjectionFromSelect(').length - 1).toBe(6);
     for (const inline of [
       '"SELECT 1 FROM command_receipts',
       '`SELECT source.*',
@@ -249,7 +243,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(31); // purchased-production source heads 42->34.
+    expect(total).toBe(30); // purchased-production source heads 42->34.
     expect(total).toBeLessThan(42);
   });
 });

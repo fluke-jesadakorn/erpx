@@ -243,3 +243,35 @@ describe('native Manufacturing read-plan transport', () => {
       .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_CONFIG_INVALID' });
   });
 });
+
+describe('native Manufacturing caller-unit fixed-write plan', () => {
+  const orderStep = 'UPDATE manufacturing_orders SET version=version+1,updated_at=? WHERE id=? AND version=?';
+  const specificationStep = 'UPDATE manufacturing_specifications SET version=version+1,updated_at=? WHERE id=? AND version=?';
+
+  it('pins the two closed write statements and their positional arity', async () => {
+    const { nativeManufacturingWrite, MANUFACTURING_WRITE_ORDER_VERSION_STEP, MANUFACTURING_WRITE_SPECIFICATION_VERSION_STEP } =
+      await import('../../../modules/manufacturing/server/src/adapters/native-manufacturing-plan');
+    const prepared: Array<{ sql: string; values: unknown[] }> = [];
+    const db = {
+      prepare(sql: string) {
+        return { bind(...values: unknown[]) { prepared.push({ sql, values }); return {}; } };
+      },
+    };
+    nativeManufacturingWrite(MANUFACTURING_WRITE_ORDER_VERSION_STEP, db as never, [1000, 'order-1', 3]);
+    nativeManufacturingWrite(MANUFACTURING_WRITE_SPECIFICATION_VERSION_STEP, db as never, [2000, 'spec-1', 4]);
+    expect(prepared).toEqual([
+      { sql: orderStep, values: [1000, 'order-1', 3] },
+      { sql: specificationStep, values: [2000, 'spec-1', 4] },
+    ]);
+  });
+
+  it('fails closed on unknown kinds and wrong bind counts', async () => {
+    const { nativeManufacturingWrite, MANUFACTURING_WRITE_ORDER_VERSION_STEP } =
+      await import('../../../modules/manufacturing/server/src/adapters/native-manufacturing-plan');
+    const db = { prepare() { throw new Error('must not prepare'); } };
+    expect(() => nativeManufacturingWrite('manufacturing_write_bogus', db as never, []))
+      .toThrow(expect.objectContaining({ code: 'MANUFACTURING_NATIVE_PLAN_UNAVAILABLE' }) as never);
+    expect(() => nativeManufacturingWrite(MANUFACTURING_WRITE_ORDER_VERSION_STEP, db as never, [1, 'order-1']))
+      .toThrow(expect.objectContaining({ code: 'MANUFACTURING_NATIVE_PLAN_UNAVAILABLE' }) as never);
+  });
+});

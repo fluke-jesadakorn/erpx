@@ -66,6 +66,13 @@ pub const RD_ACCOUNTING_PROFILES_SOURCE: &str = "accounting-profiles-source";
 pub const RD_REPORT_ACTOR_LATEST: &str = "report-actor-latest";
 pub const RD_REPORT_ACTOR_VERSION: &str = "report-actor-version";
 pub const RD_POSTING_SOURCE_STATE: &str = "posting-source-state";
+pub const RD_ATTACHMENT_ORDER_DESCRIPTOR: &str = "attachment-order-descriptor";
+pub const RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR: &str = "attachment-specification-descriptor";
+pub const RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED: &str = "attachment-order-descriptor-aliased";
+pub const RD_PRODUCTION_MODULE_CURRENT: &str = "production-module-current";
+pub const RD_COMMAND_RECEIPT: &str = "command-receipt";
+pub const RD_NATIVE_PRODUCTION_PROBE: &str = "native-production-probe";
+pub const RD_SCOPED_ORDER: &str = "scoped-order";
 
 // Closed caller-unit guard kinds. A guard plans one exact read-only condition
 // that the Workflow assertion writer records and executes on the caller's unit.
@@ -76,6 +83,8 @@ pub const GUARD_CURRENT_MATERIAL_RESERVATION: &str = "guard-current-material-res
 pub const GUARD_APPROVED_ACCOUNTING_PROFILE: &str = "guard-approved-accounting-profile";
 pub const GUARD_COMPLETED_ROUTING: &str = "guard-completed-routing";
 pub const GUARD_ROUTING_SEQUENCE: &str = "guard-routing-sequence";
+pub const GUARD_ATTACHMENT_ORDER_VERSION: &str = "guard-attachment-order-version";
+pub const GUARD_ATTACHMENT_SPECIFICATION_VERSION: &str = "guard-attachment-specification-version";
 
 // Closed caller-unit lock kinds. The lock-plan route returns one fixed lock or
 // row-lock statement; the caller batches it on its already-open unit so order
@@ -157,6 +166,12 @@ pub enum BindField {
     UserId,
     Now,
     Ordinal,
+    AssignmentId,
+    Module,
+    CommandId,
+    Operation,
+    RecordId,
+    ActorId,
 }
 
 /// Fields a kind needs from the caller unit before its plan can be bound.
@@ -739,6 +754,137 @@ pub const PLAN_POSTING_SOURCE_STATE: ReadPlan = ReadPlan {
     cross_owner: &[],
 };
 
+/// Exact descriptor read for the operational attachment order target.
+pub const PLAN_ATTACHMENT_ORDER_DESCRIPTOR: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ORDER_DESCRIPTOR,
+    caller: "files.attachments|manufacturing.files",
+    sql: "SELECT company_id,branch_id branch_id,NULL::text department_id,version FROM manufacturing_orders WHERE id=? AND company_id=?",
+    binds: &[BindField::Id, BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact descriptor read for the operational attachment specification target.
+pub const PLAN_ATTACHMENT_SPECIFICATION_DESCRIPTOR: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR,
+    caller: "files.attachments|manufacturing.files",
+    sql: "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM manufacturing_specifications WHERE id=? AND company_id=?",
+    binds: &[BindField::Id, BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact descriptor read for the attachment policy order target, which keeps
+/// the prior aliased projection head.
+pub const PLAN_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED,
+    caller: "files.attachments.policy|manufacturing.files",
+    sql: "SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM manufacturing_orders WHERE id=? AND company_id=?",
+    binds: &[BindField::Id, BindField::CompanyId],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact current-assignment module-selection guard projection.
+pub const PLAN_PRODUCTION_MODULE_CURRENT: ReadPlan = ReadPlan {
+    kind: RD_PRODUCTION_MODULE_CURRENT,
+    caller: "manufacturing.purchase|planning.purchase",
+    sql: "SELECT (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array(?::text)) allowed FROM assignments WHERE id=?",
+    binds: &[BindField::Module, BindField::AssignmentId],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact purchased-command replay receipt probe.
+pub const PLAN_COMMAND_RECEIPT: ReadPlan = ReadPlan {
+    kind: RD_COMMAND_RECEIPT,
+    caller: "manufacturing.purchase|planning.purchase",
+    sql: "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?",
+    binds: &[
+        BindField::CommandId,
+        BindField::Operation,
+        BindField::RecordId,
+        BindField::ActorId,
+        BindField::CompanyId,
+    ],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact native production identity probe shared by workspace records.
+pub const PLAN_NATIVE_PRODUCTION_PROBE: ReadPlan = ReadPlan {
+    kind: RD_NATIVE_PRODUCTION_PROBE,
+    caller: "manufacturing.records|planning.records",
+    sql: "SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL SELECT id FROM manufacturing_orders UNION ALL SELECT id FROM planning_scenarios UNION ALL SELECT id FROM planning_recommendations) native_production WHERE id=?",
+    binds: &[BindField::Id],
+    scope: ScopeRequirement {
+        company: false,
+        branch: false,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &[],
+};
+
+/// Exact production order reader used before a purchased order command.
+pub const PLAN_SCOPED_ORDER: ReadPlan = ReadPlan {
+    kind: RD_SCOPED_ORDER,
+    caller: "manufacturing.order.transition",
+    sql: "SELECT o.*,s.output_product_id,s.batch_quantity_milli,p.tracking_mode output_tracking_mode FROM manufacturing_orders o JOIN manufacturing_specifications s ON s.id=o.specification_id JOIN commerce_products p ON p.id=s.output_product_id WHERE o.id=? AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?)",
+    binds: &[
+        BindField::Id,
+        BindField::CompanyId,
+        BindField::BranchId,
+        BindField::BranchId,
+    ],
+    scope: ScopeRequirement {
+        company: true,
+        branch: true,
+        order: false,
+        specification: false,
+        version: false,
+    },
+    authority: READ,
+    cross_owner: &["JOIN commerce_products p ON p.id=s.output_product_id"],
+};
+
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
@@ -764,7 +910,48 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_REPORT_ACTOR_LATEST,
     PLAN_REPORT_ACTOR_VERSION,
     PLAN_POSTING_SOURCE_STATE,
+    PLAN_ATTACHMENT_ORDER_DESCRIPTOR,
+    PLAN_ATTACHMENT_SPECIFICATION_DESCRIPTOR,
+    PLAN_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED,
+    PLAN_PRODUCTION_MODULE_CURRENT,
+    PLAN_COMMAND_RECEIPT,
+    PLAN_NATIVE_PRODUCTION_PROBE,
+    PLAN_SCOPED_ORDER,
 ];
+
+/// Exact assertion condition for the attachment order version witness.
+pub const GUARD_PLAN_ATTACHMENT_ORDER_VERSION: ReadPlan = ReadPlan {
+    kind: GUARD_ATTACHMENT_ORDER_VERSION,
+    caller: "files.attachments|manufacturing.files",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND company_id=? AND version=?)",
+    binds: &[BindField::Id, BindField::CompanyId, BindField::Version],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
+
+/// Exact assertion condition for the attachment specification version witness.
+pub const GUARD_PLAN_ATTACHMENT_SPECIFICATION_VERSION: ReadPlan = ReadPlan {
+    kind: GUARD_ATTACHMENT_SPECIFICATION_VERSION,
+    caller: "files.attachments|manufacturing.files",
+    sql: "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=?)",
+    binds: &[BindField::Id, BindField::CompanyId, BindField::Version],
+    scope: ScopeRequirement {
+        company: true,
+        branch: false,
+        order: false,
+        specification: false,
+        version: true,
+    },
+    authority: WRITE_REVIEW,
+    cross_owner: &[],
+};
 
 /// Closed caller-unit guard registry. Guard plans are read-only conditions
 /// executed by the Workflow assertion writer, never projections.
@@ -776,6 +963,8 @@ pub const GUARDS: &[ReadPlan] = &[
     GUARD_PLAN_APPROVED_ACCOUNTING_PROFILE,
     GUARD_PLAN_COMPLETED_ROUTING,
     GUARD_PLAN_ROUTING_SEQUENCE,
+    GUARD_PLAN_ATTACHMENT_ORDER_VERSION,
+    GUARD_PLAN_ATTACHMENT_SPECIFICATION_VERSION,
 ];
 
 /// Resolve a registered read kind. Unknown kinds are rejected at planning time;
@@ -831,10 +1020,10 @@ mod tests {
 
     #[test]
     fn closed_registry_of_caller_unit_reads_and_guards() {
-        assert_eq!(PLANS.len(), 23);
-        assert_eq!(kinds().count(), 23);
-        assert_eq!(GUARDS.len(), 7);
-        assert_eq!(guard_kinds().count(), 7);
+        assert_eq!(PLANS.len(), 30);
+        assert_eq!(kinds().count(), 30);
+        assert_eq!(GUARDS.len(), 9);
+        assert_eq!(guard_kinds().count(), 9);
         assert_eq!(LOCKS.len(), 8);
         assert_eq!(lock_kinds().count(), 8);
         for kind in kinds() {
@@ -851,14 +1040,14 @@ mod tests {
         }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            23,
+            30,
             "read kinds must be unique"
         );
         assert_eq!(
             guard_kinds()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            7,
+            9,
             "guard kinds must be unique"
         );
         assert_eq!(
@@ -1104,6 +1293,44 @@ mod tests {
         assert_eq!(
             guard_plan(GUARD_ROUTING_SEQUENCE).unwrap().sql,
             "NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND op.ordinal<? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_ORDER_DESCRIPTOR).unwrap().sql,
+            "SELECT company_id,branch_id branch_id,NULL::text department_id,version FROM manufacturing_orders WHERE id=? AND company_id=?"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR).unwrap().sql,
+            "SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM manufacturing_specifications WHERE id=? AND company_id=?"
+        );
+        assert_eq!(
+            plan(RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED).unwrap().sql,
+            "SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM manufacturing_orders WHERE id=? AND company_id=?"
+        );
+        assert_eq!(
+            plan(RD_PRODUCTION_MODULE_CURRENT).unwrap().sql,
+            "SELECT (jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array(?::text)) allowed FROM assignments WHERE id=?"
+        );
+        assert_eq!(
+            plan(RD_COMMAND_RECEIPT).unwrap().sql,
+            "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"
+        );
+        assert_eq!(
+            plan(RD_NATIVE_PRODUCTION_PROBE).unwrap().sql,
+            "SELECT 1 FROM (SELECT id FROM manufacturing_specifications UNION ALL SELECT id FROM manufacturing_orders UNION ALL SELECT id FROM planning_scenarios UNION ALL SELECT id FROM planning_recommendations) native_production WHERE id=?"
+        );
+        assert_eq!(
+            plan(RD_SCOPED_ORDER).unwrap().sql,
+            "SELECT o.*,s.output_product_id,s.batch_quantity_milli,p.tracking_mode output_tracking_mode FROM manufacturing_orders o JOIN manufacturing_specifications s ON s.id=o.specification_id JOIN commerce_products p ON p.id=s.output_product_id WHERE o.id=? AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?)"
+        );
+        assert_eq!(
+            guard_plan(GUARD_ATTACHMENT_ORDER_VERSION).unwrap().sql,
+            "EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND company_id=? AND version=?)"
+        );
+        assert_eq!(
+            guard_plan(GUARD_ATTACHMENT_SPECIFICATION_VERSION)
+                .unwrap()
+                .sql,
+            "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=?)"
         );
     }
 }

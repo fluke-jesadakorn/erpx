@@ -1,7 +1,5 @@
-import {productionReadProjection as productioncommerceProjection} from '@erpx/commerce-server/public/production-read-projections';
 import type {SqlDatabase,SqlResult} from '@erpx/platform-runtime-server/public/runtime/types';import type {Row} from '@erpx/commerce-server/public/commerce';import {ownerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
-import {nativeManufacturingReadAll,nativeManufacturingReadFirst,nativeManufacturingGuard,nativeManufacturingLockEffect,MANUFACTURING_RD_SPECIFICATION,MANUFACTURING_RD_SPECIFICATION_VERSION,MANUFACTURING_RD_SPECIFICATION_LINES,MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,MANUFACTURING_RD_ORDERS,MANUFACTURING_RD_ORDER_DETAIL,MANUFACTURING_RD_ORDER_EVENTS,MANUFACTURING_RD_PRODUCT_GENEALOGY,MANUFACTURING_RD_ACCOUNTING_PROFILES,MANUFACTURING_RD_MATERIAL_RESERVATIONS,MANUFACTURING_RD_ORDER_POSTINGS,MANUFACTURING_RD_ORDER_OPERATIONS,MANUFACTURING_RD_LOT_GENEALOGY,MANUFACTURING_RD_SPECIFICATIONS,MANUFACTURING_RD_OPEN_ORDERS,MANUFACTURING_RD_MATERIAL_RESERVATION,MANUFACTURING_RD_SPECIFICATION_OPERATION,MANUFACTURING_RD_COST_SNAPSHOT,MANUFACTURING_RD_REPORT_ACTOR_LATEST,MANUFACTURING_RD_REPORT_ACTOR_VERSION,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,MANUFACTURING_GUARD_INDEPENDENT_QC,MANUFACTURING_GUARD_ORDER_VERSION,MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION,MANUFACTURING_GUARD_COMPLETED_ROUTING,MANUFACTURING_GUARD_ROUTING_SEQUENCE,MANUFACTURING_LOCK_ORDER} from './native-manufacturing-read';
-import {manufacturingOrderJoinSelect} from './manufacturing-read-tail-r15-sql';
+import {nativeManufacturingReadAll,nativeManufacturingReadFirst,nativeManufacturingGuard,nativeManufacturingLockEffect,MANUFACTURING_RD_SPECIFICATION,MANUFACTURING_RD_SPECIFICATION_VERSION,MANUFACTURING_RD_SPECIFICATION_LINES,MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,MANUFACTURING_RD_ORDERS,MANUFACTURING_RD_ORDER_DETAIL,MANUFACTURING_RD_ORDER_EVENTS,MANUFACTURING_RD_PRODUCT_GENEALOGY,MANUFACTURING_RD_ACCOUNTING_PROFILES,MANUFACTURING_RD_MATERIAL_RESERVATIONS,MANUFACTURING_RD_ORDER_POSTINGS,MANUFACTURING_RD_ORDER_OPERATIONS,MANUFACTURING_RD_LOT_GENEALOGY,MANUFACTURING_RD_SPECIFICATIONS,MANUFACTURING_RD_OPEN_ORDERS,MANUFACTURING_RD_MATERIAL_RESERVATION,MANUFACTURING_RD_SPECIFICATION_OPERATION,MANUFACTURING_RD_COST_SNAPSHOT,MANUFACTURING_RD_REPORT_ACTOR_LATEST,MANUFACTURING_RD_REPORT_ACTOR_VERSION,MANUFACTURING_RD_SCOPED_ORDER,MANUFACTURING_GUARD_APPROVED_SPECIFICATION,MANUFACTURING_GUARD_INDEPENDENT_QC,MANUFACTURING_GUARD_ORDER_VERSION,MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION,MANUFACTURING_GUARD_COMPLETED_ROUTING,MANUFACTURING_GUARD_ROUTING_SEQUENCE,MANUFACTURING_LOCK_ORDER} from './native-manufacturing-read';
 
 /** A null specification id binds SQL NULL on the live unit and matches no row;
  * the native plan requires a specification id, so fail with the same empty
@@ -29,16 +27,7 @@ guardScenarioSpecification(key:string,value:"specification-source",specification
 guardRecommendationSpecification(key:string,value:"specification-source",value2:string,companyId:string,value3:number){return approvedSpecGuard(key,value,value2,companyId,value3);},
  prepareManufacturingOrder(orderId:string,companyId:string,branch_id:string | number | null,warehouse_id:string | number | null,id:string,specification_id:string | number | null,specification_version:string | number | null,recommended_quantity_milli:string | number | null,userId:string,now:number,now2:number){return ownerWrite('order.create',[orderId,companyId,branch_id,warehouse_id,id,specification_id,specification_version,recommended_quantity_milli,userId,now,now2],String(orderId));},
  prepareManufacturingReleaseEvent(value:string,orderId:string,userId:string,reason:string,now:number){return ownerWrite('order.release-event',[value,orderId,userId,reason,now],String(orderId));},
-async scopedOrder(id:string,companyId:string,branchId:string | null,branchId2:string | null){return db
-      .prepare(
-        manufacturingOrderJoinSelect(
-          "o.*,s.output_product_id,s.batch_quantity_milli,p.tracking_mode output_tracking_mode",
-          ` ${productioncommerceProjection.outputProduct}`,
-          "o.id=? AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?)",
-        ),
-      )
-      .bind(id, companyId, branchId, branchId2)
-      .first<Row>();},
+async scopedOrder(id:string,companyId:string,branchId:string | null,_branchId2:string | null){return nativeManufacturingReadFirst<Row>(MANUFACTURING_RD_SCOPED_ORDER,{id,companyId,branchId:branchId ?? undefined},db);},
 async orderSpecificationLines(specification_id:string | number | null){return specification_id==null
         ? emptyRows<Row>()
         : nativeManufacturingReadAll<Row>(MANUFACTURING_RD_ORDER_SPECIFICATION_LINES,{specificationId:String(specification_id)},db);},

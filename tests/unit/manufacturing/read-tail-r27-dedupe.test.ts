@@ -32,7 +32,7 @@ describe('manufacturing read-tail r27 journal projection family', () => {
     expect(source.split('manufacturingJournalSelect(').length - 1).toBe(2);
     expect(source).toContain('`SELECT ${columns} FROM manufacturing_order_postings posting');
     expect(source).not.toContain('.replace(');
-    expect(source.match(/prepare\(/g) ?? []).toHaveLength(2); // only the two LOCK TABLE statements
+    expect(source.match(/prepare\(/g) ?? []).toHaveLength(0); // locks now plan through the owner contract
   });
 
   it('leaves the r4/r11/r15-r26 helpers, locks and FOR UPDATE witness untouched', () => {
@@ -55,7 +55,7 @@ describe('manufacturing read-tail r27 journal projection family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(31); // r26 left 60; r27 parameterizes the journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(30); // r26 left 60; r27 parameterizes the journal projection family 60->58; r28 cost-allocation probe 58->57; r29 scoped EXISTS probe 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(60);
   });
 });

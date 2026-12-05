@@ -52,10 +52,10 @@ const FAMILY: readonly {
 
 /** Post-fold whole-file pin proving the caller's binds, prepared statements and
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
-const FINANCE_AFTER_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
+const FINANCE_AFTER_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
-const NATIVE_COMMAND_SHA256 = 'cd5cf076df281c98c33cb12793234e718179213af997e6577f79179ddb358dfb';
-const COMMAND_CALLER_SHA256 = 'a7578860bf5703d02737dc9baec97840025807fdb14d544a72f7d073746938cb';
+const NATIVE_COMMAND_SHA256 = '2fcfda5a8bd0ba0504d713ad98c702ed77026418f8207d2e6a1ac5822282d92e';
+const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -123,7 +123,7 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(31); // purchased-source heads 42->34.
+    expect(total).toBe(30); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

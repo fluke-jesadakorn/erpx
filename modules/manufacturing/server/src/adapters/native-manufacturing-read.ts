@@ -41,6 +41,13 @@ export const MANUFACTURING_RD_ACCOUNTING_PROFILE_APPROVED = 'accounting-profile-
 export const MANUFACTURING_RD_ACCOUNTING_PROFILES_SOURCE = 'accounting-profiles-source';
 export const MANUFACTURING_RD_REPORT_ACTOR_LATEST = 'report-actor-latest';
 export const MANUFACTURING_RD_REPORT_ACTOR_VERSION = 'report-actor-version';
+export const MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR = 'attachment-order-descriptor';
+export const MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR = 'attachment-specification-descriptor';
+export const MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED = 'attachment-order-descriptor-aliased';
+export const MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT = 'production-module-current';
+export const MANUFACTURING_RD_COMMAND_RECEIPT = 'command-receipt';
+export const MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE = 'native-production-probe';
+export const MANUFACTURING_RD_SCOPED_ORDER = 'scoped-order';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -51,6 +58,8 @@ export const MANUFACTURING_GUARD_CURRENT_MATERIAL_RESERVATION = 'guard-current-m
 export const MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE = 'guard-approved-accounting-profile';
 export const MANUFACTURING_GUARD_COMPLETED_ROUTING = 'guard-completed-routing';
 export const MANUFACTURING_GUARD_ROUTING_SEQUENCE = 'guard-routing-sequence';
+export const MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION = 'guard-attachment-order-version';
+export const MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION = 'guard-attachment-specification-version';
 
 /** Closed caller-unit lock kinds planned by the owner lock route. */
 export const MANUFACTURING_LOCK_SOURCES = 'manufacturing_lock_sources';
@@ -80,6 +89,12 @@ export type NativeManufacturingReadScope = Readonly<{
   userId?: string;
   now?: number;
   ordinal?: number;
+  assignmentId?: string;
+  module?: string;
+  commandId?: string;
+  operation?: string;
+  recordId?: string;
+  actorId?: string;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -113,6 +128,13 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_REPORT_ACTOR_LATEST,
   MANUFACTURING_RD_REPORT_ACTOR_VERSION,
   MANUFACTURING_RD_POSTING_SOURCE_STATE,
+  MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR,
+  MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_DESCRIPTOR,
+  MANUFACTURING_RD_ATTACHMENT_ORDER_DESCRIPTOR_ALIASED,
+  MANUFACTURING_RD_PRODUCTION_MODULE_CURRENT,
+  MANUFACTURING_RD_COMMAND_RECEIPT,
+  MANUFACTURING_RD_NATIVE_PRODUCTION_PROBE,
+  MANUFACTURING_RD_SCOPED_ORDER,
 ]);
 
 const GUARDS = new Set<string>([
@@ -123,6 +145,8 @@ const GUARDS = new Set<string>([
   MANUFACTURING_GUARD_APPROVED_ACCOUNTING_PROFILE,
   MANUFACTURING_GUARD_COMPLETED_ROUTING,
   MANUFACTURING_GUARD_ROUTING_SEQUENCE,
+  MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
+  MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
 ]);
 
 const unavailable = (): never => {
@@ -170,7 +194,7 @@ function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => 
   for (const value of [scope.version, scope.now, scope.ordinal]) {
     if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
   }
-  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId]) {
+  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
   }
 }

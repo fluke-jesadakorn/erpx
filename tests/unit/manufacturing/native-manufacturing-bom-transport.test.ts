@@ -199,196 +199,51 @@ describe('Manufacturing report-actor native read cutover',()=>{
     }
   });
 });
-describe('Manufacturing command-receipt replay read dedupe',()=>{
+describe('Manufacturing command-receipt replay native cutover',()=>{
   const purchases=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/purchases.ts',import.meta.url),'utf8');
   const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
   const sql="SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
-  it('keeps one fixed-SQL definition on the live command path',()=>{
-    expect(purchases).toContain('export const commandReceiptSelect');
-    // r37 composes the head; the replaced inline literal is gone from the caller.
+  it('keeps one fixed owner kind on the live command path',()=>{
+    expect(registry).toContain(`"${sql}"`);
+    expect(registry).toContain('RD_COMMAND_RECEIPT');
     expect(purchases).not.toContain(sql);
-    expect(purchases).toContain('.prepare(commandReceiptSelect)');
-    expect(purchases).not.toContain('.prepare("SELECT 1 FROM command_receipts');
-    expect(purchases).not.toContain(".prepare('SELECT 1 FROM command_receipts");
+    expect(purchases).toContain('MANUFACTURING_RD_COMMAND_RECEIPT');
   });
-  it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
-    expect(sql).toContain('FROM command_receipts');
-    expect(sql).not.toContain('JOIN');
-    expect(registry).not.toContain(sql);
-    for(const [source,method] of [[purchases,'withManufacturingPurchasedCommand']] as const){
-      const at=source.indexOf(method);
-      expect(source.slice(at,at+900)).not.toMatch(/fail closed/i);
-    }
-  });
-  it('keeps the identical live statement and binds',async()=>{
-    const {commandReceiptSelect}=await import('../../../modules/manufacturing/server/src/adapters/purchases');
-    expect(commandReceiptSelect).toBe(sql);
-    expect(purchases).toContain('.bind(command.key,command.operation,command.target.id,actor.userId,actor.companyId)');
+  it('registers the byte-identical bind order and no TypeScript fallback',()=>{
+    expect(registry).toContain('PLAN_COMMAND_RECEIPT');
+    expect(registry).toContain('BindField::CommandId');
+    expect(registry).toContain('BindField::Operation');
+    expect(registry).toContain('BindField::RecordId');
+    expect(registry).toContain('BindField::ActorId');
+    expect(purchases).toContain('{commandId:command.key,operation:command.operation,recordId:command.target.id,actorId:actor.userId,companyId:actor.companyId}');
+    expect(purchases).not.toContain('commandReceiptSelect');
   });
 });
-describe('Manufacturing executive-metric branch-label read dedupe',()=>{
-  const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/executive-metric-projections.ts',import.meta.url),'utf8');
-  const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
-  const fragment="COALESCE((SELECT n.display_name FROM (${organizationProjectionSources.organization_nodes}) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Branch')";
-  it('keeps one fixed-SQL definition and switches both branch breakdowns to it',()=>{
-    expect(source).toContain('const branchDisplayLabel');
-    expect(source.split(fragment)).toHaveLength(2);
-    expect(source.split('breakdown === "branch" ? branchDisplayLabel')).toHaveLength(3);
-  });
-  it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
-    expect(fragment).toContain('FROM (${organizationProjectionSources.organization_nodes})');
-    expect(registry).not.toContain(fragment);
-    expect(source).not.toMatch(/503|UNAVAILABLE|fail closed/i);
-  });
-  it('keeps the live fragment interpolated into both caller queries on the caller snapshot',()=>{
-    // r32 folded the two projection heads into the owner emitter; the branch
-    // label fragment still reaches both caller statements as a live value.
-    const helper=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r32-sql.ts',import.meta.url),'utf8');
-    expect(helper).toContain('`SELECT ${label} label,${value} value${tail}`');
-    expect(source).toContain('manufacturingMetricBreakdownSelect(label, "count(*)::text"');
-    expect(source).toContain('manufacturingMetricBreakdownSelect(label, "COALESCE(sum(m.amount_minor::numeric),0)::text"');
-    expect(source).toContain('sourceDb.prepare(sql).bind(...values)');
-  });
-});
-describe('Manufacturing specification-source native guard cutover',()=>{
+describe('Manufacturing routing guard native cutover',()=>{
   const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/production-command-sources.ts',import.meta.url),'utf8');
   const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
-  const sql="EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=? AND status='approved')";
-  it('routes both specification-source guards through the native owner guard plan',()=>{
-    expect(source).not.toContain('approvedSpecGuardSql');
-    expect(source).not.toContain('manufacturingExistsGuard');
-    expect(source).toContain('MANUFACTURING_GUARD_APPROVED_SPECIFICATION');
-    for(const [method,args] of [['guardScenarioSpecification','return approvedSpecGuard(key,value,specificationId,companyId,specificationVersion);'],['guardRecommendationSpecification','return approvedSpecGuard(key,value,value2,companyId,value3);']] as const){
-      const at=source.indexOf(method);
-      const body=source.slice(at,at+320);
-      expect(body).toContain(args);
-    }
-  });
-  it('registers the byte-identical guard condition in the owner registry',()=>{
-    expect(registry).toContain(`"${sql}"`);
-    expect(registry).toContain('GUARD_PLAN_APPROVED_SPECIFICATION');
-    for(const method of ['guardScenarioSpecification','guardRecommendationSpecification']){
-      const at=source.indexOf(method);
-      expect(source.slice(at,at+320)).not.toMatch(/503|UNAVAILABLE|fail closed/i);
-    }
+  const completed="NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))";
+  const sequence="NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND op.ordinal<? )AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))";
+  it('routes both routing guards through native owner kinds',()=>{
+    expect(source).not.toContain('operationEventDoneGuardSql');
+    expect(source).not.toContain('specificationOperationsGuardSql');
+    expect(source).toContain('MANUFACTURING_GUARD_COMPLETED_ROUTING');
+    expect(source).toContain('MANUFACTURING_GUARD_ROUTING_SEQUENCE');
+    expect(registry).toContain(`"${completed}"`);
+    expect(registry).toContain(`"${sequence}"`);
+    expect(source).toContain('return completedRoutingGuard(key,value,value2,id);');
+    expect(source).toContain('return completedRoutingGuard(key,value,value2,id,value3);');
   });
 });
-describe('Manufacturing independent-QC native guard cutover',()=>{
-  const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/production-command-sources.ts',import.meta.url),'utf8');
-  const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
-  const sql="EXISTS(SELECT 1 FROM manufacturing_order_events WHERE order_id=? AND action='report' AND version=? AND actor_id<>?)";
-  it('routes both independent-QC guards through the native owner guard plan',()=>{
-    expect(source).not.toContain('independentQcGuardSql');
-    expect(source).toContain('MANUFACTURING_GUARD_INDEPENDENT_QC');
-    for(const method of ['guardIndependentPass','guardIndependentFail']){
-      const at=source.indexOf(method);
-      const body=source.slice(at,at+180);
-      expect(body).toContain('return independentQcGuard(key,value,id,expectedVersion,userId);');
-    }
-  });
-  it('registers the byte-identical guard condition in the owner registry',()=>{
-    expect(registry).toContain(`"${sql}"`);
-    expect(registry).toContain('GUARD_PLAN_INDEPENDENT_QC');
-    for(const method of ['guardIndependentPass','guardIndependentFail']){
-      const at=source.indexOf(method);
-      expect(source.slice(at,at+280)).not.toMatch(/503|UNAVAILABLE|fail closed/i);
-    }
-  });
-});
-describe('Manufacturing operation-event done guard dedupe',()=>{
-  const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/production-command-sources.ts',import.meta.url),'utf8');
-  const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
-  const sql="AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))";
-  it('keeps one fixed-SQL definition and interpolates it into both routing guards',()=>{
-    expect(source).toContain('const operationEventDoneGuardSql =');
-    expect(source.split(sql)).toHaveLength(2);
-    expect(source).toContain('const completedRoutingGuard=(key:string,value:"completed-routing" | "routing-sequence"');
-    expect(source.split('${operationEventDoneGuardSql}')).toHaveLength(2);
-    expect(source).toContain('ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId]');
-    for(const method of ['guardCompleteRouting','guardOperationSequence']){
-      const at=source.indexOf(method);
-      const body=source.slice(at,at+180);
-      expect(body).toContain('return completedRoutingGuard(key,value,value2,id');
-    }
-  });
-  it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
-    expect(sql).toContain('FROM manufacturing_operation_events');
-    expect(sql).not.toContain('JOIN');
-    expect(registry).not.toContain(sql);
-    expect(registry).not.toContain('operationEventDoneGuardSql');
-    for(const method of ['guardCompleteRouting','guardOperationSequence']){
-      const at=source.indexOf(method);
-      expect(source.slice(at,at+360)).not.toMatch(/503|UNAVAILABLE|fail closed/i);
-    }
-  });
-  it('keeps the live statement on both guards with their own binds',()=>{
-    expect(source.split('${operationEventDoneGuardSql}')).toHaveLength(2);
-    expect(source).toContain('ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId]');
-  });
-});
-describe('Manufacturing specification-operation guard prefix dedupe',()=>{
-  const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/production-command-sources.ts',import.meta.url),'utf8');
-  const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
-  const prefix='NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=?';
-  const tail='AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))';
-  it('keeps one fixed-SQL prefix and emits both routing guards byte for byte',()=>{
-    expect(source).toContain('const specificationOperationsGuardSql=(extra=" ")=>');
-    expect(source.split('`'+prefix)).toHaveLength(1); // r26 routes the prefix through the shared probe.
-    expect(`${prefix} ${tail}`).toBe('NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))');
-    expect(`${prefix} AND op.ordinal<? ${tail}`).toBe('NOT EXISTS(SELECT 1 FROM manufacturing_specification_operations op WHERE op.specification_id=? AND op.ordinal<? AND NOT EXISTS(SELECT 1 FROM manufacturing_operation_events e WHERE e.order_id=? AND e.operation_id=op.id))');
-    expect(source).toContain('${specificationOperationsGuardSql(ordinal===undefined ? " " : " AND op.ordinal<? ")}');
-  });
-  it('stays owner-local, outside the RD_* registry and free of fail-closed markers',()=>{
-    expect(registry).not.toContain(prefix);
-    expect(registry).not.toContain('specificationOperationsGuardSql');
-    for(const method of ['guardCompleteRouting','guardOperationSequence']){
-      const at=source.indexOf(method);
-      expect(source.slice(at,at+360)).not.toMatch(/503|UNAVAILABLE|fail closed/i);
-    }
-  });
-  it('keeps the identical live guard text on both callers with their own binds',()=>{
-    expect(source).toContain('assertion(db,key,value,`${specificationOperationsGuardSql(ordinal===undefined ? " " : " AND op.ordinal<? ")}${operationEventDoneGuardSql}`,ordinal===undefined ? [specificationId,orderId] : [specificationId,ordinal,orderId])');
-  });
-});
-describe('Manufacturing posting-source aggregate dedupe',()=>{
-  const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/posting-setup-sources.ts',import.meta.url),'utf8');
-  const profile='(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM manufacturing_accounting_profiles p,scope WHERE p.company_id=scope.company_id)';
-  it('keeps one aggregate definition and derives the scoped profile image from it',()=>{
-    expect(source).toContain('const productionAgg=(table:string,alias:string,scope="")=>manufacturingJsonbAggSql(');
-    expect(source).not.toContain(`const profileImage='${profile}'`);
-    expect(source).toContain("profileImage=productionAgg('manufacturing_accounting_profiles','p',',scope WHERE p.company_id=scope.company_id')");
-    expect(source.split('jsonb_agg(to_jsonb(')).toHaveLength(1); // r25 leaves zero inline aggregates here.
-  });
-  it('emits the former profile image text byte for byte',()=>{
-    const productionAgg=(table:string,alias:string,scope="")=>`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${table} ${alias}${scope})`;
-    expect(productionAgg('manufacturing_accounting_profiles','p',',scope WHERE p.company_id=scope.company_id')).toBe(profile);
-  });
-});
-describe('Manufacturing posting-source economics guard dedupe',()=>{
+describe('Manufacturing posting-source native cutover',()=>{
   const source=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/posting-setup-sources.ts',import.meta.url),'utf8');
   const registry=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs',import.meta.url),'utf8');
-  const postings='EXISTS(SELECT 1 FROM postings)';
-  const movements='EXISTS(SELECT 1 FROM movements)';
-  const predicate='material_cost_minor<>0 OR labor_cost_minor<>0 OR overhead_cost_minor<>0 OR reported_output_milli<>0 OR reported_scrap_milli<>0';
-  const orders=`EXISTS(SELECT 1 FROM orders WHERE ${predicate})`;
-  const guard=(table:string,predicate="")=>`EXISTS(SELECT 1 FROM ${table}${predicate?` WHERE ${predicate}`:""})`;
-  it('keeps one parameterized guard definition and routes all three economics guards through it',()=>{
-    expect(source).toContain('const economicsGuard=(table:string,predicate="")=>');
-    expect(source).not.toContain(postings);
-    expect(source).not.toContain(movements);
-    expect(source).not.toContain(orders);
-    expect(source).toContain('${economicsGuard("postings")}');
-    expect(source).toContain('${economicsGuard("movements")}');
-    expect(source).toContain(`\${economicsGuard("orders","${predicate}")}`);
-    expect(source.split('EXISTS(SELECT 1 FROM ')).toHaveLength(1); // r26 leaves no inline probe here.
-  });
-  it('emits all three former guards byte for byte and stays outside the RD_* registry',()=>{
-    expect(guard('postings')).toBe(postings);
-    expect(guard('movements')).toBe(movements);
-    expect(guard('orders',predicate)).toBe(orders);
-    expect(registry).not.toContain(postings);
-    expect(registry).not.toContain(movements);
-    expect(registry).not.toContain(orders);
+  it('delegates the fixed posting source state to the native owner kind',()=>{
+    expect(source).not.toContain('productionAgg');
+    expect(source).not.toContain('economicsGuard');
+    expect(source).toContain('MANUFACTURING_RD_POSTING_SOURCE_STATE');
+    expect(registry).toContain('PLAN_POSTING_SOURCE_STATE');
+    expect(registry).toContain('RD_POSTING_SOURCE_STATE');
   });
 });
 describe('Manufacturing initial-physical-stock history native cutover',()=>{
@@ -401,7 +256,9 @@ describe('Manufacturing initial-physical-stock history native cutover',()=>{
     expect(source).not.toContain(movement);
     expect(source).not.toContain('const initialStockHistoryGuard');
     expect(source).toContain('nativeManufacturingLane28StockHistory');
-    expect(source).toContain('LOCK TABLE manufacturing_orders,manufacturing_material_reservations');
+    expect(source).toContain('MANUFACTURING_LOCK_INITIAL_PHYSICAL_STOCK');
+    const contract=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/manufacturing-lock-plan-sources.json',import.meta.url),'utf8');
+    expect(contract).toContain('LOCK TABLE manufacturing_orders,manufacturing_material_reservations');
   });
   it('pins the rendered SQL oracle in the Rust owner',()=>{
     expect(domain).toContain('f0c4bf5922861bd1152a965183c89f9175125d30af2eab2c3c600ebd02c289cf');
@@ -446,15 +303,10 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
     expect(f.manufacturingIdSelect('manufacturing_orders')).toBe('SELECT id FROM manufacturing_orders');
     expect(f.manufacturingNativeProductionProbe('IDS', 'native_production.id=workspace_records.id')).toBe('SELECT 1 FROM (IDS) native_production WHERE native_production.id=workspace_records.id');
     expect(f.manufacturingNativeProductionProbe('IDS', 'id=?')).toBe('SELECT 1 FROM (IDS) native_production WHERE id=?');
-    expect(f.manufacturingAttachmentVersionGuard('manufacturing_specifications')).toBe('EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=?)');
-    expect(f.manufacturingAttachmentVersionGuard('manufacturing_orders', 'extra_col=1')).toBe('EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND company_id=? AND version=? AND extra_col=1)');
-    expect(f.manufacturingTargetDescriptorSelect('manufacturing_orders', 'branch_id', 'NULL::text')).toBe('SELECT company_id,branch_id branch_id,NULL::text department_id,version FROM manufacturing_orders WHERE id=? AND company_id=?');
-    expect(f.manufacturingTargetDescriptorSelect('manufacturing_specifications', 'NULL::text', 'NULL::text')).toBe('SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM manufacturing_specifications WHERE id=? AND company_id=?');
-    expect(f.manufacturingTargetDescriptorSelect('manufacturing_orders', 'branch_id', 'NULL', { version: 'version', asAlias: true, extra: '' })).toBe('SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM manufacturing_orders WHERE id=? AND company_id=?');
   });
   it('keeps one text-only definition and routes every caller through it', () => {
     const fragment = adapter('manufacturing-read-sql-fragments.ts');
-    expect(fragment.match(/\bSELECT\b/g)).toHaveLength(9); // r26 adds the shared probe and folds two local guards into it.
+    expect(fragment.match(/\bSELECT\b/g)).toHaveLength(8);
     expect(fragment).toContain('export const manufacturingJsonbAggSql');
     expect(fragment).not.toMatch(/^import /m);
     expect(fragment).not.toMatch(/compositionRoot|registerRead|readPlanRegistry/);
@@ -463,19 +315,13 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
       ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'manufacturingOperationAggSql'],
       ['attachment-purchases.ts', [asFile], 'manufacturingSelectedAssignmentExists'],
       ['record-purchases.ts', [asSource], 'manufacturingSelectedAssignmentExists'],
-      ['posting-setup-sources.ts', [cteOrders, ctePostings, cteMovements], 'manufacturingScopedCte'],
       ['purchases.ts', [actorScope], 'manufacturingActorScopeRows'],
       ['attachment-read.ts', [actorScope], 'manufacturingActorScopeRows'],
       ['production-command-sources.ts', ['SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC', 'SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?'], 'MANUFACTURING_RD_SPECIFICATIONS'],
-      ['production-command-sources.ts', ['SELECT id FROM manufacturing_orders WHERE id=? FOR UPDATE'], 'manufacturingIdSelect'],
       ['package-obligations.ts', ['SELECT * FROM manufacturing_cost_movements'], 'manufacturingRowsSelect'],
       ['metric-purchases.ts', ['SELECT id FROM manufacturing_orders'], 'manufacturingIdSelect'],
       ['record-purchases.ts', ['SELECT id FROM manufacturing_specifications UNION ALL'], 'manufacturingIdSelect'],
       ['record-purchases.ts', ['EXISTS(SELECT 1 FROM (${nativeIds}) native_production WHERE native_production.id=${id})', 'SELECT 1 FROM (${nativeIds}) native_production WHERE id=?'], 'manufacturingNativeProductionProbe'],
-      ['attachments-operational-facts.ts', ['EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)', 'SELECT company_id,${moduleTarget.branch} branch_id'], 'manufacturingAttachmentVersionGuard'],
-      ['attachments-service-facts.ts', ['EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?'], 'manufacturingAttachmentVersionGuard'],
-      ['attachments-operational-facts.ts', ['SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM manufacturing_specifications'], 'manufacturingTargetDescriptorSelect'],
-      ['attachments-policy-facts.ts', ['SELECT company_id,${branch} AS branch_id,${department} AS department_id,${version} AS version FROM'], 'manufacturingTargetDescriptorSelect'],
     ] as const) {
       const text = adapter(name);
       for (const literal of old) expect(text).not.toContain(literal);
@@ -485,5 +331,13 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
       expect(adapter('attachment-read-sources.ts')).toContain(helper);
       expect(adapter('purchases.ts')).toContain(helper);
     }
+    const registry = nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/public/native_command.rs', import.meta.url), 'utf8');
+    for (const sql of [
+      "EXISTS(SELECT 1 FROM manufacturing_orders WHERE id=? AND company_id=? AND version=?)",
+      "EXISTS(SELECT 1 FROM manufacturing_specifications WHERE id=? AND company_id=? AND version=?)",
+      'SELECT company_id,branch_id branch_id,NULL::text department_id,version FROM manufacturing_orders WHERE id=? AND company_id=?',
+      'SELECT company_id,NULL::text branch_id,NULL::text department_id,version FROM manufacturing_specifications WHERE id=? AND company_id=?',
+      'SELECT company_id,branch_id AS branch_id,NULL AS department_id,version AS version FROM manufacturing_orders WHERE id=? AND company_id=?',
+    ]) expect(registry).toContain(sql);
   });
 });
