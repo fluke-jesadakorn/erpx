@@ -4,7 +4,7 @@ use crate::application::files_wave1b::{
     CommandResult, FilesCommandFuture, FilesCommandInput, FilesCommandPort, envelope, unit_error,
     validate,
 };
-use crate::domain::files_wave1b::{invalid, sql};
+use crate::domain::files_wave1b::{RD_FILES_ORPHAN_REFERENCE, invalid, orphan_reference_sql, sql};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
@@ -89,6 +89,21 @@ pub fn plan(
             serde_json::Value::String(operation.to_owned()),
         ];
         values.extend(input.values.iter().cloned());
+        return Ok(vec![PlannedStatement { sql: statement, values }]);
+    }
+    if input.kind == RD_FILES_ORPHAN_REFERENCE {
+        // A pair enumerated by RD_FILES_ORPHAN_COLUMNS selects the exact
+        // reference probe. Identifiers are validated by the owner; the only
+        // caller value is the JSON key list, so the query and bind stay exact.
+        if input.has_envelope() || input.values.len() != 3 {
+            return Err(invalid());
+        }
+        let table = input.values[0].as_str().ok_or_else(invalid)?;
+        let column = input.values[1].as_str().ok_or_else(invalid)?;
+        let keys = input.values[2].as_str().ok_or_else(invalid)?;
+        let statement = orphan_reference_sql(table, column).ok_or_else(invalid)?;
+        let (statement, values) =
+            question_placeholders(&statement, &[Value::String(keys.to_owned())])?;
         return Ok(vec![PlannedStatement { sql: statement, values }]);
     }
     validate(input)?;
@@ -400,5 +415,82 @@ mod tests {
             question_placeholders("SELECT $10::bigint, $3::text, $10", &values).unwrap();
         assert_eq!(sql, "SELECT ?::bigint, ?::text, ?");
         assert_eq!(expanded, vec![value(10), value(3), value(10)]);
+    }
+
+    fn input(kind: &str, values: Vec<Value>) -> FilesCommandInput {
+        FilesCommandInput {
+            kind: kind.into(),
+            values,
+            now: 1,
+            company_id: "company".into(),
+            operation: None,
+            record_id: None,
+            request_hash: None,
+            result: None,
+            authority: None,
+        }
+    }
+
+    #[test]
+    fn orphan_reference_plan_binds_only_the_key_list() {
+        let company = CompanyId::new("company").unwrap();
+        let statements = plan(
+            &company,
+            "user",
+            "assignment",
+            "orphan",
+            &input(
+                RD_FILES_ORPHAN_REFERENCE,
+                vec![
+                    Value::String("attachments".into()),
+                    Value::String("object_key".into()),
+                    Value::String("[\"key\"]".into()),
+                ],
+            ),
+        )
+        .unwrap();
+        assert_eq!(statements.len(), 1);
+        assert_eq!(
+            statements[0].sql,
+            "SELECT candidate.key,COUNT(*)::int rows FROM \"attachments\" source JOIN jsonb_array_elements_text(?::jsonb) candidate(key) ON strpos(source.\"object_key\"::text,candidate.key)>0 GROUP BY candidate.key"
+        );
+        assert_eq!(statements[0].values, vec![Value::String("[\"key\"]".into())]);
+        assert!(plan(
+            &company,
+            "user",
+            "assignment",
+            "orphan",
+            &input(
+                RD_FILES_ORPHAN_REFERENCE,
+                vec![
+                    Value::String("attachments;drop".into()),
+                    Value::String("object_key".into()),
+                    Value::String("[]".into()),
+                ],
+            ),
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn beta_management_storage_plan_binds_six_company_values_without_ledger() {
+        let company = CompanyId::new("company").unwrap();
+        let values: Vec<Value> = (1..=6).map(|n| serde_json::json!(format!("c{n}"))).collect();
+        let statements = plan(
+            &company,
+            "user",
+            "assignment",
+            "beta",
+            &input(
+                crate::domain::files_wave1b::RD_FILES_BETA_MANAGEMENT_STORAGE,
+                values.clone(),
+            ),
+        )
+        .unwrap();
+        assert_eq!(statements.len(), 1);
+        assert_eq!(statements[0].values, values);
+        assert_eq!(statements[0].sql.matches('?').count(), 6);
+        assert!(!statements[0].sql.contains("command_receipts"));
+        assert!(!statements[0].sql.contains("INSERT"));
     }
 }

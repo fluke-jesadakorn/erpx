@@ -329,6 +329,8 @@ pub const RD_FILES_SOCIAL_PUBLISH_IMAGES: &str = "RD_FILES_SOCIAL_PUBLISH_IMAGES
 pub const RD_FILES_LEGAL_CANONICAL_SOURCE: &str = "RD_FILES_LEGAL_CANONICAL_SOURCE";
 pub const RD_FILES_LEAVE_AVAILABLE_CANONICAL: &str = "RD_FILES_LEAVE_AVAILABLE_CANONICAL";
 pub const RD_FILES_ORPHAN_COLUMNS: &str = "RD_FILES_ORPHAN_COLUMNS";
+pub const RD_FILES_ORPHAN_REFERENCE: &str = "RD_FILES_ORPHAN_REFERENCE";
+pub const RD_FILES_BETA_MANAGEMENT_STORAGE: &str = "RD_FILES_BETA_MANAGEMENT_STORAGE";
 pub const RD_FILES_DOCUMENT_SOURCE: &str = "RD_FILES_DOCUMENT_SOURCE";
 pub const RD_FILES_SUPPORT_SHARED: &str = "RD_FILES_SUPPORT_SHARED";
 pub const RD_FILES_MARKETING_CREATIVE: &str = "RD_FILES_MARKETING_CREATIVE";
@@ -487,6 +489,7 @@ pub const RD_FILES_DOCUMENT_DERIVATIVE: &str = "RD_FILES_DOCUMENT_DERIVATIVE";
 const SQL_RD_FILES_DOCUMENT_DERIVATIVE: &str = "SELECT id,checksum_sha256 FROM attachment_derivatives WHERE attachment_id=$1 AND page_number=$2 AND original_checksum=$3"; // binds=3
 
 const SQL_RD_FILES_ORPHAN_COLUMNS: &str = "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND (data_type IN ('text','character varying','json','jsonb') OR udt_name IN ('_text','_varchar')) AND table_name NOT LIKE 'pg_%' ORDER BY table_name,column_name"; // binds=0
+const SQL_RD_FILES_BETA_MANAGEMENT_STORAGE: &str = "SELECT COALESCE(SUM(a.bytes),0)+COALESCE((SELECT SUM(bytes) FROM attachment_derivatives WHERE company_id=$1),0) bytes FROM attachments a WHERE a.revoked_at IS NULL AND (\n               (a.owner_type='social_draft' AND EXISTS(SELECT 1 FROM social_post_drafts p WHERE p.id=a.owner_id AND p.company_id=$2)) OR\n               (a.owner_type='staff_task' AND EXISTS(SELECT 1 FROM staff_tasks t WHERE t.id=a.owner_id AND t.company_id=$3)) OR\n               (a.owner_type='expense_claim' AND EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=a.owner_id AND e.company_id=$4)) OR\n               (a.owner_type='expense_payment' AND EXISTS(SELECT 1 FROM expense_payment_drafts e WHERE e.id=a.owner_id AND e.company_id=$5)) OR\n               (a.owner_type='leave_request' AND EXISTS(SELECT 1 FROM leave_requests l WHERE l.id=a.owner_id AND l.company_id=$6)))"; // binds=6
 pub const RD_FILES_ORPHAN_SEALED: &str = "RD_FILES_ORPHAN_SEALED";
 const SQL_RD_FILES_ORPHAN_SEALED: &str = "SELECT id,object_sha256,manifest_sha256,bytes,preservation_mode FROM attachment_orphan_preservations WHERE object_key=$1"; // binds=1
 pub const RD_FILES_ORPHAN_PRIOR: &str = "RD_FILES_ORPHAN_PRIOR";
@@ -886,6 +889,10 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_LEAVE_LEGACY_MANIFEST, SQL_RD_FILES_LEAVE_LEGACY_MANIFEST),
     (RD_FILES_LEAVE_PENDING, SQL_RD_FILES_LEAVE_PENDING),
     (RD_FILES_ORPHAN_COLUMNS, SQL_RD_FILES_ORPHAN_COLUMNS),
+    (
+        RD_FILES_BETA_MANAGEMENT_STORAGE,
+        SQL_RD_FILES_BETA_MANAGEMENT_STORAGE,
+    ),
     (RD_FILES_ORPHAN_SEALED, SQL_RD_FILES_ORPHAN_SEALED),
     (RD_FILES_ORPHAN_PRIOR, SQL_RD_FILES_ORPHAN_PRIOR),
     (RD_FILES_ORPHAN_RESTORED, SQL_RD_FILES_ORPHAN_RESTORED),
@@ -962,8 +969,39 @@ pub const READS: &[(&str, &str)] = &[
     (RD_FILES_ECOMMERCE_OBLIGATION_FACTS, SQL_RD_FILES_ECOMMERCE_OBLIGATION_FACTS),
 ];
 
+/// Exact orphan-reference probe for one table/column pair enumerated by
+/// `RD_FILES_ORPHAN_COLUMNS`. The pair is validated here before it is rendered;
+/// no caller SQL, arbitrary identifier or bind list is accepted.
+pub fn orphan_reference_sql(table: &str, column: &str) -> Option<String> {
+    fn identifier(value: &str) -> bool {
+        !value.is_empty()
+            && value.len() <= 63
+            && value.bytes().enumerate().all(|(index, byte)| {
+                byte.is_ascii_lowercase()
+                    || byte.is_ascii_uppercase()
+                    || byte == b'_'
+                    || (index > 0 && byte.is_ascii_digit())
+            })
+    }
+    if !identifier(table)
+        || !identifier(column)
+        || table.starts_with("pg_")
+        || matches!(
+            table,
+            "attachment_orphan_preservations"
+                | "attachment_orphan_preservation_events"
+                | "attachment_reconciliation_runs"
+        )
+    {
+        return None;
+    }
+    Some(format!(
+        "SELECT candidate.key,COUNT(*)::int rows FROM \"{table}\" source JOIN jsonb_array_elements_text($1::jsonb) candidate(key) ON strpos(source.\"{column}\"::text,candidate.key)>0 GROUP BY candidate.key"
+    ))
+}
+
 pub fn is_read(kind: &str) -> bool {
-    READS.iter().any(|(read, _)| *read == kind)
+    kind == RD_FILES_ORPHAN_REFERENCE || READS.iter().any(|(read, _)| *read == kind)
 }
 
 /// Every kind this owner module accepts. Anything else is fail-closed.
@@ -1240,5 +1278,60 @@ mod tests {
             digits.parse::<usize>().ok()
         }).collect();
         assert_eq!(binds, (1..=8).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn orphan_reference_probe_is_exact_and_rejects_unlisted_or_unsafe_pairs() {
+        use sha2::{Digest, Sha256};
+        let statement = orphan_reference_sql("attachments", "object_key").expect("owner pair");
+        assert_eq!(
+            statement,
+            "SELECT candidate.key,COUNT(*)::int rows FROM \"attachments\" source JOIN jsonb_array_elements_text($1::jsonb) candidate(key) ON strpos(source.\"object_key\"::text,candidate.key)>0 GROUP BY candidate.key"
+        );
+        assert_eq!(
+            format!("{:x}", Sha256::digest(statement.as_bytes())),
+            "8438417be5b807d88d5e6ba3c59c318670894caf8958e086658640fbb167da2f"
+        );
+        assert_eq!(statement.matches('$').count(), 1);
+        assert!(!statement.contains(';'));
+        for (table, column) in [
+            ("pg_catalog", "object_key"),
+            ("attachments;drop", "object_key"),
+            ("attachments", "object-key"),
+            ("", "object_key"),
+            ("attachment_orphan_preservations", "object_key"),
+            ("attachment_reconciliation_runs", "report_json"),
+            ("attachments", "x".repeat(64).as_str()),
+        ] {
+            assert!(
+                orphan_reference_sql(table, column).is_none(),
+                "{table}.{column}"
+            );
+        }
+        assert!(is_read(RD_FILES_ORPHAN_REFERENCE));
+    }
+
+    #[test]
+    fn beta_management_storage_is_a_closed_six_bind_select() {
+        use sha2::{Digest, Sha256};
+        assert!(is_read(RD_FILES_BETA_MANAGEMENT_STORAGE));
+        let statement = sql(RD_FILES_BETA_MANAGEMENT_STORAGE).expect("owner statement");
+        assert!(statement.starts_with("SELECT COALESCE(SUM(a.bytes),0)"));
+        for table in [
+            "attachment_derivatives",
+            "social_post_drafts",
+            "staff_tasks",
+            "finance_expenses",
+            "expense_payment_drafts",
+            "leave_requests",
+        ] {
+            assert!(statement.contains(table), "{table}");
+        }
+        assert_eq!(
+            format!("{:x}", Sha256::digest(statement.as_bytes())),
+            "2174960a1ef384105011bcd49d71765a1769f9640909cc5b5536cac59524dc62"
+        );
+        assert_eq!(statement.matches('$').count(), 6);
+        assert!(!statement.contains("INSERT") && !statement.contains("UPDATE") && !statement.contains("DELETE"));
     }
 }

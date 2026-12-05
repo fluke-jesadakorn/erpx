@@ -88,7 +88,7 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
       const text = readFileSync(path, 'utf8');
       for (const [name, head] of Object.entries({ B, D, A })) residual[name] += count(text, head);
     }
-    // D is stored escaped in its helper, so its runtime-newline form is nowhere.
+    // B remains only in its helper: the beta summary moved to a native kind.
     expect(residual).toEqual({ B: 1, D: 0, A: 1 });
     for (const rel of [BETA, DOC, LEAVE, SR]) {
       const text = src(rel);
@@ -99,7 +99,7 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
   });
 
   test('rendered SQL is byte-identical to BASE; binds, locks and witness recheck unchanged', () => {
-    for (const rel of [BETA, DOC, LEAVE, SR]) {
+    for (const rel of [DOC, LEAVE, SR]) {
       const base = before(rel);
       const after = src(rel);
       expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
@@ -123,9 +123,8 @@ describe('Files read-tail r49 byte-oracle dedupe', () => {
 
   test('each site composes its head and keeps every bind and divergent tail', () => {
     const beta = src(BETA);
-    expect(count(beta, '${SUM_BYTES_ATTACHMENT_HEAD_SQL}')).toBe(1);
-    expect(beta).toContain('${SUM_BYTES_ATTACHMENT_HEAD_SQL}derivatives WHERE company_id=?');
-    expect(beta).toContain('.bind(');
+    expect(beta).toContain("nativeFilesRead<{bytes:number}>('RD_FILES_BETA_MANAGEMENT_STORAGE'");
+    expect(beta).not.toMatch(/prepare\(|\.bind\(|SELECT /);
 
     const doc = src(DOC);
     expect(count(doc, '${SUM_BYTES_ATTACHMENT_HEAD_SQL}')).toBe(1);

@@ -4,9 +4,7 @@
  * caller and no result is cached here. Advisory locks, row locks, LOCK TABLE,
  * native writes and every r1-r48 helper are left untouched. */
 
-/** Shared sum-of-bytes projection head of the beta management facts and the
- * document derivatives storage guard. The divergent table name and tail stay
- * at each call site. */
+/** Retained sum-of-bytes byte oracle for the migrated document derivatives guard. */
 export const SUM_BYTES_ATTACHMENT_HEAD_SQL = 'SELECT SUM(bytes) FROM attachment_';
 
 /** Shared count head of the two leave-evidence assertions. The trailing

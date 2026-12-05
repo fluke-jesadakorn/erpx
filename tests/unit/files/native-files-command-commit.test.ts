@@ -194,3 +194,30 @@ describe('native Files lock registry bridge', () => {
     expect(marketing.indexOf('nativeFilesLock(FILES_LOCK_MARKETING_PUBLICATION_SHARE')).toBeLessThan(marketing.indexOf('nativeFilesGuard(\'files_guard_marketing_media\''));
   });
 });
+
+describe('native Files orphan-reference and beta-storage reads', () => {
+  const registry = src('../../../modules/files/server/src/domain/files_wave1b.rs');
+
+  it('moves the enumerated orphan table/column probe into one exact native kind', () => {
+    const orphan = src('../../../modules/files/server/src/adapters/attachments/orphan-preservation.ts');
+    expect(orphan).toContain("nativeFilesReadAll<{key:string;rows:number}>('RD_FILES_ORPHAN_REFERENCE',[table,column,JSON.stringify(keys)],db)");
+    expect(orphan).not.toContain('strpos(');
+    expect(orphan).not.toContain('db.prepare');
+    expect(orphan).not.toContain('${table}');
+    expect(registry).toContain('pub const RD_FILES_ORPHAN_REFERENCE');
+    expect(registry).toContain('pub fn orphan_reference_sql');
+    expect(registry).toContain('SELECT candidate.key,COUNT(*)::int rows FROM \\"{table}\\" source JOIN jsonb_array_elements_text($1::jsonb) candidate(key) ON strpos(source.\\"{column}\\"::text,candidate.key)>0 GROUP BY candidate.key');
+  });
+
+  it('moves the fixed Manage ERPX storage summary into one six-bind native kind', () => {
+    const beta = src('../../../modules/files/server/src/adapters/beta-management-facts.ts');
+    expect(beta).toContain("nativeFilesRead<{bytes:number}>('RD_FILES_BETA_MANAGEMENT_STORAGE'");
+    expect(beta).not.toMatch(/prepare\(|\.bind\(|SELECT /);
+    expect(registry).toContain('pub const RD_FILES_BETA_MANAGEMENT_STORAGE');
+    expect(registry).toContain('finance_expenses');
+    expect(registry).toContain('expense_payment_drafts');
+    expect(registry).toContain('leave_requests');
+    expect(registry).toContain('staff_tasks');
+    expect(registry).toContain('social_post_drafts');
+  });
+});
