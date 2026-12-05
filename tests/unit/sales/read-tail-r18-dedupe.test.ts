@@ -6,11 +6,20 @@ import { describe, expect, test, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { audit } from '../../../scripts/testing/ts-sql-execution-audit';
+import {
+  nativeSalesGuard,
+  nativeSalesLockContract,
+  SALES_GUARD_PRICE_LIST_ACTIVE,
+  SALES_LOCK_PRICE_LIST_SOURCES,
+} from '../../../modules/sales/server/src/adapters/native-sales-read';
 
 const srcRoot = resolve(__dirname, '../../../modules/sales/server/src');
 const read = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const registry = read('native_sales_read_sql.rs');
 const locks = read('native_lock_sql.rs');
+const guards = read('native_sales_guard_sql.rs');
+const guardPlans = JSON.parse(read('sales-guard-plans.json')) as Record<string, string>;
+const lockPlans = JSON.parse(read('sales-lock-plans.json')) as Record<string, string>;
 const transport = read('native-sales-read.ts');
 const pricing = read('pricing-purchases.ts');
 const purchases = read('followup-purchases.ts');
@@ -96,30 +105,64 @@ describe('Sales read-tail r18 native cutover', () => {
   });
 
   test('the package source lock is a native lock kind', () => {
-    const sql = rustSql(locks, 'SQL_SALES_LOCK_PACKAGE_OBLIGATIONS');
+    expect(locks).toContain('include_str!("sales-lock-plans.json")');
+    expect(locks).toContain('pub const SALES_LOCK_PACKAGE_OBLIGATIONS: &str = "sales_lock_package_obligations";');
+    expect(locks).toContain('pub const SALES_LOCK_PRICE_LIST_SOURCES: &str = "sales_lock_price_list_sources";');
+    expect(Object.keys(lockPlans)).toHaveLength(2);
+    const sql = lockPlans.sales_lock_package_obligations!;
     expect(sql).toHaveLength(381);
     expect(sha(sql)).toBe('0fee5f5aef552e5c4d8f189287d17d39cb35aa26357257181a20275020ccf0f2');
     expect((sql.match(/\?/g) ?? []).length).toBe(0);
-    expect(locks).toContain('pub const SALES_LOCK_PACKAGE_OBLIGATIONS: &str = "sales_lock_package_obligations";');
+    expect(lockPlans.sales_lock_price_list_sources).toBe('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE MODE');
     expect(obligations).toContain('nativeSalesLock(SALES_LOCK_PACKAGE_OBLIGATIONS,[],database)');
     expect(obligations).not.toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups');
   });
 
+  test('the active price-list guard is a closed native kind', () => {
+    expect(guards).toContain('include_str!("sales-guard-plans.json")');
+    expect(guards).toContain('pub const SALES_GUARD_PRICE_LIST_ACTIVE: &str = "sales_guard_price_list_active";');
+    const sql = guardPlans.sales_guard_price_list_active!;
+    expect(sql).toHaveLength(138);
+    expect(sha(sql)).toBe('152c149158e921e49f1e730711eac193fce5def417b44154cf82f8705bf9b7b9');
+    expect((sql.match(/\?/g) ?? []).length).toBe(5);
+    expect(sql).toBe("EXISTS(SELECT 1 FROM sales_price_lists WHERE id=? AND company_id=? AND version=? AND status='active' AND valid_from<=? AND valid_until>=?)");
+    expect(read('commerce-facts.ts')).toContain('nativeSalesGuard(db,facts.key,facts.guardId,SALES_GUARD_PRICE_LIST_ACTIVE,facts.values)');
+    expect(read('commerce-facts.ts')).not.toContain('EXISTS(SELECT 1');
+  });
+
   test('retained dynamic builders stay cross-owner and bounded', () => {
-    for (const code of [read('calendar-customer-followups-facts.ts'), read('customers.ts'), read('followup-purchases.ts')]) {
+    for (const code of [read('calendar-customer-followups-facts.ts'), read('customers.ts'), read('followup-purchases.ts'), read('followups.ts')]) {
       expect(code).toContain('followupCustomerOrder');
     }
-    expect(read('commerce-facts.ts')).toContain('assertion(db,facts.key,facts.guardId');
-    expect(read('commerce-owner-sources.ts')).toContain('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE MODE');
+    expect(read('commerce-owner-sources.ts')).toContain('nativeSalesLockContract(SALES_LOCK_PRICE_LIST_SOURCES,database)');
+    expect(read('commerce-owner-sources.ts')).not.toContain('LOCK TABLE');
   });
 
   test('strict Sales SQL execution findings drop to the retained dynamic families', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/sales/'));
-    expect(findings).toHaveLength(7);
-    expect(findings.every(finding => ['calendar-customer-followups-facts.ts', 'commerce-facts.ts', 'commerce-owner-sources.ts', 'customers.ts', 'followup-purchases.ts', 'followups.ts'].some(file => finding.path.endsWith(file)))).toBe(true);
+    expect(findings).toHaveLength(5);
+    expect(findings.map(finding => finding.path.slice('modules/sales/server/src/adapters/'.length))).toEqual([
+      'calendar-customer-followups-facts.ts',
+      'customers.ts',
+      'customers.ts',
+      'followup-purchases.ts',
+      'followups.ts',
+    ]);
+    expect(findings.every(finding => finding.kind === 'json-renderer')).toBe(true);
   });
 
-  test('retirement:ts-statements drops from 16 to 14', () => {
+  test('guard and lock contracts keep bind order and statement shape', () => {
+    const db = { prepare: (sql: string) => ({ bind: (...values: unknown[]) => ({ sql, values }) }) } as never;
+    const values = ['list', 'company', 3, '2026-11-01', '2026-11-01'] as const;
+    const guard = nativeSalesGuard(db, 'price-oracle', 'price-list', SALES_GUARD_PRICE_LIST_ACTIVE, values);
+    expect(guard.values).toEqual(['price-oracle', 'price-list', ...values, guardPlans.sales_guard_price_list_active]);
+    const [lock] = nativeSalesLockContract(SALES_LOCK_PRICE_LIST_SOURCES, db);
+    expect(lock!.sql).toBe(lockPlans.sales_lock_price_list_sources);
+    expect(lock!.values).toEqual([]);
+    expect(lock!.sql).toBe('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE MODE');
+  });
+
+  test('retirement:ts-statements drops from 16 to 13', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -129,6 +172,6 @@ describe('Sales read-tail r18 native cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(14);
+    expect(total).toBe(13);
   });
 });

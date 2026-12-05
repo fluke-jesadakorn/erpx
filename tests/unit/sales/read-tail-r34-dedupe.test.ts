@@ -85,7 +85,7 @@ describe('Sales read-tail r34 retirement check', () => {
     // r34: pointRead no longer inlines SELECT; it delegates to tableRead (-1).
     // r18: authority reads and the scope tuple moved to the native registry (-2).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(14);
+    expect(total).toBe(13);
     expect(total).toBeLessThan(46);
   });
 });

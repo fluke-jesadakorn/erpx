@@ -139,7 +139,7 @@ describe('Sales read-tail r26 retirement check', () => {
     // r30 shared tableRead (-3) and priceListSelect (-1).
     // r33 folds the tail generator into the primary read generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(14);
+    expect(total).toBe(13);
     expect(total).toBeLessThan(60);
   });
 });

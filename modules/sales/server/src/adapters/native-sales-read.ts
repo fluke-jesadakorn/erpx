@@ -4,6 +4,9 @@ import { Agent, request as httpRequest } from 'node:http';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
+import guardPlanSources from './sales-guard-plans.json' with { type: 'json' };
+import lockPlanSources from './sales-lock-plans.json' with { type: 'json' };
 
 /**
  * Strict owner transport for the mounted native Sales `command-plan` read
@@ -57,8 +60,12 @@ export const SALES_RD_PRICING_SCOPE_SALES = 'sales_rd_pricing_scope_sales';
 export const SALES_RD_FOLLOWUP_AUTHORITY = 'sales_rd_followup_authority';
 export const SALES_RD_METRIC_AUTHORITY = 'sales_rd_metric_authority';
 
+/** Guard-kind ids shared with the Rust guard registry in `native_sales_guard_sql.rs`. */
+export const SALES_GUARD_PRICE_LIST_ACTIVE = 'sales_guard_price_list_active';
+
 /** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
 export const SALES_LOCK_PACKAGE_OBLIGATIONS = 'sales_lock_package_obligations';
+export const SALES_LOCK_PRICE_LIST_SOURCES = 'sales_lock_price_list_sources';
 
 /** Owner-planned statement. The caller may run it on its own open unit or
  * compose it into a larger read; no SQL is accepted from the caller. */
@@ -217,4 +224,53 @@ export async function nativeSalesLock(
 ): Promise<SqlStatement> {
   if (!/^sales_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
   return nativeStatement(db, await plan(kind, values));
+}
+
+const guards = guardPlanSources as Readonly<Record<string, string>>;
+const locks = lockPlanSources as Readonly<Record<string, string>>;
+
+function contract(
+  source: Readonly<Record<string, string>>,
+  family: RegExp,
+  kind: string,
+  values: readonly unknown[],
+  code: string,
+): string {
+  if (!family.test(kind) || !Object.hasOwn(source, kind)) {
+    throw new ApiError(503, code, 'The native Sales owner contract is unavailable.');
+  }
+  const sql = source[kind]!;
+  if (sql.split('?').length - 1 !== values.length) {
+    throw new ApiError(503, code, 'The native Sales owner contract is unavailable.');
+  }
+  return sql;
+}
+
+/** Plan one fixed caller-unit guard and hand it to the unchanged Workflow
+ * assertion writer. The caller keeps its transaction and descriptor shape. */
+export function nativeSalesGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly (string | number | null)[],
+): SqlStatement {
+  return assertionPlan(db, key, step, {
+    sql: contract(guards, /^sales_guard_[a-z0-9_]{1,100}$/, kind, values, 'SALES_GUARD_PLAN_UNAVAILABLE'),
+    values,
+  });
+}
+
+/** Synchronous owner-contract lock batch for callers that must return
+ * statements synchronously. The statement is prepared on the caller's open
+ * unit, preserving lock order and transaction scope. */
+export function nativeSalesLockContract(
+  kind: string,
+  database: SqlDatabase,
+  values: readonly unknown[] = [],
+): SqlStatement[] {
+  return [nativeStatement(database, {
+    sql: contract(locks, /^sales_lock_[a-z0-9_]{1,100}$/, kind, values, 'SALES_LOCK_PLAN_UNAVAILABLE'),
+    values: [...values],
+  })];
 }

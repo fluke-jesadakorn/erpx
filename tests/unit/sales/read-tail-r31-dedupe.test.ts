@@ -194,7 +194,7 @@ describe('Sales read-tail r31 retirement check', () => {
     // r33: tail generator delegates to the primary generator (-1).
     // r34: pointRead delegates to the shared tableRead generator (-1).
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(14);
+    expect(total).toBe(13);
     expect(total).toBeLessThan(50);
   });
 });

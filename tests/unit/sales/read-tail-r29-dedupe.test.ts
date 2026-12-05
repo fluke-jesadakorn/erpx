@@ -75,7 +75,7 @@ describe('Sales read-tail r29 scope-tuple family retired', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(14);
+    expect(total).toBe(13);
     expect(total).toBeLessThan(56);
   });
 });

@@ -99,7 +99,7 @@ describe('Sales read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     // r35: delivery-presence head shared by order/return/notice guards (-1).
-    expect(total).toBe(14);
+    expect(total).toBe(13);
     expect(total).toBeLessThan(47);
   });
 });

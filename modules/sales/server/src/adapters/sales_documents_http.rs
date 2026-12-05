@@ -275,8 +275,8 @@ async fn plan_read(
         let statement = crate::adapters::native_sales_read_sql::read_statement(kind)
             .map(|statement| (statement.sql, statement.bind_count))
             .or_else(|| {
-                crate::adapters::native_lock_sql::lock_statement(kind)
-                    .map(|statement| (statement.sql, statement.bind_count))
+                crate::adapters::native_lock_sql::lock_plan(kind)
+                    .map(|sql| (sql, sql.matches('?').count()))
             })
             .ok_or_else(request_invalid)?;
         if values.len() != statement.1 {
