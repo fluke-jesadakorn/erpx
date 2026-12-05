@@ -17,6 +17,7 @@ const fill = (template: string, values: Record<string, string>) => {
   return rendered;
 };
 
+
 /** r16 — JSONB image aggregate head. The course, revocation and learner-assignment
  * images share the same to_jsonb(alias) ORDER BY alias.id head; only the alias
  * varies. Tails and binds stay with the callers, so every rendered image keeps
@@ -93,12 +94,6 @@ export const sourceLiteral = (table: string) => keyedRowRead('*', ` FROM ${table
 export const metricLabelProjection = (label: string, source: string) =>
   `SELECT ${label} label,count(*)::text value FROM ${source} GROUP BY 1 ORDER BY 1`;
 
-/** r8b — cross-file learning_assignments existence probe. r21 — that head is
- * exactly the r17 existsRowProbe head with the assignments FROM source; its one
- * query head now lives in that owner-local renderer. Only the alias and the
- * conditions vary, so every rendered probe keeps its exact pre-dedupe bytes. */
-export const learningAssignmentsExistsProbe = (alias: string, conditions: string) =>
-  `EXISTS(${existsRowProbe(`FROM learning_assignments ${alias}`, conditions)})`;
 
 /** r9 — the current assignment read-scope head is byte-identical at the metric
  * history and purchase authority callers: both select the same assignmentReadSql
@@ -108,13 +103,6 @@ export const learningAssignmentsExistsProbe = (alias: string, conditions: string
 export const currentAssignmentScopeHead = (alias: string, permission: string, grant = '', separator = ' ') =>
   `SELECT ${assignmentReadSql(alias, permission)}${grant} allowed FROM${separator}${actorScopeProbe}) ${alias}`;
 
-/** r10 — single-row learning_courses reads share the same FROM/WHERE tail and differ
- * only by projected columns. Only the projection and its separator vary, so every
- * rendered query keeps its exact pre-dedupe bytes.
- * r20 — that frame is exactly the r13 identitySourceRead head with key 'c.'; its one
- * query head now lives in that owner-local renderer. */
-export const learningCourseProjection = (projection: string, separator = ' ') =>
-  identitySourceRead(projection, 'learning_courses c', separator, 'c.');
 
 /** r10 — assignment x course single-row reads share the same join head and differ
  * only by projected columns and WHERE tail. Only the projection and its separator
@@ -122,40 +110,10 @@ export const learningCourseProjection = (projection: string, separator = ' ') =>
 export const assignmentCourseJoinHead = (projection: string, separator = ' ') =>
   `SELECT ${projection}${separator}FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id`;
 
-/** r11 — single-row assignment x course reads that omit the company join key share
- * the same FROM/WHERE tail and differ only by projected columns and the whitespace
- * before FROM. Only the projection and its separator vary, so every rendered query
- * keeps its exact pre-dedupe bytes.
- * r25 — that head is exactly the r13 identitySourceRead head with the assignments
- * x courses source and key 'a.'; its one query head now lives in that owner-local
- * renderer. Binds stay with the callers, so every rendering keeps its exact bytes. */
-export const assignmentCourseReadHead = (projection: string, separator = ' ') =>
-  identitySourceRead(projection, 'learning_assignments a JOIN learning_courses c ON c.id=a.course_id', separator, 'a.');
 
-/** r12 — the package-obligation scope CTEs share the same parameterized SELECT
- * head. Only the scope alias and its source vary, so every rendered query keeps
- * its exact pre-dedupe bytes. */
-export const packageScopeCte = (alias: string, source: string) =>
-  `MATERIALIZED(SELECT ${alias}.* FROM ${source} ${alias},scope WHERE ${alias}.company_id=scope.company_id)`;
 
-/** r13 — benefit consumption source head. The private witness and the
- * settlement source read the same receipt/certificate/handoff/assignment frame.
- * Only the projection and the two separator bytes vary, so each rendered query
- * keeps its exact pre-dedupe text. */
-export const benefitConsumptionHead = (projection: string, separator = '\n ', joinSeparator = ' ') =>
-  `SELECT ${projection}${separator}FROM learning_benefit_consumption_receipts r LEFT JOIN learning_certificates c ON c.id=r.certificate_id${joinSeparator}LEFT JOIN learning_eligibility_handoffs h ON h.id=r.handoff_id LEFT JOIN learning_assignments a ON a.id=c.assignment_id`;
 
-/** r13 — latest-event LATERAL head. The assignment and course source reads
- * select their newest event with the same frame; only the projection, event
- * table, join key, parent alias and LATERAL separator vary. */
-export const latestEventLateral = (projection: string, table: string, key: string, parent: string, separator = '') =>
-  `LEFT JOIN LATERAL${separator}(SELECT ${projection} FROM ${table} e WHERE e.${key}=${parent}.id ORDER BY e.version DESC LIMIT 1) event ON TRUE`;
 
-/** r13 — source identity read keyed by id and company. The command witness,
- * learner reference and sensitive assignment fact share the same head; only
- * the projection, source text, FROM separator and WHERE alias vary. */
-export const identitySourceRead = (projection: string, source: string, separator = ' ', key = '') =>
-  `SELECT ${projection}${separator}FROM ${source} WHERE ${key}id=? AND ${key}company_id=?`;
 
 /** r13 — workspace image JSON frame. The purchase witness and the evaluation
  * image share the same jsonb_build_object(...)::text image frame; only the
@@ -168,13 +126,6 @@ export const workspaceImageFrame = (body: string) => `SELECT jsonb_build_object(
 export const clockedSourceCte = (alias: string, separator = ' ') =>
   `WITH ${alias} AS ${clockProbe.replace('MATERIALIZED (', `MATERIALIZED${separator}(`)}`;
 
-/** r14 — package-obligation fact-row head. All five UNION ALL branches of the
- * settlement projection select the same four columns; only the union prefix,
- * the literal kind (with its first-branch alias) and the three projected
- * expressions vary. The 0::bigint revocation version stays literal at its
- * caller, so every rendered branch keeps its exact pre-dedupe bytes. */
-export const obligationFactHead = (union: string, kind: string, fields: string) =>
-  `${union}SELECT ${kind},${fields},`;
 
 /** r15 — assignment-child image frame. The three nested child reads of the
  * attachment image share the same subquery framing; only the aggregate, source
@@ -183,9 +134,3 @@ export const obligationFactHead = (union: string, kind: string, fields: string) 
 export const imageChildFrame = (aggregate: string, source: string, separator = ' ') =>
   `(SELECT ${aggregate}${separator}${source})`;
 
-/** r15 — certificate-consistency NOT EXISTS probe. The two settlement branches
- * share the same existence head; only the opening, FROM source, ordered tail
- * and closing parens vary, so each rendered check keeps its exact bytes. No
- * probe carries a bind; the enclosing query keeps its single company bind. */
-export const certificateConsistencyProbe = (open: string, source: string, tail: string, close = ')') =>
-  `${open}SELECT 1 ${source}${tail}${close}`;

@@ -1,0 +1,282 @@
+//! Native-owned Learning caller-unit plan registry.
+//!
+//! Fixed reads, guards, locks and version steps formerly composed in the
+//! TypeScript Learning adapters live in `learning-plan-sources.json`, bound
+//! here with `include_str!`. The TypeScript bridge selects an allow-listed
+//! kind and executes the returned statement on the caller's already-open
+//! unit, so transaction scope, lock order and result shape stay caller-owned.
+//! No caller supplies SQL, a relation name or a predicate.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+pub const LEARNING_PLAN_SOURCES_JSON: &str = include_str!("learning-plan-sources.json");
+
+#[derive(Debug, Deserialize)]
+struct PlanSources {
+    #[serde(flatten)]
+    statements: BTreeMap<String, String>,
+}
+
+static SOURCES: OnceLock<PlanSources> = OnceLock::new();
+
+fn sources() -> &'static PlanSources {
+    SOURCES.get_or_init(|| {
+        serde_json::from_str(LEARNING_PLAN_SOURCES_JSON)
+            .expect("learning plan SQL contract must be valid JSON")
+    })
+}
+
+/// Resolve one allow-listed owner statement by kind.
+pub fn statement(kind: &str) -> Option<&'static str> {
+    sources().statements.get(kind).map(String::as_str)
+}
+
+/// Exact positional bind count for an owner statement.
+pub fn bind_count(sql: &str) -> usize {
+    sql.matches('?').count()
+}
+
+/// Resolve one allow-listed owner read kind.
+pub fn read_statement(kind: &str) -> Option<&'static str> {
+    kind.strip_prefix("learning_rd_")?;
+    statement(kind)
+}
+
+/// Resolve one allow-listed owner guard kind.
+pub fn guard_statement(kind: &str) -> Option<&'static str> {
+    kind.strip_prefix("learning_guard_")?;
+    statement(kind)
+}
+
+/// Resolve one allow-listed owner lock kind.
+pub fn lock_statement(kind: &str) -> Option<&'static str> {
+    kind.strip_prefix("learning_lock_")?;
+    statement(kind)
+}
+
+/// Resolve one allow-listed owner write kind.
+pub fn write_statement(kind: &str) -> Option<&'static str> {
+    kind.strip_prefix("learning_wr_")?;
+    statement(kind)
+}
+
+pub const LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE: &str = "learning_rd_attachment_purchase_course_source";
+pub const LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE: &str = "learning_rd_attachment_purchase_assignment_source";
+pub const LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED: &str = "learning_rd_attachment_purchase_assignment_source_owned";
+pub const LEARNING_GUARD_ATTACHMENT_PURCHASE_COURSE_SOURCE: &str = "learning_guard_attachment_purchase_course_source";
+pub const LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE: &str = "learning_guard_attachment_purchase_assignment_source";
+pub const LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED: &str = "learning_guard_attachment_purchase_assignment_source_owned";
+pub const LEARNING_RD_ATTACHMENT_READ_IMAGE: &str = "learning_rd_attachment_read_image";
+pub const LEARNING_RD_SENSITIVE_LEARNING_COURSE: &str = "learning_rd_sensitive_learning_course";
+pub const LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT: &str = "learning_rd_sensitive_learning_assignment";
+pub const LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION: &str = "learning_guard_sensitive_attachment_course_version";
+pub const LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION: &str = "learning_wr_sensitive_attachment_course_version";
+pub const LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION: &str = "learning_guard_sensitive_attachment_assignment_version";
+pub const LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION: &str = "learning_wr_sensitive_attachment_assignment_version";
+pub const LEARNING_LOCK_BENEFIT_ELIGIBILITY_SOURCES: &str = "learning_lock_benefit_eligibility_sources";
+pub const LEARNING_RD_BENEFIT_ELIGIBILITY_WITNESS: &str = "learning_rd_benefit_eligibility_witness";
+pub const LEARNING_LOCK_BENEFIT_ELIGIBILITY_SETTLEMENT: &str = "learning_lock_benefit_eligibility_settlement";
+pub const LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS: &str = "learning_rd_assignment_command_witness";
+pub const LEARNING_RD_LEARNER_REFERENCE_COURSE: &str = "learning_rd_learner_reference_course";
+pub const LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS: &str = "learning_rd_learner_reference_assignments";
+pub const LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE: &str = "learning_rd_assignment_reference_source";
+pub const LEARNING_RD_ASSIGNMENT_REQUIRED_FOR: &str = "learning_rd_assignment_required_for";
+pub const LEARNING_RD_METRIC_CURRENT_ASSIGNMENT: &str = "learning_rd_metric_current_assignment";
+pub const LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES: &str = "learning_lock_package_obligation_sources";
+pub const LEARNING_RD_PACKAGE_OBLIGATIONS: &str = "learning_rd_package_obligations";
+pub const LEARNING_LOCK_PEOPLE_EVALUATION_SOURCES: &str = "learning_lock_people_evaluation_sources";
+pub const LEARNING_RD_PURCHASE_TARGET_COURSE: &str = "learning_rd_purchase_target_course";
+pub const LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT: &str = "learning_rd_purchase_target_assignment";
+pub const LEARNING_RD_PURCHASE_TARGET_CERTIFICATE: &str = "learning_rd_purchase_target_certificate";
+pub const LEARNING_LOCK_PURCHASE_SOURCES: &str = "learning_lock_purchase_sources";
+pub const LEARNING_RD_PURCHASE_READ_WITNESS: &str = "learning_rd_purchase_read_witness";
+pub const LEARNING_RD_COMMAND_RECEIPT_OPERATION: &str = "learning_rd_command_receipt_operation";
+pub const LEARNING_RD_NATIVE_SOURCE_IDENTITY: &str = "learning_rd_native_source_identity";
+pub const LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES: &str = "learning_lock_attachment_purchase_sources";
+pub const LEARNING_LOCK_ATTACHMENT_READ_SOURCES: &str = "learning_lock_attachment_read_sources";
+
+const KINDS: &[&str] = &[
+    LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
+    LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
+    LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED,
+    LEARNING_GUARD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
+    LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
+    LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED,
+    LEARNING_RD_ATTACHMENT_READ_IMAGE,
+    LEARNING_RD_SENSITIVE_LEARNING_COURSE,
+    LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT,
+    LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION,
+    LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION,
+    LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION,
+    LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION,
+    LEARNING_LOCK_BENEFIT_ELIGIBILITY_SOURCES,
+    LEARNING_RD_BENEFIT_ELIGIBILITY_WITNESS,
+    LEARNING_LOCK_BENEFIT_ELIGIBILITY_SETTLEMENT,
+    LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS,
+    LEARNING_RD_LEARNER_REFERENCE_COURSE,
+    LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS,
+    LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE,
+    LEARNING_RD_ASSIGNMENT_REQUIRED_FOR,
+    LEARNING_RD_METRIC_CURRENT_ASSIGNMENT,
+    LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES,
+    LEARNING_RD_PACKAGE_OBLIGATIONS,
+    LEARNING_LOCK_PEOPLE_EVALUATION_SOURCES,
+    LEARNING_RD_PURCHASE_TARGET_COURSE,
+    LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT,
+    LEARNING_RD_PURCHASE_TARGET_CERTIFICATE,
+    LEARNING_LOCK_PURCHASE_SOURCES,
+    LEARNING_RD_PURCHASE_READ_WITNESS,
+    LEARNING_RD_COMMAND_RECEIPT_OPERATION,
+    LEARNING_RD_NATIVE_SOURCE_IDENTITY,
+    LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES,
+    LEARNING_LOCK_ATTACHMENT_READ_SOURCES,
+];
+
+/// Every allow-listed owner plan kind in registry order.
+pub fn kinds() -> &'static [&'static str] {
+    KINDS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    fn digest(value: &str) -> String {
+        format!("{:x}", Sha256::digest(value.as_bytes()))
+    }
+
+    #[test]
+    fn registry_has_exactly_the_retired_owner_kinds() {
+        assert_eq!(kinds().len(), 34);
+        assert_eq!(sources().statements.len(), kinds().len());
+        for kind in kinds() {
+            assert!(statement(kind).is_some(), "{kind}");
+            let prefix = kind.split('_').take(2).collect::<Vec<_>>().join("_");
+            let routed = match prefix.as_str() {
+                "learning_rd" => read_statement(kind),
+                "learning_guard" => guard_statement(kind),
+                "learning_lock" => lock_statement(kind),
+                "learning_wr" => write_statement(kind),
+                other => panic!("unknown prefix {other}"),
+            };
+            assert_eq!(routed, statement(kind), "{kind}");
+        }
+        assert!(statement("learning_rd_unknown").is_none());
+        assert!(read_statement(LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION).is_none());
+        assert!(lock_statement(LEARNING_RD_PURCHASE_TARGET_COURSE).is_none());
+    }
+
+    #[test]
+    fn reads_guards_locks_and_writes_keep_their_statement_class() {
+        for kind in kinds() {
+            let sql = statement(kind).expect("kind");
+            let upper = sql.to_ascii_uppercase();
+            if kind.starts_with("learning_rd_") {
+                assert!(sql.starts_with("SELECT ") || sql.starts_with("WITH "), "{kind}");
+                for write in ["INSERT INTO", "DELETE FROM", "UPDATE ", "LOCK TABLE", "FOR UPDATE", "FOR SHARE", "PG_ADVISORY"] {
+                    assert!(!upper.contains(write), "{kind}: {write}");
+                }
+            } else if kind.starts_with("learning_guard_") {
+                assert!(sql.starts_with("EXISTS(SELECT 1 "), "{kind}");
+                assert!(!upper.contains("INSERT INTO"), "{kind}");
+                assert!(!upper.contains("DELETE FROM"), "{kind}");
+                assert!(!upper.contains("UPDATE "), "{kind}");
+                assert!(!upper.contains("PG_ADVISORY"), "{kind}");
+            } else if kind.starts_with("learning_lock_") {
+                assert!(
+                    upper.starts_with("LOCK TABLE ")
+                        || upper.ends_with(" FOR UPDATE")
+                        || upper.ends_with(" FOR SHARE"),
+                    "{kind}"
+                );
+                assert!(!upper.contains("INSERT INTO"), "{kind}");
+                assert!(!upper.contains("DELETE FROM"), "{kind}");
+                assert!(!upper.contains("UPDATE "), "{kind}");
+            } else {
+                assert!(kind.starts_with("learning_wr_"), "{kind}");
+                assert!(upper.starts_with("UPDATE "), "{kind}");
+            }
+            assert!(!sql.contains(';'), "{kind}");
+        }
+    }
+
+    #[test]
+    fn each_retired_statement_is_byte_pinned_with_its_bind_count() {
+        for (kind, bytes, binds, sha) in [
+            (LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE, 161usize, 2usize, "00e1a355b022869ba26b831bf00ffbf1848ebaefc4761f2ae30ca95735fb89a9"),
+            (LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE, 269usize, 2usize, "d8c0165274a7983e91efc166d10c8fd8a02e8dd987ee0e362fe06784f03730d5"),
+            (LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED, 341usize, 2usize, "aca7766577dc67698f05d6442bd95906940155d7d2f9ce2d3ad755cdf7cf932a"),
+            (LEARNING_GUARD_ATTACHMENT_PURCHASE_COURSE_SOURCE, 282usize, 5usize, "9f704292e10c5864a07363803c3e4e6ae63d20790ce1da0ed82c55c8d7f098f8"),
+            (LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE, 612usize, 10usize, "6f87f3c49dd0e84496f295d6369915dc0267e193698ee70afa6caa49e75bdfeb"),
+            (LEARNING_GUARD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE_OWNED, 684usize, 10usize, "a20d46a6efc86fe60af273ecc2bc22b2ea48f566caeeb3bac2011574ab7fc3b3"),
+            (LEARNING_RD_ATTACHMENT_READ_IMAGE, 1188usize, 7usize, "49af7ccfcf760b593b97472e7fe820b09edbebee3cc558dfeee1628935e585e5"),
+            (LEARNING_RD_SENSITIVE_LEARNING_COURSE, 337usize, 3usize, "8209ccb5e9c7da2d5a7a79b2302523cd3cddeca13899eb175273b73e99db8ccc"),
+            (LEARNING_RD_SENSITIVE_LEARNING_ASSIGNMENT, 238usize, 3usize, "b862a797747cb3bc6b2ad77044bcb2ffbb9eb996ebc2316a63a23a52736e4a90"),
+            (LEARNING_GUARD_SENSITIVE_ATTACHMENT_COURSE_VERSION, 80usize, 3usize, "d920229a7e4e74f71e72223134cf06ef7b481000b284b2b3add22c916abfe134"),
+            (LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION, 83usize, 3usize, "c18815332f2a2a92a673b4fe854422c6f2ee32d04a93f4757162c312fc2e75b6"),
+            (LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION, 84usize, 3usize, "afbb3c6374e6a7ca0c8ec444ad640d91c13d5cc1bf376a8b741802c576662ee2"),
+            (LEARNING_WR_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION, 87usize, 3usize, "40cf2c0ef40bdb7661d809c887df7faf90d2f15cbb1c196c37e0a7119d7402bb"),
+            (LEARNING_LOCK_BENEFIT_ELIGIBILITY_SOURCES, 226usize, 0usize, "a69735c618de6f2ad43ba1681809ad456526d6f42bcca83f26ca1a85f755b94b"),
+            (LEARNING_RD_BENEFIT_ELIGIBILITY_WITNESS, 574usize, 2usize, "c6bbd468aedb352a1161b0a9bde69d4ca1de6470eeba59807c9ebbdaf6028b95"),
+            (LEARNING_LOCK_BENEFIT_ELIGIBILITY_SETTLEMENT, 168usize, 0usize, "d8191796587609457915ec3e36251cc611cf96ee486c868c69737aa953506ace"),
+            (LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS, 3097usize, 2usize, "12f32dc891f535c0c5331e7496a89f5d3fa5fa5e45330c8567ef850f03ef8351"),
+            (LEARNING_RD_LEARNER_REFERENCE_COURSE, 80usize, 2usize, "8409af64631bca3c9369723eaa1a17c0f582103dd99a2378c305a116da5ab7a1"),
+            (LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS, 307usize, 2usize, "cc6c00e232175f3f44f74efefc54732abfcdfc12205723c10e038f8477cd9b2e"),
+            (LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE, 81usize, 2usize, "0a2def7c06b5670eaa9054cf828dd0ed89d272e3c366b761cd23758b385c4d3c"),
+            (LEARNING_RD_ASSIGNMENT_REQUIRED_FOR, 125usize, 2usize, "d8f474a0375baffd74344f39e91672669427f28127b2f02a622bff0c56df51ae"),
+            (LEARNING_RD_METRIC_CURRENT_ASSIGNMENT, 697usize, 6usize, "40b42df7b97a24013f880e884122a036f3dc345101f67c74c41152533dd002c5"),
+            (LEARNING_LOCK_PACKAGE_OBLIGATION_SOURCES, 216usize, 0usize, "65cd9a9f0326c81f220350566211ae122b982cb185ac3f5dc48a23bd3cb77ec4"),
+            (LEARNING_RD_PACKAGE_OBLIGATIONS, 4230usize, 1usize, "3b2e0f551393f737930222c7ca36cae3c8b80ead5bbdde6e33cf2ac58e7444d7"),
+            (LEARNING_LOCK_PEOPLE_EVALUATION_SOURCES, 76usize, 0usize, "b1e59f2714603ad7a18d17be6e8b962314ab4d0152619de7e1ce436266f519ab"),
+            (LEARNING_RD_PURCHASE_TARGET_COURSE, 99usize, 2usize, "7bd859990f95bfa7f33f051ddb1edea0e03619961f6e439bdfc5e2b7cd373515"),
+            (LEARNING_RD_PURCHASE_TARGET_ASSIGNMENT, 103usize, 2usize, "d59a519cdcfd2d950cf72b1bc6ea2565907282f847d7422f0d1b744a3c9e7cca"),
+            (LEARNING_RD_PURCHASE_TARGET_CERTIFICATE, 104usize, 2usize, "e5e2adf5746741df0024dd1007b3e0902308c0306ef8bfe557a79ad3c6593538"),
+            (LEARNING_LOCK_PURCHASE_SOURCES, 161usize, 0usize, "adef00484edbd55ee6525cbcffa464cbb92974ff696fc67ba842c3fd39ec639c"),
+            (LEARNING_RD_PURCHASE_READ_WITNESS, 255usize, 2usize, "de228af0af9b6d513906f5aba54ad55d5333be78a9c0e4906c684ec4bd3b9498"),
+            (LEARNING_RD_COMMAND_RECEIPT_OPERATION, 114usize, 3usize, "71ba3a5245684f1bfb72568b537ef2933cfa2394c064a8c3a179af97b5320329"),
+            (LEARNING_RD_NATIVE_SOURCE_IDENTITY, 1340usize, 1usize, "8c205cc87b7840330ac9af08de5afc102c53c33cd11fa6d876f32c29e30deb2e"),
+            (LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES, 76usize, 0usize, "366acc225578de6fad0346f3f90b48dcb0da7078c70b92b639f577520782c907"),
+            (LEARNING_LOCK_ATTACHMENT_READ_SOURCES, 161usize, 0usize, "adef00484edbd55ee6525cbcffa464cbb92974ff696fc67ba842c3fd39ec639c"),
+        ] {
+            let sql = statement(kind).expect("kind");
+            assert_eq!(sql.len(), bytes, "{kind}");
+            assert_eq!(bind_count(sql), binds, "{kind}");
+            assert_eq!(digest(sql), sha, "{kind}");
+        }
+    }
+
+    #[test]
+    fn retired_literals_match_their_typescript_renderings() {
+        assert_eq!(
+            statement(LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE),
+            Some("SELECT c.*,NULL::text branch_id,NULL::text department_id,(to_jsonb(c)-'version'-'updated_at')::text image FROM learning_courses c WHERE c.id=? AND c.company_id=?")
+        );
+        assert_eq!(
+            statement(LEARNING_GUARD_SENSITIVE_ATTACHMENT_ASSIGNMENT_VERSION),
+            Some("EXISTS(SELECT 1 FROM learning_assignments WHERE id=? AND company_id=? AND version=?)")
+        );
+        assert_eq!(
+            statement(LEARNING_WR_SENSITIVE_ATTACHMENT_COURSE_VERSION),
+            Some("UPDATE learning_courses SET version=version+1,updated_at=? WHERE id=? AND version=?")
+        );
+        assert_eq!(
+            statement(LEARNING_LOCK_PURCHASE_SOURCES),
+            Some("LOCK TABLE learning_courses,learning_assignments,learning_eligibility_handoffs,learning_certificates,learning_certificate_revocations IN SHARE ROW EXCLUSIVE MODE")
+        );
+        assert_eq!(
+            statement(LEARNING_RD_COMMAND_RECEIPT_OPERATION),
+            Some("SELECT operation FROM command_receipts WHERE command_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?")
+        );
+    }
+
+    #[test]
+    fn contract_bytes_are_pinned() {
+        assert_eq!(
+            digest(LEARNING_PLAN_SOURCES_JSON),
+            "c90fe214fe74dbf32100eb50aa3a40bb484bccfaa20372ec9862ea4191c5deb0"
+        );
+    }
+}

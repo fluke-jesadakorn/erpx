@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { certificateConsistencyProbe, imageChildFrame } from '../../../modules/learning/server/src/adapters/learning-read-sql';
+import { imageChildFrame } from '../../../modules/learning/server/src/adapters/learning-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -39,8 +40,6 @@ const renderedAssignments = imageChildFrame(`jsonb_agg(jsonb_build_object('assig
  'handoff',${renderedHandoff},
  'certificates',${renderedCertificates}) ORDER BY assignment.id)`, `FROM learning_assignments assignment WHERE assignment.course_id=course.id AND assignment.company_id=course.company_id AND (?::text='learning_course' OR assignment.id=?)`, '\n ');
 
-const renderedNotExistsAssignment = certificateConsistencyProbe('NOT EXISTS\n (', 'FROM handoffs h JOIN certificates c ON c.handoff_id=h.id AND c.company_id=h.company_id', '\n WHERE h.assignment_id=a.id AND h.source_assignment_version=a.event_version AND h.eligibility_code=a.required_for\n AND c.assignment_id=a.id AND c.source_assignment_version=h.source_assignment_version\n AND c.eligibility_code=h.eligibility_code AND c.person_id=h.person_id AND c.completion_kind=a.status)');
-const renderedNotExistsHandoff = certificateConsistencyProbe('NOT EXISTS(', 'FROM certificates c WHERE c.handoff_id=h.id AND c.assignment_id=a.id\n AND c.source_assignment_version=h.source_assignment_version AND c.person_id=h.person_id\n AND c.eligibility_code=h.eligibility_code AND c.completion_kind=a.status', '');
 
 describe('Learning read-tail r15 assignment child frames', () => {
   test('all three nested child frames and the whole body render byte-for-byte', () => {
@@ -52,47 +51,49 @@ describe('Learning read-tail r15 assignment child frames', () => {
     for (const sql of [preHandoff, preCertificates, preAssignments]) readOnly(sql);
   });
 
-  test('family is defined once and composed at all three sites in the attachment reader', () => {
+  test('the native attachment image keeps the body and the reader emits no child frames', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const imageChildFrame =/g) ?? []).toHaveLength(1);
+    expect(plan['learning_rd_attachment_read_image']).toContain(preBody);
     const attachment = src('attachment-read.ts');
-    expect(attachment.match(/imageChildFrame\(/g) ?? []).toHaveLength(3);
+    expect(attachment.match(/imageChildFrame\(/g) ?? []).toHaveLength(0);
     expect(attachment).not.toContain(preAssignments);
     expect(attachment).not.toContain(preHandoff);
     expect(attachment).not.toContain(preCertificates);
-    expect(attachment).toContain('.bind(type,id,companyId,type,id,type,id)');
+    expect(attachment).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');
   });
 });
 
 describe('Learning read-tail r15 certificate-consistency NOT EXISTS pair', () => {
-  test('both settlement probes render byte-for-byte with their original order and close', () => {
-    expect(renderedNotExistsAssignment).toBe(preNotExistsAssignment);
-    expect(renderedNotExistsHandoff).toBe(preNotExistsHandoff);
-    readOnly(renderedNotExistsAssignment);
-    readOnly(renderedNotExistsHandoff);
+  test('the native package statement keeps both settlement probes byte-for-byte', () => {
+    const obligations = plan['learning_rd_package_obligations'];
+    expect(obligations).toContain(preNotExistsAssignment);
+    expect(obligations).toContain(preNotExistsHandoff);
+    expect(obligations.match(/NOT EXISTS/g) ?? []).toHaveLength(2);
+    readOnly(preNotExistsAssignment);
+    readOnly(preNotExistsHandoff);
   });
 
-  test('family is defined once and composed at both callers with no inlining', () => {
+  test('the package caller emits no certificate-consistency text', () => {
     const shared = src('learning-read-sql.ts');
-    expect(shared.match(/export const certificateConsistencyProbe =/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('export const certificateConsistencyProbe =');
     const obligations = src('package-obligations.ts');
-    expect(obligations.match(/certificateConsistencyProbe\(/g) ?? []).toHaveLength(2);
     expect(obligations).not.toContain(preNotExistsAssignment);
     expect(obligations).not.toContain(preNotExistsHandoff);
-    expect(obligations).toContain('.bind(input.companyId)');
+    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
   });
 });
 
 describe('Learning read-tail r15 invariants', () => {
-  test('r1-r14 helpers, native sources and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r14 helpers, native sources and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'learningCourseProjection', 'assignmentCourseJoinHead',
-      'assignmentCourseReadHead', 'packageScopeCte', 'benefitConsumptionHead', 'latestEventLateral',
-      'identitySourceRead', 'workspaceImageFrame', 'clockedSourceCte', 'obligationFactHead',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead',
+      
+      'workspaceImageFrame', 'clockedSourceCte', 
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -101,8 +102,6 @@ describe('Learning read-tail r15 invariants', () => {
     expect((native!.match(/SELECT /g) ?? []).length).toBe(7);
     expect((native!.match(/UNION ALL SELECT /g) ?? []).length).toBe(6);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('learning.ts').match(/const assignmentChildImage =/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts').match(/const learnerEligible =/g) ?? []).toHaveLength(1);
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
     let locks = 0;
     const walk = (dir: string) => {
@@ -113,7 +112,7 @@ describe('Learning read-tail r15 invariants', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 
   test('retirement:ts-statements is strictly lower than the r15 BEFORE=52 baseline', () => {

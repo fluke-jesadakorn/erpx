@@ -95,12 +95,18 @@ const preChildImage = [
 ];
 
 describe('Learning read-tail r5 parameterized assignment-child family dedupe', () => {
-  test('one parameterized source replaces the four inlined child-image statements', () => {
+  test('the native witness replaces the four child-image statements', () => {
     const text = src('learning.ts');
     for (const literal of preChildImage) expect(text).not.toContain(literal);
-    // r19 delegates the r5 child frame to imageChildFrame; the rendered bytes are unchanged.
-    expect(text).toContain('const assignmentChildImage = (aggregate: string, source: string, label: string) => `${imageChildFrame(aggregate, source)} ${label}`;');
-    expect(text.match(/assignmentChildImage\(/g) ?? []).toHaveLength(4);
+    expect(text).not.toContain('const assignmentChildImage =');
+    expect(text).toContain('LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS');
+    const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
+    const witness = plan['learning_rd_assignment_command_witness'];
+    expect(witness).toBeDefined();
+    expect(witness).toContain("jsonb_agg(to_jsonb(p)-'updated_at' ORDER BY p.id)");
+    expect(witness).toContain("jsonb_agg(to_jsonb(e)-'updated_at' ORDER BY e.id)");
+    expect(witness).toContain('jsonb_agg(to_jsonb(h) ORDER BY h.id)');
+    expect(witness).toContain('jsonb_agg(to_jsonb(certificate) ORDER BY certificate.id)');
   });
 
   test('r3/r4 helper files and every lock statement stay untouched', () => {

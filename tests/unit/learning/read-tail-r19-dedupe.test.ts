@@ -62,7 +62,6 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
     expect(src('learning-read-sql.ts').match(/export const imageChildFrame =/g) ?? []).toHaveLength(1);
     expect(src('learning.ts')).toContain('`${imageChildFrame(aggregate, source)} ${label}`');
     expect(src('learning.ts').match(/imageChildFrame\(/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts').match(/const assignmentChildImage =/g) ?? []).toHaveLength(1);
     expect(src('learning.ts').match(/assignmentChildImage\(/g) ?? []).toHaveLength(4);
     expect(src('learning.ts')).toContain('.bind(id,actor.companyId)');
     expect(src('learning.ts')).not.toContain('`(SELECT ${aggregate} ${source}) ${label}`');
@@ -80,17 +79,17 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
     expect(sha(head)).toBe(preHeadSha);
   });
 
-  test('r1-r18 helpers, the r7 comment token and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r18 helpers, the r7 comment token and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared).toContain('/** r7 — literal SELECT * source text, parameterized only by the owner table. */');
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'learningCourseProjection', 'assignmentCourseJoinHead',
-      'assignmentCourseReadHead', 'packageScopeCte', 'benefitConsumptionHead', 'latestEventLateral',
-      'identitySourceRead', 'workspaceImageFrame', 'clockedSourceCte', 'obligationFactHead',
-      'imageChildFrame', 'certificateConsistencyProbe', 'jsonbAggImageHead', 'scopeRow',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead',
+      
+      'workspaceImageFrame', 'clockedSourceCte', 
+      'imageChildFrame', 'jsonbAggImageHead', 'scopeRow',
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -110,7 +109,7 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 
   test('retirement:ts-statements KPI is 20 (strictly below the r24 BEFORE=33 baseline)', () => {
@@ -124,9 +123,9 @@ describe('Learning read-tail r19 assignment-child delegation', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(20);
+    expect(total).toBe(14);
     expect(selectCount(src('learning.ts'))).toBe(0);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(19);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
   });

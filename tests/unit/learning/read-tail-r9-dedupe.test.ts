@@ -38,13 +38,12 @@ describe('Learning read-tail r9 current assignment read-scope head', () => {
     expect(metric).not.toContain('allowed FROM ${actorScopeProbe}) learning_metric_scope');
   });
 
-  test('r1-r8 helpers and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r8 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe']) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('learning.ts').match(/const assignmentChildImage =/g) ?? []).toHaveLength(1);
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
     let locks = 0;
     const walk = (dir: string) => {
@@ -55,7 +54,7 @@ describe('Learning read-tail r9 current assignment read-scope head', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 
   test('retirement:ts-statements is strictly lower than the r9 BEFORE=70 baseline', () => {

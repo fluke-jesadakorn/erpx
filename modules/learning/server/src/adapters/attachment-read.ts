@@ -11,19 +11,14 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
-import {actorScopeProbe,existsRowProbe,imageChildFrame,learningAssignmentsExistsProbe,workspaceImageFrame} from './learning-read-sql';
+import {actorScopeProbe,existsRowProbe} from './learning-read-sql';
+import {LEARNING_LOCK_ATTACHMENT_READ_SOURCES,LEARNING_RD_ATTACHMENT_READ_IMAGE,nativeLearningLock,nativeLearningReadFirst} from './native-learning-plan';
 
 export function isLearningAttachmentReadTarget(target:string){return target==='learning_course'||target==='learning_assignment';}
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'LEARNING_FILE_READ_CHANGED','The original course, learner evidence or current account changed during its private read.');}
 function image(database:SqlDatabase,companyId:string,type:string,id:string){
- const body=`'course',to_jsonb(course),'assignments',
- ${imageChildFrame(`jsonb_agg(jsonb_build_object('assignment',to_jsonb(assignment),
- 'handoff',${imageChildFrame('to_jsonb(handoff)','FROM learning_eligibility_handoffs handoff WHERE handoff.assignment_id=assignment.id AND handoff.company_id=assignment.company_id')},
- 'certificates',${imageChildFrame(`jsonb_agg(jsonb_build_object('certificate',to_jsonb(certificate),'revocation',to_jsonb(revocation)) ORDER BY certificate.id)`,`FROM learning_certificates certificate LEFT JOIN learning_certificate_revocations revocation ON revocation.certificate_id=certificate.id
- WHERE certificate.assignment_id=assignment.id AND certificate.company_id=assignment.company_id`,'\n ')}) ORDER BY assignment.id)`,`FROM learning_assignments assignment WHERE assignment.course_id=course.id AND assignment.company_id=course.company_id AND (?::text='learning_course' OR assignment.id=?)`,'\n ')}`;
- return database.prepare(`${workspaceImageFrame(body)}
- FROM learning_courses course WHERE course.company_id=? AND (?::text='learning_course' AND course.id=? OR ?::text='learning_assignment' AND ${learningAssignmentsExistsProbe('selected','selected.id=? AND selected.course_id=course.id AND selected.company_id=course.company_id')})`).bind(type,id,companyId,type,id,type,id).first<string>('image');
+ return nativeLearningReadFirst<string>(LEARNING_RD_ATTACHMENT_READ_IMAGE,[type,id,companyId,type,id,type,id],database);
 }
 /** Learners keep their original self/material access and certificate identity.
  * No full People package, HR module or extra document-manager role is added. */
@@ -34,7 +29,7 @@ export async function withLearningAttachmentContentRead<Result extends {object:S
  const outcome:Outcome=await owner.transaction(async database=>{
   const purchase=companyPurchaseReadLocks(database,actor.companyId);
   await lockPackageSettlementSources(database);
-  await database.batch([database.prepare('LOCK TABLE learning_courses,learning_assignments,learning_eligibility_handoffs,learning_certificates,learning_certificate_revocations IN SHARE ROW EXCLUSIVE MODE'),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await database.batch([nativeLearningLock(LEARNING_LOCK_ATTACHMENT_READ_SOURCES,[],database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
   const before=await image(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(existsRowProbe(`FROM${actorScopeProbe})workforce_actor_scope`, currentScope.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();

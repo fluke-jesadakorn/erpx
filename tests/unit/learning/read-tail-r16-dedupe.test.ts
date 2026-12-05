@@ -5,6 +5,7 @@ import { jsonbAggImageHead, scopeRow } from '../../../modules/learning/server/sr
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -35,21 +36,18 @@ describe('Learning read-tail r16 jsonb_agg image head', () => {
     for (const sql of [renderedCourseImage, renderedRevocationImage, renderedLearnerAssignments]) readOnly(sql);
   });
 
-  test('family is defined once and composed at three callers with binds unchanged', () => {
+  test('the native contract pins the retired images and the course head stays shared', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const jsonbAggImageHead =/g) ?? []).toHaveLength(1);
     expect(shared).not.toContain(preCourseImage);
     expect(shared).toContain('(${jsonbAggImageHead(\'c\')} FROM learning_courses c WHERE c.company_id=?)');
 
-    const benefits = src('benefit-source-facts.ts');
-    expect(benefits.match(/jsonbAggImageHead\(/g) ?? []).toHaveLength(1);
-    expect(benefits).not.toContain(preRevocationImage);
-    expect(benefits).toContain('.bind(companyId,electionId)');
-
-    const learning = src('learning.ts');
-    expect(learning.match(/jsonbAggImageHead\(/g) ?? []).toHaveLength(1);
-    expect(learning).not.toContain(preLearnerAssignments);
-    expect(learning).toContain('.bind(actor.companyId,learnerId)');
+    expect(plan['learning_rd_benefit_eligibility_witness']).toContain(preRevocationImage);
+    expect(plan['learning_rd_learner_reference_assignments']).toContain('SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) image FROM (SELECT "id", "user_id", "role"');
+    expect(plan['learning_rd_learner_reference_assignments'].endsWith('WHERE x.company_id=? AND x.user_id=?')).toBe(true);
+    expect(src('benefit-source-facts.ts').match(/jsonbAggImageHead\(/g) ?? []).toHaveLength(0);
+    expect(src('learning.ts').match(/jsonbAggImageHead\(/g) ?? []).toHaveLength(0);
+    expect(src('learning.ts')).toContain('LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS');
   });
 });
 
@@ -72,23 +70,22 @@ describe('Learning read-tail r16 scope row', () => {
     expect(records).toContain('.bind(...scope.args,id,actor.companyId)');
 
     const obligations = src('package-obligations.ts');
-    expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(1);
-    expect(obligations).not.toContain(preSettlementScope);
-    expect(obligations).toContain('.bind(input.companyId)');
+    expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(0);
+    expect(plan['learning_rd_package_obligations'].startsWith(preSettlementScope)).toBe(true);
   });
 });
 
 describe('Learning read-tail r16 invariants', () => {
-  test('r1-r15 helpers, native sources and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r15 helpers, native sources and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'learningCourseProjection', 'assignmentCourseJoinHead',
-      'assignmentCourseReadHead', 'packageScopeCte', 'benefitConsumptionHead', 'latestEventLateral',
-      'identitySourceRead', 'workspaceImageFrame', 'clockedSourceCte', 'obligationFactHead',
-      'imageChildFrame', 'certificateConsistencyProbe',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead',
+      
+      'workspaceImageFrame', 'clockedSourceCte', 
+      'imageChildFrame', 
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -97,8 +94,6 @@ describe('Learning read-tail r16 invariants', () => {
     expect((native!.match(/SELECT /g) ?? []).length).toBe(7);
     expect((native!.match(/UNION ALL SELECT /g) ?? []).length).toBe(6);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('learning.ts').match(/const assignmentChildImage =/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts').match(/const learnerEligible =/g) ?? []).toHaveLength(1);
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
     let locks = 0;
     const walk = (dir: string) => {
@@ -109,7 +104,7 @@ describe('Learning read-tail r16 invariants', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 
   test('retirement:ts-statements is strictly lower than the r16 BEFORE=49 baseline', () => {

@@ -8,6 +8,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {learningPackageEnforcementMode,readPurchasedAccess} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {actorScopeExistsProbe,clockedSourceCte,keyedRowRead,nativeSourceProbe,scopeRow} from "./learning-read-sql";
+import {LEARNING_RD_NATIVE_SOURCE_IDENTITY,nativeLearningReadFirst} from "./native-learning-plan";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 function visible(actor:WorkContext,id:string,company:string){
  const permitted=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read'),capabilities=['learn.courses','learn.assignments','learn.results','learn.certificates'];
@@ -24,7 +25,7 @@ export async function learningSourceReadScope(database:SqlDatabase,actor:WorkCon
 export async function requireLearningWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await learningPackageEnforcementMode();if(mode==='disabled')return;
  if(moduleId==='learning'){const access=await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'learn.assignments'});if(!access.history)throw new ApiError(403,'PACKAGE_REQUIRED','Learning history is unavailable.');}
- if(!await database.prepare(`${nativeSourceProbe('native')} WHERE native.id=?`).bind(id).first())return;
+ if(!await nativeLearningReadFirst<Record<string,unknown>>(LEARNING_RD_NATIVE_SOURCE_IDENTITY,[id],database))return;
  if(mode==='shadow'){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'learn.assignments'});return;}
  const scope=visible(actor,'learning_record.id','learning_record.company_id'),allowed=await database.prepare(keyedRowRead(`${scope.sql} allowed`, ` FROM ${scopeRow('?::text id,?::text company_id')} learning_record`)).bind(...scope.args,id,actor.companyId).first('allowed');if(!allowed)throw new ApiError(403,'LEARNING_SOURCE_FORBIDDEN','This Learning source is unavailable in the current assignment.');
 }

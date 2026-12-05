@@ -123,9 +123,9 @@ describe('Learning read-tail r23 scope-row frame fold', () => {
     expect(records).not.toContain('(SELECT ?::text id,?::text company_id)');
     expect(records).toContain('.bind(...scope.args,id,actor.companyId)');
     const obligations = src('package-obligations.ts');
-    expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(1);
-    expect(obligations).not.toContain('(SELECT ?::text company_id)');
-    expect(obligations).toContain('.bind(input.companyId)');
+    expect(obligations.match(/scopeRow\(/g) ?? []).toHaveLength(0);
+    expect(obligations).toContain('LEARNING_RD_PACKAGE_OBLIGATIONS');
+    expect((JSON.parse(src('learning-plan-sources.json')) as Record<string, string>)['learning_rd_package_obligations'].startsWith('(SELECT ?::text company_id)')).toBe(true);
 
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();
@@ -145,7 +145,7 @@ describe('Learning read-tail r23 scope-row frame fold', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 });
 
@@ -155,11 +155,11 @@ describe('Learning read-tail r23 invariants', () => {
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'assignmentCourseReadHead', 'packageScopeCte',
-      'benefitConsumptionHead', 'latestEventLateral', 'workspaceImageFrame', 'clockedSourceCte',
-      'obligationFactHead', 'learningCourseProjection', 'identitySourceRead', 'jsonbAggImageHead', 'scopeRow',
-      'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 'certificateConsistencyProbe',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 
+      'workspaceImageFrame', 'clockedSourceCte',
+      'jsonbAggImageHead', 'scopeRow',
+      'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -167,7 +167,7 @@ describe('Learning read-tail r23 invariants', () => {
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
   });
 
-  test('retirement:ts-statements KPI is 20 (strictly below the r24 BEFORE=33 baseline)', () => {
+  test('retirement:ts-statements KPI is 14 (strictly below the r24 BEFORE=33 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -178,8 +178,8 @@ describe('Learning read-tail r23 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(20);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(19);
+    expect(total).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);

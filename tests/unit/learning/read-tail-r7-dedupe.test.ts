@@ -81,7 +81,7 @@ describe('Learning read-tail r7 byte-identical families', () => {
     expect(src('metric-purchases.ts')).not.toContain("'SELECT * FROM learning_assignments'");
   });
 
-  test('r1-r6 helpers and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r6 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe']) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
@@ -95,7 +95,7 @@ describe('Learning read-tail r7 byte-identical families', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 });
 
@@ -184,8 +184,8 @@ describe('Learning assignments-image family folded into the native byte oracle',
     };
     walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(20);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(19);
+    expect(total).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
   });
 });

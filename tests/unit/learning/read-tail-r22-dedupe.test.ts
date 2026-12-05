@@ -157,7 +157,7 @@ describe('Learning read-tail r22 module-grant head fold', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 });
 
@@ -167,11 +167,11 @@ describe('Learning read-tail r22 invariants', () => {
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'assignmentCourseReadHead', 'packageScopeCte',
-      'benefitConsumptionHead', 'latestEventLateral', 'workspaceImageFrame', 'clockedSourceCte',
-      'obligationFactHead', 'learningCourseProjection', 'identitySourceRead', 'jsonbAggImageHead', 'scopeRow',
-      'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 'certificateConsistencyProbe',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 
+      'workspaceImageFrame', 'clockedSourceCte',
+      'jsonbAggImageHead', 'scopeRow',
+      'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -190,8 +190,8 @@ describe('Learning read-tail r22 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(20);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(19);
+    expect(total).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);

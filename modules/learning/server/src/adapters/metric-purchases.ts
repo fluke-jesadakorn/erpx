@@ -7,12 +7,13 @@ import {hasModuleAccess} from "@erpx/platform-catalogue/module-access";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {learningPackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
-import {clockedSourceCte,currentAssignmentScopeHead,keyedRowRead,sourceLiteral} from "./learning-read-sql";
+import {clockedSourceCte,keyedRowRead,sourceLiteral} from "./learning-read-sql";
+import {LEARNING_RD_METRIC_CURRENT_ASSIGNMENT,nativeLearningReadFirst} from "./native-learning-plan";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 const capabilities={'learning-completions':'learn.results','overdue-required-learning':'learn.assignments'} as const;
 export async function learningMetricHistoryAccess(database:SqlDatabase,actor:WorkContext){
  const mode=await learningPackageEnforcementMode(),access=await readPurchasedAccesses(database,mode,actor.companyId,['learn.assignments','learn.results']);if(mode!=='enforced')return {'learning-completions':true,'overdue-required-learning':true};
- const current=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read')&&!!await database.prepare(currentAssignmentScopeHead('learning_metric_scope','records.read')).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first('allowed');
+ const current=hasModuleAccess(actor.modules,'learning')&&hasPermission(actor,'records.read')&&!!await nativeLearningReadFirst<{allowed:boolean}>(LEARNING_RD_METRIC_CURRENT_ASSIGNMENT,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);
  return {'learning-completions':current&&access['learn.assignments'].history&&access['learn.results'].history,'overdue-required-learning':current&&access['learn.assignments'].history};
 }
 export async function learningMetricSource(database:SqlDatabase,actor:WorkContext,id:string){

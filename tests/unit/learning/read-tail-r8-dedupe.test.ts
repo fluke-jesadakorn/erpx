@@ -37,7 +37,7 @@ describe('Learning read-tail r8 byte-identical family', () => {
     expect(projections).not.toContain('label,count(*)::text value FROM (${source.sql})');
   });
 
-  test('r1-r7 helpers and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r7 helpers and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of ['actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe', 'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe', 'assignmentsImage', 'sourceLiteral']) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
@@ -52,7 +52,7 @@ describe('Learning read-tail r8 byte-identical family', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 });
 

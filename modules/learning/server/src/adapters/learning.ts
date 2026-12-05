@@ -1,10 +1,6 @@
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {learningTalentSnapshotSources as identityaccessSnapshotSources} from '@erpx/identity-access-server/public/learning-talent-snapshot-sources';
-import {learningTalentSnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/learning-talent-snapshot-sources';
-import {learningWorkerReferenceWitness} from '@erpx/people-payroll-server/public/learning-worker-references';
-const identityaccessSources=identityaccessSnapshotSources();
-const peoplepayrollSources=peoplepayrollSnapshotSources();
 import "server-only";
+import {learningWorkerReferenceWitness} from '@erpx/people-payroll-server/public/learning-worker-references';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {Row} from '@erpx/commerce-server/public/commerce';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -16,10 +12,9 @@ import { createLearningExecutiveEvidence, createLearningWork, type LearningExecu
 import type { LearningAssignment as Assignment } from "@erpx/learning-server/domain/learning";
 import {learningActionSchema} from "@erpx/learning-server/domain/learning";
 import {withLearningPurchasedCommand,requireLearningPurchasedRead,type LearningCapability} from "@erpx/learning-server/adapters/purchases";
-import {assignmentCourseReadHead,existsRowProbe,identitySourceRead,imageChildFrame,jsonbAggImageHead,learningCourseProjection} from "./learning-read-sql";
+import {LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS,LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE,LEARNING_RD_ASSIGNMENT_REQUIRED_FOR,LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS,LEARNING_RD_LEARNER_REFERENCE_COURSE,nativeLearningReadFirst} from "./native-learning-plan";
 import {nativeLearningEvidenceRow,type NativeLearningEvidenceRow} from "./native-lane-31/client";
 export type { LearningExecutiveEvidenceMetric } from "@erpx/learning-server/application/learning";
-const learnerEligible = `EXISTS(${existsRowProbe(`${identityaccessSources.learning_adapters_learning_assignments_x_from} ${peoplepayrollSources.learning_adapters_learning_hr_people_p_join} ON p.user_id=x.user_id AND p.company_id=x.company_id ${peoplepayrollSources.learning_adapters_learning_hr_engagements_e_join} ON e.person_id=p.id AND e.company_id=p.company_id`, `x.company_id=a.company_id AND x.user_id=a.learner_id AND iam_assignment_active(x.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(x.user_id,x.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (x.scope_kind='holding' OR (x.scope_kind='branch' AND x.scope_node_id=a.branch_id) OR (x.scope_kind='department' AND x.scope_node_id=a.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active'`)})`;
 function access(a: WorkContext, write = false) {
   requirePermission(a, write ? "records.write" : "records.read");
   if (!hasModuleAccess(a.modules, "learning"))
@@ -35,29 +30,20 @@ function lazyDatabase(a: WorkContext) { let resource: Promise<SqlDatabase> | nul
 /* Native learning workspace/detail reads are owned by the mounted axum port
  * (@erpx/learning-server/public/native-learning). The TypeScript workspace and
  * detail readers were read-only and are retired; no TS fallback remains. */
-/* r5 read-tail family: the four assignment-child images below share byte-identical
- * subquery framing and differ only by aggregate, source tail and output label.
- * One parameterized source replaces four inlined statements; r3/r4 helper files
- * and every lock statement stay untouched. */
-const assignmentChildImage = (aggregate: string, source: string, label: string) => `${imageChildFrame(aggregate, source)} ${label}`;
-function assignmentWitness(actor:WorkContext,id:string){return async(write:SqlDatabase)=>{
- const row=await write.prepare(assignmentCourseReadHead(`a.course_id,a.course_version,c.company_id course_company,c.required_for,
- ${assignmentChildImage("jsonb_agg(to_jsonb(p)-'updated_at' ORDER BY p.id)", `${peoplepayrollSources.learning_adapters_learning_hr_people_p_from} WHERE p.company_id=a.company_id AND p.user_id=a.learner_id`, "people")},
- ${assignmentChildImage("jsonb_agg(to_jsonb(e)-'updated_at' ORDER BY e.id)", `${peoplepayrollSources.learning_adapters_learning_hr_people_p_from} ${peoplepayrollSources.learning_adapters_learning_hr_engagements_e_join} ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=a.company_id AND p.user_id=a.learner_id`, "engagements")},
- ${assignmentChildImage("jsonb_agg(to_jsonb(h) ORDER BY h.id)", "FROM learning_eligibility_handoffs h WHERE h.assignment_id=a.id AND h.company_id=a.company_id", "handoffs")},
- ${assignmentChildImage("jsonb_agg(to_jsonb(certificate) ORDER BY certificate.id)", "FROM learning_certificates certificate WHERE certificate.assignment_id=a.id AND certificate.company_id=a.company_id", "certificates")},
- CASE WHEN ${learnerEligible} THEN 1 ELSE 0 END learner_eligible`,'\n '))
-  .bind(id,actor.companyId).first<Record<string,unknown>>();return JSON.stringify(row);
-};}
+/* r5 read-tail family: the four assignment-child images formerly composed here
+ * are retired; the native owner plan now owns the complete witness statement. */
+function assignmentWitness(actor:WorkContext,id:string){return async(write:SqlDatabase)=>
+ JSON.stringify(await nativeLearningReadFirst<Record<string,unknown>>(LEARNING_RD_ASSIGNMENT_COMMAND_WITNESS,[id,actor.companyId],write));
+}
 function learnerReferenceWitness(actor:WorkContext,learnerId:string,courseId:string){return async(write:SqlDatabase)=>JSON.stringify({
  people:await learningWorkerReferenceWitness(write,actor.companyId,learnerId),
- course:await write.prepare(learningCourseProjection('to_jsonb(c) image')).bind(courseId,actor.companyId).first('image'),
- assignments:await write.prepare(`${jsonbAggImageHead('x')} image ${identityaccessSources.learning_adapters_learning_assignments_x_from} WHERE x.company_id=? AND x.user_id=?`).bind(actor.companyId,learnerId).first('image'),
+ course:await nativeLearningReadFirst<string>(LEARNING_RD_LEARNER_REFERENCE_COURSE,[courseId,actor.companyId],write),
+ assignments:await nativeLearningReadFirst<string>(LEARNING_RD_LEARNER_REFERENCE_ASSIGNMENTS,[actor.companyId,learnerId],write),
  });}
 function assignmentReferenceWitness(actor:WorkContext,id:string){return async(write:SqlDatabase)=>{
- const source=await write.prepare(identitySourceRead('learner_id,course_id','learning_assignments')).bind(id,actor.companyId).first<{learner_id:string;course_id:string}>();
+ const source=await nativeLearningReadFirst<{learner_id:string;course_id:string}>(LEARNING_RD_ASSIGNMENT_REFERENCE_SOURCE,[id,actor.companyId],write);
  return source?learnerReferenceWitness(actor,source.learner_id,source.course_id)(write):'null';
-};}
+ };}
 // Wave 3: assignment writes execute only in the native axum Learning route
 // (learning_http ChangeAssignment). No TypeScript SQL writer remains for this
 // capability; callers must use the native command client and fail closed.
@@ -69,7 +55,7 @@ export function nativeLearningAssignmentChanges(source:DatabaseSource){return as
  return withLearningPurchasedCommand(await databaseSource(source)(),a,{key,operation:`learning.assignment.${input.action}`,target:{kind:"assignment",id},purpose:"settle-existing",capabilities:["learn.assignments"],permission:input.action==="waive"||input.action==="cancel"?"records.review":"records.write",existing:true,sourceWitness:assignmentWitness(a,id),readOnlySourceWitness:assignmentReferenceWitness(a,id),
  additionalCapabilities:async write=>{
   if(input.action!=="complete"&&input.action!=="waive")return [];
-  const row=await write.prepare(assignmentCourseReadHead('c.required_for')).bind(id,a.companyId).first<{required_for:string|null}>();
+  const row=await nativeLearningReadFirst<{required_for:string|null}>(LEARNING_RD_ASSIGNMENT_REQUIRED_FOR,[id,a.companyId],write);
   const caps:LearningCapability[]=["learn.results"];if(row?.required_for)caps.push("learn.certificates");return caps;
  }},write=>learningAssignmentChanges(write)(a,id,input,key));
 };}

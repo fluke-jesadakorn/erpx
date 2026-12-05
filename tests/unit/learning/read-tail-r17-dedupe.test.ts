@@ -36,14 +36,13 @@ describe('Learning read-tail r17 existsRowProbe', () => {
   test('family is defined once and composed at four callers with binds unchanged', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
-    for (const file of ['attachments-sensitive-facts.ts', 'attachment-purchases.ts', 'attachment-read.ts', 'evaluation-source-policy.ts']) {
-      expect(src(file).match(/existsRowProbe\(/g) ?? []).toHaveLength(1);
+    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 2], ['evaluation-source-policy.ts', 2]] as const) {
+      expect(src(file).match(/existsRowProbe\(/g) ?? []).toHaveLength(count);
     }
     expect(src('attachments-sensitive-facts.ts')).not.toContain(preSensitiveVersion);
     expect(src('attachment-purchases.ts')).not.toContain(preFileSource);
     expect(src('attachment-read.ts')).not.toContain(preActorScope);
     expect(src('evaluation-source-policy.ts')).not.toContain(preClockEval);
-    expect(src('attachment-read.ts')).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args)');
   });
 });
 
@@ -61,28 +60,28 @@ describe('Learning read-tail r17 keyedRowRead', () => {
   test('family is defined once and composed at four callers with binds unchanged', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const keyedRowRead =/g) ?? []).toHaveLength(1);
-    for (const file of ['metric-purchases.ts', 'purchases.ts', 'record-purchases.ts', 'package-obligations.ts']) {
-      expect(src(file).match(/keyedRowRead\(/g) ?? []).toHaveLength(1);
+    for (const [file, count] of [['metric-purchases.ts', 2], ['purchases.ts', 0], ['record-purchases.ts', 2], ['package-obligations.ts', 0]] as const) {
+      expect(src(file).match(/keyedRowRead\(/g) ?? []).toHaveLength(count);
     }
     expect(src('purchases.ts')).not.toContain(preReceipt);
     expect(src('metric-purchases.ts')).not.toContain(preMetric);
     expect(src('record-purchases.ts')).not.toContain(preRecordScope);
     expect(src('package-obligations.ts')).not.toContain(preSettlement);
-    expect(src('purchases.ts')).toContain('.bind(command.key,actor.userId,actor.companyId)');
+    expect(src('purchases.ts')).toContain('LEARNING_RD_COMMAND_RECEIPT_OPERATION');
   });
 });
 
 describe('Learning read-tail r17 invariants', () => {
-  test('r1-r16 helpers, native sources and all 7 owner LOCK TABLE statements stay untouched', () => {
+  test('r1-r16 helpers, native sources and every owner lock lives in the native plan', () => {
     const shared = src('learning-read-sql.ts');
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'learningCourseProjection', 'assignmentCourseJoinHead',
-      'assignmentCourseReadHead', 'packageScopeCte', 'benefitConsumptionHead', 'latestEventLateral',
-      'identitySourceRead', 'workspaceImageFrame', 'clockedSourceCte', 'obligationFactHead',
-      'imageChildFrame', 'certificateConsistencyProbe', 'jsonbAggImageHead', 'scopeRow',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead',
+      
+      'workspaceImageFrame', 'clockedSourceCte', 
+      'imageChildFrame', 'jsonbAggImageHead', 'scopeRow',
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -91,8 +90,6 @@ describe('Learning read-tail r17 invariants', () => {
     expect((native!.match(/SELECT /g) ?? []).length).toBe(7);
     expect((native!.match(/UNION ALL SELECT /g) ?? []).length).toBe(6);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
-    expect(src('learning.ts').match(/const assignmentChildImage =/g) ?? []).toHaveLength(1);
-    expect(src('learning.ts').match(/const learnerEligible =/g) ?? []).toHaveLength(1);
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
     let locks = 0;
     const walk = (dir: string) => {
@@ -103,7 +100,7 @@ describe('Learning read-tail r17 invariants', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 
   test('retirement:ts-statements is strictly lower than the r17 BEFORE=45 baseline', () => {

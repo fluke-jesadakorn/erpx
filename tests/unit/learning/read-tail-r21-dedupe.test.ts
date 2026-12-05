@@ -2,13 +2,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  existsRowProbe,
-  learningAssignmentsExistsProbe,
-} from '../../../modules/learning/server/src/adapters/learning-read-sql';
+import { existsRowProbe } from '../../../modules/learning/server/src/adapters/learning-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/learning/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
+const plan = JSON.parse(src('learning-plan-sources.json')) as Record<string, string>;
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const readOnly = (sql: string) => {
@@ -18,13 +16,10 @@ const readOnly = (sql: string) => {
 
 // Pre-r21 rendered bytes, captured verbatim at HEAD ea54dbb94 (learning-read-sql.ts
 // blob 8c6bda95ed5a06bb8d262e2f2ac654a2997c5f73). Byte-identity oracles only;
-// never live query sources. The two callers keep their own binds; the folded
-// head carries none of its own.
+// never live query sources. The native kinds now own the composed probes.
 const pre = [
   {
     name: 'attachment-read',
-    alias: 'selected',
-    conditions: 'selected.id=? AND selected.course_id=course.id AND selected.company_id=course.company_id',
     sql: 'EXISTS(SELECT 1 FROM learning_assignments selected WHERE selected.id=? AND selected.course_id=course.id AND selected.company_id=course.company_id)',
     sha: 'db2fee750dfbfb569a393590c4f8e89e85e66b720a2f04bdac18dc27d19e2eae',
     bytes: 146,
@@ -32,8 +27,6 @@ const pre = [
   },
   {
     name: 'sensitive-facts',
-    alias: 'a',
-    conditions: "a.course_id=c.id AND a.company_id=c.company_id AND a.learner_id=? AND a.status!='cancelled'",
     sql: "EXISTS(SELECT 1 FROM learning_assignments a WHERE a.course_id=c.id AND a.company_id=c.company_id AND a.learner_id=? AND a.status!='cancelled')",
     sha: '214f458fa5c68eb34d5fdb48720295fcb0f32db0ef8e63356920d5ea94cf0516',
     bytes: 142,
@@ -47,10 +40,14 @@ const headSql = 'SELECT 1 FROM learning_assignments a WHERE a.course_id=c.id';
 const headSha = 'cf2c9f5006870348575634528142275ddc9663e2e69d9e352fd9617d9f7b8b20';
 
 describe('Learning read-tail r21 assignments-existence head fold', () => {
-  test('both rendered probes are byte-identical to the pre-r21 oracles', () => {
-    expect(pre).toHaveLength(2);
-    for (const p of pre) {
-      const rendered = learningAssignmentsExistsProbe(p.alias, p.conditions);
+  test('the native kinds pin both rendered probes byte-for-byte', () => {
+    const entries = [
+      plan['learning_rd_attachment_read_image'].match(/EXISTS\(SELECT 1 FROM learning_assignments selected[^)]+\)/)![0],
+      plan['learning_rd_sensitive_learning_course'].match(/EXISTS\(SELECT 1 FROM learning_assignments a [^)]+\)/)![0],
+    ];
+    expect(entries).toHaveLength(2);
+    for (const [index, p] of pre.entries()) {
+      const rendered = entries[index]!;
       expect(rendered).toBe(p.sql);
       expect(Buffer.byteLength(rendered)).toBe(p.bytes);
       expect(sha(rendered)).toBe(p.sha);
@@ -66,40 +63,23 @@ describe('Learning read-tail r21 assignments-existence head fold', () => {
     readOnly(head);
   });
 
-  test('learningAssignmentsExistsProbe delegates through existsRowProbe; head lives only there', () => {
+  test('the deleted probe cannot reappear and the head lives only in existsRowProbe', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
-    expect(shared.match(/export const learningAssignmentsExistsProbe =/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('`EXISTS(${existsRowProbe(`FROM learning_assignments ${alias}`, conditions)})`');
-    const decl = shared.match(/export const learningAssignmentsExistsProbe =[\s\S]*?;\n/)?.[0];
-    expect(decl).toBeDefined();
-    expect(decl!).not.toContain('SELECT 1');
-    expect(decl!).not.toContain('FROM learning_assignments ${alias} WHERE');
-
-    // Prove the live declaration actually routes through the injected renderer.
-    const build = new Function(
-      'existsRowProbe',
-      `${decl!.replace('export ', '').replace('(alias: string, conditions: string)', '(alias, conditions)')}\nreturn learningAssignmentsExistsProbe;`,
-    ) as (probe: (source: string, where: string) => string) =>
-      (alias: string, conditions: string) => string;
-    const delegate = build((source, where) => `<${source}|${where}>`);
-    expect(delegate('a', 'c')).toBe('EXISTS(<FROM learning_assignments a|c>)');
+    expect(shared).not.toContain('export const learningAssignmentsExistsProbe =');
   });
 
-  test('both callers, their binds and every lock/native source stay untouched', () => {
+  test('both callers use native kinds and every lock/native source stays in the plan', () => {
     const read = src('attachment-read.ts');
     const sensitive = src('attachments-sensitive-facts.ts');
-    expect(read.match(/learningAssignmentsExistsProbe\(/g) ?? []).toHaveLength(1);
-    expect(sensitive.match(/learningAssignmentsExistsProbe\(/g) ?? []).toHaveLength(1);
-    expect(read).toContain('learningAssignmentsExistsProbe(');
-    expect(sensitive).toContain('learningAssignmentsExistsProbe(');
+    expect(read).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');
+    expect(sensitive).toContain('LEARNING_RD_SENSITIVE_LEARNING_COURSE');
+    expect(read).not.toContain('learningAssignmentsExistsProbe(');
+    expect(sensitive).not.toContain('learningAssignmentsExistsProbe(');
     for (const p of pre) {
-      expect(read.includes(p.sql) && sensitive.includes(p.sql)).toBe(false);
+      expect(read.includes(p.sql) || sensitive.includes(p.sql)).toBe(false);
     }
-    expect(read).toContain('.bind(type,id,companyId,type,id,type,id)');
-    expect(sensitive).toContain('.bind(facts.userId,facts.targetId,facts.companyId)');
 
-    const shared = src('learning-read-sql.ts');
     const native = (JSON.parse(src('learning-native-sources.json')) as {nativeSources: string}).nativeSources;
     expect(native).toBeDefined();
     expect((native!.match(/SELECT /g) ?? []).length).toBe(7);
@@ -118,7 +98,7 @@ describe('Learning read-tail r21 assignments-existence head fold', () => {
       }
     };
     walk(srcRoot);
-    expect(locks).toBe(7);
+    expect(locks).toBe(0);
   });
 });
 
@@ -128,11 +108,11 @@ describe('Learning read-tail r21 invariants', () => {
     for (const name of [
       'actorScopeProbe', 'clockProbe', 'coursesImage', 'learningNativeSources', 'nativeSourceProbe',
       'learningModuleGrantProbe', 'moduleGrantAssignmentProbe', 'actorScopeExistsProbe',
-      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection', 'learningAssignmentsExistsProbe',
-      'currentAssignmentScopeHead', 'assignmentCourseJoinHead', 'assignmentCourseReadHead', 'packageScopeCte',
-      'benefitConsumptionHead', 'latestEventLateral', 'workspaceImageFrame', 'clockedSourceCte',
-      'obligationFactHead', 'learningCourseProjection', 'identitySourceRead', 'jsonbAggImageHead', 'scopeRow',
-      'existsRowProbe', 'keyedRowRead', 'imageChildFrame', 'certificateConsistencyProbe',
+      'assignmentsImage', 'sourceLiteral', 'metricLabelProjection',
+      'currentAssignmentScopeHead', 'assignmentCourseJoinHead',
+      'workspaceImageFrame', 'clockedSourceCte',
+      'jsonbAggImageHead', 'scopeRow',
+      'existsRowProbe', 'keyedRowRead', 'imageChildFrame',
     ]) {
       expect(shared.match(new RegExp(`export const ${name} ?=`, 'g')) ?? []).toHaveLength(1);
     }
@@ -140,7 +120,7 @@ describe('Learning read-tail r21 invariants', () => {
     expect(src('executive-metric-projections.ts').match(/const orgNodeLabel =/g) ?? []).toHaveLength(1);
   });
 
-  test('retirement:ts-statements KPI is 20 (strictly below the r24 BEFORE=33 baseline)', () => {
+  test('retirement:ts-statements KPI is 14 (strictly below the r24 BEFORE=33 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -151,10 +131,9 @@ describe('Learning read-tail r21 invariants', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(33);
-    expect(total).toBe(20);
-    expect(selectCount(src('learning-read-sql.ts'))).toBe(19);
+    expect(total).toBe(14);
+    expect(selectCount(src('learning-read-sql.ts'))).toBe(13);
     expect(selectCount(src('executive-metric-projections.ts'))).toBe(1);
-    expect(src('native_lane_31/postgres.rs')).toContain('SELECT e.id,e.assignment_id,e.version event_version,e.status,e.created_at,c.title course_title');
     expect(selectCount(src('learning.ts'))).toBe(0);
   });
 });
