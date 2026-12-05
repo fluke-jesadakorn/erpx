@@ -1,40 +1,50 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+import { supportAssignmentAccessSql } from '../../../modules/support/server/src/adapters/eligibility-projection-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
-const incidents = readFileSync(resolve(srcRoot, 'adapters/support-incidents.ts'), 'utf8');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
+const incidents = src('adapters/support-incidents.ts');
+const registry = src('adapters/native_support_read_sql.rs');
+const bridge = src('adapters/native-support-read.ts');
 
 const scope = 't.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)';
+const access = supportAssignmentAccessSql('t', '  ', `  AND iam_role_allows(g.role,g.company_id,'support.read') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)`);
 
-/** Exact pre-dedupe (r21 BEFORE=58) prepared SQL from HEAD. The incident
- * trailing predicate is passed through untouched as `permission.sql`; only the
- * shared projection/table/order scaffold is factored into one helper. */
-const beforeIncidents = `SELECT t.* FROM support_incidents t WHERE ${scope} AND <PERMISSION> ORDER BY t.updated_at DESC,t.id LIMIT 200`;
+/** Exact retired TypeScript workspace literals from HEAD. */
+const beforeIncidents = `SELECT t.* FROM support_incidents t WHERE ${scope} AND ${access} ORDER BY t.updated_at DESC,t.id LIMIT 200`;
 const beforeTickets = `SELECT t.id,t.title,t.version,t.status FROM support_tickets t WHERE ${scope} AND t.source_kind='sales_order' ORDER BY t.updated_at DESC,t.id LIMIT 200`;
 
+function rustLiteral(name: string): string {
+    const match = registry.match(new RegExp(`const SQL_${name}: &str =\\s*("(?:[^"\\\\]|\\\\.)*");`));
+    if (!match) throw new Error(`missing SQL_${name}`);
+    return JSON.parse(match[1]!) as string;
+}
+
 describe('Support read-tail r21 workspace list family', () => {
-    test('authors one parameterized workspace list projection', () => {
-        expect(incidents.match(/const scopedWorkspaceListSql\s*=/g) ?? []).toHaveLength(1);
-        const body = incidents.match(/const scopedWorkspaceListSql = \(columns: string, table: string, extra: string\) =>\s*readTailR43ColumnsFromSql\(columns, `([^`]*)`\);/)?.[1];
-        expect(body).toBe('${table} t WHERE ${scope} AND ${extra} ORDER BY t.updated_at DESC,t.id LIMIT 200');
+    test('both workspace list reads are native and byte-identical', () => {
+        expect(rustLiteral('INCIDENT_WORKSPACE')).toBe(beforeIncidents);
+        expect(rustLiteral('SALES_TICKET_WORKSPACE')).toBe(beforeTickets);
+        expect(registry).toContain('pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";');
+        expect(registry).toContain('pub const RD_SALES_TICKET_WORKSPACE: &str = "support_rd_sales_ticket_workspace";');
+        expect(registry).toContain('(RD_INCIDENT_WORKSPACE, SQL_INCIDENT_WORKSPACE, 8usize)');
+        expect(registry).toContain('RD_SALES_TICKET_WORKSPACE,\n                SQL_SALES_TICKET_WORKSPACE,\n                5usize,');
     });
 
-    test('both call sites render byte-identically with unchanged binds', () => {
-        const body = incidents.match(/const scopedWorkspaceListSql = \(columns: string, table: string, extra: string\) =>\s*readTailR43ColumnsFromSql\(columns, `([^`]*)`\);/)?.[1]!;
-        const render = (columns: string, table: string, extra: string) => `SELECT ${columns} FROM ${body}`
-            .replace('${columns}', columns)
-            .replace('${table}', table)
-            .replace('${scope}', scope)
-            .replace('${extra}', extra);
-        expect(render('t.*', 'support_incidents', '<PERMISSION>')).toBe(beforeIncidents);
-        expect(render('t.id,t.title,t.version,t.status', 'support_tickets', "t.source_kind='sales_order'")).toBe(beforeTickets);
-        expect(incidents).toContain("scopedWorkspaceListSql('t.*','support_incidents',permission.sql)).bind(...args(a), ...permission.bindings)");
-        expect(incidents).toContain("scopedWorkspaceListSql('t.id,t.title,t.version,t.status','support_tickets',\"t.source_kind='sales_order'\")).bind(...args(a))");
-        expect(incidents.match(/scopedWorkspaceListSql\(/g) ?? []).toHaveLength(2);
-        expect(incidents).not.toContain('SELECT t.* FROM support_incidents t WHERE');
-        expect(incidents).not.toContain("SELECT t.id,t.title,t.version,t.status FROM support_tickets t WHERE");
+    test('the bridge carries fixed arity and the callers keep the exact bind order', () => {
+        expect(bridge).toContain("SUPPORT_RD_INCIDENT_WORKSPACE = 'support_rd_incident_workspace'");
+        expect(bridge).toContain("SUPPORT_RD_SALES_TICKET_WORKSPACE = 'support_rd_sales_ticket_workspace'");
+        expect(bridge).toContain('[SUPPORT_RD_INCIDENT_WORKSPACE]: 8');
+        expect(bridge).toContain('[SUPPORT_RD_SALES_TICKET_WORKSPACE]: 5');
+        expect(incidents).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_INCIDENT_WORKSPACE, [...args(a), ...supportIncidentReadPredicate(a).bindings], write)');
+        expect(incidents).toContain('nativeSupportReadAll<Row>(SUPPORT_RD_SALES_TICKET_WORKSPACE, args(a), write)');
+        expect(incidents).not.toContain('scopedWorkspaceListSql');
+        expect(incidents).not.toContain('readTailR43ColumnsFromSql');
+        expect(incidents).not.toMatch(/SELECT t\.\* FROM support_incidents|SELECT t\.id,t\.title/);
     });
 
     test('keeps the earlier helpers and the lock/purchase/native kinds intact', () => {
@@ -62,6 +72,7 @@ describe('Support read-tail r21 workspace list family', () => {
             }
         };
         walk(srcRoot);
+        expect(total).toBe(18);
         expect(total).toBeLessThan(58);
     });
 });

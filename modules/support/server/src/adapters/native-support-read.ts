@@ -72,6 +72,8 @@ export const SUPPORT_RD_EVIDENCE_ELIGIBILITY = 'support_rd_evidence_eligibility'
 export const SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS = 'support_rd_ticket_portal_unit_locks';
 export const SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK = 'support_rd_ticket_portal_company_lock';
 export const SUPPORT_RD_TICKET_PORTAL_SOURCE_LOCKS = 'support_rd_ticket_portal_source_locks';
+export const SUPPORT_RD_TICKET_PORTAL_BINDING = 'support_rd_ticket_portal_binding';
+export const SUPPORT_RD_TICKET_PORTAL_WORKSPACE = 'support_rd_ticket_portal_workspace';
 export const SUPPORT_RD_SUPPORT_PACKAGE_COMMAND_LOCKS = 'support_rd_support_package_command_locks';
 export const SUPPORT_RD_SUPPORT_PACKAGE_OBLIGATION_LOCKS = 'support_rd_support_package_obligation_locks';
 export const SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS = 'support_rd_support_package_portal_locks';
@@ -81,6 +83,7 @@ export const SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS = 'support_rd_support_packa
  * their own open unit. No guard SQL is composed in TypeScript. */
 export const SUPPORT_GD_EVIDENCE_MANAGER = 'support_gd_evidence_manager';
 export const SUPPORT_GD_EVIDENCE_OWNER = 'support_gd_evidence_owner';
+export const SUPPORT_GD_TICKET_VERSION_ACCESS = 'support_gd_ticket_version_access';
 
 /** Fragment kinds are planned but never executed by this bridge: the caller
  * appends one closed tail shape and executes the composed statement on its own
@@ -100,6 +103,8 @@ export const SUPPORT_RD_TICKET_BY_ID = 'support_rd_ticket_by_id';
 export const SUPPORT_RD_INCIDENT_BY_ID = 'support_rd_incident_by_id';
 export const SUPPORT_RD_TICKET_WORK = 'support_rd_ticket_work';
 export const SUPPORT_RD_INCIDENT_WORK = 'support_rd_incident_work';
+export const SUPPORT_RD_INCIDENT_WORKSPACE = 'support_rd_incident_workspace';
+export const SUPPORT_RD_SALES_TICKET_WORKSPACE = 'support_rd_sales_ticket_workspace';
 
 /** Fixed arity of every registered kind, mirrored from the Rust read registry.
  * The command-plan route re-validates it; rejecting a mismatch here avoids an
@@ -154,6 +159,8 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_INCIDENT_BY_ID]: 10,
   [SUPPORT_RD_TICKET_WORK]: 8,
   [SUPPORT_RD_INCIDENT_WORK]: 9,
+  [SUPPORT_RD_INCIDENT_WORKSPACE]: 8,
+  [SUPPORT_RD_SALES_TICKET_WORKSPACE]: 5,
   [SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH]: 15,
   [SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OPEN]: 18,
   [SUPPORT_RD_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE]: 18,
@@ -168,6 +175,8 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_RD_SUPPORT_PACKAGE_PORTAL_LOCKS]: 0,
   [SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL]: 1,
   [SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE]: 1,
+  [SUPPORT_RD_TICKET_PORTAL_BINDING]: 1,
+  [SUPPORT_RD_TICKET_PORTAL_WORKSPACE]: 9,
 };
 
 /** Fixed arity of every registered caller-unit guard condition, mirrored from
@@ -175,6 +184,7 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
 const GUARD_BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_GD_EVIDENCE_MANAGER]: 8,
   [SUPPORT_GD_EVIDENCE_OWNER]: 8,
+  [SUPPORT_GD_TICKET_VERSION_ACCESS]: 6,
 };
 
 const unavailable = (): never => {

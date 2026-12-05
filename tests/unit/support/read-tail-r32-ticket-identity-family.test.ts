@@ -1,20 +1,28 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test } from 'vitest';
-import { ticketByIdSql, ticketGuardExistsSql } from '../../../modules/support/server/src/adapters/ticket-guard-sources';
+import { describe, expect, test, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+import { supportRecipientEligibility } from '../../../modules/support/server/src/adapters/support-recipient';
+import { supportAssignmentAccessSql } from '../../../modules/support/server/src/adapters/eligibility-projection-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (f: string) => readFileSync(resolve(srcRoot, f), 'utf8');
-const helper = src('adapters/ticket-guard-sources.ts');
+const registry = src('adapters/native_support_read_sql.rs');
 const evidence = src('adapters/support-evidence.ts');
-const eligibility = '<ELIGIBLE>';
-const predicate = '<PREDICATE>';
 
-/** Exact HEAD (pre-r32) renderings: the guard witness and the evidence
- * eligibility witness both carried a private copy of the same ticket-identity
- * SELECT. Only the projection and the trailing predicate differed. */
-const beforeGuard = `EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND ${predicate})`;
-const beforeEligibility = `SELECT 1 AS ok FROM support_tickets t WHERE t.id=? AND ${eligibility}`;
+/** Exact retired TypeScript ticket-identity guard renderer. */
+const ticketGuard = (predicate: string) =>
+    `EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND ${predicate})`;
+const access = supportAssignmentAccessSql('t', '   ', `   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)
+   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))`);
+
+function guardCondition(name: string): string {
+    const match = registry.match(new RegExp(`const GUARD_${name}: NativeSupportGuard = NativeSupportGuard \\{\\s*kind: [^,]+,\\s*condition: ("(?:[^"\\\\]|\\\\.)*"),`));
+    if (!match) throw new Error(`missing GUARD_${name}`);
+    return JSON.parse(match[1]!) as string;
+}
 
 function selectCount() {
     let total = 0;
@@ -30,44 +38,40 @@ function selectCount() {
 }
 
 describe('Support read-tail r32 ticket-identity parameterized family', () => {
-    test('one canonical parameterized ticket-identity SELECT', () => {
-        expect(helper.match(/export const ticketByIdSql\s*=/g) ?? []).toHaveLength(1);
-        expect(helper).toContain('export const ticketByIdSql = (projection: string, predicate: string) =>');
-        expect(helper.match(/SELECT \$\{projection\} FROM support_tickets t WHERE t\.id=\? AND \$\{predicate\}/g) ?? []).toHaveLength(1);
-        expect(helper).toContain('export const ticketGuardExistsSql = (predicate: string) =>');
+    test('one canonical ticket-identity guard lives in the native registry', () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/ticket-guard-sources.ts'))).toBe(false);
+        expect(registry).toContain('EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND t.version=? AND t.company_id=?');
     });
 
-    test('guard and evidence eligibility render byte-identically to HEAD', () => {
-        expect(ticketGuardExistsSql(predicate)).toBe(beforeGuard);
-        expect(ticketByIdSql('1 AS ok', eligibility)).toBe(beforeEligibility);
-        expect(ticketByIdSql('1', predicate)).toBe(beforeGuard.slice('EXISTS('.length, -1));
+    test('guard and evidence eligibility match the retired literals byte-for-byte', () => {
+        const eligible = supportRecipientEligibility();
+        const predicate = `t.company_id=? AND t.version=? AND t.status IN ('open','in_progress','waiting_customer') AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?)`;
+        expect(guardCondition('TICKET_VERSION_ACCESS')).toBe(ticketGuard(`t.version=? AND t.company_id=? AND ${access}`));
+        expect(guardCondition('EVIDENCE_MANAGER')).toBe(ticketGuard(`${predicate} AND ${eligible.replaceAll('t.owner_id', '?::text')}`));
+        expect(guardCondition('EVIDENCE_OWNER')).toBe(ticketGuard(`${predicate} AND ${eligible} AND t.owner_id=?`));
     });
 
     test('callers compose the family with no private SELECT copy', () => {
         expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
-        expect(evidence).not.toContain("import { ticketByIdSql, ticketGuardExistsSql } from './ticket-guard-sources';");
         expect(evidence).not.toContain('ticketByIdSql');
+        expect(evidence).not.toContain('ticketGuardExistsSql');
         expect(evidence).not.toContain('SELECT 1 AS ok FROM support_tickets');
         expect(evidence.match(/nativeSupportReadFirst\(SUPPORT_RD_EVIDENCE_ELIGIBILITY/g) ?? []).toHaveLength(1);
-        expect(src('adapters/support-ticket-read.ts')).toContain('ticketGuardExistsSql(');
-        expect(src('adapters/support-ticket-read.ts')).not.toContain('SELECT 1 FROM support_tickets t WHERE t.id=?');
+        expect(src('adapters/support-ticket-read.ts')).toContain('nativeSupportGuard(SUPPORT_GD_TICKET_VERSION_ACCESS');
     });
 
     test('locks and native read kinds stay native', () => {
-        expect(helper).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
         expect(evidence).not.toMatch(/LOCK TABLE|pg_advisory_xact_lock/);
         expect(evidence).toContain('nativeSupportReadRuntime');
         expect(evidence).toContain('SUPPORT_RD_EVIDENCE_ITEMS');
         expect(src('adapters/ticket-portal-unit.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
-        expect(src('adapters/native_support_read_sql.rs')).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
+        expect(registry).toContain('const SQL_TICKET_PORTAL_SOURCE_LOCKS: &str = "LOCK TABLE support_tickets,support_ticket_events');
         expect(src('adapters/native-support-read.ts')).toContain("SUPPORT_RD_SLA_ALERTS = 'support_rd_sla_alerts'");
         expect(src('adapters/native-support-read.ts')).toContain("SUPPORT_RD_TICKET_RECIPIENTS = 'support_rd_ticket_recipients'");
     });
 
     test('retirement:ts-statements is strictly below the r32 BEFORE=46 baseline', () => {
-        // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
-        // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(selectCount()).toBe(19);
+        expect(selectCount()).toBe(18);
         expect(selectCount()).toBeLessThan(44);
     });
 });

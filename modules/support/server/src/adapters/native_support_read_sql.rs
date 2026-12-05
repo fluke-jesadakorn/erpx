@@ -875,6 +875,30 @@ const READ_INCIDENT_WORK: NativeSupportReadStatement = NativeSupportReadStatemen
     bind_count: 9,
 };
 
+/// Native successor of the TypeScript incident workspace list at
+/// `support-incidents.ts:incidentWorkspace`. The caller binds `[company,
+/// branch, branch, department, department, assignmentId, userId, role]`; the
+/// selected scope, owner access predicate, order and limit stay fixed here.
+pub const RD_INCIDENT_WORKSPACE: &str = "support_rd_incident_workspace";
+const SQL_INCIDENT_WORKSPACE: &str = "SELECT t.* FROM support_incidents t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n  AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n  AND iam_role_allows(g.role,g.company_id,'support.read') AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)) ORDER BY t.updated_at DESC,t.id LIMIT 200";
+const READ_INCIDENT_WORKSPACE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_INCIDENT_WORKSPACE,
+    sql: SQL_INCIDENT_WORKSPACE,
+    bind_count: 8,
+};
+
+/// Native successor of the TypeScript sales-order ticket list in the incident
+/// workspace. The caller binds `[company, branch, branch, department,
+/// department]`; the selected scope, source predicate, order and limit stay
+/// fixed here.
+pub const RD_SALES_TICKET_WORKSPACE: &str = "support_rd_sales_ticket_workspace";
+const SQL_SALES_TICKET_WORKSPACE: &str = "SELECT t.id,t.title,t.version,t.status FROM support_tickets t WHERE t.company_id=? AND (?::text IS NULL OR t.branch_id=?) AND (?::text IS NULL OR t.department_id=?) AND t.source_kind='sales_order' ORDER BY t.updated_at DESC,t.id LIMIT 200";
+const READ_SALES_TICKET_WORKSPACE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SALES_TICKET_WORKSPACE,
+    sql: SQL_SALES_TICKET_WORKSPACE,
+    bind_count: 5,
+};
+
 /// Native successor of the TypeScript ticket by-id read at
 /// `support-ticket-read.ts:32`. The caller binds
 /// `[id, company, branch, branch, department, department, assignmentId, userId, role]`
@@ -1040,6 +1064,17 @@ const GUARD_EVIDENCE_OWNER: NativeSupportGuard = NativeSupportGuard {
     bind_count: 8,
 };
 
+/// Native successor of the TypeScript source-version guard at
+/// `support-ticket-read.ts:supportTicketSourceGuards`. The caller binds
+/// `[id, version, company, assignmentId, userId, role]`; the ticket identity
+/// and owner read predicate are fixed here. The caller keeps its own row lock.
+pub const GD_TICKET_VERSION_ACCESS: &str = "support_gd_ticket_version_access";
+const GUARD_TICKET_VERSION_ACCESS: NativeSupportGuard = NativeSupportGuard {
+    kind: GD_TICKET_VERSION_ACCESS,
+    condition: "EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND t.version=? AND t.company_id=? AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=t.company_id\n   AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n   AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=t.branch_id OR g.scope_kind='department' AND g.scope_node_id=t.department_id)\n   AND (iam_role_allows(g.role,g.company_id,'support.read') OR t.source_kind<>'sales_order' AND t.created_by=g.user_id AND iam_role_allows(g.role,g.company_id,'records.read'))))",
+    bind_count: 6,
+};
+
 
 const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_SERVICE_COVERAGE_HISTORY,
@@ -1093,6 +1128,8 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_TICKET_BY_ID,
     READ_INCIDENT_BY_ID,
     READ_INCIDENT_WORK,
+    READ_INCIDENT_WORKSPACE,
+    READ_SALES_TICKET_WORKSPACE,
     READ_EXEC_INCIDENT_EVIDENCE_SEARCH,
     READ_EXEC_TICKET_EVIDENCE_SEARCH_OPEN,
     READ_EXEC_TICKET_EVIDENCE_SEARCH_OVERDUE,
@@ -1107,6 +1144,8 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_SUPPORT_PACKAGE_PORTAL_LOCKS,
     READ_TICKET_PORTAL_IMAGE_FULL,
     READ_TICKET_PORTAL_IMAGE_CORE,
+    READ_TICKET_PORTAL_BINDING,
+    READ_TICKET_PORTAL_WORKSPACE,
 ];
 
 /// A planned owner read fragment. Unlike [`NativeSupportReadStatement`], a
@@ -1125,11 +1164,47 @@ pub struct NativeSupportReadFragment {
 /// pinned outer tails: staff by id (1), verified customer identity (4) or
 /// staff workspace scope (9).
 pub const RD_TICKET_PORTAL_VALID_BINDINGS: &str = "support_rd_ticket_portal_valid_bindings";
-const SQL_TICKET_PORTAL_VALID_BINDINGS: &str = "SELECT binding.* FROM support_ticket_portal_bindings binding JOIN support_tickets ticket ON ticket.id=binding.ticket_id AND ticket.company_id=binding.company_id AND ticket.source_kind<>'field_service' AND binding.source_identity=jsonb_build_object('companyId',ticket.company_id,'branchId',ticket.branch_id,'departmentId',ticket.department_id,'sourceKind',ticket.source_kind,'orderId',ticket.order_id,'customerId',ticket.customer_id,'sourceRecord',ticket.source_record_json) JOIN command_receipts birth ON birth.command_id=binding.prepare_command_id AND birth.operation='support.ticket-portal.prepare' AND birth.record_id=binding.id AND birth.actor_id=binding.prepared_by AND birth.authority_json::jsonb->>'companyId'=binding.company_id AND birth.result_json::jsonb->>'id'=binding.id AND birth.result_json::jsonb->>'status'='draft' AND birth.result_json::jsonb->>'version'='1'";
+macro_rules! sql_ticket_portal_valid_bindings {
+    () => {
+        "SELECT binding.* FROM support_ticket_portal_bindings binding JOIN support_tickets ticket ON ticket.id=binding.ticket_id AND ticket.company_id=binding.company_id AND ticket.source_kind<>'field_service' AND binding.source_identity=jsonb_build_object('companyId',ticket.company_id,'branchId',ticket.branch_id,'departmentId',ticket.department_id,'sourceKind',ticket.source_kind,'orderId',ticket.order_id,'customerId',ticket.customer_id,'sourceRecord',ticket.source_record_json) JOIN command_receipts birth ON birth.command_id=binding.prepare_command_id AND birth.operation='support.ticket-portal.prepare' AND birth.record_id=binding.id AND birth.actor_id=binding.prepared_by AND birth.authority_json::jsonb->>'companyId'=binding.company_id AND birth.result_json::jsonb->>'id'=binding.id AND birth.result_json::jsonb->>'status'='draft' AND birth.result_json::jsonb->>'version'='1'"
+    };
+}
+const SQL_TICKET_PORTAL_VALID_BINDINGS: &str = sql_ticket_portal_valid_bindings!();
 const READ_TICKET_PORTAL_VALID_BINDINGS: NativeSupportReadFragment = NativeSupportReadFragment {
     kind: RD_TICKET_PORTAL_VALID_BINDINGS,
     sql: SQL_TICKET_PORTAL_VALID_BINDINGS,
     tail_bind_counts: &[1, 4, 9],
+};
+
+/// Native successor of the TypeScript `ticketPortalBinding` staff read. The
+/// caller binds `[binding_id]`; the valid-binding head is the exact retired
+/// fragment and the outer by-id tail is fixed here, so no caller SQL remains.
+pub const RD_TICKET_PORTAL_BINDING: &str = "support_rd_ticket_portal_binding";
+const SQL_TICKET_PORTAL_BINDING: &str = concat!(
+    "SELECT * FROM (",
+    sql_ticket_portal_valid_bindings!(),
+    ") binding WHERE binding.id=?"
+);
+const READ_TICKET_PORTAL_BINDING: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_BINDING,
+    sql: SQL_TICKET_PORTAL_BINDING,
+    bind_count: 1,
+};
+
+/// Native successor of the TypeScript staff ticket-portal workspace read. The
+/// caller binds `[company_id, branch_id, branch_id, department_id,
+/// department_id, ticket_id, ticket_id, binding_id, binding_id]`; the
+/// valid-binding head, ticket join, ordered filter and limit stay fixed here.
+pub const RD_TICKET_PORTAL_WORKSPACE: &str = "support_rd_ticket_portal_workspace";
+const SQL_TICKET_PORTAL_WORKSPACE: &str = concat!(
+    "SELECT binding.* FROM (",
+    sql_ticket_portal_valid_bindings!(),
+    ") binding JOIN support_tickets ticket ON ticket.id=binding.ticket_id WHERE binding.company_id=? AND (?::text IS NULL OR ticket.branch_id=?) AND (?::text IS NULL OR ticket.department_id=?) AND (?::text IS NULL OR binding.ticket_id=?) AND (?::text IS NULL OR binding.id=?) ORDER BY binding.updated_at DESC,binding.id LIMIT 100"
+);
+const READ_TICKET_PORTAL_WORKSPACE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_PORTAL_WORKSPACE,
+    sql: SQL_TICKET_PORTAL_WORKSPACE,
+    bind_count: 9,
 };
 
 /// Native successor of the TypeScript static purchase half of the portal
@@ -1204,7 +1279,11 @@ pub fn read_fragment(kind: &str) -> Option<&'static NativeSupportReadFragment> {
 /// The closed Support caller-unit guard registry. The route returns the fixed
 /// boolean condition only; callers pass it to the unchanged Workflow assertion
 /// writer on their own open unit.
-const GUARDS: &[NativeSupportGuard] = &[GUARD_EVIDENCE_MANAGER, GUARD_EVIDENCE_OWNER];
+const GUARDS: &[NativeSupportGuard] = &[
+    GUARD_EVIDENCE_MANAGER,
+    GUARD_EVIDENCE_OWNER,
+    GUARD_TICKET_VERSION_ACCESS,
+];
 
 /// Resolve an allow-listed caller-unit guard. Any unregistered kind fails closed.
 pub fn guard_statement(kind: &str) -> Option<&'static NativeSupportGuard> {
@@ -1381,6 +1460,12 @@ mod tests {
             (RD_TICKET_BY_ID, SQL_TICKET_BY_ID, 9usize),
             (RD_INCIDENT_BY_ID, SQL_INCIDENT_BY_ID, 10usize),
             (RD_INCIDENT_WORK, SQL_INCIDENT_WORK, 9usize),
+            (RD_INCIDENT_WORKSPACE, SQL_INCIDENT_WORKSPACE, 8usize),
+            (
+                RD_SALES_TICKET_WORKSPACE,
+                SQL_SALES_TICKET_WORKSPACE,
+                5usize,
+            ),
             (
                 RD_EXEC_INCIDENT_EVIDENCE_SEARCH,
                 SQL_EXEC_INCIDENT_EVIDENCE_SEARCH,
@@ -1409,6 +1494,12 @@ mod tests {
             (RD_EVIDENCE_ELIGIBILITY, SQL_EVIDENCE_ELIGIBILITY, 2usize),
             (RD_TICKET_PORTAL_IMAGE_FULL, SQL_TICKET_PORTAL_IMAGE_FULL, 1usize),
             (RD_TICKET_PORTAL_IMAGE_CORE, SQL_TICKET_PORTAL_IMAGE_CORE, 1usize),
+            (RD_TICKET_PORTAL_BINDING, SQL_TICKET_PORTAL_BINDING, 1usize),
+            (
+                RD_TICKET_PORTAL_WORKSPACE,
+                SQL_TICKET_PORTAL_WORKSPACE,
+                9usize,
+            ),
         ];
         for (kind, sql, binds) in expected {
             let statement = read_statement(kind).expect("registered owner read kind");
@@ -1434,7 +1525,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 65);
+        assert_eq!(STATEMENTS.len(), 69);
     }
 
     #[test]

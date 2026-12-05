@@ -15,8 +15,11 @@ import {
   projectSupportIncidentRead,
   type SupportIncidentRead,
 } from '@erpx/support-server/public/support-incident-read';
-import { ticketGuardExistsSql } from '../../../modules/support/server/src/adapters/ticket-guard-sources';
 import { supportRecipientEligibility } from '../../../modules/support/server/src/adapters/support-recipient';
+
+/** Exact retired ticket-identity guard renderer. */
+const ticketGuardExistsSql = (predicate: string) =>
+  `EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=? AND ${predicate})`;
 
 const actor = { companyId: 'company' } as WorkContext;
 const row: SupportIncidentRead = {
@@ -183,8 +186,7 @@ describe('Support evidence read-tail r18 canonical eligibility witness', () => {
     expect(source).toContain('nativeSupportReadFirst(SUPPORT_RD_EVIDENCE_ELIGIBILITY');
     expect(source).not.toContain('ticketByIdSql');
     expect(source).not.toContain('ticketGuardExistsSql');
-    const shared = await src('adapters/ticket-guard-sources.ts');
-    expect(shared).toContain('export const ticketGuardExistsSql = (predicate: string) =>');
+    expect(existsSync(new URL('../../../modules/support/server/src/adapters/ticket-guard-sources.ts', import.meta.url))).toBe(false);
   });
 
   it('the native evidence guard conditions equal the retired literals byte-for-byte', async () => {

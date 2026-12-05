@@ -3,9 +3,9 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {nativeSupportReadAll,nativeSupportReadFragment,SUPPORT_RD_TICKET_PORTAL_INSTALLED,SUPPORT_RD_TICKET_PORTAL_TICKET_IMAGE,SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS,SUPPORT_RD_TICKET_PORTAL_IMAGE_FULL,SUPPORT_RD_TICKET_PORTAL_IMAGE_CORE} from '@erpx/support-server/adapters/native-support-read';
 import { readTailR43ColumnsFromSql } from './read-tail-r43-sql';
 export async function supportTicketPortalInstalled(database:SqlDatabase){return Boolean((await nativeSupportReadAll<{installed:boolean}>(SUPPORT_RD_TICKET_PORTAL_INSTALLED, [], database)).results[0]?.installed);}
-/** Plan the native valid-binding fragment and append one pinned outer tail.
- * The server owns the subquery and the admitted tail shapes (staff 1, customer
- * 4, workspace 9); the caller owns only its closed tail and binds. */
+/** Plan the native valid-binding fragment and append the remaining verified
+ * customer tail. The server owns the subquery and the admitted shapes; the
+ * caller owns only its closed tail and binds. Staff reads are full native kinds. */
 export async function portalValidBindingRead(columns:string,tailBinds:1|4|9){
   const head=await nativeSupportReadFragment(SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS,tailBinds);
   return readTailR43ColumnsFromSql(columns,`(${head}) binding`);

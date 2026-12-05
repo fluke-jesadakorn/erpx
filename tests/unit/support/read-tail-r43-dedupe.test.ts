@@ -60,10 +60,12 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
     expect(readTailR43ColumnsFromSql('x', 'y')).toBe('SELECT x FROM y');
   });
 
-  test('both consumer sites route their former inline head through the renderer', () => {
+  test('the incident workspace is native and the portal customer head stays renderer-backed', () => {
     const incidents = src('support-incidents.ts');
-    expect(incidents).toContain("from './read-tail-r43-sql'");
-    expect(incidents).toContain('readTailR43ColumnsFromSql(columns, `${table} t WHERE ${scope} AND ${extra} ORDER BY t.updated_at DESC,t.id LIMIT 200`)');
+    expect(incidents).toContain('SUPPORT_RD_INCIDENT_WORKSPACE');
+    expect(incidents).toContain('SUPPORT_RD_SALES_TICKET_WORKSPACE');
+    expect(incidents).not.toContain("from './read-tail-r43-sql'");
+    expect(incidents).not.toContain('readTailR43ColumnsFromSql');
     expect(incidents).not.toContain('`SELECT ${columns} FROM ${table} t WHERE');
 
     const portal = src('ticket-portal-sources.ts');
@@ -76,7 +78,7 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
   test('native registry kinds, locks, advisory, eligibility wrappers and r18-r42 helpers stay untouched', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 65);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
     expect(registry).toContain('LOCK TABLE command_receipts,command_assertions,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE');
     expect(registry).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
@@ -93,7 +95,7 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
   test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
     // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
     // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-    expect(totalSelects()).toBe(18);
+    expect(totalSelects()).toBe(17);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

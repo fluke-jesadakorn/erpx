@@ -55,7 +55,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   test('native registry kinds and caller-unit locks stay fixed', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 65);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 69);');
     expect(bridge).toContain('SUPPORT_RD_TICKET_PORTAL_COMPANY_LOCK');
     expect(bridge).toContain('SUPPORT_RD_TICKET_PORTAL_UNIT_LOCKS');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');
@@ -79,7 +79,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   });
 
   test('retirement:ts-statements is 18 with the retained r43/r45 renderers', () => {
-    expect(totalSelects()).toBe(18);
+    expect(totalSelects()).toBe(17);
     expect(totalSelects()).toBeLessThan(24);
   });
 });

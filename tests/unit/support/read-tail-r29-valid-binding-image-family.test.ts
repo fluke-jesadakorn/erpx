@@ -43,9 +43,20 @@ const purchaseBefore = `EXISTS(WITH support_portal_clock AS MATERIALIZED(SELECT 
 
 
 function rustFragment(name: string): string {
-    const match = registry.match(new RegExp(`const SQL_${name}: &str =\\s*("(?:[^"\\\\]|\\\\.)*");`));
-    if (!match) throw new Error(`missing SQL_${name}`);
-    return JSON.parse(match[1]!) as string;
+    const constMatch = registry.match(new RegExp(`const SQL_${name}: &str =\\s*("(?:[^"\\\\]|\\\\.)*");`));
+    if (constMatch) return JSON.parse(constMatch[1]!) as string;
+    const macroMatch = registry.match(new RegExp(`macro_rules! sql_${name.toLowerCase()}\\s*\\{\\s*\\(\\)\\s*=>\\s*\\{\\s*("(?:[^"\\\\]|\\\\.)*")`));
+    if (!macroMatch) throw new Error(`missing SQL_${name}`);
+    return JSON.parse(macroMatch[1]!) as string;
+}
+
+/** Resolve a const built with concat! over the valid-binding macro and literals. */
+function rustConcat(name: string): string {
+    const match = registry.match(new RegExp(`const SQL_${name}: &str = concat!\\(([\\s\\S]*?)\\n\\);`));
+    if (!match) throw new Error(`missing concat SQL_${name}`);
+    return [...match[1]!.matchAll(/(sql_ticket_portal_valid_bindings!\(\))|("((?:[^"\\\\]|\\\\.)*)")/g)]
+        .map(part => part[1] !== undefined ? validBefore : JSON.parse(`"${part[3]!}"`) as string)
+        .join('');
 }
 
 beforeAll(() => {
@@ -83,15 +94,25 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         expect(await portalValidBindingRead('binding.*', 9)).toBe(prefixBefore);
     });
 
-    test('the caller owns only the closed 4/9-bind tails', () => {
+    test('the staff tails are native and only the customer 4-bind tail remains', () => {
         const staff = src('adapters/ticket-portal.ts');
         const customer = src('adapters/ticket-portal-customer.ts');
-        expect(staff).toContain("portalValidBindingRead('*',1)");
-        expect(staff).toContain("portalValidBindingRead('binding.*',9)");
+        expect(staff).toContain('SUPPORT_RD_TICKET_PORTAL_BINDING');
+        expect(staff).toContain('SUPPORT_RD_TICKET_PORTAL_WORKSPACE');
         expect(customer).toContain("portalValidBindingRead('binding.*',4)");
+        expect(staff).not.toContain('portalValidBindingRead');
         expect(staff).not.toContain('portalValidBindingSelect');
         expect(customer).not.toContain('portalValidBindingSelect');
         expect(src('adapters/ticket-portal-sources.ts')).not.toContain('supportTicketPortalValidBindings');
+    });
+
+    test('the staff binding and workspace tails are byte-identical native reads', () => {
+        const bindingBefore = `SELECT * FROM (${validBefore}) binding WHERE binding.id=?`;
+        const workspaceBefore = `SELECT binding.* FROM (${validBefore}) binding JOIN support_tickets ticket ON ticket.id=binding.ticket_id WHERE binding.company_id=? AND (?::text IS NULL OR ticket.branch_id=?) AND (?::text IS NULL OR ticket.department_id=?) AND (?::text IS NULL OR binding.ticket_id=?) AND (?::text IS NULL OR binding.id=?) ORDER BY binding.updated_at DESC,binding.id LIMIT 100`;
+        expect(rustConcat('TICKET_PORTAL_BINDING')).toBe(bindingBefore);
+        expect(rustConcat('TICKET_PORTAL_WORKSPACE')).toBe(workspaceBefore);
+        expect(registry).toContain('pub const RD_TICKET_PORTAL_BINDING: &str = "support_rd_ticket_portal_binding";');
+        expect(registry).toContain('pub const RD_TICKET_PORTAL_WORKSPACE: &str = "support_rd_ticket_portal_workspace";');
     });
 
     test('image family selects the complete native read kinds with one JSON bind', async () => {
@@ -128,7 +149,7 @@ describe('Support read-tail r29 valid-binding + image family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(18);
+        expect(total).toBe(17);
         expect(total).toBeLessThan(24);
     });
 });
