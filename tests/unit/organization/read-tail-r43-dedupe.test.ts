@@ -64,9 +64,9 @@ describe('Organization read-tail r43 byte-identical family', () => {
     expect(pd).toContain("'people_directory_nodes',[companyId,branchId,branchId2,departmentId,departmentId2]");
 
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
-    expect(pw).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
+    expect(pw).toContain("'org_lock_project_worker_sources'");
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
+    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
     for (const f of ['organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
       expect(read(f)).toContain('org_lock_');
     }
@@ -85,7 +85,7 @@ describe('Organization read-tail r43 byte-identical family', () => {
     };
     walk(srcRoot);
     // r43 collapses three active-node-kind option reads into one shared source (-2).
-    expect(space).toBe(140);
+    expect(space).toBe(131);
     expect(space).toBeLessThan(244);
   });
 });

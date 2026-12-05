@@ -131,8 +131,8 @@ describe('Organization read-tail r51 dedupe', () => {
     expect(profile).toContain("nativeOrgGuard(input.expectedVersion === 0 ? 'profile_media_version_absent' : 'profile_media_version'");
     expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     expect(profile.split('nativeOrgStatement(').length - 1).toBe(3);
-    expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
-    expect(companies).toContain('LOCK TABLE organization_nodes,authority_seats,organization_positions IN SHARE MODE');
+    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
+    expect(companies).toContain("'org_lock_legacy_authority'");
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });

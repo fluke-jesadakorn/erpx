@@ -109,7 +109,7 @@ describe('Organization read-tail r39 node and scope guard families', () => {
 
     // FOR SHARE/FOR UPDATE locks are separate statements and stay byte-identical.
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
+    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
     expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
     expect(read('pos-core-facts.ts')).toContain("'org_lock_pos_company'");
     expect(read('finance-starter-sources.ts')).toContain("'org_lock_finance_starter_company'");
@@ -133,7 +133,7 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     walk(srcRoot);
     // r39 collapses four families (-1, -1, -2, -1 = -5) into shared sources.
     // Pin: BEFORE=262; expected after = 257; no other owner path is touched.
-    expect(space).toBe(140);
+    expect(space).toBe(131);
     expect(space).toBeLessThanOrEqual(257);
     expect(space).toBeLessThan(262);
   });

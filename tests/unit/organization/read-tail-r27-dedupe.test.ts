@@ -88,9 +88,8 @@ describe('Organization read-tail r27 column/kind-parameterized families', () => 
     expect(financeIntercompany).toContain("nativeOrgOne<{id:string}>(db,id,'org_read_active_company_by_id',[id])");
     expect(attachmentMigration).not.toContain("SELECT company_id FROM organization_nodes WHERE id=? AND kind='company' AND status='active'");
     expect(attachmentMigration).not.toContain("SELECT company_id,id branch_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'");
-    expect(attachmentMigration.split('activeNodeByKind(').length - 1).toBe(1);
-    expect(attachmentMigration).toContain("activeNodeByKind('company_id,id branch_id','branch')");
-    expect(attachmentMigration).toContain('.bind(id).first<{company_id:string;branch_id:string}>()');
+    expect(attachmentMigration.split('activeNodeByKind(').length - 1).toBe(0);
+    expect(attachmentMigration).toContain("'org_read_system_brand_branch'");
     expect(attachmentMigration).toContain("nativeOrgOne<{company_id:string}>(db,id,'legacy_company_brand_scope',[id])");
     expect(orgSources).not.toContain("SELECT company_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'");
     expect(orgSources.split('activeNodeByKind(').length - 1).toBe(1);

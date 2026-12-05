@@ -210,6 +210,40 @@ export async function nativeOrgLock(
   return nativeStatement(db, { sql: planned.query, values: planned.args });
 }
 
+async function planUnbound(kind: string, values: readonly unknown[]): Promise<Readonly<{ sql: string; values: unknown[] }>> {
+  const config = configuration();
+  const key = randomUUID();
+  const payload = await post(
+    `${config.privateBaseUrl}/api/v1/organization/owner-write-plan`,
+    { 'content-type': 'application/json', 'idempotency-key': key },
+    { kind, values },
+    config.timeoutMs,
+  );
+  const data = payload.data!;
+  if (typeof data.sql !== 'string' || !Array.isArray(data.values) || data.values.length > 64)
+    throw new ApiError(503, 'NATIVE_ORGANIZATION_RESPONSE_INVALID', 'The native owner statement was invalid.');
+  return { sql: data.sql, values: data.values };
+}
+
+/** Execute one allow-listed unbound system read on the caller's unit. The read
+ * has no Company binding; the owner route returns only its fixed SQL. */
+export async function nativeOrgUnboundAll<T = Record<string, unknown>>(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[] = [],
+): Promise<T[]> {
+  return (await executeNativeAll<T>(db, await planUnbound(kind, values))).results;
+}
+
+/** Execute one allow-listed unbound system read and return its first row. */
+export async function nativeOrgUnboundOne<T = Record<string, unknown>>(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[] = [],
+): Promise<T | null> {
+  return executeNativeFirst<T>(db, await planUnbound(kind, values));
+}
+
 /** Plan one allow-listed caller-unit guard and hand it to the unchanged
  * Workflow assertion writer, which records the audit row and executes the
  * condition on the caller's open unit. The condition is selected by the Rust

@@ -8,8 +8,7 @@ const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 
 const KIND = 'lifecycle_read_rehire_position';
 const SQL = 'SELECT * FROM organization_positions WHERE company_id=? AND id=? AND active=1';
-// A separate locked statement; it is not part of this family and must not change.
-const LOCKED_LITERAL = 'SELECT * FROM organization_positions WHERE company_id=$1 AND id=$2 AND active=1 FOR UPDATE';
+
 
 describe('Organization active-position family retired to native owner', () => {
   test('shared r38 helper is deleted and both former consumers send the typed kind', () => {
@@ -29,7 +28,7 @@ describe('Organization active-position family retired to native owner', () => {
     expect(worker).toContain('.then(rows => ({ rows, rowCount: rows.length }))');
     expect(worker).not.toContain('client.query<LifecyclePositionFacts>');
     // The FOR UPDATE lock is a separate statement and stays byte-identical.
-    expect(read('people-lifecycle-facts.ts')).toContain(LOCKED_LITERAL);
+    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
   });
 
   test('Rust owner keeps one byte-identical read-only statement for both consumers', () => {
@@ -48,6 +47,6 @@ describe('Organization active-position family retired to native owner', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(140);
+    expect(space).toBe(131);
   });
 });

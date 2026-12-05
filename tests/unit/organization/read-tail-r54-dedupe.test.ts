@@ -76,13 +76,13 @@ describe('Organization read-tail r54 dedupe', () => {
       expect(product).not.toContain(sql);
       expect(attachments).not.toContain(sql);
     }
-    expect(migration.split('activeNodeByKind(').length - 1).toBe(1);
+    expect(migration.split('activeNodeByKind(').length - 1).toBe(0);
     expect(org.split('activeNodeByKind(').length - 1).toBe(1);
     expect(product.split('activeNodeByKind(').length - 1).toBe(0);
     expect(attachments.split('activeNodeByKind(').length - 1).toBe(0);
     expect(attachments.split('versionedNodeActiveGuard(').length - 1).toBe(0);
 
-    expect(migration).toContain("activeNodeByKind('company_id,id branch_id','branch')");
+    expect(migration).toContain("'org_read_system_brand_branch'");
     expect(migration).toContain("'legacy_company_brand_scope'");
     expect(org).toContain("ORG_BRANCH_COMPANY_SOURCE =\n  activeNodeByKind('company_id','branch');");
     expect(product).toContain("'product_company_read'");
@@ -91,15 +91,13 @@ describe('Organization read-tail r54 dedupe', () => {
     expect(attachments).toContain("'attachment_company_storefront_brand_guard'");
 
     // Binds stay byte-identical at every replaced call site.
-    expect(migration).toContain('.bind(id).first<{company_id:string;branch_id:string}>()');
+    expect(migration).toContain("'org_read_system_brand_branch',[id]");
     expect(product).toContain("[companyId]);");
 
     // FOR UPDATE / FOR SHARE lock literals and spaced JOIN projections stay untouched.
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
-    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
-    expect(read('project-worker-startup-sources.ts')).toContain(
-      'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
-    );
+    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
+    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
 
@@ -114,7 +112,7 @@ describe('Organization read-tail r54 dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(space).toBe(140);
+    expect(space).toBe(131);
     expect(space).toBeLessThan(222);
   });
 });

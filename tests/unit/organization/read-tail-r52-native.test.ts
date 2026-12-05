@@ -58,7 +58,7 @@ describe('Organization read-tail r52 native cutover', () => {
     expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     // The head guard is now a native Organization caller-unit assertion.
     expect(org).toContain("'org_guard_relocation_head'");
-    expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
+    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
@@ -76,7 +76,7 @@ describe('Organization read-tail r52 native cutover', () => {
     walk(srcRoot);
     // Reusing org_access_read_levels (-1) and adding org_access_read_templates
     // (-1) removes both inline list SELECTs from organization.ts.
-    expect(space).toBe(140);
+    expect(space).toBe(131);
     expect(space).toBeLessThan(226);
   });
 });

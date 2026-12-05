@@ -1,17 +1,16 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { activeCompanyNodes } from './organization-read-tail-sources-r42';
-import {nativeOrgOne} from './native-organization-owner-write';
+import {nativeOrgOne,nativeOrgUnboundAll} from './native-organization-owner-write';
+import {nativeOrgLockStatement} from './native-organization-lock';
 
 /** Provider listing, called only after Platform Commercial authorization. */
 export async function commercialCompanies(db: SqlDatabase) {
-  return (await db.prepare(activeCompanyNodes('id,slug,display_name AS name', ' ', 'display_name,id'))
-    .all<{ id: string; slug: string; name: string }>()).results;
+  return nativeOrgUnboundAll<{ id: string; slug: string; name: string }>(db, 'org_read_system_commercial_companies');
 }
 
 /** Freeze hierarchy and HR appointments while a one-off legacy license review is applied. */
 export async function lockLegacyOrganizationAccess(db: SqlDatabase) {
-  await db.prepare("LOCK TABLE organization_nodes,authority_seats,organization_positions IN SHARE MODE").run();
+  await nativeOrgLockStatement(db, 'org_lock_legacy_authority').run();
 }
 
 /** A future HR appointment can change the published module ceiling by time alone. */

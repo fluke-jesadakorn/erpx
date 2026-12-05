@@ -4,7 +4,8 @@ import type { PoolClient } from "pg";
 import { type PeopleLifecycleData } from "@erpx/people-payroll-ui/lib/people-lifecycle";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { type LifecyclePositionFact } from '@erpx/people-payroll-server/public/people-lifecycle-contract';
-import { nativeOrgAll, nativeOrgExecute, nativeOrgOne } from './native-organization-owner-write';
+import { transactionDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
+import { nativeOrgAll, nativeOrgExecute, nativeOrgLock, nativeOrgOne } from './native-organization-owner-write';
 import { maxVersionSubquery } from './organization-column-alias-families-r29';
 import { positionPackageProjectionSql } from './organization-read-tail-sources-r61';
 export function peopleLifecycleOrganizationFacts(database: SqlDatabase, client?: PoolClient) {
@@ -70,7 +71,7 @@ export function peopleLifecycleOrganizationFacts(database: SqlDatabase, client?:
                 title: string;
             }>(database, companyId, 'lifecycle_read_rehire_position', [companyId, positionId]);
         },
-        applyValidatePackageEffect2(companyId: unknown, scopeNodeId: unknown, scopeKind: unknown) { return client!.query<Record<string, unknown>>("SELECT 1 FROM organization_nodes WHERE company_id=$1 AND id=$2 AND kind=$3 AND status='active'", [companyId, scopeNodeId, scopeKind]); },
-        readBindPositionPackageposition(companyId: unknown, positionId: unknown) { return client!.query<LifecyclePositionFact>("SELECT * FROM organization_positions WHERE company_id=$1 AND id=$2 AND active=1 FOR UPDATE", [companyId, positionId]); },
+        applyValidatePackageEffect2(companyId: unknown, scopeNodeId: unknown, scopeKind: unknown) { return nativeOrgAll<Record<string,unknown>>(transactionDatabase(client!), String(companyId), 'lifecycle_guard_node_active', [companyId, scopeNodeId, scopeKind]).then(rows=>({rows,rowCount:rows.length})); },
+        readBindPositionPackageposition(companyId: unknown, positionId: unknown) { return nativeOrgLock(transactionDatabase(client!), String(companyId), 'org_lock_lifecycle_position_row', [companyId, positionId]).then(statement=>statement.all<LifecyclePositionFact>()).then(result=>({rows:result.results,rowCount:result.results.length})); },
         async applyBindPositionPackageEffect2(companyId: unknown, id: unknown) { const key=`lifecycle-position-version:${String(companyId)}:${String(id)}`;const result=await nativeOrgExecute(String(companyId),'lifecycle_position_version_step',[companyId,id],key);return { results: [], success: true, meta: { changes: result.rows, duration: 0 } }; } };
 }

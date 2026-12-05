@@ -9,11 +9,11 @@ export function lifecycleOrganizationFacts(client: PoolClient) {
     const database = transactionDatabase(client);
     return { readPosition(company_id: string, positionId: string | null) { return nativeOrgAll<LifecyclePositionFacts>(database, company_id, 'lifecycle_read_rehire_position', [company_id, positionId]).then(rows => ({ rows, rowCount: rows.length })); },
         applyEffect6(manager: string, company_id: string, level_id: unknown) { return client.query<Record<string, unknown>>(`${personEngagementJoin("JOIN staff_levels l ON l.id=e.level_id JOIN staff_levels target ON target.id=$3 WHERE p.id=$1 AND p.company_id=$2 AND p.status='active' AND e.status='active' AND l.level_number<target.level_number")}`, [manager, company_id, level_id]); },
-        readPay(company_id: string, id: unknown) { return client.query<{
+        readPay(company_id: string, id: unknown) { return nativeOrgAll<{
             pay_group_id: string;
             currency: string;
             monthly_amount_minor: number;
-        }>("SELECT pay_group_id,currency,monthly_amount_minor FROM position_pay_defaults WHERE company_id=$1 AND position_id=$2 ORDER BY version DESC LIMIT 1", [company_id, id]); },
+        }>(database, company_id, 'lifecycle_read_position_pay', [company_id, id]).then(rows=>({rows,rowCount:rows.length})); },
         readPolicy(company_id: string, level_id: unknown) { return client.query<{
             policy_version_id: string;
             effective_from: string;

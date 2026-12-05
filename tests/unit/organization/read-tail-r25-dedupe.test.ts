@@ -56,7 +56,11 @@ describe('Organization read-tail r25 column/alias-parameterized families', () =>
 
   test('inline literals are gone and both fact readers call their helper', () => {
     expect(directoryFacts).not.toContain('AS "companyId" FROM');
-    expect(directoryFacts.split('companyIdProjection(').length - 1).toBe(4);
+    expect(directoryFacts.split('companyIdProjection(').length - 1).toBe(0);
+    expect(directoryFacts).toContain("'org_read_system_directory_company_node'");
+    expect(directoryFacts).toContain("'org_read_system_directory_position_company'");
+    expect(directoryFacts).toContain("'org_read_system_directory_level_company'");
+    expect(directoryFacts).toContain("'org_read_system_directory_node_company'");
     expect(rosterFacts).not.toContain('WITH RECURSIVE subtree AS (');
     expect(rosterFacts).not.toContain('WITH RECURSIVE ancestors AS (');
     expect(rosterFacts.split('nodeTreeCte(').length - 1).toBe(1);

@@ -93,12 +93,10 @@ describe('Organization read-tail r61 dedupe', () => {
     expect(read('organization-read-tail-sources-r57.ts')).toContain('export const authoritySeatExistsSql =');
     // Lock and spaced-join fragments remain byte-identical elsewhere.
     const lifecycle = read('people-lifecycle-facts.ts');
-    expect(lifecycle).toContain('FOR UPDATE');
+    expect(lifecycle).toContain("'org_lock_lifecycle_position_row'");
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
     expect(read('organization-drafts.ts')).toContain("'org_lock_draft_request'");
-    expect(read('project-worker-startup-sources.ts')).toContain(
-      'LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE',
-    );
+    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
 
@@ -116,7 +114,7 @@ describe('Organization read-tail r61 dedupe', () => {
     // r61 folds two position-package projection head literals into one
     // renderer (-2 literals, +1 declaration): 207 - 2 + 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(140);
+    expect(total).toBe(131);
     expect(total).toBeLessThan(207);
   });
 });

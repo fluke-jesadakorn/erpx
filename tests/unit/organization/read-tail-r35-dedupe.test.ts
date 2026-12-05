@@ -103,7 +103,7 @@ describe('Organization read-tail r35 bare owner projection family', () => {
 
   test('locks and native-read-tail guarantees are retained', () => {
     const talent = read('talent-settlement-sources.ts');
-    expect(talent).toContain('LOCK TABLE organization_nodes IN SHARE MODE');
+    expect(talent).toContain("'org_lock_talent_settlement_placements'");
     for (const src of [finalRoot, lastAudit, org, platform, talent]) expect(src).not.toContain('UPDATE ');
   });
 });

@@ -11,6 +11,7 @@ import {stageOrganizationLevelLeavePolicy,stageOrganizationPayRecommendation,sta
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createStaffDefaultApplication} from "@erpx/organization-server/application/staff-defaults";
+import {organizationMonthlyPayGroups} from "@erpx/people-payroll-server/public/organization-roster-facts";
 import { nativeOrgAll, nativeOrgStatement, nativeOrgOne } from './native-organization-owner-write';
 import {maxVersionSubquery} from './organization-column-alias-families-r29';
 import {leavePolicyVersionLookup} from './organization-column-alias-families-r37';
@@ -27,11 +28,11 @@ async function catalog(db:SqlDatabase,actor:WorkContext){
     GROUP BY d.level_id,d.version,d.policy_version_id,p.name,p.effective_from`).bind(actor.companyId).all<{
       level_id:string;version:number;policy_version_id:string;name:string;effective_from:string;annual_days:number;sick_days:number
     }>()).results;
-  const pay = canSeeDefaultPay(actor) ? (await db.prepare(`SELECT d.position_id,d.version,d.pay_group_id,d.currency,d.monthly_amount_minor,g.name pay_group_name
-    FROM position_pay_defaults d JOIN (${people_payrollPlatformSources.hr_pay_groups}) g ON g.id=d.pay_group_id JOIN organization_positions p ON p.id=d.position_id
-    WHERE d.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
-      AND d.version=${maxVersionSubquery('position_pay_defaults','position_id')}`)
-    .bind(actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).all<{position_id:string;version:number;pay_group_id:string;currency:string;monthly_amount_minor:number;pay_group_name:string}>()).results : [];
+  const pay = canSeeDefaultPay(actor) ? await (async()=>{
+    const rows=await nativeOrgAll<{position_id:string;version:number;pay_group_id:string;currency:string;monthly_amount_minor:number}>(db,actor.companyId,'staff_default_catalog_pay',[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]);
+    const names=new Map((rows.length?await organizationMonthlyPayGroups(db,actor):[]).map(group=>[group.id,group.name]));
+    return rows.map(row=>({...row,pay_group_name:names.get(row.pay_group_id)??''}));
+  })() : [];
   return { pay, leave };
 }
 function application(db:SqlDatabase,actor:WorkContext){return createStaffDefaultApplication({clock:{now:()=>Date.now()},canSeePay:canSeeDefaultPay(actor),async authorizePeople(){actor=requirePermission(actor,'people.manage');},async authorizeLeavePolicy(){actor=requirePermission(actor,'leave.policy.manage');},authorizeCompanyLeavePolicy:async()=>{await requireCompanyAuthority(db,actor,'leave.policy.manage');},catalog:()=>catalog(db,actor),replay:(key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),

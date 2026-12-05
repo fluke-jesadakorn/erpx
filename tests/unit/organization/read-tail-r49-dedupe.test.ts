@@ -113,8 +113,8 @@ describe('Organization read-tail r49 dedupe', () => {
 
     // Retained locks are the externally batched helpers; internal locks moved
     // to the native registry.
-    expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
-    expect(read('people-lifecycle-facts.ts')).toContain('FOR UPDATE');
+    expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
+    expect(read('people-lifecycle-facts.ts')).toContain("'org_lock_lifecycle_position_row'");
     for (const f of ['organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
       expect(read(f)).toContain('org_lock_');
     }
@@ -151,7 +151,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59 folds two executive-metric count heads (-2 literals, +1 renderer): 209 - 1 = 208.
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
-    expect(space).toBe(140);
+    expect(space).toBe(131);
     expect(space).toBeLessThan(237);
   });
 });

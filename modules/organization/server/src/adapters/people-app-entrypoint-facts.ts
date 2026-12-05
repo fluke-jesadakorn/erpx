@@ -1,7 +1,6 @@
 import 'server-only';
 import type {SqlDatabase,SqlResult} from '@erpx/platform-runtime-server/public/runtime/types';
-import {nativeOrgAll} from './native-organization-owner-write';
-import { levelHistorySql } from './organization-read-tail-sources-r60';
+import {nativeOrgAll,nativeOrgUnboundAll} from './native-organization-owner-write';
 
 /**
  * Draft/presentation company-identity reads are native-owned in the
@@ -11,12 +10,7 @@ import { levelHistorySql } from './organization-read-tail-sources-r60';
  */
 const asResult = <T>(rows:T[]):SqlResult<T>=>({results:rows,success:true,meta:{changes:0,duration:0}});
 export function activeCompanyIdentity(db:SqlDatabase,companyId:string){return nativeOrgAll<{slug:string;display_name:string}>(db,companyId,'presentation_active_company_identity',[companyId]).then(rows=>rows[0]??null);}
-export function personLevelHistory(db:SqlDatabase,engagementId:unknown){return db
-        .prepare(
-          levelHistorySql(",old.name previous_level_name FROM staff_level_history h JOIN staff_levels l ON l.id=h.level_id LEFT JOIN staff_levels old ON old.id=h.previous_level_id WHERE h.engagement_id=? ORDER BY h.created_at DESC"),
-        )
-        .bind(engagementId)
-        .all();}
+export function personLevelHistory(db:SqlDatabase,engagementId:unknown){return nativeOrgUnboundAll<Record<string,unknown>>(db,'org_read_system_person_level_history',[engagementId]).then(results=>({results,success:true,meta:{changes:0,duration:0}}));}
 export function leaveDefaultLevels(db:SqlDatabase,companyId:string){return nativeOrgAll<{id:string;name:string;level_number:number}>(db,companyId,'presentation_leave_default_levels',[companyId]).then(asResult);}
 export function draftCompanyName(db:SqlDatabase,companyId:string,scopeCompanyId:string){return nativeOrgAll<{display_name:string}>(db,companyId,'presentation_draft_company_name',[companyId,scopeCompanyId]).then(rows=>rows[0]??null);}
 export function activeCompanySlug(db:SqlDatabase,companyId:string){return nativeOrgAll<{slug:string}>(db,companyId,'presentation_active_company_slug',[companyId]).then(rows=>rows[0]??null);}

@@ -9,6 +9,8 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 const one = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _kind: string, _values: unknown[]) => null as unknown));
 const all = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _kind: string, _values: unknown[]) => [] as unknown[]));
 const execute = vi.hoisted(() => vi.fn(async (_companyId: string, _kind: string, _values: unknown[], _key: string) => ({kind: _kind, rows: 0})));
+const unboundAll = vi.hoisted(() => vi.fn(async (_db: unknown, _kind: string, _values: unknown[]) => [] as unknown[]));
+const unboundOne = vi.hoisted(() => vi.fn(async (_db: unknown, _kind: string, _values: unknown[]) => null as unknown));
 const lock = vi.hoisted(() => vi.fn(async (_db: unknown, _companyId: string, _kind: string, _values: unknown[]) => ({
   bind() { return this; },
   async first() { return null; },
@@ -22,6 +24,8 @@ vi.mock('../../../modules/organization/server/src/adapters/native-organization-o
   nativeOrgAll: all,
   nativeOrgExecute: execute,
   nativeOrgLock: lock,
+  nativeOrgUnboundAll: unboundAll,
+  nativeOrgUnboundOne: unboundOne,
 }));
 vi.mock('../../../modules/organization/server/src/adapters/native-lane-24/client', () => ({
   nativeLane24MarketLevels: laneMarketLevels,
@@ -120,18 +124,19 @@ describe('Organization owner-local read tail', () => {
     expect(ORG_POSITIONS_SOURCE).toContain('FROM organization_positions');
   });
 
-  it('shares one canonical branch-Company source across the beta invitation readers', async () => {
-    const {ORG_BRANCH_COMPANY_SOURCE} = await import('../../../modules/organization/server/src/adapters/org-sources');
+  it('shares one unbound branch-Company kind across the beta invitation readers', async () => {
     const {betaManagementOrganizationSources} = await import('@erpx/organization-server/adapters/beta-management-sources');
     const {betaInvitationSources} = await import('@erpx/organization-server/adapters/beta-invitation-sources');
-    const seen: string[] = [];
-    const first = vi.fn(async () => ({company_id: 'company'}));
-    const bind = vi.fn(() => ({first}));
-    const handle = {prepare: vi.fn((sql: string) => {seen.push(sql); return {bind};})} as unknown as SqlDatabase;
+    unboundOne.mockClear();
+    unboundOne.mockResolvedValue({company_id: 'company'} as never);
+    const handle = db();
     await expect(betaManagementOrganizationSources(handle).branchCompany('branch')).resolves.toEqual({company_id: 'company'});
     await expect(betaInvitationSources(handle).invitationBranch('branch')).resolves.toEqual({company_id: 'company'});
-    expect(seen).toEqual([ORG_BRANCH_COMPANY_SOURCE, ORG_BRANCH_COMPANY_SOURCE]);
-    expect(ORG_BRANCH_COMPANY_SOURCE).toBe("SELECT company_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'");
+    expect(unboundOne.mock.calls).toEqual([
+      [handle, 'org_read_system_branch_company', ['branch']],
+      [handle, 'org_read_system_branch_company', ['branch']],
+    ]);
+    expect(handle.prepare).not.toHaveBeenCalled();
   });
 
   it('shares one canonical Company display-name source across the PMS/POS owner facts', async () => {
@@ -545,11 +550,11 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(140);
+    expect(total).toBe(131);
     expect(total).toBeLessThan(189);
     // The worker-position cut deleted the shared r38 helper literal after both
     // former consumers moved to the native owner, so the KPI falls by one.
-    expect(read('people-lifecycle-facts.ts').split('SELECT ').length - 1).toBe(4);
+    expect(read('people-lifecycle-facts.ts').split('SELECT ').length - 1).toBe(2);
   });
 });
 
@@ -566,10 +571,10 @@ describe('Organization people-lifecycle node read native cutover', () => {
     expect(source).not.toContain(SQL);
     expect(source).toContain(CALL);
     expect(source).toContain(`}>(database, companyId, '${KIND}', [companyId]).then(results => ({ results }));`);
-    expect(source).toContain("import { nativeOrgAll, nativeOrgExecute, nativeOrgOne } from './native-organization-owner-write';");
+    expect(source).toContain("import { nativeOrgAll, nativeOrgExecute, nativeOrgLock, nativeOrgOne } from './native-organization-owner-write';");
     expect(source.split(KIND).length - 1).toBe(1);
     // The retained Company-owning row lock and package effects stay untouched.
-    expect(source).toContain('FOR UPDATE');
+    expect(source).toContain("'org_lock_lifecycle_position_row'");
     const {peopleLifecycleOrganizationFacts} = await import(
       '../../../modules/organization/server/src/adapters/people-lifecycle-facts'
     );
@@ -608,7 +613,7 @@ describe('Organization lifecycle save position native cutover', () => {
     expect(source).toContain(`}>(database, companyId, '${KIND}', [companyId, positionId]);`);
     expect(source.split(KIND).length - 1).toBe(1);
     // The Company-owning row lock on the lifecycle position stays excluded.
-    expect(source).toContain('FOR UPDATE');
+    expect(source).toContain("'org_lock_lifecycle_position_row'");
     const {peopleLifecycleOrganizationFacts} = await import(
       '../../../modules/organization/server/src/adapters/people-lifecycle-facts'
     );
@@ -657,7 +662,7 @@ describe('Organization lifecycle rehire position native cutover', () => {
     expect(source).toContain(`}>(database, companyId, '${KIND}', [companyId, positionId]);`);
     expect(source.split(KIND).length - 1).toBe(1);
     // The Company-owning FOR UPDATE lock on the lifecycle position stays excluded.
-    expect(source).toContain('FOR UPDATE');
+    expect(source).toContain("'org_lock_lifecycle_position_row'");
     const {peopleLifecycleOrganizationFacts} = await import(
       '../../../modules/organization/server/src/adapters/people-lifecycle-facts'
     );
@@ -792,7 +797,7 @@ describe('Organization attachment source image native cutover', () => {
     expect(source).toContain(`nativeOrgOne<{image:string}>(database,companyId,'${KIND}',[companyId]).then(row=>row?.image??null)`);
     expect(source.split(KIND).length - 1).toBe(1);
     // The table lock is a separate statement and stays byte-identical.
-    expect(source).toContain('LOCK TABLE organization_nodes IN SHARE ROW EXCLUSIVE MODE');
+    expect(source).toContain("'org_lock_foundation_attachment_source'");
     const {foundationAttachmentOrganizationSourceImage} = await import(
       '../../../modules/organization/server/src/adapters/attachment-read-sources'
     );

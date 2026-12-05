@@ -533,6 +533,34 @@ pub const ATTACHMENT_CHANGE_VERSION_GUARD: &str = "attachment_change_version_gua
 pub const FRONT_ACTIVE_COMPANIES: &str = "front_active_companies";
 pub const WORKSPACE_CHOICE_NODES: &str = "workspace_choice_nodes";
 
+// -- next-read-family-8: unbound system reads and owner point reads ------------
+/// Owner-local unbound reads planned without a Company. The statement planner
+/// route returns only the fixed SQL and positional values; callers execute the
+/// returned statement on their own open unit. No cross-owner table is read.
+pub const ORG_READ_SYSTEM_BRAND_COMPANIES: &str = "org_read_system_brand_companies";
+pub const ORG_READ_SYSTEM_BRAND_BRANCH: &str = "org_read_system_brand_branch";
+pub const ORG_READ_SYSTEM_COMMERCIAL_COMPANIES: &str = "org_read_system_commercial_companies";
+pub const ORG_READ_SYSTEM_COMMERCIAL_USAGE_NODES: &str = "org_read_system_commercial_usage_nodes";
+pub const ORG_READ_SYSTEM_SCHEDULED_DRAFTS: &str = "org_read_system_scheduled_drafts";
+pub const ORG_READ_SYSTEM_DIRECTORY_COMPANY_NODE: &str = "org_read_system_directory_company_node";
+pub const ORG_READ_SYSTEM_DIRECTORY_POSITION_COMPANY: &str = "org_read_system_directory_position_company";
+pub const ORG_READ_SYSTEM_DIRECTORY_LEVEL_COMPANY: &str = "org_read_system_directory_level_company";
+pub const ORG_READ_SYSTEM_DIRECTORY_NODE_COMPANY: &str = "org_read_system_directory_node_company";
+pub const ORG_READ_SYSTEM_BRANCH_COMPANY: &str = "org_read_system_branch_company";
+pub const ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY: &str = "org_read_system_person_level_history";
+/// Company-bound owner point reads retained from the lifecycle and draft
+/// workers. Each keeps the exact caller bind order; the caller keeps its own
+/// permission, scope and transaction decisions.
+pub const LIFECYCLE_GUARD_NODE_ACTIVE: &str = "lifecycle_guard_node_active";
+pub const LIFECYCLE_READ_POSITION_PAY: &str = "lifecycle_read_position_pay";
+/// Owner-local staff-default pay-default catalog. The People Payroll native
+/// pay-group options helper supplies the pay-group names.
+pub const STAFF_DEFAULT_CATALOG_PAY: &str = "staff_default_catalog_pay";
+pub const DRAFT_READ_GPO_POLICIES: &str = "draft_read_gpo_policies";
+pub const DRAFT_READ_ASSIGNMENT_VALID: &str = "draft_read_assignment_valid";
+/// Caller-unit owner-power assertion retired from `department-authority.ts`.
+pub const DEPT_AUTH_GUARD_OWNER_POWER: &str = "dept_auth_guard_owner_power";
+
 /// Ledger-only kind. Business effects are already owner-native statements on
 /// the caller's unit; this kind writes the caller's workflow-compatible
 /// receipt/audit/outbox under the caller Idempotency-Key. No business SQL runs.
@@ -749,6 +777,23 @@ pub const KINDS: &[&str] = &[
     ATTACHMENT_CHANGE_VERSION_GUARD,
     FRONT_ACTIVE_COMPANIES,
     WORKSPACE_CHOICE_NODES,
+    ORG_READ_SYSTEM_BRAND_COMPANIES,
+    ORG_READ_SYSTEM_BRAND_BRANCH,
+    ORG_READ_SYSTEM_COMMERCIAL_COMPANIES,
+    ORG_READ_SYSTEM_COMMERCIAL_USAGE_NODES,
+    ORG_READ_SYSTEM_SCHEDULED_DRAFTS,
+    ORG_READ_SYSTEM_DIRECTORY_COMPANY_NODE,
+    ORG_READ_SYSTEM_DIRECTORY_POSITION_COMPANY,
+    ORG_READ_SYSTEM_DIRECTORY_LEVEL_COMPANY,
+    ORG_READ_SYSTEM_DIRECTORY_NODE_COMPANY,
+    ORG_READ_SYSTEM_BRANCH_COMPANY,
+    ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY,
+    LIFECYCLE_GUARD_NODE_ACTIVE,
+    LIFECYCLE_READ_POSITION_PAY,
+    STAFF_DEFAULT_CATALOG_PAY,
+    DRAFT_READ_GPO_POLICIES,
+    DRAFT_READ_ASSIGNMENT_VALID,
+    DEPT_AUTH_GUARD_OWNER_POWER,
 ];
 
 /// One fixed caller-unit lock statement. The SQL and bind order live here;
@@ -774,6 +819,7 @@ pub const ORG_LOCK_DRAFT_DRAIN_ADVISORY: &str = "org_lock_draft_drain_advisory";
 pub const ORG_LOCK_DRAFT_REQUEST: &str = "org_lock_draft_request";
 pub const ORG_LOCK_POS_COMPANY: &str = "org_lock_pos_company";
 pub const ORG_LOCK_FINANCE_STARTER_COMPANY: &str = "org_lock_finance_starter_company";
+pub const ORG_LOCK_LIFECYCLE_POSITION_ROW: &str = "org_lock_lifecycle_position_row";
 
 const LOCKS: &[OrganizationLockStatement] = &[
     OrganizationLockStatement {
@@ -836,6 +882,11 @@ const LOCKS: &[OrganizationLockStatement] = &[
         sql: "SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active' FOR UPDATE",
         bind_count: 1,
     },
+    OrganizationLockStatement {
+        kind: ORG_LOCK_LIFECYCLE_POSITION_ROW,
+        sql: "SELECT * FROM organization_positions WHERE company_id=? AND id=? AND active=1 FOR UPDATE",
+        bind_count: 2,
+    },
 ];
 
 /// Resolve one registered caller-unit lock by typed kind.
@@ -846,6 +897,33 @@ pub fn lock_statement(kind: &str) -> Option<&'static OrganizationLockStatement> 
 /// Whether a kind is a caller-unit lock plan.
 pub fn lock_supported(kind: &str) -> bool {
     lock_statement(kind).is_some()
+}
+
+/// Unbound system reads whose SQL has no Company binding and may be planned
+/// without a caller Company context.
+const UNBOUND_READS: &[&str] = &[
+    ORG_READ_SYSTEM_BRAND_COMPANIES,
+    ORG_READ_SYSTEM_BRAND_BRANCH,
+    ORG_READ_SYSTEM_COMMERCIAL_COMPANIES,
+    ORG_READ_SYSTEM_COMMERCIAL_USAGE_NODES,
+    ORG_READ_SYSTEM_SCHEDULED_DRAFTS,
+    ORG_READ_SYSTEM_DIRECTORY_COMPANY_NODE,
+    ORG_READ_SYSTEM_DIRECTORY_POSITION_COMPANY,
+    ORG_READ_SYSTEM_DIRECTORY_LEVEL_COMPANY,
+    ORG_READ_SYSTEM_DIRECTORY_NODE_COMPANY,
+    ORG_READ_SYSTEM_BRANCH_COMPANY,
+    ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY,
+];
+
+/// Whether an owner-local read can be planned without a Company context.
+pub fn unbound_read_supported(kind: &str) -> bool {
+    UNBOUND_READS.contains(&kind)
+}
+
+/// Kinds accepted by the unbound statement planner: every caller-unit lock and
+/// the closed unbound system read set.
+pub fn unbound_statement_supported(kind: &str) -> bool {
+    lock_supported(kind) || unbound_read_supported(kind)
 }
 
 /// Kinds reachable through the read-only `statement` transport plan.
@@ -1500,6 +1578,57 @@ fn sql(kind: &str) -> Option<&'static str> {
         ATTACHMENT_CHANGE_VERSION_GUARD => {
             "EXISTS(SELECT 1 FROM organization_node_changes WHERE id=? AND company_id=? AND version=?)"
         }
+        ORG_READ_SYSTEM_BRAND_COMPANIES => {
+            "SELECT DISTINCT company_id FROM organization_nodes WHERE kind='company' AND status='active' ORDER BY company_id LIMIT 2"
+        }
+        ORG_READ_SYSTEM_BRAND_BRANCH => {
+            "SELECT company_id,id branch_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'"
+        }
+        ORG_READ_SYSTEM_COMMERCIAL_COMPANIES => {
+            "SELECT id,slug,display_name AS name FROM organization_nodes WHERE kind='company' AND status='active' ORDER BY display_name,id"
+        }
+        ORG_READ_SYSTEM_COMMERCIAL_USAGE_NODES => {
+            "SELECT id,kind,display_name,company_id FROM organization_nodes WHERE kind IN ('company','branch')"
+        }
+        ORG_READ_SYSTEM_SCHEDULED_DRAFTS => {
+            "SELECT id,company_id FROM organization_draft_requests WHERE state IN ('scheduled','waiting_dependency','waiting_approval') ORDER BY effective_at,id LIMIT 100"
+        }
+        ORG_READ_SYSTEM_DIRECTORY_COMPANY_NODE => {
+            "SELECT id AS \"companyId\" FROM organization_nodes\n      WHERE id=? AND kind='company' AND status='active'"
+        }
+        ORG_READ_SYSTEM_DIRECTORY_POSITION_COMPANY => {
+            "SELECT p.company_id AS \"companyId\" FROM organization_positions p\n      JOIN organization_nodes c ON c.id=p.company_id AND c.kind='company' AND c.status='active'\n      WHERE p.id=? AND p.active=1"
+        }
+        ORG_READ_SYSTEM_DIRECTORY_LEVEL_COMPANY => {
+            "SELECT l.company_id AS \"companyId\" FROM staff_levels l\n      JOIN organization_nodes c ON c.id=l.company_id AND c.kind='company' AND c.status='active'\n      WHERE l.id=? AND l.active=1"
+        }
+        ORG_READ_SYSTEM_DIRECTORY_NODE_COMPANY => {
+            "SELECT n.company_id AS \"companyId\" FROM organization_nodes n\n    JOIN organization_nodes c ON c.id=n.company_id AND c.kind='company' AND c.status='active'\n    WHERE n.id=? AND n.status='active' AND (n.kind=? OR (?='branch' AND n.kind='headquarters'))"
+        }
+        ORG_READ_SYSTEM_BRANCH_COMPANY => {
+            "SELECT company_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'"
+        }
+        ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY => {
+            "SELECT h.*,l.name level_name,old.name previous_level_name FROM staff_level_history h JOIN staff_levels l ON l.id=h.level_id LEFT JOIN staff_levels old ON old.id=h.previous_level_id WHERE h.engagement_id=? ORDER BY h.created_at DESC"
+        }
+        LIFECYCLE_GUARD_NODE_ACTIVE => {
+            "SELECT 1 FROM organization_nodes WHERE company_id=? AND id=? AND kind=? AND status='active'"
+        }
+        LIFECYCLE_READ_POSITION_PAY => {
+            "SELECT pay_group_id,currency,monthly_amount_minor FROM position_pay_defaults WHERE company_id=? AND position_id=? ORDER BY version DESC LIMIT 1"
+        }
+        STAFF_DEFAULT_CATALOG_PAY => {
+            "SELECT d.position_id,d.version,d.pay_group_id,d.currency,d.monthly_amount_minor FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) AND d.version=(SELECT max(x.version) FROM position_pay_defaults x WHERE x.company_id=d.company_id AND x.position_id=d.position_id)"
+        }
+        DRAFT_READ_GPO_POLICIES => {
+            "SELECT id,target_kind,target_id,version,revision,active FROM (SELECT \"id\",\"company_id\",\"target_kind\",\"target_id\",\"version\",\"revision\",\"connection_id\",\"gpo_id\",\"user_filter_group_id\",\"computer_target_ou_id\",\"active\",\"directory_config_status\",\"directory_config_error\",\"legacy_position_id\",\"last_actor_id\",\"last_reason\",\"updated_at\" FROM organization_gpo_rules) organization_gpo_rules WHERE company_id=? ORDER BY id"
+        }
+        DRAFT_READ_ASSIGNMENT_VALID => {
+            "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.scope_kind='holding' AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND iam_role_allows(a.role,a.company_id,'people.manage') AND iam_role_allows(a.role,a.company_id,'organization.manage')"
+        }
+        DEPT_AUTH_GUARD_OWNER_POWER => {
+            "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE id=? AND user_id=? AND company_id=? AND role='holding_owner' AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))"
+        }
         _ => return None,
     })
 }
@@ -1930,7 +2059,10 @@ mod tests {
                 continue; // ledger-only, allow-listed-table and closed dynamic IN kinds
             }
             let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
-            assert!(statement.contains('?'), "write must be parameterized: {kind}");
+            assert!(
+                statement.contains('?') || unbound_read_supported(kind),
+                "write must be parameterized: {kind}"
+            );
         }
     }
 
@@ -3675,6 +3807,142 @@ mod tests {
         assert!(owner_statement(WORKSPACE_CHOICE_NODES, &[Value::from(1_i64)]).is_err());
     }
 
+    /// Unbound system reads and owner point reads retired from the remaining
+    /// Organization adapters. The unbound set is planned without a Company;
+    /// the company-bound point reads keep their exact positional values.
+    #[test]
+    fn unbound_system_and_owner_point_reads_are_byte_identical() {
+        const UNBOUND: &[(&str, &str, usize)] = &[
+            (
+                ORG_READ_SYSTEM_BRAND_COMPANIES,
+                "SELECT DISTINCT company_id FROM organization_nodes WHERE kind='company' AND status='active' ORDER BY company_id LIMIT 2",
+                0,
+            ),
+            (
+                ORG_READ_SYSTEM_BRAND_BRANCH,
+                "SELECT company_id,id branch_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'",
+                1,
+            ),
+            (
+                ORG_READ_SYSTEM_COMMERCIAL_COMPANIES,
+                "SELECT id,slug,display_name AS name FROM organization_nodes WHERE kind='company' AND status='active' ORDER BY display_name,id",
+                0,
+            ),
+            (
+                ORG_READ_SYSTEM_COMMERCIAL_USAGE_NODES,
+                "SELECT id,kind,display_name,company_id FROM organization_nodes WHERE kind IN ('company','branch')",
+                0,
+            ),
+            (
+                ORG_READ_SYSTEM_SCHEDULED_DRAFTS,
+                "SELECT id,company_id FROM organization_draft_requests WHERE state IN ('scheduled','waiting_dependency','waiting_approval') ORDER BY effective_at,id LIMIT 100",
+                0,
+            ),
+            (
+                ORG_READ_SYSTEM_DIRECTORY_COMPANY_NODE,
+                "SELECT id AS \"companyId\" FROM organization_nodes\n      WHERE id=? AND kind='company' AND status='active'",
+                1,
+            ),
+            (
+                ORG_READ_SYSTEM_DIRECTORY_POSITION_COMPANY,
+                "SELECT p.company_id AS \"companyId\" FROM organization_positions p\n      JOIN organization_nodes c ON c.id=p.company_id AND c.kind='company' AND c.status='active'\n      WHERE p.id=? AND p.active=1",
+                1,
+            ),
+            (
+                ORG_READ_SYSTEM_DIRECTORY_LEVEL_COMPANY,
+                "SELECT l.company_id AS \"companyId\" FROM staff_levels l\n      JOIN organization_nodes c ON c.id=l.company_id AND c.kind='company' AND c.status='active'\n      WHERE l.id=? AND l.active=1",
+                1,
+            ),
+            (
+                ORG_READ_SYSTEM_DIRECTORY_NODE_COMPANY,
+                "SELECT n.company_id AS \"companyId\" FROM organization_nodes n\n    JOIN organization_nodes c ON c.id=n.company_id AND c.kind='company' AND c.status='active'\n    WHERE n.id=? AND n.status='active' AND (n.kind=? OR (?='branch' AND n.kind='headquarters'))",
+                3,
+            ),
+            (
+                ORG_READ_SYSTEM_BRANCH_COMPANY,
+                "SELECT company_id FROM organization_nodes WHERE id=? AND kind='branch' AND status='active'",
+                1,
+            ),
+            (
+                ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY,
+                "SELECT h.*,l.name level_name,old.name previous_level_name FROM staff_level_history h JOIN staff_levels l ON l.id=h.level_id LEFT JOIN staff_levels old ON old.id=h.previous_level_id WHERE h.engagement_id=? ORDER BY h.created_at DESC",
+                1,
+            ),
+        ];
+        assert_eq!(UNBOUND.len(), 11);
+        for (kind, expected, binds) in UNBOUND {
+            assert!(supported(kind), "kind must be allow listed: {kind}");
+            assert!(unbound_read_supported(kind), "kind must be an unbound read: {kind}");
+            assert!(unbound_statement_supported(kind), "kind must be unbound planned: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(statement, *expected, "SQL must match the retired literal: {kind}");
+            assert_eq!(statement.matches('?').count(), *binds, "kind parameter count: {kind}");
+            let values = vec![Value::from("value"); *binds];
+            assert_eq!(owner_statement(kind, &values).expect("unbound plan").0, *expected);
+            if *binds > 0 {
+                assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
+            }
+        }
+        assert!(!unbound_read_supported(ORG_READ_COMPANY_DISPLAY_NAME));
+        assert!(!unbound_statement_supported(ORG_READ_COMPANY_DISPLAY_NAME));
+
+        const POINTS: &[(&str, &str, usize)] = &[
+            (
+                LIFECYCLE_GUARD_NODE_ACTIVE,
+                "SELECT 1 FROM organization_nodes WHERE company_id=? AND id=? AND kind=? AND status='active'",
+                3,
+            ),
+            (
+                LIFECYCLE_READ_POSITION_PAY,
+                "SELECT pay_group_id,currency,monthly_amount_minor FROM position_pay_defaults WHERE company_id=? AND position_id=? ORDER BY version DESC LIMIT 1",
+                2,
+            ),
+            (
+                STAFF_DEFAULT_CATALOG_PAY,
+                "SELECT d.position_id,d.version,d.pay_group_id,d.currency,d.monthly_amount_minor FROM position_pay_defaults d JOIN organization_positions p ON p.id=d.position_id WHERE d.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) AND d.version=(SELECT max(x.version) FROM position_pay_defaults x WHERE x.company_id=d.company_id AND x.position_id=d.position_id)",
+                5,
+            ),
+            (
+                DRAFT_READ_GPO_POLICIES,
+                "SELECT id,target_kind,target_id,version,revision,active FROM (SELECT \"id\",\"company_id\",\"target_kind\",\"target_id\",\"version\",\"revision\",\"connection_id\",\"gpo_id\",\"user_filter_group_id\",\"computer_target_ou_id\",\"active\",\"directory_config_status\",\"directory_config_error\",\"legacy_position_id\",\"last_actor_id\",\"last_reason\",\"updated_at\" FROM organization_gpo_rules) organization_gpo_rules WHERE company_id=? ORDER BY id",
+                1,
+            ),
+            (
+                DRAFT_READ_ASSIGNMENT_VALID,
+                "SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.id=? AND a.company_id=? AND a.user_id=? AND a.scope_kind='holding' AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND iam_role_allows(a.role,a.company_id,'people.manage') AND iam_role_allows(a.role,a.company_id,'organization.manage')",
+                5,
+            ),
+            (
+                DEPT_AUTH_GUARD_OWNER_POWER,
+                "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE id=? AND user_id=? AND company_id=? AND role='holding_owner' AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))",
+                3,
+            ),
+        ];
+        for (kind, expected, binds) in POINTS {
+            assert!(supported(kind), "kind must be allow listed: {kind}");
+            assert!(!unbound_read_supported(kind), "company point read must stay bound: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            assert_eq!(statement, *expected, "SQL must match the retired literal: {kind}");
+            assert_eq!(statement.matches('?').count(), *binds, "kind parameter count: {kind}");
+        }
+    }
+
+    /// The synchronous TS lock contract is bound byte for byte to this
+    /// registry. A missing or drifted contract entry fails the owner build.
+    #[test]
+    fn synchronous_lock_contract_matches_registry() {
+        let plans: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(include_str!("organization-lock-plans.json"))
+                .expect("organization-lock-plans.json must be valid JSON");
+        assert_eq!(plans.len(), LOCKS.len());
+        for (kind, sql) in plans {
+            let lock = lock_statement(&kind)
+                .unwrap_or_else(|| panic!("contract kind must be registered: {kind}"));
+            assert_eq!(lock.sql, sql, "contract SQL must match the registry: {kind}");
+            assert_eq!(lock.sql.matches('?').count(), lock.bind_count, "{kind}");
+        }
+    }
+
     /// Caller-unit lock plans. Each kind is a fixed LOCK TABLE / FOR
     /// UPDATE / FOR SHARE / advisory statement with a closed bind count; the
     /// holder executes it on its own open unit so lock order is unchanged.
@@ -3740,6 +4008,11 @@ mod tests {
                 ORG_LOCK_FINANCE_STARTER_COMPANY,
                 "SELECT id FROM organization_nodes WHERE id=? AND kind='company' AND status='active' FOR UPDATE",
                 1,
+            ),
+            (
+                ORG_LOCK_LIFECYCLE_POSITION_ROW,
+                "SELECT * FROM organization_positions WHERE company_id=? AND id=? AND active=1 FOR UPDATE",
+                2,
             ),
         ];
         assert_eq!(LOCKS.len(), EXPECTED.len());

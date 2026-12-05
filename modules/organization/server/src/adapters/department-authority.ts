@@ -1,5 +1,4 @@
 import {nativeDepartmentReadPorts}from '@erpx/organization-server/adapters/department-authority-reads';
-import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
 import "server-only";
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -18,7 +17,7 @@ import { authoritySeatHolderGuard } from './organization-read-tail-sources-r48';
 export {appointmentInput,departmentFlowInput} from '@erpx/organization-server/domain/department-authority';
 export type {FlowSelector} from '@erpx/organization-server/domain/department-authority';
 function powerGuard(db:SqlDatabase,key:string,actor:WorkContext,power:string){
-  if(power==="owner")return assertion(db,key,"owner-appointment-power",`EXISTS(SELECT 1 FROM (${identity_accessPlatformSources.assignments}) assignments WHERE id=? AND user_id=? AND company_id=? AND role='holding_owner' AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))`,[actor.assignmentId,actor.userId,actor.companyId]);
+  if(power==="owner")return nativeOrgGuard('dept_auth_guard_owner_power',key,"owner-appointment-power",[actor.assignmentId,actor.userId,actor.companyId],db,actor.companyId);
   return assertion(db,key,"appointment-power",authoritySeatHolderGuard(people_payrollPlatformSources.hr_people,people_payrollPlatformSources.hr_engagements,`scope_id=? AND s.kind=? AND iam_same_person(p.user_id,?,s.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND p.status='active' AND p.merged_into_id IS NULL`),[actor.companyId,actor.companyId,power,actor.userId]);
 }
 

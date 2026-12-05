@@ -6,13 +6,14 @@
 //! actor; composition resolves the current session/authority and runs the
 //! owner executor on one serializable unit with receipt/audit/outbox.
 use crate::adapters::organization_owner_write::{
-    admit_caller_receipt, statement_supported, supported, CallerReceiptEnvelope, OwnerWriteResult,
-    COMMAND_RECEIPT,
+    admit_caller_receipt, owner_statement, statement_supported, supported,
+    unbound_statement_supported, CallerReceiptEnvelope, OwnerWriteResult, COMMAND_RECEIPT,
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -47,6 +48,25 @@ impl OwnerWriteCommand {
     pub fn statement_mode(&self) -> bool {
         self.mode.as_deref() == Some("statement")
     }
+}
+
+/// One unbound statement plan. Only the closed lock and zero-Company system
+/// read kinds are accepted; the route returns SQL text and never executes it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UnboundStatementCommand {
+    pub kind: String,
+    #[serde(default)]
+    pub values: Vec<serde_json::Value>,
+}
+
+fn decode_unbound(raw: serde_json::Value) -> Result<UnboundStatementCommand, BusinessError> {
+    let command: UnboundStatementCommand =
+        serde_json::from_value(raw).map_err(|_| malformed())?;
+    if command.values.len() > 64 || !unbound_statement_supported(&command.kind) {
+        return Err(malformed());
+    }
+    Ok(command)
 }
 
 pub type OwnerWriteFuture<'a> =
@@ -318,6 +338,10 @@ pub fn organization_owner_write_company_router_with_default(
             "/api/v1/companies/{company_id}/organization/owner-write",
             post(write_company),
         )
+        .route(
+            "/api/v1/organization/owner-write-plan",
+            post(plan_unbound_statement),
+        )
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),
             company_targets,
@@ -358,6 +382,27 @@ async fn write_company(
     match result {
         Ok(result) => bounded(serde_json::json!({"data": result})),
         Err(error) => error_response(error),
+    }
+}
+
+/// Plan one allow-listed unbound statement without a Company context. The
+/// route is mounted on the private company router; it returns only owner SQL
+/// and positional values and never touches a database.
+async fn plan_unbound_statement(request: Request) -> Response {
+    let result = async {
+        let command = decode_unbound(bounded_body(request).await?)?;
+        owner_statement(&command.kind, &command.values)
+            .map(|(sql, values)| serde_json::json!({"sql": sql, "values": values}))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({"data": data})),
+        Err(PgTransactionError::Business(error)) => error_response(error),
+        Err(_) => error_response(BusinessError::new(
+            FailureKind::Unavailable,
+            "ORGANIZATION_STATEMENT_UNAVAILABLE",
+            "The native Organization statement plan is unavailable.",
+        )),
     }
 }
 
@@ -430,6 +475,11 @@ mod tests {
         assert!(decode(serde_json::json!({"kind":"org_lock_attachment_read_sources","values":[],"mode":"statement"})).is_ok());
         assert!(decode(serde_json::json!({"kind":"org_lock_attachment_read_sources","values":[]})).is_err());
         assert!(decode(serde_json::json!({"kind":"org_lock_pms_branch_active","values":[],"mode":"statement"})).is_ok());
+        // Unbound planning admits locks and the closed system read set only.
+        assert!(decode_unbound(serde_json::json!({"kind":"org_read_system_commercial_companies","values":[]})).is_ok());
+        assert!(decode_unbound(serde_json::json!({"kind":"org_lock_legacy_authority","values":[]})).is_ok());
+        assert!(decode_unbound(serde_json::json!({"kind":"org_read_company_display_name","values":["company"]})).is_err());
+        assert!(decode_unbound(serde_json::json!({"kind":"org_read_system_commercial_companies","values":[],"mode":"statement"})).is_err());
     }
 
     #[test]
