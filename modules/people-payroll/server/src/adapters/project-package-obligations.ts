@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_LIFECYCLE_COMMAND, ppLockRows } from './pp-lock-tail-r68-native';
 import { ppRd28LifecycleCasesProjectionSql } from './pp-read-tail-r28-sources';
 import { ppRd29PlacementTerminalSql } from './pp-read-tail-r29-sources';
 import {projectWorkerSourceRows,projectWorkerMarkedRows,projectWorkerPlacementRows,projectWorkerPlacementMarkedRows,projectWorkerPlacementTerminalRows} from '@erpx/people-payroll-server/adapters/project-worker-startup-source-sql';
@@ -9,7 +10,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {assertProjectPackageObligationSources,projectPackageSettlementSources as projects} from "@erpx/projects-server/public/package-obligations";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockProjectPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases,command_receipts,audit_events,outbox_events,iam_audit IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockProjectPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await ppLockRows(PP_LOCK_TABLE_LIFECYCLE_COMMAND, [], database, companyId);sources.set(database,companyId);}
 /** References supporting ongoing Project work need a real Company worker.
  * Closed delivery retains the original identifiers even after employment ends. */
 export async function projectPeoplePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){

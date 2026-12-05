@@ -1,5 +1,6 @@
 import 'server-only';
 import {finalPayCancellationValid} from './pp-read-tail-r53-native';
+import {PP_LOCK_TABLE_FINAL_PAY_RUN, PP_LOCK_TABLE_FINAL_PAY_SETTLEMENT, PP_LOCK_TABLE_RECEIPTS, ppLockRows} from './pp-lock-tail-r68-native';
 import { ppRd26CommandReceiptPriorSql } from './pp-read-tail-r26-sources';
 import { payrollFinalPayCancellation } from '@erpx/collaboration-server/public/native/native-payroll-final-pay-cancellation';
 import {randomUUID} from 'node:crypto';
@@ -33,9 +34,9 @@ async function currentAuthority(database:SqlDatabase,actor:WorkContext){requireP
  * source/Finance/authority fence is acquired before the Company advisory read. */
 async function leases(database:SqlDatabase,companyId:string){
  await lockPackageSettlementSources(database);
- await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();
- await database.prepare('LOCK TABLE hr_payroll_runs,hr_payroll_final_pay_preparations,hr_payroll_final_pay_events,people_lifecycle_cases,people_preparation_tasks,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE').run();
- await database.prepare('LOCK TABLE hr_engagements,hr_payroll_items,hr_payroll_postings,hr_issued_payslips,hr_payment_batches,hr_payroll_deduction_consumptions,hr_payroll_corrections IN SHARE MODE').run();
+ await ppLockRows(PP_LOCK_TABLE_RECEIPTS, [], database, companyId);
+ await ppLockRows(PP_LOCK_TABLE_FINAL_PAY_RUN, [], database, companyId);
+ await ppLockRows(PP_LOCK_TABLE_FINAL_PAY_SETTLEMENT, [], database, companyId);
  await database.batch([...payrollFinalPayCancellationFinanceSourceLocks(database),...recordAttachmentVersionSourceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
 }

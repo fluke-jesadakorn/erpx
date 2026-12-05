@@ -93,7 +93,7 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
   test('lock-bearing reads in touched owners remain untouched', () => {
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE');
-    expect(src('project-package-obligations.ts')).toContain('LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases');
+    expect(src('project-package-obligations.ts')).toContain('PP_LOCK_TABLE_LIFECYCLE_COMMAND');
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
   });
@@ -111,6 +111,6 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1432);
-    expect(total).toBe(881);
+    expect(total).toBe(867);
   });
 });

@@ -46,7 +46,7 @@ describe('People Payroll employees/leave/expense writers stay native-owned', () 
   });
 
   test('lock-bearing reads in the slice remain at the caller', () => {
-    expect(src('leave.ts')).toContain('SELECT id FROM leave_requests WHERE id=? AND company_id=? FOR UPDATE');
+    expect(src('leave.ts')).toContain('PP_LOCK_LEAVE_REQUEST_ROW');
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
   });
 });

@@ -1,4 +1,5 @@
 import 'server-only';
+import {PP_LOCK_TABLE_PROJECT_STARTUP, ppLockRows} from './pp-lock-tail-r68-native';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -37,7 +38,7 @@ export async function projectWorkerSourceLocks(database:SqlDatabase,writer=false
  await database.prepare(`LOCK TABLE command_receipts IN ${writer?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`).run();
  await database.prepare(`LOCK TABLE hr_people,hr_engagements,employees,people_lifecycle_cases,people_preparation_tasks,staff_notifications,audit_events,outbox_events,iam_audit IN ${writer?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`).run();
  await database.batch(projectWorkerOrganizationSourceLocks(database,writer));
- await database.prepare('LOCK TABLE people_lifecycle_settings,people_access_packages,people_package_revisions,people_position_packages,people_lifecycle_grants,people_applied_packages,people_access_cutoffs,people_provision_operations,people_provision_grants,hr_compensation_revisions,hr_pay_groups,leave_policy_assignments,leave_policy_versions,leave_policy_rules,leave_types IN SHARE MODE').run();
+ await ppLockRows(PP_LOCK_TABLE_PROJECT_STARTUP, [], database);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
 }
 export async function projectWorkerSchemaAvailable(database:SqlDatabase,consumer:WorkerStartupConsumer='projects'){const policy=workerStartupSourcePolicy(consumer);return !!await database.prepare('SELECT to_regclass(?) IS NOT NULL AND to_regclass(?) IS NOT NULL ready').bind(policy.starterTable,policy.placementTable).first<boolean>('ready');}

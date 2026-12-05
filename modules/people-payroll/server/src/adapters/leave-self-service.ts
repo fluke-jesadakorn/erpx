@@ -1,4 +1,5 @@
 import {ppRd61HolidayCalendarsByCompanySql} from './pp-read-tail-r61-sources';
+import {PP_LOCK_ENGAGEMENT_ROW, PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW, PP_LOCK_LEAVE_REQUEST_OWNED_ROW, ppLockFirst} from './pp-lock-tail-r68-native';
 import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {ppRd38SinglePredTail} from './pp-read-tail-r38-sources';
 import {ppRd36ThreePred} from './pp-read-tail-r36-sources';
@@ -103,13 +104,13 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 legal_name: string;
             }>(database, "SELECT user_id,legal_name FROM hr_people WHERE company_id=? AND user_id=ANY(?::text[])", companyId, value);
         },
-        readSaveSelfServiceLeaveEffect(engagement_id: string) { return database.prepare('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE').bind(engagement_id).first(); },
+        readSaveSelfServiceLeaveEffect(engagement_id: string) { return ppLockFirst(PP_LOCK_ENGAGEMENT_ROW, [engagement_id], database); },
         readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string) {
-            return database.prepare('SELECT * FROM leave_requests WHERE id=? AND company_id=? AND created_by=? FOR UPDATE').bind(id, companyId, userId).first<{
+            return ppLockFirst<{
                 version: number;
                 state: string;
                 engagement_id: string;
-            }>();
+            }>(PP_LOCK_LEAVE_REQUEST_OWNED_ROW, [id, companyId, userId], database, companyId);
         },
         readSaveSelfServiceLeaveEmployee(...args) { return leaveEmployeeFacts(database).readSaveSelfServiceLeaveEmployee(...args); },
         stageSaveSelfServiceLeaveEffect(...args) { return leaveEmployeeFacts(database).stageSaveSelfServiceLeaveEffect(...args); },
@@ -154,10 +155,10 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         readAdministerLeaveEffect6(policyVersionId: string, companyId: string) { return database.prepare(ppRd27IdByIdCompanySql('leave_policy_versions')).bind(policyVersionId, companyId).first(); },
         stageAdministerLeaveEffect7(id: string, companyId: string, engagementId: string, policyVersionId: string, calendarId: string | null, effectiveFrom: string, effectiveTo: string | null, userId: string, now: number, engagementId2: string, companyId2: string) { return nativePpStatement('leave_ss_stmt_12').bind(id, companyId, engagementId, policyVersionId, calendarId, effectiveFrom, effectiveTo, userId, now, engagementId2, companyId2); },
         readAdministerLeaveRow(id: string, companyId: string) {
-            return database.prepare('SELECT effective_from,version FROM leave_policy_assignments WHERE id=? AND company_id=? FOR UPDATE').bind(id, companyId).first<{
+            return ppLockFirst<{
                 effective_from: string;
                 version: number;
-            }>();
+            }>(PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW, [id, companyId], database, companyId);
         },
         stageAdministerLeaveEffect8(effectiveTo: string, id: string, companyId: string) { return nativePpStatement('leave_ss_stmt_13').bind(effectiveTo, id, companyId); },
         stageAdministerLeaveEffect9(id: string, companyId: string, engagementId: string, leaveTypeId: string, units: number, effectiveDate: string, key: string, note: string, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_14').bind(id, companyId, engagementId, leaveTypeId, units, effectiveDate, key, note, userId, now); },

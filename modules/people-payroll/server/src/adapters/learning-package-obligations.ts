@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_LIFECYCLE_COMMAND, ppLockRows } from './pp-lock-tail-r68-native';
 import { ppRd28LifecycleCasesProjectionSql } from './pp-read-tail-r28-sources';
 import { ppRd29PlacementTerminalSql } from './pp-read-tail-r29-sources';
 import {learningWorkerSourceRows,learningWorkerMarkedRows,learningWorkerPlacementRows,learningWorkerPlacementMarkedRows,projectWorkerPlacementTerminalRows} from '@erpx/people-payroll-server/adapters/project-worker-startup-source-sql';
@@ -13,7 +14,7 @@ type Input={companyId:string;packageId:string;packageVersion:number;moduleId:str
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockLearningPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
- await database.prepare("LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases,command_receipts,audit_events,outbox_events,iam_audit IN SHARE MODE").run();
+ await ppLockRows(PP_LOCK_TABLE_LIFECYCLE_COMMAND, [], database, companyId);
  sources.set(database,companyId);
 }
 /** The issued certificate delivers the minimal learner reference. It does not

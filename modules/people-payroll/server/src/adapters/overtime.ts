@@ -1,4 +1,5 @@
 import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
+import {PP_LOCK_OVERTIME_ENGAGEMENT_ROW, PP_LOCK_OVERTIME_REQUEST_ROW, ppLockFirst} from './pp-lock-tail-r68-native';
 import {
     overtimeEligibility,
     overtimeOverlap,
@@ -65,7 +66,7 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
             }>();
         },
         stageCreateOvertimeEffect(id: string, companyId: string, engagement_id: string, person_id: string, branch_id: string | null, department_id: string | null, userId: string, mode: "advance" | "retrospective", timezone: string, startLocal: string, endLocal: string, startsAt: number, endsAt: number, breakMinutes: number, minutes: number, reason: string, lateExplanation: string, rosterShiftId: string | null, now: number, now2: number) { return nativePpStatement('pp_overtime_stmt_1').bind(id, companyId, engagement_id, person_id, branch_id, department_id, userId, mode, timezone, startLocal, endLocal, startsAt, endsAt, breakMinutes, minutes, reason, lateExplanation, rosterShiftId, now, now2); },
-        readCommandOvertimeEffect(id: string, companyId: string) { return database.prepare('SELECT id FROM overtime_requests WHERE id=? AND company_id=? FOR UPDATE').bind(id, companyId).first(); },
+        readCommandOvertimeEffect(id: string, companyId: string) { return ppLockFirst(PP_LOCK_OVERTIME_REQUEST_ROW, [id, companyId], database, companyId); },
         readCommandOvertimeRecord(id: string, companyId: string) { return overtimeRecord<OvertimeRow>(database, id, companyId).then(result => result.results[0] ?? null); },
         readCommandOvertimeSets(...args) { return overtimeEvidenceFacts(database).readCommandOvertimeSets(...args); },
         stageCommandOvertimeEffect(startLocal: string, endLocal: string, timezone: string, startsAt: number, endsAt: number, breakMinutes: number, minutes: number, reason: string, lateExplanation: string, rosterShiftId: string | null, id: string) { return nativePpStatement('pp_overtime_stmt_2').bind(startLocal, endLocal, timezone, startsAt, endsAt, breakMinutes, minutes, reason, lateExplanation, rosterShiftId, id); },
@@ -74,7 +75,7 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
         stageCommandOvertimeEffect3(value: string, id: string, companyId: string, engagement_id: string, version: number, value2: string, minutes: number, timezone: string, userId: string, now: number) { return nativePpStatement('pp_overtime_stmt_4').bind(value, id, companyId, engagement_id, version, value2, minutes, timezone, userId, now); },
         stageCommandOvertimeEffect4(note: string, id: string) { return nativePpStatement('pp_overtime_stmt_5').bind(note, id); },
         stageCommandOvertimeEffect5(state: string, version: number, now: number, id: string) { return nativePpStatement('pp_overtime_stmt_6').bind(state, version, now, id); },
-        readSetOvertimeEligibilityEffect(engagementId: string, companyId: string) { return database.prepare('SELECT id FROM hr_engagements WHERE id=? AND company_id=? FOR UPDATE').bind(engagementId, companyId).first(); },
+        readSetOvertimeEligibilityEffect(engagementId: string, companyId: string) { return ppLockFirst(PP_LOCK_OVERTIME_ENGAGEMENT_ROW, [engagementId, companyId], database, companyId); },
         readSetOvertimeEligibilityCurrent(companyId: string, engagementId: string) {
             return database.prepare(ppRd32TwoColProjection("version","overtime_eligibility","company_id","engagement_id")).bind(companyId, engagementId).first<{
                 version: number;

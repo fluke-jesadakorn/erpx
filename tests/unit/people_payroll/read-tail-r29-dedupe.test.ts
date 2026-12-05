@@ -89,7 +89,7 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
   });
 
   test('lock-bearing reads in touched owners remain untouched', () => {
-    expect(src('project-package-obligations.ts')).toContain('LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases');
+    expect(src('project-package-obligations.ts')).toContain('PP_LOCK_TABLE_LIFECYCLE_COMMAND');
     expect(src('payroll-readiness.ts')).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
     expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
   });

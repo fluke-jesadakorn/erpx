@@ -461,9 +461,9 @@ export function nativePpGuard(kind: string, key: string, step: string, values: r
   return statement;
 }
 
-/** Owner-planned caller-unit lock. The Rust lock route returns the fixed
- * SELECT ... FOR UPDATE/SHARE statement; this descriptor executes it on the
- * caller's already-open unit. */
+/** Owner-planned caller-unit lock or transaction wrapper. The Rust lock route
+ * returns the fixed statement; this descriptor executes it on the caller's
+ * already-open unit. */
 export function nativePpLock(
   kind: string,
   values: readonly unknown[],

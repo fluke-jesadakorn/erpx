@@ -1,8 +1,10 @@
-//! Owner-owned caller-unit lock statements for People Payroll.
+//! Owner-owned caller-unit lock and transaction statements for People Payroll.
 //!
-//! A lock kind is a fixed `SELECT ... FOR UPDATE/SHARE` statement. The axum
-//! route returns it for the caller to execute on its already-open unit; no SQL
-//! is accepted from the wire and no lock is opened on a server transaction.
+//! A kind is a fixed row lock (`SELECT ... FOR UPDATE/SHARE`), a fixed
+//! `LOCK TABLE ... MODE`, or an exact `BEGIN`/`COMMIT`/`ROLLBACK` wrapper. The
+//! axum route returns it for the caller to execute on its already-open unit;
+//! no SQL is accepted from the wire and no lock is opened on a server
+//! transaction.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NativeLockStatement {
@@ -37,6 +39,37 @@ pub const PP_LOCK_TECH_GRANT: &str = "pp_lock_tech_grant";
 pub const PP_LOCK_TECH_OPERATION: &str = "pp_lock_tech_operation";
 pub const PP_LOCK_TECH_PLACEMENT: &str = "pp_lock_tech_placement";
 pub const PP_LOCK_TECH_RETRY_OPERATION: &str = "pp_lock_tech_retry_operation";
+
+pub const PP_LOCK_LEAVE_REQUEST_ROW: &str = "pp_lock_leave_request_row";
+pub const PP_LOCK_EXPENSE_ROW: &str = "pp_lock_expense_row";
+pub const PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW: &str = "pp_lock_expense_payment_draft_row";
+pub const PP_LOCK_LEAVE_REQUEST_OWNED_ROW: &str = "pp_lock_leave_request_owned_row";
+pub const PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW: &str = "pp_lock_leave_policy_assignment_row";
+pub const PP_LOCK_OVERTIME_REQUEST_ROW: &str = "pp_lock_overtime_request_row";
+pub const PP_LOCK_OVERTIME_ENGAGEMENT_ROW: &str = "pp_lock_overtime_engagement_row";
+pub const PP_LOCK_PAYROLL_BATCH_SHARE: &str = "pp_lock_payroll_batch_share";
+pub const PP_LOCK_PAYROLL_RUN_COMPANY_ROW: &str = "pp_lock_payroll_run_company_row";
+
+pub const PP_LOCK_TABLE_PAYROLL_ADDON: &str = "pp_lock_table_payroll_addon";
+pub const PP_LOCK_TABLE_BENEFIT_PAYROLL: &str = "pp_lock_table_benefit_payroll";
+pub const PP_LOCK_TABLE_EXPENSE_APPROVAL: &str = "pp_lock_table_expense_approval";
+pub const PP_LOCK_TABLE_EXPENSE_RECORD: &str = "pp_lock_table_expense_record";
+pub const PP_LOCK_TABLE_FINAL_PAY_TERMINAL: &str = "pp_lock_table_final_pay_terminal";
+pub const PP_LOCK_TABLE_RECEIPTS: &str = "pp_lock_table_receipts";
+pub const PP_LOCK_TABLE_FINAL_PAY_RUN: &str = "pp_lock_table_final_pay_run";
+pub const PP_LOCK_TABLE_FINAL_PAY_SETTLEMENT: &str = "pp_lock_table_final_pay_settlement";
+pub const PP_LOCK_TABLE_LIFECYCLE_COMMAND: &str = "pp_lock_table_lifecycle_command";
+pub const PP_LOCK_TABLE_LEGACY_ACCESS: &str = "pp_lock_table_legacy_access";
+pub const PP_LOCK_TABLE_PACKAGE_OBLIGATION: &str = "pp_lock_table_package_obligation";
+pub const PP_LOCK_TABLE_RECEIPTS_READ: &str = "pp_lock_table_receipts_read";
+pub const PP_LOCK_TABLE_PROJECT_STARTUP: &str = "pp_lock_table_project_startup";
+pub const PP_LOCK_TABLE_QUEUED_AUTHORITY: &str = "pp_lock_table_queued_authority";
+pub const PP_LOCK_TABLE_TALENT_PACKAGE: &str = "pp_lock_table_talent_package";
+
+pub const PP_TX_SERIALIZABLE_BEGIN: &str = "pp_tx_serializable_begin";
+pub const PP_TX_REPEATABLE_READ_BEGIN: &str = "pp_tx_repeatable_read_begin";
+pub const PP_TX_COMMIT: &str = "pp_tx_commit";
+pub const PP_TX_ROLLBACK: &str = "pp_tx_rollback";
 
 pub const PP_LOCK_ROSTER_ASSIGNMENTS: &str = "pp_lock_roster_assignments";
 pub const PP_LOCK_ROSTER_PERSON: &str = "pp_lock_roster_person";
@@ -203,6 +236,146 @@ const LOCKS: &[NativeLockStatement] = &[
         sql: "SELECT * FROM people_provision_operations WHERE id=? AND company_id=? FOR UPDATE",
         bind_count: 2,
     },
+    NativeLockStatement {
+        kind: PP_LOCK_LEAVE_REQUEST_ROW,
+        sql: "SELECT id FROM leave_requests WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_EXPENSE_ROW,
+        sql: "SELECT id FROM finance_expenses WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW,
+        sql: "SELECT id FROM expense_payment_drafts WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_LEAVE_REQUEST_OWNED_ROW,
+        sql: "SELECT * FROM leave_requests WHERE id=? AND company_id=? AND created_by=? FOR UPDATE",
+        bind_count: 3,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_LEAVE_POLICY_ASSIGNMENT_ROW,
+        sql: "SELECT effective_from,version FROM leave_policy_assignments WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_OVERTIME_REQUEST_ROW,
+        sql: "SELECT id FROM overtime_requests WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_OVERTIME_ENGAGEMENT_ROW,
+        sql: "SELECT id FROM hr_engagements WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_PAYROLL_BATCH_SHARE,
+        sql: "SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=? FOR SHARE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_PAYROLL_RUN_COMPANY_ROW,
+        sql: "SELECT id FROM hr_payroll_runs WHERE id=? AND company_id=? FOR UPDATE",
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_PAYROLL_ADDON,
+        sql: "LOCK TABLE command_receipts,hr_people,hr_engagements,hr_pay_groups,\n hr_payroll_runs,hr_payroll_items,hr_payroll_postings,hr_payroll_run_cancellations,\n hr_payroll_corrections,hr_payroll_correction_events,hr_payroll_advances,hr_payroll_advance_repayments,hr_payroll_advance_events,\n hr_payroll_recoveries,hr_payroll_recovery_events,hr_payroll_deduction_consumptions,\n hr_payroll_adjustments,hr_payroll_adjustment_revisions,hr_payroll_adjustment_time_claims,\n hr_payroll_final_pay_preparations,hr_payroll_final_pay_events,people_lifecycle_cases,people_preparation_tasks,\n hr_payroll_account_mappings,hr_payment_batches,hr_payment_batch_items,hr_payment_batch_exports,\n hr_payroll_payment_settlements,hr_payroll_statutory_remittances,\n finance_expenses,expense_decisions,expense_payment_drafts,expense_ai_proposals,expense_ai_usage IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_BENEFIT_PAYROLL,
+        sql: "LOCK TABLE hr_people,hr_engagements,hr_payroll_runs,hr_payroll_items,hr_payroll_postings IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_EXPENSE_APPROVAL,
+        sql: "LOCK TABLE command_receipts,approval_instances IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_EXPENSE_RECORD,
+        sql: "LOCK TABLE command_receipts,workspace_records,finance_expenses,expense_payment_drafts,approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_FINAL_PAY_TERMINAL,
+        sql: "LOCK TABLE command_receipts,hr_payroll_final_pay_events,hr_issued_payslips,hr_payroll_deduction_consumptions,audit_events,outbox_events IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_RECEIPTS,
+        sql: "LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_FINAL_PAY_RUN,
+        sql: "LOCK TABLE hr_payroll_runs,hr_payroll_final_pay_preparations,hr_payroll_final_pay_events,people_lifecycle_cases,people_preparation_tasks,audit_events,outbox_events IN SHARE ROW EXCLUSIVE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_FINAL_PAY_SETTLEMENT,
+        sql: "LOCK TABLE hr_engagements,hr_payroll_items,hr_payroll_postings,hr_issued_payslips,hr_payment_batches,hr_payroll_deduction_consumptions,hr_payroll_corrections IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_LIFECYCLE_COMMAND,
+        sql: "LOCK TABLE hr_people,hr_engagements,people_lifecycle_cases,command_receipts,audit_events,outbox_events,iam_audit IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_LEGACY_ACCESS,
+        sql: "LOCK TABLE hr_people,hr_engagements,people_access_cutoffs,people_lifecycle_cases,people_lifecycle_grants,\n    people_package_revisions,people_applied_packages,people_provision_operations,people_provision_grants IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_PACKAGE_OBLIGATION,
+        sql: "LOCK TABLE hr_people,hr_engagements,hr_compensation_revisions,people_lifecycle_cases,people_preparation_tasks,\n people_lifecycle_grants,people_access_cutoffs,people_roster_weeks,people_roster_shifts,people_roster_assignments,people_roster_requests,\n hr_time_entries,leave_requests,leave_day_segments,leave_balance_entries,leave_cancellation_reviews,leave_types,leave_policy_versions,\n leave_policy_rules,leave_policy_assignments,leave_holiday_calendars,leave_holidays,overtime_requests,overtime_eligibility,overtime_payroll_handoffs,\n hr_pay_groups,hr_payroll_runs,hr_payroll_items,hr_payroll_postings,hr_payment_batches,hr_payment_batch_items,\n hr_payroll_payment_settlements,hr_payroll_statutory_remittances,hr_payroll_corrections,hr_payroll_final_pay_preparations,\n hr_payroll_advances,hr_payroll_advance_repayments,hr_payroll_recoveries,hr_payroll_account_mappings,\n hr_evaluation_assessments,hr_evaluation_compensation_drafts,hr_evaluation_ai_jobs,command_receipts IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_RECEIPTS_READ,
+        sql: "LOCK TABLE command_receipts IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_PROJECT_STARTUP,
+        sql: "LOCK TABLE people_lifecycle_settings,people_access_packages,people_package_revisions,people_position_packages,people_lifecycle_grants,people_applied_packages,people_access_cutoffs,people_provision_operations,people_provision_grants,hr_compensation_revisions,hr_pay_groups,leave_policy_assignments,leave_policy_versions,leave_policy_rules,leave_types IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_QUEUED_AUTHORITY,
+        sql: "LOCK TABLE hr_people,hr_engagements,people_access_cutoffs,people_lifecycle_cases,people_lifecycle_grants,people_package_revisions,people_applied_packages,people_provision_operations,people_provision_grants IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_TABLE_TALENT_PACKAGE,
+        sql: "LOCK TABLE hr_people,hr_engagements,hr_compensation_revisions,hr_pay_groups,command_receipts IN SHARE MODE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_TX_SERIALIZABLE_BEGIN,
+        sql: "BEGIN ISOLATION LEVEL SERIALIZABLE",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_TX_REPEATABLE_READ_BEGIN,
+        sql: "BEGIN ISOLATION LEVEL REPEATABLE READ",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_TX_COMMIT,
+        sql: "COMMIT",
+        bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_TX_ROLLBACK,
+        sql: "ROLLBACK",
+        bind_count: 0,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -214,14 +387,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn locks_are_bounded_caller_unit_selects() {
-        assert_eq!(LOCKS.len(), 31);
+    fn locks_are_bounded_caller_unit_statements() {
+        assert_eq!(LOCKS.len(), 59);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
-            assert!(upper.starts_with("SELECT "));
-            assert!(upper.contains("FOR UPDATE") || upper.contains("FOR SHARE") || upper.contains("PG_ADVISORY_XACT_LOCK") || upper.contains("PG_TRY_ADVISORY_XACT_LOCK"));
+            let select_lock = upper.starts_with("SELECT ")
+                && (upper.contains("FOR UPDATE")
+                    || upper.contains("FOR SHARE")
+                    || upper.contains("PG_ADVISORY_XACT_LOCK")
+                    || upper.contains("PG_TRY_ADVISORY_XACT_LOCK"));
+            let table_lock = upper.starts_with("LOCK TABLE ") && upper.ends_with(" MODE");
+            let transaction = matches!(
+                upper.as_str(),
+                "BEGIN ISOLATION LEVEL SERIALIZABLE"
+                    | "BEGIN ISOLATION LEVEL REPEATABLE READ"
+                    | "COMMIT"
+                    | "ROLLBACK"
+            );
+            assert!(select_lock || table_lock || transaction, "{}", lock.kind);
             assert!(!upper.contains("INSERT"));
             assert!(!upper.contains("DELETE"));
+            assert!(!lock.sql.contains(';'));
             assert_eq!(lock.sql.matches('?').count(), lock.bind_count);
             assert_eq!(lock_statement(lock.kind).map(|item| item.kind), Some(lock.kind));
         }

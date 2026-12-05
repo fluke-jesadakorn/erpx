@@ -1,5 +1,6 @@
 import "server-only";
 import {commandReceiptPrior} from './pp-read-tail-r53-native';
+import {PP_LOCK_PAYROLL_BATCH_SHARE, ppLockFirst} from './pp-lock-tail-r68-native';
 import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
 import { randomUUID } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -94,7 +95,7 @@ export async function withPayrollPaymentCommand<Result>(actor: WorkContext, batc
   if (!isTransactionalSqlDatabase(owner)) throw new ApiError(503, "PAYROLL_TRANSACTION_REQUIRED", "Payment source decisions require PostgreSQL transactions.");
   return owner.transaction(async transaction => {
     await transaction.batch(companyPurchaseReadLocks(transaction, actor.companyId));
-    const source = await transaction.prepare("SELECT source_type,source_id FROM hr_payment_batches WHERE id=? AND company_id=? FOR SHARE").bind(batchId, actor.companyId).first<{source_type:string;source_id:string}>();
+    const source = await ppLockFirst<{source_type:string;source_id:string}>(PP_LOCK_PAYROLL_BATCH_SHARE, [batchId, actor.companyId], transaction, actor.companyId);
     const result = source?.source_type === "payroll" ? await withPayrollPurchasedCommand(actor, command, run, transaction) : await run(transaction);
     await flushFinanceDeferredEffects(transaction);
     const current = await transaction.prepare(ppRd32TwoColProjection('source_type,source_id', 'hr_payment_batches', 'id', 'company_id')).bind(batchId, actor.companyId).first();

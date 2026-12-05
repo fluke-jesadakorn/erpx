@@ -137,6 +137,6 @@ describe('People Payroll r65 payroll-settings native read family', () => {
     walk(root);
     const total = files.reduce((n, path) => n + (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1137);
-    expect(total).toBe(881);
+    expect(total).toBe(867);
   });
 });

@@ -390,7 +390,7 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(jobs).toContain('PP_LOCK_LIFECYCLE_WORKER_TRY');
     expect(jobs).toContain('PP_LOCK_LIFECYCLE_SCHEDULED_CLAIM');
     expect(jobs).toContain('PP_LOCK_LIFECYCLE_CASE_CLAIM');
-    expect(jobs).toContain("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    expect(jobs).toContain('PP_TX_SERIALIZABLE_BEGIN');
   });
 
   test('the r26 statutory, overtime and readiness callers keep no retired SQL', () => {
@@ -420,7 +420,7 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(overtime).toContain('overtimeRecord<OvertimeRow>(database, id, companyId)');
     expect(overtime).toContain('overtimeTimeConflict<Record<string, unknown>>(database');
     expect(overtime).toContain('participantSql');
-    expect(overtime).toContain('FOR UPDATE');
+    expect(overtime).toContain('PP_LOCK_OVERTIME_REQUEST_ROW');
 
     const readiness = src('payroll-readiness.ts');
     for (const literal of [PENDING_TIME, CONTRACTORS]) expect(readiness).not.toContain(literal);

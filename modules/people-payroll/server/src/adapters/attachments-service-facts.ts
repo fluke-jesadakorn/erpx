@@ -1,4 +1,5 @@
 import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { PP_LOCK_LEAVE_REQUEST_ROW, ppLockFirst } from './pp-lock-tail-r68-native';
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -42,13 +43,13 @@ export function attachmentServicePeoplePayrollFacts(db: SqlDatabase) {
         readLeaveRequests4: (facts: {
             targetId: string;
             companyId: string;
-        }) => { return db.prepare("SELECT id FROM leave_requests WHERE id=? AND company_id=? FOR UPDATE").bind(facts.targetId, facts.companyId).first<{
+        }) => { return ppLockFirst<{
             id: string;
-        }>(); },
+        }>(PP_LOCK_LEAVE_REQUEST_ROW, [facts.targetId, facts.companyId], db, facts.companyId); },
         readLeaveRequests132: (facts: {
             target_id: string;
             company_id: string;
-        }) => { return db.prepare("SELECT id FROM leave_requests WHERE id=? AND company_id=? FOR UPDATE").bind(facts.target_id, facts.company_id).first<{
+        }) => { return ppLockFirst<{
             id: string;
-        }>(); } };
+        }>(PP_LOCK_LEAVE_REQUEST_ROW, [facts.target_id, facts.company_id], db, facts.company_id); } };
 }

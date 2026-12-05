@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_PACKAGE_OBLIGATION, ppLockRows } from './pp-lock-tail-r68-native';
 import { PP_RD29_FINAL_PAY_TERMINAL_SQL } from './pp-read-tail-r29-sources';
 import { PP_RD20_PAYROLL_RUNS_SQL, PP_RD20_PAYROLL_POSTINGS_SQL, PP_RD20_STATUTORY_REMITTANCES_SQL, PP_RD20_PAYROLL_ITEMS_SQL, PP_RD20_PAYMENT_BATCHES_SQL, PP_RD20_PAYMENT_BATCH_ITEMS_SQL, PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL, PP_RD20_PAYROLL_RECOVERIES_SQL, PP_RD20_PAYROLL_ADVANCES_SQL, PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL } from './pp-read-tail-r20-sources';
 import {PP_RD15_PEOPLE_SNAPSHOT_SQL} from './pp-read-tail-r15-sources';
@@ -26,14 +27,7 @@ export const peoplePackageSettlementSources={
 export async function lockPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
  await finalPayCancellationTerminalSourceReadLocks(database);
- await database.prepare(`LOCK TABLE hr_people,hr_engagements,hr_compensation_revisions,people_lifecycle_cases,people_preparation_tasks,
- people_lifecycle_grants,people_access_cutoffs,people_roster_weeks,people_roster_shifts,people_roster_assignments,people_roster_requests,
- hr_time_entries,leave_requests,leave_day_segments,leave_balance_entries,leave_cancellation_reviews,leave_types,leave_policy_versions,
- leave_policy_rules,leave_policy_assignments,leave_holiday_calendars,leave_holidays,overtime_requests,overtime_eligibility,overtime_payroll_handoffs,
- hr_pay_groups,hr_payroll_runs,hr_payroll_items,hr_payroll_postings,hr_payment_batches,hr_payment_batch_items,
- hr_payroll_payment_settlements,hr_payroll_statutory_remittances,hr_payroll_corrections,hr_payroll_final_pay_preparations,
- hr_payroll_advances,hr_payroll_advance_repayments,hr_payroll_recoveries,hr_payroll_account_mappings,
- hr_evaluation_assessments,hr_evaluation_compensation_drafts,hr_evaluation_ai_jobs,command_receipts IN SHARE MODE`).run();
+ await ppLockRows(PP_LOCK_TABLE_PACKAGE_OBLIGATION, [], database, companyId);
  await database.batch(peoplePackageReviewSourceReadLocks(database));sources.set(database,companyId);
 }
 export function assertPeoplePackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error("PEOPLE_PACKAGE_OBLIGATION_SOURCE_REQUIRED");}

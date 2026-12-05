@@ -1,5 +1,6 @@
 import {ppRd37IdVersionInGuard} from './pp-read-tail-r37-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpLock, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { PP_LOCK_LEAVE_REQUEST_ROW } from './pp-lock-tail-r68-native';
 import { PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import{nativeLeaveReadRepository,getLeave}from '@erpx/people-payroll-server/adapters/leave-read';
@@ -72,8 +73,7 @@ function application(provided?: SqlDatabase) {
         guard16(...args) { return leaveReviewEvidenceFacts(database).guard16(...args); },
         stageDecideEvidenceManifestStep(...args) { return leaveReviewEvidence(database).stageDecideEvidenceManifestStep(...args); },
         stageDecideEffect(id: string, company_id: string) {
-            return database.prepare("SELECT id FROM leave_requests WHERE id=? AND company_id=? FOR UPDATE")
-                .bind(id, company_id);
+            return nativePpLock(PP_LOCK_LEAVE_REQUEST_ROW, [id, company_id]);
         },
         stageDecideEffect2(state: "pending_approval" | "approved" | "rejected", note: string, userId: string, value: 0 | 1, key: string, now: number, id: string) {
             return nativePpStatement('pp_leave_stmt_2')

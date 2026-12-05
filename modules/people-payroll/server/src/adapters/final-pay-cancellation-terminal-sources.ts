@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_FINAL_PAY_TERMINAL, ppLockRows } from './pp-lock-tail-r68-native';
 import 'server-only';
 import {recordAttachmentVersionSteps,recordAttachmentVersionSourceReadLocks} from '@erpx/files-server/public/record-version-receipts';
 import {payrollFinalPayCancellationJournalSources,payrollFinalPayCancellationFinanceSourceLocks} from '@erpx/finance-server/public/payroll-final-pay-cancellation-sources';
@@ -63,7 +64,7 @@ export const finalPayCancellationTerminalRows=`WITH candidates AS MATERIALIZED(
  AND binding.company_id=candidate.company_id AND binding.target_type='payroll_final_pay' AND binding.target_id=candidate.preparation_id WHERE binding.next_version<=candidate.version)
  SELECT 1 FROM versions WHERE version=candidate.version)) SELECT * FROM settled`;
 export async function finalPayCancellationTerminalSourceReadLocks(database:SqlDatabase){
- await database.prepare('LOCK TABLE command_receipts,hr_payroll_final_pay_events,hr_issued_payslips,hr_payroll_deduction_consumptions,audit_events,outbox_events IN SHARE MODE').run();
+ await ppLockRows(PP_LOCK_TABLE_FINAL_PAY_TERMINAL, [], database);
  await database.batch([...recordAttachmentVersionSourceReadLocks(database),...payrollFinalPayCancellationFinanceSourceLocks(database)]);
 }
 export async function finalPayCancellationTerminal(database:SqlDatabase,companyId:string,preparationId:string){return !!await database.prepare(`${PP_RD21_SCOPE_COMPANY_SQL}) SELECT 1 FROM (${finalPayCancellationTerminalRows}) terminal WHERE terminal.preparation_id=? AND terminal.company_id=?`).bind(companyId,preparationId,companyId).first();}

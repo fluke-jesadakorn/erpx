@@ -105,8 +105,8 @@ describe('People Payroll read-tail r52 dedupe', () => {
     expect(helper).not.toMatch(/FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
     expect(helper).toContain('expensePaymentCancellations');
     expect(helper).toContain('expensePaymentTreasurySql');
-    expect(src('expense-payment-cancellation.ts')).toContain('SELECT id FROM finance_expenses WHERE id=? AND company_id=? FOR UPDATE');
-    expect(src('expense-payment-cancellation.ts')).toContain('SELECT id FROM expense_payment_drafts WHERE id=? AND company_id=? FOR UPDATE');
+    expect(src('expense-payment-cancellation.ts')).toContain('PP_LOCK_EXPENSE_ROW');
+    expect(src('expense-payment-cancellation.ts')).toContain('PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW');
     expect(src('payroll-adjustments.ts')).toContain('SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE');
     expect(src('payroll-adjustments.ts')).toContain('SELECT id FROM hr_payroll_runs WHERE id=? FOR UPDATE');
     expect(src('payroll-adjustments.ts')).toContain('FOR SHARE');
@@ -130,6 +130,6 @@ describe('People Payroll read-tail r52 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1224);
-    expect(total).toBe(881);
+    expect(total).toBe(867);
   });
 });

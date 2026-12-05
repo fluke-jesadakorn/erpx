@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_TALENT_PACKAGE, ppLockRows } from './pp-lock-tail-r68-native';
 import "server-only";
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -7,7 +8,7 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/co
 import {assertTalentPackageObligationSources,talentPackageSettlementSources as talent} from "@erpx/talent-server/public/package-obligations";
 import {talentHireSettlementMoney,talentHireSettlementMoneyReadLocks} from "@erpx/finance-server/public/talent-hire-settlement-sources";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockTalentPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE hr_people,hr_engagements,hr_compensation_revisions,hr_pay_groups,command_receipts IN SHARE MODE").run();await database.batch(talentHireSettlementMoneyReadLocks(database));sources.set(database,companyId);}
+export async function lockTalentPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await ppLockRows(PP_LOCK_TABLE_TALENT_PACKAGE, [], database, companyId);await database.batch(talentHireSettlementMoneyReadLocks(database));sources.set(database,companyId);}
 /** The original immutable delivery receipt ends Recruitment's HR handoff.
  * Later People onboarding and compensation review remain with the HR owner. */
 export async function talentPeoplePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){

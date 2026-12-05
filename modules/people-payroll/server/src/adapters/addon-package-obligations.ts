@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_PAYROLL_ADDON, ppLockRows } from './pp-lock-tail-r68-native';
 import { PP_RD29_FINAL_PAY_TERMINAL_SQL } from './pp-read-tail-r29-sources';
 import { PP_RD20_PAYROLL_RUNS_SQL, PP_RD20_PAYROLL_POSTINGS_SQL, PP_RD20_STATUTORY_REMITTANCES_SQL, PP_RD20_PAYROLL_ITEMS_SQL, PP_RD20_PAYMENT_BATCHES_SQL, PP_RD20_PAYMENT_BATCH_ITEMS_SQL, PP_RD20_PAYROLL_PAYMENT_SETTLEMENTS_SQL, PP_RD20_PAYROLL_RECOVERIES_SQL, PP_RD20_PAYROLL_ADVANCES_SQL, PP_RD20_PAYROLL_ADVANCE_REPAYMENTS_SQL } from './pp-read-tail-r20-sources';
 import {finalPayCancellationTerminalRows,finalPayCancellationTerminalSourceReadLocks} from '@erpx/people-payroll-server/adapters/final-pay-cancellation-terminal-sources';
@@ -19,15 +20,7 @@ const sources=new WeakMap<SqlDatabase,string>();
 export async function lockPeopleAddonPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
  await finalPayCancellationTerminalSourceReadLocks(database);
- await database.prepare(`LOCK TABLE command_receipts,hr_people,hr_engagements,hr_pay_groups,
- hr_payroll_runs,hr_payroll_items,hr_payroll_postings,hr_payroll_run_cancellations,
- hr_payroll_corrections,hr_payroll_correction_events,hr_payroll_advances,hr_payroll_advance_repayments,hr_payroll_advance_events,
- hr_payroll_recoveries,hr_payroll_recovery_events,hr_payroll_deduction_consumptions,
- hr_payroll_adjustments,hr_payroll_adjustment_revisions,hr_payroll_adjustment_time_claims,
- hr_payroll_final_pay_preparations,hr_payroll_final_pay_events,people_lifecycle_cases,people_preparation_tasks,
- hr_payroll_account_mappings,hr_payment_batches,hr_payment_batch_items,hr_payment_batch_exports,
- hr_payroll_payment_settlements,hr_payroll_statutory_remittances,
- finance_expenses,expense_decisions,expense_payment_drafts,expense_ai_proposals,expense_ai_usage IN SHARE MODE`).run();
+ await ppLockRows(PP_LOCK_TABLE_PAYROLL_ADDON, [], database, companyId);
  await database.batch(recordAttachmentVersionSourceReadLocks(database));sources.set(database,companyId);
 }
 export function assertPeopleAddonPackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){

@@ -1,5 +1,6 @@
 import 'server-only';
 import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
+import {PP_LOCK_TABLE_EXPENSE_APPROVAL, ppLockRows} from './pp-lock-tail-r68-native';
 import {createHash,randomUUID} from 'node:crypto';
 import type {ExpensePurchaseControls} from '@erpx/people-payroll-ui/lib/expense-purchases';
 export type {ExpensePurchaseControls} from '@erpx/people-payroll-ui/lib/expense-purchases';
@@ -123,7 +124,7 @@ export async function withExpenseApprovalReroute<Result>(database:SqlDatabase,ac
  const execute=async(transaction:SqlDatabase)=>{
   await lockPackageSettlementSources(transaction);
   // Legacy reroute commands insert their receipt before approval/claim effects.
-  await transaction.batch([transaction.prepare('LOCK TABLE command_receipts,approval_instances IN SHARE ROW EXCLUSIVE MODE')]);
+  await ppLockRows(PP_LOCK_TABLE_EXPENSE_APPROVAL, [], transaction, actor.companyId);
   const source=()=>transaction.prepare("SELECT jsonb_build_object('id',id,'companyId',company_id,'kind',record_type,'recordId',record_id)::text image,record_type FROM approval_instances WHERE id=? AND company_id=?").bind(id,actor.companyId).first<{image:string;record_type:string}>(),before=await source();
   if(before?.record_type==='expense')return owned(transaction,actor,{key,purpose:'settle-existing'},async tx=>{
    const result=await run(tx);expenseFinalRead(tx,actor,async()=>{if((await source())?.image!==before.image)throw new ApiError(409,'EXPENSE_APPROVAL_SOURCE_CHANGED','The original approval owner changed.');});return result;

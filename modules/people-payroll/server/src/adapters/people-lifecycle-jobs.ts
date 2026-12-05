@@ -20,6 +20,7 @@ import {peoplePackageEnforcementMode,holdingPurchaseReadLocks,purchaseCommandBou
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {PP_TX_COMMIT, PP_TX_ROLLBACK, PP_TX_SERIALIZABLE_BEGIN} from './pp-lock-tail-r68-native';
 function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
     const database = transactionDatabase(client);
     return { readAvailable() { return ppLockRows<{
@@ -68,7 +69,7 @@ function repository(client: PoolClient): PeopleLifecycleWorkerRepository {
         applyEffect24(currentId: string, now: number, code: string) { return nativePpQuery<Record<string, unknown>>('pp_people_lifecycle_jobs_stmt_11', [currentId, now, code]); } };
 }
 export async function drainPeopleLifecycle(raw: PostgresDatabase, now = Date.now()) { const mode=await peoplePackageEnforcementMode();return createPeopleLifecycleWorker({ withSession: async (run) => { const client = await iamDb(raw).pool.connect(); try {
-        return await run({ repository: repository(client), transaction: async (run) => { const projectTarget=await projectWorkerJobPreflight(transactionDatabase(client),now);await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE'); try {
+        return await run({ repository: repository(client), transaction: async (run) => { const projectTarget=await projectWorkerJobPreflight(transactionDatabase(client),now);await ppLockRows(PP_TX_SERIALIZABLE_BEGIN, [], transactionDatabase(client)); try {
                 const database=transactionDatabase(client),original=repository(client);
                 let projectJob:Awaited<ReturnType<typeof prepareProjectWorkerJob>>|undefined;
                 if(projectTarget){await projectWorkerJobSourceLocks(database);await database.batch(companyPurchaseReadLocks(database,projectTarget.company_id).slice(1));}
@@ -83,11 +84,11 @@ export async function drainPeopleLifecycle(raw: PostgresDatabase, now = Date.now
                 const result = await run({ repository: guarded });
                 if(projectJob)await projectJob.finish();
                 else if(selected){await flushFinanceDeferredEffects(database);if(queuedAuthority&&!(await original.readValid(queuedAuthority,Date.now())).rowCount)throw Error("LIFECYCLE_AUTHORITY_CHANGED");const current=await lifecycleCaseSourceImage(database, selected.id);if(!sourceImage||sourceImage!==current)throw Error("LIFECYCLE_PURCHASE_SOURCE_CHANGED");const observed=await database.batch([...boundary!.after,clearWorkflowCommandAssertions(database, boundaryKey!)]);boundary!.observe?.(observed);}
-                await client.query('COMMIT');
+                await ppLockRows(PP_TX_COMMIT, [], database);
                 return result;
             }
             catch (error) {
-                await client.query('ROLLBACK');
+                await ppLockRows(PP_TX_ROLLBACK, [], transactionDatabase(client));
                 throw purchaseCommandFailure(error)??error;
             } } });
     }

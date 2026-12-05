@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_RECEIPTS_READ, ppLockRows } from './pp-lock-tail-r68-native';
 import 'server-only';
 import {createHash} from 'node:crypto';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
@@ -10,7 +11,7 @@ import {performanceCompensationMoneySources as moneySources,performanceCompensat
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockPerformancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
- const {database,companyId}=packageSettlementSource(owner,lock);await database.batch([...performanceSourceReadLocks(database),...performanceCompensationMoneySourceReadLocks(database)]);await database.prepare('LOCK TABLE command_receipts IN SHARE MODE').run();await lockPerformanceFilePackageObligationSources(owner,lock);sources.set(database,companyId);
+ const {database,companyId}=packageSettlementSource(owner,lock);await database.batch([...performanceSourceReadLocks(database),...performanceCompensationMoneySourceReadLocks(database)]);await ppLockRows(PP_LOCK_TABLE_RECEIPTS_READ, [], database, companyId);await lockPerformanceFilePackageObligationSources(owner,lock);sources.set(database,companyId);
 }
 /** Evaluation owns the actual compensation revision handoff. Once independently
  * approved, standing employment/pay is retained property, not an endless duty

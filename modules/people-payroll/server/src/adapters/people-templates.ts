@@ -1,4 +1,5 @@
 import { PP_LOCK_HOLDING_TEMPLATE_ROW, PP_LOCK_LIFECYCLE_SETTINGS_ROW, holdingTemplate, holdingTemplatesAdopted, ppLockRows } from './pp-read-tail-r67-native';
+import { PP_TX_REPEATABLE_READ_BEGIN, PP_TX_ROLLBACK } from './pp-lock-tail-r68-native';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
@@ -72,11 +73,11 @@ catch (error) {
     throw error;
 } }
 function application(db: PostgresDatabase) { return createPeopleTemplateApplication({ repository: repository(iamDb(db).pool, db), clock: { now: Date.now }, identifiers: { next: randomUUID }, hash: value => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, authorize: requirePermission, command: (actor, key, operation, input, permission, run) => external(() => iamCommand(db, actor, key, operation, input, permission, c => run(repository(c, transactionDatabase(c))))), preview: async (run) => { const c = await iamDb(db).pool.connect(); try {
-        await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+        await ppLockRows(PP_TX_REPEATABLE_READ_BEGIN, [], transactionDatabase(c));
         return await run(repository(c, transactionDatabase(c)));
     }
     finally {
-        await c.query('ROLLBACK');
+        await ppLockRows(PP_TX_ROLLBACK, [], transactionDatabase(c));
         c.release();
     } } }); }
 export async function peopleTemplatesData(db: PostgresDatabase, actor: IamActor) { return exposed(() => application(db).peopleTemplatesData(actor)); }

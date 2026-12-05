@@ -1,5 +1,6 @@
 import 'server-only';
 import { ppRd29FinanceExpenseTreasurySql } from './pp-read-tail-r29-sources';
+import { PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW, PP_LOCK_EXPENSE_ROW, ppLockFirst } from './pp-lock-tail-r68-native';
 import { nativePeopleBatchA } from '@erpx/collaboration-server/public/native/native-people-batch-a';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -26,8 +27,8 @@ function nativeCancellation(database:SqlDatabase){
    const draft=await expensePaymentDraftExpenseId(database,id,actor.companyId);
    if(!draft)throw new ApiError(404,'PAYMENT_DRAFT_NOT_FOUND','Payment preparation not found in this Company.');
    // Canonical parent -> child row order, before the native command receipt.
-   await database.prepare('SELECT id FROM finance_expenses WHERE id=? AND company_id=? FOR UPDATE').bind(draft.expense_id,actor.companyId).first();
-   await database.prepare('SELECT id FROM expense_payment_drafts WHERE id=? AND company_id=? FOR UPDATE').bind(id,actor.companyId).first();
+   await ppLockFirst(PP_LOCK_EXPENSE_ROW, [draft.expense_id, actor.companyId], database, actor.companyId);
+   await ppLockFirst(PP_LOCK_EXPENSE_PAYMENT_DRAFT_ROW, [id, actor.companyId], database, actor.companyId);
    return paymentFromDatabase(database,actor,id);
   }
  return createCancelExpensePayment({

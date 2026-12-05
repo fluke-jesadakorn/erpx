@@ -1,4 +1,5 @@
 import { PP_RD21_SCOPE_COMPANY_SQL } from './pp-read-tail-r21-sources';
+import { PP_LOCK_TABLE_BENEFIT_PAYROLL, ppLockRows } from './pp-lock-tail-r68-native';
 import { PP_RD20_PAYROLL_RUNS_SQL, PP_RD20_PAYROLL_POSTINGS_SQL } from './pp-read-tail-r20-sources';
 import "server-only";
 import {createHash} from "node:crypto";
@@ -9,7 +10,7 @@ import {assertBenefitPackageObligationSources,benefitPackageSettlementSources as
 
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
-export async function lockBenefitPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE hr_people,hr_engagements,hr_payroll_runs,hr_payroll_items,hr_payroll_postings IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockBenefitPeoplePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await ppLockRows(PP_LOCK_TABLE_BENEFIT_PAYROLL, [], database, companyId);sources.set(database,companyId);}
 export function assertBenefitPeoplePackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error("BENEFIT_PEOPLE_PACKAGE_OBLIGATION_SOURCE_REQUIRED");assertBenefitPackageObligationSources(owner,database,companyId);}
 /** A later Payroll calculation retains its original owner. Only actual captured
  * Benefits input IDs join that owner; unrelated payroll never becomes an addon duty. */

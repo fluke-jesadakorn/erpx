@@ -1,4 +1,5 @@
-import { nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpLock, nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { PP_LOCK_PAYROLL_RUN_COMPANY_ROW } from './pp-lock-tail-r68-native';
 import 'server-only';
 import {readPurchasedAccess} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -73,7 +74,7 @@ export async function remitPayrollOtherLiability(actor:WorkContext,runId:string,
  if(prior){if(prior.id!==`payroll-remit-${key}`||prior.runId!==runId||prior.kind!==input.kind||prior.liabilityAccountId!==input.liabilityAccountId||prior.amountMinor!==input.amountMinor)throw new ApiError(409,'PAYROLL_REMITTANCE_SOURCE_CHANGED','The original remittance receipt does not match its native source.');await retainPayrollOtherRemittance(database,actor,runId,input,key);return prior;}
  const state=await payrollOtherFinanceState(database,actor.companyId,unit.source);if(input.expectedRunVersion!==unit.source.run.version||input.contextKey!==payrollOtherContext(unit.current,unit.source,state.referenceImage,[state.remittances,state.evidence]))throw new ApiError(409,'PAYROLL_REMITTANCE_CONTEXT_CHANGED','Refresh the current Payroll account and source evidence before settlement.');
  if((await runtimeEnv()).ERPX_ENVIRONMENT==='production')await assertStatutoryRunReady(database,runId);
- const plan=await preparePayrollOtherRemittance(database,actor,runId,input,key),result=await nativeCommit(database,actor,key,'payroll.liability.remit',input,runId,unit.source.run.version,plan.result,[database.prepare('SELECT id FROM hr_payroll_runs WHERE id=? AND company_id=? FOR UPDATE').bind(runId,actor.companyId),...plan.effects,nativePpStatement('pp_payroll_other_remittance_stmt_1').bind(plan.result.id,actor.companyId,runId,input.kind,input.amountMinor,input.liabilityAccountId,input.bankAccountId,input.bankTransactionId,plan.result.journalId,input.bankReference,actor.userId,Date.now(),input.reason)]);
+ const plan=await preparePayrollOtherRemittance(database,actor,runId,input,key),result=await nativeCommit(database,actor,key,'payroll.liability.remit',input,runId,unit.source.run.version,plan.result,[nativePpLock(PP_LOCK_PAYROLL_RUN_COMPANY_ROW, [runId,actor.companyId]),...plan.effects,nativePpStatement('pp_payroll_other_remittance_stmt_1').bind(plan.result.id,actor.companyId,runId,input.kind,input.amountMinor,input.liabilityAccountId,input.bankAccountId,input.bankTransactionId,plan.result.journalId,input.bankReference,actor.userId,Date.now(),input.reason)]);
  await retainPayrollOtherRemittance(database,actor,runId,input,key,plan);return result;
  });}
 export async function importPayrollOtherLiabilityBankEvidence(actor:WorkContext,runId:string,raw:unknown,key:string){const input=payrollOtherBankEvidenceSchema.parse(raw);return withPayrollOtherRemittanceUnit(actor,runId,{kind:'bank-import',key},async(database,unit)=>{

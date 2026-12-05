@@ -1,4 +1,5 @@
 import {ppRd44AuthorityProbe} from './pp-read-tail-r44-sources';
+import {PP_LOCK_TABLE_EXPENSE_RECORD, ppLockRows} from './pp-lock-tail-r68-native';
 import { PP_RD21_CLOCK_NOW_MS_SQL } from './pp-read-tail-r21-sources';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -62,7 +63,7 @@ export async function withExpenseWorkspaceRecordRead<Result>(database:SqlDatabas
   await lockPackageSettlementSources(transaction);
   // Original disabled writers are receipt-first. Take their receipt fence
   // before native records/approval sources, with no SHARE-to-writer upgrade.
-  await transaction.prepare('LOCK TABLE command_receipts,workspace_records,finance_expenses,expense_payment_drafts,approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE').run();
+  await ppLockRows(PP_LOCK_TABLE_EXPENSE_RECORD, [], transaction, actor.companyId);
   await lockQueuedCommandAuthority(transaction);
   await transaction.batch(companyPurchaseReadLocks(transaction,actor.companyId).slice(1));
   const actorImage=recordActor(actor),readCandidates=()=>transaction.prepare(recordCandidatesSql).bind(actor.companyId).all<RecordCandidate>();
