@@ -321,12 +321,13 @@ describe('native Customer 360 timeline transport',()=>{
   const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
   // One source definition; both call sites render through it.
   expect(scoped).not.toContain('companyScopeSource');
-  expect(facts).toContain('WITH scope AS${scope.sql}');
+  expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
   expect(portal).toContain('FROM ${scope.sql}');
-  expect(facts).not.toContain('WITH scope AS(SELECT ?::text company_id)');
+  expect(facts).not.toContain('WITH scope AS${scope.sql}');
   expect(portal).not.toContain('FROM (SELECT ?::text company_id) portal_release');
-  // Locks and the r5/r6/r7 helpers stay untouched.
-  expect(facts).toContain('LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE');
+  // Locks and the r5/r6/r7 helpers stay native plans.
+  expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
+  expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
   expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
   const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
   expect(timeline.match(/const eventSelect=\(/g)).toHaveLength(1);
@@ -355,7 +356,8 @@ describe('native Customer 360 timeline transport',()=>{
  expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
  expect(timeline).not.toContain('SELECT p.id,p.name,p.code'); // r10 customer-party projection now composes through scopedProjection
  const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
- expect(facts).toContain('LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE');
+ expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
+ expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
  const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
  expect(portal).toContain('RD_COMPANY_SCOPE_PORTAL_RELEASE');
  });
@@ -386,8 +388,9 @@ describe('native Customer 360 timeline transport',()=>{
    expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
    expect(scoped).not.toContain('companyScopeSource');
    const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
-   expect(facts).toContain('LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE');
-   expect(facts).toContain('WITH scope AS${scope.sql}');
+   expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
+   expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
+   expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
    const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
    expect(portal).toContain('RD_COMPANY_SCOPE_PORTAL_RELEASE');
    expect(portal).not.toContain('SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE'); // r15 native plan
@@ -417,7 +420,7 @@ describe('native Customer 360 timeline transport',()=>{
     }
    });
 
-   it('r19 native timeline-order plan family: retirement:ts-statements is strictly below BEFORE=7',async()=>{
+   it('r19 native timeline-order plan family: retirement:ts-statements is strictly below BEFORE=7 (expected 6)',async()=>{
    const fs=await import('node:fs/promises');
    const {fileURLToPath}=await import('node:url');
    const {resolve}=await import('node:path');

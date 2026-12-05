@@ -2,10 +2,10 @@
 //!
 //! Transport facts only: exact registered Host/Holding targets, exact browser
 //! Origin and Company scope, bounded JSON and a closed statement reply. The
-//! kind is resolved by the owner's [`plan_for`] registry; no SQL, relation name
+//! kind is resolved by the owner's read or lock registry; no SQL, relation name
 //! or bind is accepted from the wire and no database is opened here. The
 //! caller executes the returned statement on its own already-open unit.
-use crate::adapters::native_360_read_sql::plan_for;
+use crate::adapters::native_360_read_sql::{lock_for, plan_for};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, Value, body::to_bytes, header, json, post, serde_json,
@@ -190,8 +190,14 @@ fn plan_request(
     if values.len() > MAX_VALUES || !values.iter().all(primitive) {
         return Err(invalid());
     }
-    let plan = plan_for(kind, values.len()).map_err(|_| invalid())?;
-    Ok(json!({"data":{"statement":{"sql":plan.sql,"values":values}}}))
+    let sql = if let Ok(plan) = plan_for(kind, values.len()) {
+        plan.sql
+    } else if let Ok(lock) = lock_for(kind, values.len()) {
+        lock.sql
+    } else {
+        return Err(invalid());
+    };
+    Ok(json!({"data":{"statement":{"sql":sql,"values":values}}}))
 }
 
 async fn read_plan(
@@ -248,7 +254,9 @@ pub fn router_for_holdings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::native_360_read_sql::{RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY};
+    use crate::adapters::native_360_read_sql::{
+        LK_PORTAL_ACTIONS_SOURCE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY,
+    };
 
     const HOST: &str = "acme.example.test";
     const SLUG: &str = "acme";
@@ -313,6 +321,18 @@ mod tests {
         .expect("planned");
         assert_eq!(binding["data"]["statement"]["values"].as_array().map(Vec::len), Some(2));
         assert!(binding["data"]["statement"]["sql"].as_str().is_some_and(|sql| sql.ends_with("binding_id=? AND action=?")));
+        let lock = plan_request(
+            &state,
+            &headers(HOST, Some(ORIGIN), Some(COMPANY)),
+            SLUG,
+            None,
+            &body(LK_PORTAL_ACTIONS_SOURCE, "[]"),
+        )
+        .expect("planned lock");
+        assert_eq!(
+            lock["data"]["statement"]["sql"],
+            "LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE"
+        );
     }
 
     #[test]

@@ -80,11 +80,13 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
     expect(reads).toContain('export function customerVisiblePredicate('); // r5
     expect(reads).not.toContain('export const companyScopeSource ='); // r18: native read plan
     const obligations = src('package-obligations.ts');
-    expect(obligations).toContain('const supportConclusionExists='); // r3
-    expect(obligations).toContain('LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE');
+    expect(obligations).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])'); // r20: whole fact UNION is native
+    expect(obligations).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])'); // r20: lock kind
     expect(obligations).toContain('assertPortalAuthorityPackageObligationSources');
-    expect(obligations).toContain('${actionHead.sql}'); // r17: obligation fact heads are native plans
-    expect(obligations).toContain('${ackHead.sql}');
+    expect(obligations).not.toContain('const supportConclusionExists=');
+    expect(obligations).not.toContain('LOCK TABLE customer_portal_actions');
+    expect(obligations).not.toContain('${actionHead.sql}');
+    expect(obligations).not.toContain('${ackHead.sql}');
     const portal = src('portal.ts');
     expect(portal).not.toContain('SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE'); // r15: planned natively
     expect(portal).toContain('nativeC360ReadStatement(');
@@ -105,7 +107,7 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
     expect(native.some((source) => source.includes('scopedProjection'))).toBe(false);
   });
 
-  it('retirement:ts-statements is strictly lower than BEFORE=7 (expected 6)', () => {
+  it('retirement:ts-statements is strictly lower than BEFORE=7 (expected 5)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -115,7 +117,7 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(6);
+    expect(total).toBe(5);
     expect(total).toBeLessThan(7);
   });
 });

@@ -1,45 +1,55 @@
-//! Native Customer 360 read-plan registry.
+//! Native Customer 360 read and lock plan registry.
 //!
-//! Closed read kinds copied byte-for-byte from the TypeScript reads they
+//! Closed kinds copied byte-for-byte from the TypeScript statements they
 //! replace. A caller asks the mounted owner route for a plan and executes the
 //! returned statement on its own already-open unit; no TypeScript SQL mirror
-//! remains. The two kinds here retire the owner-local customer portal action
-//! reads from `portal.ts`. Locks, cross-owner projections and the released
-//! timeline/directory/activity ports are unchanged.
+//! remains. Read kinds cover the persisted portal action lookups, the whole
+//! portal package-obligation fact UNION, the portal release scope and the order
+//! timeline branch; the lock kind covers the portal action source lease.
+//! Cross-owner projections and the native timeline/directory/activity ports are
+//! unchanged.
 use erpx_platform_shared_server::public::BusinessError;
 
 /// Allow-listed native Customer 360 read kind: persisted portal action by request key.
 pub const RD_PORTAL_ACTION_BY_KEY: &str = "c360_rd_portal_action_by_key";
 /// Allow-listed native Customer 360 read kind: persisted portal action by binding and action.
 pub const RD_PORTAL_ACTION_BY_BINDING: &str = "c360_rd_portal_action_by_binding";
-/// Allow-listed native Customer 360 read kind: audit/outbox existence guard in the portal package facts.
-pub const RD_OBLIGATION_AUDIT_EXISTS: &str = "c360_rd_obligation_audit_exists";
-/// Allow-listed native Customer 360 read kind: action UNION branch head of the obligation facts.
-pub const RD_OBLIGATION_ACTION_HEAD: &str = "c360_rd_obligation_action_head";
-/// Allow-listed native Customer 360 read kind: acknowledgement UNION branch head of the obligation facts.
-pub const RD_OBLIGATION_ACK_HEAD: &str = "c360_rd_obligation_ack_head";
-/// Allow-listed native Customer 360 read kind: one-value Company scope CTE source.
-pub const RD_COMPANY_SCOPE: &str = "c360_rd_company_scope";
+/// Allow-listed native Customer 360 read kind: the whole portal package-obligation fact UNION.
+pub const RD_PORTAL_PACKAGE_OBLIGATIONS: &str = "c360_rd_portal_package_obligations";
 /// Allow-listed native Customer 360 read kind: one-value Company scope source aliased for the portal release probe.
 pub const RD_COMPANY_SCOPE_PORTAL_RELEASE: &str = "c360_rd_company_scope_portal_release";
 /// Allow-listed native Customer 360 read kind: order branch of the federated timeline events UNION.
 pub const RD_TIMELINE_ORDER_EVENT: &str = "c360_rd_timeline_order_event";
+/// Allow-listed native Customer 360 lock kind: the portal action source lease.
+pub const LK_PORTAL_ACTIONS_SOURCE: &str = "c360_lk_portal_actions_source";
 
 /// Exact zero-bind order event branch retired from `timeline.ts`.
 const SQL_TIMELINE_ORDER_EVENT: &str = "SELECT 'order:'||o.id id,o.id source_id,'order' source_type,o.kind||' · '||o.number title,o.state status,o.version,o.updated_at at,'/commerce/orders/'||o.id href,o.party_id customer_id,p.name customer_name FROM scoped_orders o JOIN customers p ON p.id=o.party_id";
 
-/// Exact zero-bind Company scope source retired from `customer-read-sources.ts`.
-const SQL_COMPANY_SCOPE: &str = "(SELECT ?::text company_id)";
 /// Exact zero-bind aliased Company scope source retired from `customer-read-sources.ts`.
 const SQL_COMPANY_SCOPE_PORTAL_RELEASE: &str = "(SELECT ?::text company_id) portal_release";
 
-/// Exact zero-bind action branch head retired from `obligation-fact-head.ts`.
-const SQL_OBLIGATION_ACTION_HEAD: &str = "SELECT 'action' kind,request.id,to_jsonb(request) fact,NOT ";
-/// Exact zero-bind acknowledgement branch head retired from `obligation-fact-head.ts`.
-const SQL_OBLIGATION_ACK_HEAD: &str = "SELECT 'acknowledgement',ack.id,to_jsonb(ack),NOT ";
+/// Exact one-bind portal package-obligation fact UNION retired from
+/// `package-obligations.ts`. The former TypeScript template composed native
+/// heads with the Customer Authority support-conclusion projection; the retired
+/// render is owner-inlined verbatim so the caller supplies only its Company.
+const SQL_PORTAL_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id)
+ SELECT 'action' kind,request.id,to_jsonb(request) fact,NOT COALESCE(request.company_id=binding.company_id AND request.order_id=binding.order_id AND request.customer_id=binding.customer_id AND original.company_id=request.company_id AND original.party_id=request.customer_id AND original.kind IN ('quote','sales') AND request.source_version<=original.version AND identity.user_id=request.user_id AND identity.email=binding.email AND EXISTS(SELECT 1 FROM audit_events audit JOIN outbox_events event ON event.command_id=audit.command_id AND event.event_type=audit.action AND event.aggregate_id=request.order_id AND event.aggregate_version=request.source_version WHERE audit.command_id=request.request_key AND audit.actor_id=request.user_id AND audit.assignment_id='external-customer' AND audit.action='customer.portal.'||request.action AND audit.record_id=request.order_id AND audit.record_version=request.source_version AND audit.authority_json::jsonb->>'bindingId'=request.binding_id AND event.payload_json::jsonb->>'bindingId'=request.binding_id AND event.payload_json::jsonb->>'customerId'=request.customer_id AND event.payload_json::jsonb->>'userId'=request.user_id AND event.payload_json::jsonb->>'note'=request.note) AND(request.action='acknowledge_delivery' OR request.action='request_support' AND EXISTS(SELECT 1 FROM (
+ SELECT ack.request_id,ack.company_id,ack.id,'acknowledged' outcome FROM customer_portal_support_acknowledgements ack JOIN customer_portal_support_responses response ON response.id=ack.response_id AND response.request_id=ack.request_id AND response.response_version=ack.response_version AND response.company_id=ack.company_id AND response.binding_id=ack.binding_id AND response.order_id=ack.order_id AND response.customer_id=ack.customer_id AND response.customer_user_id=ack.user_id JOIN customer_portal_actions request ON request.id=ack.request_id AND request.company_id=ack.company_id AND request.binding_id=ack.binding_id AND request.order_id=ack.order_id AND request.customer_id=ack.customer_id AND request.user_id=ack.user_id AND request.action='request_support'
+ WHERE response.response_version=(SELECT max(latest.response_version) FROM customer_portal_support_responses latest WHERE latest.request_id=ack.request_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_closures closure WHERE closure.request_id=ack.request_id) AND EXISTS(SELECT 1 FROM audit_events audit JOIN outbox_events event ON event.command_id=audit.command_id AND event.event_type=audit.action AND event.aggregate_id=audit.record_id AND event.aggregate_version=audit.record_version WHERE audit.command_id=ack.request_key AND audit.actor_id=ack.user_id AND audit.assignment_id='external-customer' AND audit.action='customer.portal.support.acknowledge' AND audit.record_id=ack.request_id AND audit.record_version=ack.response_version AND audit.authority_json::jsonb->>'bindingId'=ack.binding_id AND event.payload_json::jsonb->>'responseId'=ack.response_id AND event.payload_json::jsonb->>'bindingId'=ack.binding_id AND event.payload_json::jsonb->>'userId'=ack.user_id)
+ UNION ALL SELECT closure.request_id,closure.company_id,closure.id,closure.outcome FROM customer_portal_support_closures closure JOIN customer_portal_actions request ON request.id=closure.request_id AND request.company_id=closure.company_id AND request.binding_id=closure.binding_id AND request.action='request_support' JOIN customer_access_bindings binding ON binding.id=closure.binding_id AND binding.company_id=closure.company_id AND binding.version=closure.binding_version JOIN command_receipts receipt ON receipt.command_id=closure.command_id AND receipt.record_id=closure.request_id AND receipt.operation='customer.portal.support.close' AND receipt.actor_id=closure.actor_id AND receipt.authority_json::jsonb->>'companyId'=closure.company_id JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=closure.request_id AND audit.record_version=closure.response_version+1 AND audit.action=receipt.operation AND audit.actor_id=closure.actor_id
+ WHERE closure.outcome='closed_without_customer_acknowledgement' AND closure.actor_id<>binding.created_by AND (binding.status IN ('revoked','rejected') OR binding.expires_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND closure.response_version=COALESCE((SELECT max(response.response_version) FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id),0) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id AND response.response_version=closure.response_version AND response.actor_id=closure.actor_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_acknowledgements ack WHERE ack.request_id=closure.request_id) AND receipt.result_json::jsonb->>'id'=closure.id AND receipt.result_json::jsonb->>'status'=closure.outcome AND receipt.result_json::jsonb->>'requestId'=closure.request_id AND receipt.result_json::jsonb->>'bindingId'=closure.binding_id AND receipt.result_json::jsonb->>'version'=(closure.response_version+1)::text) conclusion WHERE conclusion.request_id=request.id AND conclusion.company_id=request.company_id)),false) pending FROM customer_portal_actions request LEFT JOIN customer_access_bindings binding ON binding.id=request.binding_id LEFT JOIN commerce_orders original ON original.id=request.order_id LEFT JOIN customer_access_identities identity ON identity.binding_id=request.binding_id CROSS JOIN scope WHERE request.company_id=scope.company_id OR binding.company_id=scope.company_id
+ UNION ALL SELECT 'acknowledgement',ack.id,to_jsonb(ack),NOT EXISTS(SELECT 1 FROM (
+ SELECT ack.request_id,ack.company_id,ack.id,'acknowledged' outcome FROM customer_portal_support_acknowledgements ack JOIN customer_portal_support_responses response ON response.id=ack.response_id AND response.request_id=ack.request_id AND response.response_version=ack.response_version AND response.company_id=ack.company_id AND response.binding_id=ack.binding_id AND response.order_id=ack.order_id AND response.customer_id=ack.customer_id AND response.customer_user_id=ack.user_id JOIN customer_portal_actions request ON request.id=ack.request_id AND request.company_id=ack.company_id AND request.binding_id=ack.binding_id AND request.order_id=ack.order_id AND request.customer_id=ack.customer_id AND request.user_id=ack.user_id AND request.action='request_support'
+ WHERE response.response_version=(SELECT max(latest.response_version) FROM customer_portal_support_responses latest WHERE latest.request_id=ack.request_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_closures closure WHERE closure.request_id=ack.request_id) AND EXISTS(SELECT 1 FROM audit_events audit JOIN outbox_events event ON event.command_id=audit.command_id AND event.event_type=audit.action AND event.aggregate_id=audit.record_id AND event.aggregate_version=audit.record_version WHERE audit.command_id=ack.request_key AND audit.actor_id=ack.user_id AND audit.assignment_id='external-customer' AND audit.action='customer.portal.support.acknowledge' AND audit.record_id=ack.request_id AND audit.record_version=ack.response_version AND audit.authority_json::jsonb->>'bindingId'=ack.binding_id AND event.payload_json::jsonb->>'responseId'=ack.response_id AND event.payload_json::jsonb->>'bindingId'=ack.binding_id AND event.payload_json::jsonb->>'userId'=ack.user_id)
+ UNION ALL SELECT closure.request_id,closure.company_id,closure.id,closure.outcome FROM customer_portal_support_closures closure JOIN customer_portal_actions request ON request.id=closure.request_id AND request.company_id=closure.company_id AND request.binding_id=closure.binding_id AND request.action='request_support' JOIN customer_access_bindings binding ON binding.id=closure.binding_id AND binding.company_id=closure.company_id AND binding.version=closure.binding_version JOIN command_receipts receipt ON receipt.command_id=closure.command_id AND receipt.record_id=closure.request_id AND receipt.operation='customer.portal.support.close' AND receipt.actor_id=closure.actor_id AND receipt.authority_json::jsonb->>'companyId'=closure.company_id JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=closure.request_id AND audit.record_version=closure.response_version+1 AND audit.action=receipt.operation AND audit.actor_id=closure.actor_id
+ WHERE closure.outcome='closed_without_customer_acknowledgement' AND closure.actor_id<>binding.created_by AND (binding.status IN ('revoked','rejected') OR binding.expires_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND closure.response_version=COALESCE((SELECT max(response.response_version) FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id),0) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id AND response.response_version=closure.response_version AND response.actor_id=closure.actor_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_acknowledgements ack WHERE ack.request_id=closure.request_id) AND receipt.result_json::jsonb->>'id'=closure.id AND receipt.result_json::jsonb->>'status'=closure.outcome AND receipt.result_json::jsonb->>'requestId'=closure.request_id AND receipt.result_json::jsonb->>'bindingId'=closure.binding_id AND receipt.result_json::jsonb->>'version'=(closure.response_version+1)::text) conclusion WHERE conclusion.id=ack.id AND conclusion.company_id=scope.company_id) FROM customer_portal_support_acknowledgements ack CROSS JOIN scope LEFT JOIN customer_access_bindings binding ON binding.id=ack.binding_id WHERE ack.company_id=scope.company_id OR binding.company_id=scope.company_id ORDER BY kind,id"#;
 
-/// Exact zero-bind guard retired from the customer_360 obligation facts CTE.
-const SQL_OBLIGATION_AUDIT_EXISTS: &str = "EXISTS(SELECT 1 FROM audit_events audit JOIN outbox_events event ON event.command_id=audit.command_id AND event.event_type=audit.action AND event.aggregate_id=request.order_id AND event.aggregate_version=request.source_version WHERE audit.command_id=request.request_key AND audit.actor_id=request.user_id AND audit.assignment_id='external-customer' AND audit.action='customer.portal.'||request.action AND audit.record_id=request.order_id AND audit.record_version=request.source_version AND audit.authority_json::jsonb->>'bindingId'=request.binding_id AND event.payload_json::jsonb->>'bindingId'=request.binding_id AND event.payload_json::jsonb->>'customerId'=request.customer_id AND event.payload_json::jsonb->>'userId'=request.user_id AND event.payload_json::jsonb->>'note'=request.note)";
+/// Exact zero-bind portal action source lease retired from
+/// `package-obligations.ts`. `portal-source-locks.ts` still carries the same
+/// literal for the Customer Authority synchronous source-lock composition.
+const SQL_LK_PORTAL_ACTIONS_SOURCE: &str =
+    "LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE";
 
 /// Exact one-bind statement retired from `portalRepository.replay`.
 const SQL_PORTAL_ACTION_BY_KEY: &str = "SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE request_key=?";
@@ -54,14 +64,23 @@ pub struct NativeReadStatement {
     pub bind_count: usize,
 }
 
+/// One planned caller-unit lock: a fixed statement and its positional bind count.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeLockStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
 fn invalid() -> BusinessError {
     BusinessError::invalid(
         "CUSTOMER_360_NATIVE_READ_INVALID",
-        "Use one registered Customer 360 native read plan.",
+        "Use one registered Customer 360 native plan.",
     )
 }
 
-/// Resolve a registered kind. Unknown kinds fail closed; no caller can supply SQL.
+/// Resolve a registered read kind. Unknown kinds and lock kinds fail closed;
+/// no caller can supply SQL.
 pub fn plan_for(kind: &str, binds: usize) -> Result<NativeReadStatement, BusinessError> {
     let planned = match kind {
         RD_PORTAL_ACTION_BY_KEY => NativeReadStatement {
@@ -74,25 +93,10 @@ pub fn plan_for(kind: &str, binds: usize) -> Result<NativeReadStatement, Busines
             sql: SQL_PORTAL_ACTION_BY_BINDING,
             bind_count: 2,
         },
-        RD_OBLIGATION_AUDIT_EXISTS => NativeReadStatement {
-            kind: RD_OBLIGATION_AUDIT_EXISTS,
-            sql: SQL_OBLIGATION_AUDIT_EXISTS,
-            bind_count: 0,
-        },
-        RD_OBLIGATION_ACTION_HEAD => NativeReadStatement {
-            kind: RD_OBLIGATION_ACTION_HEAD,
-            sql: SQL_OBLIGATION_ACTION_HEAD,
-            bind_count: 0,
-        },
-        RD_OBLIGATION_ACK_HEAD => NativeReadStatement {
-            kind: RD_OBLIGATION_ACK_HEAD,
-            sql: SQL_OBLIGATION_ACK_HEAD,
-            bind_count: 0,
-        },
-        RD_COMPANY_SCOPE => NativeReadStatement {
-            kind: RD_COMPANY_SCOPE,
-            sql: SQL_COMPANY_SCOPE,
-            bind_count: 0,
+        RD_PORTAL_PACKAGE_OBLIGATIONS => NativeReadStatement {
+            kind: RD_PORTAL_PACKAGE_OBLIGATIONS,
+            sql: SQL_PORTAL_PACKAGE_OBLIGATIONS,
+            bind_count: 1,
         },
         RD_COMPANY_SCOPE_PORTAL_RELEASE => NativeReadStatement {
             kind: RD_COMPANY_SCOPE_PORTAL_RELEASE,
@@ -102,6 +106,23 @@ pub fn plan_for(kind: &str, binds: usize) -> Result<NativeReadStatement, Busines
         RD_TIMELINE_ORDER_EVENT => NativeReadStatement {
             kind: RD_TIMELINE_ORDER_EVENT,
             sql: SQL_TIMELINE_ORDER_EVENT,
+            bind_count: 0,
+        },
+        _ => return Err(invalid()),
+    };
+    if binds != planned.bind_count {
+        return Err(invalid());
+    }
+    Ok(planned)
+}
+
+/// Resolve a registered caller-unit lock kind. Read kinds fail closed so a
+/// caller cannot run arbitrary registered reads as locks.
+pub fn lock_for(kind: &str, binds: usize) -> Result<NativeLockStatement, BusinessError> {
+    let planned = match kind {
+        LK_PORTAL_ACTIONS_SOURCE => NativeLockStatement {
+            kind: LK_PORTAL_ACTIONS_SOURCE,
+            sql: SQL_LK_PORTAL_ACTIONS_SOURCE,
             bind_count: 0,
         },
         _ => return Err(invalid()),
@@ -138,38 +159,42 @@ mod tests {
         assert_eq!(existing.bind_count, 2);
     }
 
+    /// FNV-1a over the retired TypeScript render so one changed byte fails.
+    fn fnv1a(value: &str) -> u64 {
+        value.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
     #[test]
-    fn obligation_audit_guard_is_byte_identical_to_the_retired_typescript_literal() {
-        let planned = plan_for(RD_OBLIGATION_AUDIT_EXISTS, 0).expect("registered kind");
-        // Verbatim pre-cut literal from package-obligations.ts.
-        const TS_AUDIT_EXISTS: &str = "EXISTS(SELECT 1 FROM audit_events audit JOIN outbox_events event ON event.command_id=audit.command_id AND event.event_type=audit.action AND event.aggregate_id=request.order_id AND event.aggregate_version=request.source_version WHERE audit.command_id=request.request_key AND audit.actor_id=request.user_id AND audit.assignment_id='external-customer' AND audit.action='customer.portal.'||request.action AND audit.record_id=request.order_id AND audit.record_version=request.source_version AND audit.authority_json::jsonb->>'bindingId'=request.binding_id AND event.payload_json::jsonb->>'bindingId'=request.binding_id AND event.payload_json::jsonb->>'customerId'=request.customer_id AND event.payload_json::jsonb->>'userId'=request.user_id AND event.payload_json::jsonb->>'note'=request.note)";
-        assert_eq!(planned.sql, TS_AUDIT_EXISTS);
+    fn portal_package_obligations_is_byte_identical_to_the_retired_typescript_render() {
+        // Retired render: SHA-256 815cc026b794298425fd2e4ef6b96f91647e6399fbe484b10223308c710ec5e5.
+        let planned = plan_for(RD_PORTAL_PACKAGE_OBLIGATIONS, 1).expect("registered kind");
+        assert_eq!(planned.sql.len(), 9783);
+        assert_eq!(fnv1a(planned.sql), 0xad8869199a92384d);
+        assert_eq!(planned.sql.matches('?').count(), 1);
+        assert!(planned.sql.starts_with("WITH scope AS(SELECT ?::text company_id)\n SELECT 'action' kind,"));
+        assert!(planned.sql.ends_with("ORDER BY kind,id"));
+        assert_eq!(planned.bind_count, 1);
+        assert!(!planned.sql.contains(';'));
+    }
+
+    #[test]
+    fn portal_action_source_lock_is_byte_identical_to_the_retired_typescript_literal() {
+        // Verbatim pre-cut literal shared by package-obligations.ts and portal-source-locks.ts.
+        const TS_LOCK: &str = "LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE";
+        let planned = lock_for(LK_PORTAL_ACTIONS_SOURCE, 0).expect("registered lock");
+        assert_eq!(planned.sql, TS_LOCK);
         assert_eq!(planned.bind_count, 0);
+        assert!(!planned.sql.contains(';'));
     }
 
     #[test]
-    fn obligation_union_heads_are_byte_identical_to_the_deleted_helper() {
-        // Verbatim pre-cut renderings from the r9 BEFORE=15 baseline.
-        const TS_ACTION: &str = "SELECT 'action' kind,request.id,to_jsonb(request) fact,NOT ";
-        const TS_ACK: &str = "SELECT 'acknowledgement',ack.id,to_jsonb(ack),NOT ";
-        let action = plan_for(RD_OBLIGATION_ACTION_HEAD, 0).expect("registered kind");
-        let ack = plan_for(RD_OBLIGATION_ACK_HEAD, 0).expect("registered kind");
-        assert_eq!(action.sql, TS_ACTION);
-        assert_eq!(ack.sql, TS_ACK);
-        assert_eq!(action.bind_count, 0);
-        assert_eq!(ack.bind_count, 0);
-    }
-
-    #[test]
-    fn company_scope_sources_are_byte_identical_to_the_deleted_helper() {
-        // Verbatim pre-cut renderings from customer-read-sources.ts.
-        const TS_SCOPE: &str = "(SELECT ?::text company_id)";
+    fn company_scope_portal_release_is_byte_identical_to_the_deleted_helper() {
+        // Verbatim pre-cut rendering from customer-read-sources.ts.
         const TS_RELEASE: &str = "(SELECT ?::text company_id) portal_release";
-        let scope = plan_for(RD_COMPANY_SCOPE, 0).expect("registered kind");
         let release = plan_for(RD_COMPANY_SCOPE_PORTAL_RELEASE, 0).expect("registered kind");
-        assert_eq!(scope.sql, TS_SCOPE);
         assert_eq!(release.sql, TS_RELEASE);
-        assert_eq!(scope.bind_count, 0);
         assert_eq!(release.bind_count, 0);
     }
 
@@ -188,13 +213,16 @@ mod tests {
         assert!(plan_for(RD_PORTAL_ACTION_BY_KEY, 0).is_err());
         assert!(plan_for(RD_PORTAL_ACTION_BY_KEY, 2).is_err());
         assert!(plan_for(RD_PORTAL_ACTION_BY_BINDING, 1).is_err());
-        assert!(plan_for(RD_OBLIGATION_AUDIT_EXISTS, 1).is_err());
-        assert!(plan_for(RD_OBLIGATION_ACTION_HEAD, 1).is_err());
-        assert!(plan_for(RD_OBLIGATION_ACK_HEAD, 1).is_err());
-        assert!(plan_for(RD_COMPANY_SCOPE, 1).is_err());
+        assert!(plan_for(RD_PORTAL_PACKAGE_OBLIGATIONS, 0).is_err());
+        assert!(plan_for(RD_PORTAL_PACKAGE_OBLIGATIONS, 2).is_err());
         assert!(plan_for(RD_COMPANY_SCOPE_PORTAL_RELEASE, 1).is_err());
         assert!(plan_for(RD_TIMELINE_ORDER_EVENT, 1).is_err());
+        assert!(plan_for(LK_PORTAL_ACTIONS_SOURCE, 0).is_err());
+        assert!(lock_for("c360_lk_unknown", 0).is_err());
+        assert!(lock_for(LK_PORTAL_ACTIONS_SOURCE, 1).is_err());
+        assert!(lock_for(RD_PORTAL_ACTION_BY_KEY, 1).is_err());
         assert!(!SQL_PORTAL_ACTION_BY_KEY.contains(";"));
         assert!(!SQL_PORTAL_ACTION_BY_BINDING.contains(";"));
+        assert!(!SQL_PORTAL_PACKAGE_OBLIGATIONS.contains(";"));
     }
 }
