@@ -105,9 +105,10 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
       'evidencePositionRowsSql', 'countEvidenceRowHeadSql',
       'sourceImagesHeadSql', 'countAuthorityScopeSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    // The FOR SHARE lock literals are intentionally not folded.
-    expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
+    // The assignment row lock is planned by the native lock registry.
+    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(src('adapters/native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     expect(src('adapters/native_command_sql.rs').length).toBeGreaterThan(0);
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
@@ -131,7 +132,7 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     // kind-parameterized owner-local renderer: 3 source tokens -> 1, i.e. 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(229);
+    expect(total).toBe(220);
     expect(total).toBeLessThan(299);
   });
 });

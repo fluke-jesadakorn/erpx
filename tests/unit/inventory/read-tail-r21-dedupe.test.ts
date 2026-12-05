@@ -42,11 +42,27 @@ describe('Inventory read-tail r21 parameterized EXISTS-family dedupe', () => {
     expect(text.match(/sourceRowsExistsSql\(/g) ?? []).toHaveLength(4);
   });
 
-  test('attachment source-proof EXISTS guards are composed, never inlined, in count-attachment-purchases', () => {
+  test('attachment source proofs are native guard kinds, never inline SQL, in count-attachment-purchases', () => {
     const text = src('count-attachment-purchases.ts');
     expect(text).not.toContain('initial_source WHERE initial_source.id=?');
     expect(text).not.toContain('manufacturing_source WHERE manufacturing_source.id=?');
-    expect(text.match(/attachmentSourceProofExistsSql\(/g) ?? []).toHaveLength(4);
+    expect(text.match(/countFileSourceGuardKind\(/g) ?? []).toHaveLength(4);
+    for (const source of ["'initial'", "'service'", "'pos'", "'manufacturing'"]) {
+      expect(text, source).toContain(`countFileSourceGuardKind(${source})`);
+    }
+    expect(text).toContain('INVENTORY_GUARD_COUNT_FILE_OWNER');
+    expect(text).toContain('INVENTORY_GUARD_COUNT_AUTHORITY');
+    const rust = src('native_command_sql.rs');
+    for (const kind of [
+      'inventory_guard_count_file_initial_source_dev',
+      'inventory_guard_count_file_initial_source_prod',
+      'inventory_guard_count_file_service_source_dev',
+      'inventory_guard_count_file_service_source_prod',
+      'inventory_guard_count_file_pos_source_dev',
+      'inventory_guard_count_file_pos_source_prod',
+      'inventory_guard_count_file_manufacturing_source_dev',
+      'inventory_guard_count_file_manufacturing_source_prod',
+    ]) expect(rust, kind).toContain(kind);
   });
 
   test('retirement:ts-statements stays strictly below the r21 BEFORE=393 baseline', () => {

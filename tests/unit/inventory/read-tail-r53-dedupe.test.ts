@@ -83,9 +83,10 @@ describe('Inventory read-tail r53 dedupe', () => {
       'initialPhysicalCountJournalSql', 'inList',
       'evidencePositionRowsSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    // The assignment FOR SHARE lock literal is intentionally not folded.
-    expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
+    // The assignment row lock is planned by the native lock registry.
+    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(native).toContain('inventory_lock_assignment_row');
     for (const name of ['initial-physical-stock-count-source-sql.ts', 'manufacturing-initial-physical-stock-count-source-sql.ts', 'pos-initial-physical-stock-count-source-sql.ts']) {
       expect(adapter(name).length).toBeGreaterThan(0);
     }
@@ -107,7 +108,7 @@ describe('Inventory read-tail r53 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(229);
+    expect(total).toBe(220);
     expect(total).toBeLessThan(299);
   });
 });

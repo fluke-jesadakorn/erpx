@@ -1,11 +1,10 @@
-import {manufacturingInitialPhysicalStockSourceImages} from '@erpx/inventory-server/adapters/manufacturing-initial-physical-stock-count-source-sql';
 import 'server-only';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {inventoryAttachmentCommerceSourceLocks,inventoryAttachmentCommerceSourceImage} from '@erpx/commerce-server/public/inventory-attachment-sources';
 import {inventoryAttachmentFinanceSourceLocks,inventoryAttachmentFinanceSourceImage} from '@erpx/finance-server/public/inventory-attachment-sources';
 import {qualityPurchaseSourceReadLocks} from '@erpx/quality-server/public/purchase-sources';
 import {attachmentLotImage,attachmentQualityImage} from './native-scoped-field';
-import {INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT,INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST,INVENTORY_RD_ATTACHMENT_IMAGE_LOT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
+import {INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT,INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST,INVENTORY_RD_ATTACHMENT_IMAGE_LOT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,INVENTORY_LOCK_ATTACHMENT_READ_SOURCES,INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,nativeInventoryLock,nativeInventoryReadFirst} from './native-inventory-read';
 const targets=['stock_count','inventory_stock_count','stock_transfer','inventory_transfer','inventory_transit','landed_cost','inventory_lot'] as const;
 export type InventoryAttachmentReadTarget=typeof targets[number];
 export function isInventoryAttachmentReadTarget(target:string):target is InventoryAttachmentReadTarget{return (targets as readonly string[]).includes(target);}
@@ -30,6 +29,6 @@ export async function inventoryAttachmentReadSourceImage(database:SqlDatabase,co
  const journals=[...new Set([...native.journal_ids,commerce.journalId].filter((value):value is string=>!!value))].sort();
  const finance=await inventoryAttachmentFinanceSourceImage(database,companyId,journals);
  const quality=native.quality_hold_id?await attachmentQualityImage(database,id,companyId):null;
- const manufacturing=target==='stock_count'||target==='inventory_stock_count'?await database.prepare(`SELECT image FROM (${manufacturingInitialPhysicalStockSourceImages}) source WHERE id=? AND company_id=?`).bind(id,companyId).first<string>('image'):null;
+ const manufacturing=target==='stock_count'||target==='inventory_stock_count'?(await nativeInventoryReadFirst<{image:string}>(INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,[id,companyId],database))?.image??null:null;
  return JSON.stringify([native.image,lotImage,commerce.image,finance,quality,manufacturing]);
 }

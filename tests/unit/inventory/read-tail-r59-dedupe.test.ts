@@ -105,11 +105,12 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
       'INVENTORY_LOCK_PMS_PACKAGE_OBLIGATIONS',
     );
     expect(adapter('count-attachment-purchases.ts')).toContain(
-      'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE',
+      'INVENTORY_LOCK_ASSIGNMENT_ROW',
     );
     expect(adapter('transfer-attachment-purchases.ts')).toContain(
-      'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE',
+      'INVENTORY_LOCK_ASSIGNMENT_ROW',
     );
+    expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     // Native mirrors remain verbatim.
     expect(src('adapters/counts.rs')).toContain('SELECT l.*,p.sku,p.tracking_mode,');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
@@ -135,7 +136,7 @@ describe('Inventory read-tail r59 stock-obligation head dedupe', () => {
     // i.e. 294 -> 293.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(229);
+    expect(total).toBe(220);
     expect(total).toBeLessThan(293);
   });
 });

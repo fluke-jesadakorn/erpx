@@ -80,8 +80,8 @@ describe('Inventory read-tail r39 dedupe', () => {
     ]) expect(src(f).length).toBeGreaterThan(0);
     expect(src('inventory-read-projections.ts')).not.toContain('SELECT status FROM inventory_counts');
     expect(readFileSync(resolve(srcRoot, 'adapters', 'native-inventory-read.ts'), 'utf8').length).toBeGreaterThan(0);
-    expect(src('transfer-attachment-purchases.ts')).toContain('FOR SHARE');
-    expect(src('count-attachment-purchases.ts')).toContain('FOR SHARE');
+    expect(src('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(src('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
     expect(shared).not.toMatch(lockRe);
   });
 

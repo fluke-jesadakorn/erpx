@@ -82,10 +82,11 @@ describe('native Inventory transfer and production reads',()=>{
 
     const attachments=readFileSync(`${root}/modules/inventory/server/src/adapters/transfer-attachment-purchases.ts`,'utf8');
     expect(attachments).not.toContain("to_jsonb(transfer_file_source)");
-    expect(attachments).toContain('FOR SHARE');
+    expect(attachments).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
     for(const kind of [
       'INVENTORY_RD_TRANSFER_ATTACHMENT_IMAGE','INVENTORY_RD_TRANSIT_ATTACHMENT_IMAGE',
       'INVENTORY_GUARD_TRANSFER_FILE_OWNER','INVENTORY_GUARD_TRANSIT_FILE_OWNER',
+      'INVENTORY_GUARD_TRANSFER_AUTHORITY','INVENTORY_GUARD_TRANSIT_AUTHORITY',
     ]) expect(attachments).toContain(kind);
 
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');

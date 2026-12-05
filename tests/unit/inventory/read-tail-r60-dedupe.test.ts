@@ -89,13 +89,10 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
       'commandReceiptRecordIdGuardSql', 'countLineProductGuardSql',
       'stockObligationHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    // The FOR SHARE assignment locks stay verbatim in both attachment reads.
-    expect(adapter('count-attachment-purchases.ts')).toContain(
-      'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE',
-    );
-    expect(adapter('transfer-attachment-purchases.ts')).toContain(
-      'SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE',
-    );
+    // The assignment row lock is planned by the native lock registry.
+    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     // No native mirror of this head exists; native transport stays verbatim.
     for (const f of ['native-inventory-read.ts', 'native_command_sql.rs', 'counts.rs', 'supply_package_obligations.rs']) {
       expect(src(`adapters/${f}`).length).toBeGreaterThan(0);
@@ -119,7 +116,7 @@ describe('Inventory read-tail r60 transfer detail head dedupe', () => {
     // adapters into one renderer: 2 source tokens -> 1, i.e. 293 -> 292.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(229);
+    expect(total).toBe(220);
     expect(total).toBeLessThan(293);
   });
 });

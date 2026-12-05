@@ -83,8 +83,9 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
       'countSelectHeadSql', 'markedCountExistsSql', 'reservationsCteHeadSql',
       'inList', 'transitEventQuantitySumSql', 'countEvidenceRowHeadSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
+    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
     expect(adapter('supply-package-obligations.ts')).toContain('INVENTORY_LOCK_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(src('adapters/native-inventory-read.ts').length).toBeGreaterThan(0);
@@ -109,7 +110,7 @@ describe('Inventory read-tail r57 count-line product guard dedupe', () => {
     // into one owner-local renderer: 2 source tokens -> 1, i.e. 296 -> 295.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(229);
+    expect(total).toBe(220);
     expect(total).toBeLessThan(294);
   });
 });

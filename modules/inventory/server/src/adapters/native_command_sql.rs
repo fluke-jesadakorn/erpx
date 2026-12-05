@@ -777,6 +777,52 @@ const READ_ATTACHMENT_LOT_IMAGE: NativeStatement = NativeStatement {
     scope: "holding",
 };
 
+/// Shared manufacturing initial-physical count source image body. The
+/// attachment witness and the branch-scoped source image append their own
+/// fixed outer predicate so both plans stay byte-identical to the retired TS.
+macro_rules! manufacturing_count_source_image_body_sql {
+    () => {
+        r#"SELECT c.id,c.company_id,c.journal_id,
+ jsonb_build_object('count',to_jsonb(c),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM inventory_count_lines l WHERE l.count_id=c.id),
+ 'lots',(SELECT jsonb_agg(to_jsonb(lot) ORDER BY lot.id) FROM inventory_count_lot_lines lot JOIN inventory_count_lines l ON l.id=lot.count_line_id WHERE l.count_id=c.id),
+ 'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM inventory_count_decisions d WHERE d.count_id=c.id),
+ 'moves',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_adjustment_moves m WHERE m.count_id=c.id),
+ 'receipt',to_jsonb(receipt),'mappingReceipt',to_jsonb(mapping),'proof',source.source_proof)::text image
+ FROM inventory_counts c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE operation='inventory.count.create' AND jsonb_exists(result_json::jsonb,'_manufacturingInitialPhysicalStockCount')) marker ON marker.id=c.id AND marker.company_id=c.company_id
+ LEFT JOIN (SELECT c.id,c.company_id,c.branch_id,c.warehouse_id,line.product_id,receipt.command_id source_command_id,receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount' source_proof
+ FROM inventory_counts c JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id AND receipt.actor_id=c.created_by AND receipt.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN inventory_count_lines line ON line.count_id=c.id
+ JOIN (SELECT r.* FROM command_receipts r WHERE
+ (r.operation='commerce.manufacturing-posting-setup.initialize' AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='configured' AND r.result_json::jsonb->>'version'='1' AND r.authority_json::jsonb->>'companyId'=r.record_id)
+ OR (r.operation='commerce.manufacturing-posting-setup.confirm-existing' AND jsonb_exists(r.result_json::jsonb,'_manufacturingExistingPostingSetup')
+ AND r.authority_json::jsonb->>'companyId'=r.record_id AND r.result_json::jsonb->>'id'=r.record_id AND r.result_json::jsonb->>'status'='confirmed-existing' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'kind'='manufacturing-existing-posting-setup'
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'companyId'=r.record_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->>'confirmationCommandId'=r.command_id
+ AND r.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'company_id'=r.record_id)) goods ON goods.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId' AND goods.record_id=c.company_id AND goods.authority_json::jsonb->>'companyId'=c.company_id AND goods.result_json::jsonb->>'id'=c.company_id AND goods.result_json::jsonb->>'version'='1' AND goods.request_hash=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupRequestHash'
+ AND (goods.operation='commerce.manufacturing-posting-setup.initialize' OR goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'chart_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'chartId' AND goods.result_json::jsonb->'_manufacturingExistingPostingSetup'->'mapping'->>'inventory_account_id'=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'inventoryAccountId')
+ WHERE NOT jsonb_exists(receipt.result_json::jsonb,'_initialPhysicalStockCount') AND jsonb_exists(receipt.result_json::jsonb,'_manufacturingInitialPhysicalStockCount') AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'kind'='manufacturing-initial-physical-stock-count'
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countId'=c.id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'companyId'=c.company_id
+ AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'branchId'=c.branch_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'warehouseId'=c.warehouse_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'productId'=line.product_id AND receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'countCommandId'=receipt.command_id
+ AND receipt.result_json::jsonb->>'id'=c.id AND receipt.result_json::jsonb->>'status'='draft' AND receipt.result_json::jsonb->>'version'='1'
+ AND line.snapshot_quantity_milli=0 AND line.snapshot_value_minor=0 AND line.snapshot_version=0 AND c.quality_hold_id IS NULL
+ AND (SELECT count(*) FROM inventory_count_lines actual WHERE actual.count_id=c.id)=1) source ON source.id=c.id AND source.company_id=c.company_id
+ LEFT JOIN command_receipts receipt ON receipt.operation='inventory.count.create' AND receipt.record_id=c.id AND c.id='count-'||receipt.command_id
+ LEFT JOIN command_receipts mapping ON mapping.command_id=receipt.result_json::jsonb->'_manufacturingInitialPhysicalStockCount'->>'manufacturingSetupCommandId'"#
+    };
+}
+/// Native successor of the `attachment-read-sources` manufacturing source
+/// image. The pinned literal is the exact rendered image read with the original
+/// `id/company_id` binds on the caller's open unit.
+pub const RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE: &str = "inventory_rd_attachment_manufacturing_count_image";
+const SQL_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE: &str = concat!("SELECT image FROM (", manufacturing_count_source_image_body_sql!(), ") source WHERE id=? AND company_id=?");
+const READ_ATTACHMENT_MANUFACTURING_COUNT_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,
+    sql: SQL_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Native successor of the retired `stockHistoryExistsSql` owner probe. The
 /// caller executes the byte-identical six-source existence read on its unit.
 pub const RD_STOCK_HISTORY_EXISTS: &str = "inventory_rd_stock_history_exists";
@@ -840,6 +886,15 @@ const SQL_RD_POS_COUNT_SOURCE_PROOF: &str = r#"SELECT source_proof::text proof F
 const READ_POS_COUNT_SOURCE_PROOF: NativeStatement = NativeStatement {
     kind: RD_POS_COUNT_SOURCE_PROOF,
     sql: SQL_RD_POS_COUNT_SOURCE_PROOF,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_MANUFACTURING_COUNT_SOURCE_IMAGE: &str = "inventory_rd_manufacturing_count_source_image";
+const SQL_RD_MANUFACTURING_COUNT_SOURCE_IMAGE: &str = concat!("SELECT image FROM (", manufacturing_count_source_image_body_sql!(), ") source WHERE id=? AND company_id=? AND EXISTS(SELECT 1 FROM inventory_counts c WHERE c.id=source.id AND (?::text IS NULL OR c.branch_id=?))");
+const READ_MANUFACTURING_COUNT_SOURCE_IMAGE: NativeStatement = NativeStatement {
+    kind: RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
+    sql: SQL_RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
     bind_count: 4,
     scope: "holding",
 };
@@ -1724,11 +1779,13 @@ pub fn is_read(kind: &str) -> bool {
             | RD_COUNT_ATTACHMENT_QUALITY_IMAGE
             | RD_ATTACHMENT_QUALITY_IMAGE
             | RD_ATTACHMENT_LOT_IMAGE
+            | RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE
             | RD_STOCK_HISTORY_EXISTS
             | RD_COUNT_RECORD_EXISTS
             | RD_COUNT_MARKED_EXISTS
             | RD_INITIAL_COUNT_SOURCE_PROOF
             | RD_POS_COUNT_SOURCE_PROOF
+            | RD_MANUFACTURING_COUNT_SOURCE_IMAGE
             | RD_MANUFACTURING_COUNT_SOURCE_PROOF
             | RD_SERVICE_COUNT_SOURCE_PROOF
             | RD_COUNT_SCOPED
@@ -1820,11 +1877,13 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
         RD_COUNT_ATTACHMENT_QUALITY_IMAGE => Some(&READ_COUNT_ATTACHMENT_QUALITY_IMAGE),
         RD_ATTACHMENT_QUALITY_IMAGE => Some(&READ_ATTACHMENT_QUALITY_IMAGE),
         RD_ATTACHMENT_LOT_IMAGE => Some(&READ_ATTACHMENT_LOT_IMAGE),
+        RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE => Some(&READ_ATTACHMENT_MANUFACTURING_COUNT_IMAGE),
         RD_STOCK_HISTORY_EXISTS => Some(&READ_STOCK_HISTORY_EXISTS),
         RD_COUNT_RECORD_EXISTS => Some(&READ_COUNT_RECORD_EXISTS),
         RD_COUNT_MARKED_EXISTS => Some(&READ_COUNT_MARKED_EXISTS),
         RD_INITIAL_COUNT_SOURCE_PROOF => Some(&READ_INITIAL_COUNT_SOURCE_PROOF),
         RD_POS_COUNT_SOURCE_PROOF => Some(&READ_POS_COUNT_SOURCE_PROOF),
+        RD_MANUFACTURING_COUNT_SOURCE_IMAGE => Some(&READ_MANUFACTURING_COUNT_SOURCE_IMAGE),
         RD_MANUFACTURING_COUNT_SOURCE_PROOF => Some(&READ_MANUFACTURING_COUNT_SOURCE_PROOF),
         RD_SERVICE_COUNT_SOURCE_PROOF => Some(&READ_SERVICE_COUNT_SOURCE_PROOF),
         RD_COUNT_SCOPED => Some(&READ_COUNT_SCOPED),
@@ -1952,11 +2011,13 @@ mod tests {
             RD_COUNT_ATTACHMENT_QUALITY_IMAGE,
             RD_ATTACHMENT_QUALITY_IMAGE,
             RD_ATTACHMENT_LOT_IMAGE,
+            RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,
             RD_STOCK_HISTORY_EXISTS,
             RD_COUNT_RECORD_EXISTS,
             RD_COUNT_MARKED_EXISTS,
             RD_INITIAL_COUNT_SOURCE_PROOF,
             RD_POS_COUNT_SOURCE_PROOF,
+            RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
             RD_MANUFACTURING_COUNT_SOURCE_PROOF,
             RD_SERVICE_COUNT_SOURCE_PROOF,
             RD_COUNT_SCOPED,
@@ -2534,9 +2595,11 @@ mod tests {
     fn retired_ts_read_plans_match_owner_literals() {
         use sha2::{Digest, Sha256};
         let cases = [
+            (RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE, 2, "4ceea1c19212b911dc76995fd8f3a7443bfa960b8de2f2e36f8f577b0c6cb25c"),
             (RD_COUNT_MARKED_EXISTS, 2, "7e10dbfef7a85db5268523e7343be3e87676718b68d1428b564444d801b4f527"),
             (RD_INITIAL_COUNT_SOURCE_PROOF, 4, "a827d6f9411094fe5ca64b0e9928b8f246da5305b205352aa2966a74f5c40f67"),
             (RD_POS_COUNT_SOURCE_PROOF, 4, "e87ffb50566c32447641abf8aa408b8b2d957f2e41a21191bc5b8641502dc8a0"),
+            (RD_MANUFACTURING_COUNT_SOURCE_IMAGE, 4, "f00766ea04b1238185293a3f96ebff17e52efefb7ab0fa7ac45423d4f6f030c6"),
             (RD_MANUFACTURING_COUNT_SOURCE_PROOF, 4, "984135d7e5cdeb47da2bd91ea0153ae3cac4042b1894c168579c081ac422768d"),
             (RD_SERVICE_COUNT_SOURCE_PROOF, 4, "7d213ea0b1884ae1db1afb20165af9ee65d064aa3dbc55e6e16e36047e046613"),
             (RD_COUNT_SCOPED, 4, "576f07da21c42d72f77392888ee6884669590cea4d0f0bc77f2000bdbf05a3eb"),

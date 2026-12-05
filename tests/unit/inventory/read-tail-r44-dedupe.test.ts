@@ -82,17 +82,22 @@ describe('Inventory read-tail r44 head dedupe', () => {
     expect(adapter('commerce-facts.ts')).toContain('facts.id,facts.warehouse_id');
   });
 
-  test('f4: the count-file authority scope head dedupes two sites byte-identically', () => {
+  test('f4: the count-file authority scope head stays shared for record purchases and is native for attachments', () => {
     expect(countAuthorityScopeSql('count_source')).toBe(`${SCOPE_HEAD} count_source`);
     expect(countAuthorityScopeSql('count_file_scope')).toBe(`${SCOPE_HEAD} count_file_scope`);
     expect(selectCount(countAuthorityScopeSql('X'))).toBe(1);
     expect(countAuthorityScopeSql('X')).not.toMatch(lockRe);
     const shared = adapter('read-tail-sql.ts');
     expect(shared.split('export const countAuthorityScopeSql').length - 1).toBe(1);
-    expect(adapter('count-attachment-purchases.ts')).toContain("${countAuthorityScopeSql('count_file_scope')}");
     expect(adapter('count-record-purchases.ts')).toContain("${countAuthorityScopeSql('count_source')}");
-    expect(adapter('count-attachment-purchases.ts')).not.toContain(SCOPE_HEAD);
     expect(adapter('count-record-purchases.ts')).not.toContain(SCOPE_HEAD);
+    // The attachment gate plans the same scope condition in Rust and no longer
+    // composes the TypeScript head.
+    const attachments = adapter('count-attachment-purchases.ts');
+    expect(attachments).toContain('INVENTORY_GUARD_COUNT_AUTHORITY');
+    expect(attachments).not.toContain('countAuthorityScopeSql');
+    expect(attachments).not.toContain(SCOPE_HEAD);
+    expect(src('adapters/native_command_sql.rs')).toContain('inventory_guard_count_authority');
   });
 
   test('f5: locks, native, count adapters and r11-r43 helpers stay untouched', () => {

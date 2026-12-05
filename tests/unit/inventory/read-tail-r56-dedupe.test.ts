@@ -53,9 +53,10 @@ describe('Inventory read-tail r56 lot-allocation head retirement', () => {
       'countSelectHeadSql', 'packageObligationStockHeadSql',
       'commandReceiptRecordIdGuardSql',
     ]) expect(shared, helper).toContain(`export const ${helper}`);
-    // The FOR SHARE lock literals are intentionally not folded.
-    expect(adapter('count-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
-    expect(adapter('transfer-attachment-purchases.ts')).toContain('SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE');
+    // The assignment row lock is planned by the native lock registry.
+    expect(adapter('count-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('transfer-attachment-purchases.ts')).toContain('INVENTORY_LOCK_ASSIGNMENT_ROW');
+    expect(adapter('native_command_sql.rs')).toContain('inventory_lock_assignment_row');
     expect(adapter('native_command_sql.rs').length).toBeGreaterThan(0);
     expect(adapter('native-inventory-read.ts').length).toBeGreaterThan(0);
     expect(adapter('sales-package-obligations.ts')).toContain('INVENTORY_LOCK_SALES_PACKAGE_OBLIGATIONS');
@@ -72,7 +73,7 @@ describe('Inventory read-tail r56 lot-allocation head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(229);
+    expect(total).toBe(220);
     expect(total).toBeLessThan(296);
   });
 });

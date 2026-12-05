@@ -302,6 +302,6 @@ describe("native lane 17 slice evidence", () => {
     walk(resolve(ROOT, "modules/inventory/server/src"));
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(229);
+    expect(total).toBe(220);
   });
 });

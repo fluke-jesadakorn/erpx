@@ -7,7 +7,7 @@ import { schemaReady,inventoryRecordExists } from '../../../modules/inventory/se
 import { inventoryAttachmentImage,inventoryAttachmentReadSourceLocks } from '../../../modules/inventory/server/src/adapters/attachment-read-sources';
 import { initialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/initial-physical-stock-count-source';
 import { posInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/pos-initial-physical-stock-count-source';
-import { manufacturingInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
+import { manufacturingInitialPhysicalStockCountImage,manufacturingInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source';
 import { serviceInitialPhysicalStockSourceLeases } from '../../../modules/inventory/server/src/adapters/service-initial-physical-stock-count-source';
 import { transferPurchaseSource } from '../../../modules/inventory/server/src/adapters/transfer-purchases';
 import {commerceEntrypointInventoryFacts} from '../../../modules/inventory/server/src/adapters/commerce-entrypoint-facts';
@@ -17,6 +17,7 @@ import {
   INVENTORY_RD_RECORD_EXISTS_TRANSFER,INVENTORY_RD_RECORD_EXISTS_TRANSIT,INVENTORY_RD_RECORD_EXISTS_LANDED_COST,
   INVENTORY_RD_ATTACHMENT_IMAGE_STOCK_COUNT,INVENTORY_RD_ATTACHMENT_IMAGE_LANDED_COST,INVENTORY_RD_ATTACHMENT_IMAGE_LOT,
   INVENTORY_RD_ATTACHMENT_IMAGE_TRANSIT,INVENTORY_RD_ATTACHMENT_IMAGE_TRANSFER,
+  INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE,INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE,
   INVENTORY_RD_TRANSFER_PURCHASE_SOURCE,INVENTORY_RD_TRANSIT_PURCHASE_SOURCE,INVENTORY_RD_COMMERCE_LOT_RECORDS,
   INVENTORY_GUARD_ATTACHMENT_OWNER_COUNTS,
   INVENTORY_LOCK_COUNT_SOURCE_RECEIPTS,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY,INVENTORY_LOCK_COUNT_SOURCE_INVENTORY_LEDGER,
@@ -80,6 +81,13 @@ describe('native Inventory fixed residual reads',()=>{
     expect(bodies.every(x=>!String(x).match(/SELECT|FROM inventory_/i))).toBe(true);
   });
 
+  it('plans the manufacturing source image with the original four binds',async()=>{
+    const bodies=stub([]),{db}=fakeDb([{image:'mfg-image'}]);
+    expect(await manufacturingInitialPhysicalStockCountImage(db as never,{companyId:'company',branchId:'branch'},'count-1')).toBe('mfg-image');
+    expect(bodies.map(x=>x.kind)).toEqual([INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE]);
+    expect(bodies.map(x=>x.values)).toEqual([['count-1','company','branch','branch']]);
+  });
+
   it('plans the transfer and transit purchase sources with the unchanged five binds',async()=>{
     const bodies=stub([]),{db}=fakeDb([{id:'t1'}]);
     await transferPurchaseSource(db as never,actor as never,{kind:'transfer',id:'t1'});
@@ -114,6 +122,11 @@ describe('native Inventory fixed residual reads',()=>{
     const attachment=readFileSync(`${root}/modules/inventory/server/src/adapters/attachment-read-sources.ts`,'utf8');
     expect(attachment).not.toContain('SELECT jsonb_build_object');
     expect(attachment).not.toContain('database.prepare(statement(target))');
+    expect(attachment).not.toContain('manufacturingInitialPhysicalStockSourceImages');
+    expect(attachment).toContain('INVENTORY_RD_ATTACHMENT_MANUFACTURING_COUNT_IMAGE');
+    const manufacturing=readFileSync(`${root}/modules/inventory/server/src/adapters/manufacturing-initial-physical-stock-count-source.ts`,'utf8');
+    expect(manufacturing).not.toContain('initialPhysicalCountImageSql');
+    expect(manufacturing).toContain('INVENTORY_RD_MANUFACTURING_COUNT_SOURCE_IMAGE');
     const transfer=readFileSync(`${root}/modules/inventory/server/src/adapters/transfer-purchases.ts`,'utf8');
     expect(transfer).not.toContain('FROM inventory_transfers\n  WHERE id=?');
     expect(transfer).toContain('INVENTORY_RD_TRANSFER_PURCHASE_SOURCE');
@@ -123,7 +136,8 @@ describe('native Inventory fixed residual reads',()=>{
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
     for(const kind of [
       'inventory_rd_attachment_image_stock_count','inventory_rd_attachment_image_landed_cost','inventory_rd_attachment_image_lot',
-      'inventory_rd_attachment_image_transit','inventory_rd_attachment_image_transfer','inventory_rd_schema_ready_initial',
+      'inventory_rd_attachment_image_transit','inventory_rd_attachment_image_transfer','inventory_rd_attachment_manufacturing_count_image',
+      'inventory_rd_manufacturing_count_source_image','inventory_rd_schema_ready_initial',
       'inventory_rd_schema_ready_manufacturing','inventory_rd_schema_ready_pos','inventory_rd_transfer_purchase_source',
       'inventory_rd_transit_purchase_source','inventory_rd_record_exists_transfer','inventory_rd_record_exists_transit',
       'inventory_rd_record_exists_landed_cost','inventory_rd_commerce_lot_records','inventory_guard_attachment_owner_counts',
