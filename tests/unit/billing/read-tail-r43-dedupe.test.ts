@@ -110,7 +110,7 @@ describe('billing read-tail r43 tail-aware fold of the r32 beta_billing head', (
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
   });
 
@@ -121,8 +121,8 @@ describe('billing read-tail r43 tail-aware fold of the r32 beta_billing head', (
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(6);
     expect(bare).toBeLessThan(6);
   });

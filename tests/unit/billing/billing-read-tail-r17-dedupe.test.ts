@@ -40,8 +40,11 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
     expect(billing).not.toContain(PLAN_SQL);
     expect(billing).not.toContain(PERIOD_SQL);
     const attachments = await src('billing-attachments.ts');
-    expect(attachments.split(PENDING_SCAN).length - 1).toBe(0);
-    expect(attachments.split('billingProjectionSql("count(*) FILTER (WHERE source_state IN (').length - 1).toBe(1);
+    expect(attachments).not.toContain(PENDING_SCAN);
+    expect(attachments).not.toContain('billingProjectionSql');
+    // The readiness and scan-queue counts are owner-authored kinds now.
+    expect(attachments).toContain("'billing_rd_evidence_readiness_counts'");
+    expect(attachments).toContain("'billing_rd_evidence_pending_scans'");
     const jobs = await src('billing-jobs.ts');
     expect(jobs.split("'billing_rd_event_invoices'").length - 1).toBe(1);
     expect(jobs.split("'billing_rd_stale_invoices'").length - 1).toBe(1);
@@ -68,9 +71,17 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
     ]) expect(billing).not.toContain(inline);
 
     const attachments = await src('billing-attachments.ts');
-    expect(attachments.split('${BILLING_PENDING_SCAN_COUNT_SQL},count(*) FILTER').length - 1).toBe(1);
-    expect(attachments.split('${BILLING_PENDING_SCAN_COUNT_SQL} FROM billing_evidence').length - 1).toBe(1);
-    expect(attachments).not.toContain('`SELECT count(*) FILTER (WHERE source_state IN (');
+    for (const kind of [
+      'billing_rd_evidence_readiness_counts',
+      'billing_rd_evidence_latest_final_reconciliation',
+      'billing_rd_evidence_sources',
+      'billing_rd_evidence_source_ledger',
+      'billing_rd_evidence_stored_totals',
+      'billing_rd_evidence_pending_scans',
+    ]) expect(attachments.split(kind).length - 1).toBe(1);
+    for (const helper of ['BILLING_PENDING_SCAN_COUNT_SQL', 'billingProjectionSql', 'billingPointReadSql', 'billingStoredLedgerSql']) {
+      expect(attachments).not.toContain(helper);
+    }
 
     const jobs = await src('billing-jobs.ts');
     expect(jobs).not.toContain('billingInvoiceIdSql');
@@ -86,7 +97,7 @@ describe('billing read-tail r17 alias-parameterized family dedupe', () => {
     }
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('billing_rd_active_enrollment_lock');
-    expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
   });
 
   it('lowers the billing owner SELECT KPI strictly below the r16 after=80 baseline', async () => {

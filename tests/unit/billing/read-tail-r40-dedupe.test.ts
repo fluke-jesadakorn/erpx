@@ -98,7 +98,7 @@ describe('billing read-tail r40 dedupe of the r22 watermark revision head', () =
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('nativeBillingOwnerQuery');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
   });
 
@@ -109,8 +109,8 @@ describe('billing read-tail r40 dedupe of the r22 watermark revision head', () =
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(9);
     expect(bare).toBeLessThan(9);
   });

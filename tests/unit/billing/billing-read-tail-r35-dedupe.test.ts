@@ -5,7 +5,6 @@ import { billingPointReadSql } from '../../../modules/billing/server/src/adapter
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
 import { billingProviderCostsSql, billingUsageSnapshotSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r19-sql';
 import { billingUsageMeterSql, billingSeatUsageSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r20-sql';
-import { billingStoredLedgerSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r28-sql';
 import { billingMetricCountSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r27-sql';
 import { billingAccountProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r30-sql';
 
@@ -50,12 +49,6 @@ const POINTS = [
     columns: 'C', table: '(SRC) billing_seat_usage\n    ', suffix: 'holding_id=$1 AND month=$2', binds: '$1,$2',
     sha256: 'b3a754f2ea1882a29984a0fb988a79498ce7e7600b3b7bdd9f45d404fa9a4e20',
     actual: () => billingSeatUsageSql('C', 'SRC', '\n     WHERE holding_id=$1 AND month=$2'),
-  },
-  {
-    name: 'ledger/stored', full: 'SELECT C FROM billing_evidence_storage_ledger WHERE WHERE',
-    columns: 'C', table: 'billing_evidence_storage_ledger', suffix: 'WHERE', binds: '',
-    sha256: '165823be482483d924b39caddedc1be987eddc6ba428054ef2bf9b28ba0c3309',
-    actual: () => billingStoredLedgerSql('C', 'WHERE'),
   },
   {
     name: 'effective/guard', full: 'SELECT 1 FROM billing_target_rollout_approvals WHERE holding_id=$1 AND effective_month<=$2',
@@ -115,7 +108,6 @@ const PROJECTIONS = [
 const ROUTES = [
   { file: 'billing-read-tail-r19-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r20-sql.ts', from: './billing-read-tail-r29-sql' },
-  { file: 'billing-read-tail-r28-sql.ts', from: './billing-read-tail-r29-sql' },
   { file: 'billing-read-tail-r27-sql.ts', from: './billing-read-tail-r35-sql' },
   { file: 'billing-read-tail-r30-sql.ts', from: './billing-read-tail-r35-sql' },
 ] as const;
@@ -192,7 +184,7 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
     expect(billing).toContain('nativeBillingOwnerQuery');
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
     expect(billing).not.toContain('billing-read-tail-r25-sql');
   });
@@ -204,8 +196,8 @@ describe('billing read-tail r35 dedupe of residual point and projection heads', 
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(36);
     expect(bare).toBeLessThan(36);
   });

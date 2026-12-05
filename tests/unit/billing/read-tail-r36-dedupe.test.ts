@@ -3,13 +3,14 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { billingPointReadSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r29-sql';
 import { billingProjectionSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r35-sql';
-import { billingStoredLedgerSql } from '../../../modules/billing/server/src/adapters/billing-read-tail-r28-sql';
 
 const srcRoot = new URL('../../../modules/billing/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(`adapters/${name}`, srcRoot), 'utf8');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-const DUP_OBJECTS = billingStoredLedgerSql('object_key', "state='stored' GROUP BY object_key HAVING count(*)>1");
+/** Verbatim pre-r36 storage-ledger duplicate-object head. The r28 TypeScript
+ * helper is retired, so the bytes stay a literal byte-identity oracle only. */
+const DUP_OBJECTS = "SELECT object_key FROM billing_evidence_storage_ledger WHERE state='stored' GROUP BY object_key HAVING count(*)>1";
 
 /** Verbatim pre-r36 SELECT heads captured at BEFORE=24 (base a79b5abc4). The
  * SHA-256 values are byte-identity oracles only, never live query sources. */
@@ -29,22 +30,6 @@ const HEADS = [
            AND (f.synced_at IS NULL OR f.synced_at<$2)
          ORDER BY i.updated_at DESC LIMIT 10`),
     route: "billingProjectionSql('i.id',`FROM billing_invoices i",
-  },
-  {
-    name: 'sources', file: 'billing-attachments.ts',
-    full: 'SELECT id,holding_id,object_key,size,sha256,source_state FROM billing_evidence ORDER BY id',
-    sha256: 'b324bbb47122a1652e13fa5c0a1cd81e572b7c736dc05b16be024cce3d50b759',
-    binds: '',
-    actual: () => billingProjectionSql('id,holding_id,object_key,size,sha256,source_state', 'FROM billing_evidence ORDER BY id'),
-    route: "billingProjectionSql('id,holding_id,object_key,size,sha256,source_state','FROM billing_evidence ORDER BY id')",
-  },
-  {
-    name: 'storedTotalsInner', file: 'billing-attachments.ts',
-    full: `(SELECT count(*)::bigint FROM (${DUP_OBJECTS}) duplicate_objects)`,
-    sha256: '118283e2c02bacada5d48713b0fcf7ed5d475ecf06ff22215c19cd757478e5cc',
-    binds: '',
-    actual: () => `(${billingProjectionSql('count(*)::bigint', `FROM (${DUP_OBJECTS}) duplicate_objects`)})`,
-    route: "billingProjectionSql('count(*)::bigint',",
   },
   {
     name: 'subscriptionSelect', file: 'executive-main-evidence-sources.ts',
@@ -69,6 +54,29 @@ const HEADS = [
     binds: '',
     actual: () => `p.id IN (${billingPointReadSql('e.plan_id', 'billing_enrollments e', 'e.holding_id=a.holding_id')})`,
     route: "billingPointReadSql('e.plan_id','billing_enrollments e','e.holding_id=a.holding_id')",
+  },
+] as const;
+
+/** The two evidence heads the read tail retired to owner-authored native kinds
+ * after r36. Each `full` is a verbatim pre-retirement fragment and a
+ * byte-identity oracle: the Billing owner crate must carry it byte-for-byte,
+ * while the TS adapter routes only the kind, never the text. */
+const EVIDENCE_HEADS = [
+  {
+    name: 'sources',
+    kind: 'billing_rd_evidence_sources',
+    full: 'SELECT id,holding_id,object_key,size,sha256,source_state FROM billing_evidence ORDER BY id',
+    sha256: 'b324bbb47122a1652e13fa5c0a1cd81e572b7c736dc05b16be024cce3d50b759',
+    binds: '',
+    route: "nativeBillingOwnerQuery(db.pool,'billing_rd_evidence_sources',[])",
+  },
+  {
+    name: 'storedTotalsInner',
+    kind: 'billing_rd_evidence_stored_totals',
+    full: `(SELECT count(*)::bigint FROM (${DUP_OBJECTS}) duplicate_objects)`,
+    sha256: '118283e2c02bacada5d48713b0fcf7ed5d475ecf06ff22215c19cd757478e5cc',
+    binds: '',
+    route: "nativeBillingOwnerQuery(db.pool,'billing_rd_evidence_stored_totals',[])",
   },
 ] as const;
 
@@ -100,6 +108,12 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
       expect(head.actual(), head.name).toBe(head.full);
       expect((head.full.match(/\$\d/g) ?? []).join(','), head.name).toBe(head.binds);
     }
+    // The evidence heads are no longer recomposed from TS helpers; their
+    // oracle bytes must be identical to the pre-retirement fragments.
+    for (const head of EVIDENCE_HEADS) {
+      expect(sha256(head.full), head.name).toBe(head.sha256);
+      expect((head.full.match(/\$\d/g) ?? []).join(','), head.name).toBe(head.binds);
+    }
   });
 
   it('removes every replaced inline head and routes each call site through the shared heads', async () => {
@@ -114,14 +128,22 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
         expect(text, head.name).toContain(head.route);
       }
     }
-    for (const file of ['billing-jobs.ts', 'billing-attachments.ts']) {
-      expect(await src(file), file).toContain("from './billing-read-tail-r35-sql'");
+    // The evidence read tail retired the two billing-attachments heads to
+    // owner-authored native kinds: the crate carries the bytes, the adapter
+    // routes only the kind on its pool.
+    const rust = await src('billing_owner_write.rs');
+    const attachments = await src('billing-attachments.ts');
+    for (const head of EVIDENCE_HEADS) {
+      expect(attachments.split(head.full).length - 1, head.name).toBe(0);
+      expect(rust, head.name).toContain(head.full);
+      expect(attachments, head.name).toContain(head.route);
     }
-    const rust = await readFile(new URL('adapters/native_lane_38/postgres.rs', srcRoot), 'utf8');
-    expect(rust).toContain('SELECT source_kind,record_id,plan_name,status,started_at,effective_at,record_version FROM subscriptions');
+    expect(await src('billing-jobs.ts')).toContain("from './billing-read-tail-r35-sql'");
+    const lane38 = await readFile(new URL('adapters/native_lane_38/postgres.rs', srcRoot), 'utf8');
+    expect(lane38).toContain('SELECT source_kind,record_id,plan_name,status,started_at,effective_at,record_version FROM subscriptions');
     expect((await src('billing-jobs.ts')).split('billingPointReadSql(').length - 1).toBe(0);
-    expect(await src('billing_owner_write.rs')).toContain('BILLING_RD_LEGACY_EVENTS => r####"SELECT * FROM stripe_inbox');
-    expect((await src('billing_owner_write.rs'))).toContain('BILLING_RD_TARGET_ROLLOUT_ELIGIBLE =>');
+    expect(rust).toContain('BILLING_RD_LEGACY_EVENTS => r####"SELECT * FROM stripe_inbox');
+    expect(rust).toContain('BILLING_RD_TARGET_ROLLOUT_ELIGIBLE =>');
   });
 
   it('leaves FOR UPDATE, advisory and native owner reads untouched', async () => {
@@ -133,20 +155,20 @@ describe('billing read-tail r36 dedupe of residual read heads', () => {
     expect(billing).toContain('nativeBillingOwnerQuery');
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
-    expect(jobs.split('SELECT ').length - 1).toBe(1); // advisory only
+    expect(jobs.split('SELECT ').length - 1).toBe(0); // every advisory text is owner-authored now
   });
 
-  it('lowers the billing owner SELECT KPI from BEFORE=16 to 13', async () => {
+  it('lowers the billing owner SELECT KPI from BEFORE=24 to 13', async () => {
     let spaced = 0, bare = 0;
     for (const file of await tsFiles(srcRoot)) {
       const text = await readFile(file, 'utf8');
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(24);
     expect(bare).toBeLessThan(24);
   });

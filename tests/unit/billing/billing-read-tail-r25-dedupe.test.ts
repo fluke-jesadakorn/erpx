@@ -27,6 +27,9 @@ describe('billing advisory lock text head retirement (r37)', () => {
     expect(jobs.split("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])").length - 1).toBe(1);
     expect(billing).toContain('billing_rd_active_enrollment_lock');
     expect(billing).toContain('billing_rd_plan_revision_lock');
-    expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
+    // The session try-lock text is owner-authored too; the call site stays on
+    // the caller's client.
+    expect(await src('billing_owner_write.rs')).toContain('BILLING_RD_ADVISORY_TRY_LOCK => r####"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"####');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
   });
 });

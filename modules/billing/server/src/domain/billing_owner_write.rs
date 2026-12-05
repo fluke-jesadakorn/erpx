@@ -138,17 +138,29 @@ pub const BILLING_RD_EVENT_INVOICES: &str = "billing_rd_event_invoices";
 pub const BILLING_RD_STALE_INVOICES: &str = "billing_rd_stale_invoices";
 pub const BILLING_RD_ACCOUNT_HOLDINGS: &str = "billing_rd_account_holdings";
 pub const BILLING_RD_LEGACY_EVENTS: &str = "billing_rd_legacy_events";
+pub const BILLING_RD_ADVISORY_TRY_LOCK: &str = "billing_rd_advisory_try_lock";
+pub const BILLING_RD_EVIDENCE_READINESS_COUNTS: &str = "billing_rd_evidence_readiness_counts";
+pub const BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION: &str = "billing_rd_evidence_latest_final_reconciliation";
+pub const BILLING_RD_EVIDENCE_SOURCES: &str = "billing_rd_evidence_sources";
+pub const BILLING_RD_EVIDENCE_SOURCE_LEDGER: &str = "billing_rd_evidence_source_ledger";
+pub const BILLING_RD_EVIDENCE_STORED_TOTALS: &str = "billing_rd_evidence_stored_totals";
+pub const BILLING_RD_EVIDENCE_PENDING_SCANS: &str = "billing_rd_evidence_pending_scans";
 
 /// Fixed owner statements that carry no caller binds: transaction boundaries,
-/// the plan revision lock and the unbound whole-account holding read. Only these
-/// kinds may return an empty values array; every other owner kind stays
-/// parameterized.
+/// the plan revision lock, the unbound whole-account holding read and the fixed
+/// evidence read family. Only these kinds may return an empty values array;
+/// every other owner kind stays parameterized.
 pub const FIXED_STATEMENT_KINDS: &[&str] = &[
     BILLING_RD_TX_BEGIN,
     BILLING_RD_TX_COMMIT,
     BILLING_RD_TX_ROLLBACK,
     BILLING_RD_PLAN_REVISION_LOCK,
     BILLING_RD_ACCOUNT_HOLDINGS,
+    BILLING_RD_EVIDENCE_READINESS_COUNTS,
+    BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION,
+    BILLING_RD_EVIDENCE_SOURCES,
+    BILLING_RD_EVIDENCE_STORED_TOTALS,
+    BILLING_RD_EVIDENCE_PENDING_SCANS,
 ];
 
 /// Every owner write kind. Anything else is rejected before an owner unit opens.
@@ -284,6 +296,13 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BILLING_RD_STALE_INVOICES,
     BILLING_RD_ACCOUNT_HOLDINGS,
     BILLING_RD_LEGACY_EVENTS,
+    BILLING_RD_ADVISORY_TRY_LOCK,
+    BILLING_RD_EVIDENCE_READINESS_COUNTS,
+    BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION,
+    BILLING_RD_EVIDENCE_SOURCES,
+    BILLING_RD_EVIDENCE_SOURCE_LEDGER,
+    BILLING_RD_EVIDENCE_STORED_TOTALS,
+    BILLING_RD_EVIDENCE_PENDING_SCANS,
 ];
 
 fn invalid() -> BusinessError {

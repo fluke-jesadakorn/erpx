@@ -109,8 +109,10 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
     // the provider-statement-total point read, the fixed read family retired
     // the seven remaining billing.ts point-read call sites, and the target/job
     // read tail retired the fixed assignment/account/invoice/jobs point reads,
-    // and the job queue/event tail retired the remaining invoice and inbox heads.
-    expect(calls).toBe(6);
+    // and the job queue/event tail retired the remaining invoice and inbox
+    // heads; the evidence read tail retired the two attachment point reads,
+    // leaving only the r19/r20 usage-family helper call sites.
+    expect(calls).toBe(4);
     const billing = await src('adapters/billing.ts');
     const target = await src('adapters/billing-target.ts');
     expect(billing).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
@@ -127,7 +129,7 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('billing_rd_plan_revision_lock');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
   });
 
@@ -138,8 +140,8 @@ describe('billing read-tail r39 dedupe of the r29 point-read head', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(10);
     expect(bare).toBeLessThan(10);
   });

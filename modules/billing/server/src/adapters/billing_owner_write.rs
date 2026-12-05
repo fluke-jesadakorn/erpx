@@ -256,6 +256,13 @@ fn sql(kind: &str) -> Option<&'static str> {
         BILLING_RD_STALE_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND status IN ('open','draft') AND stripe_id IS NOT NULL AND updated_at<$2 LIMIT 10"####,
         BILLING_RD_ACCOUNT_HOLDINGS => r####"SELECT holding_id FROM billing_accounts"####,
         BILLING_RD_LEGACY_EVENTS => r####"SELECT * FROM stripe_inbox WHERE state='pending' AND next_at<=$1 AND NOT EXISTS(SELECT 1 FROM billing_accounts a WHERE a.customer_id=stripe_inbox.payload_json::jsonb #>> '{data,object,customer}') LIMIT 20"####,
+        BILLING_RD_ADVISORY_TRY_LOCK => r####"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"####,
+        BILLING_RD_EVIDENCE_READINESS_COUNTS => r####"SELECT count(*) FILTER (WHERE source_state IN ('legacy_unscanned','quarantined','scanning','scan_error'))::bigint pending,count(*) FILTER (WHERE source_state='malware_rejected')::bigint sealed_malware FROM billing_evidence"####,
+        BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION => r####"SELECT ready,created_at FROM billing_evidence_reconciliation_runs WHERE mode='final' AND upload_frozen=true AND checksums_verified=true ORDER BY created_at DESC,id DESC LIMIT 1"####,
+        BILLING_RD_EVIDENCE_SOURCES => r####"SELECT id,holding_id,object_key,size,sha256,source_state FROM billing_evidence ORDER BY id"####,
+        BILLING_RD_EVIDENCE_SOURCE_LEDGER => r####"SELECT bytes FROM billing_evidence_storage_ledger WHERE evidence_id=$1 AND holding_id=$2 AND object_key=$3 AND state='stored'"####,
+        BILLING_RD_EVIDENCE_STORED_TOTALS => r####"SELECT COALESCE(sum(bytes),0)::bigint stored_bytes,(SELECT count(*)::bigint FROM (SELECT object_key FROM billing_evidence_storage_ledger WHERE state='stored' GROUP BY object_key HAVING count(*)>1) duplicate_objects) AS duplicate_objects FROM billing_evidence_storage_ledger WHERE state='stored'"####,
+        BILLING_RD_EVIDENCE_PENDING_SCANS => r####"SELECT count(*) FILTER (WHERE source_state IN ('legacy_unscanned','quarantined','scanning','scan_error'))::bigint pending FROM billing_evidence"####,
         _ => return None,
     })
 }
@@ -1066,6 +1073,84 @@ mod tests {
             now: 1,
         })
         .is_err());
+    }
+
+    #[test]
+    fn evidence_read_tail_and_try_lock_kinds_are_owner_authored_and_fully_bound() {
+        let holding = HoldingId::new("h001").unwrap();
+        for (kind, sql, values, wrong) in [
+            (
+                BILLING_RD_EVIDENCE_SOURCE_LEDGER,
+                r####"SELECT bytes FROM billing_evidence_storage_ledger WHERE evidence_id=$1 AND holding_id=$2 AND object_key=$3 AND state='stored'"####,
+                vec![
+                    serde_json::json!("ev-1"),
+                    serde_json::json!("h001"),
+                    serde_json::json!("holding/quarantine/object"),
+                ],
+                vec![serde_json::json!("ev-1"), serde_json::json!("h001")],
+            ),
+            (
+                BILLING_RD_ADVISORY_TRY_LOCK,
+                r####"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"####,
+                vec![serde_json::json!("billing:h001")],
+                vec![],
+            ),
+        ] {
+            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: values.clone(),
+                now: 1,
+            })
+            .unwrap_or_else(|_| panic!("{kind} is an allow-listed owner read kind"));
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert_eq!(statement.values, values, "{kind}");
+            // A missing bind cannot widen or unlock the owner-local read.
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: wrong,
+                now: 1,
+            })
+            .is_err(), "{kind} must reject a wrong bind count");
+        }
+        // The remaining evidence reads are unbound by design; a caller bind
+        // cannot change their shape.
+        for (kind, sql) in [
+            (
+                BILLING_RD_EVIDENCE_READINESS_COUNTS,
+                r####"SELECT count(*) FILTER (WHERE source_state IN ('legacy_unscanned','quarantined','scanning','scan_error'))::bigint pending,count(*) FILTER (WHERE source_state='malware_rejected')::bigint sealed_malware FROM billing_evidence"####,
+            ),
+            (
+                BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION,
+                r####"SELECT ready,created_at FROM billing_evidence_reconciliation_runs WHERE mode='final' AND upload_frozen=true AND checksums_verified=true ORDER BY created_at DESC,id DESC LIMIT 1"####,
+            ),
+            (
+                BILLING_RD_EVIDENCE_SOURCES,
+                r####"SELECT id,holding_id,object_key,size,sha256,source_state FROM billing_evidence ORDER BY id"####,
+            ),
+            (
+                BILLING_RD_EVIDENCE_STORED_TOTALS,
+                r####"SELECT COALESCE(sum(bytes),0)::bigint stored_bytes,(SELECT count(*)::bigint FROM (SELECT object_key FROM billing_evidence_storage_ledger WHERE state='stored' GROUP BY object_key HAVING count(*)>1) duplicate_objects) AS duplicate_objects FROM billing_evidence_storage_ledger WHERE state='stored'"####,
+            ),
+            (
+                BILLING_RD_EVIDENCE_PENDING_SCANS,
+                r####"SELECT count(*) FILTER (WHERE source_state IN ('legacy_unscanned','quarantined','scanning','scan_error'))::bigint pending FROM billing_evidence"####,
+            ),
+        ] {
+            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: vec![],
+                now: 1,
+            })
+            .unwrap_or_else(|_| panic!("{kind} is a fixed owner read kind"));
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert!(statement.values.is_empty(), "{kind}");
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(),
+                values: vec![serde_json::json!("h001")],
+                now: 1,
+            })
+            .is_err(), "{kind} must reject a caller bind");
+        }
     }
 
     #[test]

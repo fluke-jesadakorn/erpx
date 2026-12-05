@@ -67,7 +67,6 @@ const ORIGINALS = [
 /** Exact source text of each rewritten head; every one appears once in its file. */
 const ROUTES = [
   { file: 'billing-read-tail-r19-sql.ts', route: "billingPointReadSql('*', 'billing_target_provider_costs', `holding_id=$1 AND month=$2${extra}`)" },
-  { file: 'billing-attachments.ts', route: "billingPointReadSql('ready,created_at','billing_evidence_reconciliation_runs',\"mode='final' AND upload_frozen=true AND checksums_verified=true ORDER BY created_at DESC,id DESC LIMIT 1\")" },
 ] as const;
 
 /** Inline SELECT literals that the rewrite must have removed from each file. */
@@ -122,8 +121,11 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
     expect(rust).toContain('BILLING_RD_TARGET_OPERATING_COSTS => r####"SELECT o.category,o.amount_satang,e.source_state');
     expect(rust).toContain('BILLING_RD_EVENT_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND stripe_id=$2"####');
     expect(rust).toContain('BILLING_RD_STALE_INVOICES => r####"SELECT id FROM billing_invoices WHERE holding_id=$1 AND status IN (\'open\',\'draft\') AND stripe_id IS NOT NULL AND updated_at<$2 LIMIT 10"####');
+    // The final-reconciliation point read is an owner-authored fixed kind now.
+    expect(await src('billing-attachments.ts')).toContain("'billing_rd_evidence_latest_final_reconciliation'");
+    expect(await src('billing-attachments.ts')).not.toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
+    expect(rust).toContain('BILLING_RD_EVIDENCE_LATEST_FINAL_RECONCILIATION => r####"SELECT ready,created_at FROM billing_evidence_reconciliation_runs');
     expect(await src('billing-read-tail-r19-sql.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
-    expect(await src('billing-attachments.ts')).toContain("import {billingPointReadSql} from './billing-read-tail-r29-sql';");
   });
 
   it('leaves FOR UPDATE, advisory and native reads untouched', async () => {
@@ -134,7 +136,7 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_target_snapshot_lock',[value0,value1])");
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
   });
 
   it('lowers the billing owner SELECT KPI from BEFORE=42 to 24', async () => {
@@ -144,8 +146,8 @@ describe('billing read-tail r34 dedupe of residual point reads', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(42);
     expect(bare).toBeLessThan(42);
   });

@@ -78,8 +78,8 @@ describe('billing read-tail r30 whole-account-projection dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(48);
     expect(bare).toBeLessThan(48);
   });

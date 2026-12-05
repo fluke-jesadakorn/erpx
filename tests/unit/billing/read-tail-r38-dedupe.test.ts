@@ -52,28 +52,17 @@ const HEADS = [
     sha256: '685ab5f0dcf3800521c505aa8b70e9f87b7c576c8dfddaf7b74a4282a642d88e',
     binds: 0,
     actual: () => billingProjectionSql("count(*) FILTER (WHERE source_state IN ('legacy_unscanned','quarantined','scanning','scan_error'))::bigint", 'pending'),
-    route: "billingProjectionSql(\"count(*) FILTER (WHERE source_state IN ('legacy_unscanned'",
+    route: "nativeBillingOwnerQuery(db.pool,'billing_rd_evidence_pending_scans',[])",
   },
 ] as const;
 
-/** Divergent suffixes kept at the two pending-scan call sites and the overdue
- * point read. None of them was folded into the shared head. */
-const SUFFIXES = [
-  {
-    file: 'billing-attachments.ts',
-    text: ",count(*) FILTER (WHERE source_state='malware_rejected')::bigint sealed_malware FROM billing_evidence",
-    use: '${BILLING_PENDING_SCAN_COUNT_SQL},count(*) FILTER',
-  },
-  {
-    file: 'billing-attachments.ts',
-    text: '${BILLING_PENDING_SCAN_COUNT_SQL} FROM billing_evidence',
-    use: '${BILLING_PENDING_SCAN_COUNT_SQL} FROM billing_evidence',
-  },
-  {
-    file: 'executive-main-evidence-sources.ts',
-    text: ' AND i.id=? LIMIT 1',
-    use: '${overdueInvoiceSource()} AND i.id=? LIMIT 1',
-  },
+/** Divergent suffixes the two pending-scan call sites kept after r38. The
+ * evidence read tail moved them into the owner crate: each arm is the shared
+ * pending head plus its own tail, byte-for-byte. The overdue point read's id
+ * suffix stayed in native lane 38. */
+const OWNER_TAILS = [
+  { tail: ",count(*) FILTER (WHERE source_state='malware_rejected')::bigint sealed_malware FROM billing_evidence", arm: 'BILLING_RD_EVIDENCE_READINESS_COUNTS' },
+  { tail: ' FROM billing_evidence', arm: 'BILLING_RD_EVIDENCE_PENDING_SCANS' },
 ] as const;
 
 async function tsFiles(directory: URL): Promise<string[]> {
@@ -114,6 +103,11 @@ describe('billing read-tail r38 dedupe of three residual exec heads', () => {
       } else if (head.file === 'executive-main-evidence-sources.ts') {
         expect(text, head.name).toContain("from './native-lane-38/client'");
         expect(text, head.name).toContain('nativeBillingOverdueInvoices(');
+      } else if (head.file === 'billing-attachments.ts') {
+        // The evidence read tail retired this head to an owner-authored fixed
+        // kind: the crate carries the bytes, the adapter routes only the kind.
+        expect(text, head.name).toContain(head.route);
+        expect(await src('billing_owner_write.rs'), head.name).toContain(head.full);
       } else {
         expect(text, head.name).toContain(head.route);
         expect(text, head.name).toContain("from './billing-read-tail-r35-sql'");
@@ -129,12 +123,17 @@ describe('billing read-tail r38 dedupe of three residual exec heads', () => {
     expect(await src('executive-metric-watermarks.ts')).toContain('nativeBillingWatermarks(context)');
   });
 
-  it('keeps the divergent pending-scan suffixes and the overdue id suffix', async () => {
-    for (const suffix of SUFFIXES.filter((item) => item.file !== 'executive-main-evidence-sources.ts')) {
-      const text = await src(suffix.file);
-      expect(text.split(suffix.text).length - 1, suffix.text).toBe(1);
-      expect(text, suffix.text).toContain(suffix.use);
+  it('keeps the divergent pending-scan tails in the owner crate and the overdue id suffix in lane 38', async () => {
+    const rust = await src('billing_owner_write.rs');
+    const pending = HEADS.find(head => head.name === 'pendingScanCount')!.full;
+    // Each retired pending-scan call site survives as the shared head plus its
+    // own divergent tail, byte-for-byte, as the whole owner-authored arm.
+    for (const { tail, arm } of OWNER_TAILS) {
+      expect(rust.split(`${arm} => r####"${pending}${tail}"####,`).length - 1).toBe(1);
     }
+    const attachments = await src('billing-attachments.ts');
+    expect(attachments).not.toContain('BILLING_PENDING_SCAN_COUNT_SQL');
+    expect(attachments.split('FROM billing_evidence').length - 1).toBe(0);
     const evidence = await src('executive-main-evidence-sources.ts');
     expect(evidence).not.toContain(' AND i.id=? LIMIT 1');
     expect(evidence).toContain('nativeBillingOverdueInvoice(');
@@ -148,7 +147,7 @@ describe('billing read-tail r38 dedupe of three residual exec heads', () => {
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
   });
 
@@ -159,8 +158,8 @@ describe('billing read-tail r38 dedupe of three residual exec heads', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(13);
     expect(bare).toBeLessThan(13);
   });

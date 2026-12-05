@@ -70,7 +70,7 @@ describe('billing read-tail r20 parameterized family dedupe', () => {
     expect(billing).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_xact_lock',[value0])");
     expect(billing).toContain('billing_rd_active_enrollment_lock');
     const jobs = await src('billing-jobs.ts');
-    expect(jobs).toContain('"SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked"');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
   });
 
   it('lowers the billing owner SELECT KPI strictly below the recorded BEFORE=71 baseline', async () => {

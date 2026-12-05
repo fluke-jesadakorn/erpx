@@ -163,7 +163,7 @@ describe('billing read-tail r32 dedupe', () => {
     expect(billing).not.toContain('billingLegacySubscriptionSql');
     const jobs = await src('billing-jobs.ts');
     expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_unlock',[v0])");
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(jobs).toContain('nativeBillingOwnerQuery');
     expect(billing).not.toContain('billing-read-tail-r25-sql');
   });
@@ -175,8 +175,8 @@ describe('billing read-tail r32 dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(48);
     expect(bare).toBeLessThan(48);
   });

@@ -86,9 +86,10 @@ describe('billing r37 native owner-write reads', () => {
       expect(adapter, kind).toContain(`${constant} => `);
       expect(adapter, kind).toContain(EXPECTED[KIND[kind]]);
     }
-    // The newer fixed read-family kinds share the prefix; counts include them.
-    expect(domain.match(/BILLING_RD_/g)?.length).toBe(81);
-    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(80);
+    // The newer fixed read-family kinds share the prefix; counts include them,
+    // plus the evidence read-tail and try-lock kinds retired after r37.
+    expect(domain.match(/BILLING_RD_/g)?.length).toBe(100);
+    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(94);
   });
 
   it('routes the three remaining owner reads through nativeBillingOwnerQuery on the caller PoolClient', async () => {
@@ -106,7 +107,9 @@ describe('billing r37 native owner-write reads', () => {
     // Same client `c` for every read keeps the FOR UPDATE and advisory lock on
     // the caller's serializable unit; no separate client/transport is opened.
     expect(billing.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(51); // native retry/rollout/statement/provider-cost/operating-cost/capacity/extra cuts plus the fixed read/lock/tx family retired 19 owner-call members
-    expect(jobs.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(28);
+    // 29 = the 28 pre-followup job reads plus the try-lock cut retired onto the
+    // caller client after r37.
+    expect(jobs.match(/nativeBillingOwnerQuery\(c,/g)?.length).toBe(29);
     expect(billing).not.toContain('nativeCommercialOwnerRead');
     expect(billing).not.toContain('COMMERCIAL_RD_USAGE');
     expect(billing).not.toContain('billing-read-tail-r25-sql');
@@ -133,7 +136,7 @@ describe('billing r37 native owner-write reads', () => {
     expect(applicationBilling).toContain('await c.lockTargetSnapshot(holdingId,input.targetMonth)');
     expect(applicationJobs).toContain('await c.unlockHolding(`billing:${id}`)');
     // Session-level try-lock/unlock remain paired; the xact head is distinct.
-    expect(jobs).toContain('pg_try_advisory_lock');
+    expect(jobs).toContain("nativeBillingOwnerQuery(c,'billing_rd_advisory_try_lock',[v0])");
     expect(billing).toContain('billing_rd_plan_revision_lock');
   });
 
@@ -147,8 +150,8 @@ describe('billing r37 native owner-write reads', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(2);
-    expect(bare).toBe(2);
+    expect(spaced).toBe(1);
+    expect(bare).toBe(1);
     expect(spaced).toBeLessThan(16);
     expect(bare).toBeLessThan(16);
   });
