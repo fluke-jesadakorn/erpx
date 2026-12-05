@@ -295,6 +295,35 @@ describe('Identity access lock and transaction-plan retirement', () => {
     });
     setIdentityControlReadForTest(undefined);
   });
+  test('the closed table variants and JSON-array kinds are mirrored in the client', () => {
+    const client = read('adapters/native-control-read-plan.ts');
+    for (const kind of [
+      'pc_assignment_lock_company', 'pc_assignment_lock_platform',
+      'pc_recovery_admin_company', 'pc_recovery_admin_platform',
+      'pc_admin_lock_company', 'pc_admin_lock_platform',
+      'pc_revoke_assignment_company', 'pc_revoke_assignment_platform',
+      'pc_proposer_authority_company', 'pc_proposer_authority_platform',
+      'pc_reviewer_affected_company', 'pc_reviewer_affected_platform',
+      'pc_invalidate_role_company', 'pc_invalidate_role_platform',
+      'pc_transaction_assignment_company', 'pc_transaction_assignment_platform',
+      'pc_recovery_authority_company', 'pc_recovery_authority_platform',
+      'pc_recovery_owner_company', 'pc_recovery_owner_platform',
+      'pc_grant_parent_lock_company', 'pc_grant_parent_lock_platform',
+      'pc_grant_reviewer_expiry_company', 'pc_grant_reviewer_expiry_platform',
+      'pc_api_user_assignment_company', 'pc_api_user_assignment_platform',
+      'pc_api_user_grant_locks_company', 'pc_api_user_grant_locks_platform',
+      'pc_directory_revoke_company', 'pc_directory_revoke_platform',
+      'pc_iam_audit_feed', 'pc_review_campaign_page',
+      'pc_directory_identity_links', 'pc_directory_affected_positions',
+      'pc_directory_company_names', 'pc_directory_affected_people',
+      'pc_directory_membership_claims',
+    ]) {
+      expect(client, kind).toContain(`export const ${kind.toUpperCase()} = '${kind}';`);
+      expect(client, kind).toContain(`[${kind.toUpperCase()}]:`);
+    }
+    expect(client).toContain(`'int-or-null' | 'json'`);
+  });
+
 });
 
 describe('Identity access fixed probe retirement', () => {
@@ -375,7 +404,7 @@ describe('Identity access read-tail r46 byte oracles', () => {
       expect(client, o.name).toContain(o.sha);
       expect(client, o.name).toContain(`[${o.kind.toUpperCase()}]:`);
     }
-    expect(client).toContain('type Bind = \'text\' | \'int\' | \'positive-int\' | \'text-or-null\';');
+    expect(client).toContain('type Bind = \'text\' | \'int\' | \'positive-int\' | \'text-or-null\' | \'int-or-null\' | \'json\';');
   });
 });
 
@@ -390,8 +419,8 @@ describe('Identity access read-tail r46 plan wiring', () => {
       expect(read(o.file), `${o.file} still inlines ${o.name}`).not.toContain(o.sql);
     }
     const migrations = read('adapters/iam-migrations.ts');
-    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(14);
-    for (const kind of ['PC_FRESH_REVIEWED_CONNECTION', 'PC_MIGRATION_UNLINKED_IDENTITY', 'PC_MEMBER_FOR_SHARE', 'PC_SAME_PERSON_QUERY', 'PC_MIGRATION_MFA_PROBE', 'PC_PROTECTED_MIGRATION_IDENTITY', 'PC_MIGRATION_IDENTITY_LOCK'])
+    expect((migrations.match(/planIdentityControlRead\(/g) ?? []).length).toBe(15);
+    for (const kind of ['PC_FRESH_REVIEWED_CONNECTION', 'PC_MIGRATION_UNLINKED_IDENTITY', 'PC_MEMBER_FOR_SHARE', 'PC_SAME_PERSON_QUERY', 'PC_MIGRATION_MFA_PROBE', 'PC_PROTECTED_MIGRATION_IDENTITY', 'PC_MIGRATION_IDENTITY_LOCK', 'PC_RECOVERY_OWNER_COMPANY', 'PC_RECOVERY_OWNER_PLATFORM'])
       expect(migrations).toContain(kind);
     expect(migrations).not.toContain('iamConnectionByIdSql');
 
@@ -417,13 +446,13 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(commercial).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
 
     const transactions = read('adapters/iam-transactions.ts');
-    expect((transactions.match(/planIdentityControlRead\(/g) ?? []).length).toBe(11);
-    for (const kind of ['PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT', 'PC_ASSIGNMENT_ACTIVE_QUERY', 'PC_MEMBER_FOR_SHARE', 'PC_REVOKED_SESSION_QUERY', 'PC_ROLE_ALLOWS_OK', 'PC_WORK_CONTEXT_LOCK', 'PC_BEGIN_SERIALIZABLE', 'PC_COMMIT', 'PC_ROLLBACK'])
+    expect((transactions.match(/planIdentityControlRead\(/g) ?? []).length).toBe(13);
+    for (const kind of ['PC_TRANSACTION_DIRECTORY_IDENTITY', 'PC_TRANSACTION_RECEIPT', 'PC_ASSIGNMENT_ACTIVE_QUERY', 'PC_MEMBER_FOR_SHARE', 'PC_REVOKED_SESSION_QUERY', 'PC_ROLE_ALLOWS_OK', 'PC_WORK_CONTEXT_LOCK', 'PC_BEGIN_SERIALIZABLE', 'PC_COMMIT', 'PC_ROLLBACK', 'PC_TRANSACTION_ASSIGNMENT_COMPANY', 'PC_TRANSACTION_ASSIGNMENT_PLATFORM', 'PC_RECOVERY_AUTHORITY_COMPANY', 'PC_RECOVERY_AUTHORITY_PLATFORM'])
       expect(transactions).toContain(kind);
 
     const reads = read('adapters/iam-service-reads.ts');
-    expect((reads.match(/planIdentityControlRead\(/g) ?? []).length).toBe(4);
-    for (const kind of ['PC_IAM_MIGRATIONS_PAGE', 'PC_IAM_RECENT_AUDIT'])
+    expect((reads.match(/planIdentityControlRead\(/g) ?? []).length).toBe(6);
+    for (const kind of ['PC_IAM_MIGRATIONS_PAGE', 'PC_IAM_RECENT_AUDIT', 'PC_IAM_AUDIT_FEED', 'PC_REVIEW_CAMPAIGN_PAGE'])
       expect(reads).toContain(kind);
 
     const lifecycle = read('adapters/people-lifecycle-facts.ts');
@@ -435,7 +464,7 @@ describe('Identity access read-tail r46 plan wiring', () => {
     expect(lifecycle).toContain('PC_LIFECYCLE_DIRECTORY_GUARD');
 
     const preview = read('adapters/directory-operation-preview.ts');
-    expect((preview.match(/planIdentityControlRead\(/g) ?? []).length).toBe(8);
+    expect((preview.match(/planIdentityControlRead\(/g) ?? []).length).toBe(13);
     for (const kind of [
       'PC_DIRECTORY_PREVIEW_CONNECTION',
       'PC_DIRECTORY_PREVIEW_LIFECYCLE',
@@ -443,23 +472,28 @@ describe('Identity access read-tail r46 plan wiring', () => {
       'PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS',
       'PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT',
       'PC_DIRECTORY_PREVIEW_COMPANIES',
+      'PC_DIRECTORY_IDENTITY_LINKS',
+      'PC_DIRECTORY_AFFECTED_POSITIONS',
+      'PC_DIRECTORY_COMPANY_NAMES',
+      'PC_DIRECTORY_AFFECTED_PEOPLE',
+      'PC_DIRECTORY_MEMBERSHIP_CLAIMS',
     ])
       expect(preview).toContain(kind);
     expect(preview).not.toContain('iamConnectionByIdSql');
   });
 
-  test('retained arrays, dynamic tables, projections and caller locks stay', () => {
+  test('retained cross-owner projections and caller-unit locks stay', () => {
     const preview = read('adapters/directory-operation-preview.ts');
-    expect(preview).toContain('SELECT i.*,c.company_id,c.config FROM iam_identities');
-    expect(preview).toContain('ANY($1::text[])');
+    expect(preview).not.toContain('ANY($1::text[])');
+    expect(preview).toContain('JSON.stringify');
     const migrations = read('adapters/iam-migrations.ts');
-    expect(migrations).toContain('${actor.platform ? "platform_assignments" : "assignments"}');
-    expect(migrations).toContain('lockMigrationIdentity: async');
+    expect(migrations).toContain('peoplepayrollSources.iam_migrations_hr_people_from');
+    expect(migrations).toContain('PC_RECOVERY_OWNER_COMPANY');
     const reads = read('adapters/iam-service-reads.ts');
     expect(reads).toContain('peoplepayrollSources.iam_service_hr_people_from');
     expect(reads).toContain('organizationSources.iam_service_organization_nodes_from');
     const transactions = read('adapters/iam-transactions.ts');
-    expect(transactions).toContain('SELECT * FROM ${table} WHERE id=$1 AND user_id=$2');
+    expect(transactions).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
     expect(transactions).toContain('PC_BEGIN_SERIALIZABLE');
     expect(transactions).toContain('PC_ROLLBACK');
   });
@@ -508,6 +542,6 @@ describe('Identity access read-tail r46 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(356);
-    expect(total).toBe(310);
+    expect(total).toBe(291);
   });
 });

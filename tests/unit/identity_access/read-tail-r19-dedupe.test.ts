@@ -40,8 +40,8 @@ describe('Identity access read-tail r19 revoked-session probe family', () => {
     expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
-    expect(txSrc).toContain('FOR SHARE');
-    expect(read('adapters/iam-migrations.ts')).toContain('FOR SHARE');
+    expect(txSrc).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
+    expect(read('adapters/iam-migrations.ts')).toContain('PC_MEMBER_FOR_SHARE');
     // Every earlier-round helper still has exactly one owner declaration.
     for (const h of [
       'roleAllowsSql', 'samePersonSql', 'samePersonQuerySql', 'assignmentActiveQuerySql',

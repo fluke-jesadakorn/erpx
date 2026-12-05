@@ -292,11 +292,12 @@ describe('Identity access read-tail r36 native retirement oracles', () => {
 });
 
 describe('Identity access read-tail r36 retained dynamic boundaries', () => {
-  test('cross-owner and purchase fragments, lock acquisition and dynamic tables stay in TS', () => {
-    expect(read('adapters/directory-operation-preview.ts')).toContain('AND i.external_id=ANY($2::text[])');
+  test('cross-owner fragments and closed native variants replace dynamic tables and array binds', () => {
+    expect(read('adapters/directory-operation-preview.ts')).toContain('PC_DIRECTORY_IDENTITY_LINKS');
+    expect(read('adapters/directory-operation-preview.ts')).not.toContain('ANY($2::text[])');
     expect(read('adapters/technology.ts')).toContain('technologyVerifiedPersonUsersProjection()');
-    expect(read('adapters/iam-service.ts')).toContain('actor.platform ? "platform_assignments" : "assignments"');
-    expect(read('adapters/iam-transactions.ts')).toContain('recoveryQuery');
+    expect(read('adapters/iam-service.ts')).toContain('PC_ASSIGNMENT_LOCK_COMPANY');
+    expect(read('adapters/iam-transactions.ts')).toContain('PC_RECOVERY_AUTHORITY_COMPANY');
     expect(read('adapters/iam-service-reads.ts')).toContain('iamServiceNodeSubquerySql');
     expect(read('adapters/platform-commercial-authority.ts')).toContain('LOCK TABLE session IN EXCLUSIVE MODE');
     expect(read('adapters/iam-migrations.ts')).toContain('peoplepayrollSources.iam_migrations_hr_people_from');
@@ -312,6 +313,6 @@ describe('Identity access read-tail r36 retained dynamic boundaries', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(310);
+    expect(total).toBe(291);
   });
 });

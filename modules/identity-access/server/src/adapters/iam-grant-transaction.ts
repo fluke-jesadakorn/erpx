@@ -1,12 +1,11 @@
 import 'server-only';
-import { assignmentValidUntilSql } from "./read-tail-family-r27";
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_GRANT_MODULE_PERMISSIONS, PC_GRANT_PARENT_GRANTABLE, PC_GRANT_TARGET_MEMBER, PC_PUBLISHED_ROLE_GRANT, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
+import { PC_ASSIGNMENT_ACTIVE_QUERY, PC_GRANT_MODULE_PERMISSIONS, PC_GRANT_PARENT_GRANTABLE, PC_GRANT_PARENT_LOCK_COMPANY, PC_GRANT_PARENT_LOCK_PLATFORM, PC_GRANT_REVIEWER_EXPIRY_COMPANY, PC_GRANT_REVIEWER_EXPIRY_PLATFORM, PC_GRANT_TARGET_MEMBER, PC_PUBLISHED_ROLE_GRANT, PC_SAME_PERSON_QUERY, planIdentityControlRead } from './native-control-read-plan';
 import type {PoolClient, QueryResult} from 'pg';
 import type {IamActor} from '@erpx/identity-access-server/domain/iam-actor';
 import type {IamGrantTransaction} from '@erpx/identity-access-server/application/iam-grants';
-import type {IamMemberFact, IamRoleFact} from '@erpx/identity-access-server/domain/iam-service';
+import type {IamAssignmentFact, IamMemberFact, IamRoleFact} from '@erpx/identity-access-server/domain/iam-service';
 import {identitySnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
 const organizationSources=identitySnapshotSources();
 export function grantTransaction(c: PoolClient, actor: IamActor): IamGrantTransaction {
@@ -19,7 +18,7 @@ return {grantSamePerson: async (facts) => {
             ]);
             return (await executeNativeQuery<QueryResult<{ same?: boolean; ok?: boolean; allowed?: boolean; active?: boolean }>>(c, plan)).rows[0]!;
         },
-lockGrantParent: async (facts) => { const { parentId } = facts; return (await c.query(`SELECT * FROM ${actor.platform ? "platform_assignments" : "assignments"} WHERE id=$1 FOR SHARE`, [parentId])).rows[0] ?? null; },
+lockGrantParent: async (facts) => { const { parentId } = facts; const plan = await planIdentityControlRead(actor.platform ? PC_GRANT_PARENT_LOCK_PLATFORM : PC_GRANT_PARENT_LOCK_COMPANY, [parentId]); return (await executeNativeQuery<QueryResult<IamAssignmentFact>>(c, plan)).rows[0] ?? null; },
 grantParentActive: async (facts) => {
             const { parentId, observedNow } = facts;
             const plan = await planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_QUERY, [
@@ -30,9 +29,10 @@ grantParentActive: async (facts) => {
         },
 grantReviewerExpiry: async (facts) => {
             const {} = facts;
-            return (await c.query(assignmentValidUntilSql(actor.platform ? "platform_assignments" : "assignments"), [
+            const plan = await planIdentityControlRead(actor.platform ? PC_GRANT_REVIEWER_EXPIRY_PLATFORM : PC_GRANT_REVIEWER_EXPIRY_COMPANY, [
                 actor.assignmentId,
-            ])).rows[0] ?? null;
+            ]);
+            return (await executeNativeQuery<QueryResult<{ valid_until: number }>>(c, plan)).rows[0] ?? null;
         },
 grantParentPermissions: async (facts) => {
             const { parent } = facts;

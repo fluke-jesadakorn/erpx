@@ -1,7 +1,7 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeAll, executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_MEMBER_LOCK, PC_MFA_ENABLED_PROBE, PC_PENDING_INVITATION_PROBE, PC_POLICY_GRANT_REVIEW_PROBE, PC_SAME_PERSON_QUERY, PC_SESSION_EXISTS, PC_SESSION_IDS_BY_USER, PC_SUSPENDED_MEMBER_PROBE, planIdentityControlRead } from './native-control-read-plan';
+import { PC_API_USER_ASSIGNMENT_COMPANY, PC_API_USER_ASSIGNMENT_PLATFORM, PC_API_USER_GRANT_LOCKS_COMPANY, PC_API_USER_GRANT_LOCKS_PLATFORM, PC_DIRECTORY_REVOKE_COMPANY, PC_DIRECTORY_REVOKE_PLATFORM, PC_MEMBER_LOCK, PC_MFA_ENABLED_PROBE, PC_PENDING_INVITATION_PROBE, PC_POLICY_GRANT_REVIEW_PROBE, PC_SAME_PERSON_QUERY, PC_SESSION_EXISTS, PC_SESSION_IDS_BY_USER, PC_SUSPENDED_MEMBER_PROBE, planIdentityControlRead } from './native-control-read-plan';
 import type { QueryResult } from 'pg';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {identitySnapshotSources as manageerpxSnapshotSources} from '@erpx/manage-erpx-server/public/identity-snapshot-sources';
@@ -506,10 +506,8 @@ export async function iamApi(
               "MAPPING_CHANGED",
               "The mapping changed or is outside your scope.",
             );
-          await c.query(
-            `UPDATE ${actor.platform ? "platform_assignments" : "assignments"} SET revoked_at=$1,version=version+1 WHERE source='directory' AND source_id=$2 AND revoked_at IS NULL`,
-            [Date.now(), path[1]],
-          );
+          const plan = await planIdentityControlRead(actor.platform ? PC_DIRECTORY_REVOKE_PLATFORM : PC_DIRECTORY_REVOKE_COMPANY, [Date.now(), path[1]]);
+          await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan);
           return { revoked: true };
         },
       );
@@ -649,9 +647,9 @@ export async function iamApi(
               "Session revocation requires company scope.",
             );
           const target = (
-            await c.query(
-              `SELECT 1 FROM ${actor.platform ? "platform_assignments" : "assignments"} WHERE user_id=$1 ${actor.platform ? "" : "AND company_id=$2"}`,
-              actor.platform ? [userId] : [userId, actor.companyId],
+            await executeNativeQuery<QueryResult<Record<string, unknown>>>(
+              c,
+              await planIdentityControlRead(actor.platform ? PC_API_USER_ASSIGNMENT_PLATFORM : PC_API_USER_ASSIGNMENT_COMPANY, actor.platform ? [userId] : [userId, actor.companyId]),
             )
           ).rowCount;
           if (!target)
@@ -732,11 +730,10 @@ export async function iamApi(
               "SELF_ACCESS_CHANGE",
               "Another administrator must suspend your access.",
             );
-          const table = actor.platform ? "platform_assignments" : "assignments";
           const grants = (
-            await c.query(
-              `SELECT * FROM ${table} WHERE user_id=$1 ${actor.platform ? "" : "AND company_id=$2"} FOR UPDATE`,
-              actor.platform ? [userId] : [userId, actor.companyId],
+            await executeNativeQuery<QueryResult<{ role: string }>>(
+              c,
+              await planIdentityControlRead(actor.platform ? PC_API_USER_GRANT_LOCKS_PLATFORM : PC_API_USER_GRANT_LOCKS_COMPANY, actor.platform ? [userId] : [userId, actor.companyId]),
             )
           ).rows;
           if (

@@ -161,7 +161,7 @@ describe('Identity access read-tail r45 byte oracles', () => {
       expect(client, o.name).toContain(o.sha);
       expect(client, o.name).toContain(`[${o.symbol}]:`);
     }
-    expect(client).toContain(`type Bind = 'text' | 'int' | 'positive-int' | 'text-or-null';`);
+    expect(client).toContain(`type Bind = 'text' | 'int' | 'positive-int' | 'text-or-null' | 'int-or-null' | 'json';`);
     expect(client).toContain('export function planIdentityGuard(');
   });
 });
@@ -253,6 +253,6 @@ describe('Identity access read-tail r45 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(360);
-    expect(total).toBe(310);
+    expect(total).toBe(291);
   });
 });

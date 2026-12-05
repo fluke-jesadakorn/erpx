@@ -117,6 +117,43 @@ export const PC_BEGIN_SERIALIZABLE = 'pc_begin_serializable';
 export const PC_BEGIN_REPEATABLE_READ_ONLY = 'pc_begin_repeatable_read_only';
 export const PC_COMMIT = 'pc_commit';
 export const PC_ROLLBACK = 'pc_rollback';
+export const PC_ASSIGNMENT_LOCK_COMPANY = 'pc_assignment_lock_company';
+export const PC_ASSIGNMENT_LOCK_PLATFORM = 'pc_assignment_lock_platform';
+export const PC_RECOVERY_ADMIN_COMPANY = 'pc_recovery_admin_company';
+export const PC_RECOVERY_ADMIN_PLATFORM = 'pc_recovery_admin_platform';
+export const PC_ADMIN_LOCK_COMPANY = 'pc_admin_lock_company';
+export const PC_ADMIN_LOCK_PLATFORM = 'pc_admin_lock_platform';
+export const PC_REVOKE_ASSIGNMENT_COMPANY = 'pc_revoke_assignment_company';
+export const PC_REVOKE_ASSIGNMENT_PLATFORM = 'pc_revoke_assignment_platform';
+export const PC_PROPOSER_AUTHORITY_COMPANY = 'pc_proposer_authority_company';
+export const PC_PROPOSER_AUTHORITY_PLATFORM = 'pc_proposer_authority_platform';
+export const PC_REVIEWER_AFFECTED_COMPANY = 'pc_reviewer_affected_company';
+export const PC_REVIEWER_AFFECTED_PLATFORM = 'pc_reviewer_affected_platform';
+export const PC_INVALIDATE_ROLE_COMPANY = 'pc_invalidate_role_company';
+export const PC_INVALIDATE_ROLE_PLATFORM = 'pc_invalidate_role_platform';
+export const PC_TRANSACTION_ASSIGNMENT_COMPANY = 'pc_transaction_assignment_company';
+export const PC_TRANSACTION_ASSIGNMENT_PLATFORM = 'pc_transaction_assignment_platform';
+export const PC_RECOVERY_AUTHORITY_COMPANY = 'pc_recovery_authority_company';
+export const PC_RECOVERY_AUTHORITY_PLATFORM = 'pc_recovery_authority_platform';
+export const PC_RECOVERY_OWNER_COMPANY = 'pc_recovery_owner_company';
+export const PC_RECOVERY_OWNER_PLATFORM = 'pc_recovery_owner_platform';
+export const PC_GRANT_PARENT_LOCK_COMPANY = 'pc_grant_parent_lock_company';
+export const PC_GRANT_PARENT_LOCK_PLATFORM = 'pc_grant_parent_lock_platform';
+export const PC_GRANT_REVIEWER_EXPIRY_COMPANY = 'pc_grant_reviewer_expiry_company';
+export const PC_GRANT_REVIEWER_EXPIRY_PLATFORM = 'pc_grant_reviewer_expiry_platform';
+export const PC_API_USER_ASSIGNMENT_COMPANY = 'pc_api_user_assignment_company';
+export const PC_API_USER_ASSIGNMENT_PLATFORM = 'pc_api_user_assignment_platform';
+export const PC_API_USER_GRANT_LOCKS_COMPANY = 'pc_api_user_grant_locks_company';
+export const PC_API_USER_GRANT_LOCKS_PLATFORM = 'pc_api_user_grant_locks_platform';
+export const PC_DIRECTORY_REVOKE_COMPANY = 'pc_directory_revoke_company';
+export const PC_DIRECTORY_REVOKE_PLATFORM = 'pc_directory_revoke_platform';
+export const PC_IAM_AUDIT_FEED = 'pc_iam_audit_feed';
+export const PC_REVIEW_CAMPAIGN_PAGE = 'pc_review_campaign_page';
+export const PC_DIRECTORY_IDENTITY_LINKS = 'pc_directory_identity_links';
+export const PC_DIRECTORY_AFFECTED_POSITIONS = 'pc_directory_affected_positions';
+export const PC_DIRECTORY_COMPANY_NAMES = 'pc_directory_company_names';
+export const PC_DIRECTORY_AFFECTED_PEOPLE = 'pc_directory_affected_people';
+export const PC_DIRECTORY_MEMBERSHIP_CLAIMS = 'pc_directory_membership_claims';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -131,7 +168,7 @@ type Config = Readonly<{ base: string; timeoutMs: number; holding: Holding }>;
 
 const ENV = 'ERPX_NATIVE_IDENTITY_CONTROL_READ_CONFIG';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
-type Bind = 'text' | 'int' | 'positive-int' | 'text-or-null';
+type Bind = 'text' | 'int' | 'positive-int' | 'text-or-null' | 'int-or-null' | 'json';
 const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_REVOKED_SESSION]: ['text', 'text', 'text'],
   [PC_PLATFORM_ASSIGNMENTS]: ['text'],
@@ -240,6 +277,43 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_BEGIN_REPEATABLE_READ_ONLY]: [],
   [PC_COMMIT]: [],
   [PC_ROLLBACK]: [],
+  [PC_ASSIGNMENT_LOCK_COMPANY]: ['text', 'text'],
+  [PC_ASSIGNMENT_LOCK_PLATFORM]: ['text'],
+  [PC_RECOVERY_ADMIN_COMPANY]: ['text', 'text', 'text', 'int'],
+  [PC_RECOVERY_ADMIN_PLATFORM]: ['text', 'text', 'text', 'int'],
+  [PC_ADMIN_LOCK_COMPANY]: ['text', 'text', 'int', 'text'],
+  [PC_ADMIN_LOCK_PLATFORM]: ['text', 'text', 'int'],
+  [PC_REVOKE_ASSIGNMENT_COMPANY]: ['int', 'text'],
+  [PC_REVOKE_ASSIGNMENT_PLATFORM]: ['int', 'text'],
+  [PC_PROPOSER_AUTHORITY_COMPANY]: ['text', 'text', 'text', 'int'],
+  [PC_PROPOSER_AUTHORITY_PLATFORM]: ['text', 'text', 'text', 'int'],
+  [PC_REVIEWER_AFFECTED_COMPANY]: ['text', 'int', 'text', 'text'],
+  [PC_REVIEWER_AFFECTED_PLATFORM]: ['text', 'int', 'text', 'text'],
+  [PC_INVALIDATE_ROLE_COMPANY]: ['text', 'text'],
+  [PC_INVALIDATE_ROLE_PLATFORM]: ['text'],
+  [PC_TRANSACTION_ASSIGNMENT_COMPANY]: ['text', 'text', 'text'],
+  [PC_TRANSACTION_ASSIGNMENT_PLATFORM]: ['text', 'text'],
+  [PC_RECOVERY_AUTHORITY_COMPANY]: ['text', 'text', 'int'],
+  [PC_RECOVERY_AUTHORITY_PLATFORM]: ['text', 'text', 'int'],
+  [PC_RECOVERY_OWNER_COMPANY]: ['text', 'text', 'int', 'text'],
+  [PC_RECOVERY_OWNER_PLATFORM]: ['text', 'text', 'int'],
+  [PC_GRANT_PARENT_LOCK_COMPANY]: ['text'],
+  [PC_GRANT_PARENT_LOCK_PLATFORM]: ['text'],
+  [PC_GRANT_REVIEWER_EXPIRY_COMPANY]: ['text'],
+  [PC_GRANT_REVIEWER_EXPIRY_PLATFORM]: ['text'],
+  [PC_API_USER_ASSIGNMENT_COMPANY]: ['text', 'text'],
+  [PC_API_USER_ASSIGNMENT_PLATFORM]: ['text'],
+  [PC_API_USER_GRANT_LOCKS_COMPANY]: ['text', 'text'],
+  [PC_API_USER_GRANT_LOCKS_PLATFORM]: ['text'],
+  [PC_DIRECTORY_REVOKE_COMPANY]: ['int', 'text'],
+  [PC_DIRECTORY_REVOKE_PLATFORM]: ['int', 'text'],
+  [PC_IAM_AUDIT_FEED]: ['text', 'text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null'],
+  [PC_REVIEW_CAMPAIGN_PAGE]: ['text'],
+  [PC_DIRECTORY_IDENTITY_LINKS]: ['text', 'json'],
+  [PC_DIRECTORY_AFFECTED_POSITIONS]: ['json', 'json'],
+  [PC_DIRECTORY_COMPANY_NAMES]: ['json'],
+  [PC_DIRECTORY_AFFECTED_PEOPLE]: ['json', 'json'],
+  [PC_DIRECTORY_MEMBERSHIP_CLAIMS]: ['text', 'text', 'json'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -346,6 +420,43 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_BEGIN_REPEATABLE_READ_ONLY]: '884b307eaf68c26c0ee2c95bfebc014c633d0d00e03a5e60391e7b2efc4dcd48',
   [PC_COMMIT]: '79663c1d3b43ceaf9ee728e501c64b57ae2e4d6cb36ff5c65eddcda1de27342f',
   [PC_ROLLBACK]: '587fa628a9fe4642ac0e22825a97e81d388af674f7251a9fb699f96901dcb710',
+  [PC_ASSIGNMENT_LOCK_COMPANY]: '338a8139e998a1b4485ba0a9187f3d6b639e6e8a63770c1482c80541b5e9880c',
+  [PC_ASSIGNMENT_LOCK_PLATFORM]: 'ff868f1aca4481679480922d226dba1dc292680d50147e83ee1a2b185d451eec',
+  [PC_RECOVERY_ADMIN_COMPANY]: '4f7daaa880a583b29e76b488c1052593d9e126b9b064c422216397112436a7e7',
+  [PC_RECOVERY_ADMIN_PLATFORM]: 'ed82a1e530327ff22cc9aead33b224eb7f8997c0ee54c48cd0004b97d84dc7eb',
+  [PC_ADMIN_LOCK_COMPANY]: 'b442d6a476aa4d36f315f2d5ce1bf4aff548d23a221efc752e38dadf0d916655',
+  [PC_ADMIN_LOCK_PLATFORM]: '2a6bf966863855caedad4aab9b626b300c439379a0db8d2f326c9eaf8d1f85ec',
+  [PC_REVOKE_ASSIGNMENT_COMPANY]: 'ce2e5f7862965c45b965408fa9190b6ae5fcadad2cff7522073f3e02eabea100',
+  [PC_REVOKE_ASSIGNMENT_PLATFORM]: '7bb63510240374a155edb7f67143897bc535b7e2cb0c5d26bbba992d0e94c69d',
+  [PC_PROPOSER_AUTHORITY_COMPANY]: 'c2eaaf9b606bdb446f88781b43abfdc369118ec103a35a4124b90e10487f5b16',
+  [PC_PROPOSER_AUTHORITY_PLATFORM]: 'a181a40ba36a9565aba485ebd350d220e64baf7b40690dd287a03ffe20a11c02',
+  [PC_REVIEWER_AFFECTED_COMPANY]: '29ae9ff9b266c380bceb91fdb8f18a7b28b18a82cd21d3a3dacc329f2636b531',
+  [PC_REVIEWER_AFFECTED_PLATFORM]: '6c16bec280d69d8c03f91395f640de04fa6b9c295dc50789887969ff313066c6',
+  [PC_INVALIDATE_ROLE_COMPANY]: 'ea7a6fa5ec3fd7e5bbfa8a6fb93aae5d42b36742444fc6bc6887dbf713eb37fb',
+  [PC_INVALIDATE_ROLE_PLATFORM]: 'f2f913dfbf1698423b510792bd212d8100a2d529dd6c9e9a16bf137e05caac62',
+  [PC_TRANSACTION_ASSIGNMENT_COMPANY]: '897a6f60220e84f5e307dc8fe3570a2c8516db6cfa40cd5523f8e2ca5e4b2a41',
+  [PC_TRANSACTION_ASSIGNMENT_PLATFORM]: '2cba491b27a7358a0165660d1d62a23079d8c197763b1e1de534e3d37704fcae',
+  [PC_RECOVERY_AUTHORITY_COMPANY]: '38abe1f9ae596d2b47922d28ec1ae41d08d7c9a088d4fbd3dd79e823a9d53aec',
+  [PC_RECOVERY_AUTHORITY_PLATFORM]: '87e5003723daea1b1139ed639f8f308a1acf2daf54ad4bc216a567ac5575f6da',
+  [PC_RECOVERY_OWNER_COMPANY]: '03f0239c07cc665202b95526d6f682976c8884b92d765f95f41c159c37bb5511',
+  [PC_RECOVERY_OWNER_PLATFORM]: 'f6cfb94f9295b20d10b4956e5002377e719e97bc8a977b35e2dfb45dbc18ba28',
+  [PC_GRANT_PARENT_LOCK_COMPANY]: 'e87d1ac3ca1d72148366829911119dac79f2c35baab99a02a156e16721886501',
+  [PC_GRANT_PARENT_LOCK_PLATFORM]: '62ad02a1292d0de38259ac1625dd7e20ac753c007b2f075396b9819727880305',
+  [PC_GRANT_REVIEWER_EXPIRY_COMPANY]: '1c3ddebf7db112d9b1a4e15e3446ca292fd7ecefea1e630e6cfe5c3d5c0d3b50',
+  [PC_GRANT_REVIEWER_EXPIRY_PLATFORM]: '672c53168cbac2f5ff86ef9f1907ec3a16ec6874eb67269aa3096f0658f06f6c',
+  [PC_API_USER_ASSIGNMENT_COMPANY]: '83d2cc2ec1aa8336270392fb46075cbc9efb7af812d8cdd2208a4ca4bf19071f',
+  [PC_API_USER_ASSIGNMENT_PLATFORM]: 'c815e04400c4c74002b041fb944cce67b845dda9c32f15bfb376d3d2d23977ef',
+  [PC_API_USER_GRANT_LOCKS_COMPANY]: 'cb8cca6e2f47f43ef37ed11bb0d8f8c08dfef3e5e9eaacbcd1bb3f80c92af644',
+  [PC_API_USER_GRANT_LOCKS_PLATFORM]: 'b40785563f6a0fdc418b994d4c8bdef50d128decb1698a12f0b6836b85bfd2e9',
+  [PC_DIRECTORY_REVOKE_COMPANY]: '68b46ee97f2f7758ebf0a51ff19effe42621c477208e13f8ce904ff457a26f0f',
+  [PC_DIRECTORY_REVOKE_PLATFORM]: 'f398ce93bb3f46cd3cd3b3b184eed966bae2b7c260ab4d8489c85aca2b8fc497',
+  [PC_IAM_AUDIT_FEED]: 'd503a182879a4410bf8ee55ddd7f15f408e3df894b1627b78bc92e20908f1c31',
+  [PC_REVIEW_CAMPAIGN_PAGE]: '4c8248ffdfd9c2c6344347da8ab5d78816f4b163c1a3f4987a1da0b0c32e25b9',
+  [PC_DIRECTORY_IDENTITY_LINKS]: '3fcf05de647373bdf1b0a7b5fde3314f5ee05a6d33da83eef8a40f670e5f1653',
+  [PC_DIRECTORY_AFFECTED_POSITIONS]: 'b6510d7b2c9e96d9f871b1ebe112ee61305079b9693d2a56a22bb60c13054d68',
+  [PC_DIRECTORY_COMPANY_NAMES]: '747ece9f4e6ab8667c884e128b40287f962bd489188ed96f8ddf4f6cdcc9071d',
+  [PC_DIRECTORY_AFFECTED_PEOPLE]: '11ab149ef969d309c7fa51aa29a4f32c4ddb835e7b9bae0d138d611f8a0ae83b',
+  [PC_DIRECTORY_MEMBERSHIP_CLAIMS]: '61df44280a30f13a640acfe8384f8a9ff53727450fb16046a84e65866a5da44a',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
@@ -423,6 +534,8 @@ const validBind = (bind: Bind, value: unknown): boolean => {
   if (bind === 'text') return validText(value);
   if (bind === 'int') return validInt(value);
   if (bind === 'positive-int') return validInt(value, true);
+  if (bind === 'json') return typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= 4096;
+  if (bind === 'int-or-null') return value === null || validInt(value);
   return value === null || validText(value);
 };
 const validBinds = (binds: readonly Bind[], values: readonly unknown[]) =>
@@ -440,7 +553,7 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^(?:SELECT\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^(?:SELECT\s|UPDATE\s|EXISTS\(|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   const binds = BINDS[kind];
   if (!binds || !validBinds(binds, plan.values))

@@ -1,6 +1,6 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_FRESH_REVIEWED_CONNECTION, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_FRESH_REVIEWED_CONNECTION, PC_MEMBER_FOR_SHARE, PC_MIGRATION_BATCH_LOCK, PC_MIGRATION_IDENTITY_LOCK, PC_MIGRATION_MFA_PROBE, PC_MIGRATION_UNLINKED_IDENTITY, PC_PLATFORM_IDENTITY_PROBE, PC_PROTECTED_MIGRATION_IDENTITY, PC_RECOVERY_ADMINISTRATORS, PC_RECOVERY_OWNER_COMPANY, PC_RECOVERY_OWNER_PLATFORM, PC_SAME_PERSON_QUERY, planIdentityControlRead } from "./native-control-read-plan";
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import {linkMigratedPerson,linkMigratedEmployee} from "@erpx/people-payroll-server/public/identity-person-link-effects";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
@@ -55,7 +55,7 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
                 actor.userId,
                 actor.companyId,
             ]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         protectedMigrationIdentity: async (facts) => {
             const { user } = facts;
@@ -76,17 +76,17 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         lockMigrationBatch: async (facts) => {
             const { p } = facts;
             const plan = await planIdentityControlRead(PC_MIGRATION_BATCH_LOCK, [p.id, actor.companyId]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         freshReviewedConnection: async (facts) => {
             const { batch, observedNow } = facts;
             const plan = await planIdentityControlRead(PC_FRESH_REVIEWED_CONNECTION, [batch.connection_id, actor.companyId, observedNow - 300000]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         recoveryAdministrators: async (facts) => {
             const { observedNow } = facts;
             const plan = await planIdentityControlRead(PC_RECOVERY_ADMINISTRATORS, [actor.companyId, observedNow]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows as never;
         },
         migrationReviewerSamePerson: async (facts) => {
             const { u } = facts;
@@ -95,7 +95,7 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
                 actor.userId,
                 actor.companyId,
             ]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         lockMigrationPerson: async (facts) => {
             const { u } = facts;
@@ -152,14 +152,15 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
         },
         currentRecoveryOwner: async (facts) => {
             const { userId, owner, observedNow } = facts;
-            return (await c.query(`SELECT id FROM ${actor.platform ? "platform_assignments" : "assignments"} WHERE user_id=$1 AND role=$2 AND iam_assignment_active(id,$3) ${actor.platform ? "" : "AND company_id=$4"} FOR SHARE`, actor.platform
+            const plan = await planIdentityControlRead(actor.platform ? PC_RECOVERY_OWNER_PLATFORM : PC_RECOVERY_OWNER_COMPANY, actor.platform
                 ? [userId, owner, observedNow]
-                : [userId, owner, observedNow, actor.companyId])).rowCount;
+                : [userId, owner, observedNow, actor.companyId]);
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
         },
         currentRecoveryIdentity: async (facts) => {
             const { userId } = facts;
             const plan = await planIdentityControlRead(PC_MEMBER_FOR_SHARE, [actor.companyId, userId]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         emergencySamePerson: async (facts) => {
             const { userId } = facts;
@@ -168,7 +169,7 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
                 actor.userId,
                 actor.companyId,
             ]);
-            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] ?? null;
+            return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rows[0] as never;
         },
         designateRecoveryIdentity: async (facts) => {
             const { userId } = facts;

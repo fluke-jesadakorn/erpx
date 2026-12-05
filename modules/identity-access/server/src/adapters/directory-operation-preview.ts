@@ -10,10 +10,10 @@ import { createHash } from 'node:crypto';
 import { validateObjectTarget } from '@erpx/identity-access-server/public/directory-provider';
 import { createDirectoryOperations, type OperationTransaction } from '@erpx/identity-access-server/application/directory-operations';
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
-import type { LifecycleFact } from '@erpx/identity-access-server/domain/directory-operations';
+import type { IdentityLinkFact, LifecycleFact, PositionFact, State } from '@erpx/identity-access-server/domain/directory-operations';
 import type { DirectoryChangeInput } from '@erpx/identity-access-ui/lib/directory-operations';
 import { executeNativeAll, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import {PC_DIRECTORY_PREVIEW_COMPANIES,PC_DIRECTORY_PREVIEW_CONNECTION,PC_DIRECTORY_PREVIEW_LIFECYCLE,PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,PC_DIRECTORY_STATE,PC_DIRECTORY_STATE_LOCK,planIdentityControlRead} from './native-control-read-plan';
+import {PC_DIRECTORY_AFFECTED_PEOPLE,PC_DIRECTORY_AFFECTED_POSITIONS,PC_DIRECTORY_COMPANY_NAMES,PC_DIRECTORY_IDENTITY_LINKS,PC_DIRECTORY_MEMBERSHIP_CLAIMS,PC_DIRECTORY_PREVIEW_COMPANIES,PC_DIRECTORY_PREVIEW_CONNECTION,PC_DIRECTORY_PREVIEW_LIFECYCLE,PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT,PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS,PC_DIRECTORY_PREVIEW_VERIFIED_ACCOUNT,PC_DIRECTORY_STATE,PC_DIRECTORY_STATE_LOCK,planIdentityControlRead} from './native-control-read-plan';
 
 const exec = promisify(execFile);
 
@@ -40,19 +40,18 @@ function operationTx(c: PoolClient): OperationTransaction {
     recordInventory: readOnly,
     lockState: async ({ row }) => {
       const plan = await planIdentityControlRead(PC_DIRECTORY_STATE_LOCK, [row.id]);
-      return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
+      return (await executeNativeQuery<QueryResult<State>>(c, plan)).rows[0] ?? null;
     },
     ownedAttribute: readOnly,
     configureState: readOnly,
     state: async ({ row }) => {
       const plan = await planIdentityControlRead(PC_DIRECTORY_STATE, [row.id]);
-      return (await executeNativeQuery<QueryResult<any>>(c, plan)).rows[0] ?? null;
+      return (await executeNativeQuery<QueryResult<State>>(c, plan)).rows[0] ?? null;
     },
-    identityLinks: async ({ row, ids }) =>
-      (await c.query(
-        "SELECT i.*,c.company_id,c.config FROM iam_identities i JOIN iam_connections c ON c.id=i.connection_id WHERE c.config->>'authority'=$1 AND i.external_id=ANY($2::text[]) ORDER BY c.company_id,i.id",
-        [row.config.authority, ids],
-      )).rows,
+    identityLinks: async ({ row, ids }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_IDENTITY_LINKS, [row.config.authority, JSON.stringify(ids)]);
+      return (await executeNativeQuery<QueryResult<IdentityLinkFact>>(c, plan)).rows;
+    },
     lifecycle: async ({ action, actor, observedNow }) => {
       const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_LIFECYCLE, [action.caseId, actor.companyId, observedNow]);
       return (await executeNativeQuery<QueryResult<LifecycleFact>>(c, plan)).rows[0] ?? null;
@@ -65,30 +64,29 @@ function operationTx(c: PoolClient): OperationTransaction {
       const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_RELATED_CONNECTIONS, [row.config.authority]);
       return (await executeNativeQuery<QueryResult<{ id: string; company_id: string }>>(c, plan)).rows;
     },
-    affectedPositions: async ({ relatedConnections, ids }) =>
-      (await c.query(
-        `SELECT DISTINCT p.id,p.company_id,p.title FROM organization_positions p
-         JOIN people_position_packages b ON b.position_id=p.id AND b.company_id=p.company_id
-         JOIN people_package_revisions r ON r.package_id=b.package_id AND r.revision=b.revision AND r.company_id=b.company_id
-         WHERE r.definition->>'connectionId'=ANY($1::text[]) AND (EXISTS(SELECT 1 FROM jsonb_array_elements_text(r.definition->'directoryGroupIds') g WHERE g=ANY($2::text[])) OR EXISTS(SELECT 1 FROM jsonb_array_elements(r.definition->'windowsPolicies') w WHERE w->>'id'=ANY($2::text[]))) ORDER BY p.title`,
-        [relatedConnections.map((r) => r.id), ids],
-      )).rows,
-    companyNames: async ({ companyIds }) =>
-      (await c.query("SELECT company_id id,display_name name FROM organization_nodes WHERE company_id=ANY($1::text[]) AND kind='company' ORDER BY company_id", [companyIds])).rows,
+    affectedPositions: async ({ relatedConnections, ids }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_AFFECTED_POSITIONS, [JSON.stringify(relatedConnections.map((r) => r.id)), JSON.stringify(ids)]);
+      return (await executeNativeQuery<QueryResult<PositionFact>>(c, plan)).rows;
+    },
+    companyNames: async ({ companyIds }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_COMPANY_NAMES, [JSON.stringify(companyIds)]);
+      return (await executeNativeQuery<QueryResult<{ id: string; name: string }>>(c, plan)).rows;
+    },
     protectedAccount: async ({ i, observedNow, actor }) => {
       const plan = await planIdentityControlRead(PC_DIRECTORY_PREVIEW_PROTECTED_ACCOUNT, [i.user_id, i.company_id, observedNow, actor.userId]);
       return (await executeNativeQuery<QueryResult<{ protected: boolean; self: boolean }>>(c, plan)).rows[0] ?? null;
     },
-    affectedPeople: async ({ identities, positionRows }) =>
-      (await c.query(
-        `SELECT DISTINCT p.legal_name FROM hr_people p LEFT JOIN iam_members m ON m.person_id=p.id AND m.company_id=p.company_id WHERE p.user_id=ANY($1::text[]) OR m.user_id=ANY($1::text[]) OR EXISTS(SELECT 1 FROM hr_engagements e WHERE e.person_id=p.id AND e.company_id=p.company_id AND e.position_id=ANY($2::text[]) AND e.status='active') ORDER BY p.legal_name`,
-        [identities.map((i) => i.user_id).filter(Boolean), positionRows.map((p) => p.id)],
-      )).rows,
-    previewMembershipClaims: async ({ row, action }) =>
-      (await c.query(
-        `SELECT s.member_id,s.source_id FROM people_directory_membership_sources s LEFT JOIN people_applied_packages ap ON ap.id=s.application_id WHERE s.connection_id=$1 AND s.group_id=$2 AND s.member_id=ANY($3::text[]) AND s.application_id IS NOT NULL AND ap.ended_at IS NULL`,
-        [row.id, action.objectId, action.memberIds],
-      )).rows,
+    affectedPeople: async ({ identities, positionRows }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_AFFECTED_PEOPLE, [
+        JSON.stringify(identities.map((i) => i.user_id).filter(Boolean)),
+        JSON.stringify(positionRows.map((p) => p.id)),
+      ]);
+      return (await executeNativeQuery<QueryResult<{ legal_name: string }>>(c, plan)).rows;
+    },
+    previewMembershipClaims: async ({ row, action }) => {
+      const plan = await planIdentityControlRead(PC_DIRECTORY_MEMBERSHIP_CLAIMS, [row.id, action.objectId, JSON.stringify(action.memberIds)]);
+      return (await executeNativeQuery<QueryResult<{ member_id: string; source_id: string }>>(c, plan)).rows;
+    },
     directCompanyAuthority: readOnly,
     insertOperation: readOnly,
     lockPendingOperation: readOnly,

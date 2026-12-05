@@ -168,7 +168,7 @@ describe('Identity access read-tail r34 wiring', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
       ['adapters/workflow-role-facts.ts', 'e5a885b0baaf234d8c8904cad00bff1a8487da20e30bca2e4a5e6979ecde7719'],
-      ['adapters/iam-service-reads.ts', '95a43c58972005b390861398e2c415425fca90b120f71fac1c92d19cdd5ed969'],
+      ['adapters/iam-service-reads.ts', 'f9c70a64c90843f248f9170e696dc703666b258f0c3af7def531493581ad45a7'],
       ['adapters/iam-store.ts', 'e2e3136755f5d0dd9a1df5338edc68336ed0f175af63703925604dce7d3be7a0'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
@@ -191,6 +191,6 @@ describe('Identity access read-tail r34 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(468);
-    expect(total).toBe(310);
+    expect(total).toBe(291);
   });
 });

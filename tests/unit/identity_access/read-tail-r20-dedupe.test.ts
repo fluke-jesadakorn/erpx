@@ -95,8 +95,8 @@ describe('Identity access read-tail r20 shared read helpers', () => {
     expect(read('adapters/workflow-command-authority.ts')).toContain('FOR SHARE');
     expect(read('adapters/product-sso-store.ts')).not.toContain('FOR UPDATE');
     expect(read('adapters/account_sso_postgres.rs')).toContain('FOR UPDATE');
-    expect(read('adapters/iam-transactions.ts')).toContain('FOR SHARE');
-    expect(read('adapters/iam-migrations.ts')).toContain('FOR SHARE');
+    expect(read('adapters/iam-transactions.ts')).toContain('PC_TRANSACTION_ASSIGNMENT_COMPANY');
+    expect(read('adapters/iam-migrations.ts')).toContain('PC_MEMBER_FOR_SHARE');
     expect(read('adapters/work-ui-layout-authority.ts')).toContain('FOR SHARE');
     // The session read/adapter files keep their other statements unchanged.
     expect(read('adapters/iam-api.ts')).toContain('PC_SESSION_IDS_BY_USER');

@@ -1,7 +1,6 @@
 import 'server-only';
 import {headers} from 'next/headers';
 import {idNameEmailByUserIdsSql} from './iam-probe-sql';
-import {auditFeedSql,newestPageSql} from './read-tail-family-r27';
 import {iamServiceNodeSubquerySql} from './read-tail-family-r34';
 import {createIamServiceReads} from '@erpx/identity-access-server/application/iam-service-reads';
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
@@ -12,7 +11,7 @@ import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_MFA_ENABLED} from './native-control-read-plan';
+import {planIdentityControlRead,PC_ASSIGNMENT_ACTIVE_PROBE,PC_IAM_AUDIT_FEED,PC_IAM_MIGRATIONS_PAGE,PC_IAM_RECENT_AUDIT,PC_MFA_ENABLED,PC_REVIEW_CAMPAIGN_PAGE} from './native-control-read-plan';
 import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
@@ -30,10 +29,7 @@ function readService(database: PostgresDatabase) {
     const control = async () => environment ??= await runtimeEnv();
     // Published role catalog reads are owned by the native lane 11 axum
     // service. These ports are strict transports: no SQL and no fallback.
-    return createIamServiceReads({ error: (...args) => new ApiError(...args), now: Date.now, companyScope: assertCompanyScope, authorize: requirePermission, readyControl: async () => { await control(); }, roleIds: async (companyId) => (await nativeRoleIds(undefined, companyId)).map(id => ({id})), role: async (companyId, id) => nativeRole(undefined, id, companyId), auditPage: async (actor, needle, after) => (await db
-            .prepare(`${auditFeedSql(' AND (action ILIKE ? OR actor_id ILIKE ? OR target_id ILIKE ?) AND (?::bigint IS NULL OR created_at<? OR (created_at=? AND id<?))')} ORDER BY created_at DESC,id DESC LIMIT 101`)
-            .bind(actor.companyId, needle, needle, needle, after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null)
-            .all<Record<string, unknown>>()).results, assignments: async (actor, self) => {
+    return createIamServiceReads({ error: (...args) => new ApiError(...args), now: Date.now, companyScope: assertCompanyScope, authorize: requirePermission, readyControl: async () => { await control(); }, roleIds: async (companyId) => (await nativeRoleIds(undefined, companyId)).map(id => ({id})), role: async (companyId, id) => nativeRole(undefined, id, companyId), auditPage: async (actor, needle, after) => (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_IAM_AUDIT_FEED, [actor.companyId, needle, needle, needle, after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null]))).results, assignments: async (actor, self) => {
             const table = actor.platform ? "platform_assignments" : "assignments";
             return (await db
                 .prepare(`SELECT a.*,${actor.platform ? "'platform' AS company_id,'platform' AS scope_kind,NULL AS scope_node_id,NULL AS branch_id," : ""} m.status identity_status,m.login_policy,m.person_id,m.connection_id,m.version identity_version,mp.group_id,mapping_group.name group_name,mp.connection_id mapping_connection_id,i.enabled directory_enabled,i.observed_at,c.status connection_status FROM ${table} a LEFT JOIN iam_members m ON m.user_id=a.user_id AND m.company_id=? LEFT JOIN iam_identities i ON i.id=m.identity_id LEFT JOIN iam_connections c ON c.id=m.connection_id LEFT JOIN iam_mappings mp ON a.source='directory' AND mp.id=a.source_id AND mp.company_id=${actor.platform ? "'platform'" : "a.company_id"} LEFT JOIN iam_groups mapping_group ON mapping_group.connection_id=mp.connection_id AND mapping_group.external_id=mp.group_id WHERE ${actor.platform ? "true" : "a.company_id=?"} AND (?::text IS NULL OR a.user_id=?) ${!actor.platform && actor.scopeKind !== "holding" ? `AND (a.scope_node_id=? OR a.scope_node_id IN (${iamServiceNodeSubquerySql(organizationSources.iam_service_organization_nodes_from,'branch-first')}))` : ""} ORDER BY a.user_id,a.role`)
@@ -79,7 +75,7 @@ function readService(database: PostgresDatabase) {
                 enabled: boolean;
             }>(env.CONTROL_DB, plan);
         },
-        campaigns: async (actor) => { return (await db.prepare(newestPageSql('iam_access_review_campaigns', 50)).bind(actor.companyId).all<Record<string, unknown>>()).results; },
+        campaigns: async (actor) => { return (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_REVIEW_CAMPAIGN_PAGE, [actor.companyId]))).results; },
         campaignItems: async (actor, accessReviewCampaigns) => { return (await db.prepare(`SELECT i.* FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id WHERE c.company_id=? AND c.id IN (${accessReviewCampaigns.map(() => "?").join(",")}) ORDER BY c.created_at DESC,i.user_id,i.role`).bind(actor.companyId, ...accessReviewCampaigns.map(c => String(c.id))).all<Record<string, unknown>>()).results; },
         // Owned by the native lane 45 axum service. Strict transport only:
         // no SQL, no TypeScript fallback; a missing or failed native read throws.
