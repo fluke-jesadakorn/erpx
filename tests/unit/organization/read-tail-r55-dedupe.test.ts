@@ -16,7 +16,6 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
 import { payrollOrganizationFacts } from '../../../modules/organization/server/src/adapters/payroll-owner-facts';
 import { peopleDirectoryOrganizationFacts } from '../../../modules/organization/server/src/adapters/people-directory-facts';
 import { lifecycleOrganizationFacts } from '../../../modules/organization/server/src/adapters/people-lifecycle-worker-effects';
-import { createApprovalsSourceRepository } from '../../../modules/organization/server/src/adapters/workflow-approvals-facts';
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -40,7 +39,6 @@ const EXTRA_EMPLOYEE = "AND x.worker_type='employee' AND (?::text IS NULL OR x.i
 const TAIL_EFFECT6 = "JOIN staff_levels l ON l.id=e.level_id JOIN staff_levels target ON target.id=$3 WHERE p.id=$1 AND p.company_id=$2 AND p.status='active' AND e.status='active' AND l.level_number<target.level_number";
 const TAIL_GUARD33 = "WHERE p.id=? AND p.company_id=? AND iam_same_person(p.user_id,?,p.company_id) AND p.status='active' AND e.status='active' AND (?::text IS NULL OR e.position_id=?)";
 
-type Captured = { commandId: string; step: string; query: string; args: unknown[] };
 type Fetch = { sql: string; binds: unknown[] };
 const fakeDb = (log: Fetch[]) => ({
   prepare: (sql: string) => ({
@@ -86,15 +84,6 @@ describe('Organization read-tail r55 dedupe', () => {
     lifecycleOrganizationFacts(fakeClient(queries)).applyEffect6('m', 'c', 7);
     expect(queries[0].sql).toBe(joinOracle(TAIL_EFFECT6));
     expect(queries[0].params).toEqual(['m', 'c', 7]);
-
-    const guard = createApprovalsSourceRepository({} as never).guard33(
-      'k', 'appointed-approval-current', ['c', 'p', 'u', null], true,
-    ) as unknown as Captured;
-    expect(guard.query).toBe(`EXISTS(${joinOracle(TAIL_GUARD33)})`);
-    expect(guard.query).toBe(`EXISTS(${personEngagementJoin(TAIL_GUARD33)})`);
-    expect(guard.args).toEqual(['c', 'p', 'u', null]);
-    expect(guard.commandId).toBe('k');
-    expect(guard.step).toBe('appointed-approval-current');
   });
 
   test('inline heads are gone, call sites delegate, and r50/r53/r54 helpers, locks and spaced JOINs stay untouched', () => {
@@ -113,16 +102,17 @@ describe('Organization read-tail r55 dedupe', () => {
     expect(payroll.split('latestEmployeeEngagementId(').length - 1).toBe(1);
     expect(directory.split('latestEmployeeEngagementId(').length - 1).toBe(1);
     expect(lifecycle.split('personEngagementJoin(').length - 1).toBe(1);
-    expect(approvals.split('personEngagementJoin(').length - 1).toBe(1);
+    expect(approvals.split('personEngagementJoin(').length - 1).toBe(0);
 
     expect(payroll).toContain("latestEmployeeEngagementId('')");
     expect(directory).toContain("latestEmployeeEngagementId(\"AND x.worker_type='employee' AND (?::text IS NULL OR x.id=?) \")");
     expect(lifecycle).toContain('personEngagementJoin("JOIN staff_levels l ON l.id=e.level_id');
-    expect(approvals).toContain('personEngagementJoin("WHERE p.id=? AND p.company_id=?');
+    expect(approvals).toContain("'org_guard_appointed_policy_person'");
+    expect(approvals).toContain("'org_guard_appointed_policy_authority'");
     expect(payroll).toContain('.bind(companyId, branchId, branchId2, departmentId, departmentId2, value, value2, value3, value4, value5).all()');
     expect(directory).toContain('.bind(value, value2, personId, companyId, value3, value4, branchId, branchId2, departmentId, departmentId2)');
     expect(lifecycle).toContain('[manager, company_id, level_id]');
-    expect(approvals).toContain('value2);}};}');
+    expect(approvals).toContain('value2,database,value2[1]!');
 
     // Protected helpers (r50 nodeExistsGuard, r54 activeNodeByKind) are defined
     // once in their own files and are not redefined by the r55 helper.
@@ -136,7 +126,7 @@ describe('Organization read-tail r55 dedupe', () => {
     }
     expect(directory).toContain("'people_directory_guard_department'");
     expect(directory).not.toContain("from './organization-read-tail-sources-r50'");
-    expect(approvals).toContain("import {nativeOrgOne} from './native-organization-owner-write';");
+    expect(approvals).toContain("import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';");
     expect(approvals).toContain("'org_read_appointed_authority'");
 
     // Lock tails and spaced JOIN projections are unchanged.
@@ -168,7 +158,7 @@ describe('Organization read-tail r55 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // No other owner path is touched.
-    expect(space).toBe(131);
+    expect(space).toBe(129);
     expect(space).toBeLessThan(218);
   });
 });

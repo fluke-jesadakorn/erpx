@@ -122,6 +122,11 @@ pub const ORG_READ_NODE_TARGET: &str = "org_read_node_target";
 /// `adapters/organization.ts`. SELECT-only and Company keyed with the caller's
 /// branch/department visibility windows; permission checks stay in the caller.
 pub const ORG_READ_VISIBLE_NODES: &str = "org_read_visible_nodes";
+/// Native-owned change-event list projection retired from the `events` port of
+/// `adapters/organization.ts`. SELECT-only over the org-owned event table; the
+/// caller maps People Payroll legal names through that owner's public native
+/// work-report people read.
+pub const ORG_READ_CHANGE_EVENTS: &str = "org_read_change_events";
 /// Native-owned relocation position snapshot (`id,version`) retired from the
 /// relocation-snapshot read of `adapters/organization.ts`. SELECT-only.
 pub const ORG_READ_RELOCATION_POSITIONS: &str = "org_read_relocation_positions";
@@ -211,6 +216,10 @@ pub const DRAFT_READ_LEVEL_LEAVE_DEFAULT: &str = "draft_read_level_leave_default
 /// the org-owned `level_leave_defaults` table.
 pub const DRAFT_READ_LEAVE_DEFAULTS: &str = "draft_read_leave_defaults";
 pub const DRAFT_READ_NODE_CHANGE_STATE: &str = "draft_read_node_change_state";
+/// Draft/position-move payroll evaluation date. One fixed session GUC key; the
+/// caller executes the returned statement on its already-open unit so the
+/// transaction-local setting keeps its exact scope.
+pub const DRAFT_SET_PAYROLL_DATE: &str = "draft_set_payroll_date";
 
 // -- organization.ts ----------------------------------------------------------
 pub const NODE_CREATE: &str = "node_create";
@@ -560,6 +569,12 @@ pub const DRAFT_READ_GPO_POLICIES: &str = "draft_read_gpo_policies";
 pub const DRAFT_READ_ASSIGNMENT_VALID: &str = "draft_read_assignment_valid";
 /// Caller-unit owner-power assertion retired from `department-authority.ts`.
 pub const DEPT_AUTH_GUARD_OWNER_POWER: &str = "dept_auth_guard_owner_power";
+/// Caller-unit appointed-approval assertions retired from
+/// `workflow-approvals-facts.ts`. The two closed variants cover the policy
+/// person step and the appointed HR authority step; the workflow assertion
+/// writer records the audit row and evaluates the predicate on its own unit.
+pub const ORG_GUARD_APPOINTED_POLICY_PERSON: &str = "org_guard_appointed_policy_person";
+pub const ORG_GUARD_APPOINTED_POLICY_AUTHORITY: &str = "org_guard_appointed_policy_authority";
 
 /// Ledger-only kind. Business effects are already owner-native statements on
 /// the caller's unit; this kind writes the caller's workflow-compatible
@@ -612,6 +627,7 @@ pub const KINDS: &[&str] = &[
     ORG_READ_CHANGE_BY_ID,
     ORG_READ_NODE_TARGET,
     ORG_READ_VISIBLE_NODES,
+    ORG_READ_CHANGE_EVENTS,
     ORG_READ_RELOCATION_POSITIONS,
     ORG_READ_LEVEL_NUMBER,
     ORG_GUARD_BRANCH_ACTIVE,
@@ -794,6 +810,9 @@ pub const KINDS: &[&str] = &[
     DRAFT_READ_GPO_POLICIES,
     DRAFT_READ_ASSIGNMENT_VALID,
     DEPT_AUTH_GUARD_OWNER_POWER,
+    ORG_GUARD_APPOINTED_POLICY_PERSON,
+    ORG_GUARD_APPOINTED_POLICY_AUTHORITY,
+    DRAFT_SET_PAYROLL_DATE,
 ];
 
 /// One fixed caller-unit lock statement. The SQL and bind order live here;
@@ -1091,6 +1110,9 @@ fn sql(kind: &str) -> Option<&'static str> {
         ORG_READ_VISIBLE_NODES => {
             "SELECT id,kind,slug,display_name,branch_id,status,hierarchy_revision FROM organization_nodes WHERE company_id=? AND kind IN ('company','branch','department') AND (?::text IS NULL OR id=? OR branch_id=?) AND (?::text IS NULL OR kind!='department' OR id=?) ORDER BY status,display_name"
         }
+        ORG_READ_CHANGE_EVENTS => {
+            "SELECT e.change_id,e.action,e.version,e.created_at,e.snapshot_json,e.actor_id FROM organization_node_change_events e WHERE e.company_id=? AND e.change_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY e.version,e.created_at,e.id"
+        }
         ORG_READ_RELOCATION_POSITIONS => {
             "SELECT id,version FROM organization_positions WHERE company_id=? AND department_id=? AND active=1 ORDER BY id"
         }
@@ -1226,6 +1248,9 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         DRAFT_READ_NODE_CHANGE_STATE => {
             "SELECT state FROM organization_node_changes WHERE id=? AND company_id=?"
+        }
+        DRAFT_SET_PAYROLL_DATE => {
+            "SELECT set_config('erpx.payroll_assignment_date',?,true)"
         }
         NODE_CREATE => {
             "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES(?,?,?,?,?,?,?,'active',1)"
@@ -1628,6 +1653,12 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         DEPT_AUTH_GUARD_OWNER_POWER => {
             "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE id=? AND user_id=? AND company_id=? AND role='holding_owner' AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))"
+        }
+        ORG_GUARD_APPOINTED_POLICY_PERSON => {
+            r#"EXISTS(SELECT 1 FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.id=? AND p.company_id=? AND iam_same_person(p.user_id,?,p.company_id) AND p.status='active' AND e.status='active' AND (?::text IS NULL OR e.position_id=?))"#
+        }
+        ORG_GUARD_APPOINTED_POLICY_AUTHORITY => {
+            r#"EXISTS(SELECT 1 FROM authority_seats s JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=s.company_id AND s.person_id=? AND iam_same_person(p.user_id,?,p.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#
         }
         _ => return None,
     })
@@ -3916,6 +3947,26 @@ mod tests {
                 DEPT_AUTH_GUARD_OWNER_POWER,
                 "EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) assignments WHERE id=? AND user_id=? AND company_id=? AND role='holding_owner' AND scope_kind='holding' AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint))",
                 3,
+            ),
+            (
+                ORG_GUARD_APPOINTED_POLICY_PERSON,
+                r#"EXISTS(SELECT 1 FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p JOIN (SELECT "id","person_id","company_id","branch_id","department_id","worker_type","employment_type","status","start_date","end_date","manager_person_id","job_title","currency","version","created_by","created_at","updated_at","pay_group_id","level_id","position_id","self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.id=? AND p.company_id=? AND iam_same_person(p.user_id,?,p.company_id) AND p.status='active' AND e.status='active' AND (?::text IS NULL OR e.position_id=?))"#,
+                5,
+            ),
+            (
+                ORG_GUARD_APPOINTED_POLICY_AUTHORITY,
+                r#"EXISTS(SELECT 1 FROM authority_seats s JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=s.company_id AND s.person_id=? AND iam_same_person(p.user_id,?,p.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#,
+                3,
+            ),
+            (
+                DRAFT_SET_PAYROLL_DATE,
+                "SELECT set_config('erpx.payroll_assignment_date',?,true)",
+                1,
+            ),
+            (
+                ORG_READ_CHANGE_EVENTS,
+                "SELECT e.change_id,e.action,e.version,e.created_at,e.snapshot_json,e.actor_id FROM organization_node_change_events e WHERE e.company_id=? AND e.change_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY e.version,e.created_at,e.id",
+                2,
             ),
         ];
         for (kind, expected, binds) in POINTS {

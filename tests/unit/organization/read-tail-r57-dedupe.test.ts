@@ -98,13 +98,15 @@ describe('Organization read-tail r57 dedupe', () => {
     expect(org).toContain('[actor.companyId,change.target_node_id,head.version,head.position_id,head.person_id,head.effective_at],db,actor.companyId');
     expect(org).toContain('[actor.companyId,change.target_node_id],db,actor.companyId');
 
-    // r58 completes the fold: the approvals-facts authority-seat heads now
-    // delegate to the same r57 renderer; the r51/r55 helpers stay at the site.
+    // r58 completes the fold: the approvals-facts authority-seat head now
+    // delegates to the same r57 renderer; guard33 retired to closed native kinds.
     const approvals = read('workflow-approvals-facts.ts');
     expect(count(approvals, 'EXISTS(SELECT 1 FROM authority_seats ')).toBe(0);
-    expect(approvals).toContain("import {nativeOrgOne} from './native-organization-owner-write';");
-    expect(approvals).toContain("import {personEngagementJoin} from './organization-read-tail-sources-r55';");
-    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(2);
+    expect(approvals).toContain("import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';");
+    expect(approvals).not.toContain("import {personEngagementJoin}");
+    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(1);
+    expect(approvals).toContain("'org_guard_appointed_policy_person'");
+    expect(approvals).toContain("'org_guard_appointed_policy_authority'");
   });
 
   test('r48/r51/r50/r55/r56 helpers, locks and spaced joins stay untouched', () => {
@@ -155,7 +157,7 @@ describe('Organization read-tail r57 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(131);
+    expect(total).toBe(129);
     expect(total).toBeLessThan(214);
   });
 });

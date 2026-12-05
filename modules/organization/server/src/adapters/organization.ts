@@ -18,6 +18,7 @@ import {nativeOrganizationCommandCommit} from './native-organization-command';
 import {spendingTemplate} from '@erpx/people-payroll-server/public/spending-template-read';
 import {stageOrganizationDepartmentPeople} from '@erpx/people-payroll-server/public/organization-department-relocation';
 import { organizationRosterExitEngagementIds, organizationMonthlyPayGroups } from '@erpx/people-payroll-server/public/organization-roster-facts';
+import { workReportPeoplePayrollFacts } from '@erpx/people-payroll-server/public/work-report-facts';
 import {stageOrganizationNodeChannels} from '@erpx/collaboration-server/public/organization-node-channels';
 import {prepareAttachmentBinding} from '@erpx/files-server/public/attachments/service';
 import {attachmentPurposeFacts} from '@erpx/files-server/public/attachment-purpose-facts';
@@ -67,7 +68,7 @@ clock:{now:()=>Date.now()},authorize:actor=>requirePermission(actor,'organizatio
  managerGrants:async(companyId,from,to)=>nativeOrgAll<{user_id:string;scope_kind:string;scope_node_id:string|null}>(db,companyId,'org_read_spending_manager_grants',[companyId,from,to]),
  changeTotal:async(companyId,filters)=>{const {predicate,args}=changeSelection(companyId,filters);return Number((await db.prepare(`${organizationChangeRows('count(*) total')}${predicate}`).bind(...args).first<{total:number}>())?.total??0);},
  changes:async(actor,filters,page,pageSize)=>{const {predicate,args}=changeSelection(actor.companyId,filters);return (await db.prepare(`${organizationChangeRows('*,NOT iam_same_person(requested_by,?,company_id) independent_reviewer')}${predicate} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`).bind(actor.userId,...args,pageSize,(page-1)*pageSize).all<OrganizationNodeChange&{independent_reviewer:boolean}>()).results;},
- events:async(companyId,ids)=>(await db.prepare(`SELECT e.change_id,e.action,e.version,e.created_at,e.snapshot_json,COALESCE(p.legal_name,e.actor_id) actor_name FROM organization_node_change_events e LEFT JOIN (${people_payrollPlatformSources.hr_people}) p ON p.user_id=e.actor_id AND p.company_id=e.company_id AND p.merged_into_id IS NULL WHERE e.company_id=? AND e.change_id IN (${ids.map(()=>'?').join(',')}) ORDER BY e.version,e.created_at,e.id`).bind(companyId,...ids).all<{change_id:string;action:string;version:number;created_at:number;snapshot_json:string;actor_name:string}>()).results,
+ events:async(companyId,ids)=>{if(!ids.length)return [];const [rows,people]=await Promise.all([nativeOrgAll<{change_id:string;action:string;version:number;created_at:number;snapshot_json:string;actor_id:string}>(db,companyId,'org_read_change_events',[companyId,JSON.stringify(ids)]),workReportPeoplePayrollFacts(db).people(companyId)]);const names=new Map(people.results.map(person=>[person.user_id,person.legal_name]));return rows.map(({actor_id,...event})=>({...event,actor_name:names.get(actor_id)??actor_id}));},
  graphGuard:(companyId,key)=>organizationGuard(db,companyId,key),replay:(actor,key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),
  branchActive:async(companyId,id)=>!!await nativeOrgOne(db,companyId,'org_read_branch_active',[id,companyId]),
  departmentActive:async(companyId,id,branchId)=>!!await nativeOrgOne(db,companyId,'org_read_department_active',[companyId,id,branchId]),

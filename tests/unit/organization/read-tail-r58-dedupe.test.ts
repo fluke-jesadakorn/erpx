@@ -4,12 +4,19 @@ import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { platformOwnerProjectionSources as people_payrollPlatformSources } from '@erpx/people-payroll-server/public/platform-owner-projection-sources';
 import { authoritySeatExistsSql } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r57';
-import { personEngagementJoin } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r55';
 
 vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
   assertion: (db: unknown, commandId: string, step: string, query: string, args: unknown[]) => ({
     commandId, step, query, args,
   }),
+}));
+
+const nativeGuard = vi.hoisted(() => vi.fn((kind: string, key: string, step: string, values: unknown[], _db: unknown, companyId: string) => ({
+  kind, key, step, values, companyId,
+})));
+vi.mock('../../../modules/organization/server/src/adapters/native-organization-owner-write', () => ({
+  nativeOrgGuard: nativeGuard,
+  nativeOrgOne: vi.fn(),
 }));
 
 import { createApprovalsSourceRepository } from '../../../modules/organization/server/src/adapters/workflow-approvals-facts';
@@ -49,9 +56,8 @@ const CASES: Case[] = [
 // The two retired literals, written out independently of the helper with the
 // real owner projection substituted for interpolation.
 const EXPECTED12 = `EXISTS(SELECT 1 FROM authority_seats seat JOIN (${people}) person ON person.id=seat.person_id AND person.company_id=seat.company_id WHERE seat.company_id=? AND seat.kind='hr' AND seat.scope_id=seat.company_id AND seat.person_id=? AND iam_same_person(person.user_id,?,person.company_id) AND person.status='active' AND seat.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
-const EXPECTED33 = `EXISTS(SELECT 1 FROM authority_seats s JOIN (${people}) p ON p.id=s.person_id AND p.company_id=s.company_id WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=s.company_id AND s.person_id=? AND iam_same_person(p.user_id,?,p.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
 
-type Captured = { commandId: string; step: string; query: string; args: unknown[] };
+type Captured = { kind?: string; key?: string; commandId?: string; step: string; query?: string; args?: unknown[]; values?: unknown[]; companyId?: string };
 
 describe('Organization read-tail r58 dedupe', () => {
   test('r57 renderer renders byte-identically to both retired tails', () => {
@@ -79,33 +85,37 @@ describe('Organization read-tail r58 dedupe', () => {
     expect(g12.commandId).toBe('k12');
     expect(g12.step).toBe('v12');
 
-    const g33 = repo.guard33('k33', 'appointed-approval-current', ['c', 'p', 'u', null], false) as unknown as Captured;
-    expect(g33.query).toBe(EXPECTED33);
-    expect(g33.query).toBe(oracle(runtimeTail(CASES[1].tail)));
-    expect(g33.args).toEqual(['c', 'p', 'u', null]);
+    const g33 = repo.guard33('k33', 'appointed-approval-current', ['c', 'p', 'u'], false) as unknown as Captured;
+    expect(g33.kind).toBe('org_guard_appointed_policy_authority');
+    expect(g33.values).toEqual(['c', 'p', 'u']);
+    expect(g33.companyId).toBe('c');
+    expect(g33.commandId ?? g33.key).toBe('k33');
+    expect(g33.step).toBe('appointed-approval-current');
 
-    // The policy-step branch still uses the r55 person/engagement head.
-    const step = repo.guard33('k33b', 'appointed-approval-current', ['c', 'p', 'u', null], true) as unknown as Captured;
-    expect(step.query).toBe(`EXISTS(${personEngagementJoin("WHERE p.id=? AND p.company_id=? AND iam_same_person(p.user_id,?,p.company_id) AND p.status='active' AND e.status='active' AND (?::text IS NULL OR e.position_id=?)")})`);
-    expect(step.args).toEqual(['c', 'p', 'u', null]);
+    // The policy-step branch uses the closed native person/engagement kind.
+    const values = ['person', 'c', 'u', 'position', 'position'];
+    const step = repo.guard33('k33b', 'appointed-approval-current', values, true) as unknown as Captured;
+    expect(step.kind).toBe('org_guard_appointed_policy_person');
+    expect(step.values).toEqual(values);
+    expect(step.companyId).toBe('c');
   });
 
   test('both sites delegate with unchanged tails; retired heads are gone', () => {
     const approvals = read('workflow-approvals-facts.ts');
     expect(count(approvals, "import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';")).toBe(1);
-    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(2);
+    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(1);
     expect(count(approvals, 'EXISTS(SELECT 1 FROM authority_seats ')).toBe(0);
-    for (const c of CASES) {
-      expect(approvals).toContain('authoritySeatExistsSql(`' + c.tail + '`)');
-      expect(approvals).not.toContain(oracle(c.tail));
-    }
-    expect(approvals).toContain("import {nativeOrgOne} from './native-organization-owner-write';");
-    expect(approvals).toContain("import {personEngagementJoin} from './organization-read-tail-sources-r55';");
-    expect(approvals).toContain('[company_id,appointedPersonId,userId]');
-    expect(approvals).toContain('value2);}};}');
+    expect(approvals).toContain('authoritySeatExistsSql(`' + CASES[0].tail + '`)');
+    expect(approvals).not.toContain('authoritySeatExistsSql(`' + CASES[1].tail + '`)');
+    expect(approvals).not.toContain(oracle(CASES[0].tail));
+    expect(approvals).toContain("import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';");
+    expect(approvals).not.toContain("import {personEngagementJoin}");
+    expect(approvals).toContain("[company_id,appointedPersonId,userId]");
+    expect(approvals).toContain("'org_guard_appointed_policy_person'");
+    expect(approvals).toContain("'org_guard_appointed_policy_authority'");
+    expect(approvals).toContain('value2,database,value2[1]!');
     expect(approvals).not.toMatch(/FOR (UPDATE|SHARE)/);
-    // The owner reorg rewrote the workspace import specifiers; the SQL body is unchanged.
-    expect(sha(approvals)).toBe('809cc769a1bd4c4ab0de04e47d0d72e56a457cfa8080b408fe89e819d887eb55');
+    expect(sha(approvals)).toBe('05810c5c1cc36bbc3373ed39e775653a66287e2b3f93ae504a964d5283080de1');
   });
 
   test('r48 holder guard, other helpers, locks and spaced joins stay untouched', () => {
@@ -153,8 +163,8 @@ describe('Organization read-tail r58 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(131);
-    expect(total).toBe(131);
+    expect(total).toBe(129);
+    expect(total).toBe(129);
     expect(total).toBeLessThan(211);
   });
 });

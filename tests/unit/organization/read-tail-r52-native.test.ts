@@ -26,9 +26,10 @@ describe('Organization read-tail r52 native cutover', () => {
     expect(org).toContain(LEVELS_CALL);
     expect(org).toContain(TEMPLATES_CALL);
     // r46 added the change-event snapshot native read; r52 keeps its two kinds,
-    // the visible-node/relocation-position retirements add one each, and the
-    // spending-manager grant cutover adds the typed fifth read.
-    expect(org.split('nativeOrgAll<').length - 1).toBe(5);
+    // the visible-node/relocation-position retirements add one each, the
+    // spending-manager grant cutover adds the typed fifth read, and the
+    // change-event list adds the sixth.
+    expect(org.split('nativeOrgAll<').length - 1).toBe(6);
     expect(org).toContain("import { nativeOrgAll, nativeOrgGuard, nativeOrgOne, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';");
 
     expect(registry).toContain(`pub const ORG_ACCESS_READ_LEVELS: &str = "${LEVELS_KIND}";`);
@@ -76,7 +77,7 @@ describe('Organization read-tail r52 native cutover', () => {
     walk(srcRoot);
     // Reusing org_access_read_levels (-1) and adding org_access_read_templates
     // (-1) removes both inline list SELECTs from organization.ts.
-    expect(space).toBe(131);
+    expect(space).toBe(129);
     expect(space).toBeLessThan(226);
   });
 });

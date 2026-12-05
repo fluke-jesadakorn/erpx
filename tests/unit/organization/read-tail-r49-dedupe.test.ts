@@ -123,16 +123,17 @@ describe('Organization read-tail r49 dedupe', () => {
 
     // r58 folds the two authority-seat EXISTS heads into the r57 renderer while
     // keeping their differing aliases and predicates as caller-supplied tails.
-    // r55's guard33 person/engagement head is unchanged.
+    // r59+ retires the guard33 policy/authority branches to closed native kinds.
     const approvals = read('workflow-approvals-facts.ts');
-    // The owner reorg rewrote the workspace import specifiers; the SQL body is unchanged.
     expect(createHash('sha256').update(approvals).digest('hex')).toBe(
-      '809cc769a1bd4c4ab0de04e47d0d72e56a457cfa8080b408fe89e819d887eb55',
+      '05810c5c1cc36bbc3373ed39e775653a66287e2b3f93ae504a964d5283080de1',
     );
     expect(approvals.split('EXISTS(SELECT 1 FROM authority_seats').length - 1).toBe(0);
-    expect(approvals.split('authoritySeatExistsSql(').length - 1).toBe(2);
+    expect(approvals.split('authoritySeatExistsSql(').length - 1).toBe(1);
     expect(approvals).toContain('authoritySeatExistsSql(`seat JOIN');
-    expect(approvals).toContain('authoritySeatExistsSql(`s JOIN');
+    expect(approvals).not.toContain('authoritySeatExistsSql(`s JOIN');
+    expect(approvals).toContain("'org_guard_appointed_policy_person'");
+    expect(approvals).toContain("'org_guard_appointed_policy_authority'");
   });
 
   test('retirement:ts-statements is strictly lower than the r49 BEFORE=237 baseline (expected 196)', () => {
@@ -151,7 +152,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59 folds two executive-metric count heads (-2 literals, +1 renderer): 209 - 1 = 208.
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
-    expect(space).toBe(131);
+    expect(space).toBe(129);
     expect(space).toBeLessThan(237);
   });
 });
