@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceReadScalarFirst,FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT} from './native-finance-read';
 import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE} from './native-finance-lock';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import {randomUUID} from 'node:crypto';
@@ -36,7 +37,7 @@ export async function assetsFinancialLeases(database:SqlDatabase,companyId:strin
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));
 }
 const changed=()=>new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The original Asset, physical retirement, posting references or financial history changed before completion.');
-const receiptImage=(database:SqlDatabase,actor:WorkContext,key:string,operation:AssetsFinancialOperation)=>database.prepare("SELECT to_jsonb(r)::text image FROM command_receipts r WHERE r.command_id=? AND r.operation=? AND r.actor_id=? AND r.authority_json::jsonb->>'companyId'=?").bind(key,operation,actor.userId,actor.companyId).first<string>('image');
+const receiptImage=(database:SqlDatabase,actor:WorkContext,key:string,operation:AssetsFinancialOperation)=>nativeFinanceReadScalarFirst<string>(FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT,[key,operation,actor.userId,actor.companyId],database,'image');
 /** Private composition used only by named Finance asset application calls.
  * Every original identity, version, same-person decision and receipt stays in
  * the original application; no database or operation selector is public. */

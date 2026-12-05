@@ -1,4 +1,5 @@
 import "server-only";
+import {FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT,nativeFinanceReadFirst} from './native-finance-read';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {snapshotMoney,snapshotMoneyBatch,snapshotMoneyReversal} from '@erpx/finance-server/adapters/company-money';
@@ -22,7 +23,7 @@ preparePostedMoney:async(actor:WorkContext,facts:{journalId:string;invoiceId:str
  * journal, quote only the new reversal; never manufacture historical evidence. */
 prepareReversalMoney:async(actor:WorkContext,facts:{journalId:string;originalJournalId:string;transactionDate:string;currency:string;totalMinor:number})=>{
  const original={sourceType:'finance_journal',sourceId:facts.originalJournalId,amountKind:'debit_total'};
- const captured=await db.prepare('SELECT 1 FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?').bind(actor.companyId,original.sourceType,original.sourceId,original.amountKind).first();
+ const captured=await nativeFinanceReadFirst(FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT,[actor.companyId,original.sourceType,original.sourceId,original.amountKind],db);
  if(captured)return (await snapshotMoneyReversal(db,actor,{sourceType:'finance_journal',sourceId:facts.journalId,amountKind:'debit_total',transactionDate:facts.transactionDate,amountUnits:String(facts.totalMinor),original})).statement;
  await requireFinanceMoneyScale(db,actor.companyId,facts.currency);
  return (await snapshotMoney(db,actor,{sourceType:'finance_journal',sourceId:facts.journalId,amountKind:'debit_total',transactionDate:facts.transactionDate,currency:facts.currency,currencyScale:2,amountUnits:String(-facts.totalMinor)})).statement;

@@ -1,4 +1,5 @@
 import 'server-only';
+import {FINANCE_RD_APPROVED_SALES_DEFAULTS,nativeFinanceReadAll} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {CommercePostingSetupConfiguration} from '@erpx/commerce-server/public/posting-setup';
 import {commerceFinanceJoinedFacts} from '@erpx/finance-server/adapters/commerce-joined-facts';
@@ -10,7 +11,7 @@ const serviceFields=['chart_id','currency','receivable_account_id','revenue_acco
 export async function approvedSalesPostingEffectiveService(database:SqlDatabase,companyId:string){const effective=await commerceFinanceJoinedFacts(database).readCommerceSettings1({companyId});return effective?Object.fromEntries(serviceFields.map(field=>[field,effective[field]??null])):null;}
 export async function approvedSalesPostingDefaults(database:SqlDatabase,companyId:string){
  const [editions,effective]=await Promise.all([
-  database.prepare('SELECT d.id,d.version,d.status,d.chart_id,d.currency,d.receivable_account_id,d.revenue_account_id,d.tax_account_id,to_jsonb(d)::text source FROM finance_sales_defaults d WHERE d.company_id=? ORDER BY d.id').bind(companyId).all<Edition>(),
+  nativeFinanceReadAll<Edition>(FINANCE_RD_APPROVED_SALES_DEFAULTS,[companyId],database),
   commerceFinanceJoinedFacts(database).readCommerceSettings1({companyId}),
  ]);
  const defaults=editions.results.find(row=>row.id===effective?.approved_sales_defaults_id&&row.status==='approved')??null;

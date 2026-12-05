@@ -5,7 +5,7 @@ import {
   financeInvoicesPageNative,
   financeOverviewCountsNative,
 } from './native-lane-2/client';
-import {FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_INVOICE2_BANK_ACCOUNTS,FINANCE_RD_INVOICE2_BANK_CANDIDATES,FINANCE_RD_INVOICE2_BANK_STATEMENT,FINANCE_RD_INVOICE2_INVOICE_ALLOCATIONS,FINANCE_RD_INVOICE2_INVOICE_SNAPSHOT,FINANCE_RD_INVOICE2_PAYMENTS,FINANCE_RD_INVOICE2_PAYMENT_ALLOCATIONS,FINANCE_RD_INVOICE_ACCOUNTS,FINANCE_RD_INVOICE_LINE_HISTORY,FINANCE_RD_INVOICE_OPEN_INVOICES,FINANCE_RD_INVOICE_OPEN_PERIODS,FINANCE_RD_INVOICE_PAYMENT_POINT,FINANCE_RD_INVOICE_PAYMENT_REVERSAL,FINANCE_RD_INVOICE_RELEASED_PAYMENTS,FINANCE_RD_INVOICE_REPORT_CHARTS,FINANCE_RD_INVOICE_STATEMENT_ROWS,FINANCE_RD_INVOICE_THAI_DOCUMENTS,FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS,FINANCE_RD_INVOICE_WORK_ROWS,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 
 import { financeInvoiceListNative } from './native-lane-7/client';
 
@@ -74,7 +74,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
         },
         accounts: async (facts) => { const { actor, chartId } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_ACCOUNTS, [actor.companyId, chartId], await db(actor))).results; },
         invoices: async (facts) => financeInvoiceListNative(facts.actor, facts.limit),
-        workInvoices: async (facts) => { const { actor } = facts; const write = await db(actor); return (await write.prepare("SELECT i.* FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.company_id=? AND NOT erpx_finance_field_invoice_owned(i.id,i.company_id) ORDER BY i.updated_at DESC").bind(actor.companyId).all<FinanceRow>()).results; },
+        workInvoices: async (facts) => { const { actor } = facts; const write = await db(actor); return (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORK_ROWS,[actor.companyId],write)).results; },
         invoice: async (facts) => {
             const { invoiceId, actor } = facts;
             const write = await db(actor);
@@ -95,11 +95,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
         payment: async (facts) => {
             const { paymentId, actor } = facts;
             const write = await db(actor);
-            return write.prepare(`SELECT p.*,f.code AS party_code,f.name AS party_name,
-      (SELECT r.result_json::jsonb->>'settlementInvoiceId' FROM command_receipts r
-        WHERE r.record_id=p.id AND r.operation='finance.payment.create' AND r.authority_json::jsonb->>'companyId'=p.company_id LIMIT 1) settlement_invoice_id
-    FROM finance_payments p LEFT JOIN finance_parties f ON f.id=p.party_id
-    WHERE p.id=? AND p.company_id=?`).bind(paymentId, actor.companyId).first<FinanceRow>();
+            return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_INVOICE_PAYMENT_POINT,[paymentId,actor.companyId],write);
         },
         paymentAllocations: async (facts) => {
             const { paymentId, actor } = facts;
@@ -150,7 +146,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
                     page_key: string;
                 }>(write, { sql: transactionSql, args: transactionArgs, cursor: query.transactionCursor, descending: true, scope: [actor.companyId, 'bank-transactions', query?.chart ?? '', query?.view ?? '', query?.q ?? ''] }).then(page => ({ results: page.items, page })) :
                     write.prepare(`${transactionSql} ORDER BY t.transaction_date DESC,t.id`).bind(...transactionArgs).all<FinanceRow>().then(result => ({ ...result, page: null })),
-                !query || query.match ? write.prepare("SELECT p.* FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id WHERE p.company_id=? AND p.status IN ('released','settled') AND j.status='posted' AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=p.company_id AND t.matched_type='payment' AND t.matched_id=p.id AND t.match_status='matched') ORDER BY p.payment_date DESC").bind(actor.companyId).all<FinanceRow>() : { results: [] as FinanceRow[] },
+                !query || query.match ? nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_RELEASED_PAYMENTS,[actor.companyId],write) : { results: [] as FinanceRow[] },
                 query?.match ? write.prepare(BANK_TRANSACTION_STATEMENT_SQL).bind(query.match, actor.companyId).first<FinanceRow>() : null,
             ]);
             return { accounts: accounts.results, statements: statements.results, statementPage: statements.page, transactions: transactions.results, transactionPage: transactions.page, payments: payments.results, selectedTransaction };

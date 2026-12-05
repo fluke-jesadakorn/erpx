@@ -3598,6 +3598,176 @@ pub const FINANCE_RD_COMPANY_TOOL_LIST: &str = "finance_rd_company_tool_list";
 const SQL_FINANCE_RD_COMPANY_TOOL_LIST: &str = r#"SELECT * FROM finance_company_tools WHERE company_id=? ORDER BY tool"#;
 const READ_COMPANY_TOOL_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMPANY_TOOL_LIST, sql: SQL_FINANCE_RD_COMPANY_TOOL_LIST, bind_count: 1, scope: "holding" };
 
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE: &str = "finance_rd_supplier_correction_original_probe";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE: &str = r#"SELECT 1 FROM finance_payments payment JOIN finance_supplier_instructions instruction ON instruction.payment_id=payment.id AND instruction.status='confirmed' WHERE payment.id=? AND payment.company_id=?"#;
+const READ_SUPPLIER_CORRECTION_ORIGINAL_PROBE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT: &str = "finance_rd_supplier_correction_created_receipt";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT: &str = r#"SELECT receipt.result_json::jsonb->>'correctionPaymentId' correction_id,receipt.result_json::jsonb->>'settlementInvoiceId' invoice_id FROM command_receipts receipt JOIN finance_payments payment ON payment.id=receipt.record_id AND payment.company_id=? AND receipt.actor_id=payment.created_by WHERE receipt.record_id=? AND receipt.operation='finance.payment.create' AND receipt.authority_json::jsonb->>'companyId'=?"#;
+const READ_SUPPLIER_CORRECTION_CREATED_RECEIPT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT, bind_count: 3, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW: &str = "finance_rd_supplier_correction_payment_row";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW: &str = r#"SELECT * FROM finance_payments WHERE id=? AND company_id=? AND party_id=? AND currency=? AND kind='payment' AND bank_account=? AND amount_minor=? AND NOT EXISTS(SELECT 1 FROM finance_allocations allocation WHERE allocation.payment_id=? AND (allocation.invoice_id<>? OR allocation.company_id<>?))"#;
+const READ_SUPPLIER_CORRECTION_PAYMENT_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW, bind_count: 9, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY: &str = "finance_rd_supplier_correction_receipt_replay";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY: &str = r#"SELECT result_json FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"#;
+const READ_SUPPLIER_CORRECTION_RECEIPT_REPLAY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY, bind_count: 4, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE: &str = "finance_rd_supplier_correction_bank_probe";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE: &str = r#"SELECT 1 FROM finance_bank_transactions WHERE id=? AND company_id=? AND currency=? AND amount_minor=? AND match_status IN ('unmatched','proposed')"#;
+const READ_SUPPLIER_CORRECTION_BANK_PROBE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE, bind_count: 4, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE: &str = "finance_rd_supplier_correction_pending_probe";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE: &str = r#"SELECT 1 FROM command_receipts receipt JOIN finance_payments payment ON payment.id=receipt.record_id AND payment.company_id=? AND payment.status<>'voided' WHERE receipt.operation='finance.payment.create' AND receipt.authority_json::jsonb->>'companyId'=? AND receipt.result_json::jsonb->>'correctionPaymentId'=?"#;
+const READ_SUPPLIER_CORRECTION_PENDING_PROBE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE, bind_count: 3, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT`.
+pub const FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT: &str = "finance_rd_supplier_correction_captured_payment";
+const SQL_FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT: &str = r#"SELECT payment.* FROM command_receipts receipt JOIN finance_payments payment ON payment.id=receipt.record_id WHERE receipt.command_id=? AND receipt.operation='finance.payment.create' AND receipt.actor_id=? AND receipt.authority_json::jsonb->>'companyId'=? AND receipt.result_json::jsonb->>'correctionPaymentId'=? AND receipt.result_json::jsonb->>'settlementInvoiceId'=? AND payment.company_id=? AND payment.party_id=? AND payment.currency=? AND payment.bank_account=? AND payment.kind='payment' AND payment.amount_minor=?"#;
+const READ_SUPPLIER_CORRECTION_CAPTURED_PAYMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT, sql: SQL_FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT, bind_count: 10, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_AI_SOURCE_INVOICE_CHART`.
+pub const FINANCE_RD_AI_SOURCE_INVOICE_CHART: &str = "finance_rd_ai_source_invoice_chart";
+const SQL_FINANCE_RD_AI_SOURCE_INVOICE_CHART: &str = r#"SELECT c.id,c.name,c.base_currency FROM finance_charts c JOIN finance_accounts a ON a.chart_id=c.id AND a.company_id=c.company_id WHERE a.id=? AND c.company_id=?"#;
+const READ_AI_SOURCE_INVOICE_CHART: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_AI_SOURCE_INVOICE_CHART, sql: SQL_FINANCE_RD_AI_SOURCE_INVOICE_CHART, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS`.
+pub const FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS: &str = "finance_rd_ai_source_invoice_accounts";
+const SQL_FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS: &str = r#"SELECT id,code,name,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND chart_id=? AND currency=? AND status='active' ORDER BY code LIMIT 200"#;
+const READ_AI_SOURCE_INVOICE_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS, sql: SQL_FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS, bind_count: 3, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS`.
+pub const FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS: &str = "finance_rd_ai_source_compatible_payments";
+const SQL_FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS: &str = r#"SELECT p.id,p.version,p.payment_number,p.payment_date,p.currency,p.amount_minor,p.kind,p.bank_account FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id WHERE p.company_id=? AND p.currency=? AND p.bank_account=? AND p.status IN ('released','settled') AND j.status='posted' AND CASE WHEN p.kind='receipt' THEN p.amount_minor ELSE -p.amount_minor END=? AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=p.company_id AND t.matched_type='payment' AND t.matched_id=p.id AND t.match_status='matched') ORDER BY p.payment_date,p.id LIMIT 100"#;
+const READ_AI_SOURCE_COMPATIBLE_PAYMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS, sql: SQL_FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS, bind_count: 4, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_AI_SOURCE_PERIOD_VERSION`.
+pub const FINANCE_RD_AI_SOURCE_PERIOD_VERSION: &str = "finance_rd_ai_source_period_version";
+const SQL_FINANCE_RD_AI_SOURCE_PERIOD_VERSION: &str = r#"SELECT close_version FROM finance_periods WHERE company_id=? AND id=?"#;
+const READ_AI_SOURCE_PERIOD_VERSION: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_AI_SOURCE_PERIOD_VERSION, sql: SQL_FINANCE_RD_AI_SOURCE_PERIOD_VERSION, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_AI_SOURCE_REPORT_CHART`.
+pub const FINANCE_RD_AI_SOURCE_REPORT_CHART: &str = "finance_rd_ai_source_report_chart";
+const SQL_FINANCE_RD_AI_SOURCE_REPORT_CHART: &str = r#"SELECT id,name,base_currency,accounting_basis FROM finance_charts WHERE id=? AND company_id=?"#;
+const READ_AI_SOURCE_REPORT_CHART: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_AI_SOURCE_REPORT_CHART, sql: SQL_FINANCE_RD_AI_SOURCE_REPORT_CHART, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ASSET_CARRYING_RUNS`.
+pub const FINANCE_RD_ASSET_CARRYING_RUNS: &str = "finance_rd_asset_carrying_runs";
+const SQL_FINANCE_RD_ASSET_CARRYING_RUNS: &str = r#"SELECT id,ordinal,status,result_json,journal_ids_json,reversal_ids_json,entry_date,reversal_entry_date FROM finance_asset_policy_runs WHERE asset_id=? AND status IN ('posted','reversed') ORDER BY ordinal,id"#;
+const READ_ASSET_CARRYING_RUNS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_RUNS, sql: SQL_FINANCE_RD_ASSET_CARRYING_RUNS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ASSET_CARRYING_OPENING_RULE`.
+pub const FINANCE_RD_ASSET_CARRYING_OPENING_RULE: &str = "finance_rd_asset_carrying_opening_rule";
+const SQL_FINANCE_RD_ASSET_CARRYING_OPENING_RULE: &str = r#"SELECT * FROM finance_book_rules WHERE company_id=? AND primary_chart_id=? AND secondary_chart_id=? AND status='approved' ORDER BY effective_date,id LIMIT 1"#;
+const READ_ASSET_CARRYING_OPENING_RULE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_OPENING_RULE, sql: SQL_FINANCE_RD_ASSET_CARRYING_OPENING_RULE, bind_count: 3, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING`.
+pub const FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING: &str = "finance_rd_asset_carrying_mapped_opening";
+const SQL_FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING: &str = r#"SELECT l.account_id,l.dimension_json,l.base_debit_minor-l.base_credit_minor minor,m.primary_account_id FROM finance_journal_lines l JOIN finance_book_account_mappings m ON m.rule_id=? AND m.secondary_account_id=l.account_id JOIN finance_journals j ON j.id=l.journal_id WHERE j.id=? AND j.company_id=? AND j.status='posted' AND j.source_type='book_opening' ORDER BY m.primary_account_id,l.dimension_json"#;
+const READ_ASSET_CARRYING_MAPPED_OPENING: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING, sql: SQL_FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING, bind_count: 3, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_INVOICE_WORK_ROWS`.
+pub const FINANCE_RD_INVOICE_WORK_ROWS: &str = "finance_rd_invoice_work_rows";
+const SQL_FINANCE_RD_INVOICE_WORK_ROWS: &str = r#"SELECT i.* FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.company_id=? AND NOT erpx_finance_field_invoice_owned(i.id,i.company_id) ORDER BY i.updated_at DESC"#;
+const READ_INVOICE_WORK_ROWS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_WORK_ROWS, sql: SQL_FINANCE_RD_INVOICE_WORK_ROWS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_INVOICE_PAYMENT_POINT`.
+pub const FINANCE_RD_INVOICE_PAYMENT_POINT: &str = "finance_rd_invoice_payment_point";
+const SQL_FINANCE_RD_INVOICE_PAYMENT_POINT: &str = r#"SELECT p.*,f.code AS party_code,f.name AS party_name,
+      (SELECT r.result_json::jsonb->>'settlementInvoiceId' FROM command_receipts r
+        WHERE r.record_id=p.id AND r.operation='finance.payment.create' AND r.authority_json::jsonb->>'companyId'=p.company_id LIMIT 1) settlement_invoice_id
+    FROM finance_payments p LEFT JOIN finance_parties f ON f.id=p.party_id
+    WHERE p.id=? AND p.company_id=?"#;
+const READ_INVOICE_PAYMENT_POINT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_PAYMENT_POINT, sql: SQL_FINANCE_RD_INVOICE_PAYMENT_POINT, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_INVOICE_RELEASED_PAYMENTS`.
+pub const FINANCE_RD_INVOICE_RELEASED_PAYMENTS: &str = "finance_rd_invoice_released_payments";
+const SQL_FINANCE_RD_INVOICE_RELEASED_PAYMENTS: &str = r#"SELECT p.* FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id WHERE p.company_id=? AND p.status IN ('released','settled') AND j.status='posted' AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=p.company_id AND t.matched_type='payment' AND t.matched_id=p.id AND t.match_status='matched') ORDER BY p.payment_date DESC"#;
+const READ_INVOICE_RELEASED_PAYMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_RELEASED_PAYMENTS, sql: SQL_FINANCE_RD_INVOICE_RELEASED_PAYMENTS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_HOSPITALITY_TAX_DOCUMENT`.
+pub const FINANCE_RD_HOSPITALITY_TAX_DOCUMENT: &str = "finance_rd_hospitality_tax_document";
+const SQL_FINANCE_RD_HOSPITALITY_TAX_DOCUMENT: &str = r#"SELECT * FROM hospitality_tax_documents WHERE id=? AND invoice_id=?"#;
+const READ_HOSPITALITY_TAX_DOCUMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_HOSPITALITY_TAX_DOCUMENT, sql: SQL_FINANCE_RD_HOSPITALITY_TAX_DOCUMENT, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS`.
+pub const FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS: &str = "finance_rd_hospitality_tax_documents";
+const SQL_FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS: &str = r#"SELECT * FROM hospitality_tax_documents WHERE company_id=? AND invoice_id=? ORDER BY created_at DESC,id DESC"#;
+const READ_HOSPITALITY_TAX_DOCUMENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS, sql: SQL_FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_INVOICE_LINE_PARTY`.
+pub const FINANCE_RD_INVOICE_LINE_PARTY: &str = "finance_rd_invoice_line_party";
+const SQL_FINANCE_RD_INVOICE_LINE_PARTY: &str = r#"SELECT id,code,name,kind,currency,tax_registration,version,status FROM finance_parties WHERE id=? AND company_id=? AND status='active'"#;
+const READ_INVOICE_LINE_PARTY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_LINE_PARTY, sql: SQL_FINANCE_RD_INVOICE_LINE_PARTY, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_INVOICE_LINE_BILLING_CONTENT`.
+pub const FINANCE_RD_INVOICE_LINE_BILLING_CONTENT: &str = "finance_rd_invoice_line_billing_content";
+const SQL_FINANCE_RD_INVOICE_LINE_BILLING_CONTENT: &str = r#"SELECT COALESCE(b.contract_content_json,c.content_json) content_json FROM finance_business_billing_runs b JOIN finance_business_contracts c ON c.id=b.contract_id WHERE b.invoice_id=? AND b.company_id=?"#;
+const READ_INVOICE_LINE_BILLING_CONTENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_INVOICE_LINE_BILLING_CONTENT, sql: SQL_FINANCE_RD_INVOICE_LINE_BILLING_CONTENT, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_COMPANY_TOOL_ENABLED`.
+pub const FINANCE_RD_COMPANY_TOOL_ENABLED: &str = "finance_rd_company_tool_enabled";
+const SQL_FINANCE_RD_COMPANY_TOOL_ENABLED: &str = r#"SELECT 1 FROM finance_company_tools WHERE company_id=? AND tool=? AND enabled=1"#;
+const READ_COMPANY_TOOL_ENABLED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMPANY_TOOL_ENABLED, sql: SQL_FINANCE_RD_COMPANY_TOOL_ENABLED, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ASSET_JOURNAL_IDS`.
+pub const FINANCE_RD_ASSET_JOURNAL_IDS: &str = "finance_rd_asset_journal_ids";
+const SQL_FINANCE_RD_ASSET_JOURNAL_IDS: &str = r#"SELECT activation_journal_id id FROM finance_assets WHERE id=? AND company_id=? AND activation_journal_id IS NOT NULL UNION SELECT journal_id id FROM finance_asset_disposals WHERE asset_id=? AND company_id=? AND journal_id IS NOT NULL UNION SELECT journal_id id FROM finance_asset_depreciations WHERE asset_id=? AND company_id=? UNION SELECT run_journal.value->>'id' id FROM finance_asset_policy_runs p CROSS JOIN LATERAL jsonb_array_elements(p.journal_ids_json::jsonb) AS run_journal(value) WHERE p.asset_id=? AND p.company_id=? UNION SELECT jsonb_array_elements_text(p.reversal_ids_json::jsonb) id FROM finance_asset_policy_runs p WHERE p.asset_id=? AND p.company_id=? ORDER BY id"#;
+const READ_ASSET_JOURNAL_IDS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_JOURNAL_IDS, sql: SQL_FINANCE_RD_ASSET_JOURNAL_IDS, bind_count: 10, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ASSET_FINANCIAL_INVALID`.
+pub const FINANCE_RD_ASSET_FINANCIAL_INVALID: &str = "finance_rd_asset_financial_invalid";
+const SQL_FINANCE_RD_ASSET_FINANCIAL_INVALID: &str = r#"SELECT EXISTS(SELECT 1 FROM finance_assets a LEFT JOIN finance_accounts c ON c.id=a.account_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND c.id IS NULL) OR EXISTS(SELECT 1 FROM finance_asset_disposals d JOIN finance_assets a ON a.id=d.asset_id WHERE a.id=? AND a.company_id=? AND d.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_events e JOIN finance_assets a ON a.id=e.asset_id WHERE a.id=? AND a.company_id=? AND e.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_depreciations d JOIN finance_assets a ON a.id=d.asset_id WHERE a.id=? AND a.company_id=? AND d.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_policy_editions p JOIN finance_assets a ON a.id=p.asset_id WHERE a.id=? AND a.company_id=? AND p.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_policy_runs r JOIN finance_assets a ON a.id=r.asset_id JOIN finance_asset_policy_editions p ON p.id=r.policy_id WHERE a.id=? AND a.company_id=? AND (r.company_id<>a.company_id OR p.company_id<>a.company_id OR p.asset_id<>a.id)) invalid"#;
+const READ_ASSET_FINANCIAL_INVALID: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_FINANCIAL_INVALID, sql: SQL_FINANCE_RD_ASSET_FINANCIAL_INVALID, bind_count: 12, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_COMMERCE_EDITED_PARTY_KIND`.
+pub const FINANCE_RD_COMMERCE_EDITED_PARTY_KIND: &str = "finance_rd_commerce_edited_party_kind";
+const SQL_FINANCE_RD_COMMERCE_EDITED_PARTY_KIND: &str = r#"SELECT kind FROM finance_parties WHERE id=? AND company_id=? AND person_id IS NULL"#;
+const READ_COMMERCE_EDITED_PARTY_KIND: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_EDITED_PARTY_KIND, sql: SQL_FINANCE_RD_COMMERCE_EDITED_PARTY_KIND, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_COMMERCE_POSTING_CHARTS`.
+pub const FINANCE_RD_COMMERCE_POSTING_CHARTS: &str = "finance_rd_commerce_posting_charts";
+const SQL_FINANCE_RD_COMMERCE_POSTING_CHARTS: &str = r#"SELECT c.id,c.name,c.base_currency,c.status,c.version,to_jsonb(c)::text source FROM finance_charts c WHERE c.company_id=? ORDER BY c.id"#;
+const READ_COMMERCE_POSTING_CHARTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_POSTING_CHARTS, sql: SQL_FINANCE_RD_COMMERCE_POSTING_CHARTS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_COMMERCE_POSTING_ACCOUNTS`.
+pub const FINANCE_RD_COMMERCE_POSTING_ACCOUNTS: &str = "finance_rd_commerce_posting_accounts";
+const SQL_FINANCE_RD_COMMERCE_POSTING_ACCOUNTS: &str = r#"SELECT a.id,a.chart_id,a.code,a.name,a.category,a.currency,a.control_kind,a.status,a.version,to_jsonb(a)::text source FROM finance_accounts a WHERE a.company_id=? ORDER BY a.id"#;
+const READ_COMMERCE_POSTING_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_COMMERCE_POSTING_ACCOUNTS, sql: SQL_FINANCE_RD_COMMERCE_POSTING_ACCOUNTS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_STARTER_CHART_EXISTS`.
+pub const FINANCE_RD_STARTER_CHART_EXISTS: &str = "finance_rd_starter_chart_exists";
+const SQL_FINANCE_RD_STARTER_CHART_EXISTS: &str = r#"SELECT 1 FROM finance_charts WHERE company_id=?"#;
+const READ_STARTER_CHART_EXISTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_STARTER_CHART_EXISTS, sql: SQL_FINANCE_RD_STARTER_CHART_EXISTS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT`.
+pub const FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT: &str = "finance_rd_pms_import_receivable_count";
+const SQL_FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT: &str = r#"SELECT count(*) count FROM finance_invoices WHERE company_id=? AND journal_id=? AND kind='receivable' AND outstanding_minor>0"#;
+const READ_PMS_IMPORT_RECEIVABLE_COUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT, sql: SQL_FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE`.
+pub const FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE: &str = "finance_rd_pms_import_account_balance";
+const SQL_FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE: &str = r#"SELECT COALESCE(sum(debit_minor-credit_minor),0) value FROM finance_journal_lines WHERE journal_id=? AND account_id=?"#;
+const READ_PMS_IMPORT_ACCOUNT_BALANCE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE, sql: SQL_FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_BETA_AI_USAGE_COUNT`.
+pub const FINANCE_RD_BETA_AI_USAGE_COUNT: &str = "finance_rd_beta_ai_usage_count";
+const SQL_FINANCE_RD_BETA_AI_USAGE_COUNT: &str = r#"SELECT count(*)::int count FROM finance_ai_usage WHERE company_id=? AND month=?"#;
+const READ_BETA_AI_USAGE_COUNT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BETA_AI_USAGE_COUNT, sql: SQL_FINANCE_RD_BETA_AI_USAGE_COUNT, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS`.
+pub const FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS: &str = "finance_rd_customer_receipt_allocations";
+const SQL_FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS: &str = r#"SELECT i.id invoice_id,i.invoice_number,a.amount_minor FROM finance_allocations a JOIN finance_invoices i ON i.id=a.invoice_id WHERE a.payment_id=? AND a.company_id=? ORDER BY a.created_at,a.id"#;
+const READ_CUSTOMER_RECEIPT_ALLOCATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS, sql: SQL_FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_APPROVED_SALES_DEFAULTS`.
+pub const FINANCE_RD_APPROVED_SALES_DEFAULTS: &str = "finance_rd_approved_sales_defaults";
+const SQL_FINANCE_RD_APPROVED_SALES_DEFAULTS: &str = r#"SELECT d.id,d.version,d.status,d.chart_id,d.currency,d.receivable_account_id,d.revenue_account_id,d.tax_account_id,to_jsonb(d)::text source FROM finance_sales_defaults d WHERE d.company_id=? ORDER BY d.id"#;
+const READ_APPROVED_SALES_DEFAULTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_APPROVED_SALES_DEFAULTS, sql: SQL_FINANCE_RD_APPROVED_SALES_DEFAULTS, bind_count: 1, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE`.
+pub const FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE: &str = "finance_rd_crm_attachment_customer_image";
+const SQL_FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE: &str = r#"SELECT to_jsonb(customer)::text image FROM finance_parties customer WHERE customer.id=? AND customer.company_id=? AND customer.kind='customer'"#;
+const READ_CRM_ATTACHMENT_CUSTOMER_IMAGE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE, sql: SQL_FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE, bind_count: 2, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT`.
+pub const FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT: &str = "finance_rd_asset_unit_command_receipt";
+const SQL_FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT: &str = r#"SELECT to_jsonb(r)::text image FROM command_receipts r WHERE r.command_id=? AND r.operation=? AND r.actor_id=? AND r.authority_json::jsonb->>'companyId'=?"#;
+const READ_ASSET_UNIT_COMMAND_RECEIPT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT, sql: SQL_FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT, bind_count: 4, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT`.
+pub const FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT: &str = "finance_rd_expense_native_snapshot";
+const SQL_FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT: &str = r#"SELECT 1 FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?"#;
+const READ_EXPENSE_NATIVE_SNAPSHOT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT, sql: SQL_FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT, bind_count: 4, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_ACCRUAL_ACCOUNT_PAIR`.
+pub const FINANCE_RD_ACCRUAL_ACCOUNT_PAIR: &str = "finance_rd_accrual_account_pair";
+const SQL_FINANCE_RD_ACCRUAL_ACCOUNT_PAIR: &str = r#"SELECT a.id,a.chart_id,a.currency,a.status,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id IN (?,?) AND a.company_id=? AND a.status='active'"#;
+const READ_ACCRUAL_ACCOUNT_PAIR: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ACCRUAL_ACCOUNT_PAIR, sql: SQL_FINANCE_RD_ACCRUAL_ACCOUNT_PAIR, bind_count: 3, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP`.
+pub const FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP: &str = "finance_rd_group_ownership_source_overlap";
+const SQL_FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP: &str = r#"SELECT 1 FROM finance_ownership_interests WHERE holding_id=? AND investor_entity_id=? AND investee_entity_id=? AND status='approved' AND id<>? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)"#;
+const READ_GROUP_OWNERSHIP_SOURCE_OVERLAP: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP, sql: SQL_FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP, bind_count: 6, scope: "holding" };
+/// Native successor of the r11 fixed read `FINANCE_RD_DUE_DRAFT_ROW`.
+pub const FINANCE_RD_DUE_DRAFT_ROW: &str = "finance_rd_due_draft_row";
+const SQL_FINANCE_RD_DUE_DRAFT_ROW: &str = r#"SELECT * FROM finance_due_drafts WHERE id=? AND company_id=?"#;
+const READ_DUE_DRAFT_ROW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_DUE_DRAFT_ROW, sql: SQL_FINANCE_RD_DUE_DRAFT_ROW, bind_count: 2, scope: "holding" };
+
+
 const READS: &[NativeReadStatement] = &[
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
@@ -3976,6 +4146,46 @@ const READS: &[NativeReadStatement] = &[
     READ_RECORD_ACCOUNT_LIST,
     READ_RECORD_PERIOD_LIST,
     READ_COMPANY_TOOL_LIST,
+    READ_SUPPLIER_CORRECTION_ORIGINAL_PROBE,
+    READ_SUPPLIER_CORRECTION_CREATED_RECEIPT,
+    READ_SUPPLIER_CORRECTION_PAYMENT_ROW,
+    READ_SUPPLIER_CORRECTION_RECEIPT_REPLAY,
+    READ_SUPPLIER_CORRECTION_BANK_PROBE,
+    READ_SUPPLIER_CORRECTION_PENDING_PROBE,
+    READ_SUPPLIER_CORRECTION_CAPTURED_PAYMENT,
+    READ_AI_SOURCE_INVOICE_CHART,
+    READ_AI_SOURCE_INVOICE_ACCOUNTS,
+    READ_AI_SOURCE_COMPATIBLE_PAYMENTS,
+    READ_AI_SOURCE_PERIOD_VERSION,
+    READ_AI_SOURCE_REPORT_CHART,
+    READ_ASSET_CARRYING_RUNS,
+    READ_ASSET_CARRYING_OPENING_RULE,
+    READ_ASSET_CARRYING_MAPPED_OPENING,
+    READ_INVOICE_WORK_ROWS,
+    READ_INVOICE_PAYMENT_POINT,
+    READ_INVOICE_RELEASED_PAYMENTS,
+    READ_HOSPITALITY_TAX_DOCUMENT,
+    READ_HOSPITALITY_TAX_DOCUMENTS,
+    READ_INVOICE_LINE_PARTY,
+    READ_INVOICE_LINE_BILLING_CONTENT,
+    READ_COMPANY_TOOL_ENABLED,
+    READ_ASSET_JOURNAL_IDS,
+    READ_ASSET_FINANCIAL_INVALID,
+    READ_COMMERCE_EDITED_PARTY_KIND,
+    READ_COMMERCE_POSTING_CHARTS,
+    READ_COMMERCE_POSTING_ACCOUNTS,
+    READ_STARTER_CHART_EXISTS,
+    READ_PMS_IMPORT_RECEIVABLE_COUNT,
+    READ_PMS_IMPORT_ACCOUNT_BALANCE,
+    READ_BETA_AI_USAGE_COUNT,
+    READ_CUSTOMER_RECEIPT_ALLOCATIONS,
+    READ_APPROVED_SALES_DEFAULTS,
+    READ_CRM_ATTACHMENT_CUSTOMER_IMAGE,
+    READ_ASSET_UNIT_COMMAND_RECEIPT,
+    READ_EXPENSE_NATIVE_SNAPSHOT,
+    READ_ACCRUAL_ACCOUNT_PAIR,
+    READ_GROUP_OWNERSHIP_SOURCE_OVERLAP,
+    READ_DUE_DRAFT_ROW,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -4328,6 +4538,44 @@ const GUARD_FINANCE_GUARD_TAX_SOURCE_VERSION_BILLING: NativeFinanceGuard = Nativ
 pub const FINANCE_GUARD_INSTRUMENT_BANK_MATCH: &str = "finance_guard_instrument_bank_match";
 const GUARD_FINANCE_GUARD_INSTRUMENT_BANK_MATCH: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INSTRUMENT_BANK_MATCH, condition: r#"EXISTS(SELECT 1 FROM finance_bank_transactions WHERE id=? AND company_id=? AND match_status='matched' AND matched_type='journal' AND matched_id=?)"#, bind_count: 3 };
 
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION`.
+pub const FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION: &str = "finance_guard_tax_identity_approved_version";
+const GUARD_FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION, condition: r#"EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='approved' AND version=? AND rule_pack_version=?)"#, bind_count: 4 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION`.
+pub const FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION: &str = "finance_guard_tax_identity_draft_version";
+const GUARD_FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION, condition: r#"EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=? AND created_by=?)"#, bind_count: 4 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY`.
+pub const FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY: &str = "finance_guard_tax_identity_active_party";
+const GUARD_FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY, condition: r#"EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND status='active' AND person_id IS NULL)"#, bind_count: 2 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_TAX_IDENTITY_PREVIOUS`.
+pub const FINANCE_GUARD_TAX_IDENTITY_PREVIOUS: &str = "finance_guard_tax_identity_previous";
+const GUARD_FINANCE_GUARD_TAX_IDENTITY_PREVIOUS: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_PREVIOUS, condition: r#"EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='approved' AND party_id IS NOT DISTINCT FROM ?::text)"#, bind_count: 3 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT`.
+pub const FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT: &str = "finance_guard_tax_identity_one_current";
+const GUARD_FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT, condition: r#"NOT EXISTS(SELECT 1 FROM finance_tax_identities WHERE company_id=? AND party_id IS NOT DISTINCT FROM ?::text AND status='approved')"#, bind_count: 2 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT`.
+pub const FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT: &str = "finance_guard_hospitality_tax_document_current";
+const GUARD_FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT, condition: r#"EXISTS(SELECT 1 FROM hospitality_tax_documents WHERE id=? AND company_id=? AND invoice_id=? AND version=? AND state=? AND currency=? AND total_minor=? AND tax_minor=?)"#, bind_count: 8 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_COMPANY_TOOL_VERSION`.
+pub const FINANCE_GUARD_COMPANY_TOOL_VERSION: &str = "finance_guard_company_tool_version";
+const GUARD_FINANCE_GUARD_COMPANY_TOOL_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_COMPANY_TOOL_VERSION, condition: r#"COALESCE((SELECT version FROM finance_company_tools WHERE company_id=? AND tool=?),0)=?"#, bind_count: 3 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_STARTER_CHART_ABSENT`.
+pub const FINANCE_GUARD_STARTER_CHART_ABSENT: &str = "finance_guard_starter_chart_absent";
+const GUARD_FINANCE_GUARD_STARTER_CHART_ABSENT: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_STARTER_CHART_ABSENT, condition: r#"NOT EXISTS(SELECT 1 FROM finance_charts WHERE company_id=?)"#, bind_count: 1 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_INTERCOMPANY_VERSION`.
+pub const FINANCE_GUARD_INTERCOMPANY_VERSION: &str = "finance_guard_intercompany_version";
+const GUARD_FINANCE_GUARD_INTERCOMPANY_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_INTERCOMPANY_VERSION, condition: r#"EXISTS(SELECT 1 FROM finance_intercompany_transactions WHERE id=? AND holding_id=? AND status=? AND version=?)"#, bind_count: 4 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_MARKETING_POSTED_EXPENSE`.
+pub const FINANCE_GUARD_MARKETING_POSTED_EXPENSE: &str = "finance_guard_marketing_posted_expense";
+const GUARD_FINANCE_GUARD_MARKETING_POSTED_EXPENSE: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_MARKETING_POSTED_EXPENSE, condition: r#"EXISTS(SELECT 1 FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts acc ON acc.id=l.account_id WHERE l.id=? AND j.company_id=? AND j.status='posted' AND acc.company_id=j.company_id AND acc.category='expense' AND l.debit_minor>l.credit_minor)"#, bind_count: 2 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION`.
+pub const FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION: &str = "finance_guard_group_ownership_draft_version";
+const GUARD_FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION, condition: r#"EXISTS(SELECT 1 FROM finance_ownership_interests WHERE id=? AND holding_id=? AND company_id=? AND status='draft' AND version=?)"#, bind_count: 4 };
+/// Native successor of the r11 fixed guard `FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION`.
+pub const FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION: &str = "finance_guard_due_draft_schedule_version";
+const GUARD_FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION: NativeFinanceGuard = NativeFinanceGuard { kind: FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION, condition: r#"EXISTS(SELECT 1 FROM finance_due_drafts WHERE id=? AND company_id=? AND version=? AND status IN ('scheduled','blocked'))"#, bind_count: 3 };
+
+
 pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_5,
     GUARD_FINANCE_GUARD_ACCOUNT_VERSION_3,
@@ -4465,6 +4713,18 @@ pub const GUARDS: &[NativeFinanceGuard] = &[
     GUARD_FINANCE_GUARD_TAX_SOURCE_VERSION_INVOICE,
     GUARD_FINANCE_GUARD_TAX_SOURCE_VERSION_BILLING,
     GUARD_FINANCE_GUARD_INSTRUMENT_BANK_MATCH,
+    GUARD_FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION,
+    GUARD_FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY,
+    GUARD_FINANCE_GUARD_TAX_IDENTITY_PREVIOUS,
+    GUARD_FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT,
+    GUARD_FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT,
+    GUARD_FINANCE_GUARD_COMPANY_TOOL_VERSION,
+    GUARD_FINANCE_GUARD_STARTER_CHART_ABSENT,
+    GUARD_FINANCE_GUARD_INTERCOMPANY_VERSION,
+    GUARD_FINANCE_GUARD_MARKETING_POSTED_EXPENSE,
+    GUARD_FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION,
+    GUARD_FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION,
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeFinanceGuard> { GUARDS.iter().find(|guard| guard.kind == kind) }
@@ -4795,7 +5055,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 377);
+        assert_eq!(READS.len(), 417);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -6385,4 +6645,86 @@ mod tests {
         }
     }
 
+    #[test]
+    fn finance_reads_r11_fixed_batch_match_retired_owner_statements() {
+        let expected: &[(&str, &str, usize)] = &[
+            (FINANCE_RD_SUPPLIER_CORRECTION_ORIGINAL_PROBE, r#"SELECT 1 FROM finance_payments payment JOIN finance_supplier_instructions instruction ON instruction.payment_id=payment.id AND instruction.status='confirmed' WHERE payment.id=? AND payment.company_id=?"#, 2),
+            (FINANCE_RD_SUPPLIER_CORRECTION_CREATED_RECEIPT, r#"SELECT receipt.result_json::jsonb->>'correctionPaymentId' correction_id,receipt.result_json::jsonb->>'settlementInvoiceId' invoice_id FROM command_receipts receipt JOIN finance_payments payment ON payment.id=receipt.record_id AND payment.company_id=? AND receipt.actor_id=payment.created_by WHERE receipt.record_id=? AND receipt.operation='finance.payment.create' AND receipt.authority_json::jsonb->>'companyId'=?"#, 3),
+            (FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW, r#"SELECT * FROM finance_payments WHERE id=? AND company_id=? AND party_id=? AND currency=? AND kind='payment' AND bank_account=? AND amount_minor=? AND NOT EXISTS(SELECT 1 FROM finance_allocations allocation WHERE allocation.payment_id=? AND (allocation.invoice_id<>? OR allocation.company_id<>?))"#, 9),
+            (FINANCE_RD_SUPPLIER_CORRECTION_RECEIPT_REPLAY, r#"SELECT result_json FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"#, 4),
+            (FINANCE_RD_SUPPLIER_CORRECTION_BANK_PROBE, r#"SELECT 1 FROM finance_bank_transactions WHERE id=? AND company_id=? AND currency=? AND amount_minor=? AND match_status IN ('unmatched','proposed')"#, 4),
+            (FINANCE_RD_SUPPLIER_CORRECTION_PENDING_PROBE, r#"SELECT 1 FROM command_receipts receipt JOIN finance_payments payment ON payment.id=receipt.record_id AND payment.company_id=? AND payment.status<>'voided' WHERE receipt.operation='finance.payment.create' AND receipt.authority_json::jsonb->>'companyId'=? AND receipt.result_json::jsonb->>'correctionPaymentId'=?"#, 3),
+            (FINANCE_RD_SUPPLIER_CORRECTION_CAPTURED_PAYMENT, r#"SELECT payment.* FROM command_receipts receipt JOIN finance_payments payment ON payment.id=receipt.record_id WHERE receipt.command_id=? AND receipt.operation='finance.payment.create' AND receipt.actor_id=? AND receipt.authority_json::jsonb->>'companyId'=? AND receipt.result_json::jsonb->>'correctionPaymentId'=? AND receipt.result_json::jsonb->>'settlementInvoiceId'=? AND payment.company_id=? AND payment.party_id=? AND payment.currency=? AND payment.bank_account=? AND payment.kind='payment' AND payment.amount_minor=?"#, 10),
+            (FINANCE_RD_AI_SOURCE_INVOICE_CHART, r#"SELECT c.id,c.name,c.base_currency FROM finance_charts c JOIN finance_accounts a ON a.chart_id=c.id AND a.company_id=c.company_id WHERE a.id=? AND c.company_id=?"#, 2),
+            (FINANCE_RD_AI_SOURCE_INVOICE_ACCOUNTS, r#"SELECT id,code,name,category,currency,control_kind FROM finance_accounts WHERE company_id=? AND chart_id=? AND currency=? AND status='active' ORDER BY code LIMIT 200"#, 3),
+            (FINANCE_RD_AI_SOURCE_COMPATIBLE_PAYMENTS, r#"SELECT p.id,p.version,p.payment_number,p.payment_date,p.currency,p.amount_minor,p.kind,p.bank_account FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id AND j.company_id=p.company_id WHERE p.company_id=? AND p.currency=? AND p.bank_account=? AND p.status IN ('released','settled') AND j.status='posted' AND CASE WHEN p.kind='receipt' THEN p.amount_minor ELSE -p.amount_minor END=? AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=p.company_id AND t.matched_type='payment' AND t.matched_id=p.id AND t.match_status='matched') ORDER BY p.payment_date,p.id LIMIT 100"#, 4),
+            (FINANCE_RD_AI_SOURCE_PERIOD_VERSION, r#"SELECT close_version FROM finance_periods WHERE company_id=? AND id=?"#, 2),
+            (FINANCE_RD_AI_SOURCE_REPORT_CHART, r#"SELECT id,name,base_currency,accounting_basis FROM finance_charts WHERE id=? AND company_id=?"#, 2),
+            (FINANCE_RD_ASSET_CARRYING_RUNS, r#"SELECT id,ordinal,status,result_json,journal_ids_json,reversal_ids_json,entry_date,reversal_entry_date FROM finance_asset_policy_runs WHERE asset_id=? AND status IN ('posted','reversed') ORDER BY ordinal,id"#, 1),
+            (FINANCE_RD_ASSET_CARRYING_OPENING_RULE, r#"SELECT * FROM finance_book_rules WHERE company_id=? AND primary_chart_id=? AND secondary_chart_id=? AND status='approved' ORDER BY effective_date,id LIMIT 1"#, 3),
+            (FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING, r#"SELECT l.account_id,l.dimension_json,l.base_debit_minor-l.base_credit_minor minor,m.primary_account_id FROM finance_journal_lines l JOIN finance_book_account_mappings m ON m.rule_id=? AND m.secondary_account_id=l.account_id JOIN finance_journals j ON j.id=l.journal_id WHERE j.id=? AND j.company_id=? AND j.status='posted' AND j.source_type='book_opening' ORDER BY m.primary_account_id,l.dimension_json"#, 3),
+            (FINANCE_RD_INVOICE_WORK_ROWS, r#"SELECT i.* FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.company_id=? AND NOT erpx_finance_field_invoice_owned(i.id,i.company_id) ORDER BY i.updated_at DESC"#, 1),
+            (FINANCE_RD_INVOICE_PAYMENT_POINT, r#"SELECT p.*,f.code AS party_code,f.name AS party_name,
+      (SELECT r.result_json::jsonb->>'settlementInvoiceId' FROM command_receipts r
+        WHERE r.record_id=p.id AND r.operation='finance.payment.create' AND r.authority_json::jsonb->>'companyId'=p.company_id LIMIT 1) settlement_invoice_id
+    FROM finance_payments p LEFT JOIN finance_parties f ON f.id=p.party_id
+    WHERE p.id=? AND p.company_id=?"#, 2),
+            (FINANCE_RD_INVOICE_RELEASED_PAYMENTS, r#"SELECT p.* FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id WHERE p.company_id=? AND p.status IN ('released','settled') AND j.status='posted' AND NOT EXISTS(SELECT 1 FROM finance_bank_transactions t WHERE t.company_id=p.company_id AND t.matched_type='payment' AND t.matched_id=p.id AND t.match_status='matched') ORDER BY p.payment_date DESC"#, 1),
+            (FINANCE_RD_HOSPITALITY_TAX_DOCUMENT, r#"SELECT * FROM hospitality_tax_documents WHERE id=? AND invoice_id=?"#, 2),
+            (FINANCE_RD_HOSPITALITY_TAX_DOCUMENTS, r#"SELECT * FROM hospitality_tax_documents WHERE company_id=? AND invoice_id=? ORDER BY created_at DESC,id DESC"#, 2),
+            (FINANCE_RD_INVOICE_LINE_PARTY, r#"SELECT id,code,name,kind,currency,tax_registration,version,status FROM finance_parties WHERE id=? AND company_id=? AND status='active'"#, 2),
+            (FINANCE_RD_INVOICE_LINE_BILLING_CONTENT, r#"SELECT COALESCE(b.contract_content_json,c.content_json) content_json FROM finance_business_billing_runs b JOIN finance_business_contracts c ON c.id=b.contract_id WHERE b.invoice_id=? AND b.company_id=?"#, 2),
+            (FINANCE_RD_COMPANY_TOOL_ENABLED, r#"SELECT 1 FROM finance_company_tools WHERE company_id=? AND tool=? AND enabled=1"#, 2),
+            (FINANCE_RD_ASSET_JOURNAL_IDS, r#"SELECT activation_journal_id id FROM finance_assets WHERE id=? AND company_id=? AND activation_journal_id IS NOT NULL UNION SELECT journal_id id FROM finance_asset_disposals WHERE asset_id=? AND company_id=? AND journal_id IS NOT NULL UNION SELECT journal_id id FROM finance_asset_depreciations WHERE asset_id=? AND company_id=? UNION SELECT run_journal.value->>'id' id FROM finance_asset_policy_runs p CROSS JOIN LATERAL jsonb_array_elements(p.journal_ids_json::jsonb) AS run_journal(value) WHERE p.asset_id=? AND p.company_id=? UNION SELECT jsonb_array_elements_text(p.reversal_ids_json::jsonb) id FROM finance_asset_policy_runs p WHERE p.asset_id=? AND p.company_id=? ORDER BY id"#, 10),
+            (FINANCE_RD_ASSET_FINANCIAL_INVALID, r#"SELECT EXISTS(SELECT 1 FROM finance_assets a LEFT JOIN finance_accounts c ON c.id=a.account_id AND c.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND c.id IS NULL) OR EXISTS(SELECT 1 FROM finance_asset_disposals d JOIN finance_assets a ON a.id=d.asset_id WHERE a.id=? AND a.company_id=? AND d.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_events e JOIN finance_assets a ON a.id=e.asset_id WHERE a.id=? AND a.company_id=? AND e.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_depreciations d JOIN finance_assets a ON a.id=d.asset_id WHERE a.id=? AND a.company_id=? AND d.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_policy_editions p JOIN finance_assets a ON a.id=p.asset_id WHERE a.id=? AND a.company_id=? AND p.company_id<>a.company_id)
+ OR EXISTS(SELECT 1 FROM finance_asset_policy_runs r JOIN finance_assets a ON a.id=r.asset_id JOIN finance_asset_policy_editions p ON p.id=r.policy_id WHERE a.id=? AND a.company_id=? AND (r.company_id<>a.company_id OR p.company_id<>a.company_id OR p.asset_id<>a.id)) invalid"#, 12),
+            (FINANCE_RD_COMMERCE_EDITED_PARTY_KIND, r#"SELECT kind FROM finance_parties WHERE id=? AND company_id=? AND person_id IS NULL"#, 2),
+            (FINANCE_RD_COMMERCE_POSTING_CHARTS, r#"SELECT c.id,c.name,c.base_currency,c.status,c.version,to_jsonb(c)::text source FROM finance_charts c WHERE c.company_id=? ORDER BY c.id"#, 1),
+            (FINANCE_RD_COMMERCE_POSTING_ACCOUNTS, r#"SELECT a.id,a.chart_id,a.code,a.name,a.category,a.currency,a.control_kind,a.status,a.version,to_jsonb(a)::text source FROM finance_accounts a WHERE a.company_id=? ORDER BY a.id"#, 1),
+            (FINANCE_RD_STARTER_CHART_EXISTS, r#"SELECT 1 FROM finance_charts WHERE company_id=?"#, 1),
+            (FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT, r#"SELECT count(*) count FROM finance_invoices WHERE company_id=? AND journal_id=? AND kind='receivable' AND outstanding_minor>0"#, 2),
+            (FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE, r#"SELECT COALESCE(sum(debit_minor-credit_minor),0) value FROM finance_journal_lines WHERE journal_id=? AND account_id=?"#, 2),
+            (FINANCE_RD_BETA_AI_USAGE_COUNT, r#"SELECT count(*)::int count FROM finance_ai_usage WHERE company_id=? AND month=?"#, 2),
+            (FINANCE_RD_CUSTOMER_RECEIPT_ALLOCATIONS, r#"SELECT i.id invoice_id,i.invoice_number,a.amount_minor FROM finance_allocations a JOIN finance_invoices i ON i.id=a.invoice_id WHERE a.payment_id=? AND a.company_id=? ORDER BY a.created_at,a.id"#, 2),
+            (FINANCE_RD_APPROVED_SALES_DEFAULTS, r#"SELECT d.id,d.version,d.status,d.chart_id,d.currency,d.receivable_account_id,d.revenue_account_id,d.tax_account_id,to_jsonb(d)::text source FROM finance_sales_defaults d WHERE d.company_id=? ORDER BY d.id"#, 1),
+            (FINANCE_RD_CRM_ATTACHMENT_CUSTOMER_IMAGE, r#"SELECT to_jsonb(customer)::text image FROM finance_parties customer WHERE customer.id=? AND customer.company_id=? AND customer.kind='customer'"#, 2),
+            (FINANCE_RD_ASSET_UNIT_COMMAND_RECEIPT, r#"SELECT to_jsonb(r)::text image FROM command_receipts r WHERE r.command_id=? AND r.operation=? AND r.actor_id=? AND r.authority_json::jsonb->>'companyId'=?"#, 4),
+            (FINANCE_RD_EXPENSE_NATIVE_SNAPSHOT, r#"SELECT 1 FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?"#, 4),
+            (FINANCE_RD_ACCRUAL_ACCOUNT_PAIR, r#"SELECT a.id,a.chart_id,a.currency,a.status,c.base_currency FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.id IN (?,?) AND a.company_id=? AND a.status='active'"#, 3),
+            (FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP, r#"SELECT 1 FROM finance_ownership_interests WHERE holding_id=? AND investor_entity_id=? AND investee_entity_id=? AND status='approved' AND id<>? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)"#, 6),
+            (FINANCE_RD_DUE_DRAFT_ROW, r#"SELECT * FROM finance_due_drafts WHERE id=? AND company_id=?"#, 2),
+        ];
+        assert_eq!(expected.len(), 40);
+        for (kind, sql, binds) in expected {
+            let read = read_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(read.kind, *kind, "{kind}: discriminator");
+            assert_eq!(read.sql, *sql, "{kind}: byte-identical SQL");
+            assert_eq!(read.bind_count, *binds, "{kind}: bind count");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}: binds");
+            assert_eq!(read.scope, "holding", "{kind}: scope");
+        }
+        for (kind, condition, binds) in [
+            (FINANCE_GUARD_TAX_IDENTITY_APPROVED_VERSION, r#"EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='approved' AND version=? AND rule_pack_version=?)"#, 4),
+            (FINANCE_GUARD_TAX_IDENTITY_DRAFT_VERSION, r#"EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='draft' AND version=? AND created_by=?)"#, 4),
+            (FINANCE_GUARD_TAX_IDENTITY_ACTIVE_PARTY, r#"EXISTS(SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND status='active' AND person_id IS NULL)"#, 2),
+            (FINANCE_GUARD_TAX_IDENTITY_PREVIOUS, r#"EXISTS(SELECT 1 FROM finance_tax_identities WHERE id=? AND company_id=? AND status='approved' AND party_id IS NOT DISTINCT FROM ?::text)"#, 3),
+            (FINANCE_GUARD_TAX_IDENTITY_ONE_CURRENT, r#"NOT EXISTS(SELECT 1 FROM finance_tax_identities WHERE company_id=? AND party_id IS NOT DISTINCT FROM ?::text AND status='approved')"#, 2),
+            (FINANCE_GUARD_HOSPITALITY_TAX_DOCUMENT_CURRENT, r#"EXISTS(SELECT 1 FROM hospitality_tax_documents WHERE id=? AND company_id=? AND invoice_id=? AND version=? AND state=? AND currency=? AND total_minor=? AND tax_minor=?)"#, 8),
+            (FINANCE_GUARD_COMPANY_TOOL_VERSION, r#"COALESCE((SELECT version FROM finance_company_tools WHERE company_id=? AND tool=?),0)=?"#, 3),
+            (FINANCE_GUARD_STARTER_CHART_ABSENT, r#"NOT EXISTS(SELECT 1 FROM finance_charts WHERE company_id=?)"#, 1),
+            (FINANCE_GUARD_INTERCOMPANY_VERSION, r#"EXISTS(SELECT 1 FROM finance_intercompany_transactions WHERE id=? AND holding_id=? AND status=? AND version=?)"#, 4),
+            (FINANCE_GUARD_MARKETING_POSTED_EXPENSE, r#"EXISTS(SELECT 1 FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id JOIN finance_accounts acc ON acc.id=l.account_id WHERE l.id=? AND j.company_id=? AND j.status='posted' AND acc.company_id=j.company_id AND acc.category='expense' AND l.debit_minor>l.credit_minor)"#, 2),
+            (FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION, r#"EXISTS(SELECT 1 FROM finance_ownership_interests WHERE id=? AND holding_id=? AND company_id=? AND status='draft' AND version=?)"#, 4),
+            (FINANCE_GUARD_DUE_DRAFT_SCHEDULE_VERSION, r#"EXISTS(SELECT 1 FROM finance_due_drafts WHERE id=? AND company_id=? AND version=? AND status IN ('scheduled','blocked'))"#, 3),
+        ] {
+            let guard = guard_statement(kind).unwrap_or_else(|| panic!("{kind}: unregistered"));
+            assert_eq!(guard.kind, kind, "{kind}: discriminator");
+            assert_eq!(guard.condition, condition, "{kind}: byte-identical condition");
+            assert_eq!(guard.bind_count, binds, "{kind}: bind count");
+            assert_eq!(guard.condition.matches('?').count(), binds, "{kind}: binds");
+        }
+    }
 }

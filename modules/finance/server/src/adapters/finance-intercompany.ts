@@ -1,7 +1,7 @@
 import { INTERCOMPANY_BY_ID_SQL } from './finance-read-tail-r39-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceIntercompany } from '@erpx/collaboration-server/public/native/native-finance-intercompany';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_INTERCOMPANY_ENTITIES, FINANCE_RD_INTERCOMPANY_JOURNAL, FINANCE_RD_INTERCOMPANY_WORKSPACE_ENTITIES, FINANCE_RD_INTERCOMPANY_AVAILABLE_COMPANIES, FINANCE_RD_INTERCOMPANY_EXISTING_ENTITY, FINANCE_RD_INTERCOMPANY_PREVIOUS_ACTOR, FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE, FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT } from './native-finance-read';
+import {FINANCE_GUARD_INTERCOMPANY_ENTITY_UNIQUE,FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT,FINANCE_GUARD_INTERCOMPANY_VERSION,FINANCE_RD_INTERCOMPANY_AVAILABLE_COMPANIES,FINANCE_RD_INTERCOMPANY_ENTITIES,FINANCE_RD_INTERCOMPANY_EXISTING_ENTITY,FINANCE_RD_INTERCOMPANY_JOURNAL,FINANCE_RD_INTERCOMPANY_PREVIOUS_ACTOR,FINANCE_RD_INTERCOMPANY_WORKSPACE_ENTITIES,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
 import type { z } from "zod";
@@ -46,7 +46,7 @@ decisionCommit:async(facts)=>{const {actor,id,input,key,rule,row,version,now,res
     rule.to, id, actor.holdingId,
     `intercompany-event-${key}`, id, actor.holdingId, rule.event, row.status, rule.to, actor.userId, version, input.reason, JSON.stringify({ previousVersion: input.expectedVersion }), now,
   ], [
-    assertion(write, key, "intercompany-version", "EXISTS(SELECT 1 FROM finance_intercompany_transactions WHERE id=? AND holding_id=? AND status=? AND version=?)", [id, actor.holdingId, rule.from, input.expectedVersion]),
+    nativeFinanceGuard(FINANCE_GUARD_INTERCOMPANY_VERSION, key, "intercompany-version", [id, actor.holdingId, rule.from, input.expectedVersion]),
     nativeFinanceGuard(FINANCE_GUARD_INTERCOMPANY_EVENT_INDEPENDENT, key, "intercompany-independent", [id, id, actor.userId]),
   ]);},
 detail:async(actor,id)=>write.prepare(groupSourceSql(INTERCOMPANY_BY_ID_SQL,[groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(id,actor.holdingId).first<IntercompanyRow>()})}

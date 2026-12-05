@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFinanceReadScalarFirst,FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT,FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE} from './native-finance-read';
 import {nativeFinanceLockEffect,FINANCE_LOCK_PARTIES_ROWS,FINANCE_LOCK_JOURNALS_ROWS,FINANCE_LOCK_INVOICES_ROWS} from './native-finance-lock';
 import { financePmsImport } from '@erpx/collaboration-server/public/native/native-finance-pms-import';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -26,11 +27,11 @@ export function pmsImportFinanceFacts(db: SqlDatabase) {
         receivableSchedules: (facts: {
             companyId: string;
             journalId: string;
-        }) => db.prepare("SELECT count(*) count FROM finance_invoices WHERE company_id=? AND journal_id=? AND kind='receivable' AND outstanding_minor>0").bind(facts.companyId, facts.journalId).first<number>("count"),
+        }) => nativeFinanceReadScalarFirst<number>(FINANCE_RD_PMS_IMPORT_RECEIVABLE_COUNT,[facts.companyId,facts.journalId],db,'count'),
         accountBalance: (facts: {
             journalId: string;
             account: string;
-        }) => db.prepare("SELECT COALESCE(sum(debit_minor-credit_minor),0) value FROM finance_journal_lines WHERE journal_id=? AND account_id=?").bind(facts.journalId, facts.account).first<number>("value"),
+        }) => nativeFinanceReadScalarFirst<number>(FINANCE_RD_PMS_IMPORT_ACCOUNT_BALANCE,[facts.journalId,facts.account],db,'value'),
         party: (facts: {
             partyId: string;
             companyId: string;

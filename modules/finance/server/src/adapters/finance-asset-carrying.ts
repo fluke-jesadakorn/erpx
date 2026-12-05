@@ -1,5 +1,6 @@
 import { ASSET_DEPRECIATIONS_SQL, openingBalanceSql } from './finance-read-tail-r39-sql';
 import "server-only";
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_ASSET_CARRYING_RUNS,FINANCE_RD_ASSET_CARRYING_OPENING_RULE,FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING} from './native-finance-read';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -19,30 +20,15 @@ legacy:async(assetId)=>(await db
       )
       .bind(assetId)
       .all<Row>()).results,
-runs:async(assetId)=>(await db
-      .prepare(
-        "SELECT id,ordinal,status,result_json,journal_ids_json,reversal_ids_json,entry_date,reversal_entry_date FROM finance_asset_policy_runs WHERE asset_id=? AND status IN ('posted','reversed') ORDER BY ordinal,id",
-      )
-      .bind(assetId)
-      .all<Row>()).results,
-openingRule:async(companyId,primaryChartId,secondaryChartId)=>db
-        .prepare(
-          "SELECT * FROM finance_book_rules WHERE company_id=? AND primary_chart_id=? AND secondary_chart_id=? AND status='approved' ORDER BY effective_date,id LIMIT 1",
-        )
-        .bind(companyId, primaryChartId, secondaryChartId)
-        .first<Row>(),
+runs:async(assetId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_CARRYING_RUNS,[assetId],db)).results,
+openingRule:async(companyId,primaryChartId,secondaryChartId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_ASSET_CARRYING_OPENING_RULE,[companyId,primaryChartId,secondaryChartId],db),
 primaryOpening:async(companyId,chartId,effectiveDate)=>(await db
           .prepare(
             openingBalanceSql(' '),
           )
           .bind(companyId, chartId, effectiveDate)
           .all<Row>()).results,
-mappedOpening:async(ruleId,companyId)=>(await db
-          .prepare(
-            "SELECT l.account_id,l.dimension_json,l.base_debit_minor-l.base_credit_minor minor,m.primary_account_id FROM finance_journal_lines l JOIN finance_book_account_mappings m ON m.rule_id=? AND m.secondary_account_id=l.account_id JOIN finance_journals j ON j.id=l.journal_id WHERE j.id=? AND j.company_id=? AND j.status='posted' AND j.source_type='book_opening' ORDER BY m.primary_account_id,l.dimension_json",
-          )
-          .bind(ruleId, `book-opening-${ruleId}`, companyId)
-          .all<Row>()).results,
+mappedOpening:async(ruleId,companyId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_CARRYING_MAPPED_OPENING,[ruleId,`book-opening-${ruleId}`,companyId],db)).results,
 projections:async(afterIds,chartId)=>(await db
               .prepare(
                 `SELECT p.primary_journal_id,p.secondary_journal_id FROM finance_book_postings p JOIN finance_journals j ON j.id=p.secondary_journal_id WHERE p.primary_journal_id IN (${afterIds.map(() => "?").join(",")}) AND j.chart_id=? ORDER BY p.primary_journal_id`,

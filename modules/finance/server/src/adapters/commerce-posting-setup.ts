@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceReadAll,FINANCE_RD_COMMERCE_POSTING_CHARTS,FINANCE_RD_COMMERCE_POSTING_ACCOUNTS} from './native-finance-read';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -28,8 +29,8 @@ export function commercePostingFinanceSourceReadLocks(database:SqlDatabase){retu
 /** Native owner rows stay private; consumers project only explicit choices. */
 export async function commercePostingFinanceReferences(database:SqlDatabase,actor:WorkContext){
  const [charts,accounts]=await Promise.all([
-  database.prepare('SELECT c.id,c.name,c.base_currency,c.status,c.version,to_jsonb(c)::text source FROM finance_charts c WHERE c.company_id=? ORDER BY c.id').bind(actor.companyId).all<Chart>(),
-  database.prepare('SELECT a.id,a.chart_id,a.code,a.name,a.category,a.currency,a.control_kind,a.status,a.version,to_jsonb(a)::text source FROM finance_accounts a WHERE a.company_id=? ORDER BY a.id').bind(actor.companyId).all<Account>(),
+  nativeFinanceReadAll<Chart>(FINANCE_RD_COMMERCE_POSTING_CHARTS,[actor.companyId],database),
+  nativeFinanceReadAll<Account>(FINANCE_RD_COMMERCE_POSTING_ACCOUNTS,[actor.companyId],database),
  ]);
  return {charts:charts.results,accounts:accounts.results,image:JSON.stringify([charts.results.map(row=>row.source),accounts.results.map(row=>row.source)])};
 }

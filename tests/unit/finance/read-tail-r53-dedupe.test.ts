@@ -64,7 +64,8 @@ describe('Finance read-tail r53 closed column-by-id reads', () => {
 
 describe('Finance read-tail r53 protected families and retirement', () => {
   test('tailed, company-first and different-key reads stay inline', () => {
-    expect(read('commerce-entrypoint-facts.ts')).toContain("'SELECT kind FROM finance_parties WHERE id=? AND company_id=? AND person_id IS NULL'");
+    expect(read('commerce-entrypoint-facts.ts')).toContain('FINANCE_RD_COMMERCE_EDITED_PARTY_KIND');
+    expect(read('commerce-entrypoint-facts.ts')).not.toContain('SELECT kind FROM finance_parties WHERE id=? AND company_id=? AND person_id IS NULL');
     expect(read('supplier-payment-purchases.ts')).toContain('"SELECT b.id FROM finance_supplier_batches b JOIN finance_supplier_instructions i ON i.batch_id=b.id WHERE i.id=? AND b.company_id=?"');
     expect(read('commerce-entrypoint-facts.ts')).toContain('WHERE a.company_id=? AND a.currency=c.base_currency');
   });

@@ -5,6 +5,7 @@ import { groupEntitiesByHoldingSql } from './finance-read-tail-r60-sql';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
+import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP,FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION} from './native-finance-read';
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -39,9 +40,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 .all<Row>();
         },
         readOwnershipSourceOverlap(holdingId: string, id: string | number | null, id2: string | number | null, value: string | number, value2: string, effectiveFrom: string) {
-            return database.prepare("SELECT 1 FROM finance_ownership_interests WHERE holding_id=? AND investor_entity_id=? AND investee_entity_id=? AND status='approved' AND id<>? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)")
-                .bind(holdingId, id, id2, value, value2, effectiveFrom)
-                .first();
+            return nativeFinanceReadFirst(FINANCE_RD_GROUP_OWNERSHIP_SOURCE_OVERLAP, [holdingId, id, id2, value, value2, effectiveFrom], database);
         },
         async stagePrepareOwnershipEditionEffect(id: string, holdingId: string, companyId: string, value: string | null, id2: string | number | null, id3: string | number | null, method: "subsidiary" | "equity" | "cost" | "excluded", ownershipBps: number, votingBps: number, controlAssessment: string, effectiveFrom: string, value2: string | null, userId: string, now: number, now2: number, hash: string, value3: string, reason: string) {
             return await nativeFinanceOwnerWriteSystem(database, companyId, 'ownership_interest_insert', [id, holdingId, companyId, value, id2, id3, method, ownershipBps, votingBps, controlAssessment, effectiveFrom, value2, userId, now, now2, hash, value3, reason]);
@@ -50,7 +49,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'ownership_interest_retire', [end, now, id, version]);
         },
         guard6(key: string, value: "ownership-version", id: string, holdingId: string, companyId: string, expectedVersion: number) {
-            return assertion(database, key, value, "EXISTS(SELECT 1 FROM finance_ownership_interests WHERE id=? AND holding_id=? AND company_id=? AND status='draft' AND version=?)", [id, holdingId, companyId, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_GROUP_OWNERSHIP_DRAFT_VERSION, key, value, [id, holdingId, companyId, expectedVersion]);
         },
         async stageDecideOwnershipEditionEffect2(value: "approved" | "rejected", userId: string, now: number, id: string) {
             return await nativeFinanceOwnerWriteSystem(database, 'system', 'ownership_interest_decide', [value, userId, now, id]);
