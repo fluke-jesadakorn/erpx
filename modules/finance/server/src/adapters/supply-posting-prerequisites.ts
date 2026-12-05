@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_WRITER_CHART_ROWX,FINANCE_LOCK_WRITER_ACCOUNT_ROWX,FINANCE_LOCK_WRITER_PERIOD_ROWX,FINANCE_LOCK_WRITER_RATE_ROWX} from './native-finance-lock';
 import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL, POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -23,7 +24,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerTables={chart:'finance_charts',account:'finance_accounts',period:'finance_periods',rate:'company_fx_rates'} as const;
+const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_ROWX,account:FINANCE_LOCK_WRITER_ACCOUNT_ROWX,period:FINANCE_LOCK_WRITER_PERIOD_ROWX,rate:FINANCE_LOCK_WRITER_RATE_ROWX} as const;
 const capabilities=['supply.receiving','finance.inventory-valuation'] as const;
 type Request={expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -51,7 +52,7 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:'fina
 async function owner(actor:WorkContext){const write=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Supply posting prerequisites require their owned Holding transaction.');return write;}
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...(kind?[database.prepare(`LOCK TABLE ${writerTables[kind]} IN ROW EXCLUSIVE MODE`)]:[])]);
+ await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...(kind?await nativeFinanceLock(writerLocks[kind], [], database):[])]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 const unavailable=(companyId:string,reason:SupplyPostingPrerequisitesView['unavailableReason']):SupplyPostingPrerequisitesView=>({companyId,available:false,configured:null,contextKey:null,canCreateChart:false,canCreateAccount:false,canCreatePeriod:false,canConfirmRate:false,charts:[],accounts:[],periods:[],rates:[],unavailableReason:reason});

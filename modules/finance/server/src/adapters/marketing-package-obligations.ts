@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_JOURNALS_CHARTS_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -6,7 +7,7 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from '@erpx/co
 import {assertMarketingPackageObligationSources,marketingPackageSettlementSources as marketing} from '@erpx/marketing-server/public/package-obligations';
 import {crmAnalyticsPostedJournals} from '@erpx/finance-server/adapters/crm-analytics-sources';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockMarketingFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare('LOCK TABLE finance_journals,finance_journal_lines,finance_charts,finance_accounts,finance_book_postings,finance_book_rules,finance_book_account_mappings IN SHARE MODE').run();sources.set(database,companyId);}
+export async function lockMarketingFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_JOURNALS_CHARTS_SHARE, [], database));sources.set(database,companyId);}
 /** An explicit Marketing cost link references existing Finance expense. It does
  * not own unrelated money, bank balances or supplier liabilities. Ambiguous or
  * corrected/reversed posting lineage stays unresolved, never a filtered zero. */

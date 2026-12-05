@@ -119,8 +119,8 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
       expect(count(helper, `export const ${name} =`)).toBe(1);
     }
     expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
-    expect(read('pos-core-facts.ts')).toContain('FOR SHARE');
-    expect(read('commerce-facts.ts')).toContain('FOR UPDATE');
+    expect(read('pos-core-facts.ts')).toContain('FINANCE_LOCK_PERIODS_OPEN_DATES_ROWS');
+    expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
     expect(read('finance-tax-register.ts')).toContain('SELECT');
     expect(read('finance.ts')).toContain("nativeFinanceGuard('finance_guard_payment_credited_source', id, 'credited-payment-source'");
     expect(readRepo('modules/collaboration/server/src/adapters/native-finance-billing-corrections.ts')).toContain('Native-owned finance billing correction statements.');

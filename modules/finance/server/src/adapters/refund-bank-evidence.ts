@@ -1,5 +1,6 @@
 import { bankImportMarkerExistsSql } from './finance-read-tail-r42-sql';
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE,FINANCE_LOCK_ACCOUNTS_SRE,FINANCE_LOCK_BANK_STATEMENTS_SRE,FINANCE_LOCK_BOOK_RULES_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import {financeCsvRows} from '@erpx/finance-ui/lib/finance-csv';
@@ -103,12 +104,12 @@ async function fresh<Result>(actor:WorkContext,run:(database:SqlDatabase)=>Promi
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Instruction bank evidence requires its original fresh Holding transaction.');
  return owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch([database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE'),
+  await database.batch([...(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database)),
    ...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),
-   database.prepare('LOCK TABLE finance_parties,finance_charts,finance_billing_corrections IN SHARE MODE'),
-   database.prepare('LOCK TABLE finance_accounts IN SHARE ROW EXCLUSIVE MODE'),
-   database.prepare('LOCK TABLE finance_bank_statements,finance_bank_transactions,finance_refund_obligations,finance_payments,finance_journals,finance_journal_lines,finance_financial_events,finance_book_postings,money_transaction_snapshots IN SHARE ROW EXCLUSIVE MODE'),
-   database.prepare('LOCK TABLE finance_book_rules,finance_book_account_mappings,finance_periods,company_fx_rates,company_money_settings,company_currency_scales IN SHARE MODE'),
+   ...(await nativeFinanceLock(FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE, [], database)),
+   ...(await nativeFinanceLock(FINANCE_LOCK_ACCOUNTS_SRE, [], database)),
+   ...(await nativeFinanceLock(FINANCE_LOCK_BANK_STATEMENTS_SRE, [], database)),
+   ...(await nativeFinanceLock(FINANCE_LOCK_BOOK_RULES_SHARE, [], database)),
    attachmentPrivateReadSourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   return run(database);

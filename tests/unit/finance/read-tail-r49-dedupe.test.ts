@@ -33,8 +33,8 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
     const perFile: Array<[string, number]> = [
       ['finance-intercompany-pairs.ts', 1], ['accounting-profiles.ts', 1], ['supplier-payment-corrections.ts', 1],
       ['finance-asset-policies.ts', 0], ['finance-group-ownership.ts', 1], ['finance-due-drafts.ts', 2],
-      ['finance-assets.ts', 0], ['finance-books.ts', 1], ['finance-business-contracts.ts', 0],
-      ['finance-book-adjustments.ts', 1], ['finance-instruments.ts', 0], ['finance-bank-automation.ts', 1],
+      ['finance-assets.ts', 0], ['finance-books.ts', 0], ['finance-business-contracts.ts', 0],
+      ['finance-book-adjustments.ts', 1], ['finance-instruments.ts', 0], ['finance-bank-automation.ts', 0],
       ['finance-collections.ts', 0], ['refund-bank-evidence.ts', 0],
       ['finance-thai-documents.ts', 1], ['document-posting-preview.ts', 1], ['workflow-document-sources.ts', 1],
     ];
@@ -45,14 +45,14 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
       if (expected > 0) expect(src).toContain("from './finance-read-tail-r49-sql'");
       total += expected;
     }
-    expect(total).toBe(12); // the retired business-contract, asset-policy, refund-bank and point-read sites plus the remaining scout/dynamic/reversed-order sites
+    expect(total).toBe(10); // the retired lock sites plus the remaining scout/dynamic/reversed-order sites
     const nativeRecordFacts = read('records-record-details-owned-facts.ts');
     expect(nativeRecordFacts).not.toContain('tableByIdSql(');
     expect(nativeRecordFacts).not.toContain("from './finance-read-tail-r49-sql'");
     expect(nativeRecordFacts).toContain('FINANCE_LANE5B_RD_PARTY');
     const bank = read('finance-bank-automation.ts'), books = read('finance-books.ts');
-    expect(bank).toContain("tableByIdSql('finance_bank_match_groups') + ' FOR UPDATE'");
-    expect(books).toContain("tableByIdSql('finance_book_rules') + ' FOR UPDATE'");
+    expect(bank).toContain('FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU');
+    expect(books).toContain('FINANCE_LOCK_BOOK_RULES_ROWU');
     expect(read('finance-due-drafts.ts')).toContain('tableByIdSql(sources[input.kind])');
     expect(read('workflow-document-sources.ts')).toContain('tableByIdSql(tables[kind])).bind(id,companyId)');
     expect(read('document-posting-preview.ts')).toContain("tableByIdSql('finance_invoices')).bind(invoiceId, companyId)");
@@ -109,7 +109,7 @@ describe('Finance read-tail r49 Rank3 consolidation purchased runs', () => {
 describe('Finance read-tail r49 protected families and retirement', () => {
   test('leaves locks, tax, advisory, native, expansion unions and prior helpers alone', () => {
     expect(read('sales.ts')).toContain('FOR SHARE');
-    expect(read('finance-reporting.ts')).toContain('FOR UPDATE');
+    expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
     expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
     expect(read('commerce-facts.ts')).toContain('FINANCE_RD_COMMERCE_INVOICE_ROW');
@@ -137,7 +137,7 @@ describe('Finance read-tail r49 protected families and retirement', () => {
     walk(srcRoot);
     // 25 table-by-id + 7 journal guards + 4 consolidation SELECTs collapse into
     // four r49 helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1812);
   });
 });

@@ -360,6 +360,44 @@ async fn plan_read(
     }
 }
 
+/// Plan a fixed caller-unit lock. The owner returns the registered statement
+/// and the caller batches it on its own open unit, preserving lock order and
+/// the surrounding serializable transaction.
+async fn plan_lock(
+    State(state): State<Arc<FinanceOwnerWriteHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let _target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some() {
+            return Err(invalid());
+        }
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let command: OwnerWriteCommand = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if !command.kind.starts_with("finance_lock_") {
+            return Err(invalid());
+        }
+        let lock = crate::adapters::native_finance_lock_sql::lock_statement(&command.kind)
+            .ok_or_else(invalid)?;
+        if command.values.len() != lock.bind_count {
+            return Err(invalid());
+        }
+        Ok(json!({
+            "kind": command.kind,
+            "statements": [{ "sql": lock.sql, "values": command.values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => json_response(StatusCode::OK, json!({"data": data})),
+        Err(error) => error_response(error),
+    }
+}
+
 /// Browser-facing router: exact registered Holding host/origin + one key.
 pub fn owner_write_router(targets: Vec<FinanceOwnerWriteTarget>) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
@@ -387,6 +425,10 @@ pub fn owner_write_router(targets: Vec<FinanceOwnerWriteTarget>) -> Result<Route
         .route(
             "/api/v1/holdings/{holding_slug}/finance/command-plan",
             post(plan_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/finance/lock-plan",
+            post(plan_lock),
         )
         .with_state(Arc::new(FinanceOwnerWriteHttpState {
             targets: configured,
@@ -421,6 +463,10 @@ pub fn command_plan_router(
         .route(
             "/api/v1/holdings/{holding_slug}/finance/command-plan",
             post(plan_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/finance/lock-plan",
+            post(plan_lock),
         )
         .with_state(Arc::new(FinanceOwnerWriteHttpState {
             targets: configured,

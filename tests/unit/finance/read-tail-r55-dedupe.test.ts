@@ -157,7 +157,7 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     // 18 count literals collapsed into two helpers (-18 literals, +2 declarations: 1742 -> 1726);
     // native lane 2 then retired the six invoice-read TS sites (12 retained).
     expect(CASES).toHaveLength(12);
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1742);
   });
 });

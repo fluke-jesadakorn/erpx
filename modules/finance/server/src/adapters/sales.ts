@@ -4,6 +4,7 @@ import{ensureCustomerReceipt}from '@erpx/finance-server/adapters/customer-receip
 export{ensureCustomerReceipt};
 
 import "server-only";
+import {nativeFinanceLockEffect,FINANCE_LOCK_SALES_DEFAULTS_ROWU,FINANCE_LOCK_SALES_DEFAULTS_ROWS} from './native-finance-lock';
 
 import { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
@@ -59,7 +60,7 @@ async function prepareDefaults(tx:SqlDatabase,actor:WorkContext,input:z.infer<ty
 }
 async function decideDefaults(tx:SqlDatabase,actor:WorkContext,id:string,input:z.infer<typeof salesDefaultsDecisionSchema>,key:string,request:unknown){
  const previous=await replayCommand<{id:string;status:'approved'|'rejected';version:number}>(tx,actor,key,'finance.sales-defaults.decide',id,request);if(previous)return previous;
- const row=await tx.prepare('SELECT * FROM finance_sales_defaults WHERE id=? AND company_id=? FOR UPDATE').bind(id,actor.companyId).first<SalesDefaults>();
+ const row=await nativeFinanceLockEffect(FINANCE_LOCK_SALES_DEFAULTS_ROWU, [id,actor.companyId], tx).first<SalesDefaults>();
  if(!row||row.status!=='draft'||Number(row.version)!==input.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Refresh the sales defaults before review.');
  if(samePerson(actor,row.created_by))throw new ApiError(403,'INDEPENDENT_APPROVER_REQUIRED','A different Finance approver must review these defaults.');
  await validateDefaults(tx,actor,{chartId:row.chart_id,currency:row.currency,receivableAccountId:row.receivable_account_id,revenueAccountId:row.revenue_account_id,taxAccountId:row.tax_account_id??undefined,reason:row.reason});
@@ -106,7 +107,7 @@ export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<t
   const db = await database(actor, "finance.write"); companyAuthority(actor); const input = salesInvoiceDraftSchema.parse(raw);
   const execute = async (tx: SqlDatabase) => {
     const previous = await replayCommand(tx, actor, key, "finance.sales-invoice.prepare", `invoice-${key}-invoice`, input); if (previous) return previous;
-    const defaults = await tx.prepare("SELECT * FROM finance_sales_defaults WHERE company_id=? AND currency=? AND status='approved' FOR SHARE").bind(actor.companyId, input.currency).first<SalesDefaults>();
+    const defaults = await nativeFinanceLockEffect(FINANCE_LOCK_SALES_DEFAULTS_ROWS, [actor.companyId,input.currency], tx).first<SalesDefaults>();
     if (!defaults) throw new ApiError(409, "SALES_DEFAULTS_REQUIRED", "Ask Finance to approve sales defaults for this currency.");
     await validateDefaults(tx, actor, { chartId: defaults.chart_id, currency: defaults.currency, receivableAccountId: defaults.receivable_account_id, revenueAccountId: defaults.revenue_account_id, taxAccountId: defaults.tax_account_id ?? undefined, reason: defaults.reason });
     const lines = input.lines.map(line => ({ ...line, accountId: defaults.revenue_account_id, taxAccountId: line.taxBps ? defaults.tax_account_id ?? undefined : undefined })), totals = calculateInvoiceLines(lines);

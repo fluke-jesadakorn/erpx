@@ -6,6 +6,7 @@ import { COMMAND_RECEIPT_RECORD_IMAGE_SQL } from './finance-read-tail-r15-sql';
 import {effectiveWorkModules} from '@erpx/identity-access-server/public/rules/work-modules';
 import {payrollPostingPrerequisitesPresentationAllowed} from '@erpx/finance-server/domain/payroll-posting-prerequisites-entry';
 import 'server-only';
+import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
 import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL } from "./posting-prerequisites-dedupe-sql";
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -35,7 +36,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerTables={chart:'finance_charts',account:'finance_accounts',period:'finance_periods',rate:'company_fx_rates'} as const;
+const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_SRE,account:FINANCE_LOCK_WRITER_ACCOUNT_SRE,period:FINANCE_LOCK_WRITER_PERIOD_SRE,rate:FINANCE_LOCK_WRITER_RATE_SRE} as const;
 const capabilities=['people.directory','people.payroll'] as const;
 type Request={payGroupId:string;expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -56,8 +57,8 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:'fina
 }
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(kind){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();await database.prepare(`LOCK TABLE ${writerTables[kind]} IN SHARE ROW EXCLUSIVE MODE`).run();}else await database.batch([purchase[0]]);
- await database.prepare('LOCK TABLE finance_charts,finance_accounts,finance_periods,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE').run();
+ if(kind){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
+ await database.batch(await nativeFinanceLock(FINANCE_LOCK_CHARTS_SETTINGS_SHARE, [], database));
  await database.batch(payrollPostingPrerequisiteSourceLocks(database));
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(kind)await database.batch(purchase.slice(1));
 }
@@ -167,8 +168,8 @@ export async function payrollPostingPrerequisiteConfirmation(actor:WorkContext,r
  const input=payrollPostingPrerequisiteConfirmationSchema.parse(raw),kind=input.kind,permission=kind==='rate'?'finance.approve':'finance.write',operation=operations[kind];
  if(!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))throw new ApiError(422,'COMMAND_KEY_REQUIRED','Use the original Idempotency-Key.');
  try{return await (await owner(actor)).transaction(async database=>{
-  await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();
-  await database.prepare('LOCK TABLE finance_charts,finance_accounts,finance_periods,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE').run();
+  await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_CHARTS_SETTINGS_SHARE, [], database));
   await database.batch(payrollPostingPrerequisiteSourceLocks(database));await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);
   const current=await authority(database,actor,permission);for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose:'history'});
   const before=await references(database,actor),receipt=await database.prepare(COMMAND_RECEIPT_RECORD_IMAGE_SQL).bind(key,operation,actor.userId,actor.companyId).first<{record_id:string;image:string}>();

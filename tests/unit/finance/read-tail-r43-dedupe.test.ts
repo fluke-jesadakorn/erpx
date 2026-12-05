@@ -107,7 +107,7 @@ describe('Finance read-tail r43 byte-identical NEW families', () => {
     expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('finance-business-contracts.ts')).toContain('idCompanyStatusVersionGuard');
     expect(read('finance-tax-register.ts')).toContain('SELECT');
-    expect(assets).toContain('LOCK TABLE finance_assets');
+    expect(assets).toContain('FINANCE_LOCK_ASSETS_SHARE');
   });
 });
 

@@ -70,8 +70,8 @@ describe('Finance read-tail r53 protected families and retirement', () => {
   });
 
   test('row locks, advisory, native writes and prior helpers stay untouched', () => {
-    expect(read('document-purchases.ts')).toContain('FOR SHARE');
-    expect(read('finance-bank-automation.ts')).toContain('FOR UPDATE');
+    expect(read('document-purchases.ts')).toContain('LOCK TABLE finance_payments,finance_payment_reversals');
+    expect(read('finance-bank-automation.ts')).toContain('FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU');
     expect(read('finance-due-drafts.ts')).toContain('nativeDue(tx,true)');
     expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('finance-read-tail-r49-sql.ts')).toContain('export const tableByIdSql =');

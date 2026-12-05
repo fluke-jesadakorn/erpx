@@ -1,4 +1,5 @@
 import 'server-only';
+import {FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
 import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL, POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -24,7 +25,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerTables={chart:'finance_charts',account:'finance_accounts',period:'finance_periods',rate:'company_fx_rates'} as const;
+const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_SRE,account:FINANCE_LOCK_WRITER_ACCOUNT_SRE,period:FINANCE_LOCK_WRITER_PERIOD_SRE,rate:FINANCE_LOCK_WRITER_RATE_SRE} as const;
 const capabilities=['manufacturing.materials','manufacturing.costs','inventory.stock-core','finance.production-costing'] as const;
 type Request={expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -47,7 +48,7 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:'fina
 async function owner(actor:WorkContext){const write=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Manufacturing posting prerequisites require their owned Holding transaction.');return write;}
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(kind){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();await database.prepare(`LOCK TABLE ${writerTables[kind]} IN SHARE ROW EXCLUSIVE MODE`).run();}else await database.batch([purchase[0]]);
+ if(kind){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
  await database.batch([...manufacturingPostingCommerceReadLocks(database),...manufacturingPostingSourceReadLocks(database,false),...manufacturingPostingInventorySourceLocks(database),...manufacturingPostingFinanceReadLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(kind)await database.batch(purchase.slice(1));
 }

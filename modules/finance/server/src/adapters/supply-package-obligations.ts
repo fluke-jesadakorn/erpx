@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_INVOICES_SUPPLY_SHARE} from './native-finance-lock';
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -14,7 +15,7 @@ import {financePaymentReversalSources} from "@erpx/finance-server/adapters/suppl
 import {crmAnalyticsPostedJournals} from "@erpx/finance-server/adapters/crm-analytics-sources";
 import {journalLineEvidenceSql} from './finance-read-tail-r22-sql';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockSupplyFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE finance_invoices,finance_payments,finance_allocations,finance_payment_reversals,finance_supplier_batches,finance_supplier_instructions,finance_refund_obligations,finance_refund_instructions,finance_bank_transactions,finance_bank_statements,finance_journals,finance_journal_lines,finance_financial_events,finance_charts,finance_accounts,finance_book_rules,finance_book_postings,finance_book_account_mappings,money_transaction_snapshots,command_receipts IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockSupplyFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_INVOICES_SUPPLY_SHARE, [], database));sources.set(database,companyId);}
 /** Only actual purchasing receipt/bill/return relationships establish a Supply
  * duty. Raw invalid/missing/legacy captures stay pending; unrelated Sales and
  * Finance records cannot be manufactured into an outstanding owner balance. */

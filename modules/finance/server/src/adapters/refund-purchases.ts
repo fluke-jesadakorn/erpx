@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_PARTIES_PAYMENTS_SHARE,FINANCE_LOCK_REFUND_OBLIGATIONS_SRE} from './native-finance-lock';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -61,8 +62,8 @@ export async function withServiceRefundCashPreparation<Result>(actor:WorkContext
   // All source table leases precede the first native snapshot/advisory SELECT.
   // The closed writer option takes instruction SRE directly, without upgrade.
   await database.batch([...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),...serviceRefundCashSourceReadLocks(database),
-   database.prepare("LOCK TABLE finance_parties,finance_charts,finance_accounts,finance_payments,finance_invoices,finance_journals,finance_journal_lines,finance_financial_events IN SHARE MODE"),
-   database.prepare("LOCK TABLE finance_refund_obligations,money_transaction_snapshots,command_receipts IN SHARE ROW EXCLUSIVE MODE")]);
+   ...(await nativeFinanceLock(FINANCE_LOCK_PARTIES_PAYMENTS_SHARE, [], database)),
+   ...(await nativeFinanceLock(FINANCE_LOCK_REFUND_OBLIGATIONS_SRE, [], database))]);
   await database.batch(companyPurchaseReadLocks(database,actor.companyId));
   if(!await serviceRefundCashOwnerShape(database,actor,id))throw cashSourceChanged();
   const captured=new Map<string,ServiceRefundCashSource>(),guard=`service-refund-cash:${crypto.randomUUID()}`;

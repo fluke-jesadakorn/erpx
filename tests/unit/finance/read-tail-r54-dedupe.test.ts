@@ -76,8 +76,8 @@ describe('Finance read-tail r54 protected families and retirement', () => {
     expect(supplier).toContain("'SELECT to_jsonb(r)::text source FROM finance_payment_reversals r WHERE r.payment_id=? ORDER BY r.id'");
     expect(supplier).toContain("import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';");
     expect(supplier).toContain("import { SUPPLIER_RECEIPT_SOURCE_SQL } from './finance-read-tail-r38-sql';");
-    expect(supplier).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
-    expect(supplier).toContain('LOCK TABLE active_work_contexts IN EXCLUSIVE MODE');
+    expect(supplier).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
+    expect(supplier).toContain('FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL');
     const payroll = read('payroll-other-remittance-facts.ts');
     expect(payroll).toContain("import {PAYROLL_LINE_IMAGE_SQL} from './finance-read-tail-r36-sql';");
     expect(payroll).toContain('LOCK TABLE finance_charts IN SHARE MODE');

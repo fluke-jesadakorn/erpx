@@ -22,7 +22,7 @@ import { assetSchema, assetEditSchema, assetActivationSchema, assetDepreciationS
 export { assetSchema, assetEditSchema, assetActivationSchema, assetDepreciationSchema, assetDecisionSchema, assetDisposalSchema } from "@erpx/finance-server/domain/assets";
 function assetGuards(write: SqlDatabase, actor: WorkContext, id: string, asset: Asset) {
     return [
-        write.prepare("SELECT id FROM finance_assets WHERE id=? AND company_id=? FOR UPDATE").bind(asset.id, actor.companyId),
+        nativeFinanceLockEffect(FINANCE_LOCK_ASSETS_ROWU, [asset.id,actor.companyId], write),
         nativeFinanceGuard(FINANCE_GUARD_ASSET_VERSION, id, "asset-version", [asset.id, actor.companyId, asset.version, asset.status]),
     ];
 }
@@ -71,7 +71,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         preparePolicyDisposal: async (actor, assetId, input, key, status) => { const plan = await (await import("@erpx/finance-server/public/finance-asset-policies")).prepareAssetPolicyDisposal(await database(actor), actor, assetId, input, key, status); policies.set(input.id, plan); return { hash: plan.hash, dimensions: plan.dimensions, journalIds: plan.journalIds }; },
         prepareJournal: async (actor, input, key) => { const plan = await prepareJournal(await database(actor), actor, input, key, "posted"); journals.set(plan.result.id, plan); return { result: { id: plan.result.id } }; },
         prepareMoney: async (actor, input) => { await snapshotMoney(await database(actor), actor, input); },
-        prepareDecision: async (actor, id, key, asset, disposal) => { const write = await database(actor); decisionSteps = [...assetGuards(write, actor, key, asset), write.prepare("SELECT id FROM finance_asset_disposals WHERE id=? FOR UPDATE").bind(id), nativeFinanceGuard(FINANCE_GUARD_ASSET_DISPOSAL_DRAFT, key, "disposal-version", [id, actor.companyId, disposal.version])]; },
+        prepareDecision: async (actor, id, key, asset, disposal) => { const write = await database(actor); decisionSteps = [...assetGuards(write, actor, key, asset), nativeFinanceLockEffect(FINANCE_LOCK_ASSET_DISPOSALS_ROWU, [id], write), nativeFinanceGuard(FINANCE_GUARD_ASSET_DISPOSAL_DRAFT, key, "disposal-version", [id, actor.companyId, disposal.version])]; },
         commitCreate: async ({ actor, input, key, id, amount, now, result }) => {
             const write = await database(actor);
             return nativeFinanceCommit(write, actor, key, "finance.asset.create", input, id, 1, result, 'collab_asset_create', [id, actor.companyId, input.assetNumber, input.name, input.accountId, input.depreciationAccountId ?? null, input.depreciationExpenseAccountId ?? null, input.currency, amount.cost, amount.residual, input.usefulLifeMonths, input.inServiceDate, actor.userId, now, now, `asset-event-${key}`, id, actor.companyId, "created", 1, key, JSON.stringify(input), actor.userId, now]);
@@ -113,6 +113,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
 
 import {withAssetsFinancialCommand} from '@erpx/finance-server/adapters/assets-financial-unit';
 import {assetsFinancialCreateSchema,assetsFinancialEditSchema,assetsFinancialRecognitionSchema,assetsFinancialDecisionSchema,assetsFinancialDisposalSchema,assetsFinancialResultSchema} from '@erpx/finance-server/domain/assets-financial-workflow';
+import {nativeFinanceLockEffect,FINANCE_LOCK_ASSETS_ROWU,FINANCE_LOCK_ASSET_DISPOSALS_ROWU} from './native-finance-lock';
 /** Closed Assets continuation, using the original application in this exact
  * owned Holding transaction. There is no public database/policy selector. */
 export async function createAssetsFinancialAsset(actor:WorkContext,raw:unknown,key:string){const input=assetsFinancialCreateSchema.parse(raw);return withAssetsFinancialCommand(actor,{key,operation:'finance.asset.create',assetId:`asset-${key}`},async tx=>assetsFinancialResultSchema.parse(await nativeAssets(tx,true).createAsset(actor,input,key)));}

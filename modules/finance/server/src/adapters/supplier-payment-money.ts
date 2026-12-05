@@ -2,6 +2,7 @@ import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';
 import { SUPPLIER_RECEIPT_SOURCE_SQL } from './finance-read-tail-r38-sql';
 import { sourceByTailSql } from './finance-read-tail-r54-sql';
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE,FINANCE_LOCK_SUPPLIER_BATCHES_SRE} from './native-finance-lock';
 import {isDeepStrictEqual} from 'node:util';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
@@ -157,13 +158,13 @@ async function owned<Result>(actor:WorkContext,command:Command,run:(database:Sql
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'SUPPLIER_MONEY_TRANSACTION_REQUIRED','Supplier Money requires its original Holding transaction.');
  try{return await owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.prepare('LOCK TABLE active_work_contexts IN EXCLUSIVE MODE').run();
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL, [], database));
   // Receipt-first legacy reference writers must finish before any Finance
   // reference/source lease. Selected Work is leased before the receipt fence.
-  await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));
   await database.batch(financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'));
-  await database.prepare('LOCK TABLE finance_supplier_batches,finance_supplier_instructions IN SHARE ROW EXCLUSIVE MODE').run();
-  await database.prepare('LOCK TABLE company_money_settings,company_currency_scales,company_fx_rates,finance_periods IN SHARE MODE').run();
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_SUPPLIER_BATCHES_SRE, [], database));
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE, [], database));
   await lockQueuedCommandAuthority(database);
   const before=await image(database,actor,command);
   if(!before.instructions.some(row=>row.payment_id===command.paymentId))return {handled:false as const};

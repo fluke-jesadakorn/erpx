@@ -1,11 +1,12 @@
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_JOURNALS_ACCOUNTS_SHARE} from './native-finance-lock';
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
 import {assertProjectPackageObligationSources,projectPackageSettlementSources as projects} from "@erpx/projects-server/public/package-obligations";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockProjectFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE finance_journals,finance_journal_lines,finance_accounts,finance_charts IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockProjectFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_JOURNALS_ACCOUNTS_SHARE, [], database));sources.set(database,companyId);}
 /** Allocations reference existing independently posted expense; they neither
  * own that journal nor turn unrelated Finance work into Project obligations. */
 export async function projectFinancePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){

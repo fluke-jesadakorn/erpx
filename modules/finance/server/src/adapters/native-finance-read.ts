@@ -470,19 +470,20 @@ export function setNativeFinanceReadTransportForTest(
   financeReadTransport = transport;
 }
 
-/** Plan an owner read in Rust and run it on the caller's open unit. Pure read:
- * the kind selects the SQL; only routing-scoped values cross the wire. */
-async function financePlan<T>(
+/** Plan one owner statement in Rust and prepare it for the caller's unit. The
+ * kind selects the SQL; only routing-scoped values cross the wire. */
+async function financePlanStatements(
   kind: string,
   values: readonly unknown[],
   db: SqlDatabase,
+  path: 'command-plan' | 'lock-plan',
   suppliedKey?: string,
   operation?: string,
-): Promise<SqlResult<T>> {
+): Promise<SqlStatement[]> {
   const config = configuration();
   const holding = config.holdings[0]!;
   const key = suppliedKey ?? 'fin-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
-  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/finance/command-plan`, config.privateBaseUrl);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/finance/${path}`, config.privateBaseUrl);
   let response: Response;
   try {
     const init: RequestInit = {
@@ -522,11 +523,20 @@ async function financePlan<T>(
   const payload = await response.json().catch((): unknown => null);
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
-  const planned = statements.map((statement: unknown) => {
+  return statements.map((statement: unknown) => {
     if (!record(statement) || typeof statement.sql !== 'string' || !Array.isArray(statement.values)) return unavailable();
     return db.prepare(statement.sql).bind(...statement.values);
   });
-  const results = await db.batch<T>(planned);
+}
+
+async function financePlan<T>(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+  suppliedKey?: string,
+  operation?: string,
+): Promise<SqlResult<T>> {
+  const results = await db.batch<T>(await financePlanStatements(kind, values, db, 'command-plan', suppliedKey, operation));
   return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 
@@ -536,6 +546,44 @@ export async function nativeFinanceReadAll<T>(
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
   return financePlan<T>(kind, values, db);
+}
+
+/** Plan a fixed caller-unit lock in Rust and prepare it for the caller's open
+ * unit. The caller batches the returned statement, preserving lock order and
+ * the surrounding serializable transaction. */
+export async function nativeFinanceLock(
+  kind: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): Promise<SqlStatement[]> {
+  if (!/^finance_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  return financePlanStatements(kind, values, db, 'lock-plan');
+}
+
+type FinanceLockContext = { db?: SqlDatabase };
+type FinanceLock = SqlStatement & { __nativeWrite: true; withContext(next: FinanceLockContext): FinanceLock };
+/** Owner-planned caller-unit lock descriptor. Plans on execution so callers
+ * can keep synchronous effect arrays and batch the returned statement in
+ * order with the surrounding guards and writes. */
+export function nativeFinanceLockEffect(kind: string, values: readonly unknown[], db?: SqlDatabase): FinanceLock {
+  if (!/^finance_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  const bound = [...values];
+  const context: FinanceLockContext = { db };
+  const execute = async (): Promise<SqlResult> => {
+    if (!context.db) return unavailable();
+    const [result] = await context.db.batch(await financePlanStatements(kind, bound, context.db, 'lock-plan'));
+    return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+  };
+  const descriptor: FinanceLock = {
+    __nativeWrite: true as const,
+    withContext(next: FinanceLockContext) { Object.assign(context, next); return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    async run<T = Record<string, unknown>>() { return await execute() as SqlResult<T>; },
+    async first<T = Record<string, unknown>>() { return ((await execute()).results[0] ?? null) as T | null; },
+    async all<T = Record<string, unknown>>() { return await execute() as SqlResult<T>; },
+    async raw<T = unknown[]>() { return (await execute()).results as T[]; },
+  };
+  return descriptor;
 }
 
 type FinanceGuardContext = { db?: SqlDatabase; companyId?: string };

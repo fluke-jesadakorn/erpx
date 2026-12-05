@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_INVOICES_PAYMENTS_SHARE} from './native-finance-lock';
 import { createHash } from "node:crypto";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -9,7 +10,7 @@ type Input = { companyId: string; packageId: string; packageVersion: number; mod
 const sources = new WeakMap<SqlDatabase, string>();
 export async function lockPmsFinancePackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  await database.prepare("LOCK TABLE finance_invoices,finance_payments,finance_journals,finance_journal_lines,finance_allocations IN SHARE MODE").run();
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_INVOICES_PAYMENTS_SHARE, [], database));
   sources.set(database, companyId);
 }
 export async function pmsFinancePackageObligations(owner: PostgresDatabase, database: SqlDatabase, input: Input) {

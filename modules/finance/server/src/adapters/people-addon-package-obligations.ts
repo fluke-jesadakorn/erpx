@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_MONEY_PEOPLE_SHARE} from './native-finance-lock';
 import {payrollOtherRemittanceObligationFacts} from '@erpx/finance-server/adapters/payroll-other-remittance-obligations';
 import {createHash} from 'node:crypto';
 import {recordAttachmentVersionSteps} from '@erpx/files-server/public/record-version-receipts';
@@ -12,7 +13,7 @@ type Fact={kind:string;id:string;version:number;state:string|null;image:unknown;
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockPeopleAddonFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
- await database.prepare('LOCK TABLE money_transaction_snapshots,finance_journals,finance_journal_lines,finance_accounts,finance_charts,finance_bank_transactions,finance_bank_statements,finance_expenses,expense_payment_drafts,finance_invoices,finance_payments,finance_allocations,finance_book_postings,finance_book_rules,finance_book_account_mappings IN SHARE MODE').run();sources.set(database,companyId);
+ await database.batch(await nativeFinanceLock(FINANCE_LOCK_MONEY_PEOPLE_SHARE, [], database));sources.set(database,companyId);
 }
 /** Only actual Payroll sources belong here. Original statutory duties and
  * the three source-bound other liabilities settle against their own accrued

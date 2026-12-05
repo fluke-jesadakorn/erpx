@@ -146,7 +146,7 @@ describe('Finance read-tail r56 protected families and retirement', () => {
     const locked = read('finance-withholding-remittance.ts');
     expect(locked).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(locked).toContain('const lock =');
-    expect(read('supplier-payment-money.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
     expect(read('payroll-other-remittance-facts.ts')).toContain('LOCK TABLE finance_charts IN SHARE MODE');
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = new Set(CASES.map(c => c.file));
@@ -177,8 +177,8 @@ describe('Finance read-tail r56 protected families and retirement', () => {
     walk(srcRoot);
     // 11 head literals collapse into three helpers (-11 literals, +3 declarations: 1726 -> 1718; r57 then 1718 -> 1710; r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
     expect(CASES).toHaveLength(11);
-    expect(total).toBe(1321);
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1726);
   });
 });

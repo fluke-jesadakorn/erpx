@@ -2,16 +2,17 @@ import { jsonbArrayTextSql } from './finance-read-tail-r44-sql';
 import {BOOKS_AGGREGATE_IMAGE_SQL} from './finance-read-tail-r43-sql';
 import { aggByCompany } from './finance-read-tail-r20-sql';
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_ASSETS_FINANCE_SRE,FINANCE_LOCK_ASSETS_FINANCE_SHARE,FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE,FINANCE_LOCK_JOURNALS_MONEY_SRE,FINANCE_LOCK_JOURNALS_MONEY_SHARE} from './native-finance-lock';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {assetsFinancialPhysicalSource} from '@erpx/assets-server/public/financial-workflow-sources';
 /** Query-free writer-safe leases for the closed financial asset owner unit.
  * No capability is inferred from these physical table declarations. */
-export function assetsFinancialFinanceSourceLocks(database:SqlDatabase,write=false){return [
- database.prepare(`LOCK TABLE finance_assets,finance_asset_events,finance_asset_depreciations,finance_asset_disposals,finance_asset_policy_editions,finance_asset_policy_runs IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`),
- database.prepare('LOCK TABLE finance_charts,finance_accounts,finance_periods,finance_dimension_definitions,finance_dimension_values,finance_book_rules,finance_book_account_mappings,finance_book_adjustments,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE'),
- database.prepare(`LOCK TABLE finance_journals,finance_journal_lines,finance_financial_events,finance_book_postings,money_transaction_snapshots IN ${write?'SHARE ROW EXCLUSIVE':'SHARE'} MODE`),
+export async function assetsFinancialFinanceSourceLocks(database:SqlDatabase,write=false){return [
+ ...(await nativeFinanceLock(write?FINANCE_LOCK_ASSETS_FINANCE_SRE:FINANCE_LOCK_ASSETS_FINANCE_SHARE, [], database)),
+ ...(await nativeFinanceLock(FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE, [], database)),
+ ...(await nativeFinanceLock(write?FINANCE_LOCK_JOURNALS_MONEY_SRE:FINANCE_LOCK_JOURNALS_MONEY_SHARE, [], database)),
 ];}
 export async function assetsFinancialReferences(database:SqlDatabase,actor:WorkContext){
  const row=await database.prepare(`SELECT jsonb_build_object('charts',${aggByCompany('c','finance_charts','id')},'accounts',${aggByCompany('a','finance_accounts','id')},'periods',${aggByCompany('p','finance_periods','id')},'dimensions',${aggByCompany('d','finance_dimension_definitions','id')},'dimensionValues',${aggByCompany('v','finance_dimension_values','dimension_id,code')},'bookRules',${aggByCompany('b','finance_book_rules','id')},'bookMappings',${aggByCompany('m','finance_book_account_mappings','rule_id,primary_account_id','','finance_book_account_mappings m JOIN finance_book_rules b ON b.id=m.rule_id','b')},'moneySettings',(SELECT to_jsonb(s) FROM company_money_settings s WHERE s.company_id=?),'scales',${aggByCompany('s','company_currency_scales','currency')},'rates',${aggByCompany('r','company_fx_rates','id')})::text image`).bind(...Array.from({length:10},()=>actor.companyId)).first<string>('image');

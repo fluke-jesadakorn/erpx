@@ -24,7 +24,7 @@ export async function withManufacturingInitialStockJournalRead<Result>(actor:Wor
  if(await posInitialStockJournalMarked(database,actor.companyId,id))return withPosInitialStockJournalRead(actor,id,read,provided);
  if(!await manufacturingInitialStockJournalMarked(database,actor.companyId,id))return read(database);
  const execute=async(transaction:SqlDatabase)=>{
-  await transaction.batch(manufacturingInitialStockJournalReadSourceLocks(transaction,actor.companyId));
+  await transaction.batch(await manufacturingInitialStockJournalReadSourceLocks(transaction,actor.companyId));
   await lockQueuedCommandAuthority(transaction);await lockScheduledFeatureSources(transaction);await transaction.batch(companyPurchaseReadLocks(transaction,actor.companyId).slice(1));
   if(!await manufacturingInitialStockJournalMarked(transaction,actor.companyId,id))throw new ApiError(409,'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','The selected Manufacturing Count journal source changed before its locked read.');
   await requireFinanceCurrentAuthority(transaction,actor,`manufacturing-initial-stock-journal:${crypto.randomUUID()}`);

@@ -1,5 +1,6 @@
 import { FINANCE_SCOPE_NULL_BIND_SQL } from './finance-read-tail-r44-sql';
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_WRITER_CHART_ROWX,FINANCE_LOCK_WRITER_ACCOUNT_ROWX,FINANCE_LOCK_WRITER_PERIOD_ROWX,FINANCE_LOCK_WRITER_RATE_ROWX,FINANCE_LOCK_SALES_DEFAULTS_ROWX,FINANCE_LOCK_SALES_DEFAULTS_SRE} from './native-finance-lock';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL, POSTING_COMMAND_RECEIPT_RECORD_SQL } from "./posting-prerequisites-dedupe-sql";
 import {createHash,randomUUID} from 'node:crypto';
@@ -32,7 +33,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 type Kind='chart'|'account'|'period'|'rate'|'defaults'|'decision';
 type Permission='finance.read'|'finance.write'|'finance.approve';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm',defaults:'finance.sales-defaults.prepare',decision:'finance.sales-defaults.decide'} as const;
-const writerTables={chart:'finance_charts',account:'finance_accounts',period:'finance_periods',rate:'company_fx_rates',defaults:'finance_sales_defaults',decision:'finance_sales_defaults'} as const;
+const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_ROWX,account:FINANCE_LOCK_WRITER_ACCOUNT_ROWX,period:FINANCE_LOCK_WRITER_PERIOD_ROWX,rate:FINANCE_LOCK_WRITER_RATE_ROWX,defaults:FINANCE_LOCK_SALES_DEFAULTS_ROWX,decision:FINANCE_LOCK_SALES_DEFAULTS_ROWX} as const;
 const capability='finance.sales-posting';
 type Request={contextKey:string;input:unknown;expectedVersion?:0};
 type Native={id:string;source:string};
@@ -62,7 +63,7 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:Permi
 async function owner(actor:WorkContext){const write=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales posting setup requires its owned Holding transaction.');return write;}
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind){
  const purchase=companyPurchaseReadLocks(database,companyId);
- await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),database.prepare('LOCK TABLE finance_sales_defaults IN SHARE ROW EXCLUSIVE MODE'),...(kind?[database.prepare(`LOCK TABLE ${writerTables[kind]} IN ROW EXCLUSIVE MODE`)]:[])]);
+ await database.batch([purchase[0],...commerceCompleteOwnerSourceReadLocks(database),...(await nativeFinanceLock(FINANCE_LOCK_SALES_DEFAULTS_SRE, [], database)),...(kind?await nativeFinanceLock(writerLocks[kind], [], database):[])]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
 }
 async function accessFor(database:SqlDatabase,actor:WorkContext,mode:PackageEnforcementMode,strict:boolean,purpose:'history'|'new-work'|'settle-existing'){

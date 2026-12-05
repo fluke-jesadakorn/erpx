@@ -2,6 +2,7 @@ import { receiptIdByPaymentSql } from './finance-read-tail-r56-sql';
 import { documentNumberSql } from './finance-read-tail-r39-sql';
 type Row=Record<string,string|number|null>;
 import "server-only";
+import {nativeFinanceLockEffect,FINANCE_LOCK_CUSTOMER_RECEIPT_ROWU} from './native-finance-lock';
 import { createHash } from "node:crypto";
 
 import { renderCustomerReceipt, type ReceiptSnapshot } from "@erpx/finance-server/domain/sales";
@@ -15,7 +16,7 @@ import { customerReceipt } from '@erpx/collaboration-server/public/native/native
 
 export async function ensureCustomerReceipt(tx: SqlDatabase, actor: WorkContext, paymentId: string) {
   const existing = await tx.prepare(receiptIdByPaymentSql(' AND company_id=?')).bind(paymentId, actor.companyId).first<{ id: string }>(); if (existing) return existing;
-  const payment = await tx.prepare("SELECT p.*,party.name customer_name,party.code customer_code FROM finance_payments p JOIN finance_journals j ON j.id=p.journal_id JOIN finance_parties party ON party.id=p.party_id WHERE p.id=? AND p.company_id=? AND p.kind='receipt' AND p.status='settled' AND j.status='posted' FOR UPDATE OF p").bind(paymentId, actor.companyId).first<Row>();
+  const payment = await nativeFinanceLockEffect(FINANCE_LOCK_CUSTOMER_RECEIPT_ROWU, [paymentId,actor.companyId], tx).first<Row>();
   if (!payment) return null;
   // A second transaction may have issued the receipt while this one waited for the payment lock.
   const afterLock = await tx.prepare(receiptIdByPaymentSql('')).bind(paymentId).first<{ id: string }>(); if (afterLock) return afterLock;

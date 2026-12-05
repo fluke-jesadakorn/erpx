@@ -1,5 +1,6 @@
 import {journalLineCountSql,journalLineNetSql} from './finance-read-tail-r43-sql';
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_ASSETS_SHARE} from './native-finance-lock';
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -8,7 +9,7 @@ import {assertAssetPackageObligationSources} from "@erpx/assets-server/public/pa
 import {assertMaintenancePackageObligationSources,maintenancePackageSettlementSources as maintenance} from "@erpx/maintenance-server/public/package-obligations";
 import {maintenanceSettlementInventoryReadLocks,maintenanceSettlementLotAllocations as partLots,maintenanceSettlementStockSources as stock} from "@erpx/inventory-server/public/maintenance-settlement-sources";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockAssetsFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE finance_assets,finance_asset_events,finance_asset_depreciations,finance_asset_disposals,finance_asset_policy_editions,finance_asset_policy_runs,finance_due_drafts,finance_journals,finance_journal_lines,finance_book_postings,finance_book_rules,finance_book_account_mappings,money_transaction_snapshots IN SHARE MODE").run();await database.batch(maintenanceSettlementInventoryReadLocks(database));sources.set(database,companyId);}
+export async function lockAssetsFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_ASSETS_SHARE, [], database));await database.batch(maintenanceSettlementInventoryReadLocks(database));sources.set(database,companyId);}
 /** Pre-registration Finance assets have no persisted purchase-owner tag. Keep
  * their native unresolved recognition/depreciation conservative; never infer
  * settlement from an unrelated current Finance purchase or source label. */

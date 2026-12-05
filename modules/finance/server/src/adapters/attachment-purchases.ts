@@ -1,5 +1,6 @@
 import {manufacturingFinanceSourceReadLocks} from "@erpx/manufacturing-server/public/finance-record-sources";
 import {nativeFieldFinanceSourceReadLocks} from "@erpx/field-service-server/public/finance-record-sources";
+import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE,FINANCE_LOCK_RECEIPTS_INVENTORY_SRE,FINANCE_LOCK_ASSIGNMENTS_ROWS} from './native-finance-lock';
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -30,9 +31,9 @@ export async function financeAttachmentSourceReadLocks(database:SqlDatabase,scop
  if(await financePackageEnforcementMode()==="disabled"&&!scopes.some(scope=>scope.strictPurchase))return [];
  const included=scopes.filter(scope=>scope.document&&["finance.sales-posting","finance.inventory-valuation","assets.parts-costs","finance.production-costing","finance.service-invoice","finance.pos-posting"].includes(scope.capability));
  if(!included.length)return [];
- if(included.some(scope=>scope.capability==="finance.service-invoice"&&scope.document?.kind==="payment"))return [...new Set(included.map(scope=>scope.companyId))].sort().flatMap(company=>financeSourceDocumentReadLocks(database,company,true));
+ if(included.some(scope=>scope.capability==="finance.service-invoice"&&scope.document?.kind==="payment")){const locks=[];for(const company of [...new Set(included.map(scope=>scope.companyId))].sort())locks.push(...financeSourceDocumentReadLocks(database,company,true));return locks;}
  const companies=[...new Set(included.map(scope=>scope.companyId))].sort().map(company=>companyPurchaseReadLocks(database,company));
- return [...(included.some(scope=>scope.strictPurchase&&['finance.production-costing','finance.pos-posting','finance.service-invoice'].includes(scope.capability))?[database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE command_receipts,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves IN SHARE ROW EXCLUSIVE MODE')]:[]),...companies.map(locks=>locks[0]),...(included.some(scope=>scope.capability==="finance.service-invoice")?nativeFieldFinanceSourceReadLocks(database):[]),...commerceFinanceSourceReadLocks(database),...(included.some(scope=>scope.capability==="finance.production-costing")?manufacturingFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="assets.parts-costs")?maintenanceFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="finance.inventory-valuation"||["finance.sales-posting","finance.production-costing","finance.pos-posting","finance.service-invoice"].includes(scope.capability)&&scope.document?.kind==="journal")?inventoryFinanceSourceReadLocks(database):[]),...companies.flatMap(locks=>locks.slice(1))];
+ return [...(included.some(scope=>scope.strictPurchase&&['finance.production-costing','finance.pos-posting','finance.service-invoice'].includes(scope.capability))?[...(await nativeFinanceLock(FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE, [], database)),...(await nativeFinanceLock(FINANCE_LOCK_RECEIPTS_INVENTORY_SRE, [], database))]:[]),...companies.map(locks=>locks[0]),...(included.some(scope=>scope.capability==="finance.service-invoice")?nativeFieldFinanceSourceReadLocks(database):[]),...commerceFinanceSourceReadLocks(database),...(included.some(scope=>scope.capability==="finance.production-costing")?manufacturingFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="assets.parts-costs")?maintenanceFinanceSourceReadLocks(database):[]),...(included.some(scope=>scope.capability==="finance.inventory-valuation"||["finance.sales-posting","finance.production-costing","finance.pos-posting","finance.service-invoice"].includes(scope.capability)&&scope.document?.kind==="journal")?inventoryFinanceSourceReadLocks(database):[]),...companies.flatMap(locks=>locks.slice(1))];
 }
 export function financeAttachmentCapability(targetType:string) {
   return advanced.has(targetType)?"finance.advanced":banking.has(targetType)?"finance.banking":targetType==="finance_period"?"finance.close":targetType==="finance_collection_case"?"finance.receivables":accounting.has(targetType)?"finance.accounting":null;
@@ -85,15 +86,15 @@ export async function financeAttachmentCommandBoundary(database:SqlDatabase,scop
   const actors=[...new Map(scopes.flatMap(scope=>scope.actor?[[scope.actor.assignmentId,scope.actor] as const]:[])).values()];
   const authority=(phase:string)=>actors.flatMap(actor=>{
     const key=`finance-file-${phase}:${crypto.randomUUID()}`;
-    return [database.prepare("SELECT id FROM assignments WHERE id=? AND company_id=? FOR SHARE").bind(actor.assignmentId,actor.companyId),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
+    return [nativeFinanceLockEffect(FINANCE_LOCK_ASSIGNMENTS_ROWS, [actor.assignmentId,actor.companyId], database),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
       assertion(database,key,"finance-file-assignment",`(SELECT ${assignmentReadSql("finance_file_scope","finance.read")} FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) finance_file_scope)`,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]),clearWorkflowCommandAssertions(database,key)];
   });
-  const source=(phase:string)=>scopes.flatMap(scope=>{
-    if(!scope.document||!scope.actor)return [];
+  const source=async(phase:string)=>{const steps=[];for(const scope of scopes){
+    if(!scope.document||!scope.actor)continue;
     const key=`finance-file-source-${phase}:${crypto.randomUUID()}`;
-    const guards=financeDocumentSourceGuards(database,scope.actor,scope.document.kind,scope.document.id,scope.capability,key,scope.document.commerceProof);
+    const guards=await financeDocumentSourceGuards(database,scope.actor,scope.document.kind,scope.document.id,scope.capability,key,scope.document.commerceProof);
     const batch=scope.supplierBatchWitness?[assertion(database,key,"finance-supplier-batch-owner",`(${supplierBatchFileImage})=?`,[scope.document.id,scope.companyId,scope.supplierBatchWitness])]:[];
-    return guards.length||batch.length?[...guards,...batch,clearWorkflowCommandAssertions(database,key)]:[];
-  });
-  return {before:[...boundaries.flatMap(item=>item.boundary.before),...authority("before"),...source("before")],after:[...financeDeferredEffectStatements(database),...authority("after"),...source("after"),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database,item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};
+    steps.push(...(guards.length||batch.length?[...guards,...batch,clearWorkflowCommandAssertions(database,key)]:[]));
+  }return steps;};
+  return {before:[...boundaries.flatMap(item=>item.boundary.before),...authority("before"),...(await source("before"))],after:[...financeDeferredEffectStatements(database),...authority("after"),...(await source("after")),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database,item.key))],observe:mode==="shadow"?observePurchaseResults:undefined};
 }

@@ -1,5 +1,6 @@
 import { commandReceiptReplayProbeSql } from './finance-read-tail-r40-sql';
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -44,7 +45,7 @@ export async function withSalesReceiptReversal<Result>(actor:WorkContext,payment
  const mode=await financePackageEnforcementMode();if(mode!=='enforced')return fallback();
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales receipt correction requires its owned Holding transaction.');
  const resolved=await owner.transaction(async database=>{
-  await database.batch([...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),database.prepare('LOCK TABLE finance_customer_receipts,finance_periods IN SHARE MODE')]);
+  await database.batch([...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),...(await nativeFinanceLock(FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE, [], database))]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const receipt=await database.prepare(commandReceiptReplayProbeSql('finance.payment.reverse')).bind(key,actor.userId,actor.companyId).first(),purpose=receipt?'history' as const:'settle-existing' as const;
   const access=await readPurchasedAccesses(database,mode,actor.companyId,['finance.banking','finance.sales-posting']);

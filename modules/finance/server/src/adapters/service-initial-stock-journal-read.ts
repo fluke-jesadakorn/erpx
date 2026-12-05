@@ -18,7 +18,7 @@ export async function withServiceInitialStockJournalRead<Result>(actor:WorkConte
  if(borrowed){if(borrowed.actor!==actor||borrowed.id!==id)throw new ApiError(503,'SERVICE_INITIAL_STOCK_READ_MISMATCH','A different journal cannot borrow this retained source read.');return read(database);}
  if(!await serviceInitialStockJournalMarked(database,actor.companyId,id))return read(database);
  const execute=async(transaction:SqlDatabase)=>{
-  await transaction.batch(serviceInitialStockJournalReadSourceLocks(transaction,actor.companyId));
+  await transaction.batch(await serviceInitialStockJournalReadSourceLocks(transaction,actor.companyId));
   await lockQueuedCommandAuthority(transaction);await lockScheduledFeatureSources(transaction);await transaction.batch(companyPurchaseReadLocks(transaction,actor.companyId).slice(1));
   if(!await serviceInitialStockJournalMarked(transaction,actor.companyId,id))throw new ApiError(409,'SERVICE_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','The selected Service Count journal source changed before its locked read.');
   await requireFinanceCurrentAuthority(transaction,actor,`service-initial-stock-journal:${crypto.randomUUID()}`);

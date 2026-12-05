@@ -103,7 +103,7 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     expect(r45).toContain('versionStatusGuard');
     expect(r45).toContain('ACTIVE_THB_CHART_GUARD_SQL');
     expect(read('sales.ts')).toContain('FOR SHARE');
-    expect(read('finance-reporting.ts')).toContain('FOR UPDATE');
+    expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
     expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('finance-tax-register.ts')).toContain('finance_current_tax_entries');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
@@ -127,7 +127,7 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Twelve inline SELECTs collapse into three r46 helpers: -9 (1860 -> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1860);
   });
 });

@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE} from './native-finance-lock';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -30,8 +31,8 @@ export async function requireAssetsFinancialAuthority(database:SqlDatabase,actor
 export async function assetsFinancialOwner(actor:WorkContext){const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Asset financial commands require their original owned Holding transaction.');return owner;}
 export async function assetsFinancialLeases(database:SqlDatabase,companyId:string,write=false){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(write){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();}else await database.batch([purchase[0]]);
- await database.batch([...assetsFinancialPhysicalSourceLocks(database),...assetsFinancialFinanceSourceLocks(database,write)]);
+ if(write){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));}else await database.batch([purchase[0]]);
+ await database.batch([...assetsFinancialPhysicalSourceLocks(database),...(await assetsFinancialFinanceSourceLocks(database,write))]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(write)await database.batch(purchase.slice(1));
 }
 const changed=()=>new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The original Asset, physical retirement, posting references or financial history changed before completion.');

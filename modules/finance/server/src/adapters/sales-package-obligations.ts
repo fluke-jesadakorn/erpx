@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceLock,FINANCE_LOCK_INVOICES_SALES_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -9,7 +10,7 @@ import {ecommerceCommerceSettlementSources} from '@erpx/commerce-server/public/e
 import {ecommerceInventorySettlementSources} from '@erpx/inventory-server/public/ecommerce-package-obligations';
 import {crmAnalyticsPostedJournals} from '@erpx/finance-server/adapters/crm-analytics-sources';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockSalesFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare('LOCK TABLE finance_invoices,finance_payments,finance_allocations,finance_refund_obligations,finance_refund_instructions,finance_bank_transactions,finance_bank_statements,finance_journals,finance_journal_lines,finance_charts,finance_accounts,finance_book_rules,finance_book_postings,finance_book_account_mappings,money_transaction_snapshots IN SHARE MODE').run();sources.set(database,companyId);}
+export async function lockSalesFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_INVOICES_SALES_SHARE, [], database));sources.set(database,companyId);}
 /** Exact Sales-owned invoice/payment/return/physical-disposal lineage. A pooled
  * bank or unrelated customer balance is not assigned to Sales by an input label.
  * Missing, reversed, mixed or uncertain source effects remain unresolved. */

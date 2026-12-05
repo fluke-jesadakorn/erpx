@@ -1,5 +1,6 @@
 import {journalLineCountSql} from './finance-read-tail-r43-sql';
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_JOURNALS_BENEFITS_SHARE} from './native-finance-lock';
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -7,7 +8,7 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/co
 import {assertBenefitPeoplePackageObligationSources,benefitPayrollSettlementSources as people} from "@erpx/people-payroll-server/public/benefits-package-obligations";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
-export async function lockBenefitFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE finance_journals,finance_journal_lines,finance_charts,finance_book_postings,finance_book_rules IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockBenefitFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_JOURNALS_BENEFITS_SHARE, [], database));sources.set(database,companyId);}
 /** Benefits delivers its exact immutable input to Payroll. It neither owns
  * unrelated payroll/payments nor requires a new Payroll or Finance purchase. */
 export async function benefitFinancePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){

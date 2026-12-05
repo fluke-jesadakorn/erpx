@@ -5,6 +5,7 @@ import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native
 import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_REPORT_REVISION, FINANCE_RD_REPORT_PROFILE, FINANCE_RD_REPORT_PACKAGE_LIST, FINANCE_RD_REPORT_CLOSING_LIST, FINANCE_RD_REPORT_ACCOUNT_LIST, FINANCE_RD_REPORT_STATEMENT_HISTORY, FINANCE_RD_REPORT_PREVIOUS_PACKAGE, FINANCE_RD_REPORT_NEXT_EDITION, FINANCE_RD_REPORT_CHART, FINANCE_RD_REPORT_CHART_EXISTS, FINANCE_RD_REPORT_EXISTING_CLOSING, FINANCE_RD_REPORT_PERIOD, FINANCE_RD_REPORT_PACKAGE, FINANCE_RD_REPORT_YEAR_CLOSING, FINANCE_RD_REPORT_EQUITY_ACCOUNT } from './native-finance-read';
 import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import "server-only";
+import {nativeFinanceLockEffect,FINANCE_LOCK_REPORTING_REVISIONS_ROWU} from './native-finance-lock';
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -23,7 +24,7 @@ export { statementPackageSchema, reportingDecisionSchema, yearClosingSchema, typ
 async function revision(db: SqlDatabase, chartId: string) { return Number(await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REPORT_REVISION, [chartId], db, 'revision') ?? 0); }
 function sourceGuards(db: SqlDatabase, actor: WorkContext, key: string, chartId: string, profileId: string, profileVersion: number, sourceRevision: number): SqlStatement[] {
     return [
-        db.prepare("SELECT chart_id FROM finance_reporting_revisions WHERE chart_id=? FOR UPDATE").bind(chartId),
+        nativeFinanceLockEffect(FINANCE_LOCK_REPORTING_REVISIONS_ROWU, [chartId], db),
         assertion(db, key, "reporting-revision", "EXISTS(SELECT 1 FROM finance_reporting_revisions WHERE chart_id=? AND revision=?)", [chartId, sourceRevision]),
         assertion(db, key, "reporting-profile", "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND statutory_chart_id=? AND status='approved' AND version=?)", [profileId, actor.companyId, chartId, profileVersion]),
     ];

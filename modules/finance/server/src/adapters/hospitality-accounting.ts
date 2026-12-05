@@ -1,4 +1,5 @@
 import 'server-only';
+import {nativeFinanceLockEffect,FINANCE_LOCK_CHARTS_THB_ROWS,FINANCE_LOCK_ACCOUNTS_ID_ROWS,FINANCE_LOCK_ACCOUNTS_CODE_ROWS} from './native-finance-lock';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { pmsAccountKeys, type Snapshot } from "@erpx/pms-server/public/rules/pms-model";
@@ -17,7 +18,7 @@ const schema = z.object({
 /** Called inside the PMS owner transaction; approval remains a separate command. */
 export async function preparePmsAccounting(db: SqlDatabase, actor: WorkContext, s: Snapshot, input: unknown) {
   const v = schema.parse(input);
-  if (!await db.prepare("SELECT id FROM finance_charts WHERE id=? AND company_id=? AND base_currency='THB' AND status='active' FOR SHARE").bind(v.chartId,actor.companyId).first())
+  if (!await nativeFinanceLockEffect(FINANCE_LOCK_CHARTS_THB_ROWS, [v.chartId,actor.companyId], db).first())
     throw new ApiError(422,'PMS_CHART_INVALID',"Select this company's active THB chart.");
   if (Object.keys(v.accounts).some(k => !pmsAccountKeys.includes(k as typeof pmsAccountKeys[number])))
     throw new ApiError(422,'PMS_ACCOUNT_INVALID','Choose known PMS account categories.');
@@ -25,10 +26,7 @@ export async function preparePmsAccounting(db: SqlDatabase, actor: WorkContext, 
   for (const key of pmsAccountKeys) {
     const category = pmsAccountCategory(key), code = pmsAccountCode(key);
     const selected = v.accounts[key];
-    const existing = await db.prepare(selected
-      ? "SELECT id,category,currency,status FROM finance_accounts WHERE id=? AND chart_id=? AND company_id=? FOR SHARE"
-      : "SELECT id,category,currency,status FROM finance_accounts WHERE code=? AND chart_id=? AND company_id=? FOR SHARE")
-      .bind(selected || code,v.chartId,actor.companyId).first<{id:string;category:string;currency:string;status:string}>();
+    const existing = await nativeFinanceLockEffect(selected?FINANCE_LOCK_ACCOUNTS_ID_ROWS:FINANCE_LOCK_ACCOUNTS_CODE_ROWS, [selected || code,v.chartId,actor.companyId], db).first<{id:string;category:string;currency:string;status:string}>();
     if (selected || existing) {
       if (!existing || existing.category !== category || existing.currency !== 'THB' || existing.status !== 'active')
         throw new ApiError(422,'PMS_ACCOUNT_INVALID',`Review the ${key} mapping in Finance; its category and currency must match.`);

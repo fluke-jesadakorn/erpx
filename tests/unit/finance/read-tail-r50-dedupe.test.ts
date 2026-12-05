@@ -51,8 +51,8 @@ describe('Finance read-tail r50 Rank2 payment-slip checksum guards', () => {
     expect(count(comm, 'paymentSlipChecksumGuardSql(')).toBe(2);
     expect(count(comm, 'paymentSlipChecksumGuardSql(filesSnapshotSources().commerce_facts_attachments_used_join,filesSnapshotSources().commerce_facts_attachments_proposed_join)')).toBe(2);
     expect(comm).not.toContain('`NOT EXISTS(SELECT 1 FROM finance_payments p ${filesSnapshotSources()');
-    expect(comm).toContain("SELECT id FROM finance_invoices WHERE id=? FOR UPDATE");
-    expect(comm).toContain("SELECT id FROM finance_parties WHERE id=? AND company_id=? FOR UPDATE");
+    expect(comm).toContain('FINANCE_LOCK_INVOICE_ROWU');
+    expect(comm).toContain('FINANCE_LOCK_PARTIES_ROWU');
     expect(comm).toContain('nativeFinanceOwnerWriteSystem(db');
   });
 });
@@ -87,7 +87,7 @@ describe('Finance read-tail r50 Rank4 reporting table-by-id reads', () => {
     expect(count(rep, "tableByIdSql('finance_year_closings')")).toBe(1);
     expect(rep).not.toContain('"SELECT * FROM finance_statement_packages WHERE id=? AND company_id=?"');
     expect(rep).not.toContain('"SELECT * FROM finance_year_closings WHERE id=? AND company_id=?"');
-    expect(rep).toContain('SELECT chart_id FROM finance_reporting_revisions WHERE chart_id=? FOR UPDATE');
+    expect(rep).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
   });
 });
 
@@ -118,7 +118,7 @@ describe('Finance read-tail r50 helper definitions and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1812);
   });
 });

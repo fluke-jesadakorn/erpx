@@ -4,6 +4,7 @@ import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import { FINANCE_RECEIPT_IMAGE_SQL } from "./finance-tail-dedupe-sql";
 import { COMMAND_RECEIPT_RECORD_IMAGE_SQL } from './finance-read-tail-r15-sql';
 import 'server-only';
+import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
 import { POSTING_FINANCE_PERIODS_SQL, POSTING_COMPANY_FX_RATES_SQL, POSTING_COMPANY_MONEY_IMAGE_SQL } from "./posting-prerequisites-dedupe-sql";
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -35,7 +36,7 @@ import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/com
 
 type Kind='chart'|'account'|'period'|'rate';
 const operations={chart:'finance.chart.create',account:'finance.account.create',period:'finance.period.create',rate:'money.rate.confirm'} as const;
-const writerTables={chart:'finance_charts',account:'finance_accounts',period:'finance_periods',rate:'company_fx_rates'} as const;
+const writerLocks={chart:FINANCE_LOCK_WRITER_CHART_SRE,account:FINANCE_LOCK_WRITER_ACCOUNT_SRE,period:FINANCE_LOCK_WRITER_PERIOD_SRE,rate:FINANCE_LOCK_WRITER_RATE_SRE} as const;
 const capabilities=['people.directory','people.expenses'] as const;
 type Request={expectedVersion:0;contextKey:string;input:unknown};
 type Native={id:string;source:string};
@@ -52,9 +53,9 @@ async function authority(database:SqlDatabase,actor:WorkContext,permission:'fina
 }
 async function leases(database:SqlDatabase,companyId:string,kind?:Kind,confirmation=false){
  const purchase=companyPurchaseReadLocks(database,companyId);
- if(kind||confirmation){await lockPackageSettlementSources(database);await database.prepare('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE').run();if(kind)await database.prepare(`LOCK TABLE ${writerTables[kind]} IN SHARE ROW EXCLUSIVE MODE`).run();}else await database.batch([purchase[0]]);
+ if(kind||confirmation){await lockPackageSettlementSources(database);await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));if(kind)await database.batch(await nativeFinanceLock(writerLocks[kind], [], database));}else await database.batch([purchase[0]]);
  await database.batch(expensePostingPrerequisiteSourceLocks(database));
- await database.prepare('LOCK TABLE finance_charts,finance_accounts,finance_periods,company_money_settings,company_currency_scales,company_fx_rates IN SHARE MODE').run();
+ await database.batch(await nativeFinanceLock(FINANCE_LOCK_CHARTS_SETTINGS_SHARE, [], database));
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);if(kind)await database.batch(purchase.slice(1));
 }
 async function references(database:SqlDatabase,actor:WorkContext){

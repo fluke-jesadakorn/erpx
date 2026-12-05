@@ -16,6 +16,7 @@ import { createRefunds } from '@erpx/finance-server/application/refunds';
 import { refundApprovalSchema, refundInstructionSchema, refundExportSchema, refundConfirmationSchema, refundExceptionSchema, type Row } from '@erpx/finance-server/domain/refunds';
 import { financeRefundProofFacts } from '@erpx/files-server/public/finance-refund-proof-sources';
 import 'server-only';
+import {nativeFinanceLockEffect,FINANCE_LOCK_REFUND_OBLIGATIONS_ROWU} from './native-finance-lock';
 import { nativeRefundNotification } from "./native-refund-notification";
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
@@ -89,7 +90,7 @@ function refundService(provided?:SqlDatabase,presentation?:{historyOnly:boolean;
             const journal = journals.get(journalPlan.result.id)!, fxJournal = fxJournalPlan ? journals.get(fxJournalPlan.result.id)! : null, snapshot = { statement: stagedMoney! }, attachmentBinding = proofBinding;
             return nativeFinanceCommandCommit(write, actor, key, 'finance.refund.confirm', input, id, input.expectedVersion + 1, { id, status: 'confirmed', version: input.expectedVersion + 1, paymentId, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, baseCarryingMinor: carrying, cashBaseMinor: cashBase, realizedFxMinor: gain - loss, bankTransactionId: input.bankTransactionId }, [
                 ...(attachmentBinding?.guards ?? []),
-                write.prepare('SELECT id FROM finance_refund_obligations WHERE id=? AND company_id=? FOR UPDATE').bind(owner.id, actor.companyId),
+                nativeFinanceLockEffect(FINANCE_LOCK_REFUND_OBLIGATIONS_ROWU, [owner.id,actor.companyId], write),
                 nativeFinanceGuard(FINANCE_GUARD_REFUND_INSTRUCTION_EXPORTED,key,'instruction',[id,actor.companyId,input.expectedVersion]),
                 nativeFinanceGuard(FINANCE_GUARD_REFUND_OBLIGATION_APPROVED_FLOOR,key,'obligation',[owner.id,actor.companyId,owner.version,amount]),
                 ...(foreignSource ? [refundForeignCreditGuard(write, key, owner.id, sourceBase)] : []),

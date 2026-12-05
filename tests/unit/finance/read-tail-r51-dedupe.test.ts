@@ -99,8 +99,8 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     expect(read('finance-instruments.ts')).toContain('FINANCE_GUARD_INSTRUMENT_RUN_DRAFT');
     expect(read('finance-instruments.ts')).not.toContain("versionStatusGuardSql('finance_instrument_runs'");
     expect(read('advisory-lock-dedupe-sql.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
-    expect(read('pos-core-facts.ts')).toContain('FOR SHARE');
-    expect(read('commerce-facts.ts')).toContain('FOR UPDATE');
+    expect(read('pos-core-facts.ts')).toContain('FINANCE_LOCK_PERIODS_OPEN_DATES_ROWS');
+    expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
     expect(read('finance-tax-register.ts')).toContain('SELECT');
     expect(readRepo('modules/collaboration/server/src/adapters/native-finance-billing-corrections.ts')).toContain('Native-owned finance billing correction statements.');
   });
@@ -123,7 +123,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1805);
   });
 });

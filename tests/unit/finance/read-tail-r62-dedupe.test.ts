@@ -99,7 +99,7 @@ describe('Finance read-tail r62 protected families and retirement', () => {
     const r61 = read('finance-read-tail-r61-sql.ts');
     expect(count(r61, 'SELECT ')).toBe(1);
     expect(r61).toContain('`SELECT primary_chart_id FROM finance_book_rules WHERE ${tail}`');
-    expect(read('supplier-payment-money.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
     expect(read('payroll-other-remittance-facts.ts')).toContain('LOCK TABLE finance_charts IN SHARE MODE');
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     expect(read('finance-tax-register.ts')).toContain('finance_vat_corrections');
@@ -137,9 +137,9 @@ describe('Finance read-tail r62 protected families and retirement', () => {
     walk(srcRoot);
     // 2 head literals collapse into one renderer (-2 literals, +1 declaration: 1704 -> 1703).
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(1321);
-    expect(total).toBe(1321);
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
+    expect(total).toBe(1288);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1704);
   });
 });

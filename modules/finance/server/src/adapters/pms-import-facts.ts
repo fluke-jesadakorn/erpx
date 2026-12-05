@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFinanceLockEffect,FINANCE_LOCK_PARTIES_ROWS,FINANCE_LOCK_JOURNALS_ROWS,FINANCE_LOCK_INVOICES_ROWS} from './native-finance-lock';
 import { financePmsImport } from '@erpx/collaboration-server/public/native/native-finance-pms-import';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function pmsImportFinanceFacts(db: SqlDatabase) {
@@ -6,13 +7,13 @@ export function pmsImportFinanceFacts(db: SqlDatabase) {
         customer: (facts: {
             partyId: string | undefined;
             companyId: string;
-        }) => db.prepare("SELECT 1 FROM finance_parties WHERE id=? AND company_id=? AND kind='customer' AND currency='THB' AND status='active' FOR SHARE").bind(facts.partyId, facts.companyId).first(),
+        }) => nativeFinanceLockEffect(FINANCE_LOCK_PARTIES_ROWS, [facts.partyId,facts.companyId], db).first(),
         openingJournal: (facts: {
             journalId: string;
             companyId: string;
             chartId: string;
             businessDate: string;
-        }) => db.prepare(`SELECT id FROM finance_journals WHERE id=? AND company_id=? AND chart_id=? AND status='posted' AND is_opening=1 AND entry_date=? AND posted_by IS NOT NULL AND NOT iam_same_person(created_by,posted_by,company_id) FOR SHARE`).bind(facts.journalId, facts.companyId, facts.chartId, facts.businessDate).first(),
+        }) => nativeFinanceLockEffect(FINANCE_LOCK_JOURNALS_ROWS, [facts.journalId,facts.companyId,facts.chartId,facts.businessDate], db).first(),
         openingInvoice: (facts: {
             openingInvoiceId: string;
             companyId: string;
@@ -21,8 +22,7 @@ export function pmsImportFinanceFacts(db: SqlDatabase) {
             due2: number;
             receivable: string;
             partyId: string;
-        }) => db.prepare(`SELECT 1 FROM finance_invoices WHERE id=? AND company_id=? AND journal_id=? AND source_type='opening_import'
-      AND status='posted' AND outstanding_minor=? AND total_minor=? AND currency='THB' AND debit_account_id=? AND party_id=? FOR SHARE`).bind(facts.openingInvoiceId, facts.companyId, facts.journalId, facts.due, facts.due2, facts.receivable, facts.partyId).first(),
+        }) => nativeFinanceLockEffect(FINANCE_LOCK_INVOICES_ROWS, [facts.openingInvoiceId,facts.companyId,facts.journalId,facts.due,facts.due2,facts.receivable,facts.partyId], db).first(),
         receivableSchedules: (facts: {
             companyId: string;
             journalId: string;

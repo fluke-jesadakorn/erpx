@@ -1,4 +1,5 @@
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_MONEY_PEOPLE_SHARE} from './native-finance-lock';
 import {payrollOtherRemittanceObligationFacts} from '@erpx/finance-server/adapters/payroll-other-remittance-obligations';
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -7,7 +8,7 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/co
 import {assertPeoplePackageObligationSources,peoplePackageSettlementSources as people} from "@erpx/people-payroll-server/public/package-obligations";
 import {peopleRunsCteSql,peoplePostingsCteSql,payrollUnpostedFactSql,netPayableFactSql,statutoryLiabilityFactSql,statutoryLateralSql,secondaryJournalFactSql} from './finance-read-tail-r23-sql';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockPeopleFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE money_transaction_snapshots,finance_journals,finance_journal_lines,finance_accounts,finance_charts,finance_bank_transactions,finance_bank_statements,finance_expenses,expense_payment_drafts,finance_invoices,finance_payments,finance_allocations,finance_book_postings,finance_book_rules,finance_book_account_mappings IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockPeopleFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_MONEY_PEOPLE_SHARE, [], database));sources.set(database,companyId);}
 /** Only actual People money sources are inspected. Delivered reviewed Time/OT
  * has no payable itself; later Payroll settlement stays with that owner and
  * cannot force buying Payroll to end Workforce. No arbitrary source label can

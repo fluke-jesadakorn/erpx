@@ -3,6 +3,7 @@ import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import { financePostingGuard, financeReferenceOptions, type Lane4Actor } from './native-lane-4/client';
 import { nativePmsFinanceFacts } from '@erpx/collaboration-server/public/native/native-pms-finance-facts';
 import "server-only";
+import {nativeFinanceLockEffect,FINANCE_LOCK_PERIODS_OPEN_ROWS,FINANCE_LOCK_ACCOUNTS_CATEGORY_ROWS,FINANCE_LOCK_BANK_TRANSACTIONS_B_ROWU} from './native-finance-lock';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 const query = async <T>(db: SqlDatabase, sql: string, ...values: unknown[]) => (await db
     .prepare(sql)
@@ -84,9 +85,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             companyId: string;
             chartId: string;
             currency: string;
-        }) => db.prepare("SELECT category FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND currency=? AND status='active' FOR SHARE").bind(facts.id, facts.companyId, facts.chartId, facts.currency).first<{
-            category: string;
-        }>(),
+        }) => nativeFinanceLockEffect(FINANCE_LOCK_ACCOUNTS_CATEGORY_ROWS, [facts.id,facts.companyId,facts.chartId,facts.currency], db).first<{category:string}>(),
         readFinanceAccounts3: (facts: {
             account: string;
             companyId: string;
@@ -103,9 +102,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
             companyId: string;
             date: string;
             date2: string;
-        }) => query<{
-            id: string;
-        }>(db, "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=? FOR SHARE", facts.companyId, facts.date, facts.date2),
+        }) => nativeFinanceLockEffect(FINANCE_LOCK_PERIODS_OPEN_ROWS, [facts.companyId,facts.date,facts.date2], db).raw<{id:string}>(),
         insertFinanceParties: (facts: {
             party: string;
             companyId: string;
@@ -185,8 +182,7 @@ export function pmsFinanceFacts(db: SqlDatabase, actor: Lane4Actor = {}) {
         updateFinanceBankTransactions: (facts: {
             bankTransactionId: string;
             companyId: string;
-        }) => db.prepare(`SELECT t.*,b.bank_account FROM finance_bank_transactions t JOIN finance_bank_statements b ON b.id=t.statement_id
-          WHERE t.id=? AND t.company_id=? FOR UPDATE OF t`).bind(facts.bankTransactionId, facts.companyId).first<{
+        }) => nativeFinanceLockEffect(FINANCE_LOCK_BANK_TRANSACTIONS_B_ROWU, [facts.bankTransactionId,facts.companyId], db).first<{
             id: string;
             version: number;
             match_status: string;

@@ -1,4 +1,4 @@
-import { tableByIdSql } from './finance-read-tail-r49-sql';
+import {nativeFinanceLockEffect,FINANCE_LOCK_BOOK_RULES_ROWU} from './native-finance-lock';
 import { withFinancePurchasedRead, withFinancePurchasedCommand, withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { FINANCE_RD_BOOK_OPENING_BALANCES, FINANCE_RD_BOOK_SOURCE_POSTED_SINCE, FINANCE_RD_BOOK_SECONDARY_RULE_ACTIVE, FINANCE_RD_BOOK_POSTED_CHART, FINANCE_RD_BOOK_WORKSPACE_RULES, FINANCE_RD_BOOK_WORKSPACE_MAPPINGS, FINANCE_RD_BOOK_WORKSPACE_DEFINITIONS, FINANCE_RD_BOOK_WORKSPACE_VALUES, FINANCE_RD_BOOK_ACTIVE_CHARTS, FINANCE_RD_BOOK_WORKSPACE_ACCOUNTS, FINANCE_RD_BOOK_CHART_PAIR, FINANCE_RD_BOOK_CHAIN, FINANCE_RD_BOOK_PRIMARY_CHART_BY_RULE, FINANCE_RD_BOOK_OPEN_PERIOD, FINANCE_RD_BOOK_ACCOUNTS, FINANCE_RD_BOOK_MAPPING_CHANGED, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst } from './native-finance-read';
@@ -52,11 +52,7 @@ async function commandReplay<Result=Record<string,unknown>>(
       )
     : null;
 }
-function nativeBookReview(db:SqlDatabase):BookReviewRepository{return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),opening:(companyId,chartId,date)=>opening(db,companyId,chartId,date),rule:async(actor,id)=>db
-      .prepare(
-        tableByIdSql('finance_book_rules') + ' FOR UPDATE',
-      )
-      .bind(id, actor.companyId)
+function nativeBookReview(db:SqlDatabase):BookReviewRepository{return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),opening:(companyId,chartId,date)=>opening(db,companyId,chartId,date),rule:async(actor,id)=>nativeFinanceLockEffect(FINANCE_LOCK_BOOK_RULES_ROWU, [id, actor.companyId], db)
       .first<{
         status: string;
         version: number;

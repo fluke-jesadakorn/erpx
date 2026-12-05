@@ -10,6 +10,7 @@ import {financeAiExpenseUsageSql,financeAiExpenseMonthlyReservationsSql,financeA
 import {financeAiRequestUsageSql} from '@erpx/workflow-server/public/finance-ai-request-sources';
 import {aiRequestQuotaLock} from "@erpx/agent-server/public/ai-quota";
 import "server-only";
+import {nativeFinanceLockEffect,FINANCE_LOCK_AI_POLICIES_ROWU} from './native-finance-lock';
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { financeAiDate } from "@erpx/finance-ui/lib/finance-ai";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -65,7 +66,7 @@ reserve:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,prov
   const usage=[usageId, id, actor.companyId, actor.userId, month, businessDate, now + 15 * 60000, now];
   const event=[crypto.randomUUID(), actor.companyId, id, old ? "retry" : "prepare", actor.userId, key, JSON.stringify({ sourceHash: snapshot.hash, sourceVersion: snapshot.version, policyVersion: policy.version, provider: provider, usageId }), now];
   return nativeFinanceCommit(db, actor, key, operation, input, input.sourceId, snapshot.version, { id, state: "queued" }, old ? 'collab_ai_reserve_retry' : 'collab_ai_reserve_new', old ? [queuedActor, usageId, now, id, ...usage, ...event] : [id, actor.companyId, input.kind, input.sourceId, snapshot.version, snapshot.hash, JSON.stringify(snapshot), JSON.stringify(snapshot.input), snapshot.companyRevision, policy.version, JSON.stringify(provider), queuedActor, usageId, now, now, ...usage, ...event], [
-    db.prepare("SELECT company_id FROM finance_ai_policies WHERE company_id=? FOR UPDATE").bind(actor.companyId), aiRequestQuotaLock(db,actor.companyId),
+    nativeFinanceLockEffect(FINANCE_LOCK_AI_POLICIES_ROWU, [actor.companyId], db), aiRequestQuotaLock(db,actor.companyId),
     ...productionFeatureGuard(db, key, actor.companyId, "finance"), policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider),
     assertion(db, key, "finance-ai-source", `${financeRevisionSql}=?`, [actor.companyId, snapshot.companyRevision]),
     assertion(db, key, "finance-ai-budget", `${financeAiQuotaSql}<${financeAiCompanyAllowanceSql} AND (SELECT count(*) FROM (SELECT company_id,business_date FROM finance_ai_usage UNION ALL ${financeAiExpenseDailyReservationsSql(financePolicyTimezoneSql)}) reservations WHERE company_id=? AND business_date=?)<? AND (SELECT count(*) FROM (SELECT company_id,month FROM finance_ai_usage UNION ALL ${financeAiExpenseMonthlyReservationsSql}) reservations WHERE company_id=? AND month=?)<? AND (SELECT count(*) FROM finance_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)<2`, [actor.companyId, month, actor.companyId, actor.companyId, businessDate, policy.daily_limit, actor.companyId, month, policy.monthly_limit, actor.companyId, now]),

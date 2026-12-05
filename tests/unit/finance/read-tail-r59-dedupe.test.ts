@@ -78,7 +78,7 @@ describe('Finance read-tail r59 protected families and retirement', () => {
     expect(count(r56, 'SELECT ')).toBe(3);
     expect(count(read('finance-read-tail-r57-sql.ts'), 'SELECT ')).toBe(4);
     expect(count(read('finance-read-tail-r58-sql.ts'), 'SELECT ')).toBe(2);
-    expect(read('supplier-payment-money.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
     expect(read('payroll-other-remittance-facts.ts')).toContain('LOCK TABLE finance_charts IN SHARE MODE');
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     expect(read('finance-tax-register.ts')).toContain('finance_vat_corrections');
@@ -114,7 +114,7 @@ describe('Finance read-tail r59 protected families and retirement', () => {
     walk(srcRoot);
     // 2 head literals collapse into one renderer (-2 literals, +1 declaration: 1708 -> 1707); r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1708);
   });
 });

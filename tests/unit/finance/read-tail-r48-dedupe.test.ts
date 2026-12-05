@@ -113,7 +113,7 @@ describe('Finance read-tail r48 Rank3 acquisition reads and guards', () => {
 describe('Finance read-tail r48 protected families and retirement', () => {
   test('leaves locks, tax, advisory, native, expansion unions and prior helpers alone', () => {
     expect(read('sales.ts')).toContain('FOR SHARE');
-    expect(read('finance-reporting.ts')).toContain('FOR UPDATE');
+    expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
     expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
     expect(read('finance-tax-register.ts')).toContain('finance_current_tax_entries');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
@@ -141,7 +141,7 @@ describe('Finance read-tail r48 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Ten inline SELECTs collapse into three r48 helpers (-7: 1851 -> 1844); r49 collapses 36 more into four helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1844);
   });
 });

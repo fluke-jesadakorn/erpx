@@ -5,6 +5,7 @@ import {posFinanceRecordSourceImages,posFinanceRecordSourceReadLocks} from '@erp
 import {pmsFinanceRecordSourceImages,pmsFinanceRecordSourceReadLocks} from '@erpx/pms-server/public/finance-record-sources';
 import {payrollFinanceRecordSourceImages,payrollFinanceRecordSourceReadLocks} from '@erpx/people-payroll-server/public/finance-record-sources';
 import {financeSourceDocumentReadLeases} from '@erpx/finance-server/adapters/document-purchases';
+import {nativeFinanceLock,FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE,FINANCE_LOCK_RECEIPTS_INVENTORY_SRE} from './native-finance-lock';
 /** Closed actual Finance File owners. Tax identity uses its separately
  * registered original approval/payment/certificate reader. */
 export const financeAttachmentReadTables={
@@ -21,15 +22,15 @@ export function financeAttachmentReadSourceLocks(database:SqlDatabase,companyId:
 /** Closed Manufacturing journal readers only. A pool marker selects this lease
  * path, never authority. Repeat raw marker selection after all leases and at
  * final read; a changed selection fails instead of upgrading/falling back. */
-export function manufacturingInitialStockJournalReadSourceLocks(database:SqlDatabase,companyId:string){return [
- database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),
- database.prepare('LOCK TABLE command_receipts,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves IN SHARE ROW EXCLUSIVE MODE'),
- ...financeAttachmentReadSourceLocks(database,companyId),
+export async function manufacturingInitialStockJournalReadSourceLocks(database:SqlDatabase,companyId:string){return [
+ ...(await nativeFinanceLock(FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE, [], database)),
+ ...(await nativeFinanceLock(FINANCE_LOCK_RECEIPTS_INVENTORY_SRE, [], database)),
+ ...(await financeAttachmentReadSourceLocks(database,companyId)),
 ];}
 
 /** POS Count journals use the same receipt-before-Count writer-safe order. */
-export function serviceInitialStockJournalReadSourceLocks(database:SqlDatabase,companyId:string){return [database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE command_receipts,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves IN SHARE ROW EXCLUSIVE MODE'),...financeAttachmentReadSourceLocks(database,companyId)];}
-export function posInitialStockJournalReadSourceLocks(database:SqlDatabase,companyId:string){return [database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE command_receipts,inventory_counts,inventory_count_lines,inventory_count_lot_lines,inventory_count_decisions,inventory_adjustment_moves IN SHARE ROW EXCLUSIVE MODE'),...financeAttachmentReadSourceLocks(database,companyId)];}
+export async function serviceInitialStockJournalReadSourceLocks(database:SqlDatabase,companyId:string){return [...(await nativeFinanceLock(FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE, [], database)),...(await nativeFinanceLock(FINANCE_LOCK_RECEIPTS_INVENTORY_SRE, [], database)),...(await financeAttachmentReadSourceLocks(database,companyId))];}
+export async function posInitialStockJournalReadSourceLocks(database:SqlDatabase,companyId:string){return [...(await nativeFinanceLock(FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE, [], database)),...(await nativeFinanceLock(FINANCE_LOCK_RECEIPTS_INVENTORY_SRE, [], database)),...(await financeAttachmentReadSourceLocks(database,companyId))];}
 
 const rows=(table:string,predicate:string)=>`(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM ${table} child WHERE ${predicate})`;
 const children:Partial<Record<FinanceAttachmentReadTarget,string>>={

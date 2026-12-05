@@ -1,5 +1,6 @@
 import {journalLineCountSql,journalLineNetSql} from './finance-read-tail-r43-sql';
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_JOURNALS_CALCULATION_SHARE} from './native-finance-lock';
 import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -7,7 +8,7 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/co
 import {assertManufacturingPackageObligationSources,manufacturingPackageSettlementSources as manufacturing} from "@erpx/manufacturing-server/public/package-obligations";
 import {manufacturingFinanceRecordSources} from "@erpx/manufacturing-server/public/finance-record-sources";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};const sources=new WeakMap<SqlDatabase,string>();
-export async function lockManufacturingFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.prepare("LOCK TABLE finance_journals,finance_journal_lines,finance_book_postings,finance_book_rules,finance_book_account_mappings,finance_calculation_runs IN SHARE MODE").run();sources.set(database,companyId);}
+export async function lockManufacturingFinancePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(await nativeFinanceLock(FINANCE_LOCK_JOURNALS_CALCULATION_SHARE, [], database));sources.set(database,companyId);}
 export async function manufacturingFinancePackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
  owner.assertActiveTransaction(database);if(sources.get(database)!==input.companyId)throw Error("MANUFACTURING_FINANCE_PACKAGE_OBLIGATION_SOURCE_REQUIRED");assertManufacturingPackageObligationSources(owner,database,input.companyId);if(input.moduleId!=="finance"||!["manufacturing","manufacturing-mrp"].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error("MANUFACTURING_FINANCE_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
  // Count exact production phase identity and its reviewed secondary projection.

@@ -101,7 +101,7 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
     expect(starter).toContain("'NOT EXISTS(SELECT 1 FROM finance_charts WHERE company_id=?)'");
     // Finance-books keeps its advisory lock; commerce-facts keeps its FOR UPDATE writer.
     expect(read('finance-books.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
-    expect(read('commerce-facts.ts')).toContain("prepare('SELECT id FROM finance_invoices WHERE id=? FOR UPDATE')");
+    expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
     // The AI scan tail keeps its native NOT EXISTS proposal guard inline.
     expect(read('finance-ai.ts')).toContain('NOT EXISTS(SELECT 1 FROM finance_ai_proposals p');
     expect(read('record-presentation.ts')).toContain('detail.invoice.status==="draft"&&detail.invoice.source_type==="standalone"');
@@ -138,7 +138,7 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     const r56 = read('finance-read-tail-r56-sql.ts');
     expect(count(r56, 'SELECT ')).toBe(3);
     expect(r56).toContain('`EXISTS(SELECT 1 FROM finance_bank_transactions t');
-    expect(read('supplier-payment-money.ts')).toContain('LOCK TABLE command_receipts IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
     expect(read('payroll-other-remittance-facts.ts')).toContain('LOCK TABLE finance_charts IN SHARE MODE');
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = [...new Set(CASES.map(c => c.file))].sort();
@@ -172,8 +172,8 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     walk(srcRoot);
     // 12 head literals collapse into four helpers (-12 literals, +4 declarations: 1718 -> 1710); r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703.
     expect(CASES).toHaveLength(8);
-    expect(total).toBe(1321);
-    expect(total).toBe(1321);
+    expect(total).toBe(1288);
+    expect(total).toBe(1288);
     expect(total).toBeLessThan(1718);
   });
 });

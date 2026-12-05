@@ -1,7 +1,7 @@
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
 import { financeReferenceListSql } from './finance-read-tail-r42-sql';
-import { tableByIdSql } from './finance-read-tail-r49-sql';
+import {nativeFinanceLockEffect,FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU} from './native-finance-lock';
 import { bankCashLinesSql } from './finance-read-tail-r39-sql';
 import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
@@ -98,11 +98,7 @@ proposeCommit:async(facts)=>{const {actor,key,op,input,id,source,now,allocations
       ...(await Promise.all(allocations.map(a=>nativeFinanceBankAutomation(write, actor.companyId).matchAllocationInsert([a.id,id,a.bankId,a.lineId,a.amount,now])))),
     ],
   );},
-group:async(actor,id)=>write
-      .prepare(
-        tableByIdSql('finance_bank_match_groups') + ' FOR UPDATE',
-      )
-      .bind(id, actor.companyId)
+group:async(actor,id)=>nativeFinanceLockEffect(FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU, [id, actor.companyId], write)
       .first<{
         version: number;
         status: string;

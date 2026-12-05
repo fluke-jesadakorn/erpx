@@ -1,5 +1,6 @@
 import {childBillingRunExistsSql} from './finance-read-tail-r43-sql';
 import "server-only";
+import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SHARE,FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE,FINANCE_LOCK_PACKAGE_OBLIGATIONS_SHARE} from './native-finance-lock';
 import {nativeFieldFinanceSourceReadLocks} from "@erpx/field-service-server/public/finance-record-sources";
 import {serviceNoChargeTerminalPredicate} from "@erpx/finance-server/adapters/service-no-charge-sources";
 import {controlledPaymentStatementSettled} from "@erpx/finance-server/adapters/bank-statement-settlement";
@@ -67,17 +68,15 @@ const advanced: readonly Source[] = [
   ["finance_group_report_editions", "r.status='draft'"],
 ];
 const sources = new WeakMap<SqlDatabase, string>();
-const joinedTables = ["finance_accounts", "finance_charts", "finance_allocations", "finance_financial_events", "finance_journal_lines", "finance_supplier_instructions", "finance_revenue_obligations", "finance_withholding_remittance_items", "finance_withholding_remittances", "finance_ownership_interests", "finance_acquisitions", "finance_group_entities", "finance_intercompany_transactions", "finance_intercompany_document_pairs", "finance_consolidation_runs", "finance_consolidation_eliminations", "finance_ai_policies", "finance_ai_usage"];
 
 /** Acquire before any owner read/snapshot, including tables currently empty.
  * A naked transaction or an earlier serializable snapshot cannot mint this port. */
 export async function lockFinancePackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  const tables = [...new Set([...core, ...advanced].map(([table]) => table).concat(joinedTables))].sort();
-  await database.prepare("LOCK TABLE command_receipts IN SHARE MODE").run();
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SHARE, [], database));
   await database.batch(nativeFieldFinanceSourceReadLocks(database));
-  await database.prepare("LOCK TABLE money_transaction_snapshots IN SHARE MODE").run();
-  await database.prepare(`LOCK TABLE ${tables.join(",")} IN SHARE MODE`).run();
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_MONEY_SNAPSHOTS_SHARE, [], database));
+  await database.batch(await nativeFinanceLock(FINANCE_LOCK_PACKAGE_OBLIGATIONS_SHARE, [], database));
   
   sources.set(database, companyId);
 }
