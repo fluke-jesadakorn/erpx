@@ -21,15 +21,12 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
             return assertion(db, key, step, `EXISTS(${socialPostByIdPredicate(`p.version=? AND p.state='published' AND ${sourceAccessSql()}`)})`, [id, company_id, version, user, now, now2]);
         },
         async selectedComments(id: string, ids: string[]) {
-            return db
-                .prepare(`SELECT id,body,author_name,version FROM social_comments WHERE post_id=? AND state='published' AND id IN (${ids.map(() => "?").join(",")}) ORDER BY id`)
-                .bind(id, ...ids)
-                .all<{
+            return nativeOwnerReadAll<{
                 id: string;
                 body: string;
                 author_name: string;
                 version: number;
-            }>();
+            }>(db, 'system', 'social_source_selected_comments', [id, JSON.stringify(ids)]);
         } };
     return createSocialSourceApplication({ repository, clock: { now: () => Date.now() }, sha256 });
 }

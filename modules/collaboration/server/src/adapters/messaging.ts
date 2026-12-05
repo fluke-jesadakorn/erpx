@@ -71,15 +71,10 @@ function application(db: SqlDatabase, actor: WorkContext) {
         }, removeChannelMembers(id: string, members: string[]) {
             return write('msg_remove_channel_members', [id, ...members], `msg-remove-channel-members:${id}:${members.length}`);
         }, async unboundFiles(roomId: string, userId: string, files: string[]) {
-            return db
-                .prepare(`SELECT id,attachment_set_id FROM messaging_files
-           WHERE room_id=? AND created_by=? AND message_id IS NULL
-             AND id IN (${files.map(() => "?").join(",")})`)
-                .bind(roomId, userId, ...files)
-                .all<{
+            return nativeOwnerReadAll<{
                 id: string;
                 attachment_set_id: string | null;
-            }>();
+            }>(db, 'system', 'messaging_unbound_files', [roomId, userId, JSON.stringify(files)]);
         }, guardFile(key: string, value: string, file: string, roomId: string, userId: string) {
             return nativeCollaborationGuard(db, 'system', 'messaging_file_guard', key, value, [file, roomId, userId]);
         }, advanceRoom(roomId: string, hasBinding: boolean) {

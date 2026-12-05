@@ -15,6 +15,7 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {workSocialAttachmentSourceImage} from '@erpx/collaboration-server/adapters/work-social-purchases';
+import {COLLABORATION_LOCK_MESSAGING_ATTACHMENT_AUDIENCE,COLLABORATION_LOCK_SOCIAL_ATTACHMENT_SOURCES,nativeCollaborationLock} from './native-collaboration-lock';
 const identity=(actor:WorkContext)=>JSON.stringify([actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.email,actor.assignmentId,actor.role,actor.scope,actor.assignmentScope,actor.modules,actor.authority??null,actor.iam??null]);
 function changed(){return new ApiError(409,'SOCIAL_FILE_READ_CHANGED','The private conversation file, its native source or current authority changed during its read.');}
 export function isSocialAttachmentReadTarget(type:string):type is 'social_draft'|'social_post'{return type==='social_draft'||type==='social_post';}
@@ -22,7 +23,8 @@ async function leases(database:SqlDatabase,companyId:string){
  // Existing enabled command owners take a Company advisory before native
  // writes. The global settlement fence comes FIRST, excluding that lock cycle.
  await lockPackageSettlementSources(database);await lockWorkOperationsSettlementSources(database);
- await database.batch([database.prepare('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements IN SHARE ROW EXCLUSIVE MODE'),database.prepare('LOCK TABLE messaging_teams,messaging_team_members IN SHARE ROW EXCLUSIVE MODE'),projectSocialAttachmentSourceReadLocks(database),socialPmsAttachmentSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+ const social=await nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_SOCIAL_ATTACHMENT_SOURCES),audience=await nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_ATTACHMENT_AUDIENCE);
+ await database.batch([social,audience,projectSocialAttachmentSourceReadLocks(database),socialPmsAttachmentSourceReadLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
  await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
 }
 /** Fresh exact-owner read only. Original Files policy runs before any FileStore

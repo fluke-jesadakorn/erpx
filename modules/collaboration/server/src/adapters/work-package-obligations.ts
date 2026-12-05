@@ -8,6 +8,7 @@ import {workCalendarSettlementSources as calendar,lockWorkCalendarSettlementSour
 import {workSocialNativePostPredicate,workSocialUnresolvedPostPredicate,operationalHandoverReceiptPredicate} from '@erpx/collaboration-server/adapters/work-social-source';
 import {socialPostPublishReceipt,socialPostRecipientExists,absentSocialPostGuard,operationsSourceExists,workScopeSourceCte} from './read-tail-sql';
 import {nativeInboxSqlFragment} from './native-inbox-statements';
+import {COLLABORATION_LOCK_WORK_PACKAGE_OBLIGATIONS,nativeCollaborationLock} from './native-collaboration-lock';
 import {projectSocialSourceReadLocks} from '@erpx/projects-server/public/social-purchase-sources';
 import {socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-facts';
 import {messagingFileWithdrawalSources,messagingFileIntakeSources,messagingFileSettlementSourceLocks} from '@erpx/files-server/public/messaging-file-settlements';
@@ -15,7 +16,7 @@ type Input={companyId:string;packageId:string;packageVersion:number;moduleId:str
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockWorkCollaborationPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
  const {database,companyId}=packageSettlementSource(owner,lock);
- await database.prepare('LOCK TABLE social_posts,social_post_sources,social_post_participants,social_handover_acknowledgements,social_post_drafts,social_post_revisions,social_task_origins,social_stories,social_ai_drafts,social_ai_usage,social_agent_replies,handbook_articles,handbook_revisions,handbook_settings,handbook_editors,messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files,inbox_events,inbox_deliveries,staff_notifications,collaboration_action_cards,collaboration_action_events,command_receipts IN SHARE MODE').run();
+ await (await nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_PACKAGE_OBLIGATIONS)).run();
  await lockWorkOperationsSettlementSources(database);await lockWorkCalendarSettlementSources(database);await database.batch([projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database),messagingFileSettlementSourceLocks(database)]);sources.set(database,companyId);
 }
 /** Only native sources prove ownership. A task/project/PMS source belonging to

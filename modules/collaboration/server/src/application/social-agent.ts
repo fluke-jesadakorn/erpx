@@ -46,7 +46,7 @@ export interface SocialAgentRepository<Effect> {
     quotaAllowed(companyId: string, month: string, companyId2: string, month2: string, companyId3: string, month3: string, companyId4: string, companyId5: string, now: number, userId: string, value: number, maxConcurrent: number, maxPerMinute: number): Promise<{
         allowed: number;
     } | null>;
-    lockSocialQuota(value: string): Effect;
+    lockSocialQuota(value: string): Promise<Effect>;
     guardQuota(usageId: string, value: "quota", companyId: string, value2: string, companyId2: string, value3: string, companyId3: string, value4: string, companyId4: string, companyId5: string, now: number, userId: string, value5: number, maxConcurrent: number, maxPerMinute: number): Effect;
     prepareReplyDraft(usageId: string, post_id: string, userId: string, version: number, hash: string, value: string, value2: string, value3: string, now: number, value4: number, value5: string | null): Promise<Effect>;
     reserveUsage(usageId: string, companyId: string, userId: string, value: string, value2: number, now: number): Promise<Effect>;
@@ -160,7 +160,7 @@ export function createSocialAgentApplication<Effect>(ports: SocialAgentPorts<Eff
                 throw new BusinessRuleError(429, "AI_LIMIT", "AI quota or rate limit is exhausted.");
             await ports.writePhase(actor,{phase:"reserve",reservationId:usageId,postId:row.post_id,sourceHash:source.hash,...(configured?{provider:configured.snapshot}:{}),reply:{id:row.id,leaseToken:row.lease_token,actorJson:row.actor_json,ownerType:row.owner_type,ownerId:row.owner_id}},async()=>[
                 ...ports.replyFeatureGuards(usageId, row.company_id),
-                r.lockSocialQuota(`social-ai:${actor.companyId}`),
+                await r.lockSocialQuota(`social-ai:${actor.companyId}`),
                 ...ports.iamMutationGuards(actor, usageId), ports.assignmentGuard(usageId, actor), ports.sourceGuard(usageId, source.post, actor.userId, "source"),
                 ports.aiRequestQuotaLock(actor.companyId),
                 r.guardQuota(usageId, "quota", actor.companyId, new Date(now).toISOString().slice(0, 7), actor.companyId, new Date(now).toISOString().slice(0, 7), actor.companyId, new Date(now).toISOString().slice(0, 7), actor.companyId, actor.companyId, now, actor.userId, now - socialAiLimits.rateWindowMs, socialAiLimits.concurrent, socialAiLimits.perMinute),

@@ -37,7 +37,7 @@ import { collaborationHomeSources as operations } from '@erpx/operations-server/
 import {handoverAcknowledgements} from '@erpx/operations-server/public/handover-acknowledgement-read';
 import {workSocialReadScope,workSocialPresentation} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {withWorkSocialCommand} from '@erpx/collaboration-server/adapters/work-social-purchases';
-import {socialFollowPostExists,socialPostTopicExists,socialCommentTopicExists,socialCommentAncestorStep,socialCommentHead,socialCommentProjection,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
+import {socialFollowPostExists,socialPostTopicExists,socialCommentTopicExists,socialCommentHead,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
 import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 // One column list drives both the qualified comment head and the UNION-arm
 // projections; the head renderer adds the `c.` alias, the projection does not.
@@ -87,18 +87,7 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, prepareAuthorFollow(userId: string, postId: string, now: number) {
             return nativeOwnerWriteDescriptor(db, 'SH_FOLLOW_PREPARE', [userId, postId, now]);
         }, async ancestors(postId: string, ids: string[]) {
-            return db.prepare(`WITH RECURSIVE ancestors AS (
-      SELECT parent.* FROM social_comments child JOIN social_comments parent
-        ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id
-      WHERE child.post_id=? AND child.id IN (${ids.map(() => "?").join(",")}) AND child.state='published'
-      UNION
-      ${socialCommentAncestorStep}
-    )
-    SELECT a.id,a.post_id,a.body,a.author_id,a.author_name,a.created_at,a.mentions_json,a.rich_content_json,
-      a.author_kind,a.parent_comment_id,parent.author_name AS parent_author_name
-    FROM ancestors a LEFT JOIN social_comments parent ON parent.id=a.parent_comment_id AND parent.post_id=a.post_id
-    WHERE a.state='published'`)
-                .bind(postId, ...ids).all<CommentRow>();
+            return nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comment_ancestors', [postId, JSON.stringify(ids)]);
         }, async posts(ids: string[], companyId: string, userId: string, now: number, now2: number, assignmentId: string) {
             return db.prepare(`${purchase.prefix}SELECT p.*,
     CASE WHEN p.audience_kind='team' THEN (SELECT t.name FROM messaging_teams t WHERE t.id=p.audience_id AND t.company_id=p.company_id)
@@ -111,48 +100,22 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
                 audience_count: number;
             }>();
         }, async comments(allowed: string[], commentLimit: number) {
-            return db.prepare(`WITH RECURSIVE ranked AS (
-        SELECT c.*,row_number() OVER(PARTITION BY c.post_id ORDER BY c.created_at DESC,c.id DESC) ordinal
-        FROM social_comments c WHERE c.post_id IN (${allowed.map(() => '?').join(',')}) AND c.state='published'
-      ), selected AS (
-        SELECT * FROM ranked WHERE ordinal<=?
-      ), ancestors AS (
-        SELECT parent.* FROM selected child JOIN social_comments parent
-          ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id
-        WHERE parent.state='published'
-        UNION
-        ${socialCommentAncestorStep}
-      ), thread_comments AS (
-        ${socialCommentProjection(commentCols,'selected')}
-        UNION
-        ${socialCommentProjection(commentCols,'ancestors')}
-      )
-      ${socialCommentHead(commentColsQ)}
-        parent.author_name AS parent_author_name FROM thread_comments c
-      LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id
-      ORDER BY c.created_at,c.id`)
-                .bind(...allowed, commentLimit).all<CommentRow>();
+            return nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comments_by_posts', [JSON.stringify(allowed), commentLimit]);
         }, async counts(userId: string, userId2: string, allowed: string[]) {
-            return db.prepare(`SELECT p.id,(SELECT count(*) FROM social_comments WHERE post_id=p.id AND state='published') AS commentCount,
-      (SELECT count(*) FROM social_reactions WHERE post_id=p.id) AS appreciationCount,
-      EXISTS(SELECT 1 FROM social_reactions WHERE post_id=p.id AND principal_id=?) AS appreciated,
-      EXISTS(SELECT 1 FROM social_follows WHERE target_type='post' AND target_id=p.id AND principal_id=?) AS followed
-      FROM social_posts p WHERE p.id IN (${allowed.map(() => '?').join(',')})`).bind(userId, userId2, ...allowed)
-                .all<{
+            return nativeOwnerReadAll<{
                 id: string;
                 commentCount: number;
                 appreciationCount: number;
                 appreciated: number;
                 followed: number;
-            }>();
+            }>(db, 'system', 'social_home_post_counts_by_posts', [userId, userId2, JSON.stringify(allowed)]);
         }, async origins(allowed: string[]) {
-            return db.prepare(`SELECT post_id,task_id FROM social_task_origins WHERE post_id IN (${allowed.map(() => '?').join(',')})`).bind(...allowed).all<{
+            return nativeOwnerReadAll<{
                 post_id: string;
                 task_id: string;
-            }>();
+            }>(db, 'system', 'social_home_task_origins_by_posts', [JSON.stringify(allowed)]);
         }, async replies(allowed: string[]) {
-            return db.prepare(`SELECT post_id,id,owner_type,owner_id,state,error,error_code,actor_id,requester_name,attempt,('reply-' || id) AS reply_id FROM social_agent_replies WHERE post_id IN (${allowed.map(() => '?').join(',')}) ORDER BY created_at`).bind(...allowed)
-                .all<{
+            return nativeOwnerReadAll<{
                 post_id: string;
                 id: string;
                 owner_type: "post" | "comment";
@@ -164,15 +127,14 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
                 requester_name: string | null;
                 attempt: number;
                 reply_id: string;
-            }>();
+            }>(db, 'system', 'social_home_replies_by_posts', [JSON.stringify(allowed)]);
         }, async sources(allowed: string[]) {
-            return db.prepare(`SELECT post_id,source_kind,source_id,ordinal FROM social_post_sources WHERE post_id IN (${allowed.map(() => '?').join(',')}) ORDER BY post_id,ordinal`)
-                .bind(...allowed).all<{
+            return nativeOwnerReadAll<{
                 post_id: string;
                 source_kind: PostSource["kind"];
                 source_id: string;
                 ordinal: number;
-            }>();
+            }>(db, 'system', 'social_home_sources_by_posts', [JSON.stringify(allowed)]);
         }, async feedIds(companyId: string, userId: string, now: number, now2: number, assignmentId: string, branchId: string | null, branchId2: string | null, value: string | null, value2: string | null, value3: number, value4: number, value5: string, value6: 0 | 1, userId2: string, value7: string | null, value8: string | null, value9: string | null, value10: string | null, value11: string | null, value12: "update" | "plan" | "blocker" | "handover" | "announcement" | null, value13: "update" | "plan" | "blocker" | "handover" | "announcement" | null, value14: string | null, value15: string | null, value16: "conversations" | "milestones" | null, value17: "conversations" | "milestones" | null, value18: "conversations" | "milestones" | null, limit: number) {
             return db
                 .prepare(`${purchase.prefix}${socialPostIdHead(`p.company_id=? AND p.state='published' AND p.linked_module IS NULL AND ${sourceAccessSql("p", "?::text")} AND ${purchase.where} AND (?::text IS NULL OR p.branch_id=? OR p.branch_id IS NULL) AND (?::text IS NULL OR p.branch_id=?) AND (p.created_at<? OR (p.created_at=? AND p.id<?)) AND (?=0 OR ${socialFollowPostExists("'post'",'p.id')}) AND (?::text IS NULL OR ${socialPostTopicExists('?')} OR ${socialCommentTopicExists('?')})

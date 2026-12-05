@@ -566,6 +566,16 @@ pub fn plan_values_statement(
         "social_home_comment_upload_guard" => "EXISTS(SELECT 1 FROM social_post_drafts WHERE id=? AND author_id=? AND comment_parent_post_id=? AND published_comment_id IS NULL AND cancelled_at IS NULL)",
         "social_home_parent_comment" => "SELECT id,author_id,parent_comment_id FROM social_comments WHERE id=? AND post_id=? AND state='published'",
         "social_home_parent_comment_guard" => "EXISTS(SELECT 1 FROM social_comments WHERE id=? AND post_id=? AND state='published')",
+        // Closed-set list reads. Each caller passes one JSON array bind; the
+        // owner keeps the original table/predicate/order bytes otherwise.
+        "social_home_task_origins_by_posts" => "SELECT post_id,task_id FROM social_task_origins WHERE post_id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+        "social_home_replies_by_posts" => "SELECT post_id,id,owner_type,owner_id,state,error,error_code,actor_id,requester_name,attempt,('reply-' || id) AS reply_id FROM social_agent_replies WHERE post_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY created_at",
+        "social_home_sources_by_posts" => "SELECT post_id,source_kind,source_id,ordinal FROM social_post_sources WHERE post_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY post_id,ordinal",
+        "social_home_post_counts_by_posts" => "SELECT p.id,(SELECT count(*) FROM social_comments WHERE post_id=p.id AND state='published') AS commentCount,\n      (SELECT count(*) FROM social_reactions WHERE post_id=p.id) AS appreciationCount,\n      EXISTS(SELECT 1 FROM social_reactions WHERE post_id=p.id AND principal_id=?) AS appreciated,\n      EXISTS(SELECT 1 FROM social_follows WHERE target_type='post' AND target_id=p.id AND principal_id=?) AS followed\n      FROM social_posts p WHERE p.id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+        "social_home_comments_by_posts" => "WITH RECURSIVE ranked AS (\n        SELECT c.*,row_number() OVER(PARTITION BY c.post_id ORDER BY c.created_at DESC,c.id DESC) ordinal\n        FROM social_comments c WHERE c.post_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND c.state='published'\n      ), selected AS (\n        SELECT * FROM ranked WHERE ordinal<=?\n      ), ancestors AS (\n        SELECT parent.* FROM selected child JOIN social_comments parent\n          ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id\n        WHERE parent.state='published'\n        UNION\n        SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'\n      ), thread_comments AS (\n        SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM selected\n        UNION\n        SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM ancestors\n      )\n      SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,\n        parent.author_name AS parent_author_name FROM thread_comments c\n      LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id\n      ORDER BY c.created_at,c.id",
+        "social_home_comment_ancestors" => "WITH RECURSIVE ancestors AS (\n      SELECT parent.* FROM social_comments child JOIN social_comments parent\n        ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id\n      WHERE child.post_id=? AND child.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND child.state='published'\n      UNION\n      SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'\n    )\n    SELECT a.id,a.post_id,a.body,a.author_id,a.author_name,a.created_at,a.mentions_json,a.rich_content_json,\n      a.author_kind,a.parent_comment_id,parent.author_name AS parent_author_name\n    FROM ancestors a LEFT JOIN social_comments parent ON parent.id=a.parent_comment_id AND parent.post_id=a.post_id\n    WHERE a.state='published'",
+        "messaging_unbound_files" => "SELECT id,attachment_set_id FROM messaging_files\n           WHERE room_id=? AND created_by=? AND message_id IS NULL\n             AND id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+        "social_source_selected_comments" => "SELECT id,body,author_name,version FROM social_comments WHERE post_id=? AND state='published' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id",
         "social_upload_draft" => "SELECT * FROM social_post_drafts WHERE id=? AND company_id=?",
         "social_upload_published_comment" => "SELECT 1 FROM social_comments WHERE id=? AND post_id=? AND state='published'",
         "work_social_draft_sources" => "SELECT sources_json,COALESCE(comment_parent_post_id,edit_post_id,published_post_id) post_id FROM social_post_drafts WHERE id=? AND company_id=?",
@@ -617,6 +627,18 @@ pub fn plan_values_statement(
         "social_task_ai_draft_guard" => "EXISTS(SELECT 1 FROM social_ai_drafts WHERE id=? AND actor_id=? AND post_id=? AND source_hash=? AND source_version=? AND state='ready' AND kind='task' AND expires_at>?)",
         "social_ai_prior_draft" => "SELECT actor_json,post_id,kind,source_hash,result_json,state,source_version,comment_ids_json,expires_at,provider_json FROM social_ai_drafts WHERE id=? AND actor_id=?",
         "messaging_command_receipt_replay" => "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND record_id=? AND authority_json::jsonb->>'companyId'=?",
+        // Native Collaboration caller-unit lock plans. The owner returns the
+        // exact fixed lock bytes; callers prepare and batch them on their own
+        // open unit so lock order and transaction scope stay unchanged.
+        "collaboration_lock_work_social_settlement" => "LOCK TABLE social_task_origins,social_posts,social_post_sources IN SHARE MODE",
+        "collaboration_lock_work_social_sources" => "LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE",
+        "collaboration_lock_messaging_sources" => "LOCK TABLE messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files IN SHARE ROW EXCLUSIVE MODE",
+        "collaboration_lock_social_attachment_sources" => "LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements IN SHARE ROW EXCLUSIVE MODE",
+        "collaboration_lock_messaging_attachment_audience" => "LOCK TABLE messaging_teams,messaging_team_members IN SHARE ROW EXCLUSIVE MODE",
+        "collaboration_lock_work_package_obligations" => "LOCK TABLE social_posts,social_post_sources,social_post_participants,social_handover_acknowledgements,social_post_drafts,social_post_revisions,social_task_origins,social_stories,social_ai_drafts,social_ai_usage,social_agent_replies,handbook_articles,handbook_revisions,handbook_settings,handbook_editors,messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files,inbox_events,inbox_deliveries,staff_notifications,collaboration_action_cards,collaboration_action_events,command_receipts IN SHARE MODE",
+        "collaboration_lock_social_quota" => "SELECT pg_advisory_xact_lock(hashtext(?))",
+        "collaboration_lock_work_task_social_sources" => "LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE",
+        "collaboration_lock_work_task_social_audience" => "LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE",
         "social_agent_reply_read" => "SELECT * FROM social_agent_replies WHERE id=? AND company_id=? AND actor_id=?",
         "social_agent_comment_identity" => "SELECT id FROM social_comments WHERE id=? AND post_id=? AND state='published'",
         // Web-push fanout/delivery reads retained on the caller's unit. Their
@@ -1382,6 +1404,119 @@ mod tests {
                 "messaging_command_receipt_replay",
                 "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND record_id=? AND authority_json::jsonb->>'companyId'=?",
                 vec!["key-1", "messaging.send", "user-1", "room-1", "company-1"],
+            ),
+        ];
+        for (kind, sql, values) in cases {
+            let planned = super::plan_values_statement(kind, &read_input(kind, &values))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn collaboration_lock_plan_kinds_render_the_retired_sql_byte_for_byte() {
+        let cases = [
+            (
+                "collaboration_lock_work_social_settlement",
+                "LOCK TABLE social_task_origins,social_posts,social_post_sources IN SHARE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_work_social_sources",
+                "LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_messaging_sources",
+                "LOCK TABLE messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files IN SHARE ROW EXCLUSIVE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_social_attachment_sources",
+                "LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements IN SHARE ROW EXCLUSIVE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_messaging_attachment_audience",
+                "LOCK TABLE messaging_teams,messaging_team_members IN SHARE ROW EXCLUSIVE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_work_package_obligations",
+                "LOCK TABLE social_posts,social_post_sources,social_post_participants,social_handover_acknowledgements,social_post_drafts,social_post_revisions,social_task_origins,social_stories,social_ai_drafts,social_ai_usage,social_agent_replies,handbook_articles,handbook_revisions,handbook_settings,handbook_editors,messaging_teams,messaging_team_members,messaging_rooms,messaging_room_members,messaging_messages,messaging_reads,messaging_files,inbox_events,inbox_deliveries,staff_notifications,collaboration_action_cards,collaboration_action_events,command_receipts IN SHARE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_social_quota",
+                "SELECT pg_advisory_xact_lock(hashtext(?))",
+                vec!["social-ai:company-1"],
+            ),
+            (
+                "collaboration_lock_work_task_social_sources",
+                "LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins IN SHARE ROW EXCLUSIVE MODE",
+                vec![],
+            ),
+            (
+                "collaboration_lock_work_task_social_audience",
+                "LOCK TABLE messaging_teams,messaging_team_members IN SHARE MODE",
+                vec![],
+            ),
+        ];
+        for (kind, sql, values) in cases {
+            let planned = super::plan_values_statement(kind, &read_input(kind, &values))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn collaboration_closed_set_list_kinds_keep_the_owner_sql_bytes() {
+        let cases = [
+            (
+                "social_home_task_origins_by_posts",
+                "SELECT post_id,task_id FROM social_task_origins WHERE post_id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+                vec!["[\"post-1\"]"],
+            ),
+            (
+                "social_home_replies_by_posts",
+                "SELECT post_id,id,owner_type,owner_id,state,error,error_code,actor_id,requester_name,attempt,('reply-' || id) AS reply_id FROM social_agent_replies WHERE post_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY created_at",
+                vec!["[\"post-1\"]"],
+            ),
+            (
+                "social_home_sources_by_posts",
+                "SELECT post_id,source_kind,source_id,ordinal FROM social_post_sources WHERE post_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY post_id,ordinal",
+                vec!["[\"post-1\"]"],
+            ),
+            (
+                "social_home_post_counts_by_posts",
+                "SELECT p.id,(SELECT count(*) FROM social_comments WHERE post_id=p.id AND state='published') AS commentCount,\n      (SELECT count(*) FROM social_reactions WHERE post_id=p.id) AS appreciationCount,\n      EXISTS(SELECT 1 FROM social_reactions WHERE post_id=p.id AND principal_id=?) AS appreciated,\n      EXISTS(SELECT 1 FROM social_follows WHERE target_type='post' AND target_id=p.id AND principal_id=?) AS followed\n      FROM social_posts p WHERE p.id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+                vec!["user-1", "user-1", "[\"post-1\"]"],
+            ),
+            (
+                "social_home_comments_by_posts",
+                "WITH RECURSIVE ranked AS (\n        SELECT c.*,row_number() OVER(PARTITION BY c.post_id ORDER BY c.created_at DESC,c.id DESC) ordinal\n        FROM social_comments c WHERE c.post_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND c.state='published'\n      ), selected AS (\n        SELECT * FROM ranked WHERE ordinal<=?\n      ), ancestors AS (\n        SELECT parent.* FROM selected child JOIN social_comments parent\n          ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id\n        WHERE parent.state='published'\n        UNION\n        SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'\n      ), thread_comments AS (\n        SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM selected\n        UNION\n        SELECT id,post_id,body,author_id,author_name,created_at,mentions_json,rich_content_json,author_kind,parent_comment_id FROM ancestors\n      )\n      SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,\n        parent.author_name AS parent_author_name FROM thread_comments c\n      LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id\n      ORDER BY c.created_at,c.id",
+                vec!["[\"post-1\"]", "20"],
+            ),
+            (
+                "social_home_comment_ancestors",
+                "WITH RECURSIVE ancestors AS (\n      SELECT parent.* FROM social_comments child JOIN social_comments parent\n        ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id\n      WHERE child.post_id=? AND child.id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND child.state='published'\n      UNION\n      SELECT parent.* FROM ancestors child JOIN social_comments parent ON parent.id=child.parent_comment_id AND parent.post_id=child.post_id WHERE parent.state='published'\n    )\n    SELECT a.id,a.post_id,a.body,a.author_id,a.author_name,a.created_at,a.mentions_json,a.rich_content_json,\n      a.author_kind,a.parent_comment_id,parent.author_name AS parent_author_name\n    FROM ancestors a LEFT JOIN social_comments parent ON parent.id=a.parent_comment_id AND parent.post_id=a.post_id\n    WHERE a.state='published'",
+                vec!["post-1", "[\"comment-1\"]"],
+            ),
+            (
+                "messaging_unbound_files",
+                "SELECT id,attachment_set_id FROM messaging_files\n           WHERE room_id=? AND created_by=? AND message_id IS NULL\n             AND id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+                vec!["room-1", "user-1", "[\"file-1\"]"],
+            ),
+            (
+                "social_source_selected_comments",
+                "SELECT id,body,author_name,version FROM social_comments WHERE post_id=? AND state='published' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id",
+                vec!["post-1", "[\"comment-1\"]"],
             ),
         ];
         for (kind, sql, values) in cases {

@@ -36,6 +36,7 @@ import { checkPurchasedCapability, companyPurchaseReadLocks, purchaseCommandBoun
 
 import { operationalHandoverReceiptPredicate } from '@erpx/collaboration-server/adapters/work-social-source';
 import {workTaskSocialFileSourceRows,workTaskSocialAudienceSourceLocks} from '@erpx/collaboration-server/adapters/work-task-purchase-source';
+import {COLLABORATION_LOCK_WORK_SOCIAL_SOURCES,nativeCollaborationLock} from './native-collaboration-lock';
 import {sourceAccessSql} from '@erpx/collaboration-server/public/social-source-policy';
 import {readablePost} from '@erpx/collaboration-server/adapters/social-source';
 import {queuedSocialReplyAuthorityPredicate} from '@erpx/identity-access-server/public/queued-social-source-authority';
@@ -60,7 +61,8 @@ import type {Reply} from '@erpx/collaboration-server/domain/social-agent';
 
 async function locks(database:SqlDatabase,companyId:string,privateImages=false,providerSources=false){
  await database.batch([companyPurchaseReadLocks(database,companyId)[0]]);await lockWorkOperationsSettlementSources(database);
- await database.batch([database.prepare('LOCK TABLE social_posts,social_comments,social_post_sources,social_post_revisions,social_task_origins,social_post_drafts,social_post_participants,social_handover_acknowledgements,social_stories,social_reactions,social_follows,social_reports,social_mentions,social_topics,social_post_topics,social_comment_topics,social_ai_drafts,social_ai_usage,social_agent_replies IN SHARE ROW EXCLUSIVE MODE'),workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);if(providerSources)await socialAiProviderSourceReadLocks(database).run();if(privateImages)await socialAgentImageSourceReadLocks(database).run();await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
+ const social=await nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES);
+ await database.batch([social,workTaskSocialAudienceSourceLocks(database),projectSocialSourceReadLocks(database),socialPmsSourceReadLocks(database)]);if(providerSources)await socialAiProviderSourceReadLocks(database).run();if(privateImages)await socialAgentImageSourceReadLocks(database).run();await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,companyId).slice(1));
 }
 async function target(database:SqlDatabase,actor:Pick<StaffActor,'companyId'>,command:Command){if(!command.id)return null;const kind=command.type==='post'?'work_social_target_post':command.type==='draft'?'work_social_target_draft':'work_social_target_story';return nativeOwnerReadFirst<string>(database,actor.companyId,kind,[command.id,actor.companyId],'image');}
 
