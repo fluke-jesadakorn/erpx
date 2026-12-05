@@ -41,7 +41,7 @@ describe('quality read-tail r28 native alert-to-hold point read', () => {
     expect(purchases).not.toContain(SQL);
     expect(records).not.toContain(SQL);
     expect(client).toContain(`export const RD_ALERT_HOLD_ID = "${KIND}"`);
-    expect(purchases).not.toContain('nativeQualityPlanFirst');
+    expect(purchases).not.toContain('RD_ALERT_HOLD_ID');
   });
 
   it('keeps the committed cross-owner record purchase reader', () => {

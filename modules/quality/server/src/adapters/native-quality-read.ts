@@ -1,7 +1,7 @@
 import "server-only";
 import {Agent, request as httpRequest} from "node:http";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
+import {executeNativeAll,executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
 import type {SqlDatabase,SqlResult,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 
@@ -13,6 +13,18 @@ export const RD_ATTACH_SPEC_CAS = "quality_rd_attach_spec_cas";
 export const RD_ATTACHMENT_DESCRIPTOR = "quality_rd_attachment_descriptor";
 export const RD_LEGACY_ATTACHMENT_SCOPE = "quality_rd_legacy_attachment_scope";
 export const RD_ATTACHMENT_SPEC_SCOPE = "quality_rd_attachment_spec_scope";
+export const RD_HOLD_SOURCE = "quality_rd_hold_source";
+export const RD_HOLD_SOURCE_ROOT = "quality_rd_hold_source_root";
+export const RD_CURRENT_SCOPE = "quality_rd_current_scope";
+export const RD_PRODUCT_ENTRY_SOURCE = "quality_rd_product_entry_source";
+export const RD_ALERTS = "quality_rd_alerts";
+export const RD_ATTACHMENT_PURCHASE_HOLD_SOURCE = "quality_rd_attachment_purchase_hold_source";
+export const RD_ATTACHMENT_PURCHASE_SPEC_SOURCE = "quality_rd_attachment_purchase_spec_source";
+export const RD_ATTACHMENT_IMAGE_HOLD = "quality_rd_attachment_image_hold";
+export const RD_ATTACHMENT_IMAGE_SPEC = "quality_rd_attachment_image_spec";
+export const RD_HOLD_EVIDENCE_PARENT = "quality_rd_hold_evidence_parent";
+export const RD_INSPECTION_EVIDENCE = "quality_rd_inspection_evidence";
+export const RD_MANUFACTURING_OBLIGATIONS = "quality_rd_manufacturing_obligations";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed
@@ -146,9 +158,15 @@ export async function nativeQualityReadSql(kind:string,values:readonly unknown[]
 /** Transaction-bound owner read returning a single row. The caller executes the
  * planned statement on its own already-open unit so the read observes the
  * caller's uncommitted writes and stays inside the caller's locks. */
-export async function nativeQualityPlanFirst<T>(kind:string,values:readonly unknown[],db:SqlDatabase):Promise<T|null>{
+export async function nativeQualityPlanFirst<T>(kind:string,values:readonly unknown[],db:SqlDatabase,column?:string):Promise<T|null>{
   const statement=await nativeQualityReadSql(kind,values);
-  return executeNativeFirst<T>(db, {sql:statement.sql,values:statement.values});
+  return executeNativeFirst<T>(db, {sql:statement.sql,values:statement.values},column);
+}
+
+/** Transaction-bound owner read returning all rows on the caller's open unit. */
+export async function nativeQualityPlanAll<T>(kind:string,values:readonly unknown[],db:SqlDatabase):Promise<SqlResult<T>>{
+  const statement=await nativeQualityReadSql(kind,values);
+  return executeNativeAll<T>(db, {sql:statement.sql,values:statement.values});
 }
 
 type GuardContext = Readonly<{companyId?:string;db?:SqlDatabase;now?:number;key?:string}>;

@@ -68,10 +68,13 @@ describe('quality read-tail r31 package-scope head dedupe', () => {
   });
 
   test('call sites keep the same CTE, scope-tuple and guard compositions', () => {
-    for (const path of ['adapters/supply-package-obligations.ts', 'adapters/manufacturing-package-obligations.ts']) {
-      expect(read(path)).toContain('WITH scope AS${qualityPackageScopeCte}');
-      expect(read(path)).not.toContain('WITH scope AS(SELECT');
-    }
+    const supplyScope=read('adapters/supply-package-obligations.ts');
+    expect(supplyScope).toContain('WITH scope AS${qualityPackageScopeCte}');
+    expect(supplyScope).not.toContain('WITH scope AS(SELECT');
+    const manufScope=read('adapters/manufacturing-package-obligations.ts');
+    expect(manufScope).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
+    expect(manufScope).not.toContain('qualityPackageScopeCte');
+    expect(manufScope).not.toContain('scopeSql');
     // Guard order in the Supply package obligation reader is unchanged.
     const supply = read('adapters/supply-package-obligations.ts');
     const pass = supply.indexOf('EXISTS${scopeSql(`1 FROM inventory_quality_inspections inspection');
@@ -86,12 +89,8 @@ describe('quality read-tail r31 package-scope head dedupe', () => {
 
     // The scope-tuple heads carried by purchases/attachment-read/calendar are
     // unaffected; they remain the exact strings pinned before this pass.
-    const manufacturing = read('adapters/manufacturing-package-obligations.ts');
-    expect(manufacturing).toContain('orders AS MATERIALIZED${scopeSql(`o.*');
-    expect(manufacturing).toContain('holds AS MATERIALIZED${scopeSql(`h.*');
-    expect(manufacturing).not.toContain('orders AS MATERIALIZED(SELECT');
-    expect(manufacturing).not.toContain('holds AS MATERIALIZED(SELECT');
-    expect(read('adapters/purchases.ts')).toContain('qualityWorkScopeTuple("?::text company_id,?::text branch_id,NULL::text department_id","quality_scope")');
+    expect(read('adapters/purchases.ts')).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
+    expect(read('adapters/purchases.ts')).not.toContain('qualityWorkScopeTuple(');
     expect(read('adapters/attachment-read.ts')).toContain('qualityWorkScopeTuple("?::text company_id,?::text branch_id,?::text department_id","workforce_actor_scope","")');
     expect(read('adapters/calendar-quality-facts.ts')).toContain('qualityWorkScopeTuple("h.company_id,h.branch_id,NULL::text department_id","quality_calendar_scope")');
     const tuple = read('adapters/quality-work-scope-sql.ts');
@@ -101,13 +100,16 @@ describe('quality read-tail r31 package-scope head dedupe', () => {
 
     const clockSites = [
       ['adapters/record-purchases.ts', 'quality_source_clock'],
-      ['adapters/product-entry.ts', 'quality_entry_clock'],
       ['adapters/calendar-quality-facts.ts', 'quality_calendar_clock'],
     ] as const;
     for (const [path, name] of clockSites) {
       expect(read(path)).toContain(`qualityClockCte("${name}")`);
       expect(read(path)).not.toContain(`WITH ${name} AS MATERIALIZED (SELECT`);
     }
+    const entry = read('adapters/product-entry.ts');
+    expect(entry).not.toContain('qualityClockCte');
+    expect(entry).toContain('RD_PRODUCT_ENTRY_SOURCE');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('WITH quality_entry_clock AS MATERIALIZED');
   });
 
   test('retirement:ts-statements is strictly lower than the BEFORE=31 baseline', () => {

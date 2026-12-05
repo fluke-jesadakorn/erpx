@@ -138,7 +138,7 @@ describe('quality attachment owner version-guard dedupe',()=>{
   expect(operational).toContain('nativeQualityGuardAssertion(');
   expect(bridge).toContain('export async function nativeQualityReadSql(');
   expect(bridge).toContain('export function nativeQualityGuardAssertion(');
-  expect(bridge).toContain('const guard=assertion(db,commandId,step,statement.sql,statement.values as (string|number|null)[]);');
+  expect(bridge).toContain('const guard=assertionPlan(db,commandId,step,{sql:statement.sql,values:statement.values});');
   expect(bridge).toContain('return (context?guard.withContext(context):guard).run();');
  });
 });
@@ -207,9 +207,17 @@ describe('quality package-obligation scope and clock CTE dedupe',()=>{
   for(const name of ['quality_source_clock','quality_entry_clock','quality_calendar_clock'])expect(qualityClockCte(name)).toBe(`WITH ${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`);
   const supply='modules/quality/server/src/adapters/supply-package-obligations.ts';
   const manuf='modules/quality/server/src/adapters/manufacturing-package-obligations.ts';
-  for(const path of [supply,manuf]){const text=readFileSync(source(path),'utf8');expect(text).toContain('WITH scope AS${qualityPackageScopeCte}');expect(text).not.toContain('WITH scope AS(SELECT');}
-  const clockSites=[['modules/quality/server/src/adapters/record-purchases.ts','quality_source_clock'],['modules/quality/server/src/adapters/product-entry.ts','quality_entry_clock'],['modules/quality/server/src/adapters/calendar-quality-facts.ts','quality_calendar_clock']] as const;
+  const supplyText=readFileSync(source(supply),'utf8');
+  expect(supplyText).toContain('WITH scope AS${qualityPackageScopeCte}');
+  expect(supplyText).not.toContain('WITH scope AS(SELECT');
+  const manufText=readFileSync(source(manuf),'utf8');
+  expect(manufText).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
+  expect(manufText).not.toContain('qualityPackageScopeCte');
+  const clockSites=[['modules/quality/server/src/adapters/record-purchases.ts','quality_source_clock'],['modules/quality/server/src/adapters/calendar-quality-facts.ts','quality_calendar_clock']] as const;
   for(const [path,name] of clockSites){const text=readFileSync(source(path),'utf8');expect(text).toContain(`qualityClockCte("${name}")`);expect(text).not.toContain(`WITH ${name} AS MATERIALIZED (SELECT`);}
+  const entry=readFileSync(source('modules/quality/server/src/adapters/product-entry.ts'),'utf8');
+  expect(entry).toContain('nativeQualityPlanFirst<{kind:string}>(RD_PRODUCT_ENTRY_SOURCE');
+  expect(entry).not.toContain('qualityClockCte');
  });
  test('the owner TS statement KPI stays strictly below the r17 BEFORE=75 baseline',()=>{
   const count=files(source('modules/quality/server/src')).reduce((total,path)=>total+(readFileSync(path,'utf8').match(/INSERT INTO|DELETE FROM|UPDATE [a-z_]+ SET|SELECT /g)?.length??0),0);
@@ -265,11 +273,12 @@ describe('quality hold child aggregate dedupe',()=>{
    expect(sql).toBe(`(SELECT jsonb_agg(to_jsonb(${alias}) ORDER BY ${alias}.id) FROM ${table} ${alias} WHERE ${alias}.${key}=${parent})`);
    expect(sql.match(/SELECT /g)).toHaveLength(1);
   }
-  for(const path of ['modules/quality/server/src/adapters/attachment-read-sources.ts','modules/quality/server/src/adapters/supply-package-obligations.ts']){
-   const text=readFileSync(source(path),'utf8');
-   expect(text).toContain('qualityChildAggSql(');
-   expect(text).not.toMatch(/jsonb_agg\(to_jsonb\((i|c|d|inspection|event)\) ORDER BY \1\.id\) FROM inventory_quality_/);
-  }
+  const supply=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
+  expect(supply).toContain('qualityChildAggSql(');
+  expect(supply).not.toMatch(/jsonb_agg\(to_jsonb\((i|c|d|inspection|event)\) ORDER BY \1\.id\) FROM inventory_quality_/);
+  const attach=readFileSync(source('modules/quality/server/src/adapters/attachment-read-sources.ts'),'utf8');
+  expect(attach).not.toContain('qualityChildAggSql(');
+  expect(attach).toContain('RD_ATTACHMENT_IMAGE_HOLD');
  });
 });
 describe('quality r15 child aggregate family dedupe',()=>{
@@ -296,8 +305,8 @@ describe('quality r15 child aggregate family dedupe',()=>{
   }
   const attach=readFileSync(source('modules/quality/server/src/adapters/attachment-read-sources.ts'),'utf8');
   const supply=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
-  expect(attach.match(/qualityChildAggSql\(/g)).toHaveLength(4);
-  expect(attach.match(/qualityJoinedChildAggSql\(/g)).toHaveLength(2);
+  expect(attach.match(/qualityChildAggSql\(/g)).toBeNull();
+  expect(attach.match(/qualityJoinedChildAggSql\(/g)).toBeNull();
   expect(supply.match(/qualityChildAggSql\(/g)).toHaveLength(4);
   expect(attach).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_quality_spec_metrics');
   expect(supply).not.toContain('jsonb_agg(to_jsonb(metric) ORDER BY metric.id) FROM inventory_quality_spec_metrics');

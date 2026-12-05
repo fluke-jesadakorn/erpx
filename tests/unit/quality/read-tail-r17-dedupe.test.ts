@@ -25,14 +25,14 @@ describe('quality alert recipient family dedupe (r17)', () => {
     expect(qualityAlertRecipientSql('COUNT(DISTINCT m.user_id)'))
       .toBe(`SELECT COUNT(DISTINCT m.user_id) FROM (${assignments}) m WHERE ${recipient}`);
   });
-  test('the alert readers share the helper with no inline recipient SELECTs', () => {
+  test('the alert reader routes through the native plan with no inline recipient SELECTs', () => {
     const text = read('adapters/alerts.ts');
-    expect(text.match(/qualityAlertRecipientSql\(/g)).toHaveLength(2);
+    expect(text.match(/qualityAlertRecipientSql\(/g)).toBeNull();
+    expect(text).toContain('nativeQualityPlanAll<Alert>(RD_ALERTS');
     expect(text).not.toContain('SELECT 1 FROM (');
     expect(text).not.toContain('SELECT COUNT(DISTINCT m.user_id)');
-    expect(text).toContain('CASE WHEN EXISTS(${qualityAlertRecipientSql(');
-    expect(text).toContain("(${qualityAlertRecipientSql('COUNT(DISTINCT m.user_id)')}) recipients");
     expect(read('adapters/quality-alert-recipient-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('SELECT COUNT(DISTINCT m.user_id)');
   });
   test('the helper is read-only; descriptor cutover, locks and r1-r16 helpers stay untouched', () => {
     const helper = read('adapters/quality-alert-recipient-sql.ts');

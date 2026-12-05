@@ -69,14 +69,12 @@ describe('quality read-tail r34 alert recipient head dedupe', () => {
     expect(head.match(/SELECT /g)).toHaveLength(1);
   });
 
-  test('alerts.ts callers and the [userId, companyId, branchId, branchId] bind order are unchanged', () => {
+  test('alerts.ts routes through the native plan and keeps the [userId, companyId, branchId, branchId] bind order', () => {
     const alerts = read('adapters/alerts.ts');
-    expect(alerts).toContain("import { qualityAlertRecipientSql } from './quality-alert-recipient-sql';");
-    expect(alerts.match(/qualityAlertRecipientSql\(/g)).toHaveLength(2);
-    expect(alerts).toContain('CASE WHEN EXISTS(${qualityAlertRecipientSql(');
-    expect(alerts).toContain("(${qualityAlertRecipientSql('COUNT(DISTINCT m.user_id)')}) recipients");
-    expect(alerts).toMatch(/\.bind\(actor\.userId, \.\.\.scopeArgs\(actor\)\)/);
-    expect(alerts.replace(/\s+/g, ' ')).toContain('actor.companyId, actor.branchId, actor.branchId,');
+    expect(alerts).not.toContain('qualityAlertRecipientSql');
+    expect(alerts).toContain('nativeQualityPlanAll<Alert>(RD_ALERTS');
+    expect(alerts).toContain('[actor.userId,actor.companyId,actor.branchId,actor.branchId]');
+    expect(read('adapters/native-quality-read.ts')).toContain('export const RD_ALERTS = "quality_rd_alerts"');
   });
 
   test('retirement:ts-statements is strictly lower than the BEFORE=28 baseline', () => {

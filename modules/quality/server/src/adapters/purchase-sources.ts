@@ -2,9 +2,9 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commerceQualityOriginRows,commerceQualityHoldOrigin,commerceQualitySourceReadLocks} from "@erpx/commerce-server/public/quality-purchase-sources";
+import {nativeQualityPlanFirst,RD_HOLD_SOURCE,RD_HOLD_SOURCE_ROOT} from "./native-quality-read";
 import {qualityLineageSeedSql,qualityLineageStepSql} from "./quality-lineage-recursion-sql";
 import {qualityLineageTerminalSql} from "./quality-lineage-terminal-sql";
-import {qualitySourceRows} from "./quality-source-rows-sql";
 import {evidenceHead} from "./inspection-evidence-source-sql";
 export type QualitySource={id:string;company_id:string;branch_id:string;warehouse_id:string;product_id:string;lot_id:string|null;source_type:string|null;source_id:string|null;spec_id:string|null;spec_version:number|null;created_by:string;held_quantity_milli:number};
 export type QualityPurchaseSource={hold:QualitySource;kind:"advanced"|"receipt"|"customer-return";capabilities:readonly string[];stockCapability:"supply.stock"|"inventory.stock-core";financeCapability:"finance.inventory-valuation"|"finance.sales-posting";witness:string};
@@ -12,16 +12,9 @@ const image=(row:QualitySource)=>JSON.stringify({id:row.id,company:row.company_i
 /** A partial scrap's remaining hold inherits only through the posted original
  * Count, reciprocal hold/Count FKs and immutable disposition post evidence. */
 export async function qualityHoldPurchaseSource(database:SqlDatabase,scope:{companyId:string;branchId:string|null},id:string):Promise<QualityPurchaseSource>{
- const hold=await database.prepare(`${qualitySourceRows("inventory_quality_holds")} WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)`).bind(id,scope.companyId,scope.branchId,scope.branchId).first<QualitySource>();
+ const hold=await nativeQualityPlanFirst<QualitySource>(RD_HOLD_SOURCE,[id,scope.companyId,scope.branchId,scope.branchId],database);
  if(!hold)throw new ApiError(404,"QUALITY_HOLD_NOT_FOUND","Quality hold not found in the current workspace.");
- const root=await database.prepare(`WITH RECURSIVE lineage AS (
-  ${qualityLineageSeedSql("h.*","inventory_quality_holds h")} WHERE h.id=? AND h.company_id=?
-  UNION ALL ${qualityLineageStepSql("parent.*","child")}
-   JOIN inventory_quality_holds parent ON parent.company_id=child.company_id AND parent.branch_id=child.branch_id AND parent.warehouse_id=child.warehouse_id AND parent.product_id=child.product_id AND parent.lot_id IS NOT DISTINCT FROM child.lot_id AND parent.created_by=child.created_by AND parent.spec_id IS NOT DISTINCT FROM child.spec_id AND parent.spec_version IS NOT DISTINCT FROM child.spec_version AND parent.source_type IS NOT DISTINCT FROM child.source_type AND parent.status='disposed'
-   JOIN inventory_counts c ON c.id=parent.disposition_count_id AND c.quality_hold_id=parent.id AND c.company_id=parent.company_id AND c.branch_id=parent.branch_id AND c.warehouse_id=parent.warehouse_id AND c.status='posted'
-   JOIN inventory_quality_disposition_events e ON e.hold_id=parent.id AND e.count_id=c.id AND e.action='post'
-   WHERE child.depth<64 AND child.id=parent.id||'-remaining-'||c.id AND child.source_id=parent.source_id||':remaining:'||c.id AND child.held_quantity_milli=parent.held_quantity_milli-parent.disposition_quantity_milli AND child.held_quantity_milli>0
- ) ${qualityLineageTerminalSql("*","ORDER BY depth DESC LIMIT 1")}`).bind(id,scope.companyId).first<QualitySource>();
+ const root=await nativeQualityPlanFirst<QualitySource>(RD_HOLD_SOURCE_ROOT,[id,scope.companyId],database);
  if(!root)throw new ApiError(404,"QUALITY_HOLD_NOT_FOUND","The original Quality source is unavailable.");
  if(!root.spec_id){
   const origin=await commerceQualityHoldOrigin(database,{id:root.id,companyId:root.company_id,branchId:root.branch_id,warehouseId:root.warehouse_id,productId:root.product_id,lotId:root.lot_id,sourceType:root.source_type,sourceId:root.source_id,createdBy:root.created_by,quantityMilli:Number(root.held_quantity_milli)});

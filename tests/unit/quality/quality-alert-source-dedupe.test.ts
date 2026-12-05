@@ -17,7 +17,7 @@ describe('quality alert hold id lookup dedupe', () => {
   it('retires the orphaned transaction-plan lookup and keeps the committed owner lookup', () => {
     const purchases = readFileSync(src('modules/quality/server/src/adapters/purchases.ts'), 'utf8');
     const record = readFileSync(src('modules/quality/server/src/adapters/record-purchases.ts'), 'utf8');
-    expect(purchases).not.toContain('nativeQualityPlanFirst');
+    expect(purchases).not.toContain('RD_ALERT_HOLD_ID');
     expect(purchases).not.toContain('qualityAlertHoldId');
     expect(record).toContain('nativeQualityReadFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],holding)');
     expect(record).not.toContain('qualityAlertHoldId(database,id)');

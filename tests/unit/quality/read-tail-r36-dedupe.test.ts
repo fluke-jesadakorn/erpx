@@ -73,13 +73,14 @@ describe('quality read-tail r36 attachment source head dedupe', () => {
     expect(head.match(/SELECT /g)).toHaveLength(1);
   });
 
-  test('callers and the [targetId, companyId] bind order are unchanged', () => {
+  test('the source read moves to the native plan and keeps the [targetId, companyId] bind order', () => {
     const callers = read('adapters/attachment-purchases.ts');
-    expect(callers).toContain('import {qualityAttachmentSourceSelect} from "./quality-attachment-source-select-sql";');
+    expect(callers).toContain('nativeQualityPlanFirst<{image:string;kind:string}>');
+    expect(callers).toContain('target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]');
     expect(callers.match(/qualityAttachmentSourceSelect\(/g)).toHaveLength(2);
-    expect(callers).toContain('? qualityAttachmentSourceSelect("branch_id","kind","witness::text image",`(${qualityPurchaseSourceRows}) actual_quality_source`)');
-    expect(callers).toContain(': qualityAttachmentSourceSelect("NULL::text branch_id","\'advanced\' kind","(to_jsonb(s)-\'version\'-\'updated_at\')::text image","inventory_quality_specs s");');
-    expect(callers).toContain('.bind(targetId,actor.companyId).first');
+    expect(callers).not.toContain('.bind(targetId,actor.companyId).first');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('pub const RD_ATTACHMENT_PURCHASE_HOLD_SOURCE');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('pub const RD_ATTACHMENT_PURCHASE_SPEC_SOURCE');
   });
 
   test('protected locks and native registry are untouched', () => {

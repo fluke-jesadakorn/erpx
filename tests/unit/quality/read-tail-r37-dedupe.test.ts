@@ -61,7 +61,7 @@ describe('quality read-tail r37 source-rows evidence head dedupe', () => {
     expect(sha(sql)).toBe('6101e5c7e1152956bb540e3cff88b2212fb83d51c4518b564600ed5ebe070ac5');
     expect(sql).toBe('SELECT * FROM inventory_quality_holds WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)');
     expect(sql.match(/\?/g)).toHaveLength(4);
-    expect(read('adapters/purchase-sources.ts')).toContain(').bind(id,scope.companyId,scope.branchId,scope.branchId).first<QualitySource>()');
+    expect(read('adapters/purchase-sources.ts')).toContain('nativeQualityPlanFirst<QualitySource>(RD_HOLD_SOURCE,[id,scope.companyId,scope.branchId,scope.branchId],database)');
   });
 
   test('every live settlement source still renders its captured digest', () => {
@@ -93,7 +93,8 @@ describe('quality read-tail r37 source-rows evidence head dedupe', () => {
   test('callers and all protected locks are unchanged', () => {
     const purchase = read('adapters/purchase-sources.ts');
     const sales = read('adapters/sales-package-sources.ts');
-    expect(purchase.match(/qualitySourceRows\(/g)).toHaveLength(1);
+    expect(purchase.match(/qualitySourceRows\(/g)).toBeNull();
+    expect(purchase).toContain('RD_HOLD_SOURCE');
     expect(sales.match(/qualitySourceRows\(/g)).toHaveLength(4);
     expect(purchase).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_disposition_events,inventory_counts,inventory_count_lines,inventory_count_lot_lines IN SHARE MODE');
     expect(sales).toContain('LOCK TABLE inventory_quality_holds,inventory_quality_inspections,inventory_quality_disposition_events,inventory_quality_cancellations,inventory_quality_specs,inventory_quality_spec_metrics IN SHARE MODE');

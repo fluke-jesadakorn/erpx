@@ -63,17 +63,18 @@ describe('quality obligation fact ARM dedupe (r23)', () => {
     expect(` ${a}\n UNION ALL ${b}\n UNION ALL ${c}`).toBe(supplyUnion);
     expect(` ${d}\n UNION ALL ${e}\n ORDER BY kind,id`).toBe(manufacturingUnion);
   });
-  test('both readers share the helper with no residual inline arms', () => {
+  test('the supply reader shares the helper and manufacturing uses the native plan', () => {
     const supply = read('adapters/supply-package-obligations.ts');
     const manuf = read('adapters/manufacturing-package-obligations.ts');
     expect(supply.match(/qualityObligationFactArm\(/g)).toHaveLength(3);
-    expect(manuf.match(/qualityObligationFactArm\(/g)).toHaveLength(2);
+    expect(manuf.match(/qualityObligationFactArm\(/g)).toBeNull();
+    expect(manuf).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
     for (const { before } of families) {
       expect(supply).not.toContain(before);
       expect(manuf).not.toContain(before);
     }
     expect(supply).toContain("import {qualityObligationFactArm} from './quality-obligation-fact-arm-sql'");
-    expect(manuf).toContain("import {qualityObligationFactArm} from './quality-obligation-fact-arm-sql'");
+    expect(manuf).not.toContain('quality-obligation-fact-arm-sql');
     expect(read('adapters/quality-obligation-fact-arm-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
     expect(read('adapters/quality-source-arm-head.ts').match(/SELECT /g) ?? []).toHaveLength(0);
   });

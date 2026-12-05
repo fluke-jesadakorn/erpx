@@ -28,7 +28,7 @@ const kinds = [
 
 describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
   it('registers seven closed kinds with exact SQL and bind counts', () => {
-    expect(plans.match(/pub const RD_[A-Z_]+: &str = /g)).toHaveLength(7);
+    expect(plans.match(/pub const RD_[A-Z_]+: &str = /g)).toHaveLength(19);
     for (const { kind, const: k, sql, binds } of kinds) {
       expect(plans).toContain(`pub const ${k}: &str = "${kind}";`);
       expect(plans).toContain(`"${sql}"`);
@@ -60,11 +60,11 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
     expect(client).toContain('export async function nativeQualityReadFirst<T>(');
     expect(client).toContain('export function nativeQualityGuardAssertion(');
     expect(client).toContain('const statement=await nativeQualityReadSql(kind,values);');
-    expect(client).toContain('const guard=assertion(db,commandId,step,statement.sql,statement.values as (string|number|null)[]);');
+    expect(client).toContain('const guard=assertionPlan(db,commandId,step,{sql:statement.sql,values:statement.values});');
     expect(client).toContain('return (context?guard.withContext(context):guard).run();');
     expect(client).toContain('__nativeWrite:true');
     expect(client).toContain('withContext(next:GuardContext){context=next;return descriptor;}');
-    expect(client).toContain('import {assertion} from "@erpx/workflow-server/public/command-assertions";');
+    expect(client).toContain('import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";');
   });
 
   it('rewires callers and leaves no TypeScript SQL mirror helper', () => {

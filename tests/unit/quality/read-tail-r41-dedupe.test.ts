@@ -133,21 +133,22 @@ describe('quality final canonical head audit', () => {
   });
 
   test('the head is irreducible: many synchronous builders delegate, none owns a SELECT', () => {
-    const consumers = ['adapters/alerts.ts', 'adapters/attachment-read-sources.ts', 'adapters/calendar-quality-facts.ts',
-      'adapters/executive-main-evidence-sources.ts', 'adapters/executive-metric-projections.ts',
-      'adapters/native-source-wrapper-sql.ts', 'adapters/product-entry.ts', 'adapters/purchases.ts',
-      'adapters/purchase-sources.ts', 'adapters/quality-alert-recipient-sql.ts',
+    const consumers = ['adapters/calendar-quality-facts.ts', 'adapters/executive-metric-projections.ts',
+      'adapters/supply-package-obligations.ts', 'adapters/quality-alert-recipient-sql.ts',
       'adapters/quality-attachment-source-select-sql.ts',
       'adapters/quality-lineage-recursion-sql.ts', 'adapters/quality-lineage-terminal-sql.ts',
       'adapters/quality-receipt-guard-sql.ts', 'adapters/quality-scope-sql.ts',
       'adapters/quality-source-arm-head.ts', 'adapters/quality-source-rows-sql.ts',
-      'adapters/record-purchases.ts', 'adapters/supply-package-obligations.ts',
-      'adapters/quality-id-source-sql.ts', 'adapters/attachment-read.ts'];
-    expect(consumers.length).toBeGreaterThanOrEqual(20);
+      'adapters/record-purchases.ts', 'adapters/quality-id-source-sql.ts', 'adapters/attachment-read.ts'];
+    expect(consumers.length).toBeGreaterThanOrEqual(14);
     expect(read('adapters/quality-child-agg-sql.ts')).toContain('scopeSql(');
     expect(read('adapters/quality-scope-sql.ts')).toContain('evidenceHead(columns');
     for (const path of consumers) {
       expect(read(path)).toContain('evidenceHead(');
+      expect(read(path).match(/SELECT /g) ?? []).toHaveLength(0);
+    }
+    for (const path of ['adapters/alerts.ts', 'adapters/attachment-read-sources.ts', 'adapters/executive-main-evidence-sources.ts', 'adapters/product-entry.ts', 'adapters/purchases.ts']) {
+      expect(read(path)).not.toContain('evidenceHead(');
       expect(read(path).match(/SELECT /g) ?? []).toHaveLength(0);
     }
     // Static exported SQL strings depend on synchronous head expansion.
@@ -168,5 +169,93 @@ describe('quality final canonical head audit', () => {
     // A head taking arbitrary projection/FROM/tail fragments is not an
     // allow-listed kind, and native transport is async HTTP, so it cannot
     // replace a synchronous template expanded inside exported SQL strings.
+  });
+});
+
+
+// Byte oracles captured from the exact prepared statements the retired
+// TypeScript literals emitted at HEAD. The owner registry inlines the fixed
+// Commerce/Identity/Inventory/Manufacturing/PMS projection text, so the hash
+// also proves no projection spacing or bind moved during the fold.
+const kinds = [
+  { kind: 'quality_rd_hold_source', const: 'RD_HOLD_SOURCE', binds: 4, digest: '6101e5c7e1152956bb540e3cff88b2212fb83d51c4518b564600ed5ebe070ac5' },
+  { kind: 'quality_rd_hold_source_root', const: 'RD_HOLD_SOURCE_ROOT', binds: 2, digest: '66e4a0ed5e01f0ce3f6c4bb59b52c8b412cce129c5cc7224ddb76969444f4306' },
+  { kind: 'quality_rd_current_scope', const: 'RD_CURRENT_SCOPE', binds: 5, digest: '7ce3d042c246ab1f8b94d61963693825b9070dfa494077117b9c1b4d043ac50b' },
+  { kind: 'quality_rd_product_entry_source', const: 'RD_PRODUCT_ENTRY_SOURCE', binds: 9, digest: 'ee7f6d92d4ef4feca6f073fe7df052f6fc8133cfdc8a140887c42511946c83e0' },
+  { kind: 'quality_rd_alerts', const: 'RD_ALERTS', binds: 4, digest: 'a4a995ef8f76d4d41ed4f43d47c1eb1bae7b62499d0d8a66b306e0ecd4b26303' },
+  { kind: 'quality_rd_attachment_purchase_hold_source', const: 'RD_ATTACHMENT_PURCHASE_HOLD_SOURCE', binds: 2, digest: 'f43a021c4b9060f771b29a1cadb1bbad90af03415271922c094f1d32a372937e' },
+  { kind: 'quality_rd_attachment_purchase_spec_source', const: 'RD_ATTACHMENT_PURCHASE_SPEC_SOURCE', binds: 2, digest: 'accb851cd449aaa9bfef339b2a1e8961473f1d46a849fa5f2e6818dc2f72b4e5' },
+  { kind: 'quality_rd_attachment_image_hold', const: 'RD_ATTACHMENT_IMAGE_HOLD', binds: 2, digest: '8dcbc9c41d8805a6b73622deb7143670048cca85a838be523258088c1bb166ef' },
+  { kind: 'quality_rd_attachment_image_spec', const: 'RD_ATTACHMENT_IMAGE_SPEC', binds: 2, digest: '5ad8b9057e3775b62dfd2d162c9ad25d167a880f697536456d80e62d522f7841' },
+  { kind: 'quality_rd_hold_evidence_parent', const: 'RD_HOLD_EVIDENCE_PARENT', binds: 6, digest: '1a0d9d195e9e48cfd1fb875f4c80bbc432ac6e4605f49608168ed1b6acd0e624' },
+  { kind: 'quality_rd_inspection_evidence', const: 'RD_INSPECTION_EVIDENCE', binds: 7, digest: '4dda854f2c22bb34a9f235321df42601d7a64c19fcad35a42267d4bbcd3f3445' },
+  { kind: 'quality_rd_manufacturing_obligations', const: 'RD_MANUFACTURING_OBLIGATIONS', binds: 2, digest: '11d6cfccc4d33e43988c03553971a140931c95f11dc4fbb4e27e07d1c9be8034' },
+] as const;
+
+const rootPath = resolve(__dirname, '../../..');
+const repoRead = (path: string) => readFileSync(resolve(rootPath, path), 'utf8');
+const registry = repoRead('modules/quality/server/src/adapters/native_quality_read_sql.rs');
+const client = repoRead('modules/quality/server/src/adapters/native-quality-read.ts');
+const sqlOf = (name: string, kind: string) => {
+  const match = registry.match(new RegExp(`pub const ${name}: &str = "${kind}";\\nconst SQL_[A-Z_]+: &str = r#"([\\s\\S]*?)"#;`));
+  expect(match, kind).not.toBeNull();
+  return match![1];
+};
+
+describe('quality read-tail r9 native plan cutover', () => {
+  test.each(kinds)('$kind is a closed plan kind with exact SQL and binds', ({ kind, const: name, binds, digest }) => {
+    const sql = sqlOf(name, kind);
+    expect(sql.match(/\?/g) ?? []).toHaveLength(binds);
+    expect(createHash('sha256').update(sql).digest('hex')).toBe(digest);
+    expect(sql).not.toMatch(/FOR UPDATE|LOCK |;/);
+    expect(registry).toContain(`${name} => Some(&READ_${name.slice(3)}),`);
+    expect(client).toContain(`export const ${name} = "${kind}";`);
+  });
+
+  test('the retired adapters call the owner plan with the original bind order', () => {
+    const cases: Array<[string, string[]]> = [
+      ['adapters/purchase-sources.ts', ['RD_HOLD_SOURCE,[id,scope.companyId,scope.branchId,scope.branchId]', 'RD_HOLD_SOURCE_ROOT,[id,scope.companyId]']],
+      ['adapters/purchases.ts', ['RD_CURRENT_SCOPE,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId]']],
+      ['adapters/product-entry.ts', ['RD_PRODUCT_ENTRY_SOURCE,[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion]']],
+      ['adapters/alerts.ts', ['RD_ALERTS,[actor.userId,actor.companyId,actor.branchId,actor.branchId]']],
+      ['adapters/attachment-purchases.ts', ['target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]']],
+      ['adapters/attachment-read-sources.ts', ["RD_ATTACHMENT_IMAGE_SPEC:RD_ATTACHMENT_IMAGE_HOLD,[id,companyId]"]],
+      ['adapters/executive-main-evidence-sources.ts', ['RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]']],
+      ['adapters/manufacturing-package-obligations.ts', ['RD_MANUFACTURING_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]']],
+    ];
+    for (const [path, pins] of cases) {
+      const text = repoRead(`modules/quality/server/src/${path}`);
+      for (const pin of pins) expect(text, `${path}: ${pin}`).toContain(pin);
+    }
+  });
+
+  test('the retired call sites carry no residual prepared SQL', () => {
+    for (const path of [
+      'adapters/alerts.ts',
+      'adapters/product-entry.ts',
+      'adapters/purchases.ts',
+    ]) {
+      expect(repoRead(`modules/quality/server/src/${path}`)).not.toContain('.prepare(');
+    }
+    const purchase = repoRead('modules/quality/server/src/adapters/purchase-sources.ts');
+    expect(purchase).not.toContain('qualitySourceRows(');
+    const attachment = repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts');
+    expect(attachment).not.toContain('qualityChildAggSql(');
+    expect(attachment).not.toContain('qualityPurchaseSourceRows');
+    const manufacturing = repoRead('modules/quality/server/src/adapters/manufacturing-package-obligations.ts');
+    expect(manufacturing).not.toContain('qualityPackageScopeCte');
+    expect(manufacturing).not.toContain('qualityObligationFactArm');
+    const executive = repoRead('modules/quality/server/src/adapters/executive-main-evidence-sources.ts');
+    expect(executive).toContain('RD_HOLD_EVIDENCE_PARENT');
+    expect(executive).toContain('RD_INSPECTION_EVIDENCE');
+  });
+
+  test('locks and the retained cross-owner projection consumers stay in place', () => {
+    expect(repoRead('modules/quality/server/src/adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
+    expect(repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts')).toContain('LOCK TABLE inventory_quality_holds');
+    expect(repoRead('modules/quality/server/src/adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
+    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('qualityPurchaseSourceRows');
+    expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('qualityPurchaseSourceRows');
+    expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).toContain('qualityBranchDisplayLabelSql');
   });
 });

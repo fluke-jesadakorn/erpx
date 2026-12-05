@@ -3,7 +3,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { getQualityHold } from "@erpx/quality-server/public/quality";
-import { holdEvidenceSource, inspectionEvidenceSource, evidenceHead } from "./inspection-evidence-source-sql";
+import { holdEvidenceSource } from "./inspection-evidence-source-sql";
+import { nativeQualityPlanFirst, RD_HOLD_EVIDENCE_PARENT, RD_INSPECTION_EVIDENCE } from "./native-quality-read";
 import { QualityInspectionRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchQualityHoldEvidence(releases: boolean, input: {
@@ -52,25 +53,11 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 inspected_by: string;
             }) | null;
         }> {
-            const parent = await db.prepare(evidenceHead(`i.hold_id`,` FROM inventory_quality_inspections i
-    JOIN inventory_quality_holds h ON h.id=i.hold_id
-    WHERE i.id=? AND h.company_id=? AND (?::text IS NULL OR h.branch_id=?)
-      AND i.created_at>=? AND i.created_at<?`,''))
-                .bind(recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000)
-                .first<{
-                hold_id: string;
-            }>();
+            const parent = await nativeQualityPlanFirst<{hold_id: string}>(RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], db);
             if (!parent)
                 throw new ApiError(404, "EVIDENCE_NOT_FOUND", "This source record is unavailable in the selected role, scope or filters.");
             await getQualityHold(actor, parent.hold_id);
-            const row = await db.prepare(`${inspectionEvidenceSource("i.id,i.hold_id,i.result,i.evidence,i.inspected_by,i.created_at,i.reviewed_version,\n      p.name product_name,w.name warehouse_name")}
-    WHERE i.id=? AND i.hold_id=? AND h.company_id=? AND (?::text IS NULL OR h.branch_id=?)
-      AND i.created_at>=? AND i.created_at<?`)
-                .bind(recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000)
-                .first<QualityInspectionRow & {
-                evidence: string;
-                inspected_by: string;
-            }>();
+            const row = await nativeQualityPlanFirst<QualityInspectionRow & {evidence: string;inspected_by: string;}>(RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000], db);
             return { row };
         } };
 }

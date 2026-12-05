@@ -141,14 +141,14 @@ describe('quality read-tail r40 source-arm evidence head dedupe', () => {
 
   test('readers still consume the shared head with no residual inline arms', () => {
     const sites = [
-      ['adapters/attachment-read-sources.ts', "import {qualitySourceArmHead} from './quality-source-arm-head';"],
       ['adapters/record-purchases.ts', 'import {qualitySourceArmHead} from "./quality-source-arm-head";'],
       ['adapters/sales-package-sources.ts', "import {qualityReturnAnchorSql} from './quality-return-anchor-sql';"],
       ['adapters/ecommerce-package-sources.ts', "import {qualityReturnAnchorSql} from './quality-return-anchor-sql';"],
-      ['adapters/manufacturing-package-obligations.ts', "import {qualityObligationFactArm} from './quality-obligation-fact-arm-sql';"],
       ['adapters/supply-package-obligations.ts', "import {qualityObligationFactArm} from './quality-obligation-fact-arm-sql';"],
     ] as const;
     for (const [path, pin] of sites) expect(read(path)).toContain(pin);
+    expect(read('adapters/attachment-read-sources.ts')).toContain('RD_ATTACHMENT_IMAGE_HOLD');
+    expect(read('adapters/manufacturing-package-obligations.ts')).toContain('RD_MANUFACTURING_OBLIGATIONS');
     for (const t of arms) {
       expect(read('adapters/quality-source-arm-head.ts')).not.toContain(t.before);
       expect(read('adapters/quality-return-anchor-sql.ts')).not.toContain(t.before);

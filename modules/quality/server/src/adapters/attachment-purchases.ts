@@ -13,6 +13,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import {qualityPurchaseSourceRows,qualityPurchaseSourceReadLocks} from "@erpx/quality-server/adapters/purchase-sources";
 import {qualityAttachmentSourceSelect} from "./quality-attachment-source-select-sql";
+import {nativeQualityPlanFirst,RD_ATTACHMENT_PURCHASE_HOLD_SOURCE,RD_ATTACHMENT_PURCHASE_SPEC_SOURCE} from "./native-quality-read";
 import {requireQualityPurchasedRead} from "@erpx/quality-server/adapters/purchases";
 import {scopeSql} from "./quality-scope-sql";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -25,7 +26,7 @@ function source(type:"hold"|"spec"){
 }
 export async function qualityAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,"targetType"|"purposeKey">,targetId:string):Promise<QualityAttachmentPurchase|null>{
  const target=kind(policy.targetType);if(!target||await commercePackageEnforcementMode()==="disabled")return null;
- const row=await database.prepare(source(target)).bind(targetId,actor.companyId).first<{image:string;kind:string}>();if(!row)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Quality file source is unavailable.");
+ const row=await nativeQualityPlanFirst<{image:string;kind:string}>(target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId],database);if(!row)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Quality file source is unavailable.");
  const permission=target==="spec"?"quality.release":["quality_inspection_evidence","inspection_evidence"].includes(policy.purposeKey)?"quality.inspect":policy.purposeKey==="disposition_evidence"?"quality.release":"quality.hold";
  return {companyId:actor.companyId,capabilities:row.kind==="receipt"?["supply.receiving","supply.stock"]:row.kind==="customer-return"?["sales.orders","inventory.stock-core"]:["supply.quality"],purpose:target==="spec"?"new-work":"settle-existing",actor,kind:target,targetId,witness:row.image,permission};
 }

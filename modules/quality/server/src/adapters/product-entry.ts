@@ -5,32 +5,20 @@ import {qualitySourceAccess} from "@erpx/quality-server/adapters/purchases";
 import {countSourceAccess} from "@erpx/inventory-server/public/count-purchases";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {QualitySourceEntry,QualityProductEntryScope,QualityProductPresentationOptions} from "@erpx/quality-server/domain/product-entry";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {qualityClockCte,scopeSql} from "@erpx/quality-server/adapters/quality-scope-sql";
 import {salesQualityCountProductEntry} from "@erpx/inventory-server/public/quality-product-entry";
-import {qualityPurchaseSourceRows} from "@erpx/quality-server/adapters/purchase-sources";
-import {qualitySourcePurchasePredicate} from "@erpx/quality-server/adapters/record-purchases";
-import {qualitySourceArmHead} from "./quality-source-arm-head";
-import {evidenceHead} from "./inspection-evidence-source-sql";
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {nativeQualityHoldDetail} from '../../../ui/src/public/server';
+import {nativeQualityPlanFirst,RD_PRODUCT_ENTRY_SOURCE} from "./native-quality-read";
 /** Read-only role candidate discovery. Entry never creates a WorkContext,
  * chooses an assignment or returns a private source/purchase snapshot. */
 export async function qualityProductSourceEntry(database:SqlDatabase,scope:QualityProductEntryScope,target:QualitySourceEntry){
  if(scope.departmentId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  if(target.kind==="count")return salesQualityCountProductEntry(database,scope,target.id);
- const row=await database.prepare(`${qualityClockCte("quality_entry_clock")}
- ${evidenceHead(`quality_entry.kind`,` FROM (${qualitySourceArmHead(`s.*,NULL::text department_id`,`(${qualityPurchaseSourceRows}) s`)}) quality_entry CROSS JOIN quality_entry_clock`,'')}
- WHERE quality_entry.id=? AND quality_entry.company_id=? AND (?::text IS NULL OR quality_entry.branch_id=?)
- AND ${assignmentReadSql("quality_entry","quality.read")} AND EXISTS${scopeSql('1 FROM assignments WHERE id=? AND version=?')}
- AND ${scheduledFeaturePredicate("quality_entry.company_id","quality")}
- AND ${qualitySourcePurchasePredicate("quality_entry","history","quality_entry_clock.now_ms")}`)
- .bind(target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion).first<{kind:string}>();
+ const row=await nativeQualityPlanFirst<{kind:string}>(RD_PRODUCT_ENTRY_SOURCE,[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database);
  return row?{capability:row.kind==="customer-return"?"sales.orders":row.kind==="receipt"?"supply.receiving":"supply.quality",purchasePurpose:"history" as const}:null;
 }
 

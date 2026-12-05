@@ -81,9 +81,9 @@ describe('quality read-tail r32 lineage head dedupe', () => {
 
   test('call sites keep the same seed/step/terminal composition', () => {
     const consumers = ['adapters/purchase-sources.ts', 'adapters/sales-package-sources.ts', 'adapters/ecommerce-package-sources.ts'].map(read).join('\n');
-    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(4);
-    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(4);
-    expect(consumers.match(/qualityLineageTerminalSql\(/g)).toHaveLength(4);
+    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(3);
+    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(3);
+    expect(consumers.match(/qualityLineageTerminalSql\(/g)).toHaveLength(3);
     for (const [, before] of [...seeds, ...steps]) expect(consumers).not.toContain(before);
     expect(read('adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(read('adapters/sales-package-sources.ts')).toContain('LOCK TABLE inventory_quality_holds');

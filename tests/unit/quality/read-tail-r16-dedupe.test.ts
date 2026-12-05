@@ -23,11 +23,13 @@ describe('quality work-scope tuple family dedupe (r16)', () => {
     expect(qualityWorkScopeTuple(columns, alias, separator)).toBe(before);
     expect(qualityWorkScopeTuple(columns, alias, separator).match(/SELECT /g)).toHaveLength(1);
   });
-  test('the three current-scope readers share the tuple with no inline copies', () => {
-    for (const path of ['adapters/purchases.ts', 'adapters/calendar-quality-facts.ts', 'adapters/attachment-read.ts']) {
+  test('the two retained current-scope readers share the tuple with no inline copies', () => {
+    for (const path of ['adapters/calendar-quality-facts.ts', 'adapters/attachment-read.ts']) {
       expect(read(path)).toContain('qualityWorkScopeTuple(');
     }
-    expect(read('adapters/purchases.ts')).not.toContain('(SELECT ?::text company_id,?::text branch_id,NULL::text department_id) quality_scope');
+    const purchases=read('adapters/purchases.ts');
+    expect(purchases).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
+    expect(purchases).not.toContain('qualityWorkScopeTuple(');
     expect(read('adapters/calendar-quality-facts.ts')).not.toContain('(SELECT h.company_id,h.branch_id,NULL::text department_id)');
     expect(read('adapters/attachment-read.ts')).not.toContain('FROM(SELECT ?::text company_id');
     expect(read('adapters/quality-work-scope-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
@@ -61,9 +63,11 @@ describe('quality executive evidence join family dedupe (r16)', () => {
     expect(inspectionEvidenceSource(detail)).toBe(`SELECT ${detail}${join}`);
     for (const projection of [list, detail]) expect(inspectionEvidenceSource(projection)).toMatch(/^SELECT /);
   });
-  test('the retained evidence reader shares the join with no inline copies', () => {
+  test('the retained evidence reader routes through the native plan with no inline copy', () => {
     const text = read('adapters/executive-main-evidence-sources.ts');
-    expect(text.match(/inspectionEvidenceSource\(/g)).toHaveLength(1);
+    expect(text.match(/inspectionEvidenceSource\(/g)).toBeNull();
+    expect(text).toContain('RD_HOLD_EVIDENCE_PARENT');
+    expect(text).toContain('RD_INSPECTION_EVIDENCE');
     expect(text).not.toContain(`SELECT ${list}`);
     expect(text).not.toContain('SELECT i.id,i.hold_id,i.result,i.evidence,i.inspected_by');
     expect(read('adapters/inspection-evidence-source-sql.ts').match(/SELECT /g)).toHaveLength(1);

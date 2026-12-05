@@ -35,8 +35,8 @@ describe('quality recursive lineage recursion family dedupe (r14)', () => {
 
   test('the eight callers share the two helpers with no inline copies', () => {
     const consumers = [purchase, sales, ecommerce].join('\n');
-    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(4);
-    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(4);
+    expect(consumers.match(/qualityLineageSeedSql\(/g)).toHaveLength(3);
+    expect(consumers.match(/qualityLineageStepSql\(/g)).toHaveLength(3);
     for (const [, , before] of [...seeds, ...steps]) expect(consumers).not.toContain(before);
     expect(helper.match(/SELECT /g) ?? []).toHaveLength(0);
   });

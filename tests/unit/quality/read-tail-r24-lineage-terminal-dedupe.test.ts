@@ -65,7 +65,7 @@ describe('quality lineage terminal head dedupe (r24)', () => {
     const purchase = read('adapters/purchase-sources.ts');
     const sales = read('adapters/sales-package-sources.ts');
     const ecommerce = read('adapters/ecommerce-package-sources.ts');
-    expect(purchase.match(/qualityLineageTerminalSql\(/g)).toHaveLength(2);
+    expect(purchase.match(/qualityLineageTerminalSql\(/g)).toHaveLength(1);
     expect(sales.match(/qualityLineageTerminalSql\(/g)).toHaveLength(1);
     expect(ecommerce.match(/qualityLineageTerminalSql\(/g)).toHaveLength(1);
     for (const { before } of terminals) {
@@ -92,10 +92,11 @@ describe('quality inspection evidence/metric head dedupe (r24)', () => {
     expect(sql.match(/\?/g)).toHaveLength(5);
     expect(metricBefore.match(/\?/g)).toHaveLength(5);
   });
-  test('the retained evidence reader and the metric reader share the head with no inline copies', () => {
+  test('the metric reader keeps the shared head and the evidence reader uses the native plan', () => {
     const evidence = read('adapters/executive-main-evidence-sources.ts');
     const metric = read('adapters/executive-metric-projections.ts');
-    expect(evidence.match(/inspectionEvidenceSource\(/g)).toHaveLength(1);
+    expect(evidence.match(/inspectionEvidenceSource\(/g)).toBeNull();
+    expect(evidence).toContain('RD_INSPECTION_EVIDENCE');
     expect(metric.match(/inspectionMetricSource\(/g)).toHaveLength(1);
     expect(evidence).not.toContain(`SELECT ${evidenceList}`);
     expect(evidence).not.toContain('SELECT i.id,i.hold_id,i.result,i.evidence,i.inspected_by');
