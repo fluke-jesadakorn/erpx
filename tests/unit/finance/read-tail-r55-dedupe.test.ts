@@ -139,7 +139,8 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     expect(count(helper, 'export const companyCountSql =')).toBe(1);
     expect(count(helper, 'export const correlatedCountSql =')).toBe(1);
     expect(count(helper, 'SELECT ')).toBe(2);
-    expect(read(ws)).toContain("import { financeReferenceListSql } from './finance-read-tail-r42-sql';");
+    expect(read(ws)).toContain('FINANCE_RD_WORKSPACE_CHART_LIST');
+    expect(read(ws)).not.toContain("import { financeReferenceListSql } from './finance-read-tail-r42-sql';");
     expect(read(ws)).toContain("import { UNMATCHED_BANK_TXN_COUNT_SQL } from './finance-read-tail-r44-sql';");
     expect(read(ir)).not.toContain("import { UNMATCHED_BANK_TXN_COUNT_SQL } from './finance-read-tail-r44-sql';");
   });
@@ -157,7 +158,7 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     // 18 count literals collapsed into two helpers (-18 literals, +2 declarations: 1742 -> 1726);
     // native lane 2 then retired the six invoice-read TS sites (12 retained).
     expect(CASES).toHaveLength(12);
-    expect(total).toBe(1288);
+    expect(total).toBe(1243);
     expect(total).toBeLessThan(1742);
   });
 });

@@ -4,6 +4,7 @@ import { groupEntitiesByHoldingSql } from './finance-read-tail-r60-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
 import { groupCompanyPurchases, groupRecordPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
+import {nativeFinanceGuard,nativeFinanceReadAll,FINANCE_RD_INTERCOMPANY_PAIR_LINES,FINANCE_GUARD_INTERCOMPANY_PAIR_VERSION} from './native-finance-read';
 import type { z } from "zod";
 import { decimalToUnits } from "@erpx/finance-ui/lib/finance-money";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
@@ -34,12 +35,7 @@ journal:async(journalId,companyId,currency)=>db
         )
         .bind(journalId, companyId, currency)
         .first<Row>(),
-lines:async(journalId,accountId,companyId)=>(await db
-        .prepare(
-          "SELECT l.*,a.code,a.category,a.version account_version FROM finance_journal_lines l JOIN finance_accounts a ON a.id=l.account_id WHERE l.journal_id=? AND l.account_id=? AND a.company_id=? ORDER BY l.ordinal",
-        )
-        .bind(journalId, accountId, companyId)
-        .all<Row>()).results,
+lines:async(journalId,accountId,companyId)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_INTERCOMPANY_PAIR_LINES,[journalId,accountId,companyId],db)).results,
 prepareCommit:async(facts)=>{const {actor,key,op,input,id,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, 1, { id, status: "draft", version: 1 }, 'collab_intercompany_pair_create', [
       id, actor.holdingId, actor.companyId, input.reference, input.source.companyId, input.source.journalId, input.source.accountId,
       input.target.companyId, input.target.journalId, input.target.accountId, input.currency, String(decimalToUnits(input.amount)), JSON.stringify({ input, evidence: e.evidence }), e.hash, actor.userId, input.reason, now, now,
@@ -52,7 +48,7 @@ pair:async(actor,id)=>db
       .bind(id, actor.holdingId, actor.companyId)
       .first<Row>(),
 decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,expected,status,now}=facts;
-    const guards = [assertion(db, key, "intercompany-pair-version", "EXISTS(SELECT 1 FROM finance_intercompany_document_pairs WHERE id=? AND holding_id=? AND company_id=? AND status=? AND version=?)", [id, actor.holdingId, actor.companyId, expected, input.expectedVersion])];
+    const guards = [nativeFinanceGuard(FINANCE_GUARD_INTERCOMPANY_PAIR_VERSION, key, "intercompany-pair-version", [id, actor.holdingId, actor.companyId, expected, input.expectedVersion])];
     return nativeFinanceCommit(db, actor, key, op, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1 }, action === "confirm" ? 'collab_intercompany_pair_confirm' : 'collab_intercompany_pair_void', [status, actor.userId, now, id, ...(action === "confirm" ? [] : [id])], guards);}};}
 function nativePairs(provided?:SqlDatabase,owned=false){return createIntercompanyPairService({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,hash:sha256,now:Date.now,transaction:async(actor,run)=>{const historySql=await groupHistoryPredicate();return provided&&owned?run(nativePairRepository(provided,historySql)):financeTransaction(provided??(await holdingResources(actor.holdingId)).write,db=>run(nativePairRepository(db,historySql)))},workspace:async actor=>{const historySql=await groupHistoryPredicate();const write=provided??(await holdingResources(actor.holdingId)).write;  return (
     await write

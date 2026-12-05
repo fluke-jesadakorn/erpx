@@ -1,4 +1,4 @@
-import { financeReferenceListSql } from './finance-read-tail-r42-sql';
+import {FINANCE_RD_BOOK_ADJ_ACCOUNT_OPTIONS,FINANCE_RD_BOOK_ADJ_CHART_LIST,FINANCE_RD_BOOK_ADJ_JOURNAL_ROW,FINANCE_RD_BOOK_ADJ_OPEN_PERIODS,FINANCE_RD_BOOK_ADJ_POSTED_JOURNALS,FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { tableByIdSql } from './finance-read-tail-r49-sql';
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
@@ -23,40 +23,13 @@ import {nativeWorkflowWrite} from '@erpx/workflow-server/public/native-workflow-
 import { financeBookAdjustments } from '@erpx/collaboration-server/public/native/native-finance-book-adjustments';
 export {bookAdjustmentSchema,bookAdjustmentReversalSchema} from '@erpx/finance-server/domain/book-adjustments';
 const bookAdjustmentByIdSql = tableByIdSql('finance_book_adjustments');
-async function nativeBookAdjustmentWorkspace(write:SqlDatabase,actor:WorkContext){  return (
-    await write
-      .prepare(
-        financeReferenceListSql('finance_book_adjustments','company_id=?','created_at DESC LIMIT 200'),
-      )
-      .bind(actor.companyId)
-      .all<Row>()
-  ).results;}
+async function nativeBookAdjustmentWorkspace(write:SqlDatabase,actor:WorkContext){  return (await nativeFinanceReadAll<Row>(FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST,[actor.companyId],write)).results;}
 async function nativeBookAdjustmentConsole(write:SqlDatabase,actor:WorkContext){  const [rows, books, accounts, sources, periods] = await Promise.all([
     nativeBookAdjustmentWorkspace(write,actor),
-    write
-      .prepare(
-        "SELECT DISTINCT c.id,c.name,c.base_currency FROM finance_charts c JOIN finance_book_rules r ON r.secondary_chart_id=c.id WHERE c.company_id=? AND c.status='active' AND r.status='approved' ORDER BY c.name",
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
-    write
-      .prepare(
-        "SELECT id,chart_id,code,name FROM finance_accounts WHERE company_id=? AND status='active' AND is_control=0 AND control_kind='none' ORDER BY code",
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
-    write
-      .prepare(
-        "SELECT p.id,p.journal_number,p.entry_date,p.memo,s.chart_id FROM finance_book_postings b JOIN finance_journals p ON p.id=b.primary_journal_id JOIN finance_journals s ON s.id=b.secondary_journal_id WHERE b.company_id=? AND p.status='posted' AND s.status='posted' ORDER BY p.entry_date DESC,p.id LIMIT 500",
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
-    write
-      .prepare(
-        "SELECT id,name FROM finance_periods WHERE company_id=? AND state='open' ORDER BY start_date DESC",
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
+    nativeFinanceReadAll<Row>(FINANCE_RD_BOOK_ADJ_CHART_LIST,[actor.companyId],write),
+    nativeFinanceReadAll<Row>(FINANCE_RD_BOOK_ADJ_ACCOUNT_OPTIONS,[actor.companyId],write),
+    nativeFinanceReadAll<Row>(FINANCE_RD_BOOK_ADJ_POSTED_JOURNALS,[actor.companyId],write),
+    nativeFinanceReadAll<Row>(FINANCE_RD_BOOK_ADJ_OPEN_PERIODS,[actor.companyId],write),
   ]);
   return {
     rows,
@@ -65,12 +38,7 @@ async function nativeBookAdjustmentConsole(write:SqlDatabase,actor:WorkContext){
     sources: sources.results,
     periods: periods.results,
   };}
-function nativeAdjustmentRepository(db:SqlDatabase):BookAdjustmentRepository{const journals=new Map<string,Awaited<ReturnType<typeof prepareJournal>>>(),reversals=new Map<string,Awaited<ReturnType<typeof prepareOwnedJournalReversal>>>();return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),source:async(actor,primaryJournalId,chartId)=>db
-    .prepare(
-      "SELECT p.id,p.version,p.status,p.entry_date,p.chart_id,s.base_currency FROM finance_journals p JOIN finance_book_postings b ON b.primary_journal_id=p.id JOIN finance_journals j ON j.id=b.secondary_journal_id JOIN finance_charts s ON s.id=j.chart_id AND s.status='active' WHERE p.id=? AND p.company_id=? AND j.chart_id=? AND p.status='posted' AND j.status='posted'",
-    )
-    .bind(primaryJournalId, actor.companyId, chartId)
-    .first<Row>(),
+function nativeAdjustmentRepository(db:SqlDatabase):BookAdjustmentRepository{const journals=new Map<string,Awaited<ReturnType<typeof prepareJournal>>>(),reversals=new Map<string,Awaited<ReturnType<typeof prepareOwnedJournalReversal>>>();return {replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),source:async(actor,primaryJournalId,chartId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_BOOK_ADJ_JOURNAL_ROW,[primaryJournalId,actor.companyId,chartId],db),
 accounts:async(actor,chartId,ids)=>(await db
         .prepare(
           `SELECT id,version,category,currency FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND is_control=0 AND control_kind='none' AND id IN (${ids.map(() => "?").join(",")}) ORDER BY id`,

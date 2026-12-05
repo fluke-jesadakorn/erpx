@@ -2,7 +2,7 @@ import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { EARLIER_PERIODS_GUARD_SQL, PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native/native-finance-reporting';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_REPORT_REVISION, FINANCE_RD_REPORT_PROFILE, FINANCE_RD_REPORT_PACKAGE_LIST, FINANCE_RD_REPORT_CLOSING_LIST, FINANCE_RD_REPORT_ACCOUNT_LIST, FINANCE_RD_REPORT_STATEMENT_HISTORY, FINANCE_RD_REPORT_PREVIOUS_PACKAGE, FINANCE_RD_REPORT_NEXT_EDITION, FINANCE_RD_REPORT_CHART, FINANCE_RD_REPORT_CHART_EXISTS, FINANCE_RD_REPORT_EXISTING_CLOSING, FINANCE_RD_REPORT_PERIOD, FINANCE_RD_REPORT_PACKAGE, FINANCE_RD_REPORT_YEAR_CLOSING, FINANCE_RD_REPORT_EQUITY_ACCOUNT } from './native-finance-read';
+import {FINANCE_GUARD_REPORTING_PROFILE,FINANCE_GUARD_REPORTING_REVISION,FINANCE_GUARD_STATEMENT_EDITION_NEW,FINANCE_GUARD_YEAR_DRAFT_JOURNALS,FINANCE_RD_REPORTING_SOURCE_LINES,FINANCE_RD_REPORT_ACCOUNT_LIST,FINANCE_RD_REPORT_CHART,FINANCE_RD_REPORT_CHART_EXISTS,FINANCE_RD_REPORT_CLOSING_LIST,FINANCE_RD_REPORT_EQUITY_ACCOUNT,FINANCE_RD_REPORT_EXISTING_CLOSING,FINANCE_RD_REPORT_NEXT_EDITION,FINANCE_RD_REPORT_PACKAGE,FINANCE_RD_REPORT_PACKAGE_LIST,FINANCE_RD_REPORT_PERIOD,FINANCE_RD_REPORT_PREVIOUS_PACKAGE,FINANCE_RD_REPORT_PROFILE,FINANCE_RD_REPORT_REVISION,FINANCE_RD_REPORT_STATEMENT_HISTORY,FINANCE_RD_REPORT_YEAR_CLOSING,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst} from './native-finance-read';
 import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_REPORTING_REVISIONS_ROWU} from './native-finance-lock';
@@ -19,14 +19,14 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { createFinanceReporting } from "@erpx/finance-server/application/reporting";
-import { statementPackageSchema, reportingDecisionSchema, yearClosingSchema, type Chart, type Profile, type Account, type Package } from "@erpx/finance-server/domain/reporting";
+import { statementPackageSchema, reportingDecisionSchema, yearClosingSchema, type Chart, type Profile, type Account, type Package, type ReportingRow } from "@erpx/finance-server/domain/reporting";
 export { statementPackageSchema, reportingDecisionSchema, yearClosingSchema, type StatementSnapshot, type StatementSet } from "@erpx/finance-server/domain/reporting";
 async function revision(db: SqlDatabase, chartId: string) { return Number(await nativeFinanceReadScalarFirst<number>(FINANCE_RD_REPORT_REVISION, [chartId], db, 'revision') ?? 0); }
 function sourceGuards(db: SqlDatabase, actor: WorkContext, key: string, chartId: string, profileId: string, profileVersion: number, sourceRevision: number): SqlStatement[] {
     return [
         nativeFinanceLockEffect(FINANCE_LOCK_REPORTING_REVISIONS_ROWU, [chartId], db),
-        assertion(db, key, "reporting-revision", "EXISTS(SELECT 1 FROM finance_reporting_revisions WHERE chart_id=? AND revision=?)", [chartId, sourceRevision]),
-        assertion(db, key, "reporting-profile", "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND statutory_chart_id=? AND status='approved' AND version=?)", [profileId, actor.companyId, chartId, profileVersion]),
+        nativeFinanceGuard(FINANCE_GUARD_REPORTING_REVISION, key, "reporting-revision", [chartId, sourceRevision]),
+        nativeFinanceGuard(FINANCE_GUARD_REPORTING_PROFILE, key, "reporting-profile", [profileId, actor.companyId, chartId, profileVersion]),
     ];
 }
 async function totals(db: SqlDatabase, actor: WorkContext, chartId: string, startDate: string, endDate: string) {
@@ -42,7 +42,7 @@ async function totals(db: SqlDatabase, actor: WorkContext, chartId: string, star
   WHERE a.company_id=? AND a.chart_id=? GROUP BY a.id,a.code,a.name,a.category,a.currency,a.status ORDER BY a.code,a.id`)
         .bind(startDate, endDate, actor.companyId, chartId).all<Account>()).results;
 }
-async function sourceEvidence(db: SqlDatabase, actor: WorkContext, chartId: string, endDate: string) { return (await db.prepare("SELECT j.id,j.version,j.entry_date,j.source_type,j.source_id,j.currency,j.fx_rate_micros,l.id line_id,l.account_id,l.base_debit_minor,l.base_credit_minor,l.ordinal FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id WHERE j.company_id=? AND j.chart_id=? AND j.status IN ('posted','reversed') AND j.entry_date<=? ORDER BY j.id,l.ordinal,l.id").bind(actor.companyId, chartId, endDate).all()).results; }
+async function sourceEvidence(db: SqlDatabase, actor: WorkContext, chartId: string, endDate: string) { return (await nativeFinanceReadAll<ReportingRow>(FINANCE_RD_REPORTING_SOURCE_LINES,[actor.companyId,chartId,endDate],db)).results; }
 export async function reportingWorkspace(actor: WorkContext, chartId: string) { return withFinancePurchasedRead(actor,db=>nativeReporting(db).reportingWorkspace(actor,chartId)); }
 export async function statementPackageDetail(actor: WorkContext, id: string) { return withFinancePurchasedRead(actor,db=>nativeReporting(db).statementPackageDetail(actor,id)); }
 export async function prepareStatementPackage(actor: WorkContext, input: z.input<typeof statementPackageSchema>, key: string) { return withFinancePurchasedCommand(actor,{key,operation:"finance.statement.prepare",purpose:"settle-existing"},tx=>nativeReporting(tx).prepareStatementPackage(actor,input,key)); }
@@ -67,7 +67,7 @@ function nativeReporting(provided?:SqlDatabase) {
                 `statement-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now,
             ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
-                assertion(write, key, "statement-edition", "NOT EXISTS(SELECT 1 FROM finance_statement_packages WHERE chart_id=? AND start_date=? AND end_date=? AND edition=?)", [input.chartId, input.startDate, input.endDate, edition]),
+                nativeFinanceGuard(FINANCE_GUARD_STATEMENT_EDITION_NEW, key, "statement-edition", [input.chartId, input.startDate, input.endDate, edition]),
             ]);
         }, commitStatementDecision: async ({ actor, id, action, input, key, op, row, html, sha256, now, status, next }) => {
             const write = await database();
@@ -86,7 +86,7 @@ function nativeReporting(provided?:SqlDatabase) {
             ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
                 assertion(write, key, "earlier-periods", EARLIER_PERIODS_GUARD_SQL, [actor.companyId, input.periodId, input.endDate, input.startDate]),
-                assertion(write, key, "year-drafts", "NOT EXISTS(SELECT 1 FROM finance_journals WHERE company_id=? AND chart_id=? AND entry_date BETWEEN ? AND ? AND status IN ('draft','in_review'))", [actor.companyId, input.chartId, input.startDate, input.endDate]),
+                nativeFinanceGuard(FINANCE_GUARD_YEAR_DRAFT_JOURNALS, key, "year-drafts", [actor.companyId, input.chartId, input.startDate, input.endDate]),
             ]);
         }, commitClosingDecision: async ({ actor, id, action, input, key, op, row, now, status, next, journalId }) => {
             const write = await database();

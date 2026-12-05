@@ -1,13 +1,12 @@
 import { versionStatusGuardSql } from './finance-read-tail-r52-sql';
 import { columnByIdSql } from './finance-read-tail-r53-sql';
-import { financeReferenceListSql } from './finance-read-tail-r42-sql';
 import {nativeFinanceLockEffect,FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU} from './native-finance-lock';
 import { bankCashLinesSql } from './finance-read-tail-r39-sql';
 import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import { nativeFinanceBankAutomation } from '@erpx/collaboration-server/public/native/native-finance-bank-automation';
-import { FINANCE_RD_BANK_IMPORTED_FILE, nativeFinanceReadFirst } from './native-finance-read';
+import {FINANCE_RD_BANK_CSV_MAPPING_LIST,FINANCE_RD_BANK_IMPORTED_FILE,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import {financeBankPosCashAvailableSql} from '@erpx/pos-server/public/finance-bank-cash-source';
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -168,12 +167,7 @@ picker:async(actor,query,chart,search,cashSearch)=>{  const bankSql = `SELECT t.
   const cashSql = bankCashLinesSql(availableCashSource);
   const cashArgs = [actor.companyId, chart, chart];
   const [mappings, groups, rows, targets] = await Promise.all([
-    write
-      .prepare(
-        financeReferenceListSql('finance_bank_csv_mappings','company_id=?','name'),
-      )
-      .bind(actor.companyId)
-      .all(),
+    nativeFinanceReadAll<Record<string, unknown>>(FINANCE_RD_BANK_CSV_MAPPING_LIST,[actor.companyId],write),
     readListPage<Record<string, unknown> & { id: string; page_key: string }>(
       write,
       {

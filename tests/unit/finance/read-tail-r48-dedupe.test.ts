@@ -60,7 +60,7 @@ describe('Finance read-tail r48 Rank2 bank transaction guards', () => {
     const bank = read('finance-bank-automation.ts');
     const instruments = read('finance-instruments.ts');
     expect(count(bank, 'bankTxnGuardSql(')).toBe(2);
-    expect(count(instruments, 'bankTxnGuardSql(')).toBe(1);
+    expect(count(instruments, 'bankTxnGuardSql(')).toBe(0);
     for (const src of [bank, instruments]) {
       expect(src).not.toContain(TXN_BASE);
       expect(src).not.toContain(GROUP_MATCH);
@@ -68,7 +68,7 @@ describe('Finance read-tail r48 Rank2 bank transaction guards', () => {
     }
     expect(bank).toContain('bankTxnGuardSql(" AND version=? AND match_status IN (\'unmatched\',\'proposed\')")');
     expect(bank).toContain('bankTxnGuardSql(" AND match_status=\'matched\' AND matched_type=\'group\' AND matched_id=?")');
-    expect(instruments).toContain('bankTxnGuardSql(" AND match_status=\'matched\' AND matched_type=\'journal\' AND matched_id=?")');
+    expect(instruments).toContain('FINANCE_GUARD_INSTRUMENT_BANK_MATCH');
     // Native txnMatch/txnUnmatch/bankUnmatch bindings remain byte-for-byte.
     expect(bank).toContain('.txnMatch([id, b.id])');
     expect(bank).toContain('.txnUnmatch([b])');
@@ -141,7 +141,7 @@ describe('Finance read-tail r48 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Ten inline SELECTs collapse into three r48 helpers (-7: 1851 -> 1844); r49 collapses 36 more into four helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1288);
+    expect(total).toBe(1243);
     expect(total).toBeLessThan(1844);
   });
 });

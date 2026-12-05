@@ -1,8 +1,4 @@
-import { financeReferenceListSql } from './finance-read-tail-r42-sql';
-import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
-import { instrumentRunExistsSql } from './finance-read-tail-r64-sql';
 import { nativeFinanceInstruments } from '@erpx/collaboration-server/public/native/native-finance-instruments';
 import "server-only";
 import type { z } from "zod";
@@ -22,7 +18,7 @@ import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
-import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceGuard,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_CHART_POINT,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT,FINANCE_GUARD_INSTRUMENT_RUN_DRAFT} from './native-finance-read';
+import {FINANCE_GUARD_INSTRUMENT_BANK_MATCH,FINANCE_GUARD_INSTRUMENT_EDITION_DRAFT,FINANCE_GUARD_INSTRUMENT_RUN_DRAFT,FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,FINANCE_RD_INSTRUMENT_ACCOUNT_OPTIONS,FINANCE_RD_INSTRUMENT_BANK,FINANCE_RD_INSTRUMENT_CHART_POINT,FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,FINANCE_RD_INSTRUMENT_EDITION_LIST,FINANCE_RD_INSTRUMENT_EDITION_ROW,FINANCE_RD_INSTRUMENT_HISTORY,FINANCE_RD_INSTRUMENT_LATER_RUNS,FINANCE_RD_INSTRUMENT_PENDING_RUNS,FINANCE_RD_INSTRUMENT_RUN_LIST,FINANCE_RD_INSTRUMENT_RUN_ROW,FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,FINANCE_RD_SECONDARY_CHART_RULE_APPROVED,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import {createFinanceInstruments,type InstrumentRepository} from '@erpx/finance-server/application/instruments';
 import type {InstrumentRow as Row,instrumentEditionSchema} from '@erpx/finance-server/domain/instruments';
 import type {instrumentDecisionSchema,instrumentReversalSchema} from '@erpx/finance-server/domain/instrument-decisions';
@@ -41,12 +37,7 @@ accounts:async(actor,chartId,ids)=>(await db
         .all<Row>()).results,
 bank:async(actor,bankId)=>nativeFinanceReadFirst<Row>(FINANCE_RD_INSTRUMENT_BANK,[bankId, actor.companyId],db),
 history:async(id)=>(await nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_HISTORY,[id],db)).results,
-pendingRuns:async(id)=>db
-        .prepare(
-          instrumentRunExistsSql(" AND status='draft'"),
-        )
-        .bind(id)
-        .first(),
+pendingRuns:async(id)=>nativeFinanceReadFirst(FINANCE_RD_INSTRUMENT_PENDING_RUNS,[id],db),
 prepareEditionCommit:async(facts)=>{const {actor,input,key,op,id,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, 1, { id, status: "draft", version: 1, principal: e.calculation.principal }, 'collab_instrument_edition_insert', [id, actor.companyId, e.parent?.root_id ?? id, e.parent?.id ?? null, input.kind, input.number, input.name, input.chartId, Number(e.parent?.edition ?? 0) + 1, JSON.stringify(input), JSON.stringify(e.calculation), e.hash, actor.userId, input.reason, now, now]);},
 decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,status,parentUpdatedAt,updatedAt}=facts;const journal=journalId?journals.get(journalId):null;      const steps: SqlStatement[] = [];
     if (e?.parent)
@@ -119,12 +110,7 @@ decideRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,journalId,st
       [status, actor.userId, journal?.result.id ?? null, updatedAt, id],
       steps,
     );},
-laterRuns:async(id,ordinal)=>db
-        .prepare(
-          instrumentRunExistsSql(" AND ((status='posted' AND ordinal>?) OR status='draft')"),
-        )
-        .bind(id, ordinal)
-        .first(),
+laterRuns:async(id,ordinal)=>nativeFinanceReadFirst(FINANCE_RD_INSTRUMENT_LATER_RUNS,[id,ordinal],db),
 laterEdition:async(id)=>nativeFinanceReadFirst(FINANCE_RD_INSTRUMENT_DRAFT_CHILD_EDITION,[id],db),
 reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,now}=facts;const reversal=reversals.get(reversalId)!;return nativeFinanceCommit(
       db,
@@ -144,34 +130,13 @@ reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,
       [run.bank_transaction_id, reversal.id, now, id, now, row.id],
       [
         ...reversal.steps,
-        assertion(
-          db,
-          key,
-          "instrument-bank-owned",
-          bankTxnGuardSql(" AND match_status='matched' AND matched_type='journal' AND matched_id=?"),
-          [run.bank_transaction_id, actor.companyId, run.journal_id],
-        ),
+        nativeFinanceGuard(FINANCE_GUARD_INSTRUMENT_BANK_MATCH, key, "instrument-bank-owned", [run.bank_transaction_id, actor.companyId, run.journal_id]),
       ],
     );}}}
 function nativeInstruments(ownedTransaction?:SqlDatabase,readDatabase?:SqlDatabase){return createFinanceInstruments({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,now:Date.now,hash:sha256,transaction:async(actor,run)=>ownedTransaction?run(nativeInstrumentRepository(ownedTransaction)):financeTransaction((await holdingResources(actor.holdingId)).write,db=>run(nativeInstrumentRepository(db))),ownedTransaction:async(actor,run)=>financeOwnedTransaction((await holdingResources(actor.holdingId)).write,ownedTransaction,db=>run(nativeInstrumentRepository(db))),workspace:async actor=>{const write=readDatabase??(await holdingResources(actor.holdingId)).write;  const [editions, runs, accounts, periods, bank] = await Promise.all([
-    write
-      .prepare(
-        financeReferenceListSql('finance_instrument_editions','company_id=?','created_at DESC,id LIMIT 500'),
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
-    write
-      .prepare(
-        financeReferenceListSql('finance_instrument_runs','company_id=?','created_at DESC,id LIMIT 500'),
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
-    write
-      .prepare(
-        `SELECT a.id,a.chart_id,a.code,a.name,a.currency,a.category,a.control_kind,c.name chart_name FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=? AND a.status='active' AND c.status='active' AND ${APPROVED_SECONDARY_CHART_CORRELATED_GUARD} ORDER BY a.chart_id,a.code`,
-      )
-      .bind(actor.companyId)
-      .all<Row>(),
+    nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_EDITION_LIST,[actor.companyId],write),
+    nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_RUN_LIST,[actor.companyId],write),
+    nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_ACCOUNT_OPTIONS,[actor.companyId],write),
     nativeFinanceReadAll<Row>(FINANCE_RD_ASSET_POLICY_WORKSPACE_PERIODS,[actor.companyId],write),
     nativeFinanceReadAll<Row>(FINANCE_RD_INSTRUMENT_WORKSPACE_BANK,[actor.companyId],write),
   ]);

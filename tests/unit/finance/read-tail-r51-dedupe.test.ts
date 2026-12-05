@@ -41,22 +41,22 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
   test('delegation counts match the 15 sites with binds and LIMIT text retained', () => {
     const expected: Record<string, number> = {
       'finance-asset-policies.ts': 0,
-      'finance-book-adjustments.ts': 1,
+      'finance-book-adjustments.ts': 0,
       'finance-business-contracts.ts': 0,
-      'finance-engines.ts': 1,
-      'finance-instruments.ts': 2,
-      'finance-workspace.ts': 1,
-      'finance-company-tools.ts': 1,
-      'finance-ai.ts': 1,
+      'finance-engines.ts': 0,
+      'finance-instruments.ts': 0,
+      'finance-workspace.ts': 0,
+      'finance-company-tools.ts': 0,
+      'finance-ai.ts': 0,
       'finance-assets.ts': 0,
       'finance-books.ts': 0,
-      'finance-invoice-read.ts': 1,
-      'finance-bank-automation.ts': 1,
+      'finance-invoice-read.ts': 0,
+      'finance-bank-automation.ts': 0,
     };
     for (const [file, n] of Object.entries(expected)) expect(count(read(file), 'financeReferenceListSql(')).toBe(n);
     expect(read('finance-asset-policies.ts')).not.toContain('financeReferenceListSql(');
-    expect(read('finance-instruments.ts')).toContain("financeReferenceListSql('finance_instrument_editions','company_id=?','created_at DESC,id LIMIT 500')");
-    expect(read('finance-book-adjustments.ts')).toContain('financeReferenceListSql(\'finance_book_adjustments\',\'company_id=?\',\'created_at DESC LIMIT 200\'),');
+    expect(read('finance-instruments.ts')).toContain('FINANCE_RD_INSTRUMENT_EDITION_LIST');
+    expect(read('finance-book-adjustments.ts')).toContain('FINANCE_RD_BOOK_ADJ_WORKSPACE_LIST');
   });
 });
 
@@ -75,9 +75,9 @@ describe('Finance read-tail r51 Rank2 active account lists', () => {
     const expected = "SELECT * FROM finance_accounts WHERE company_id=? AND status='active' ORDER BY code";
     expect(financeReferenceListSql('finance_accounts', "company_id=? AND status='active'", 'code')).toBe(expected);
     const src = read('finance-invoice-read.ts');
-    expect(src).toContain("financeReferenceListSql('finance_accounts',\"company_id=? AND status='active'\",'code')");
+    expect(src).toContain('FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS');
     expect(src).not.toContain(JSON.stringify(expected));
-    expect(src).toContain(".bind(actor.companyId).all<FinanceRow>()");
+    expect(src).toContain('nativeFinanceReadAll<FinanceRow>(FINANCE_RD_INVOICE_WORKSPACE_ACCOUNTS');
   });
 });
 
@@ -88,7 +88,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
   });
 
   test('S4 version/status EXISTS guards delegated to r52; locks, tax, advisory and native code stay untouched', () => {
-    expect(read('finance-business-contracts.ts')).toContain('EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status=? AND version=?)');
+    expect(read('finance-business-contracts.ts')).toContain('FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION');
     const draft = (table: string) => versionStatusGuardSql(table, "'draft'", '');
     expect(draft('finance_asset_policy_editions')).toBe("EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(draft('finance_instrument_editions')).toBe("EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND version=? AND status='draft')");
@@ -123,7 +123,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1288);
+    expect(total).toBe(1243);
     expect(total).toBeLessThan(1805);
   });
 });

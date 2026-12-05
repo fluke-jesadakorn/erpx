@@ -1,4 +1,5 @@
 import { OPEN_PERIOD_GUARD_SQL, OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
+import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_RD_OPENING_JOURNAL_EXISTS,FINANCE_GUARD_POSTING_CHART_ACTIVE,FINANCE_GUARD_OPENING_JOURNAL_ABSENT} from './native-finance-read';
 import { finPeriodProbeByCompanySql } from './finance-read-tail-r57-sql';
 import { accountChartGuardSql } from './finance-read-tail-r46-sql';
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
@@ -37,14 +38,14 @@ export function journalPreparation(write: SqlDatabase) {
             base_currency: string;
         }>(), period: (actor, periodId, date) => ensurePeriod(write, actor, periodId, date), moneyScale: (companyId, currency) => requireFinanceMoneyScale(write, companyId, currency), functionalFx: (actor, currency, baseCurrency, date) => confirmedFunctionalFx(write, actor, currency, baseCurrency, date), accounts: async (companyId, chartId, accountIds) => (await write.prepare(`${ACCOUNT_SELECT_PREFIX}company_id=? AND chart_id=? AND status='active' AND id IN (${accountIds.map(() => "?").join(",")})`).bind(companyId, chartId, ...accountIds).all<{
             id: string;
-        }>()).results, openingExists: async (companyId, chartId) => !!await write.prepare("SELECT id FROM finance_journals WHERE company_id=? AND chart_id=? AND is_opening=1 AND status IN ('draft','in_review','posted') LIMIT 1").bind(companyId, chartId).first() });
+        }>()).results, openingExists: async (companyId, chartId) => !!await nativeFinanceReadFirst(FINANCE_RD_OPENING_JOURNAL_EXISTS,[companyId,chartId],write) });
 }
 export async function journalStatements(write: SqlDatabase, actor: WorkContext, input: JournalInput, key: string, status: "draft" | "posted", plan: JournalPlan) {
     const { fx, accountIds, journalId, number, now, values, preparedFxEvidence } = plan;
     const guards: SqlStatement[] = [
         assertion(write, key, "posting-period", OPEN_PERIOD_GUARD_SQL, [input.periodId, actor.companyId, input.entryDate, input.entryDate]),
-        assertion(write, key, "posting-chart", "EXISTS(SELECT 1 FROM finance_charts WHERE id=? AND company_id=? AND status='active')", [input.chartId, actor.companyId]),
-        ...(input.isOpening ? [assertion(write, key, "opening-balance", "NOT EXISTS(SELECT 1 FROM finance_journals WHERE company_id=? AND chart_id=? AND is_opening=1 AND status IN ('draft','in_review','posted'))", [actor.companyId, input.chartId])] : []),
+        nativeFinanceGuard(FINANCE_GUARD_POSTING_CHART_ACTIVE, key, "posting-chart", [input.chartId, actor.companyId]),
+        ...(input.isOpening ? [nativeFinanceGuard(FINANCE_GUARD_OPENING_JOURNAL_ABSENT, key, "opening-balance", [actor.companyId, input.chartId])] : []),
         ...accountIds.map((accountId, index) => assertion(write, key, `posting-account-${index}`, accountChartGuardSql(" AND status='active'"), [accountId, actor.companyId, input.chartId])),
     ];
     const steps: SqlStatement[] = [...guards,

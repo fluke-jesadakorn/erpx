@@ -15,7 +15,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
-import {nativeFinanceGuard,nativeFinanceReadFirst,FINANCE_GUARD_GROUP_EDITION_VERSION,FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION,FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_CALC,FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY} from './native-finance-read';
+import {FINANCE_GUARD_GROUP_EDITION_VERSION,FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,FINANCE_RD_GROUP_EDITION_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_CALC,FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY,FINANCE_RD_GROUP_EDITION_SOURCE_OWNERSHIP,FINANCE_RD_GROUP_EDITION_SOURCE_REGISTRATION,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { groupOwnershipWorkspace } from "@erpx/finance-server/public/finance-group-ownership";
 import { intercompanyPairWorkspace } from "@erpx/finance-server/public/finance-intercompany-pairs";
@@ -72,9 +72,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
             return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_SOURCE_CALC_CURRENCY, [calculationRunId, holdingId, companyId, currency], database);
         },
         readSourceOwnership2(ownershipId: string, holdingId: string, startDate: string, endDate: string) {
-            return database.prepare("SELECT o.*,v.company_id investee_company,i.company_id investor_company FROM finance_ownership_interests o JOIN finance_group_entities v ON v.id=o.investee_entity_id JOIN finance_group_entities i ON i.id=o.investor_entity_id WHERE o.id=? AND o.holding_id=? AND o.approved_by IS NOT NULL AND o.status IN ('approved','retired') AND o.effective_from<=? AND (o.effective_to IS NULL OR o.effective_to>=?)")
-                .bind(ownershipId, holdingId, startDate, endDate)
-                .first<Row>();
+            return nativeFinanceReadFirst<Row>(FINANCE_RD_GROUP_EDITION_OWNERSHIP,[ownershipId,holdingId,startDate,endDate],database);
         },
         readSourceEffect(value: string, holdingId: string, investee_entity_id: string | number | null, endDate: string, currency: string, id: string | number | null) {
             return database.prepare(acquisitionReadSql('*', "id=? AND holding_id=? AND investee_entity_id=? AND status IN ('approved','impaired') AND acquisition_date<=? AND currency=? AND calculation_run_id=?"))
@@ -124,9 +122,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 .all<Row>();
         },
         readGroupExpansionWorkspaceEditionsownershippairschartsperiodsaccountsdocumentscalculations5(holdingId: string, companyId: string) {
-            return database.prepare("SELECT * FROM finance_calculation_runs WHERE holding_id=? AND company_id=? AND kind='consolidation' AND status='approved' ORDER BY created_at DESC,id LIMIT 200")
-                .bind(holdingId, companyId)
-                .all<Row>();
+            return nativeFinanceReadAll<Row>(FINANCE_RD_GROUP_EDITION_APPROVED_RUNS,[holdingId,companyId],database);
         },
         readGroupRecordNamesPeople(companyId:string,ids:string[]){return groupReportingPersonNames(database,companyId,ids);},
         readGroupExpansionRecordRecord(holdingId: string, companyId: string, id: string, table: string) {

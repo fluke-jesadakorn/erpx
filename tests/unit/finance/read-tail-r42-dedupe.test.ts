@@ -58,7 +58,7 @@ describe('Finance read-tail r42 byte-identical NEW families', () => {
     expect(financeReferenceListSql('finance_accounts', 'chart_id=? AND company_id=?', 'code')).toBe(REF_ACCOUNTS);
     expect(financeReferenceListSql('finance_periods', 'company_id=?', 'start_date DESC,id')).toBe(`${REF_PERIODS},id`);
     expect(financeReferenceListSql('finance_periods', 'company_id=?', 'start_date DESC')).toBe(REF_PERIODS);
-    expect(count(read('record-presentation.ts'), 'financeReferenceListSql(')).toBe(2);
+    expect(count(read('record-presentation.ts'), 'financeReferenceListSql(')).toBe(0);
     expect(count(read('ledger.ts'), 'financeReferenceListSql(')).toBe(2);
   });
 

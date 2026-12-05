@@ -1,4 +1,3 @@
-import { financeReferenceListSql } from './finance-read-tail-r42-sql';
 import { UNMATCHED_BANK_TXN_COUNT_SQL } from './finance-read-tail-r44-sql';
 import { companyCountSql, correlatedCountSql } from './finance-read-tail-r55-sql';
 import "server-only";
@@ -25,7 +24,7 @@ import {headers as nextHeaders} from 'next/headers';
 import {nativePeriodCloseWorkspace} from '@erpx/finance-ui/public/server';
 import {financeWorkspaceReturnJoinSql} from '@erpx/commerce-server/public/finance-obligation-sources';
 import {nativeSetupCounts, type SetupCounts} from './native-lane-3/setup-client';
-import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_WORKSPACE_DUE_AMOUNTS, FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS, FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES, FINANCE_RD_WORKSPACE_PARTIES, FINANCE_RD_WORKSPACE_PROFILE_COUNT, FINANCE_RD_WORKSPACE_CONTROL_COUNT } from './native-finance-read';
+import {FINANCE_RD_WORKSPACE_CHART_LIST,FINANCE_RD_WORKSPACE_CONTROL_COUNT,FINANCE_RD_WORKSPACE_DUE_AMOUNTS,FINANCE_RD_WORKSPACE_GENERIC_PAYMENTS,FINANCE_RD_WORKSPACE_PARTIES,FINANCE_RD_WORKSPACE_PROFILE_COUNT,FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 export type {FinanceAttention,PaymentObligation,PaymentObligationFilters,ClosePeriodRow} from '@erpx/finance-server/domain/workspace';
 const readinessUnavailable=(status=503,code='NATIVE_FINANCE_PERIOD_CLOSE_UNAVAILABLE'):never=>{throw new ApiError(status,code,'The native Finance period-close readiness is unavailable.');};
 /** Exact native readiness projection. The native owner computes the count; a
@@ -118,7 +117,7 @@ periods:async(actor)=>(await write
     .bind(actor.companyId)
     .all<ClosePeriodSource>()).results,
 pendingTax:async(actor,endDate)=>write.prepare(pendingVatReviewSql).bind(endDate,actor.companyId).first("value"),
-charts:async(actor)=>(await write.prepare(financeReferenceListSql('finance_charts','company_id=?','created_at')).bind(actor.companyId).all<Record<string, string | number | null>>()).results,
+charts:async(actor)=>(await nativeFinanceReadAll<Record<string, string | number | null>>(FINANCE_RD_WORKSPACE_CHART_LIST,[actor.companyId],write)).results,
 accountCount:async(actor)=>({count:(await setupFacts(actor)).accountCount}),
 periodCount:async(actor)=>({count:(await setupFacts(actor)).periodCount}),
 taxCount:async(actor)=>({count:(await setupFacts(actor)).taxCount}),

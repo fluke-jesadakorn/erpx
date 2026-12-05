@@ -1,7 +1,7 @@
 import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONTRACT_CUSTOMER, FINANCE_RD_CONTRACT_DIMENSIONS, FINANCE_RD_CONTRACT_DIMENSION_VALUE, FINANCE_RD_CONTRACT_TAX_CODE, FINANCE_RD_CONTRACT_BILLING_RUN, FINANCE_RD_CONTRACT_BILLING_EXISTS, FINANCE_RD_CONTRACT_BILL_SOURCE, FINANCE_RD_CONTRACT_POSTED_CORRECTION, FINANCE_RD_CONTRACT_POINT, FINANCE_RD_CONTRACT_CHART_POINT, FINANCE_RD_CONTRACT_SECONDARY_RULE, FINANCE_RD_CONTRACT_BILLED_WINDOW, FINANCE_RD_CONTRACT_POSTED_CREDIT, FINANCE_RD_CONTRACT_CHILD_BILL, FINANCE_RD_CONTRACT_RECOGNITION_EXISTS, FINANCE_RD_CONTRACT_BILL_CONTRACT_ID, FINANCE_RD_CONTRACT_RECOGNITION_INVOICE, FINANCE_RD_CONTRACT_OPEN_PERIOD, FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS, FINANCE_RD_CONTRACT_RECOGNITION_ROW, FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, FINANCE_RD_CONTRACT_ZERO_BILL_ROW, FINANCE_RD_CONTRACT_PARENT_BILL_ROW, FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS, FINANCE_RD_CONTRACT_WORKSPACE_BILLS, FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS, FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS, FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS, FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS } from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, FINANCE_RD_CONTRACT_CUSTOMER, FINANCE_RD_CONTRACT_DIMENSIONS, FINANCE_RD_CONTRACT_DIMENSION_VALUE, FINANCE_RD_CONTRACT_TAX_CODE, FINANCE_RD_CONTRACT_BILLING_RUN, FINANCE_RD_CONTRACT_BILLING_EXISTS, FINANCE_RD_CONTRACT_BILL_SOURCE, FINANCE_RD_CONTRACT_POSTED_CORRECTION, FINANCE_RD_CONTRACT_POINT, FINANCE_RD_CONTRACT_CHART_POINT, FINANCE_RD_CONTRACT_SECONDARY_RULE, FINANCE_RD_CONTRACT_BILLED_WINDOW, FINANCE_RD_CONTRACT_POSTED_CREDIT, FINANCE_RD_CONTRACT_CHILD_BILL, FINANCE_RD_CONTRACT_RECOGNITION_EXISTS, FINANCE_RD_CONTRACT_BILL_CONTRACT_ID, FINANCE_RD_CONTRACT_RECOGNITION_INVOICE, FINANCE_RD_CONTRACT_OPEN_PERIOD, FINANCE_RD_CONTRACT_RECOGNITION_ITEM_EXISTS, FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, FINANCE_RD_CONTRACT_RECOGNITION_ROW, FINANCE_RD_CONTRACT_POSTED_RECOGNITION_ROW, FINANCE_RD_CONTRACT_ZERO_BILL_ROW, FINANCE_RD_CONTRACT_PARENT_BILL_ROW, FINANCE_RD_CONTRACT_WORKSPACE_CONTRACTS, FINANCE_RD_CONTRACT_WORKSPACE_BILLS, FINANCE_RD_CONTRACT_WORKSPACE_RECOGNITIONS, FINANCE_RD_CONTRACT_WORKSPACE_ACCOUNTS, FINANCE_RD_CONTRACT_WORKSPACE_CUSTOMERS, FINANCE_RD_CONTRACT_WORKSPACE_CHARTS, FINANCE_RD_CONTRACT_WORKSPACE_PERIODS, FINANCE_RD_CONTRACT_WORKSPACE_CORRECTIONS } from './native-finance-read';
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
 import { recognitionRunSchema } from '@erpx/finance-server/domain/due-inputs';
 import { billingRevisionSchema } from '@erpx/finance-server/domain/business-billing-revision';
@@ -92,7 +92,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_BILLED_WINDOW, [root_id, startDate], db);
         }, guardContractVersion(key: string, value: "contract-version", id: string, companyId: string, status: "draft" | "active", expectedVersion: number) {
             const db = read();
-            return assertion(db, key, value, "EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status=? AND version=?)", [id, companyId, status, expectedVersion]);
+            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION, key, value, [id, companyId, status, expectedVersion]);
         }, async supersedeParent(now: number, id: string | number | null) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'supersede_contract', [now, id]);
@@ -113,7 +113,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst(FINANCE_RD_CONTRACT_BILLING_EXISTS, [root_id, billingKey], db);
         }, guardBillParent(key: string, value: "billing-parent-version", id: string | number | null, companyId: string, version: string | number | null, id2: string | number | null) {
             const db = read();
-            return assertion(db, key, value, "EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE id=? AND company_id=? AND version=?) AND NOT EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE parent_run_id=?)", [id, companyId, version, id2]);
+            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_BILLING_RUN_VERSION, key, value, [id, companyId, version, id2]);
         }, guardParentInvoice(key: string, value: "billing-parent-invoice", invoice_id: string | number, companyId: string, original_invoice_version: string | number | null) {
             const db = read();
             return assertion(db, key, value, INVOICE_EXISTS_PREFIX + " AND version=? AND status IN ('draft','voided') AND journal_id IS NULL AND posted_at IS NULL)", [
@@ -179,7 +179,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             return nativeFinanceReadFirst<Row>(FINANCE_RD_CONTRACT_PARENT_BILL_ROW, [parent_run_id, companyId], db);
         }, guardZeroBill(key: string, value: "zero-usage-version", id: string, companyId: string, expectedVersion: number, id2: string) {
             const db = read();
-            return assertion(db, key, value, "EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE id=? AND company_id=? AND version=? AND invoice_id IS NULL AND no_charge_status='draft') AND NOT EXISTS(SELECT 1 FROM finance_business_billing_runs WHERE parent_run_id=?)", [id, companyId, expectedVersion, id2]);
+            return nativeFinanceGuard(FINANCE_GUARD_BUSINESS_BILLING_RUN_DRAFT, key, value, [id, companyId, expectedVersion, id2]);
         }, async decideZeroBill(value: "rejected" | "approved", userId: string, reason: string, id: string) {
             const db = read();
             return await nativeFinanceOwnerWriteSystem(db, 'system', 'approve_no_charge', [value, userId, reason, id]);

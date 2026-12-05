@@ -73,7 +73,7 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     expect(read('finance-tax-register.ts')).toContain('nativeFinanceTaxRegister');
     expect(read('finance-read-tail-r45-sql.ts')).toContain('export const versionStatusGuard =');
     expect(read('finance-read-tail-r51-sql.ts')).toContain('export const activeAccountListSql =');
-    expect(read('finance-business-contracts.ts')).toContain('EXISTS(SELECT 1 FROM finance_business_contracts WHERE id=? AND company_id=? AND status=? AND version=?)');
+    expect(read('finance-business-contracts.ts')).toContain('FINANCE_GUARD_BUSINESS_CONTRACT_STATUS_VERSION');
   });
 
   test('retirement:ts-statements reaches the r56 target of 1718', () => {
@@ -92,7 +92,7 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
     expect(CASES).toHaveLength(5);
-    expect(total).toBe(1288);
+    expect(total).toBe(1243);
     expect(total).toBeLessThan(1783);
   });
 });
