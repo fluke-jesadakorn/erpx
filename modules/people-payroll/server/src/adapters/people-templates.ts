@@ -1,9 +1,10 @@
-import {ppRd36NumberedTwoPred} from './pp-read-tail-r36-sources';
+import { holdingTemplate, holdingTemplatesAdopted } from './pp-read-tail-r67-native';
 import { nativePpQuery } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
+import { transactionDatabase, type PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
+import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { IamActor } from "@erpx/identity-access-server/public/iam-context";
 import { assertCompanyScope } from "@erpx/identity-access-server/public/iam-context";
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
@@ -16,9 +17,9 @@ import { peopleTemplateAttributes } from '@erpx/identity-access-server/public/pe
 import { adoptTemplateInput, type TemplateRow, type SettingsRow } from '@erpx/people-payroll-server/domain/people-templates';
 import { createPeopleTemplateApplication, type PeopleTemplateRepository } from '@erpx/people-payroll-server/application/people-templates';
 export { adoptTemplateInput } from '@erpx/people-payroll-server/domain/people-templates';
-function repository(client: PoolClient | Pool): PeopleTemplateRepository {
+function repository(client: PoolClient | Pool, database: SqlDatabase): PeopleTemplateRepository {
     return { templates(companyId: string, holdingId: string | null) {
-            return client.query<TemplateRow>("SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=$1 WHERE t.holding_id=$2 ORDER BY t.name", [companyId, holdingId]);
+            return holdingTemplatesAdopted<TemplateRow>(database, companyId, holdingId);
         },
         publishedTemplate(id: string, holdingId: string | null) {
             return client.query<TemplateRow>("SELECT * FROM people_holding_templates WHERE id=$1 AND holding_id=$2 FOR UPDATE", [id, holdingId]);
@@ -37,7 +38,7 @@ function repository(client: PoolClient | Pool): PeopleTemplateRepository {
             ]);
         },
         adoptionTemplate(templateId: string, holdingId: string | null) {
-            return client.query<TemplateRow>(ppRd36NumberedTwoPred("*", "people_holding_templates", "id", "holding_id"), [templateId, holdingId]);
+            return holdingTemplate<TemplateRow>(database, templateId, holdingId);
         },
         settings(companyId: string) {
             return client.query<SettingsRow>("SELECT * FROM people_lifecycle_settings WHERE company_id=$1 FOR UPDATE", [companyId]);
@@ -70,9 +71,9 @@ catch (error) {
         throw new ApiError(error.status, error.code, error.message);
     throw error;
 } }
-function application(db: PostgresDatabase) { return createPeopleTemplateApplication({ repository: repository(iamDb(db).pool), clock: { now: Date.now }, identifiers: { next: randomUUID }, hash: value => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, authorize: requirePermission, command: (actor, key, operation, input, permission, run) => external(() => iamCommand(db, actor, key, operation, input, permission, c => run(repository(c)))), preview: async (run) => { const c = await iamDb(db).pool.connect(); try {
+function application(db: PostgresDatabase) { return createPeopleTemplateApplication({ repository: repository(iamDb(db).pool, db), clock: { now: Date.now }, identifiers: { next: randomUUID }, hash: value => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, authorize: requirePermission, command: (actor, key, operation, input, permission, run) => external(() => iamCommand(db, actor, key, operation, input, permission, c => run(repository(c, transactionDatabase(c))))), preview: async (run) => { const c = await iamDb(db).pool.connect(); try {
         await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-        return await run(repository(c));
+        return await run(repository(c, transactionDatabase(c)));
     }
     finally {
         await c.query('ROLLBACK');

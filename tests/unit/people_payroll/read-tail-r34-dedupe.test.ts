@@ -50,7 +50,7 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     expect(at).toBeGreaterThanOrEqual(0);
     expect(gs.slice(at, at + literal.length + 120)).toContain('bind_count: 3,');
     expect(src('pp-read-tail-r23-sources.ts')).not.toContain('PP_RD23_HR_PAY_GROUPS_ACTIVE_CURRENCY_GUARD');
-    expect(src('payroll-readiness.ts')).toContain('ppRd37StatusGuard5("hr_pay_groups", "company_id", "active", "overtime_multiplier_bps", "proration_method")');
+    expect(src('payroll-readiness.ts')).toContain('nativePpGuard(PP_GUARD_READINESS_PAY_GROUP_VERSION');
     expect(src('pp-read-tail-r37-sources.ts')).toContain("EXISTS(SELECT 1 FROM ${table} WHERE id=? AND ${c2}=? AND status='${status}' AND ${c4}=? AND ${c5}=?)");
     expect(src('people-handoffs.ts')).toContain('"pp_guard_pay_group_currency"');
     expect(src('people-payroll.ts')).toContain('"pp_guard_pay_group_currency"');
@@ -71,6 +71,6 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1393);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });

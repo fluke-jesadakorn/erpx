@@ -18,23 +18,17 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
   const f1: Array<[string, string[], string, string]> = [
     ['hire-handoff-pay-group.ts', ['record_id', 'command_receipts', 'command_id'], 'SELECT record_id FROM command_receipts WHERE command_id=?', 'ppRd36SinglePred("record_id", "command_receipts", "command_id")'],
     ['payroll-statutory.ts', ['mode,country_pack_id,currency', 'hr_payroll_runs', 'id'], 'SELECT mode,country_pack_id,currency FROM hr_payroll_runs WHERE id=?', 'ppRd36SinglePred("mode,country_pack_id,currency", "hr_payroll_runs", "id")'],
-    ['people-roster.ts', ['1', 'pg_timezone_names', 'name'], 'SELECT 1 FROM pg_timezone_names WHERE name=?', 'ppRd36SinglePred("1", "pg_timezone_names", "name")'],
-    ['people-lifecycle.ts', ['definition', 'people_lifecycle_settings', 'company_id'], 'SELECT definition FROM people_lifecycle_settings WHERE company_id=?', 'ppRd36SinglePred("definition", "people_lifecycle_settings", "company_id")'],
   ];
   const f2: Array<[string, string[], string, string]> = [
     ['technology-provisioning-projection.ts', ['user_id', 'hr_people', 'company_id', 'id'], 'SELECT user_id FROM hr_people WHERE company_id=$1 AND id=$2', 'ppRd36NumberedTwoPred("user_id", "hr_people", "company_id", "id")'],
-    ['people-templates.ts', ['*', 'people_holding_templates', 'id', 'holding_id'], 'SELECT * FROM people_holding_templates WHERE id=$1 AND holding_id=$2', 'ppRd36NumberedTwoPred("*", "people_holding_templates", "id", "holding_id")'],
   ];
   const f3: Array<[string, string[], string, string]> = [
     ['leave-self-service.ts', ['leave_type_id,end_date,start_segment,end_segment', 'leave_requests', 'id', 'company_id', 'created_by'], 'SELECT leave_type_id,end_date,start_segment,end_segment FROM leave_requests WHERE id=? AND company_id=? AND created_by=?', 'ppRd36ThreePred("leave_type_id,end_date,start_segment,end_segment", "leave_requests", "id", "company_id", "created_by")'],
     ['people-evaluation-ai.ts', ['*', 'hr_evaluation_ai_jobs', 'id', 'company_id', 'created_by'], 'SELECT * FROM hr_evaluation_ai_jobs WHERE id=? AND company_id=? AND created_by=?', 'ppRd36ThreePred("*", "hr_evaluation_ai_jobs", "id", "company_id", "created_by")'],
-    ['people-lifecycle.ts', ['definition', 'people_package_revisions', 'company_id', 'package_id', 'revision'], 'SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?', 'ppRd36ThreePred("definition", "people_package_revisions", "company_id", "package_id", "revision")'],
   ];
   const f4: Array<[string, string[], string, string]> = [
     ['calendar-commands-facts.ts', ['id', 'hr_people', 'company_id', 'user_id', ' AND merged_into_id IS NULL'], 'SELECT id FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL', 'ppRd36TwoPredTail("id", "hr_people", "company_id", "user_id", " AND merged_into_id IS NULL")'],
     ['retirement-clearance.ts', ['*', 'people_preparation_tasks', 'case_id', 'company_id', ' ORDER BY id'], 'SELECT * FROM people_preparation_tasks WHERE case_id=? AND company_id=? ORDER BY id', 'ppRd36TwoPredTail("*", "people_preparation_tasks", "case_id", "company_id", " ORDER BY id")'],
-    ['payroll-adjustments.ts', ['id,source_digest,export_sha256', 'hr_issued_payslips', 'run_id', 'item_id', ' ORDER BY id'], 'SELECT id,source_digest,export_sha256 FROM hr_issued_payslips WHERE run_id=? AND item_id=? ORDER BY id', 'ppRd36TwoPredTail("id,source_digest,export_sha256", "hr_issued_payslips", "run_id", "item_id", " ORDER BY id")'],
-    ['people-lifecycle.ts', ['definition', 'people_package_revisions', 'company_id', 'package_id', ' ORDER BY revision'], 'SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? ORDER BY revision', 'ppRd36TwoPredTail("definition", "people_package_revisions", "company_id", "package_id", " ORDER BY revision")'],
   ];
 
   test('the four shared builders own one byte-identical read-only literal each', () => {
@@ -64,16 +58,14 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     for (const [name, , call] of all) if (!native.has(name)) expect(src(name), name).toContain(call);
     for (const [name, symbol] of all) if (!native.has(name)) expect(uses(name, `${symbol}\\(`)).toBeGreaterThan(0);
     const expectedCounts: Record<string, number> = {
-      'hire-handoff-pay-group.ts': 1, 'people-roster.ts': 4,
-      'people-payroll.ts': 6, 'people-lifecycle.ts': 4, 'workflow-projection-source.ts': 1,
-      'payroll-readiness.ts': 2, 'expense-ai-purchases.ts': 1,
+      'hire-handoff-pay-group.ts': 1,
+      'people-payroll.ts': 1, 'workflow-projection-source.ts': 1,
+      'payroll-readiness.ts': 0, 'expense-ai-purchases.ts': 1,
       'work-report-candidates.ts': 1, 'technology-provisioning-projection.ts': 1,
-      'people-templates.ts': 1,
       'people-iam-purchases.ts': 5, 'leave-self-service.ts': 2,
-      'people-evaluation-ai.ts': 1, 'people-evaluation-read.ts': 1,
+      'people-evaluation-ai.ts': 1, 'people-evaluation-read.ts': 0,
       'project-worker-startup-state.ts': 1, 'expense-drafts.ts': 2,
       'calendar-commands-facts.ts': 1, 'retirement-clearance.ts': 1,
-      'payroll-adjustments.ts': 1,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       const total = ['ppRd36SinglePred', 'ppRd36NumberedTwoPred', 'ppRd36ThreePred', 'ppRd36TwoPredTail']
@@ -86,11 +78,10 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     expect(src('pp-read-tail-r35-sources.ts')).toContain('export const ppRd35PayrollItemsByRun');
     expect(src('pp-read-tail-r34-sources.ts')).toContain('export const ppRd34ActivePayGroupProjection');
     expect(src('pp-read-tail-r25-sources.ts')).toContain('export const ppRd25ByIdCompany');
-    expect(src('payroll-adjustments.ts')).toContain('ppRd35PayrollItemsByRun(');
-    expect(src('payroll-adjustments.ts')).toContain('"SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE"');
-    expect(src('payroll-adjustments.ts')).toContain('"SELECT id FROM hr_time_entries WHERE id=? FOR SHARE"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_time_entry_share"');
     expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
-    expect(src('people-roster.ts')).toContain('"SELECT id FROM hr_people WHERE id=? AND company_id=? FOR UPDATE"');
+    expect(src('people-roster.ts')).toContain('nativePpLock("pp_lock_roster_person"');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1387 r35 baseline', () => {
@@ -106,6 +97,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1387);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });

@@ -13,6 +13,16 @@ import {
   PEOPLE_PAYROLL_RD_LIFECYCLE_PUBLISHED_PACKAGE,
   PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_ENGAGEMENTS,
   PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_BY_KEY,
+  PEOPLE_PAYROLL_RD_RECOVERY_ROW,
+  PEOPLE_PAYROLL_RD_LIFECYCLE_GRANT_UNASSIGNED,
+  PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_HISTORY,
+  PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_CURRENT,
+  PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENT,
+  PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED,
+  PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE,
+  PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE,
+  PEOPLE_PAYROLL_RD_TECH_REVIEWER_IS_PERSON,
+  PEOPLE_PAYROLL_RD_TECH_GRANT_USER_IS_PERSON,
 } from './native-people-payroll-read';
 
 /** Owner-native point-read family (G4 read-tail r67). Each wrapper plans the
@@ -29,6 +39,18 @@ export const PP_GUARD_EXPENSE_POSTED_VERSION = 'pp_guard_expense_posted_version'
 export const PP_GUARD_EXPENSE_CANCEL_VERSION = 'pp_guard_expense_cancel_version';
 export const PP_GUARD_EXPENSE_ACCOUNTING_VERSION = 'pp_guard_expense_accounting_version';
 export const PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION = 'pp_guard_expense_payment_draft_version';
+export const PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION = 'pp_guard_expense_payment_draft_company_version';
+export const PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION = 'pp_guard_expense_payment_claim_version';
+export const PP_GUARD_EXPENSE_GL_RETURN_VERSION = 'pp_guard_expense_gl_return_version';
+export const PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION = 'pp_guard_expense_accounting_approval_version';
+export const PP_GUARD_EXPENSE_DECISION_VERSION = 'pp_guard_expense_decision_version';
+export const PP_GUARD_RECOVERY_REVIEW_VERSION = 'pp_guard_recovery_review_version';
+export const PP_GUARD_RECOVERY_CURRENT_MAPPING = 'pp_guard_recovery_current_mapping';
+export const PP_GUARD_READINESS_PAY_GROUP_VERSION = 'pp_guard_readiness_pay_group_version';
+export const PP_GUARD_READINESS_ENGAGEMENT_VERSION = 'pp_guard_readiness_engagement_version';
+export const PP_GUARD_READINESS_TIME_ENTRY_ROW = 'pp_guard_readiness_time_entry_row';
+export const PP_GUARD_READINESS_ADVANCE_REPAYMENT = 'pp_guard_readiness_advance_repayment';
+export const PP_GUARD_READINESS_RUN_PREVIEW = 'pp_guard_readiness_run_preview';
 
 export function recoveryRequestEmployee<T>(db: SqlDatabase, engagementId: unknown, companyId: string) {
   return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_REQUEST_EMPLOYEE, [engagementId, companyId], db)
@@ -87,4 +109,54 @@ export function lifecyclePositionEngagements<T>(db: SqlDatabase, companyId: unkn
 export function lifecycleRevisionByKey<T>(db: SqlDatabase, companyId: unknown, packageId: unknown, revision: unknown) {
   return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_BY_KEY, [companyId, packageId, revision], db)
     .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function recoveryRow<T>(db: SqlDatabase, id: string, companyId: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_RECOVERY_ROW, [id, companyId], db)
+    .then(result => result.results[0] ?? null);
+}
+
+export function lifecycleGrantUnassigned<T>(db: SqlDatabase, id: unknown) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_LIFECYCLE_GRANT_UNASSIGNED, [id], db)
+    .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function lifecyclePersonUserSame<T>(db: SqlDatabase, companyId: unknown, personId: unknown, userId: unknown) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_REVIEWER_IS_PERSON, [companyId, personId, userId], db)
+    .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function lifecyclePersonUserOk<T>(db: SqlDatabase, companyId: unknown, personId: unknown, userId: unknown) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_TECH_GRANT_USER_IS_PERSON, [companyId, personId, userId], db)
+    .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function evaluationDefinitionRow<T>(
+  db: SqlDatabase, id: string, kind: string, companyId: string, value: readonly unknown[], version: number | undefined,
+) {
+  return nativePeoplePayrollReadAll<T>(
+    version ? PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_HISTORY : PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_CURRENT,
+    version ? [id, kind, companyId, ...value] : [id, kind, companyId],
+    db,
+  ).then(result => result.results[0] ?? null);
+}
+
+export function evaluationAssessmentRow<T>(db: SqlDatabase, assessmentId: string, companyId: string) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENT, [assessmentId, companyId], db)
+    .then(result => result.results[0] ?? null);
+}
+
+export function holdingTemplatesAdopted<T>(db: SqlDatabase, companyId: string, holdingId: string | null) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED, [companyId, holdingId], db)
+    .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function holdingTemplate<T>(db: SqlDatabase, id: string, holdingId: string | null) {
+  return nativePeoplePayrollReadAll<T>(PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE, [id, holdingId], db)
+    .then(result => ({ rows: result.results, rowCount: result.results.length }));
+}
+
+export function lifecycleCaseSourceImage(db: SqlDatabase, id: string) {
+  return nativePeoplePayrollReadAll<{ image: string }>(PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE, [id], db)
+    .then(result => result.results[0]?.image ?? null);
 }

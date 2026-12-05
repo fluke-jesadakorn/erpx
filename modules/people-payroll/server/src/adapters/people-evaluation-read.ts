@@ -1,5 +1,4 @@
-import {ppRd36ThreePred} from './pp-read-tail-r36-sources';
-import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
+import { evaluationAssessmentRow, evaluationDefinitionRow } from './pp-read-tail-r67-native';
 import { requirePerformanceHistory, withPerformancePurchasedRead } from '@erpx/people-payroll-server/adapters/performance-purchases';
 import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
 
@@ -32,15 +31,14 @@ export function nativeEvaluationReadRepository(database:SqlDatabase):PeopleEvalu
     AND (?<>'people_manager' OR e.person_id IN (SELECT person_id FROM team)) ORDER BY p.legal_name,e.id`)
                 .bind(companyId, userId, companyId2, companyId3, branchId, branchId2, departmentId, departmentId2, role).all<Row>();
         },readEvaluationDefinitionRow(id: string, kind: "skill" | "benchmark" | "policy" | "role" | "band" | "cycle", companyId: string, value: number[], v: number | undefined) {
-            return database.prepare(v ? "SELECT id,kind,version,payload_json,created_at updated_at FROM hr_evaluation_definition_history WHERE id=? AND kind=? AND company_id=? AND version=?" : ppRd36ThreePred("id,kind,version,payload_json,updated_at", "hr_evaluation_definitions", "id", "kind", "company_id"))
-                .bind(id, kind, companyId, ...value).first<{
+            return evaluationDefinitionRow<{
                 id: string;
                 kind: DefinitionKind;
                 version: number;
                 payload_json: string;
                 updated_at: number;
-            }>();
-        },readEvaluationAssessmentRow(assessmentId: string, companyId: string) { return database.prepare(ppRd25ByIdCompany('hr_evaluation_assessments')).bind(assessmentId, companyId).first<AssessmentRow>(); }};}
+            }>(database, id, kind, companyId, value, v);
+        },readEvaluationAssessmentRow(assessmentId: string, companyId: string) { return evaluationAssessmentRow<AssessmentRow>(database, assessmentId, companyId); }};}
 function application(database?:SqlDatabase){return createPeopleEvaluationRead({repository:nativeEvaluationReadRepository(database!),ids:{newId:()=>crypto.randomUUID()},authorize:requirePermission,batch:effects=>database!.batch(effects),purchasedHistory:actor=>fromNative(()=>requirePerformanceHistory(database!,actor)),captureAuthority:(...args)=>fromNative(()=>captureJobAuthority(database!,...args)),authorityGuards:(...args)=>iamMutationGuards(database!,...args)});}
 async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> {
     try {

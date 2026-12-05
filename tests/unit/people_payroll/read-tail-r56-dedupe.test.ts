@@ -32,18 +32,11 @@ type Row = {
   binds: string;
 };
 
-const oracles: Row[] = [
-  {
-    file: 'payroll-readiness.ts', render: () => ppRd56EngagementGuard("pay_group_id=? AND currency=? AND worker_type='employee' AND version=? AND status IN ('active','ended')"),
-    literal: engPayGroup, call: `ppRd56EngagementGuard("pay_group_id=? AND currency=? AND worker_type='employee' AND version=? AND status IN ('active','ended')")`,
-    inline: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND pay_group_id=? AND currency=? AND worker_type='employee' AND version=? AND status IN ('active','ended'))",
-    binds: '[engagement_id, company_id, pay_group_id, currency, version]',
-  },
-];
+const oracles: Row[] = [];
 
 describe('People Payroll read-tail r56 dedupe', () => {
   test('the remaining builder renders its byte-identical head', () => {
-    expect(oracles).toHaveLength(1);
+    expect(oracles).toHaveLength(0);
     for (const o of oracles) {
       expect(o.render(), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
@@ -67,7 +60,7 @@ describe('People Payroll read-tail r56 dedupe', () => {
       expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.binds));
     }
     expect(uses('payroll-adjustments.ts', 'ppRd56EngagementGuard')).toBe(0);
-    expect(uses('payroll-readiness.ts', 'ppRd56EngagementGuard')).toBe(1);
+    expect(uses('payroll-readiness.ts', 'ppRd56EngagementGuard')).toBe(0);
     expect(uses('people-payroll.ts', 'ppRd56EngagementGuard')).toBe(0);
     expect(uses('people-payroll.ts', 'ppRd56PayrollItemRow')).toBe(0);
     expect(src('expenses.ts')).toContain('PP_GUARD_EXPENSE_REVIEW_VERSION');
@@ -107,6 +100,6 @@ describe('People Payroll read-tail r56 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1210);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });

@@ -1,9 +1,7 @@
-import { lifecyclePositionEngagements, lifecyclePreparationTasks, lifecyclePublishedPackage, lifecycleRevisionByKey } from './pp-read-tail-r67-native';
-import {ppRd36SinglePred, ppRd36ThreePred, ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
+import { lifecycleGrantUnassigned, lifecyclePersonUserOk, lifecyclePersonUserSame, lifecyclePositionEngagements, lifecyclePreparationTasks, lifecyclePublishedPackage, lifecycleRevisionByKey } from './pp-read-tail-r67-native';
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
 import { PP_RD29_LIFECYCLE_CASE_FOR_ENGAGEMENT_SQL } from './pp-read-tail-r29-sources';
 import { ppRd27IdVersionStatusInGuard } from './pp-read-tail-r27-sources';
-import { PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, PP_RD24_PEOPLE_PERSON_USER_OK_SQL } from './pp-read-tail-r24-sources';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { ppRd32TwoColProjection } from './pp-read-tail-r32-sources';
 import { ppRd33StarByTwoPredicates } from './pp-read-tail-r33-sources';
@@ -289,19 +287,19 @@ function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkCon
         applyApplyLifecycleReviewEffect(id: unknown, value: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_23', [id, value]); },
         applyApplyLifecycleReviewEffect2(...args) { return peopleLifecycleIdentityAccessFacts(database, client).applyApplyLifecycleReviewEffect2(...args); },
         applyApplyLifecycleReviewEffect3(...args) { return peopleLifecycleIdentityAccessFacts(database, client).applyApplyLifecycleReviewEffect3(...args); },
-        applyApplyLifecycleReviewEffect4(companyId: unknown, person_id: unknown, userId: unknown) { return client!.query<{
+        applyApplyLifecycleReviewEffect4(companyId: unknown, person_id: unknown, userId: unknown) { return lifecyclePersonUserSame<{
             same: boolean;
             ok: boolean;
-        }>(PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, [companyId, person_id, userId]); },
+        }>(database, companyId, person_id, userId); },
         applyApplyLifecycleReviewEffect5(...args) { return peopleLifecycleIdentityAccessFacts(database, client).applyApplyLifecycleReviewEffect5(...args); },
         readApplyLifecycleReviewg(grantId: unknown, companyId: unknown, id: unknown) { return client!.query<LifecycleGrantFact>("SELECT * FROM people_lifecycle_grants WHERE id=$1 AND company_id=$2 AND case_id=$3 FOR UPDATE", [grantId, companyId, id]); },
-        applyApplyLifecycleReviewEffect6(companyId: unknown, person_id: unknown, userId: unknown) { return client!.query<{
+        applyApplyLifecycleReviewEffect6(companyId: unknown, person_id: unknown, userId: unknown) { return lifecyclePersonUserOk<{
             same: boolean;
             ok: boolean;
-        }>(PP_RD24_PEOPLE_PERSON_USER_OK_SQL, [companyId, person_id, userId]); },
+        }>(database, companyId, person_id, userId); },
         applyApplyLifecycleReviewEffect7(...args) { return peopleLifecycleIdentityAccessFacts(database, client).applyApplyLifecycleReviewEffect7(...args); },
         applyApplyLifecycleReviewEffect8(id: unknown, assignment: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_24', [id, assignment]); },
-        applyApplyLifecycleReviewEffect9(id: unknown) { return client!.query<Record<string, unknown>>("SELECT 1 FROM people_lifecycle_grants WHERE case_id=$1 AND assignment_id IS NULL", [id]); },
+        applyApplyLifecycleReviewEffect9(id: unknown) { return lifecycleGrantUnassigned<Record<string, unknown>>(database, id); },
         applyApplyLifecycleReviewEffect10(id: unknown, value: unknown) { return nativePpQuery<Record<string, unknown>>('people_lifecycle_stmt_25', [id, value]); } };
     return { repository, clock: { now: Date.now }, ids: { newId: () => crypto.randomUUID() }, authorize: requirePermission, commands: projectWorkerNativeCommands(database), digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'), grantInput, iamCommand: (actor, key, operation, input, permission, run) => fromNative(() => iamCommand(iamDb(raw) as PostgresDatabase, actor, key, operation, input, permission, c => run(applicationPorts(raw, c)),c=>preparePeopleIamCommand(c,actor,key,operation,input))), effectiveGpoRules: actor => fromNative(async () => { if (!actor.holdingId) throw new ApiError(503, 'NATIVE_POSITION_GPO_REQUIRED', 'GPO rules require a Holding context.'); return nativeEffectiveGpoRules(await headers(), actor.holdingId, actor.companyId); }), eligibleClearanceOwner: (...args) => fromNative(() => eligibleClearanceOwner(database, ...args)), iamActorFromWork: (...args) => iamActorFromWork(...args), requireFreshMfa: (...args) => fromNative(() => requireFreshMfa(...args)), validateIamGrant: (...args) => fromNative(() => validateIamGrant(client!, ...args)), insertIamGrant: (...args) => fromNative(() => insertIamGrant(client!, ...args)), proposeIamReview: (...args) => fromNative(() => proposeIamReview(client!, ...args)), organizationGuard: (...args) => fromNative(() => organizationGuard(database, ...args)), validateStaffOrganization: (...args) => fromNative(() => validateStaffOrganization(database, ...args)), calendarCommand: (...args) => fromNative(() => calendarCommand(iamDb(raw) as PostgresDatabase, ...args)) };
 }

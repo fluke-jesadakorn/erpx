@@ -249,6 +249,14 @@ export const PEOPLE_PAYROLL_RD_LIFECYCLE_PREPARATION_TASKS_DIRECTORY = 'people_p
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_PUBLISHED_PACKAGE = 'people_payroll_rd_lifecycle_published_package';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_POSITION_ENGAGEMENTS = 'people_payroll_rd_lifecycle_position_engagements';
 export const PEOPLE_PAYROLL_RD_LIFECYCLE_REVISION_BY_KEY = 'people_payroll_rd_lifecycle_revision_by_key';
+export const PEOPLE_PAYROLL_RD_RECOVERY_ROW = 'people_payroll_rd_recovery_row';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_GRANT_UNASSIGNED = 'people_payroll_rd_lifecycle_grant_unassigned';
+export const PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_HISTORY = 'people_payroll_rd_evaluation_definition_history';
+export const PEOPLE_PAYROLL_RD_EVALUATION_DEFINITION_CURRENT = 'people_payroll_rd_evaluation_definition_current';
+export const PEOPLE_PAYROLL_RD_EVALUATION_ASSESSMENT = 'people_payroll_rd_evaluation_assessment';
+export const PEOPLE_PAYROLL_RD_HOLDING_TEMPLATES_ADOPTED = 'people_payroll_rd_holding_templates_adopted';
+export const PEOPLE_PAYROLL_RD_HOLDING_TEMPLATE = 'people_payroll_rd_holding_template';
+export const PEOPLE_PAYROLL_RD_LIFECYCLE_CASE_SOURCE_IMAGE = 'people_payroll_rd_lifecycle_case_source_image';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

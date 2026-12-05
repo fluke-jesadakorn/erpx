@@ -15,8 +15,7 @@ const uses = (name: string, symbol: string) => (src(name).match(new RegExp(`${sy
 
 describe('People Payroll read-tail r37 three-family dedupe', () => {
   const f1: Array<[string, string[], string, string]> = [
-    ['payroll-readiness.ts', ['hr_pay_groups', 'company_id', 'active', 'overtime_multiplier_bps', 'proration_method'], "EXISTS(SELECT 1 FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active' AND overtime_multiplier_bps=? AND proration_method=?)", 'ppRd37StatusGuard5("hr_pay_groups", "company_id", "active", "overtime_multiplier_bps", "proration_method")'],
-    ['payroll-readiness.ts', ['hr_payroll_runs', 'company_id', 'preview', 'version', 'input_digest'], "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='preview' AND version=? AND input_digest=?)", 'ppRd37StatusGuard5("hr_payroll_runs", "company_id", "preview", "version", "input_digest")'],
+
   ];
   const f2: Array<[string, string[], string, string]> = [
     ['finance-journal-people-facts.ts', ['created_by', 'created_by_name'], "COALESCE((SELECT p.legal_name FROM hr_people p WHERE p.user_id=j.created_by AND p.company_id=j.company_id AND p.merged_into_id IS NULL LIMIT 1),'Unlinked account') created_by_name", 'ppRd37CoalesceLegalName("created_by", "created_by_name")'],
@@ -41,7 +40,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     for (const [name, , , call] of f3) all.push([name, call]);
     for (const [name, call] of all) expect(src(name), name).toContain(call);
     const expectedCounts: Record<string, number> = {
-      'payroll-readiness.ts': 2,
       'finance-journal-people-facts.ts': 2, 'leave.ts': 1,
       'commerce-expense-payment-effects.ts': 1,
     };
@@ -73,6 +71,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1356);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });

@@ -1,5 +1,5 @@
 import { ppRd29OpenFinancePeriodSql } from './pp-read-tail-r29-sources';
-import { ppRd48FinanceExpenseVersionGuard } from './pp-read-tail-r48-sources';
+import { PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION, PP_GUARD_EXPENSE_DECISION_VERSION, PP_GUARD_EXPENSE_GL_RETURN_VERSION } from './pp-read-tail-r67-native';
 import { ppRd49ExpenseClaimReceiptV2, ppRd49ExpenseClaimReceiptV1 } from './pp-read-tail-r49-sources';
 import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
 import { PP_GUARD_EXPENSE_ACCOUNTING_VERSION, PP_GUARD_EXPENSE_CANCEL_VERSION } from './pp-read-tail-r67-native';
@@ -199,7 +199,7 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
     async prepareGlReturn(actor, key, id, input, row, now) {
 
       return expenseMutation({id,status:"rejected",stage:"draft",version:input.expectedVersion+1}, [
-      assertion(write,key,"expense-version",ppRd48FinanceExpenseVersionGuard("status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL"),[id,actor.companyId,input.expectedVersion]),
+      nativePpGuard(PP_GUARD_EXPENSE_GL_RETURN_VERSION, key, "expense-version", [id, actor.companyId, input.expectedVersion]),
       nativePpStatement('pp_expense_workflow_stmt_4').bind(input.reason,now,id),
       await notification(write,scope(row),String(row.created_by),"expense",id,input.expectedVersion+1,"GL reviewer returned this claim for correction."),
     ]);
@@ -207,7 +207,7 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
     async prepareAccountingApproval(actor, key, id, input, row, capturedDecision, now) {
       const decision = capturedDecision.native as Awaited<ReturnType<typeof prepareDecision>>;
       return expenseMutation({ id, status: "approved", stage: "gl_posting", version: input.expectedVersion + 1 }, [
-        assertion(write, key, "expense-version", ppRd48FinanceExpenseVersionGuard("status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL"), [id, actor.companyId, input.expectedVersion]),
+        nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION, key, "expense-version", [id, actor.companyId, input.expectedVersion]),
         ...decision.statements,
         nativePpStatement('pp_expense_workflow_stmt_5').bind(actor.userId, now, id),
         await notification(write, scope(row), actor.userId, "expense", id, input.expectedVersion + 1, "Accounting approved. Review Debit / Credit and post GL before payment."),
@@ -221,13 +221,7 @@ function originalNativeExpenseTransitions(write: SqlDatabase) {
       stage,
       version: input.expectedVersion + 1,
     }, [
-      assertion(
-        write,
-        key,
-        "expense-version",
-        ppRd48FinanceExpenseVersionGuard("status='in_review' AND cancelled_at IS NULL"),
-        [id, actor.companyId, input.expectedVersion],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_DECISION_VERSION, key, "expense-version", [id, actor.companyId, input.expectedVersion]),
       ...decision.statements,
       nativePpStatement('pp_expense_workflow_stmt_6')
         .bind(

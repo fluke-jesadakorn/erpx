@@ -28,34 +28,6 @@ type Row = { file: string; sym: Sym; args: string[]; literal: string; call: stri
 // oracles only; they are never live query sources. No bind was introduced or moved.
 const oracles: Row[] = [
   {
-    file: 'expense-workflow.ts',
-    sym: 'ppRd48FinanceExpenseVersionGuard',
-    args: ["status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL"],
-    literal: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL)",
-    call: `ppRd48FinanceExpenseVersionGuard("status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL")`,
-  },
-  {
-    file: 'expense-workflow.ts',
-    sym: 'ppRd48FinanceExpenseVersionGuard',
-    args: ["status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL"],
-    literal: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL)",
-    call: `ppRd48FinanceExpenseVersionGuard("status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL")`,
-  },
-  {
-    file: 'expense-workflow.ts',
-    sym: 'ppRd48FinanceExpenseVersionGuard',
-    args: ["status='in_review' AND cancelled_at IS NULL"],
-    literal: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='in_review' AND cancelled_at IS NULL)",
-    call: `ppRd48FinanceExpenseVersionGuard("status='in_review' AND cancelled_at IS NULL")`,
-  },
-  {
-    file: 'expense-payments.ts',
-    sym: 'ppRd48IdCompanyVersionPairGuard',
-    args: ['finance_expenses', "status='posted'", "workflow_stage='payment'"],
-    literal: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='posted' AND workflow_stage='payment')",
-    call: `ppRd48IdCompanyVersionPairGuard('finance_expenses', "status='posted'", "workflow_stage='payment'")`,
-  },
-  {
     file: 'expense-payments.ts',
     sym: 'ppRd48ExpenseClaimInvoice',
     args: [],
@@ -83,14 +55,14 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
       expect(render[o.sym](o.args), o.file + ' ' + o.call).toBe(o.literal);
       readOnly(o.literal);
     }
-    expect(oracles.length).toBe(6);
+    expect(oracles.length).toBe(2);
   });
 
   test('each caller uses its builder, keeps no inline head and keeps its binds and labels', () => {
     expect((src('pp-read-tail-r48-sources.ts').match(/export const ppRd48/g) ?? []).length).toBe(3);
     const expectedCounts: Record<string, [Sym, number][]> = {
-      'expense-workflow.ts': [['ppRd48FinanceExpenseVersionGuard', 3]],
-      'expense-payments.ts': [['ppRd48IdCompanyVersionPairGuard', 1], ['ppRd48ExpenseClaimInvoice', 1]],
+      
+      'expense-payments.ts': [['ppRd48ExpenseClaimInvoice', 1]],
       'expenses.ts': [['ppRd48ExpenseClaimInvoice', 1]],
     };
     for (const o of oracles) {
@@ -103,11 +75,11 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     }
     const wf = src('expense-workflow.ts');
     expect(wf).toContain(`nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION, key, "accounting-version", [id, actor.companyId, input.expectedVersion])`);
-    expect(wf).toContain(`assertion(write,key,"expense-version",ppRd48FinanceExpenseVersionGuard("status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL"),[id,actor.companyId,input.expectedVersion])`);
-    expect(wf).toContain(`assertion(write, key, "expense-version", ppRd48FinanceExpenseVersionGuard("status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL"), [id, actor.companyId, input.expectedVersion])`);
-    expect(wf).toContain(`"expense-version",\n        ppRd48FinanceExpenseVersionGuard("status='in_review' AND cancelled_at IS NULL"),\n        [id, actor.companyId, input.expectedVersion],`);
+    expect(wf).toContain('nativePpGuard(PP_GUARD_EXPENSE_GL_RETURN_VERSION');
+    expect(wf).toContain('nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION');
+    expect(wf).toContain('nativePpGuard(PP_GUARD_EXPENSE_DECISION_VERSION');
     const pay = src('expense-payments.ts');
-    expect(pay).toContain(`"payment-claim-version",\n        ppRd48IdCompanyVersionPairGuard('finance_expenses', "status='posted'", "workflow_stage='payment'"),\n        [id, actor.companyId, expectedVersion],`);
+    expect(pay).toContain('nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION');
     expect(pay).toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(expense.invoice_id, actor.companyId, expense.id)');
     expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_ENGAGEMENT_VERSION');
     expect(src('expenses.ts')).toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(claim.invoice_id, actor.companyId, id)');
@@ -148,6 +120,6 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1245);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });

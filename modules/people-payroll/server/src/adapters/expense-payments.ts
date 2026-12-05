@@ -1,6 +1,5 @@
-import { PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION } from './pp-read-tail-r67-native';
-import { ppRd27IdCompanyVersionStatusLiteralGuard } from './pp-read-tail-r27-sources';
-import { ppRd48IdCompanyVersionPairGuard, ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
+import { PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION, PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION, PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION } from './pp-read-tail-r67-native';
+import { ppRd48ExpenseClaimInvoice } from './pp-read-tail-r48-sources';
 import { ppRd49AttachmentLinkPoint, ppRd49DraftLinkGuard } from './pp-read-tail-r49-sources';
 import { ppRd50SlipOwnerGuard } from './pp-read-tail-r50-sources';
 import { ppRd55AttachmentPresenceV2, ppRd55AttachmentPresenceV1 } from './pp-read-tail-r55-sources';
@@ -223,13 +222,7 @@ function originalNativeExpensePayments(write: SqlDatabase) {
       const expectedVersion = input.expectedVersion, draftId = `expense-payment-${key}`, now = Date.now();
       return expenseMutation({ id, draftId, version: expectedVersion }, [
       ...paymentGuards(write, actor, key, row),
-      assertion(
-        write,
-        key,
-        "payment-claim-version",
-        ppRd48IdCompanyVersionPairGuard('finance_expenses', "status='posted'", "workflow_stage='payment'"),
-        [id, actor.companyId, expectedVersion],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION, key, "payment-claim-version", [id, actor.companyId, expectedVersion]),
       nativePpStatement('pp_expense_payments_stmt_3')
         .bind(draftId, id, actor.companyId, actor.userId, now, now),
     ]);
@@ -245,13 +238,7 @@ function originalNativeExpensePayments(write: SqlDatabase) {
       return expenseMutation({ ...prepared.result, id: String(expense.id), draftId: id, version: input.expectedVersion + 1 }, [
       ...paymentGuards(write, actor, key, expense),
       ...(evidence?.guards ?? []),
-      assertion(
-        write,
-        key,
-        "payment-draft-version",
-        ppRd27IdCompanyVersionStatusLiteralGuard('expense_payment_drafts','draft'),
-        [id, actor.companyId, input.expectedVersion],
-      ),
+      nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION, key, "payment-draft-version", [id, actor.companyId, input.expectedVersion]),
       assertion(
         write,
         key,

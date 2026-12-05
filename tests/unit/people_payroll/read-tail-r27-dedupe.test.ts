@@ -52,22 +52,22 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     }
 
     expect(src('leave-self-service.ts')).not.toContain('WHERE ${clauses.join(" AND ")} ORDER BY r.created_at');
-    expect(uses('leave-self-service.ts', 'ppRd27LeaveRequestListSql')).toBe(3);
+    expect(uses('leave-self-service.ts', 'ppRd27LeaveRequestListSql')).toBe(1);
     expect(src('leave-self-service.ts')).not.toContain('SELECT id FROM leave_policy_versions');
     expect(uses('leave-self-service.ts', 'ppRd27IdByIdCompanySql')).toBe(2);
 
     expect(src('expense-payments.ts')).not.toContain("EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=? AND status='draft')");
-    expect(uses('expense-payments.ts', 'ppRd27IdCompanyVersionStatusLiteralGuard')).toBe(2);
+    expect(uses('expense-payments.ts', 'ppRd27IdCompanyVersionStatusLiteralGuard')).toBe(0);
     expect(src('payroll-recoveries.ts')).not.toContain("EXISTS(SELECT 1 FROM hr_payroll_account_mappings WHERE id=? AND company_id=? AND version=? AND status='approved')");
-    expect(uses('payroll-recoveries.ts', 'ppRd27IdCompanyVersionStatusLiteralGuard')).toBe(2);
+    expect(uses('payroll-recoveries.ts', 'ppRd27IdCompanyVersionStatusLiteralGuard')).toBe(0);
 
     expect(src('payroll-adjustments.ts')).not.toContain("EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)");
-    expect(uses('payroll-adjustments.ts', 'ppRd27IdCompanyEngagementApprovedVersionGuard')).toBe(2);
+    expect(uses('payroll-adjustments.ts', 'ppRd27IdCompanyEngagementApprovedVersionGuard')).toBe(0);
     expect(src('payroll-statutory.ts')).not.toContain("EXISTS(SELECT 1 FROM hr_thai_payroll_profiles WHERE id=? AND company_id=? AND engagement_id=? AND status='approved' AND version=?)");
-    expect(uses('payroll-statutory.ts', 'ppRd27IdCompanyEngagementApprovedVersionGuard')).toBe(2);
+    expect(uses('payroll-statutory.ts', 'ppRd27IdCompanyEngagementApprovedVersionGuard')).toBe(0);
 
     expect(src('payroll-readiness.ts')).not.toContain("EXISTS(SELECT 1 FROM hr_payroll_advance_repayments WHERE id=? AND version=? AND status IN ('open','reserved'))");
-    expect(uses('payroll-readiness.ts', 'ppRd27IdVersionStatusInGuard')).toBe(2);
+    expect(uses('payroll-readiness.ts', 'ppRd27IdVersionStatusInGuard')).toBe(0);
     expect(src('people-lifecycle.ts')).not.toContain("EXISTS(SELECT 1 FROM people_lifecycle_cases WHERE id=? AND version=? AND status IN ('draft','waiting_it'))");
     expect(uses('people-lifecycle.ts', 'ppRd27IdVersionStatusInGuard')).toBe(2);
 
@@ -76,7 +76,7 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     expect(uses('workflow-projection-source.ts', 'ppRd27StateVersionScopeByIdSql')).toBe(3);
 
     expect(src('people-payroll.ts')).not.toContain('SELECT id FROM hr_engagements WHERE id=? AND company_id=?');
-    expect(uses('people-payroll.ts', 'ppRd27IdByIdCompanySql')).toBe(2);
+    expect(uses('people-payroll.ts', 'ppRd27IdByIdCompanySql')).toBe(0);
   });
 
   test('the shared module declares each fragment exactly once', () => {
@@ -96,11 +96,11 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
   });
 
   test('lock-bearing reads in touched owners remain untouched', () => {
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE');
-    expect(src('people-evaluation.ts')).toContain('SELECT id FROM hr_evaluation_definitions WHERE id=? FOR SHARE');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
+    expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('payroll-recoveries.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(src('leave-self-service.ts')).toContain('FOR UPDATE');
-    expect(src('payroll-adjustments.ts')).toContain('FOR UPDATE');
+    expect(src('payroll-adjustments.ts')).toContain('nativePpLock("pp_lock_adjustment_by_run"');
   });
 
   test('worktree SELECT count is strictly lower than the recorded 1443 r26 baseline', () => {
@@ -116,6 +116,6 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1443);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });

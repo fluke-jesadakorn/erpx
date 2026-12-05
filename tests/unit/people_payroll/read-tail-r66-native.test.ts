@@ -83,17 +83,37 @@ import {
   lifecycleCaseActive,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r66-native';
 import {
+  PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION,
   PP_GUARD_EXPENSE_ACCOUNTING_VERSION,
   PP_GUARD_EXPENSE_APPROVED_VERSION,
   PP_GUARD_EXPENSE_CANCEL_VERSION,
+  PP_GUARD_EXPENSE_DECISION_VERSION,
+  PP_GUARD_EXPENSE_GL_RETURN_VERSION,
+  PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION,
+  PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION,
   PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION,
   PP_GUARD_EXPENSE_POSTED_VERSION,
   PP_GUARD_EXPENSE_REVIEW_VERSION,
+  PP_GUARD_READINESS_ADVANCE_REPAYMENT,
+  PP_GUARD_READINESS_ENGAGEMENT_VERSION,
+  PP_GUARD_READINESS_PAY_GROUP_VERSION,
+  PP_GUARD_READINESS_RUN_PREVIEW,
+  PP_GUARD_READINESS_TIME_ENTRY_ROW,
+  PP_GUARD_RECOVERY_CURRENT_MAPPING,
   PP_GUARD_RECOVERY_OWN_CONSENT,
   PP_GUARD_RECOVERY_RECOGNITION_VERSION,
+  PP_GUARD_RECOVERY_REVIEW_VERSION,
   PP_GUARD_RECOVERY_SOURCE_BOUND,
   drainScheduledEngagements,
   drainScheduledIncomplete,
+  evaluationAssessmentRow,
+  evaluationDefinitionRow,
+  holdingTemplate,
+  holdingTemplatesAdopted,
+  lifecycleCaseSourceImage,
+  lifecycleGrantUnassigned,
+  lifecyclePersonUserOk,
+  lifecyclePersonUserSame,
   lifecyclePositionEngagements,
   lifecyclePreparationTasks,
   lifecyclePublishedPackage,
@@ -102,6 +122,7 @@ import {
   recoveryRecognizeMapping,
   recoveryRequestEmployee,
   recoveryRequestPaid,
+  recoveryRow,
 } from '../../../modules/people-payroll/server/src/adapters/pp-read-tail-r67-native';
 
 const src = (name: string) => readFileSync(
@@ -246,7 +267,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(registry.slice(start, start + 420), c.name + ' bind count').toContain(`bind_count: ${c.values.length},`);
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 229);');
+    expect(registry).toContain('assert_eq!(READS.len(), 237);');
   });
 
   test('the Rust guard registry owns each retired condition and bind arity', () => {
@@ -258,7 +279,7 @@ describe('People Payroll r66 native point reads and guards', () => {
       expect(start, g.rs).toBeGreaterThan(-1);
       expect(registry.slice(start, start + 500), g.rs).toContain(`bind_count: ${g.binds},`);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 103);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 115);');
     expect(registry).toContain('NativeGuardStatement');
   });
 
@@ -385,6 +406,14 @@ const R67_TASKS_DIRECTORY = "SELECT id,position_id,case_id,kind,title,status,ass
 const R67_PACKAGE = "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?";
 const R67_POSITION = "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id";
 const R67_DEFINITION = "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?";
+const R67_RECOVERY_ROW = 'SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?';
+const R67_GRANT_UNASSIGNED = 'SELECT 1 FROM people_lifecycle_grants WHERE case_id=? AND assignment_id IS NULL';
+const R67_EVAL_HISTORY = 'SELECT id,kind,version,payload_json,created_at updated_at FROM hr_evaluation_definition_history WHERE id=? AND kind=? AND company_id=? AND version=?';
+const R67_EVAL_CURRENT = 'SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE id=? AND kind=? AND company_id=?';
+const R67_EVAL_ASSESSMENT = 'SELECT * FROM hr_evaluation_assessments WHERE id=? AND company_id=?';
+const R67_TEMPLATES = 'SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=? WHERE t.holding_id=? ORDER BY t.name';
+const R67_TEMPLATE = 'SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?';
+const R67_SOURCE_IMAGE = "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?";
 
 const r67Cases = [
   { name: 'recovery-employee', kind: 'people_payroll_rd_recovery_request_employee', rs: 'RECOVERY_REQUEST_EMPLOYEE', sql: R67_EMPLOYEE, values: ['eng-1', 'company'], run: (db: never) => recoveryRequestEmployee(db, 'eng-1', 'company') },
@@ -398,6 +427,16 @@ const r67Cases = [
   { name: 'published-package', kind: 'people_payroll_rd_lifecycle_published_package', rs: 'LIFECYCLE_PUBLISHED_PACKAGE', sql: R67_PACKAGE, values: ['company', 'pkg-1', 2], run: (db: never) => lifecyclePublishedPackage(db, 'company', 'pkg-1', 2) },
   { name: 'position-engagements', kind: 'people_payroll_rd_lifecycle_position_engagements', rs: 'LIFECYCLE_POSITION_ENGAGEMENTS', sql: R67_POSITION, values: ['company', 'position-1'], run: (db: never) => lifecyclePositionEngagements(db, 'company', 'position-1') },
   { name: 'revision-by-key', kind: 'people_payroll_rd_lifecycle_revision_by_key', rs: 'LIFECYCLE_REVISION_BY_KEY', sql: R67_DEFINITION, values: ['company', 'pkg-1', 2], run: (db: never) => lifecycleRevisionByKey(db, 'company', 'pkg-1', 2) },
+  { name: 'recovery-row', kind: 'people_payroll_rd_recovery_row', rs: 'RECOVERY_ROW', sql: R67_RECOVERY_ROW, values: ['rec-1', 'company'], run: (db: never) => recoveryRow(db, 'rec-1', 'company') },
+  { name: 'grant-unassigned', kind: 'people_payroll_rd_lifecycle_grant_unassigned', rs: 'LIFECYCLE_GRANT_UNASSIGNED', sql: R67_GRANT_UNASSIGNED, values: ['case-1'], run: (db: never) => lifecycleGrantUnassigned(db, 'case-1') },
+  { name: 'person-user-same', kind: 'people_payroll_rd_tech_reviewer_is_person', rs: 'TECH_REVIEWER_IS_PERSON', sql: 'SELECT people_person_user(?,?,?) same', values: ['company', 'person-1', 'user-1'], run: (db: never) => lifecyclePersonUserSame(db, 'company', 'person-1', 'user-1') },
+  { name: 'person-user-ok', kind: 'people_payroll_rd_tech_grant_user_is_person', rs: 'TECH_GRANT_USER_IS_PERSON', sql: 'SELECT people_person_user(?,?,?) ok', values: ['company', 'person-1', 'user-1'], run: (db: never) => lifecyclePersonUserOk(db, 'company', 'person-1', 'user-1') },
+  { name: 'eval-history', kind: 'people_payroll_rd_evaluation_definition_history', rs: 'EVALUATION_DEFINITION_HISTORY', sql: R67_EVAL_HISTORY, values: ['def-1', 'skill', 'company', 2], run: (db: never) => evaluationDefinitionRow(db, 'def-1', 'skill', 'company', [2], 2) },
+  { name: 'eval-current', kind: 'people_payroll_rd_evaluation_definition_current', rs: 'EVALUATION_DEFINITION_CURRENT', sql: R67_EVAL_CURRENT, values: ['def-1', 'skill', 'company'], run: (db: never) => evaluationDefinitionRow(db, 'def-1', 'skill', 'company', [], undefined) },
+  { name: 'eval-assessment', kind: 'people_payroll_rd_evaluation_assessment', rs: 'EVALUATION_ASSESSMENT', sql: R67_EVAL_ASSESSMENT, values: ['assess-1', 'company'], run: (db: never) => evaluationAssessmentRow(db, 'assess-1', 'company') },
+  { name: 'templates', kind: 'people_payroll_rd_holding_templates_adopted', rs: 'HOLDING_TEMPLATES_ADOPTED', sql: R67_TEMPLATES, values: ['company', 'holding-1'], run: (db: never) => holdingTemplatesAdopted(db, 'company', 'holding-1') },
+  { name: 'template', kind: 'people_payroll_rd_holding_template', rs: 'HOLDING_TEMPLATE', sql: R67_TEMPLATE, values: ['template-1', 'holding-1'], run: (db: never) => holdingTemplate(db, 'template-1', 'holding-1') },
+  { name: 'source-image', kind: 'people_payroll_rd_lifecycle_case_source_image', rs: 'LIFECYCLE_CASE_SOURCE_IMAGE', sql: R67_SOURCE_IMAGE, values: ['case-1'], run: (db: never) => lifecycleCaseSourceImage(db, 'case-1') },
 ];
 
 const r67Guards = [
@@ -410,6 +449,18 @@ const r67Guards = [
   { kind: PP_GUARD_EXPENSE_CANCEL_VERSION, rs: 'EXPENSE_CANCEL_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND cancelled_at IS NULL AND status IN ('draft','rejected','in_review'))", binds: 3 },
   { kind: PP_GUARD_EXPENSE_ACCOUNTING_VERSION, rs: 'EXPENSE_ACCOUNTING_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND workflow_stage='accounts_review' AND cancelled_at IS NULL)", binds: 3 },
   { kind: PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION, rs: 'EXPENSE_PAYMENT_DRAFT_VERSION', condition: "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND version=? AND status='draft')", binds: 2 },
+  { kind: PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION, rs: 'EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION', condition: "EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION, rs: 'EXPENSE_PAYMENT_CLAIM_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='posted' AND workflow_stage='payment')", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_GL_RETURN_VERSION, rs: 'EXPENSE_GL_RETURN_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='approved' AND workflow_stage='gl_posting' AND journal_id IS NULL)", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION, rs: 'EXPENSE_ACCOUNTING_APPROVAL_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='in_review' AND workflow_stage='accounts_approval' AND cancelled_at IS NULL)", binds: 3 },
+  { kind: PP_GUARD_EXPENSE_DECISION_VERSION, rs: 'EXPENSE_DECISION_VERSION', condition: "EXISTS(SELECT 1 FROM finance_expenses WHERE id=? AND company_id=? AND version=? AND status='in_review' AND cancelled_at IS NULL)", binds: 3 },
+  { kind: PP_GUARD_RECOVERY_REVIEW_VERSION, rs: 'RECOVERY_REVIEW_VERSION', condition: "EXISTS(SELECT 1 FROM hr_payroll_recoveries WHERE id=? AND company_id=? AND version=? AND status=?)", binds: 4 },
+  { kind: PP_GUARD_RECOVERY_CURRENT_MAPPING, rs: 'RECOVERY_CURRENT_MAPPING', condition: "EXISTS(SELECT 1 FROM hr_payroll_account_mappings WHERE id=? AND company_id=? AND version=? AND status='approved')", binds: 3 },
+  { kind: PP_GUARD_READINESS_PAY_GROUP_VERSION, rs: 'READINESS_PAY_GROUP_VERSION', condition: "EXISTS(SELECT 1 FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active' AND overtime_multiplier_bps=? AND proration_method=?)", binds: 4 },
+  { kind: PP_GUARD_READINESS_ENGAGEMENT_VERSION, rs: 'READINESS_ENGAGEMENT_VERSION', condition: "EXISTS(SELECT 1 FROM hr_engagements WHERE id=? AND company_id=? AND pay_group_id=? AND currency=? AND worker_type='employee' AND version=? AND status IN ('active','ended'))", binds: 5 },
+  { kind: PP_GUARD_READINESS_TIME_ENTRY_ROW, rs: 'READINESS_TIME_ENTRY_ROW', condition: "EXISTS(SELECT 1 FROM hr_time_entries WHERE id=? AND engagement_id=? AND version=? AND status='approved' AND work_date=? AND regular_hours=? AND overtime_hours=? AND cost_assignment_id IS NOT DISTINCT FROM ? AND cost_branch_id IS NOT DISTINCT FROM ? AND cost_department_id IS NOT DISTINCT FROM ?)", binds: 9 },
+  { kind: PP_GUARD_READINESS_ADVANCE_REPAYMENT, rs: 'READINESS_ADVANCE_REPAYMENT', condition: "EXISTS(SELECT 1 FROM hr_payroll_advance_repayments WHERE id=? AND version=? AND status IN ('open','reserved'))", binds: 2 },
+  { kind: PP_GUARD_READINESS_RUN_PREVIEW, rs: 'READINESS_RUN_PREVIEW', condition: "EXISTS(SELECT 1 FROM hr_payroll_runs WHERE id=? AND company_id=? AND status='preview' AND version=? AND input_digest=?)", binds: 4 },
 ];
 
 describe('People Payroll r67 native point reads and guards', () => {
@@ -475,10 +526,15 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(recovery).toContain('recoveryRequestPaid<Row>');
     expect(recovery).toContain('recoveryConsentName(database');
     expect(recovery).toContain('recoveryRecognizeMapping<');
+    expect(recovery).toContain('recoveryRow<Row>');
     expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_SOURCE_BOUND');
     expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_OWN_CONSENT');
     expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_RECOGNITION_VERSION');
+    expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_REVIEW_VERSION');
+    expect(recovery).toContain('nativePpGuard(PP_GUARD_RECOVERY_CURRENT_MAPPING');
     expect(recovery).not.toContain('ppRd37RecoveryGuard');
+    expect(recovery).not.toContain('ppRd26IdCompanyVersionStatusGuard');
+    expect(recovery).not.toContain('ppRd27IdCompanyVersionStatusLiteralGuard');
     expect(recovery).toContain('pg_advisory_xact_lock');
     expect(recovery).toContain('FOR UPDATE');
   });
@@ -488,8 +544,14 @@ describe('People Payroll r67 native point reads and guards', () => {
     for (const literal of [R67_ENGAGEMENTS, R67_INCOMPLETE]) expect(readiness, literal.slice(0, 40)).not.toContain(literal);
     expect(readiness).toContain('drainScheduledEngagements<');
     expect(readiness).toContain('drainScheduledIncomplete(database');
-    expect(readiness).toContain('ppRd37StatusGuard5("hr_pay_groups"');
-    expect(readiness).not.toContain('PP_GUARD_READINESS_PAY_GROUP_VERSION');
+    expect(readiness).toContain('nativePpGuard(PP_GUARD_READINESS_PAY_GROUP_VERSION');
+    expect(readiness).toContain('nativePpGuard(PP_GUARD_READINESS_ENGAGEMENT_VERSION');
+    expect(readiness).toContain('nativePpGuard(PP_GUARD_READINESS_TIME_ENTRY_ROW');
+    expect(readiness).toContain('nativePpGuard(PP_GUARD_READINESS_ADVANCE_REPAYMENT');
+    expect(readiness).toContain('nativePpGuard(PP_GUARD_READINESS_RUN_PREVIEW');
+    expect(readiness).not.toContain('ppRd37StatusGuard5');
+    expect(readiness).not.toContain('ppRd56EngagementGuard');
+    expect(readiness).not.toContain('ppRd64TimeEntryIdGuard');
     expect(readiness).toContain('FOR SHARE');
     expect(readiness).toContain('FOR UPDATE OF r SKIP LOCKED');
     expect(readiness).toContain('ppRd44PurchaseClockProbe');
@@ -502,6 +564,11 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(lifecycle).toContain('lifecyclePublishedPackage<LifecyclePackageRevisionFact>');
     expect(lifecycle).toContain('lifecyclePositionEngagements<LifecyclePersonFact>');
     expect(lifecycle).toContain('lifecycleRevisionByKey<LifecyclePackageRevisionFact>');
+    expect(lifecycle).toContain('lifecyclePersonUserSame<');
+    expect(lifecycle).toContain('lifecyclePersonUserOk<');
+    expect(lifecycle).toContain('lifecycleGrantUnassigned<');
+    expect(lifecycle).not.toContain('PP_RD24_PEOPLE_PERSON_USER');
+    expect(lifecycle).not.toContain('SELECT 1 FROM people_lifecycle_grants WHERE case_id=$1 AND assignment_id IS NULL');
     expect(lifecycle).not.toContain('ppRd38SinglePredTail');
     expect(lifecycle).not.toContain('ppRd39NumberedThreePred');
     expect(lifecycle).toContain('SELECT * FROM people_access_packages WHERE company_id=$1 AND id=$2 FOR UPDATE');
@@ -512,12 +579,19 @@ describe('People Payroll r67 native point reads and guards', () => {
     const workflow = src('expense-workflow.ts');
     expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_VERSION');
     expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_CANCEL_VERSION');
+    expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_GL_RETURN_VERSION');
+    expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_ACCOUNTING_APPROVAL_VERSION');
+    expect(workflow).toContain('nativePpGuard(PP_GUARD_EXPENSE_DECISION_VERSION');
+    expect(workflow).not.toContain('ppRd48FinanceExpenseVersionGuard');
     expect(workflow).not.toContain('ppRd56ExpenseClaimStatusGuard');
 
     const payments = src('expense-payments.ts');
     expect(payments.match(/nativePpGuard\(PP_GUARD_EXPENSE_PAYMENT_DRAFT_VERSION/g) ?? []).toHaveLength(2);
+    expect(payments).toContain('nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_DRAFT_COMPANY_VERSION');
+    expect(payments).toContain('nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION');
     expect(payments).not.toContain('ppRd21IdVersionStatusGuard');
-    expect(payments).toContain("ppRd27IdCompanyVersionStatusLiteralGuard('expense_payment_drafts','draft')");
+    expect(payments).not.toContain('ppRd27IdCompanyVersionStatusLiteralGuard');
+    expect(payments).not.toContain('ppRd48IdCompanyVersionPairGuard');
 
     const expenses = src('expenses.ts');
     expect(expenses).toContain('PP_GUARD_EXPENSE_REVIEW_VERSION');
@@ -526,5 +600,26 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(expenses).toContain('PP_GUARD_EXPENSE_APPROVED_VERSION');
     expect(expenses).toContain('PP_GUARD_EXPENSE_POSTED_VERSION');
     expect(expenses).not.toContain('ppRd56ExpenseClaimStatusGuard');
+  });
+
+  test('evaluation, template and lifecycle-job reads route through the native wrappers', () => {
+    const evaluation = src('people-evaluation-read.ts');
+    for (const literal of [R67_EVAL_HISTORY, R67_EVAL_CURRENT, R67_EVAL_ASSESSMENT]) expect(evaluation, literal.slice(0, 40)).not.toContain(literal);
+    expect(evaluation).toContain('evaluationDefinitionRow<');
+    expect(evaluation).toContain('evaluationAssessmentRow<AssessmentRow>');
+    expect(evaluation).not.toContain("from './pp-read-tail-r36-sources'");
+    expect(evaluation).not.toContain("from './pp-read-tail-r25-sources'");
+
+    const templates = src('people-templates.ts');
+    for (const literal of [R67_TEMPLATES, R67_TEMPLATE]) expect(templates, literal.slice(0, 40)).not.toContain(literal);
+    expect(templates).toContain('holdingTemplatesAdopted<TemplateRow>');
+    expect(templates).toContain('holdingTemplate<TemplateRow>');
+    expect(templates).not.toContain('ppRd36NumberedTwoPred');
+
+    const jobs = src('people-lifecycle-jobs.ts');
+    expect(jobs).not.toContain('sourceImageSql=');
+    expect(jobs).toContain('lifecycleCaseSourceImage(database, row.id)');
+    expect(jobs).toContain('lifecycleCaseSourceImage(database, selected.id)');
+    expect(jobs).toContain('FOR UPDATE SKIP LOCKED');
   });
 });

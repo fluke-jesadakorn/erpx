@@ -1610,6 +1610,65 @@ const READ_LIFECYCLE_REVISION_BY_KEY: NativeReadStatement = NativeReadStatement 
     bind_count: 3,
 };
 
+/// Native successors of the remaining fixed payroll-recovery, lifecycle,
+/// evaluation and holding-template reads.
+pub const RD_RECOVERY_ROW: &str = "people_payroll_rd_recovery_row";
+const SQL_RECOVERY_ROW: &str = "SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?";
+const READ_RECOVERY_ROW: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECOVERY_ROW,
+    sql: SQL_RECOVERY_ROW,
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_GRANT_UNASSIGNED: &str = "people_payroll_rd_lifecycle_grant_unassigned";
+const SQL_LIFECYCLE_GRANT_UNASSIGNED: &str = "SELECT 1 FROM people_lifecycle_grants WHERE case_id=? AND assignment_id IS NULL";
+const READ_LIFECYCLE_GRANT_UNASSIGNED: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_GRANT_UNASSIGNED,
+    sql: SQL_LIFECYCLE_GRANT_UNASSIGNED,
+    bind_count: 1,
+};
+pub const RD_EVALUATION_DEFINITION_HISTORY: &str = "people_payroll_rd_evaluation_definition_history";
+const SQL_EVALUATION_DEFINITION_HISTORY: &str = "SELECT id,kind,version,payload_json,created_at updated_at FROM hr_evaluation_definition_history WHERE id=? AND kind=? AND company_id=? AND version=?";
+const READ_EVALUATION_DEFINITION_HISTORY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DEFINITION_HISTORY,
+    sql: SQL_EVALUATION_DEFINITION_HISTORY,
+    bind_count: 4,
+};
+pub const RD_EVALUATION_DEFINITION_CURRENT: &str = "people_payroll_rd_evaluation_definition_current";
+const SQL_EVALUATION_DEFINITION_CURRENT: &str = "SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE id=? AND kind=? AND company_id=?";
+const READ_EVALUATION_DEFINITION_CURRENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_DEFINITION_CURRENT,
+    sql: SQL_EVALUATION_DEFINITION_CURRENT,
+    bind_count: 3,
+};
+pub const RD_EVALUATION_ASSESSMENT: &str = "people_payroll_rd_evaluation_assessment";
+const SQL_EVALUATION_ASSESSMENT: &str = "SELECT * FROM hr_evaluation_assessments WHERE id=? AND company_id=?";
+const READ_EVALUATION_ASSESSMENT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EVALUATION_ASSESSMENT,
+    sql: SQL_EVALUATION_ASSESSMENT,
+    bind_count: 2,
+};
+pub const RD_HOLDING_TEMPLATES_ADOPTED: &str = "people_payroll_rd_holding_templates_adopted";
+const SQL_HOLDING_TEMPLATES_ADOPTED: &str = "SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=? WHERE t.holding_id=? ORDER BY t.name";
+const READ_HOLDING_TEMPLATES_ADOPTED: NativeReadStatement = NativeReadStatement {
+    kind: RD_HOLDING_TEMPLATES_ADOPTED,
+    sql: SQL_HOLDING_TEMPLATES_ADOPTED,
+    bind_count: 2,
+};
+pub const RD_HOLDING_TEMPLATE: &str = "people_payroll_rd_holding_template";
+const SQL_HOLDING_TEMPLATE: &str = "SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?";
+const READ_HOLDING_TEMPLATE: NativeReadStatement = NativeReadStatement {
+    kind: RD_HOLDING_TEMPLATE,
+    sql: SQL_HOLDING_TEMPLATE,
+    bind_count: 2,
+};
+pub const RD_LIFECYCLE_CASE_SOURCE_IMAGE: &str = "people_payroll_rd_lifecycle_case_source_image";
+const SQL_LIFECYCLE_CASE_SOURCE_IMAGE: &str = "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?";
+const READ_LIFECYCLE_CASE_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_LIFECYCLE_CASE_SOURCE_IMAGE,
+    sql: SQL_LIFECYCLE_CASE_SOURCE_IMAGE,
+    bind_count: 1,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -1840,6 +1899,14 @@ const READS: &[NativeReadStatement] = &[
     READ_LIFECYCLE_PUBLISHED_PACKAGE,
     READ_LIFECYCLE_POSITION_ENGAGEMENTS,
     READ_LIFECYCLE_REVISION_BY_KEY,
+    READ_RECOVERY_ROW,
+    READ_LIFECYCLE_GRANT_UNASSIGNED,
+    READ_EVALUATION_DEFINITION_HISTORY,
+    READ_EVALUATION_DEFINITION_CURRENT,
+    READ_EVALUATION_ASSESSMENT,
+    READ_HOLDING_TEMPLATES_ADOPTED,
+    READ_HOLDING_TEMPLATE,
+    READ_LIFECYCLE_CASE_SOURCE_IMAGE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2179,7 +2246,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 229);
+        assert_eq!(READS.len(), 237);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -2204,7 +2271,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 229);
+        assert_eq!(READS.len(), 237);
     }
 
     #[test]
@@ -2354,6 +2421,14 @@ mod tests {
             (RD_LIFECYCLE_PUBLISHED_PACKAGE, "SELECT r.* FROM people_package_revisions r JOIN people_access_packages p ON p.company_id=r.company_id AND p.id=r.package_id AND p.published_revision=r.revision WHERE r.company_id=? AND r.package_id=? AND r.revision=?", 3usize),
             (RD_LIFECYCLE_POSITION_ENGAGEMENTS, "SELECT p.legal_name,e.id,e.version FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.position_id=? AND e.status!='ended' ORDER BY e.id", 2usize),
             (RD_LIFECYCLE_REVISION_BY_KEY, "SELECT definition FROM people_package_revisions WHERE company_id=? AND package_id=? AND revision=?", 3usize),
+            (RD_RECOVERY_ROW, "SELECT * FROM hr_payroll_recoveries WHERE id=? AND company_id=?", 2usize),
+            (RD_LIFECYCLE_GRANT_UNASSIGNED, "SELECT 1 FROM people_lifecycle_grants WHERE case_id=? AND assignment_id IS NULL", 1usize),
+            (RD_EVALUATION_DEFINITION_HISTORY, "SELECT id,kind,version,payload_json,created_at updated_at FROM hr_evaluation_definition_history WHERE id=? AND kind=? AND company_id=? AND version=?", 4usize),
+            (RD_EVALUATION_DEFINITION_CURRENT, "SELECT id,kind,version,payload_json,updated_at FROM hr_evaluation_definitions WHERE id=? AND kind=? AND company_id=?", 3usize),
+            (RD_EVALUATION_ASSESSMENT, "SELECT * FROM hr_evaluation_assessments WHERE id=? AND company_id=?", 2usize),
+            (RD_HOLDING_TEMPLATES_ADOPTED, "SELECT t.*,a.template_version adopted_version FROM people_holding_templates t LEFT JOIN people_template_adoptions a ON a.template_id=t.id AND a.company_id=? WHERE t.holding_id=? ORDER BY t.name", 2usize),
+            (RD_HOLDING_TEMPLATE, "SELECT * FROM people_holding_templates WHERE id=? AND holding_id=?", 2usize),
+            (RD_LIFECYCLE_CASE_SOURCE_IMAGE, "SELECT (to_jsonb(c)-'status'-'version'-'updated_at'-'attempts'-'last_error'-'next_attempt_at')::text image FROM people_lifecycle_cases c WHERE id=?", 1usize),
         ];
         for (kind, literal, binds) in cases {
             let read = read_statement(kind).expect("read kind");

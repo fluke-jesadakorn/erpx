@@ -45,11 +45,11 @@ describe('People Payroll read-tail r24 byte-identical / parameterized family ded
     const families = [
       { name: 'PP_RD24_UNCLAIMED_EXPENSE_GUARD', literal: PP_RD24_UNCLAIMED_EXPENSE_GUARD, callers: [['commerce-expense-payment-effects.ts', 1]] as [string, number][] },
       { name: 'PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD', literal: PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD, callers: [['expense-ai.ts', 2]] as [string, number][] },
-      { name: 'PP_RD24_PEOPLE_PERSON_USER_SAME_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, callers: [['people-lifecycle.ts', 1]] as [string, number][] },
-      { name: 'PP_RD24_PEOPLE_PERSON_USER_OK_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_OK_SQL, callers: [['people-lifecycle.ts', 1]] as [string, number][] },
-      { name: 'PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD', literal: PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, callers: [['people-payroll.ts', 2]] as [string, number][] },
-      { name: 'PP_RD24_STATUTORY_PACK_GUARD', literal: PP_RD24_STATUTORY_PACK_GUARD, callers: [['people-payroll.ts', 2]] as [string, number][] },
-      { name: 'PP_RD24_APPROVED_RUN_EVIDENCE_GUARD', literal: PP_RD24_APPROVED_RUN_EVIDENCE_GUARD, callers: [['people-payroll.ts', 2]] as [string, number][] },
+      { name: 'PP_RD24_PEOPLE_PERSON_USER_SAME_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, callers: [] as [string, number][] },
+      { name: 'PP_RD24_PEOPLE_PERSON_USER_OK_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_OK_SQL, callers: [] as [string, number][] },
+      { name: 'PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD', literal: PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, callers: [] as [string, number][] },
+      { name: 'PP_RD24_STATUTORY_PACK_GUARD', literal: PP_RD24_STATUTORY_PACK_GUARD, callers: [] as [string, number][] },
+      { name: 'PP_RD24_APPROVED_RUN_EVIDENCE_GUARD', literal: PP_RD24_APPROVED_RUN_EVIDENCE_GUARD, callers: [] as [string, number][] },
       { name: 'PP_RD24_TARGET_ID_SQL', literal: PP_RD24_TARGET_ID_SQL, callers: [['record-purchases.ts', 2]] as [string, number][] },
     ];
     for (const f of families) {
@@ -81,6 +81,6 @@ describe('People Payroll read-tail r24 byte-identical / parameterized family ded
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1467);
-    expect(total).toBe(916);
+    expect(total).toBe(912);
   });
 });
