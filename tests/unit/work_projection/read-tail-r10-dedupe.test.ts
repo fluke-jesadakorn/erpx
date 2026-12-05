@@ -5,44 +5,40 @@ const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
 
 const original = {
-  versionAppointments: 'SELECT version FROM calendar_appointments WHERE id=? AND company_id=?',
-  versionAnnouncements: 'SELECT version FROM calendar_announcements WHERE id=? AND company_id=?',
   actorScope: (where: string) =>
     `SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE ${where}`,
-  roleAllows: (permission: string) =>
-    `SELECT iam_role_allows(?,?,'${permission}') allowed`,
 } as const;
 
 describe('work_projection read-tail r10 dedupe', () => {
-  it('keeps one canonical versionById builder and no inline version points', async () => {
+  it('retires the versionById builder in favour of the native owner plan', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.match(/SELECT version FROM \$\{table\} WHERE id=\? AND company_id=\?/g)).toBeNull();
-    expect(shared).toContain("appointmentProbe('version', '', table)");
-    expect(await readFile(src('calendar/reminder-authority.ts'), 'utf8')).not.toContain(original.versionAppointments);
-    expect(await readFile(src('calendar/purchases.ts'), 'utf8')).not.toContain('SELECT version FROM ${kind(input)');
+    expect(shared).not.toContain('export const versionById =');
+    expect(shared).not.toContain("appointmentProbe('version', '', table)");
+    const authority = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
+    expect(authority).not.toContain('SELECT version FROM calendar_appointments');
+    expect(authority).toContain('WP_RD_CALENDAR_APPOINTMENT_VERSION');
+    const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
+    expect(purchases).not.toContain('SELECT version FROM ${kind(input)');
+    expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_VERSION');
+    expect(purchases).toContain('WP_RD_CALENDAR_ANNOUNCEMENT_VERSION');
   });
 
-  it('keeps one canonical actor-scope and role-allows builder in purchases', async () => {
+  it('keeps the actor-scope builder and moves role probes to native kinds', async () => {
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain("derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where)");
-    expect(purchases.match(/SELECT iam_role_allows\(\?,\?,'\$\{permission\}'\) allowed/g)).toHaveLength(1);
     expect(purchases).toContain('actorScopeSql(scope.where)');
     expect(purchases).toContain('actorScopeSql(placement.where)');
-    expect(purchases).toContain("roleAllowsSql('calendar.announcements.publish')");
-    expect(purchases).toContain("roleAllowsSql('calendar.appointments.manage')");
+    expect(purchases).not.toContain('roleAllowsSql');
+    expect(purchases).toContain('WP_RD_CALENDAR_ROLE_PUBLISH');
+    expect(purchases).toContain('WP_RD_CALENDAR_ROLE_MANAGE');
   });
 
-  it('emits the original byte-identical SQL for every parameterized caller', async () => {
-    const { versionById, derivedProbeSql, scopeRowSql } = await import(
+  it('emits the original byte-identical derived scope SQL', async () => {
+    const { derivedProbeSql, scopeRowSql } = await import(
       '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
     );
-    expect(versionById('calendar_appointments')).toBe(original.versionAppointments);
-    expect(versionById('calendar_announcements')).toBe(original.versionAnnouncements);
     expect(derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'), 'workforce_actor_scope', 'scope.where')).toBe(
       original.actorScope('scope.where'),
-    );
-    expect(original.roleAllows('calendar.announcements.publish')).toBe(
-      "SELECT iam_role_allows(?,?,'calendar.announcements.publish') allowed",
     );
   });
 });

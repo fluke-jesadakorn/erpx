@@ -92,6 +92,7 @@ const KINDS: &[(&str, usize)] = &[
 
 pub fn supported(kind: &str) -> bool {
     KINDS.iter().any(|(name, _)| *name == kind)
+        || crate::domain::native_read_registry::is_plan(kind)
 }
 
 /// Calendar commands write the Holding calendar tables, not the Work read
@@ -102,6 +103,16 @@ pub fn is_calendar_write(kind: &str) -> bool {
 }
 
 pub fn validate(kind: &str, value_count: usize) -> Result<(), BusinessError> {
+    if let Some(valid) = crate::domain::native_read_registry::validate(kind, value_count) {
+        return if valid {
+            Ok(())
+        } else {
+            Err(BusinessError::invalid(
+                "WORK_OWNER_WRITE_INVALID",
+                "Unexpected owner write value count.",
+            ))
+        };
+    }
     let expected = KINDS
         .iter()
         .find(|(name, _)| *name == kind)

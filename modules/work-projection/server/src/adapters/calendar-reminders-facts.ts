@@ -5,7 +5,7 @@ import {appsPackageEnforcementMode} from '@erpx/commercial-server/public/purchas
 import {calendarReminderCandidateScope} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
 import {readOccurrenceResponse,readOccurrenceException,readMovedOccurrences} from "./calendar-availability-facts";
 import {nativeOwnerWrite,nativeOwnerWriteRow} from "./native-owner-write";
-import {noopSql,appointmentAttendeeSeriesSql} from "./read-tail-sql";
+import {appointmentAttendeeSeriesSql} from "./read-tail-sql";
 export function calendarRemindersWorkProjectionFacts(db:SqlDatabase){return {read1:async(facts:{value1:number;value2:number;value3:string;})=>db.prepare(appointmentAttendeeSeriesSql(
       'a.id,a.company_id,a.title,a.version,a.starts_at,a.ends_at,a.timezone,s.frequency,s.interval_count,s.weekdays,s.end_kind,s.occurrence_count,s.until_date,t.user_id,t.reminder_minutes,t.response',
       `a.status='scheduled' AND a.starts_at<? AND t.reminder_minutes IS NOT NULL AND t.response!='declined' AND (s.appointment_id IS NOT NULL OR a.ends_at>?) AND (a.id||':'||t.user_id)>? AND ${await appsPackageEnforcementMode()==='enforced'?calendarReminderCandidateScope():'TRUE'} ORDER BY a.id,t.user_id LIMIT 200`
@@ -15,5 +15,5 @@ read3:(facts:{value1:string;value2:string;value3:string;})=>readOccurrenceExcept
 read4:(facts:{value1:string;value2:string;value3:string;value4:string;})=>readOccurrenceResponse(facts),
 // Both writes execute in the native Work axum command. The inert SELECT 1
 // keeps caller batches structurally identical; no SQL remains in TypeScript.
-write5:async(facts:{value1:string;value2:string;value3:string;value4:string;value5:number;})=>nativeOwnerWrite('wp_reminder_delivery_upsert',[facts.value1,facts.value2,facts.value3,facts.value4,facts.value5],`wp-reminder-5:${facts.value2}:${facts.value3}:${facts.value4}`,{companyId:facts.value1},()=>db.prepare(noopSql)),
+write5:async(facts:{value1:string;value2:string;value3:string;value4:string;value5:number;})=>nativeOwnerWrite('wp_reminder_delivery_upsert',[facts.value1,facts.value2,facts.value3,facts.value4,facts.value5],`wp-reminder-5:${facts.value2}:${facts.value3}:${facts.value4}`,{companyId:facts.value1}),
 read6:async(facts:{value1:number;value2:string;value3:string;value4:string;value5:number;})=>nativeOwnerWriteRow('wp_reminder_delivery_claim',[facts.value1,facts.value2,facts.value3,facts.value4,facts.value5],`wp-reminder-6:${facts.value2}:${facts.value3}:${facts.value4}:${facts.value5}`,{companyId:facts.value2})};}

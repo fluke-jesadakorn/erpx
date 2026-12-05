@@ -3,7 +3,7 @@ import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/
 import {randomUUID} from 'node:crypto';
 import type {Row} from '@erpx/work-projection-server/domain/calendar/reminders';
 import {calendarManualSourceReadLocks,requireCalendarReminderRecordAuthority} from '@erpx/work-projection-server/adapters/calendar/purchases';
-import {calendarReminderConfiguration,requireCalendarReminderBinding,appointmentVersionSql} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
+import {calendarAppointmentVersion,calendarReminderConfiguration,requireCalendarReminderBinding} from '@erpx/work-projection-server/adapters/calendar/reminder-authority';
 import {occurrenceExceptionPointSql,reminderAttendeePointSql} from '@erpx/work-projection-server/adapters/read-tail-sql';
 import {appsPackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -33,7 +33,7 @@ export async function withCalendarReminderDelivery(owner:SqlDatabase,row:Row,occ
   const scope={companyId:row.company_id,capability:'work.calendar',purpose:'settle-existing' as const},key=`calendar-reminder:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
   await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);
   const result=await run(database);await flushFinanceDeferredEffects(database);
-  if(image!==await calendarReminderConfiguration(database,row.company_id,row.id,row.user_id)||source.version!==await database.prepare(appointmentVersionSql).bind(row.id,row.company_id).first<number>('version')||JSON.stringify(changed)!==JSON.stringify(await database.prepare(occurrenceExceptionSql).bind(row.id,row.company_id,occurrence.key).first())||response!==((await nativeCalendarRead.read61({value1:row.id,value2:row.company_id,value3:occurrence.key,value4:row.user_id}))?.response??null))throw new ApiError(409,'CALENDAR_REMINDER_SOURCE_CHANGED','The original reminder source changed during delivery.');
+  if(image!==await calendarReminderConfiguration(database,row.company_id,row.id,row.user_id)||source.version!==await calendarAppointmentVersion(database,row.id,row.company_id)||JSON.stringify(changed)!==JSON.stringify(await database.prepare(occurrenceExceptionSql).bind(row.id,row.company_id,occurrence.key).first())||response!==((await nativeCalendarRead.read61({value1:row.id,value2:row.company_id,value3:occurrence.key,value4:row.user_id}))?.response??null))throw new ApiError(409,'CALENDAR_REMINDER_SOURCE_CHANGED','The original reminder source changed during delivery.');
   await requireCalendarReminderBinding(database,authorization,image);await requireCalendarReminderRecordAuthority(database,actor,row.id,authorization.action==='appointment.reminder.set');
   const results=await database.batch([...boundary.after,await nativeClearCommandAssertions(database, actor.companyId, key)]);boundary.observe?.(results);return result;
  });}catch(error){const failure=purchaseCommandFailure(error)??error;if(failure instanceof ApiError&&['CALENDAR_REMINDER_SOURCE_CHANGED','CALENDAR_REMINDER_RECIPIENT_CHANGED','QUEUED_AUTHORITY_CHANGED','CALENDAR_SOURCE_CHANGED','CALENDAR_AUTHORITY_CHANGED','PERMISSION_REQUIRED','INVITATION_UNAVAILABLE','FEATURE_COMING_SOON','PACKAGE_REQUIRED','PACKAGE_INACTIVE','PACKAGE_EXPIRED','PACKAGE_DRAINING'].includes(failure.code))return false;throw failure;}

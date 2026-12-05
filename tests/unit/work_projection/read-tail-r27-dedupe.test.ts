@@ -40,24 +40,21 @@ describe('work_projection read-tail r27 dedupe', () => {
   it('leaves the r1-r26 helpers, locks, r10-pinned actor scope and work-item sources untouched', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
+      'inList',       'occurrenceExceptionPointSql',
       'reminderAttendeePointSql', 'reminderAttendeesSql', 'attendeeScopeExistsSql',
-      'participantScopeExistsSql', 'receiptByIdSql', 'dailyPlanSql', 'calendarImageSql',
-      'appointmentAttendeeSeriesSql', 'appointmentChildImageSql', 'commandReceiptSql',
-    ]) {
+      'participantScopeExistsSql', 'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',     ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain("derivedProbeSql(scopeRowSql('company_id,?::text branch_id,?::text department_id'),'workforce_actor_scope',where)");
     expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).toContain("nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]");
     const layouts = await readFile(src('page-layouts.ts'), 'utf8');
-    expect(layouts).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(layouts).toContain('WP_LOCK_PAGE_LAYOUT');
     expect((await readFile(src('work-items.ts'), 'utf8')).length).toBeGreaterThan(0);
   });
 

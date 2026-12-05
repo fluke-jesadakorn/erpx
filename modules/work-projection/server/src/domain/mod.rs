@@ -3,6 +3,7 @@ pub(crate) mod work_role_store;
 pub mod calendar_read_tail;
 pub mod guided_intake_ports;
 pub mod home_read_cursor;
+pub mod native_read_registry;
 pub mod owner_write_registry;
 pub mod page_layouts;
 pub mod navigation_destinations;

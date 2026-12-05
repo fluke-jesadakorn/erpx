@@ -6,44 +6,32 @@ const src = (name: string) =>
 
 const original = {
   pageLayout: 'SELECT request_hash,result_json FROM page_layout_receipts WHERE id=?',
-  quickAccess: 'SELECT user_id,surface,context_key,request_hash,result_json FROM quick_access_preference_receipts WHERE id=?',
 } as const;
 
 describe('work_projection read-tail r17 dedupe', () => {
-  it('keeps one canonical receipt point-read builder and no inline copies', async () => {
+  it('retires the receipt point-read builder in favour of the native plan', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const receiptByIdSql =')).toHaveLength(2);
-    for (const name of ['page-layouts.ts']) {
-      const source = await readFile(src(name), 'utf8');
-      expect(source).not.toContain('FROM page_layout_receipts WHERE id=?');
-      expect(source).not.toContain('FROM quick_access_preference_receipts WHERE id=?');
-      expect(source).toContain('receiptByIdSql(');
-    }
+    expect(shared).not.toContain('export const receiptByIdSql =');
+    const source = await readFile(src('page-layouts.ts'), 'utf8');
+    expect(source).not.toContain('FROM page_layout_receipts WHERE id=?');
+    expect(source).not.toContain('FROM quick_access_preference_receipts WHERE id=?');
+    expect(source).toContain('WP_RD_PAGE_LAYOUT_RECEIPT');
   });
 
-  it('emits the original byte-identical SQL for both receipt callers', async () => {
-    const { receiptByIdSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('keeps the original page-layout receipt SQL in the native read registry', async () => {
+    const rust = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    expect(receiptByIdSql('request_hash,result_json', 'page_layout_receipts')).toBe(original.pageLayout);
-    expect(receiptByIdSql('user_id,surface,context_key,request_hash,result_json', 'quick_access_preference_receipts')).toBe(original.quickAccess);
+    expect(rust).toContain(original.pageLayout);
   });
 
-  it('leaves the r9-r16 helpers, locks and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql',
-    ]) {
-      expect(shared).toContain(`export const ${helper} =`);
-    }
+  it('leaves the native daily-plan and page-layout consumers intact', async () => {
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
-      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
+      "nativeOwnerWrite('wp_daily_plan_write'",
     );
-    expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain(
-      'SELECT pg_advisory_xact_lock(hashtextextended(?,0))',
-    );
-    expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain('pageLayoutRequest');
+    const layouts = await readFile(src('page-layouts.ts'), 'utf8');
+    expect(layouts).toContain('WP_LOCK_PAGE_LAYOUT');
+    expect(layouts).toContain('pageLayoutRequest');
   });
 });

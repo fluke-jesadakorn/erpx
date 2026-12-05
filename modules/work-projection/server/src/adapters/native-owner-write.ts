@@ -125,15 +125,26 @@ export function nativeOwnerWriteAvailable(): boolean {
   return process.env.ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG !== undefined;
 }
 
+const inert = (): SqlStatement => {
+  const statement: SqlStatement = {
+    bind: () => statement,
+    first: async () => null,
+    all: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }),
+    run: async () => ({ results: [], success: true, meta: { changes: 0, duration: 0 } }),
+    raw: async () => [],
+  };
+  return statement;
+};
+
 /** Execute one owner write in Rust. `key` is the Idempotency-Key; `now` is the
- * caller's committed timestamp. Returns a no-op statement so existing caller
+ * caller's committed timestamp. Returns an inert statement so existing caller
  * batches keep their shape without carrying any write SQL. */
 export async function nativeOwnerWrite(
   kind: string,
   values: readonly unknown[],
   key: string,
   options: OwnerWriteOptions,
-  noop: () => SqlStatement,
+  noop?: () => SqlStatement,
 ): Promise<SqlStatement> {
   const config = configuration(process.env.ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG);
   if (
@@ -174,7 +185,7 @@ export async function nativeOwnerWrite(
     const payload = JSON.parse(text) as { data?: unknown };
     if (!record(payload) || !record(payload.data) || payload.data.ok !== true || payload.data.kind !== kind)
       return fail();
-    return noop();
+    return noop ? noop() : inert();
   } catch (error) {
     if (error instanceof NativeOwnerWriteError) throw error;
     return fail();
@@ -193,7 +204,7 @@ export async function nativeOwnerWriteRow<T = Record<string, unknown>>(
 ): Promise<T | null> {
   const config = configuration(process.env.ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG);
   if (
-    !/^[a-z0-9_]{1,120}$/.test(kind) || values.length < 1 || values.length > 64 ||
+    !/^[a-z0-9_]{1,120}$/.test(kind) || values.length > 64 ||
     !/^[A-Za-z0-9:_.-]{8,180}$/.test(key)
   )
     return fail();

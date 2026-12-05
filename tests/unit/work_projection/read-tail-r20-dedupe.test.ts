@@ -70,18 +70,16 @@ describe('work_projection read-tail r20 dedupe', () => {
   it('leaves the r9-r19 helpers, locks and retained consumers intact', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'receiptByIdSql', 'dailyPlanSql',
-      'calendarImageSql',
-    ]) {
+      'inList',       'occurrenceExceptionPointSql',
+      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'dailyPlanSql',
+          ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
 
     // Locks and retention contracts are unchanged.
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
     expect(purchases).toContain('nativeClearCommandAssertions');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
@@ -91,7 +89,7 @@ describe('work_projection read-tail r20 dedupe', () => {
     expect(daily).toContain('wp_daily_plan_read');
     expect(daily).toContain('wp_daily_plan_write');
     const pageLayouts = await readFile(src('page-layouts.ts'), 'utf8');
-    expect(pageLayouts).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pageLayouts).toContain('WP_LOCK_PAGE_LAYOUT');
 
     // Reminder fact units keep their shared occurrence readers and native writers.
     const reminders = await readFile(src('calendar-reminders-facts.ts'), 'utf8');

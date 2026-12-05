@@ -1,0 +1,198 @@
+//! Owner registry for fixed caller-unit Work read and lock plans.
+//!
+//! The existing `/work/owner-write` transport already reaches the Work owner
+//! crate. Plan kinds are resolved here and returned as `{sql, values}` instead
+//! of being executed on the server, so the caller runs the unchanged statement
+//! on its own open transaction. No caller-supplied SQL is admitted.
+
+use serde_json::Value;
+
+pub const WP_RD_WORK_CACHE_REVISIONS: &str = "wp_rd_work_cache_revisions";
+pub const WP_RD_WORK_CACHE_REVISIONS_FILTERED: &str = "wp_rd_work_cache_revisions_filtered";
+pub const WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY: &str = "wp_rd_calendar_announcement_authority";
+pub const WP_RD_CALENDAR_APPOINTMENT_AUTHORITY: &str = "wp_rd_calendar_appointment_authority";
+pub const WP_RD_CALENDAR_APPOINTMENT_EXISTS: &str = "wp_rd_calendar_appointment_exists";
+pub const WP_RD_CALENDAR_APPOINTMENT_VERSION: &str = "wp_rd_calendar_appointment_version";
+pub const WP_RD_CALENDAR_ANNOUNCEMENT_VERSION: &str = "wp_rd_calendar_announcement_version";
+pub const WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE: &str = "wp_rd_calendar_announcement_image";
+pub const WP_RD_CALENDAR_APPOINTMENT_IMAGE: &str = "wp_rd_calendar_appointment_image";
+pub const WP_RD_CALENDAR_ROLE_PUBLISH: &str = "wp_rd_calendar_role_publish";
+pub const WP_RD_CALENDAR_ROLE_MANAGE: &str = "wp_rd_calendar_role_manage";
+pub const WP_RD_CALENDAR_INVITED_ATTENDEE: &str = "wp_rd_calendar_invited_attendee";
+pub const WP_RD_CALENDAR_COMMAND_RECEIPT: &str = "wp_rd_calendar_command_receipt";
+pub const WP_RD_CALENDAR_REMINDER_CONFIGURATION: &str = "wp_rd_calendar_reminder_configuration";
+pub const WP_RD_CALENDAR_REMINDER_RECIPIENTS: &str = "wp_rd_calendar_reminder_recipients";
+pub const WP_RD_CALENDAR_REMINDER_RECIPIENT: &str = "wp_rd_calendar_reminder_recipient";
+pub const WP_RD_COLLABORATION_CALENDAR_APPOINTMENT: &str =
+    "wp_rd_collaboration_calendar_appointment";
+pub const WP_RD_COLLABORATION_CALENDAR_RECIPIENT: &str = "wp_rd_collaboration_calendar_recipient";
+pub const WP_RD_PAGE_LAYOUT: &str = "wp_rd_page_layout";
+pub const WP_RD_PAGE_LAYOUT_RECEIPT: &str = "wp_rd_page_layout_receipt";
+pub const WP_LOCK_CALENDAR_MANUAL_SOURCES: &str = "wp_lock_calendar_manual_sources";
+pub const WP_LOCK_CALENDAR_SETTLEMENT_SOURCES: &str = "wp_lock_calendar_settlement_sources";
+pub const WP_LOCK_PAGE_LAYOUT: &str = "wp_lock_page_layout";
+
+pub struct Plan {
+    pub sql: String,
+    pub values: Vec<Value>,
+}
+
+const WORK_CACHE_REVISIONS: &str =
+    "SELECT table_name,revision FROM work_cache_revisions ORDER BY table_name";
+const CALENDAR_ANNOUNCEMENT_AUTHORITY: &str =
+    "SELECT company_id,branch_id,department_id,created_by FROM calendar_announcements WHERE id=? AND company_id=?";
+const CALENDAR_APPOINTMENT_AUTHORITY: &str =
+    "SELECT company_id,branch_id,department_id,created_by,organizer_person_id FROM calendar_appointments WHERE id=? AND company_id=?";
+const CALENDAR_APPOINTMENT_EXISTS: &str =
+    "SELECT 1 FROM calendar_appointments WHERE id=? AND company_id=?";
+const CALENDAR_APPOINTMENT_VERSION: &str =
+    "SELECT version FROM calendar_appointments WHERE id=? AND company_id=?";
+const CALENDAR_ANNOUNCEMENT_VERSION: &str =
+    "SELECT version FROM calendar_announcements WHERE id=? AND company_id=?";
+const CALENDAR_ANNOUNCEMENT_IMAGE: &str =
+    "SELECT to_jsonb(row)::text image FROM calendar_announcements row WHERE id=? AND company_id=?";
+const CALENDAR_APPOINTMENT_IMAGE: &str = r#"SELECT jsonb_build_object('record',to_jsonb(row),
+ 'attendees',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.user_id) FROM calendar_attendees a WHERE a.appointment_id=row.id AND a.company_id=row.company_id),
+ 'participants',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.person_id) FROM calendar_appointment_participants p WHERE p.appointment_id=row.id AND p.company_id=row.company_id),
+ 'series',(SELECT to_jsonb(s) FROM calendar_series s WHERE s.appointment_id=row.id AND s.company_id=row.company_id),
+ 'exceptions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.occurrence_key) FROM calendar_occurrence_exceptions e WHERE e.appointment_id=row.id AND e.company_id=row.company_id),
+ 'responses',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.occurrence_key,r.user_id) FROM calendar_occurrence_responses r WHERE r.appointment_id=row.id AND r.company_id=row.company_id))::text image FROM calendar_appointments row WHERE id=? AND company_id=?"#;
+const CALENDAR_ROLE_PUBLISH: &str =
+    "SELECT iam_role_allows(?,?,'calendar.announcements.publish') allowed";
+const CALENDAR_ROLE_MANAGE: &str =
+    "SELECT iam_role_allows(?,?,'calendar.appointments.manage') allowed";
+const CALENDAR_INVITED_ATTENDEE: &str =
+    "SELECT 1 FROM calendar_attendees WHERE appointment_id=? AND company_id=? AND user_id=?";
+const CALENDAR_COMMAND_RECEIPT: &str =
+    "SELECT 1 FROM command_receipts WHERE command_id=? AND actor_id=? AND operation=? AND record_id=? AND authority_json::jsonb->>'companyId'=?";
+const CALENDAR_REMINDER_CONFIGURATION: &str = r#"SELECT jsonb_build_object('record',to_jsonb(a)-ARRAY['version','updated_at'],'attendee',to_jsonb(t)-ARRAY['response','response_at'],'series',(SELECT to_jsonb(s)-'version' FROM calendar_series s WHERE s.appointment_id=a.id AND s.company_id=a.company_id),'exceptions',(SELECT jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key) FROM calendar_occurrence_exceptions e WHERE e.appointment_id=a.id AND e.company_id=a.company_id))::text image FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND t.user_id=?"#;
+const CALENDAR_REMINDER_RECIPIENTS: &str =
+    "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL";
+const CALENDAR_REMINDER_RECIPIENT: &str =
+    "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id AND t.company_id=a.company_id WHERE a.id=? AND a.company_id=? AND a.status='scheduled' AND t.reminder_minutes IS NOT NULL AND t.user_id=?";
+const COLLABORATION_CALENDAR_APPOINTMENT: &str =
+    "SELECT id,version FROM calendar_appointments WHERE id=? AND company_id=?";
+const COLLABORATION_CALENDAR_RECIPIENT: &str =
+    "SELECT 1 FROM calendar_attendees WHERE appointment_id=? AND company_id=? AND user_id=?\n        UNION ALL SELECT 1 FROM calendar_appointments WHERE id=? AND company_id=? AND created_by=? LIMIT 1";
+const PAGE_LAYOUT: &str =
+    "SELECT owner_id,layout_json,version FROM page_layouts WHERE company_id=? AND page_key=? AND ((owner_id=? AND workspace_base=?) OR (owner_id=? AND workspace_base=?))";
+const PAGE_LAYOUT_RECEIPT: &str =
+    "SELECT request_hash,result_json FROM page_layout_receipts WHERE id=?";
+const LOCK_CALENDAR_MANUAL_SOURCES: &str =
+    "LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE";
+const LOCK_CALENDAR_SETTLEMENT_SOURCES: &str =
+    "LOCK TABLE calendar_announcements,calendar_appointments,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history IN SHARE MODE";
+const LOCK_PAGE_LAYOUT: &str = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
+
+pub fn is_plan(kind: &str) -> bool {
+    kind.starts_with("wp_rd_") || kind.starts_with("wp_lock_")
+}
+
+/// Arity fence for every plan kind. `None` means the kind is not a plan kind.
+pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
+    let expected = match kind {
+        WP_RD_WORK_CACHE_REVISIONS_FILTERED => {
+            return Some((1..=32).contains(&value_count));
+        }
+        WP_RD_WORK_CACHE_REVISIONS => 0,
+        WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY
+        | WP_RD_CALENDAR_APPOINTMENT_AUTHORITY
+        | WP_RD_CALENDAR_APPOINTMENT_EXISTS
+        | WP_RD_CALENDAR_APPOINTMENT_VERSION
+        | WP_RD_CALENDAR_ANNOUNCEMENT_VERSION
+        | WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE
+        | WP_RD_CALENDAR_APPOINTMENT_IMAGE
+        | WP_RD_CALENDAR_ROLE_PUBLISH
+        | WP_RD_CALENDAR_ROLE_MANAGE
+        | WP_RD_CALENDAR_REMINDER_RECIPIENTS
+        | WP_RD_COLLABORATION_CALENDAR_APPOINTMENT => 2,
+        WP_RD_CALENDAR_INVITED_ATTENDEE
+        | WP_RD_CALENDAR_REMINDER_CONFIGURATION
+        | WP_RD_CALENDAR_REMINDER_RECIPIENT => 3,
+        WP_RD_CALENDAR_COMMAND_RECEIPT => 5,
+        WP_RD_COLLABORATION_CALENDAR_RECIPIENT | WP_RD_PAGE_LAYOUT => 6,
+        WP_RD_PAGE_LAYOUT_RECEIPT | WP_LOCK_PAGE_LAYOUT => 1,
+        WP_LOCK_CALENDAR_MANUAL_SOURCES | WP_LOCK_CALENDAR_SETTLEMENT_SOURCES => 0,
+        _ => return None,
+    };
+    Some(value_count == expected)
+}
+
+pub fn plan(kind: &str, values: &[Value]) -> Option<Plan> {
+    let sql = match kind {
+        WP_RD_WORK_CACHE_REVISIONS => WORK_CACHE_REVISIONS,
+        WP_RD_WORK_CACHE_REVISIONS_FILTERED => {
+            if values.is_empty() {
+                return None;
+            }
+            let placeholders = vec!["?"; values.len()].join(",");
+            return Some(Plan {
+                sql: format!(
+                    "SELECT table_name,revision::text revision FROM work_cache_revisions WHERE table_name IN ({placeholders}) ORDER BY table_name"
+                ),
+                values: values.to_vec(),
+            });
+        }
+        WP_RD_CALENDAR_ANNOUNCEMENT_AUTHORITY => CALENDAR_ANNOUNCEMENT_AUTHORITY,
+        WP_RD_CALENDAR_APPOINTMENT_AUTHORITY => CALENDAR_APPOINTMENT_AUTHORITY,
+        WP_RD_CALENDAR_APPOINTMENT_EXISTS => CALENDAR_APPOINTMENT_EXISTS,
+        WP_RD_CALENDAR_APPOINTMENT_VERSION => CALENDAR_APPOINTMENT_VERSION,
+        WP_RD_CALENDAR_ANNOUNCEMENT_VERSION => CALENDAR_ANNOUNCEMENT_VERSION,
+        WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE => CALENDAR_ANNOUNCEMENT_IMAGE,
+        WP_RD_CALENDAR_APPOINTMENT_IMAGE => CALENDAR_APPOINTMENT_IMAGE,
+        WP_RD_CALENDAR_ROLE_PUBLISH => CALENDAR_ROLE_PUBLISH,
+        WP_RD_CALENDAR_ROLE_MANAGE => CALENDAR_ROLE_MANAGE,
+        WP_RD_CALENDAR_INVITED_ATTENDEE => CALENDAR_INVITED_ATTENDEE,
+        WP_RD_CALENDAR_COMMAND_RECEIPT => CALENDAR_COMMAND_RECEIPT,
+        WP_RD_CALENDAR_REMINDER_CONFIGURATION => CALENDAR_REMINDER_CONFIGURATION,
+        WP_RD_CALENDAR_REMINDER_RECIPIENTS => CALENDAR_REMINDER_RECIPIENTS,
+        WP_RD_CALENDAR_REMINDER_RECIPIENT => CALENDAR_REMINDER_RECIPIENT,
+        WP_RD_COLLABORATION_CALENDAR_APPOINTMENT => COLLABORATION_CALENDAR_APPOINTMENT,
+        WP_RD_COLLABORATION_CALENDAR_RECIPIENT => COLLABORATION_CALENDAR_RECIPIENT,
+        WP_RD_PAGE_LAYOUT => PAGE_LAYOUT,
+        WP_RD_PAGE_LAYOUT_RECEIPT => PAGE_LAYOUT_RECEIPT,
+        WP_LOCK_CALENDAR_MANUAL_SOURCES => LOCK_CALENDAR_MANUAL_SOURCES,
+        WP_LOCK_CALENDAR_SETTLEMENT_SOURCES => LOCK_CALENDAR_SETTLEMENT_SOURCES,
+        WP_LOCK_PAGE_LAYOUT => LOCK_PAGE_LAYOUT,
+        _ => return None,
+    };
+    Some(Plan {
+        sql: sql.to_owned(),
+        values: values.to_vec(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn every_plan_kind_is_arity_fenced() {
+        assert_eq!(validate(WP_RD_WORK_CACHE_REVISIONS, 0), Some(true));
+        assert_eq!(validate(WP_RD_WORK_CACHE_REVISIONS, 1), Some(false));
+        assert_eq!(validate(WP_RD_WORK_CACHE_REVISIONS_FILTERED, 2), Some(true));
+        assert_eq!(
+            validate(WP_RD_WORK_CACHE_REVISIONS_FILTERED, 0),
+            Some(false)
+        );
+        assert_eq!(validate(WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE, 2), Some(true));
+        assert_eq!(validate(WP_RD_PAGE_LAYOUT, 6), Some(true));
+        assert_eq!(validate(WP_LOCK_PAGE_LAYOUT, 1), Some(true));
+        assert_eq!(validate("wp_cal_appointment_upsert", 21), None);
+    }
+
+    #[test]
+    fn plans_keep_the_fixed_sql_and_binds() {
+        let read = plan(
+            WP_RD_CALENDAR_INVITED_ATTENDEE,
+            &[json!("a"), json!("c"), json!("u")],
+        )
+        .expect("plan");
+        assert!(read.sql.contains("FROM calendar_attendees"));
+        assert_eq!(read.values, vec![json!("a"), json!("c"), json!("u")]);
+        let lock = plan(WP_LOCK_CALENDAR_MANUAL_SOURCES, &[]).expect("lock");
+        assert!(lock.sql.starts_with("LOCK TABLE calendar_appointments"));
+        assert!(lock.values.is_empty());
+    }
+}

@@ -244,6 +244,11 @@ impl OwnerWritePort for PgOwnerWrite<'_> {
         if command.kind == WP_CAL_COMMAND_RECEIPT {
             return command_receipt(&mut *self.connection, command, key).await;
         }
+        if let Some(plan) =
+            crate::domain::native_read_registry::plan(command.kind, command.values)
+        {
+            return Ok(json!({"sql": plan.sql, "values": plan.values}));
+        }
         let sql = Self::sql(command.kind).map_err(OwnerWriteError::from)?;
         let result = if reading(command.kind) {
             let rows = bind_all(sqlx::query(sql), command.values)

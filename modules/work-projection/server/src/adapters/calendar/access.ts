@@ -4,18 +4,6 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { activeStaff } from "@erpx/operations-server/public/staff-policy";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-export const rows = async <T>(db: SqlDatabase, sql: string, ...args: (string | number | null | boolean)[]) => (await db
-    .prepare(sql)
-    .bind(...args)
-    .all<T>()).results;
-export const one = <T>(db: SqlDatabase, sql: string, ...args: (string | number | null | boolean)[]) => db
-    .prepare(sql)
-    .bind(...args)
-    .first<T>();
-export const run = (db: SqlDatabase, sql: string, ...args: (string | number | null | boolean)[]) => db
-    .prepare(sql)
-    .bind(...args)
-    .run();
 export function fail(message: string, code = "CALENDAR_FORBIDDEN", status = 403): never {
     throw new ApiError(status, code, message);
 }

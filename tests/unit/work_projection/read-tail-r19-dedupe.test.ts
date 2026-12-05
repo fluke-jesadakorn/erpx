@@ -15,44 +15,32 @@ const appointmentExpression = `jsonb_build_object('record',to_jsonb(row),
 const appointmentImage = `SELECT ${appointmentExpression} image FROM calendar_appointments row WHERE id=? AND company_id=?`;
 
 describe('work_projection read-tail r19 dedupe', () => {
-  it('keeps one canonical calendar source-image builder and no inline copies', async () => {
+  it('retires the calendar source-image builder in favour of native image kinds', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const calendarImageSql =')).toHaveLength(2);
+    expect(shared).not.toContain('export const calendarImageSql =');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).not.toContain("'SELECT to_jsonb(row)::text image FROM calendar_announcements");
     expect(purchases).not.toContain("`SELECT jsonb_build_object('record',to_jsonb(row)");
-    expect(purchases.match(/calendarImageSql/g)?.length).toBe(3); // import + two callers
+    expect(purchases).toContain('WP_RD_CALENDAR_ANNOUNCEMENT_IMAGE');
+    expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_IMAGE');
   });
 
-  it('emits the original byte-identical SQL for both image callers', async () => {
-    const { calendarImageSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('keeps the original byte-identical image SQL in the native read registry', async () => {
+    const rust = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    expect(calendarImageSql('to_jsonb(row)::text', 'calendar_announcements')).toBe(announcementImage);
-    expect(calendarImageSql(appointmentExpression, 'calendar_appointments')).toBe(appointmentImage);
+    expect(rust).toContain(announcementImage);
+    expect(rust).toContain(appointmentImage);
   });
 
-  it('leaves the r9-r18 helpers, locks and retained consumers intact', async () => {
-    const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'receiptByIdSql', 'dailyPlanSql',
-    ]) {
-      expect(shared).toContain(`export const ${helper} =`);
-    }
-
+  it('keeps the locks and native consumers on their plans', async () => {
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
-    expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE'
-    );
+    expect(purchases).toContain('WP_LOCK_CALENDAR_MANUAL_SOURCES');
     expect(purchases).toContain('nativeClearCommandAssertions');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
-    expect(daily).toContain(
-      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]"
-    );
+    expect(daily).toContain("nativeOwnerWrite('wp_daily_plan_write'");
     expect(daily).toContain('wp_daily_plan_read');
-    expect(daily).toContain('wp_daily_plan_write');
   });
 });

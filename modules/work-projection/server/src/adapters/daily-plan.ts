@@ -8,7 +8,6 @@ import { createDailyPlan, type DailyPlanUnit, type DailyPlanResult } from "@erpx
 import type { PlanRow } from "@erpx/work-projection-server/domain/daily-plan";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeOwnerWrite, nativeOwnerWriteRow } from "./native-owner-write";
-import { noopSql } from "./read-tail-sql";
 const service = createDailyPlan<SqlStatement>({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
 export function dailyPlanUnit(db: SqlDatabase): DailyPlanUnit<SqlStatement> {
     return {
@@ -16,7 +15,7 @@ export function dailyPlanUnit(db: SqlDatabase): DailyPlanUnit<SqlStatement> {
         // route; no TypeScript SQL or fallback remains for this read.
         read: (companyId, userId, date) => nativeOwnerWriteRow<PlanRow>('wp_daily_plan_read', [companyId, userId, date], `wp-daily-plan-read:${companyId}:${userId}:${date}`, { companyId }),
         // Native axum owner write executes the version-guarded upsert and its ledger.
-        write: async (companyId, userId, date, items, version, key, now, expected) => nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected],`wp-daily-plan:${key}`,{companyId,now},()=>db.prepare(noopSql)),
+        write: async (companyId, userId, date, items, version, key, now, expected) => nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected],`wp-daily-plan:${key}`,{companyId,now}),
         replay: (actor, key, id, input) => replayCommand<DailyPlanResult>(db, actor, key, "daily.plan.save", id, input)
     };
 }

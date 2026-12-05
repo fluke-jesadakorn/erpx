@@ -30,7 +30,7 @@ describe('work_projection read-tail r21 dedupe', () => {
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     const reminders = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
-    expect(purchases).toContain('appointmentChildImageSql(');
+    expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_IMAGE');
     expect(reminders).toContain('appointmentChildImageSql(');
     for (const inline of [
       'FROM calendar_attendees a WHERE a.appointment_id=row.id',
@@ -76,20 +76,19 @@ describe('work_projection read-tail r21 dedupe', () => {
   it('leaves the r9-r20 helpers, locks and retained consumers intact', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'receiptByIdSql', 'dailyPlanSql',
-      'calendarImageSql', 'appointmentAttendeeSeriesSql',
+      'inList',       'occurrenceExceptionPointSql',
+      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'dailyPlanSql',
+      'appointmentAttendeeSeriesSql',
     ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
     expect(purchases).toContain('nativeClearCommandAssertions');
-    expect(purchases).toContain('calendarImageSql(');
+    expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_IMAGE');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).toContain(
       "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
@@ -97,7 +96,7 @@ describe('work_projection read-tail r21 dedupe', () => {
     expect(daily).toContain('wp_daily_plan_read');
     expect(daily).toContain('wp_daily_plan_write');
     const pageLayouts = await readFile(src('page-layouts.ts'), 'utf8');
-    expect(pageLayouts).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pageLayouts).toContain('WP_LOCK_PAGE_LAYOUT');
     const reminders = await readFile(src('calendar-reminders-facts.ts'), 'utf8');
     expect(reminders).toContain('readOccurrenceException(db,facts)');
     expect(reminders).toContain('readOccurrenceResponse(facts)');

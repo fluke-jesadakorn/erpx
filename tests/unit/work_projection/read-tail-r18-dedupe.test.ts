@@ -33,10 +33,8 @@ describe('work_projection read-tail r18 dedupe', () => {
   it('leaves the r9-r17 helpers, locks and retained consumers intact', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'receiptByIdSql',
-    ]) {
+      'inList',       'occurrenceExceptionPointSql',
+      'reminderAttendeePointSql', 'attendeeScopeExistsSql',     ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
     const daily = await readFile(src('daily-plan.ts'), 'utf8');

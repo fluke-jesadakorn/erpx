@@ -11,32 +11,35 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r13 dedupe', () => {
-  it('keeps one canonical work_cache_revisions read and no inline copies', async () => {
+  it('retires the work_cache_revisions builder in favour of native plans', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const workCacheRevisionsSql =')).toHaveLength(2);
+    expect(shared).not.toContain('export const workCacheRevisionsSql =');
     const app = await readFile(src('app-executive-cache-source.ts'), 'utf8');
     const metric = await readFile(src('executive-metric-watermarks.ts'), 'utf8');
     expect(app).not.toContain('FROM work_cache_revisions');
     expect(metric).not.toContain('FROM work_cache_revisions');
-    expect(app).toContain('workCacheRevisionsSql()');
-    expect(metric).toContain('workCacheRevisionsSql(sourceTables)');
+    expect(app).toContain('WP_RD_WORK_CACHE_REVISIONS');
+    expect(metric).toContain('WP_RD_WORK_CACHE_REVISIONS_FILTERED');
   });
 
-  it('emits the original byte-identical SQL for both callers', async () => {
-    const { workCacheRevisionsSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('keeps the original SQL byte-identical in the native read registry', async () => {
+    const rust = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    expect(workCacheRevisionsSql()).toBe(original.snapshot);
-    expect(workCacheRevisionsSql(['legal_items'])).toBe(original.watermarks(['legal_items']));
-    expect(workCacheRevisionsSql(['a', 'b', 'c'])).toBe(original.watermarks(['a', 'b', 'c']));
+    expect(rust).toContain(original.snapshot);
+    expect(rust).toContain('SELECT table_name,revision::text revision FROM work_cache_revisions WHERE table_name IN ({placeholders}) ORDER BY table_name');
+    expect(original.watermarks(['a', 'b', 'c'])).toBe(
+      'SELECT table_name,revision::text revision FROM work_cache_revisions WHERE table_name IN (?,?,?) ORDER BY table_name',
+    );
   });
 
-  it('leaves the work-cache fence and lock statements untouched', async () => {
+  it('leaves the work-cache fence and daily-plan write untouched', async () => {
     const fence = await readFile(src('work-cache.ts'), 'utf8');
     expect(fence).toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
     expect(fence).toContain('NOT EXISTS (SELECT 1 FROM work_cache_revisions r WHERE r.table_name=t.tablename)');
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
-      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
+      "nativeOwnerWrite('wp_daily_plan_write'",
     );
   });
 });

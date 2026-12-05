@@ -28,8 +28,7 @@ describe('work_projection read-tail r16 dedupe', () => {
   it('leaves the r9-r15 helpers, locks and retained consumers intact', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
+      'inList',       'occurrenceExceptionPointSql',
       'reminderAttendeePointSql',
     ]) {
       expect(shared).toContain(`export const ${helper} =`);
@@ -38,7 +37,7 @@ describe('work_projection read-tail r16 dedupe', () => {
       "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
     );
     expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain(
-      'SELECT pg_advisory_xact_lock(hashtextextended(?,0))',
+      'WP_LOCK_PAGE_LAYOUT',
     );
     expect(await readFile(src('calendar/reminder-authority.ts'), 'utf8')).toContain(
       'calendarReminderConfiguration(database,actor.companyId,id,recipient.user_id)',

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { appointmentProbe, versionById } from '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts';
 
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
@@ -14,45 +13,44 @@ const original = {
 } as const;
 
 describe('work_projection read-tail r32 dedupe', () => {
-  it('keeps one canonical point-read head shared by versionById and appointmentProbe', async () => {
+  it('retires the shared point-read head in favour of native version/point kinds', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const versionById =')).toHaveLength(2);
-    expect(shared.split('export const appointmentProbe =')).toHaveLength(2);
-    expect(shared.match(/`SELECT \$\{columns\} FROM \$\{table\} WHERE id=\? AND company_id=\?\$\{extra\}`/g)).toHaveLength(1);
-    expect(shared.match(/SELECT version FROM \$\{table\} WHERE id=\? AND company_id=\?/g)).toBeNull();
-    expect(shared).toContain("appointmentProbe('version', '', table)");
+    expect(shared).not.toContain('export const versionById =');
+    expect(shared).not.toContain('export const appointmentProbe =');
+    const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
+    expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_VERSION');
+    expect(purchases).toContain('WP_RD_CALENDAR_ANNOUNCEMENT_VERSION');
   });
 
-  it('emits the original byte-identical SQL for every point-read caller', () => {
-    expect(versionById('calendar_appointments')).toBe(original.appointments);
-    expect(versionById('calendar_announcements')).toBe(original.announcements);
-    expect(appointmentProbe('version', '', 'calendar_appointments')).toBe(original.appointments);
-    expect(appointmentProbe('version', '', 'calendar_announcements')).toBe(original.announcements);
-    expect(appointmentProbe('1')).toBe(original.point);
-    expect(appointmentProbe('1', ' AND created_by=?')).toBe(original.pointScoped);
+  it('keeps the original byte-identical point SQL in the native read registry', async () => {
+    const rust = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
+    );
+    expect(rust).toContain(original.appointments);
+    expect(rust).toContain(original.announcements);
+    expect(rust).toContain(original.point);
+    expect(rust).toContain(original.pointScoped);
   });
 
   it('leaves the r1-r31 helpers, locks and retained consumers untouched', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionsSql', 'occurrenceExceptionPointSql',
+      'inList',       'occurrenceExceptionsSql', 'occurrenceExceptionPointSql',
       'reminderAttendeesSql', 'reminderAttendeePointSql', 'attendeeScopeExistsSql',
-      'participantScopeExistsSql', 'receiptByIdSql', 'dailyPlanSql', 'calendarImageSql',
-      'appointmentAttendeeSeriesSql', 'appointmentChildImageSql', 'commandReceiptSql',
-      'derivedProbeSql', 'scopeRowSql',
+      'participantScopeExistsSql', 'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',       'derivedProbeSql', 'scopeRowSql',
     ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
-    expect(purchases).toContain('versionById(');
+    expect(purchases).toContain('WP_RD_CALENDAR_APPOINTMENT_VERSION');
     expect((await readFile(src('daily-plan.ts'), 'utf8')))
       .toContain("nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]");
     expect((await readFile(src('page-layouts.ts'), 'utf8')))
-      .toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+      .toContain('WP_LOCK_PAGE_LAYOUT');
     expect((await readFile(src('work-items.ts'), 'utf8')).length).toBeGreaterThan(0);
     expect((await readFile(src('work-cache.ts'), 'utf8')))
       .toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
@@ -134,6 +132,6 @@ describe('work_projection read-tail r33 reminder binding', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(36);
+    expect(count).toBe(24);
   });
 });

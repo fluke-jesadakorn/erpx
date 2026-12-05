@@ -29,10 +29,8 @@ describe('work_projection read-tail r25 dedupe', () => {
     expect(authority).not.toContain(
       "SELECT t.user_id,a.version FROM calendar_appointments a JOIN calendar_attendees t ON t.appointment_id=a.id",
     );
-    expect(authority).toContain('reminderAttendeesSql(');
-    expect(authority).toContain(
-      'reminderAttendeesSql(\'t.user_id,a.version\',',
-    );
+    expect(authority).toContain('WP_RD_CALENDAR_REMINDER_RECIPIENTS');
+    expect(authority).toContain('WP_RD_CALENDAR_REMINDER_RECIPIENT');
   });
 
   it('emits the original byte-identical SQL for every parameterized caller', async () => {
@@ -64,32 +62,29 @@ describe('work_projection read-tail r25 dedupe', () => {
   it('leaves the r9-r24 helpers, locks, binds and retained consumers intact', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
+      'inList',       'occurrenceExceptionPointSql',
       'reminderAttendeePointSql', 'reminderAttendeesSql', 'attendeeScopeExistsSql',
-      'receiptByIdSql', 'dailyPlanSql', 'calendarImageSql',
-      'appointmentAttendeeSeriesSql', 'appointmentChildImageSql', 'commandReceiptSql',
-    ]) {
+      'dailyPlanSql',       'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',     ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
 
     const authority = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
     expect(authority).toContain(
-      ".bind(id,actor.companyId,...(input.action==='appointment.reminder.set'?[actor.userId]:[]))",
+      "single?[id,actor.companyId,actor.userId]:[id,actor.companyId]",
     );
     expect(authority).toContain('calendarReminderConfiguration(');
     expect(authority).toContain('captureCalendarReminderAuthority(');
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).toContain(
       "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
     );
     const layouts = await readFile(src('page-layouts.ts'), 'utf8');
-    expect(layouts).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(layouts).toContain('WP_LOCK_PAGE_LAYOUT');
     const workItems = await readFile(src('work-items.ts'), 'utf8');
     expect(workItems.length).toBeGreaterThan(0);
   });

@@ -201,8 +201,9 @@ async fn decode(request: Request) -> Result<OwnerWriteCommandInput, BusinessErro
     let command: OwnerWriteCommandInput = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     if command.kind.is_empty()
         || command.kind.len() > 120
-        || command.values.is_empty()
         || command.values.len() > 64
+        || (command.values.is_empty()
+            && !crate::domain::native_read_registry::is_plan(&command.kind))
         || command.company_id.len() > 200
     {
         return Err(invalid());

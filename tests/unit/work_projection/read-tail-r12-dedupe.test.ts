@@ -9,41 +9,35 @@ const attendeeSql =
 const appointmentPrefix = 'SELECT 1 FROM calendar_appointments WHERE id=? AND company_id=?';
 
 describe('work_projection read-tail r12 dedupe', () => {
-  it('keeps one canonical definition per shared probe and no inline copies', async () => {
+  it('retires the inline probes in favour of the native owner kinds', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
-    expect(shared.split('export const invitedAttendeeSql =')).toHaveLength(2);
-    expect(shared.split('export const appointmentProbe =')).toHaveLength(2);
+    expect(shared).not.toContain('export const invitedAttendeeSql =');
+    expect(shared).not.toContain('export const appointmentProbe =');
     for (const name of ['calendar/purchases.ts', 'collaboration-inbox-sources.ts']) {
       const source = await readFile(src(name), 'utf8');
       expect(source).not.toContain(attendeeSql);
       expect(source).not.toContain(appointmentPrefix);
-      expect(source).toMatch(/appointmentProbe|invitedAttendeeSql/);
+      expect(source).toMatch(/WP_RD_(?:CALENDAR_INVITED_ATTENDEE|CALENDAR_APPOINTMENT|COLLABORATION_CALENDAR_)/);
     }
   });
 
-  it('emits the original byte-identical probes for every caller', async () => {
-    const { appointmentProbe, invitedAttendeeSql } = await import(
-      '../../../modules/work-projection/server/src/adapters/read-tail-sql.ts'
+  it('keeps the original probe SQL in the native read registry', async () => {
+    const rust = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
     );
-    expect(invitedAttendeeSql).toBe(attendeeSql);
-    expect(appointmentProbe('1')).toBe(appointmentPrefix);
-    expect(appointmentProbe('id,version')).toBe(
-      'SELECT id,version FROM calendar_appointments WHERE id=? AND company_id=?',
-    );
-    expect(appointmentProbe('1', ' AND created_by=?')).toBe(
-      `${appointmentPrefix} AND created_by=?`,
-    );
+    expect(rust).toContain(attendeeSql);
+    expect(rust).toContain('SELECT id,version FROM calendar_appointments WHERE id=? AND company_id=?');
+    expect(rust).toContain('SELECT 1 FROM calendar_appointments WHERE id=? AND company_id=? AND created_by=?');
   });
 
-  it('leaves the calendar lock untouched and retires the daily-plan lock', async () => {
+  it('keeps the calendar and page-layout locks on native plans', async () => {
     expect(await readFile(src('calendar/purchases.ts'), 'utf8')).toContain(
-      'calendarManualSourceReadLocks',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
-      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
+      "nativeOwnerWrite('wp_daily_plan_write'",
     );
-    expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain(
-      'SELECT pg_advisory_xact_lock(hashtextextended(?,0))',
-    );
+    expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain('WP_LOCK_PAGE_LAYOUT');
   });
 });

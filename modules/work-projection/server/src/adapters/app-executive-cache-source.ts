@@ -1,4 +1,4 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { workCacheRevisionsSql } from "./read-tail-sql";
-export async function appExecutiveCacheRevisions(db: SqlDatabase) { return (await db.prepare(workCacheRevisionsSql()).all()).results; }
+import { nativeWorkAll, WP_RD_WORK_CACHE_REVISIONS } from "./native-work-plan";
+export async function appExecutiveCacheRevisions(db: SqlDatabase) { return (await nativeWorkAll(WP_RD_WORK_CACHE_REVISIONS, [], db)).results; }

@@ -120,14 +120,12 @@ export async function nativeWorkCommandCommit<Result>(
     version,
     actor.assignmentId,
   ];
-  const noop = (): SqlStatement => database.prepare('SELECT 1');
   try {
     await nativeOwnerWrite(
       COMMAND_RECEIPT_KIND,
       values,
       key,
       { companyId: actor.companyId, now },
-      noop,
     );
   } catch (error) {
     if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;

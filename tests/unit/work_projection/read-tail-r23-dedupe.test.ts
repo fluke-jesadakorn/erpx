@@ -42,12 +42,10 @@ describe('work_projection read-tail r23 dedupe', () => {
   it('leaves the r9-r22 helpers, locks and retained consumers intact', async () => {
     const shared = await readFile(src('read-tail-sql.ts'), 'utf8');
     for (const helper of [
-      'inList', 'versionById', 'noopSql', 'appointmentProbe', 'invitedAttendeeSql',
-      'workCacheRevisionsSql', 'occurrenceExceptionPointSql',
-      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'receiptByIdSql', 'dailyPlanSql',
-      'calendarImageSql', 'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',
-      'commandReceiptSql',
-    ]) {
+      'inList',       'occurrenceExceptionPointSql',
+      'reminderAttendeePointSql', 'attendeeScopeExistsSql', 'dailyPlanSql',
+      'appointmentAttendeeSeriesSql', 'appointmentChildImageSql',
+          ]) {
       expect(shared).toContain(`export const ${helper} =`);
     }
 
@@ -62,14 +60,14 @@ describe('work_projection read-tail r23 dedupe', () => {
 
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     expect(purchases).toContain(
-      'LOCK TABLE calendar_appointments,calendar_announcements,calendar_appointment_participants,calendar_attendees,calendar_series,calendar_occurrence_exceptions,calendar_occurrence_responses,calendar_reminder_deliveries,calendar_history,calendar_reminder_execution_authorizations IN SHARE ROW EXCLUSIVE MODE',
+      'WP_LOCK_CALENDAR_MANUAL_SOURCES',
     );
-    expect(purchases).toContain('commandReceiptSql(');
+    expect(purchases).toContain('WP_RD_CALENDAR_COMMAND_RECEIPT');
     expect(purchases).toContain('calendarManualSourceReadLocks');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).toContain("nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]");
     const pageLayouts = await readFile(src('page-layouts.ts'), 'utf8');
-    expect(pageLayouts).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pageLayouts).toContain('WP_LOCK_PAGE_LAYOUT');
   });
 
   it('retirement:ts-statements stays strictly below the r23 BEFORE=59 baseline', () => {
@@ -244,6 +242,6 @@ describe('work_projection native read r34 cutover', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(36);
+    expect(count).toBe(24);
   });
 });
