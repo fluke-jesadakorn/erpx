@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { ownerVersionExistsSql } from '../../../modules/records/server/src/adapters/read-tail-sql';
+import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
-const shared = readFileSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'), 'utf8');
 const employee = readFileSync(resolve(srcRoot, 'adapters/employee-requests.ts'), 'utf8');
 const attachments = readFileSync(resolve(srcRoot, 'adapters/attachments-service-facts.ts'), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -17,8 +16,11 @@ const readOnly = (sql: string) => {
   expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
 };
 
-// Pre-dedupe rendered literal SHAs copied from HEAD. Whole-string byte identity
-// is the oracle: no table, predicate, tail or bind may drift.
+// The retired r17 generator rendered `EXISTS(SELECT 1 FROM <table> WHERE ...)`;
+// the shared r32 head now owns that fixed shape. These pre-dedupe SHA oracles
+// keep the rendered bytes pinned.
+const ownerVersionExistsSql = (table: string, tail: string) =>
+  `EXISTS(${projectionColumnHeadSql('1', table, ` WHERE id=? AND company_id=? AND version=?${tail}`)})`;
 const pre = {
   employee: {
     tail: ' AND state=? AND evidence_version=?',
@@ -40,10 +42,9 @@ describe('Records read-tail r17 ownerVersionExistsSql family', () => {
     readOnly(at);
   });
 
-  test('the family keeps its bytes while both callers moved to native guard kinds', () => {
-    expect(shared.match(/export const ownerVersionExistsSql\s*=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain("existsGuardSql(table, `id=? AND company_id=? AND version=?${tail}`)");
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(0); // r30 delegates to existsGuardSql
+  test('the dead family is deleted while both callers stay on native guard kinds', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
     expect(employee).not.toMatch(/ownerVersionExistsSql\(|SELECT /);
     expect(attachments).not.toMatch(/ownerVersionExistsSql\(|SELECT /);
     expect(employee).toContain('RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION');
@@ -63,7 +64,6 @@ describe('Records read-tail r17 ownerVersionExistsSql family', () => {
     const locks = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
     expect(locks).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
     expect(locks).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
-    expect(shared).not.toMatch(/LOCK\s+TABLE/i);
     expect(employee).not.toMatch(/LOCK\s+TABLE|pg_advisory/i);
     expect(attachments).not.toMatch(/LOCK\s+TABLE|pg_advisory/i);
   });
@@ -80,10 +80,10 @@ describe('Records read-tail r17 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // r17 deduped the 2x EXISTS version-fence guard in employee-requests.ts and
-    // attachments-service-facts.ts into one shared parameterized fragment.
-    // r17's achievement is a ceiling of 34; later rounds (r18+) reduce further.
-    expect(total).toBeLessThanOrEqual(34);
+    // r17 deduped the two EXISTS version fences. The generators were deleted
+    // after the callers moved to native guard kinds; only the shared r32 head
+    // and the plan validator remain.
+    expect(total).toBe(2);
     expect(total).toBeLessThan(35);
   });
 });

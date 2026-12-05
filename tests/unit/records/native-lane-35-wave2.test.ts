@@ -97,8 +97,8 @@ describe('wave 2 oracles and KPI pins', () => {
       return total;
     };
     expect(ownerCount('customer_authority')).toBe(4);
-    expect(ownerCount('records')).toBe(4);
-    expect(ownerCount('records') + ownerCount('customer_authority')).toBe(8);
+    expect(ownerCount('records')).toBe(2);
+    expect(ownerCount('records') + ownerCount('customer_authority')).toBe(6);
     expect(before.customerAuthoritySelect).toBe(14);
     expect(before.recordsSelect).toBe(6);
     expect(before.combinedSelect).toBe(20);

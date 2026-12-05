@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -14,11 +14,13 @@ import {
   requestAiUsageProjectionSql,
   recordsRequestUsageSql,
 } from '../../../modules/records/server/src/adapters/ai-usage-projection';
-import {
-  employeeRequestColumnsSql,
-  employeeRequestSelectHead,
-} from '../../../modules/records/server/src/adapters/read-tail-employee-request-columns';
 import { betaManagementRequestSources } from '../../../modules/records/server/src/adapters/beta-management-sources';
+
+// The retired r21 employee_requests head is now rendered directly by r32.
+const employeeRequestColumnsSql = (columns: string, predicate: string) =>
+  projectionColumnHeadSql(columns, 'employee_requests', ` WHERE ${predicate}`);
+const employeeRequestSelectHead = (columns: string) =>
+  projectionColumnHeadSql(columns, 'employee_requests');
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const read = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
@@ -122,7 +124,6 @@ describe('Records read-tail r32 shared column-projection head', () => {
   test('the head is admitted once; callers delegate and protected edges stay pinned', () => {
     const shared = read('adapters/read-tail-r32-sql.ts');
     const ai = read('adapters/ai-usage-projection.ts');
-    const emp = read('adapters/read-tail-employee-request-columns.ts');
 
     expect(shared.match(/export const projectionColumnHeadSql\s*=/g) ?? []).toHaveLength(1);
     expect(shared).toContain('`SELECT ${columns} FROM ${table}${tail}`');
@@ -135,9 +136,15 @@ describe('Records read-tail r32 shared column-projection head', () => {
     expect(ai).toContain("requestAiProjectionHead('request_ai_usage', columns)");
     expect(ai).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
 
-    expect(emp).not.toContain('`SELECT ${columns} FROM employee_requests`');
-    expect((emp.match(/SELECT /g) ?? []).length).toBe(0);
-    expect(emp).toContain("projectionColumnHeadSql(columns, 'employee_requests')");
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
+
+    const projectionGuard = read('adapters/read-tail-projection-source-guard.ts');
+    expect(projectionGuard).not.toContain('SELECT 1 FROM');
+    expect((projectionGuard.match(/SELECT /g) ?? []).length).toBe(0);
+    expect(projectionGuard).toContain(
+      "projectionColumnHeadSql('1', `(${source}) ${alias}`, ` WHERE ${predicate}`)",
+    );
 
     // Prior rounds, registry fallback, locks, native and cross-owner ports stay pinned.
     const records = read('adapters/records.ts');
@@ -168,7 +175,7 @@ describe('Records read-tail r32 retirement check', () => {
     // ai-usage-projection.ts and one from read-tail-employee-request-columns.ts
     // by delegating both byte-identical heads to one renderer (+1). No bind,
     // lock, registry fallback, native seam or cross-owner consumer changed.
-    expect(total).toBe(4);
+    expect(total).toBe(2);
     expect(total).toBeLessThan(19);
   });
 });

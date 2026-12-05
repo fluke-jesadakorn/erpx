@@ -1,16 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { existsGuardSql } from '../../../modules/records/server/src/adapters/read-tail-exists-sql';
-import { ownerVersionExistsSql } from '../../../modules/records/server/src/adapters/read-tail-sql';
-import {
-  employeeRequestColumnsSql,
-  employeeRequestSelectHead,
-} from '../../../modules/records/server/src/adapters/read-tail-employee-request-columns';
+import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
 import {
   requestAiProposalProjection,
   requestAiProposalProjectionSql,
@@ -28,9 +23,17 @@ const readOnly = (sql: string) => {
   expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
 };
 
-// Pre-r30 rendered SQL SHA-256 oracles, captured from the exact prior source.
-// Whole-string byte identity is the oracle: alias, JOIN, table, predicate, tail
-// and placeholder/bind order may not drift.
+// The retired r17/r19/r21 generators rendered fixed heads that the shared r32
+// renderer now owns. These helpers keep the prior bytes under test.
+const ownerVersionExistsSql = (table: string, tail: string) =>
+  `EXISTS(${projectionColumnHeadSql('1', table, ` WHERE id=? AND company_id=? AND version=?${tail}`)})`;
+const existsGuardSql = (table: string, predicate: string) =>
+  `EXISTS(${projectionColumnHeadSql('1', table, ` WHERE ${predicate}`)})`;
+const employeeRequestColumnsSql = (columns: string, predicate: string) =>
+  projectionColumnHeadSql(columns, 'employee_requests', ` WHERE ${predicate}`);
+const employeeRequestSelectHead = (columns: string) =>
+  projectionColumnHeadSql(columns, 'employee_requests');
+
 const pre = {
   ownerPlain: '5823bd67f6df6baaeeb970f8146c62d77202525891a74ae5e3c867cbd7e94ee2',
   ownerEmployee: 'c6c6cc7e1b38f078a315c149ebec63c3841b7115104382a2d962e24c9464a74b',
@@ -107,19 +110,14 @@ describe('Records read-tail r30 shared-head folds', () => {
   });
 
   test('each head is one admitted literal and callers delegate without inlined reads', () => {
-    const sql = read('adapters/read-tail-sql.ts');
-    const exists = read('adapters/read-tail-exists-sql.ts');
-    const emp = read('adapters/read-tail-employee-request-columns.ts');
     const flow = read('adapters/workflow-flow-routing-facts.ts');
     const ai = read('adapters/ai-usage-projection.ts');
 
-    expect(sql.match(/export const ownerVersionExistsSql\s*=/g) ?? []).toHaveLength(1);
-    expect(sql).toContain("existsGuardSql(table, `id=? AND company_id=? AND version=?${tail}`)");
-    expect((sql.match(/SELECT /g) ?? []).length).toBe(0);
-    expect((exists.match(/SELECT /g) ?? []).length).toBe(1);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-projection-source-guard.ts'))).toBe(true);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'))).toBe(false);
 
-    expect(emp.split('`SELECT ${columns} FROM employee_requests`')).toHaveLength(1); // r32 delegates to the shared head
-    expect((emp.match(/SELECT /g) ?? []).length).toBe(0);
     expect(flow).not.toContain('employeeRequestSelectHead(');
     expect(flow).not.toContain('flowRoutingRead(');
     expect((flow.match(/SELECT /g) ?? []).length).toBe(0);
@@ -133,7 +131,7 @@ describe('Records read-tail r30 shared-head folds', () => {
     expect(ai).toContain("requestAiProjectionHead('request_ai_usage', columns)");
     expect(ai).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
 
-    for (const source of [sql, exists, emp, flow, ai]) {
+    for (const source of [flow, ai]) {
       expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
     }
   });
@@ -158,11 +156,10 @@ describe('Records read-tail r30 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // BEFORE=22 (r29). r30 removes one literal from read-tail-sql.ts by
-    // delegating to existsGuardSql, one from workflow-flow-routing-facts.ts by
-    // sharing the employee_requests head, and one from ai-usage-projection.ts
-    // by sharing the request_ai table head. No bind, lock or native seam changed.
-    expect(total).toBe(4);
+    // BEFORE=22 (r29). r30 shares the employee_requests and request_ai heads.
+    // The dead r17/r19/r21 generators were then deleted; only the shared r32
+    // head and the plan validator remain.
+    expect(total).toBe(2);
     expect(total).toBeLessThan(22);
   });
 });

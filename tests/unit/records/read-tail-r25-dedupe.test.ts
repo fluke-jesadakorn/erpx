@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -50,7 +50,8 @@ describe('Records read-tail r25 projectionSourceGuardSql family', () => {
 
   test('the family keeps its bytes while the task grant moved to a native kind', () => {
     expect(shared.match(/export const projectionSourceGuardSql\s*=/g) ?? []).toHaveLength(1);
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(1);
+    expect((shared.match(/SELECT /g) ?? []).length).toBe(0);
+    expect(shared).toContain("projectionColumnHeadSql('1', `(${source}) ${alias}`, ` WHERE ${predicate}`)");
     expect(policy.match(/projectionSourceGuardSql\(/g) ?? []).toHaveLength(1);
     expect(policy).not.toMatch(/SELECT /);
     expect(policy).not.toContain('identity_accessProjectionSources');
@@ -69,11 +70,11 @@ describe('Records read-tail r25 projectionSourceGuardSql family', () => {
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     const ai = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
     expect(ai).toContain('export const requestAiUsageProjection ='); // r16
-    expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'), 'utf8')).toContain('export const ownerVersionExistsSql ='); // r17
-    expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'), 'utf8')).toContain('export const requestAiUsageCountSql ='); // r18
-    expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'), 'utf8')).toContain('export const existsGuardSql ='); // r19
-    expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-select-all.ts'), 'utf8')).toContain('export const selectAllWhereSql ='); // r20
-    expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'), 'utf8')).toContain('export const employeeRequestColumnsSql ='); // r21
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false); // r17
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'))).toBe(false); // r18
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false); // r19
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-select-all.ts'))).toBe(false); // r20
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'))).toBe(false); // r21
     const legal = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
     expect(legal).toContain('nativeRecordsReadFirst<string>'); // native image plan
     expect(legal).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
@@ -99,7 +100,7 @@ describe('Records read-tail r25 retirement check', () => {
     // family into that generator (24 -> 23); r29 folds the request-events
     // aggregate into childRowAgg (23 -> 22); r30 folds three shared heads
     // (22 -> 19). No other family, lock or native seam changed.
-    expect(total).toBe(4);
+    expect(total).toBe(2);
     expect(total).toBeLessThan(27);
   });
 });

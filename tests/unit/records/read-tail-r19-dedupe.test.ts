@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { existsGuardSql } from '../../../modules/records/server/src/adapters/read-tail-exists-sql';
+import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
-const shared = readFileSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'), 'utf8');
 const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const readOnly = (sql: string) => {
@@ -16,8 +15,11 @@ const readOnly = (sql: string) => {
   expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
 };
 
-// Pre-dedupe rendered guard SQL copied from HEAD. Whole-string byte identity is
+// The retired r19 generator rendered `EXISTS(SELECT 1 FROM <table> WHERE ...)`;
+// the shared r32 head now owns that fixed shape. Whole-string byte identity is
 // the oracle: no table, predicate, quote or token may drift.
+const existsGuardSql = (table: string, predicate: string) =>
+  `EXISTS(${projectionColumnHeadSql('1', table, ` WHERE ${predicate}`)})`;
 const pre = {
   recordVersion: {
     table: 'workspace_records',
@@ -59,14 +61,12 @@ describe('Records read-tail r19 existsGuardSql family', () => {
     readOnly(actual);
   });
 
-  test('the three retained callers share one generator and the suggestion guard is retired', () => {
-    expect(shared.match(/export const existsGuardSql\s*=/g) ?? []).toHaveLength(1);
-    expect((shared.match(/SELECT /g) ?? []).length).toBe(1);
+  test('the dead family is deleted and the workspace guards moved to native kinds', () => {
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false);
     expect(records.match(/existsGuardSql\(/g) ?? []).toHaveLength(0);
     expect(records).not.toContain(pre.recordVersion.sql);
     expect(records).not.toContain(pre.companyVersion.sql);
     expect(records).not.toContain(pre.suggestionReady.table);
-    expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
   test('r11-r18 families and all Records source locks stay independent', () => {
@@ -76,12 +76,8 @@ describe('Records read-tail r19 existsGuardSql family', () => {
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired
     const ai = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
     expect(ai).toContain('export const requestAiUsageProjection ='); // r16
-    const r17 = readFileSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'), 'utf8');
-    expect(r17).toContain('export const ownerVersionExistsSql =');
-    expect((r17.match(/SELECT /g) ?? []).length).toBe(0); // r30 delegates to existsGuardSql
-    const r18 = readFileSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'), 'utf8');
-    expect(r18).toContain('export const requestAiUsageCountSql =');
-    expect((r18.match(/SELECT /g) ?? []).length).toBe(0);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false);
+    expect(existsSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'))).toBe(false);
     const locks = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
     expect(locks).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
     expect(locks).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
@@ -99,10 +95,10 @@ describe('Records read-tail r19 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // r19 deduped the 3x EXISTS single-row guard in records.ts (guard9/guard24)
-    // and request-ai.ts into one shared parameterized fragment (33 -> 31);
-    // r20 further deduped the SELECT-* by-key reads into one generator (31 -> 30).
-    expect(total).toBeLessThanOrEqual(31);
+    // r19 deduped the EXISTS single-row guards; the generator was deleted after
+    // the callers moved to native guard kinds. Only the shared r32 head and the
+    // plan validator remain.
+    expect(total).toBe(2);
     expect(total).toBeLessThan(33);
   });
 });

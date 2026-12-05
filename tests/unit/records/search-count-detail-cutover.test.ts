@@ -1,18 +1,20 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
 import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
-import { requestAiUsageCountSql } from '../../../modules/records/server/src/adapters/read-tail-count-sql';
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 const records = read('modules/records/server/src/adapters/records.ts');
-const count = read('modules/records/server/src/adapters/read-tail-count-sql.ts');
+
+// The retired r18 count generator is now rendered directly by the shared head.
+const requestAiUsageCountSql = (predicate: string) =>
+  `(${projectionColumnHeadSql('count(*)', 'request_ai_usage', ` WHERE ${predicate}`)})`;
 
 describe('Records search/count detail generator retirement', () => {
   test('search references still render the exact prior SQL through r32', () => {
@@ -32,8 +34,7 @@ describe('Records search/count detail generator retirement', () => {
     expect(quota).toBe("(SELECT count(*) FROM request_ai_usage WHERE company_id=? AND state='reserved' AND lease_until>?)");
     expect(sha(quota)).toBe('8876dbee4f0260a0b4ccd90aecc87c52f33b8abcb613790979d640989085c779');
     expect(sha(rate)).toBe('7a07baa5c8d9fdfe586b34d4146a6fc4c4b8a17a305383261178083b844642be');
-    expect(count).not.toMatch(/SELECT /);
-    expect(count).toContain('import { projectionColumnHeadSql } from \'./read-tail-r32-sql\';');
+    expect(existsSync(resolve(root, 'modules/records/server/src/adapters/read-tail-count-sql.ts'))).toBe(false);
   });
 
   test('the replaced TS SQL is deleted and both retired members fail closed', () => {
@@ -55,7 +56,7 @@ describe('Records search/count detail generator retirement', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(4);
+    expect(total).toBe(2);
     expect(total).toBeLessThan(11);
   });
 });

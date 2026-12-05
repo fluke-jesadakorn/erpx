@@ -1,16 +1,20 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { selectAllWhereSql } from '../../../modules/records/server/src/adapters/read-tail-select-all';
+import { projectionColumnHeadSql } from '../../../modules/records/server/src/adapters/read-tail-r32-sql';
 
 const root = resolve(__dirname, '../../..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
-const shared = read('modules/records/server/src/adapters/read-tail-select-all.ts');
+
+// The retired r20 generator rendered `SELECT * FROM <table> WHERE <predicate>`;
+// the shared r32 head now owns that fixed shape.
+const selectAllWhereSql = (table: string, predicate: string) =>
+  projectionColumnHeadSql('*', table, ` WHERE ${predicate}`);
 
 const oracles = [
   ['employeeRequestByRow', 'employee_requests', 'id=? AND company_id=?', '674e1a56dee56828348221ec92c70be361f46d29144f2aad326153215b3cbc42'],
@@ -27,10 +31,8 @@ describe('Records selectAllWhereSql r20 cutover', () => {
     expect(actual).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('the replaced literal is deleted and both consumers use native kinds', () => {
-    expect(shared).not.toMatch(/SELECT /);
-    expect(shared).toContain("import { projectionColumnHeadSql } from './read-tail-r32-sql';");
-    expect(shared).toContain("projectionColumnHeadSql('*', table, ` WHERE ${predicate}`)");
+  test('the dead family is deleted and both consumers use native kinds', () => {
+    expect(existsSync(resolve(root, 'modules/records/server/src/adapters/read-tail-select-all.ts'))).toBe(false);
     for (const consumer of ['employee-requests-read.ts', 'workflow-document-sources.ts']) {
       const source = read(`modules/records/server/src/adapters/${consumer}`);
       expect(source).not.toContain('selectAllWhereSql(');
@@ -51,7 +53,7 @@ describe('Records selectAllWhereSql r20 cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(4);
+    expect(total).toBe(2);
     expect(total).toBeLessThan(9);
   });
 });
