@@ -18,6 +18,11 @@ import {
   nativeC360ReadConfiguration,
   nativeC360ReadStatement,
 } from '../../../modules/customer-360/server/src/adapters/native-customer-360-read';
+import {
+  LK_PORTAL_ACTIONS_SOURCE as SYNC_LK_PORTAL_ACTIONS_SOURCE,
+  nativeC360SyncLock,
+} from '../../../modules/customer-360/server/src/adapters/native-customer-360-lock';
+import { customerPortalActionSourceReadLocks } from '../../../modules/customer-360/server/src/adapters/portal-source-locks';
 
 const config = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -247,6 +252,35 @@ describe('Customer 360 package-obligation native plan', () => {
     });
   });
 
+  it('prepares the same lock synchronously for the synchronous source-lock caller', () => {
+    const prepared: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const row = { sql, values: [] as unknown[] };
+        prepared.push(row);
+        return {
+          bind(...values: unknown[]) {
+            row.values = values;
+            return this;
+          },
+        };
+      },
+    } as never;
+    expect(SYNC_LK_PORTAL_ACTIONS_SOURCE).toBe(LK_PORTAL_ACTIONS_SOURCE);
+    const statements = customerPortalActionSourceReadLocks(database);
+    expect(statements).toHaveLength(1);
+    expect(prepared).toEqual([{
+      sql: 'LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE',
+      values: [],
+    }]);
+    expect(() => nativeC360SyncLock(database, 'c360_lk_unknown')).toThrow('CUSTOMER_360_LOCK_PLAN_INVALID');
+    const locks = c360Src('portal-source-locks.ts');
+    expect(locks).toContain('nativeC360SyncLock(database,LK_PORTAL_ACTIONS_SOURCE)');
+    expect(locks).not.toContain('LOCK TABLE customer_portal_actions');
+    const contract = JSON.parse(c360Src('customer-360-lock-plan-sources.json')) as Record<string, string>;
+    expect(contract).toEqual({ [SYNC_LK_PORTAL_ACTIONS_SOURCE]: 'LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE' });
+  });
+
   it('r3/r5-r9 families, locks, native reads and cross-owner pins stay independent', () => {
     const reads = c360Src('customer-read-sources.ts');
     expect(reads).toContain('const scopedRow ='); // r5
@@ -370,7 +404,8 @@ describe('Customer 360 package-obligation native plan', () => {
       expect(ts).not.toMatch(exact);
       expect(rust).not.toMatch(exact);
     }
-    expect(ts).toContain("export const LK_PORTAL_ACTIONS_SOURCE = 'c360_lk_portal_actions_source';");
+    expect(c360Src('native-customer-360-lock.ts')).toContain('export const LK_PORTAL_ACTIONS_SOURCE = "c360_lk_portal_actions_source";');
+    expect(ts).toContain("export { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';");
     expect(ts).toContain("export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';");
   });
 

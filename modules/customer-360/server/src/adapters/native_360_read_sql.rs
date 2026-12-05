@@ -9,6 +9,8 @@
 //! Cross-owner projections and the native timeline/directory/activity ports are
 //! unchanged.
 use erpx_platform_shared_server::public::BusinessError;
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// Allow-listed native Customer 360 read kind: persisted portal action by request key.
 pub const RD_PORTAL_ACTION_BY_KEY: &str = "c360_rd_portal_action_by_key";
@@ -45,11 +47,23 @@ const SQL_PORTAL_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text com
  UNION ALL SELECT closure.request_id,closure.company_id,closure.id,closure.outcome FROM customer_portal_support_closures closure JOIN customer_portal_actions request ON request.id=closure.request_id AND request.company_id=closure.company_id AND request.binding_id=closure.binding_id AND request.action='request_support' JOIN customer_access_bindings binding ON binding.id=closure.binding_id AND binding.company_id=closure.company_id AND binding.version=closure.binding_version JOIN command_receipts receipt ON receipt.command_id=closure.command_id AND receipt.record_id=closure.request_id AND receipt.operation='customer.portal.support.close' AND receipt.actor_id=closure.actor_id AND receipt.authority_json::jsonb->>'companyId'=closure.company_id JOIN audit_events audit ON audit.command_id=receipt.command_id AND audit.record_id=closure.request_id AND audit.record_version=closure.response_version+1 AND audit.action=receipt.operation AND audit.actor_id=closure.actor_id
  WHERE closure.outcome='closed_without_customer_acknowledgement' AND closure.actor_id<>binding.created_by AND (binding.status IN ('revoked','rejected') OR binding.expires_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND closure.response_version=COALESCE((SELECT max(response.response_version) FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id),0) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_responses response WHERE response.request_id=closure.request_id AND response.response_version=closure.response_version AND response.actor_id=closure.actor_id) AND NOT EXISTS(SELECT 1 FROM customer_portal_support_acknowledgements ack WHERE ack.request_id=closure.request_id) AND receipt.result_json::jsonb->>'id'=closure.id AND receipt.result_json::jsonb->>'status'=closure.outcome AND receipt.result_json::jsonb->>'requestId'=closure.request_id AND receipt.result_json::jsonb->>'bindingId'=closure.binding_id AND receipt.result_json::jsonb->>'version'=(closure.response_version+1)::text) conclusion WHERE conclusion.id=ack.id AND conclusion.company_id=scope.company_id) FROM customer_portal_support_acknowledgements ack CROSS JOIN scope LEFT JOIN customer_access_bindings binding ON binding.id=ack.binding_id WHERE ack.company_id=scope.company_id OR binding.company_id=scope.company_id ORDER BY kind,id"#;
 
-/// Exact zero-bind portal action source lease retired from
-/// `package-obligations.ts`. `portal-source-locks.ts` still carries the same
-/// literal for the Customer Authority synchronous source-lock composition.
-const SQL_LK_PORTAL_ACTIONS_SOURCE: &str =
-    "LOCK TABLE customer_portal_actions IN SHARE ROW EXCLUSIVE MODE";
+/// Native-owned synchronous lock-plan SQL contract shared with the TypeScript
+/// caller-unit bridge. The exact `LOCK TABLE` text is never mirrored in owner
+/// TypeScript; Rust parses this same file for the async plan route.
+pub const C360_LOCK_PLAN_SOURCES_JSON: &str = include_str!("customer-360-lock-plan-sources.json");
+
+static LOCKS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
+fn locks() -> &'static BTreeMap<String, String> {
+    LOCKS.get_or_init(|| {
+        serde_json::from_str(C360_LOCK_PLAN_SOURCES_JSON)
+            .expect("customer 360 lock-plan SQL contract must be valid JSON")
+    })
+}
+
+fn lock_sql(kind: &str) -> Option<&'static str> {
+    locks().get(kind).map(String::as_str)
+}
 
 /// Exact one-bind statement retired from `portalRepository.replay`.
 const SQL_PORTAL_ACTION_BY_KEY: &str = "SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE request_key=?";
@@ -119,18 +133,19 @@ pub fn plan_for(kind: &str, binds: usize) -> Result<NativeReadStatement, Busines
 /// Resolve a registered caller-unit lock kind. Read kinds fail closed so a
 /// caller cannot run arbitrary registered reads as locks.
 pub fn lock_for(kind: &str, binds: usize) -> Result<NativeLockStatement, BusinessError> {
-    let planned = match kind {
-        LK_PORTAL_ACTIONS_SOURCE => NativeLockStatement {
-            kind: LK_PORTAL_ACTIONS_SOURCE,
-            sql: SQL_LK_PORTAL_ACTIONS_SOURCE,
-            bind_count: 0,
-        },
-        _ => return Err(invalid()),
-    };
-    if binds != planned.bind_count {
+    if kind != LK_PORTAL_ACTIONS_SOURCE {
         return Err(invalid());
     }
-    Ok(planned)
+    let sql = lock_sql(kind).ok_or_else(invalid)?;
+    let bind_count = sql.matches('?').count();
+    if binds != bind_count {
+        return Err(invalid());
+    }
+    Ok(NativeLockStatement {
+        kind: LK_PORTAL_ACTIONS_SOURCE,
+        sql,
+        bind_count,
+    })
 }
 
 #[cfg(test)]
@@ -187,6 +202,22 @@ mod tests {
         assert_eq!(planned.sql, TS_LOCK);
         assert_eq!(planned.bind_count, 0);
         assert!(!planned.sql.contains(';'));
+    }
+
+    #[test]
+    fn lock_plan_contract_is_exact_bounded_and_lock_only() {
+        let contract = locks();
+        assert_eq!(contract.len(), 1);
+        let sql = lock_sql(LK_PORTAL_ACTIONS_SOURCE).expect("registered lock");
+        assert!(sql.starts_with("LOCK TABLE "));
+        assert!(!sql.contains(';'));
+        assert!(!sql.contains("INSERT INTO"));
+        assert!(!sql.contains("DELETE FROM"));
+        assert!(!sql.contains("UPDATE "));
+        assert!(!sql.contains("FOR UPDATE"));
+        assert!(!sql.contains("FOR SHARE"));
+        assert_eq!(sql.matches('?').count(), 0);
+        assert!(lock_sql("c360_lk_unknown").is_none());
     }
 
     #[test]

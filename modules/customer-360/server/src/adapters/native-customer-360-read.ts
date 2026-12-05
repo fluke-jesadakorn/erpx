@@ -1,4 +1,5 @@
 import 'server-only';
+import { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 
 /**
  * Strict transport for the native Customer 360 read-plan route.
@@ -16,7 +17,7 @@ export const RD_PORTAL_ACTION_BY_BINDING = 'c360_rd_portal_action_by_binding';
 export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';
 export const RD_COMPANY_SCOPE_PORTAL_RELEASE = 'c360_rd_company_scope_portal_release';
 export const RD_TIMELINE_ORDER_EVENT = 'c360_rd_timeline_order_event';
-export const LK_PORTAL_ACTIONS_SOURCE = 'c360_lk_portal_actions_source';
+export { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 
 const KINDS = new Set<string>([
   RD_TIMELINE_ORDER_EVENT,
