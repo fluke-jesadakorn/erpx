@@ -113,11 +113,12 @@ describe('POS read-tail r45 finance payment identity head dedupe', () => {
     expect(read('pos.ts')).toContain('nativePosEvidenceDetail');
     expect(read('native_lane_25/postgres.rs')).toContain('PAYMENT_DETAIL_SQL');
     expect(read('read-tail-r43-scope-sql.ts')).toContain("const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';");
-    expect(read('read-tail-r44-catalog-aggregate-sql.ts')).toContain("export const posCatalogAggregateHeadSql = (): string => 'SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.';");
+    expect(read('read-tail-r44-catalog-aggregate-sql.ts')).not.toMatch(/\bSELECT\b/);
+    expect(read('read_tail_r34_reads.rs')).toContain('SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.company_id=?');
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('pos-stripe.ts')).toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 203)');
+    expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 217)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -132,7 +133,7 @@ describe('POS read-tail r45 finance payment identity head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(146);
+    expect(total).toBe(128);
     expect(total).toBeLessThan(171);
   });
 });

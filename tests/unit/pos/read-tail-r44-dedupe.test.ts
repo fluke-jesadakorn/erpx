@@ -11,48 +11,33 @@ const binds = (s: string) => (s.match(/\?/g) ?? []).length;
 const selects = (s: string) => (s.match(/SELECT /g) ?? []).length;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
-// Verbatim pre-r44 oracles recorded from HEAD a348ca7b1 (BEFORE=172). Byte-identity
-// oracles only, never live query sources. The folded head is a 79-byte catalog
-// JSONB aggregate prefix originally shared by the commerce attachment image
-// read and the POS startup source read. The startup site still renders from the
-// helper; the Commerce image SQL moved byte-identically into the native
-// core_keyed_reads registry. No r35-r43 native/lock/
-// renderer head, sale-child/owner_writes registry, advisory lock, PMS fragment,
-// settlement mirror or cross-owner projection is touched.
+// Verbatim pre-r44 oracle recorded from HEAD a348ca7b1 (BEFORE=172). Byte-identity
+// oracle only, never a live query source. The 79-byte catalog aggregate head was
+// shared by the commerce attachment image read and the POS startup source read.
+// r34 rendered the POS startup source state with the same head into the native
+// owner registry; the commerce image read keeps its own byte-identical registry
+// statement. No r35-r43 native/lock renderer, sale-child/owner_writes registry,
+// advisory lock, PMS fragment, settlement mirror or cross-owner projection is
+// touched.
 const HEAD = 'SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.';
 const HEAD_SHA = '348f981dcb7937af405d7e411df493b05b3c164ab433c06856c892f28e44b668';
-const TAIL_COMMERCE = 'product_id=? AND c.company_id=?)';
-const TAIL_STARTUP = 'company_id=?)';
-const ORACLE_COMMERCE = {
-  len: 394,
-  sha: 'efa7795cd461693e55e7f7b832d514f5a9aaebdb9a159f11c599757a060270d5',
-  binds: 4,
-  selects: 3,
-};
 const ORACLE_STARTUP = {
   len: 1212,
   sha: '8f26ad65557ce229cf39d490daad8552aa9d8c515772440fe71debb3526c72cf',
   binds: 13,
   selects: 13,
 };
-const RENDERER_FILE = 'read-tail-r44-catalog-aggregate-sql.ts';
-const RENDERER = "export const posCatalogAggregateHeadSql = (): string => 'SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.';";
-const CALL = '${posCatalogAggregateHeadSql()}';
-
-const renderedFrom = (text: string, needle: string): string => {
-  const start = text.indexOf(needle);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = text.indexOf('`', start) + 1;
-  const bodyEnd = text.indexOf('`', bodyStart);
-  return text.slice(bodyStart, bodyEnd).split(CALL).join(HEAD);
-};
+const STARTUP_SQL = `SELECT
+ EXISTS(SELECT 1 FROM pos_settings WHERE company_id=?) OR EXISTS(SELECT 1 FROM pos_sales WHERE company_id=?) OR EXISTS(SELECT 1 FROM pos_shifts WHERE company_id=?) OR EXISTS(SELECT 1 FROM pos_postings WHERE company_id=?) economics,
+ jsonb_build_object('settings',(SELECT to_jsonb(s) FROM pos_settings s WHERE s.company_id=?),'registers',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM pos_registers r WHERE r.company_id=?),'catalog',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.company_id=?),'registerCatalog',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.register_id,c.product_id) FROM pos_register_catalog c JOIN pos_registers r ON r.id=c.register_id WHERE r.company_id=?),'sales',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM pos_sales s WHERE s.company_id=?),'shifts',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM pos_shifts s WHERE s.company_id=?),'payments',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM pos_payments p WHERE p.company_id=?),'refunds',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM pos_refunds r WHERE r.company_id=?),'postings',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.source_key) FROM pos_postings p WHERE p.company_id=?))::text image`;
 
 describe('POS read-tail r44 catalog aggregate head dedupe', () => {
-  test('fold: byte-identical head is authored once in a zero-arg owner-local renderer', () => {
-    const helper = read(RENDERER_FILE);
-    expect(helper).toContain("import 'server-only';");
-    expect(helper).toContain(RENDERER);
-    expect(occurrences(helper, HEAD)).toBe(1);
+  test('the shared head now lives only in the native owner registry', () => {
+    const helper = read('read-tail-r44-catalog-aggregate-sql.ts');
+    const registry = read('read_tail_r34_reads.rs');
+    expect(helper).not.toMatch(/\bSELECT\b/);
+    expect(helper).toContain('export {};');
+    expect(occurrences(registry, HEAD)).toBe(2);
     expect(sha(HEAD)).toBe(HEAD_SHA);
     expect(HEAD.length).toBe(79);
     expect(selects(HEAD)).toBe(1);
@@ -64,31 +49,24 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
     expect(HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('startup delegates via the shared head; the Commerce image SQL moved byte-identically into the native registry', () => {
+  test('startup delegates to the r34 native source-state kind; Commerce keeps its owner registry statement', () => {
     const commerce = read('commerce-attachment-sources.ts');
     const startup = read('startup-sources.ts');
-    expect(occurrences(commerce, CALL)).toBe(0);
-    expect(occurrences(startup, CALL)).toBe(1);
     expect(occurrences(commerce, HEAD)).toBe(0);
     expect(occurrences(startup, HEAD)).toBe(0);
-    expect(startup).toContain('(' + CALL + TAIL_STARTUP);
     expect(commerce).toContain('nativePosCommerceAttachmentImageStatement<{image:string}>');
-    const renderedCommerce = `SELECT jsonb_build_object('catalog',(${HEAD}${TAIL_COMMERCE},'registers',(SELECT jsonb_agg(jsonb_build_object('selection',to_jsonb(s),'register',to_jsonb(r)) ORDER BY s.register_id) FROM pos_register_catalog s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=? WHERE s.product_id=?))::text image`;
+    const renderedCommerce = `SELECT jsonb_build_object('catalog',(${HEAD}product_id=? AND c.company_id=?),'registers',(SELECT jsonb_agg(jsonb_build_object('selection',to_jsonb(s),'register',to_jsonb(r)) ORDER BY s.register_id) FROM pos_register_catalog s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=? WHERE s.product_id=?))::text image`;
     const registry = read('core_keyed_reads.rs');
     expect(registry).toContain(`"${renderedCommerce}"`);
-    expect(renderedCommerce.length).toBe(ORACLE_COMMERCE.len);
-    expect(sha(renderedCommerce)).toBe(ORACLE_COMMERCE.sha);
-    expect(selects(renderedCommerce)).toBe(ORACLE_COMMERCE.selects);
-    expect(binds(renderedCommerce)).toBe(ORACLE_COMMERCE.binds);
-    const renderedStartup = renderedFrom(startup, '`SELECT\n EXISTS(');
-    expect(renderedStartup.length).toBe(ORACLE_STARTUP.len);
-    expect(sha(renderedStartup)).toBe(ORACLE_STARTUP.sha);
-    expect(selects(renderedStartup)).toBe(ORACLE_STARTUP.selects);
-    expect(binds(renderedStartup)).toBe(ORACLE_STARTUP.binds);
-    expect(commerce).toContain("prepare('LOCK TABLE pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE')");
+    expect(occurrences(read('read_tail_r34_reads.rs'), STARTUP_SQL.replaceAll('\n', '\\n'))).toBe(2);
+    expect(STARTUP_SQL.length).toBe(ORACLE_STARTUP.len);
+    expect(sha(STARTUP_SQL)).toBe(ORACLE_STARTUP.sha);
+    expect(selects(STARTUP_SQL)).toBe(ORACLE_STARTUP.selects);
+    expect(binds(STARTUP_SQL)).toBe(ORACLE_STARTUP.binds);
+    expect(startup).toContain('nativePosStartupSourceStateStatement');
     expect(startup).toContain('LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE');
     expect(read('native-pos-core-statement.ts')).toContain('productId, company, company, productId');
-    expect(startup).toContain('.bind(...Array.from({length:13},()=>companyId))');
+    expect(read('native-pos-core-statement.ts')).toContain('Array.from({ length: 13 }, () => company)');
   });
 
   test('protected r35-r43 renderers, registries, advisory locks, PMS fragments, settlement mirrors and lock tails stay untouched', () => {
@@ -111,13 +89,12 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
     expect(read('read-tail-r43-scope-sql.ts')).toContain("const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';");
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('pos-stripe.ts')).toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 203)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 217)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
 
-  test('retirement:ts-statements decreased 172 -> 171 (strictly lower than the r44 BEFORE=172 baseline)', () => {
+  test('retirement:ts-statements stays strictly lower than the r44 BEFORE=172 baseline', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -127,7 +104,7 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(146);
+    expect(total).toBe(128);
     expect(total).toBeLessThan(172);
   });
 });

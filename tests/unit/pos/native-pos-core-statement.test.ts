@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
+const workflow = vi.hoisted(() => ({ assertionPlan: vi.fn() }));
+vi.mock('@erpx/workflow-server/public/command-assertions', () => ({ assertionPlan: workflow.assertionPlan }));
 import {
   nativePosShiftsStatement,
   nativePosTablesStatement,
@@ -39,6 +41,14 @@ import {
   nativePosChargeConnectionStatement,
   nativePosConnectionAccountStatement,
   nativePosCounterPaymentConnectionStatement,
+  nativePosAttachmentOwnerStatement,
+  nativePosAttachmentGuard,
+  nativePosAttachmentVersionStep,
+  nativePosPackageObligationLock,
+  nativePosProductImageReadStatement,
+  nativePosProductImageLock,
+  nativePosStartupSourceStateStatement,
+  nativePosRecordSourceSaleLock,
 } from '../../../modules/pos/server/src/adapters/native-pos-core-statement';
 import { pmsHospitalitySetupPosFacts } from '../../../modules/pos/server/src/adapters/pms-hospitality-setup-facts';
 import { pmsPosFacts } from '../../../modules/pos/server/src/adapters/pms-command-facts';
@@ -583,10 +593,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     expect(server.requests).toHaveLength(0);
   });
 
-  it('keeps all four Stripe by-id payment reads on the native registry with no local SQL', async () => {
+  it('keeps the Stripe by-id payment read on the native registry with no local SQL', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-stripe.ts', import.meta.url), 'utf8');
-    expect(source.match(/nativePosPaymentByIdStatement<PosRow>\(db, facts\.id\)/g)).toHaveLength(4);
+    expect(source.match(/nativePosPaymentByIdStatement<PosRow>\(db, facts\.id\)/g)).toHaveLength(1);
     expect(source).not.toContain('SELECT * FROM pos_payments WHERE id=? FOR UPDATE');
   });
 
@@ -621,7 +631,7 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     expect(seen.values).toEqual(values);
   });
 
-  it('keeps the three plain by-id payment reads on the native registry with no local SQL', async () => {
+  it('keeps the plain by-id payment reads on the native registry with no local SQL', async () => {
     const { readFileSync } = await import('node:fs');
     for (const file of ['pos-stripe.ts', 'pos-core.ts']) {
       const source = readFileSync(new URL(`../../../modules/pos/server/src/adapters/${file}`, import.meta.url), 'utf8');
@@ -629,7 +639,7 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     }
     const stripe = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-stripe.ts', import.meta.url), 'utf8');
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
-    expect(stripe.match(/nativePosPaymentByIdPlainStatement\(db, facts\.payment_id\)/g)).toHaveLength(2);
+    expect(stripe.match(/nativePosPaymentByIdPlainStatement\(db, facts\.payment_id\)/g)).toHaveLength(1);
     expect(core.match(/nativePosPaymentByIdPlainStatement\(db, facts\.payment_id\)/g)).toHaveLength(1);
   });
 
@@ -1387,5 +1397,207 @@ describe('native POS keyed core settings/receipt/day-close/reversal reads (core_
     expect(owner).toContain('crate::adapters::core_keyed_reads::PREPARED_DAY_CLOSE');
     expect(owner).toContain('crate::adapters::core_keyed_reads::PENDING_REVERSAL_REQUEST');
     expect(owner).toContain('crate::adapters::core_keyed_reads::REVERSAL_BY_SALE');
+  });
+});
+describe('native POS read-tail r34 attachment, image, startup and record statements', () => {
+  type Seen = { sql?: string; values?: unknown[] };
+  const r34Db = (seen: Seen, rows: unknown[] = [{ id: 'row' }]) => ({
+    prepare: (sql: string) => ({
+      bind: (...values: unknown[]) => {
+        seen.sql = sql;
+        seen.values = values;
+        return {
+          first: async (column?: string) => column
+            ? (rows[0] as Record<string, unknown> | undefined)?.[column] ?? null
+            : rows[0] ?? null,
+          all: async () => ({ results: rows, success: true, meta: { changes: 0, duration: 0 } }),
+          run: async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }),
+        };
+      },
+    }),
+  });
+  const plan = (sql: string, values: unknown[]) => server.enqueueJson({ data: { sql, values } });
+  const sent = () => {
+    expect(server.requests).toHaveLength(1);
+    const [item] = server.requests;
+    return { url: item!.url, body: item!.json<{ company: string; kind: string; values: unknown[] }>() };
+  };
+  const ownerCases = [
+    { kind: 'pos_attachment_owner_sale', sql: 'SELECT company_id,branch_id,NULL::text department_id,version FROM pos_sales WHERE id=? AND company_id=?' },
+    { kind: 'pos_attachment_owner_refund', sql: 'SELECT company_id,branch_id,NULL::text department_id,version FROM pos_refunds WHERE id=? AND company_id=?' },
+    { kind: 'pos_attachment_owner_shift', sql: 'SELECT company_id,branch_id,NULL::text department_id,version FROM pos_shifts WHERE id=? AND company_id=?' },
+  ] as const;
+  const guardCases = [
+    { kind: 'pos_attachment_guard_sale', sql: 'EXISTS(SELECT 1 FROM pos_sales WHERE id=? AND company_id=? AND version=?)' },
+    { kind: 'pos_attachment_guard_refund', sql: 'EXISTS(SELECT 1 FROM pos_refunds WHERE id=? AND company_id=? AND version=?)' },
+    { kind: 'pos_attachment_guard_shift', sql: 'EXISTS(SELECT 1 FROM pos_shifts WHERE id=? AND company_id=? AND version=?)' },
+  ] as const;
+  const stepCases = [
+    { kind: 'pos_attachment_version_step_sale', sql: 'UPDATE pos_sales SET version=version+1,updated_at=? WHERE id=? AND version=?' },
+    { kind: 'pos_attachment_version_step_refund', sql: 'UPDATE pos_refunds SET version=version+1,updated_at=? WHERE id=? AND version=?' },
+    { kind: 'pos_attachment_version_step_shift', sql: 'UPDATE pos_shifts SET version=version+1,updated_at=? WHERE id=? AND version=?' },
+  ] as const;
+
+  it.each(ownerCases)('reads the $kind owner row with byte parity and ordered binds', async (item) => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    plan(item.sql, ['target', 'company']);
+    const seen: Seen = {};
+    const row = { company_id: 'company', branch_id: null, department_id: null, version: 3 };
+    const result = await nativePosAttachmentOwnerStatement(r34Db(seen, [row]) as never, 'company', item.kind, 'target');
+    expect(result).toEqual(row);
+    const request = sent();
+    expect(request.url).toBe('/api/v1/companies/company/pos/owner-write');
+    expect(request.body).toEqual({ company: 'company', kind: item.kind, values: ['target', 'company'] });
+    expect(seen.sql).toBe(item.sql);
+    expect(seen.values).toEqual(['target', 'company']);
+    expect(seen.sql!.match(/\?/g)?.length).toBe(2);
+  });
+
+  it.each(guardCases)('plans the $kind assertion with byte parity through assertionPlan', async (item) => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    plan(item.sql, ['target', 'company', 2]);
+    const db = r34Db({});
+    const run = vi.fn(async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }));
+    const withContext = vi.fn(() => ({ run }));
+    workflow.assertionPlan.mockReturnValue({ withContext });
+    const effect = nativePosAttachmentGuard(db as never, 'company', item.kind, 'command-1', 'attachment-owner-0', 'target', 2) as never;
+    await (effect as { withContext: (context: unknown) => { run: () => Promise<unknown> } })
+      .withContext({ db, companyId: 'company', now: 1 }).run();
+    const request = sent();
+    expect(request.body.kind).toBe(item.kind);
+    expect(request.body.values).toEqual(['target', 'company', 2]);
+    expect(workflow.assertionPlan).toHaveBeenCalledWith(db, 'command-1', 'attachment-owner-0', {
+      sql: item.sql,
+      values: ['target', 'company', 2],
+    });
+    expect(withContext).toHaveBeenCalledWith(expect.objectContaining({ db, companyId: 'company', key: 'command-1' }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(stepCases)('executes the $kind version step on the caller unit', async (item) => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    plan(item.sql, [9, 'target', 2]);
+    const seen: Seen = {};
+    const db = r34Db(seen);
+    const effect = nativePosAttachmentVersionStep(item.kind, 9, 'target', 2) as never;
+    await (effect as { withContext: (context: unknown) => { run: () => Promise<unknown> } })
+      .withContext({ db, companyId: 'company', now: 9 }).run();
+    const request = sent();
+    expect(request.body.kind).toBe(item.kind);
+    expect(request.body.values).toEqual([9, 'target', 2]);
+    expect(seen.sql).toBe(item.sql);
+    expect(seen.values).toEqual([9, 'target', 2]);
+  });
+
+  it('leases the package obligation sources through the native lock kind', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const sql = 'LOCK TABLE pos_sales,pos_registers,pos_settings,pos_shifts,pos_cash_movements,pos_lines,pos_fulfillments,pos_reservations,pos_stock_moves,pos_payments,pos_refunds,pos_refund_payments,pos_jobs,pos_stripe_events,pos_settlements,pos_connections,pos_day_closes,pos_room_charge_reversals,pos_room_charge_reversal_requests,pos_postings IN SHARE MODE';
+    plan(sql, []);
+    const seen: Seen = {};
+    await (await nativePosPackageObligationLock(r34Db(seen) as never, 'company')).run();
+    expect(sent().body).toEqual({ company: 'company', kind: 'pos_lock_package_obligation_sources', values: [] });
+    expect(seen.sql).toBe(sql);
+    expect(seen.values).toEqual([]);
+  });
+
+  it('reads the product-image source image from the owner registry', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const sql = "SELECT jsonb_build_object('image',to_jsonb(image),'catalog',to_jsonb(catalog),\n 'registers',(SELECT jsonb_agg(jsonb_build_object('selection',to_jsonb(selection),'register',to_jsonb(register_row)) ORDER BY selection.register_id)\n FROM pos_register_catalog selection JOIN pos_registers register_row ON register_row.id=selection.register_id\n WHERE selection.product_id=image.product_id AND register_row.company_id=image.company_id))::text image\n FROM pos_product_images image LEFT JOIN pos_catalog catalog ON catalog.product_id=image.product_id AND catalog.company_id=image.company_id\n WHERE image.id=? AND image.company_id=?";
+    plan(sql, ['image-1', 'company']);
+    const seen: Seen = {};
+    const result = await nativePosProductImageReadStatement(r34Db(seen, [{ image: '{"image":{}}' }]) as never, 'company', 'image-1');
+    expect(result).toBe('{"image":{}}');
+    expect(sent().body).toEqual({ company: 'company', kind: 'pos_read_product_image', values: ['image-1', 'company'] });
+    expect(seen.sql).toBe(sql);
+    expect(seen.values).toEqual(['image-1', 'company']);
+  });
+
+  it('leases the product-image source relations through the native lock kind', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const sql = 'LOCK TABLE pos_product_images,pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE';
+    plan(sql, []);
+    const seen: Seen = {};
+    await (await nativePosProductImageLock(r34Db(seen) as never, 'company')).run();
+    expect(sent().body).toEqual({ company: 'company', kind: 'pos_lock_product_image_read', values: [] });
+    expect(seen.sql).toBe(sql);
+  });
+
+  it('reads the startup source-state image with 13 Company binds', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const { readFileSync } = await import('node:fs');
+    const registry = readFileSync(new URL('../../../modules/pos/server/src/adapters/read_tail_r34_reads.rs', import.meta.url), 'utf8');
+    const sql = registry.match(/STARTUP_SOURCE_STATE => \{\n            "(.*)"\n        \}/)![1]!.replaceAll('\\n', '\n');
+    const values = Array.from({ length: 13 }, () => 'company');
+    plan(sql, values);
+    const seen: Seen = {};
+    const result = await nativePosStartupSourceStateStatement(r34Db(seen, [{ economics: true, image: '{}' }]) as never, 'company');
+    expect(result).toEqual({ economics: true, image: '{}' });
+    expect(sent().body).toEqual({ company: 'company', kind: 'pos_read_startup_source_state', values });
+    expect(seen.sql).toBe(sql);
+    expect(seen.values).toEqual(values);
+    expect(seen.sql!.match(/\?/g)?.length).toBe(13);
+  });
+
+  it('keeps the POS record-source row lease as a native FOR SHARE lock', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const sql = 'SELECT id FROM pos_sales WHERE id=? AND company_id=? FOR SHARE';
+    plan(sql, ['sale-1', 'company']);
+    const seen: Seen = {};
+    await (await nativePosRecordSourceSaleLock(r34Db(seen) as never, 'company', 'sale-1')).run();
+    expect(sent().body).toEqual({ company: 'company', kind: 'pos_lock_record_source_sale', values: ['sale-1', 'company'] });
+    expect(seen.sql).toBe(sql);
+    expect(seen.values).toEqual(['sale-1', 'company']);
+    expect(seen.sql).toContain('FOR SHARE');
+  });
+
+  it('fails closed when the native owner service is unconfigured', async () => {
+    delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
+    await expect(nativePosAttachmentOwnerStatement(r34Db({}) as never, 'company', 'pos_attachment_owner_sale', 'target'))
+      .rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
+    await expect(nativePosStartupSourceStateStatement(r34Db({}) as never, 'company'))
+      .rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it('leaves no retired SQL literal in the five rewired TypeScript adapters', async () => {
+    const { readFileSync } = await import('node:fs');
+    const adapter = (name: string) => readFileSync(new URL(`../../../modules/pos/server/src/adapters/${name}`, import.meta.url), 'utf8');
+    const attach = adapter('attachments-finance-facts.ts');
+    expect(attach).not.toContain('SELECT company_id,branch_id');
+    expect(attach).not.toContain('EXISTS(SELECT 1 FROM');
+    expect(attach).not.toContain('UPDATE ');
+    expect(attach).toContain('nativePosAttachmentGuard');
+    expect(attach).toContain('nativePosAttachmentOwnerStatement');
+    expect(attach).toContain('nativePosAttachmentVersionStep');
+    const image = adapter('product-image-read.ts');
+    expect(image).not.toContain('jsonb_build_object');
+    expect(image).not.toContain('LOCK TABLE');
+    expect(image).toContain('nativePosProductImageReadStatement');
+    expect(image).toContain('nativePosProductImageLock');
+    const startup = adapter('startup-sources.ts');
+    expect(startup).not.toMatch(/\bSELECT\b/);
+    expect(startup).toContain('nativePosStartupSourceStateStatement');
+    expect(startup).toContain('LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE');
+    const pkg = adapter('package-obligations.ts');
+    expect(pkg).not.toContain('LOCK TABLE');
+    expect(pkg).toContain('nativePosPackageObligationLock');
+    const records = adapter('records-source-facts.ts');
+    expect(records).not.toContain('FOR SHARE');
+    expect(records).toContain('nativePosRecordSourceSaleLock');
+    expect(records).toContain('${assignmentReadSql("s", d.permission)');
+  });
+
+  it('mounts all 14 kinds in the Rust registry and the owner allow-list', async () => {
+    const { readFileSync } = await import('node:fs');
+    const registry = readFileSync(new URL('../../../modules/pos/server/src/adapters/read_tail_r34_reads.rs', import.meta.url), 'utf8');
+    const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
+    for (const item of [...ownerCases, ...guardCases, ...stepCases])
+      expect(registry).toContain(`"${item.sql}"`);
+    expect(registry).toContain('pub const KINDS: &[&str] = &[');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 217)');
+    expect(owner).toContain('assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 14)');
+    expect(owner).toContain('crate::adapters::read_tail_r34_reads::supported(kind)');
+    expect(registry).toContain('LOCK TABLE pos_sales,pos_registers');
+    expect(registry).toContain('FOR SHARE');
   });
 });

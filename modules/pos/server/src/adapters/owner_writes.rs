@@ -468,6 +468,23 @@ pub const KINDS: &[&str] = &[
     crate::adapters::core_keyed_reads::PENDING_REVERSAL_REQUEST,
     crate::adapters::core_keyed_reads::REVERSAL_BY_SALE,
     crate::adapters::core_keyed_reads::COMMERCE_ATTACHMENT_IMAGE,
+    // POS read-tail round 34: attachment owner guard/read/step, package
+    // obligation source lease, product-image read/lease, startup source image
+    // and record-source row lease. Locks keep their original transaction lease.
+    crate::adapters::read_tail_r34_reads::ATTACH_OWNER_SALE,
+    crate::adapters::read_tail_r34_reads::ATTACH_OWNER_REFUND,
+    crate::adapters::read_tail_r34_reads::ATTACH_OWNER_SHIFT,
+    crate::adapters::read_tail_r34_reads::ATTACH_GUARD_SALE,
+    crate::adapters::read_tail_r34_reads::ATTACH_GUARD_REFUND,
+    crate::adapters::read_tail_r34_reads::ATTACH_GUARD_SHIFT,
+    crate::adapters::read_tail_r34_reads::ATTACH_STEP_SALE,
+    crate::adapters::read_tail_r34_reads::ATTACH_STEP_REFUND,
+    crate::adapters::read_tail_r34_reads::ATTACH_STEP_SHIFT,
+    crate::adapters::read_tail_r34_reads::PACKAGE_OBLIGATION_LOCK,
+    crate::adapters::read_tail_r34_reads::PRODUCT_IMAGE_READ,
+    crate::adapters::read_tail_r34_reads::PRODUCT_IMAGE_LOCK,
+    crate::adapters::read_tail_r34_reads::STARTUP_SOURCE_STATE,
+    crate::adapters::read_tail_r34_reads::RECORD_SOURCE_SALE_LOCK,
     // POS addon/package obligation read kinds: closed, SELECT-only owner
     // statements that the TypeScript obligation bridge requests on the
     // caller's unit.
@@ -646,6 +663,11 @@ fn sql(kind: &str) -> Option<&'static str> {
         // owner SQL lives in the dedicated module shared with the parity oracle.
         kind if crate::adapters::core_keyed_reads::supported(kind) =>
             return crate::adapters::core_keyed_reads::sql(kind),
+        // Read-tail round 34: attachment guards/reads/steps, package source
+        // lease, product-image read/lease, startup source image and record
+        // source row lease.
+        kind if crate::adapters::read_tail_r34_reads::supported(kind) =>
+            return crate::adapters::read_tail_r34_reads::sql(kind),
         // Addon/package obligation reads: authoritative owner SQL lives in the
         // dedicated module shared with the integration parity oracle.
         kind if crate::adapters::obligation_reads::supported(kind) =>
@@ -698,11 +720,16 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 203);
+        assert_eq!(KINDS.len(), 217);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
-            assert!(stmt.contains('?'), "write must be parameterized: {kind}");
+            // Round-34 source leases are fixed statements without binds; every
+            // other kind carries positional parameters.
+            assert!(
+                stmt.contains('?') || stmt.starts_with("LOCK TABLE "),
+                "write must be parameterized: {kind}",
+            );
         }
     }
     #[test]
@@ -1193,6 +1220,18 @@ mod tests {
             }
         }
         assert_eq!(crate::adapters::core_keyed_reads::KINDS.len(), 9);
+    }
+
+    /// Round-34 source leases and attachment guards are mounted through the
+    /// same owner route: lock SQL keeps its original lease, read/guard/step SQL
+    /// is byte-identical to the retired TypeScript literals.
+    #[test]
+    fn read_tail_r34_kinds_are_mounted() {
+        for kind in crate::adapters::read_tail_r34_reads::KINDS {
+            assert!(supported(kind), "r34 kind must be mounted: {kind}");
+            assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
+        }
+        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 14);
     }
 
     /// The retired day-report list reads are SELECT-only, lock-free owner

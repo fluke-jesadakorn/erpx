@@ -12,16 +12,12 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {requirePosPurchased} from '@erpx/pos-server/adapters/purchase-boundary';
 import {requirePosImageSource} from '@erpx/pos-server/adapters/pos-image-source';
+import {nativePosProductImageLock,nativePosProductImageReadStatement} from './native-pos-core-statement';
 
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'POS_IMAGE_READ_CHANGED','The product image, original POS scope or current account changed while its private bytes were read.');}
 async function image(database:SqlDatabase,companyId:string,imageId:string){
- return database.prepare(`SELECT jsonb_build_object('image',to_jsonb(image),'catalog',to_jsonb(catalog),
- 'registers',(SELECT jsonb_agg(jsonb_build_object('selection',to_jsonb(selection),'register',to_jsonb(register_row)) ORDER BY selection.register_id)
- FROM pos_register_catalog selection JOIN pos_registers register_row ON register_row.id=selection.register_id
- WHERE selection.product_id=image.product_id AND register_row.company_id=image.company_id))::text image
- FROM pos_product_images image LEFT JOIN pos_catalog catalog ON catalog.product_id=image.product_id AND catalog.company_id=image.company_id
- WHERE image.id=? AND image.company_id=?`).bind(imageId,companyId).first<string>('image');
+ return nativePosProductImageReadStatement(database,companyId,imageId);
 }
 /** The specialized POS endpoint consumes and checksums its complete bytes in
  * the original application. Keep its source and successful audit inside one
@@ -30,9 +26,9 @@ export async function withPosProductImageRead<Result>(owner:SqlDatabase,actor:Wo
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'POS_IMAGE_READ_TRANSACTION_REQUIRED','Private product images require their fresh complete source-leased read transaction.');
  const context=identity(actor);
  return owner.transaction(async database=>{
-  const purchase=companyPurchaseReadLocks(database,actor.companyId);
+  const purchase=companyPurchaseReadLocks(database,actor.companyId),imageLock=await nativePosProductImageLock(database,actor.companyId);
   await lockPackageSettlementSources(database);
-  await database.batch([database.prepare('LOCK TABLE pos_product_images,pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE'),posImageProductSourceLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await database.batch([imageLock,posImageProductSourceLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   await requirePosPurchased(database,actor);
   const source=await requirePosImageSource(database,actor,imageId),before=await image(database,actor.companyId,imageId),product=await posImageProductSourceImage(database,actor.companyId,source.product_id),file=await attachmentReadSource(database,actor.companyId,source.attachment_link_id);

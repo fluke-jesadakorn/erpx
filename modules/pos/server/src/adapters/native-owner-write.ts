@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
 import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
-import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { SqlValueRow } from '@erpx/platform-runtime-server/public/runtime/sql';
+import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
 /**
  * Native POS owner-write transport for the owner-wide retirement slice, also
@@ -27,6 +28,12 @@ type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number }>;
 type Statement = Readonly<{ sql: string; values: unknown[] }>;
 type StatementResponse = { data?: Statement; error?: { code?: string; message?: string } };
 type ErrorResponse = { error?: { code?: string; message?: string } };
+type NativeContext = {
+  db?: SqlDatabase;
+  companyId?: string;
+  key?: string;
+  now?: number;
+};
 
 function configuration(): Settings {
   const raw = process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
@@ -50,7 +57,9 @@ function configuration(): Settings {
   }
 }
 
-async function statement(db: SqlDatabase, company: string, kind: string, values: unknown[]): Promise<SqlStatement> {
+/** Fetch the authoritative owner SQL/values for a typed kind. The SQL is
+ * executed only by the caller's statement/guard/effect port, never here. */
+export async function nativePosPlan(company: string, kind: string, values: unknown[]): Promise<Statement> {
   const config = configuration();
   // Company-free POS drains (companyId null) still need a transport scope. The
   // owner statement registry ignores the Company, so the explicit `system`
@@ -81,7 +90,11 @@ async function statement(db: SqlDatabase, company: string, kind: string, values:
   }
   if (typeof payload.data.sql !== 'string' || !Array.isArray(payload.data.values))
     throw new ApiError(503, 'NATIVE_POS_OWNER_RESPONSE_INVALID', 'The native POS owner write was invalid.');
-  return nativeStatement(db, { sql: payload.data.sql, values: payload.data.values });
+  return { sql: payload.data.sql, values: payload.data.values };
+}
+
+async function statement(db: SqlDatabase, company: string, kind: string, values: unknown[]): Promise<SqlStatement> {
+  return nativeStatement(db, await nativePosPlan(company, kind, values));
 }
 
 /** Execute an owner write on the caller's unit (retired `run` parity). */
@@ -102,6 +115,89 @@ export async function nativePosAll(db: SqlDatabase, company: string, kind: strin
 /** Return a bound owner statement for callers that batch multiple effects. */
 export async function nativePosStatement(db: SqlDatabase, company: string, kind: string, values: unknown[]) {
   return statement(db, company, kind, values);
+}
+
+/** Return a bound owner lock statement. The caller batches it in the original
+ * lock order; the lease text is selected by the Rust owner registry. */
+export async function nativePosLock(
+  db: SqlDatabase,
+  company: string,
+  kind: string,
+  values: unknown[] = [],
+): Promise<SqlStatement> {
+  return statement(db, company, kind, values);
+}
+
+/**
+ * Owner-planned deferred effect for callers that build statements
+ * synchronously. The caller supplies the open unit through `withContext`; the
+ * SQL is fetched by typed kind at run time and executed on that unit, so no
+ * TypeScript SQL, mirror or fallback exists.
+ */
+export function nativePosEffect(kind: string, values: unknown[]): SqlStatement {
+  const bound = [...values];
+  const context: NativeContext = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const database = context.db;
+    if (!database)
+      throw new ApiError(503, 'NATIVE_POS_OWNER_UNIT_REQUIRED', 'The POS owner effect requires its caller unit.');
+    return (await statement(database, context.companyId ?? '', kind, bound)).run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: NativeContext) { Object.assign(context, next); return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    async run() { return run(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      const result = await run();
+      return (result.results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await run()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
+/**
+ * Owner-planned command assertion. The guard SQL is fetched by typed kind and
+ * wrapped by the unchanged Workflow `assertionPlan` writer on the caller's
+ * command key, so the retired `assertion(...)` call shape is preserved without
+ * a TypeScript SQL literal.
+ */
+export function nativePosGuard(
+  db: SqlDatabase,
+  company: string,
+  kind: string,
+  key: string,
+  step: string,
+  values: unknown[],
+): SqlStatement {
+  const bound = [...values];
+  const context: NativeContext = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const database = context.db ?? db;
+    const planned = await nativePosPlan(company, kind, bound);
+    return assertionPlan(database, key, step, planned)
+      .withContext({ db: database, companyId: company, key, now: context.now ?? Date.now() })
+      .run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    withContext(next: NativeContext) { Object.assign(context, next); return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    async run() { return run(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      const result = await run();
+      return (result.results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await run()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }
 
 /**

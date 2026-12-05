@@ -1,10 +1,15 @@
 import "server-only";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {posExistsSourceHeadSql} from './read-tail-r46-exists-source-head-sql';
+import { nativePosAttachmentGuard, nativePosAttachmentOwnerStatement, nativePosAttachmentVersionStep } from './native-pos-core-statement';
 import type {Row} from "@erpx/files-server/public/contracts/attachments-finance";
-const versionDescriptors:Record<string,{table:string;column?:string;extra?:string}>={"pos_sale": {"table": "pos_sales"}, "pos_refund": {"table": "pos_refunds"}, "pos_shift": {"table": "pos_shifts"}};
-const allowedTargets=new Set(["pos_sale", "pos_refund", "pos_shift"]);
+type Target = Readonly<{read:string;guard:string;step:string}>;
+const targets:Record<string,Target>={
+  pos_sale:{read:'pos_attachment_owner_sale',guard:'pos_attachment_guard_sale',step:'pos_attachment_version_step_sale'},
+  pos_refund:{read:'pos_attachment_owner_refund',guard:'pos_attachment_guard_refund',step:'pos_attachment_version_step_refund'},
+  pos_shift:{read:'pos_attachment_owner_shift',guard:'pos_attachment_guard_shift',step:'pos_attachment_version_step_shift'},
+};
+const allowedTargets=new Set(Object.keys(targets));
+function target(targetType:string):Target|undefined{return allowedTargets.has(targetType)?targets[targetType]:undefined;}
 function financeOperationsAttachmentTargetVersionGuard(
   db: SqlDatabase,
   commandId: string,
@@ -14,11 +19,9 @@ function financeOperationsAttachmentTargetVersionGuard(
   version: number,
   index: number,
 ): SqlStatement | null {
-if(!allowedTargets.has(targetType))return null;
-  const item = versionDescriptors[targetType];
+  const item = target(targetType);
   if (!item) return null;
-  const column = item.column ?? "version";
-  return assertion(db, commandId, `attachment-owner-${index}`, `${posExistsSourceHeadSql()}${item.table} WHERE id=? AND company_id=? AND ${column}=?${item.extra ? ` AND ${item.extra}` : ""})`, [targetId, companyId, version]);
+  return nativePosAttachmentGuard(db, companyId, item.guard, commandId, `attachment-owner-${index}`, targetId, version);
 }
 function financeOperationsAttachmentRecordVersionStep(
   db: SqlDatabase,
@@ -27,15 +30,12 @@ function financeOperationsAttachmentRecordVersionStep(
   expectedVersion: number,
   now: number,
 ): SqlStatement | null {
-if(!allowedTargets.has(targetType))return null;
-  const item = versionDescriptors[targetType];
+  const item = target(targetType);
   if (!item) return null;
-  const column = item.column ?? "version";
-  return db.prepare(`UPDATE ${item.table} SET ${column}=${column}+1,updated_at=? WHERE id=? AND ${column}=?${item.extra ? ` AND ${item.extra}` : ""}`)
-    .bind(now, targetId, expectedVersion);
+  return nativePosAttachmentVersionStep(item.step, now, targetId, expectedVersion);
 }
 type AttachmentOwnerFacts={companyId:string;targetId:string;targetType:string;purposeKey:string;};
-function financeOperationsAttachmentOwnerRead(db:SqlDatabase,facts:AttachmentOwnerFacts){const table=({"pos_sale": "pos_sales", "pos_refund": "pos_refunds", "pos_shift": "pos_shifts"} as Record<string,string>)[facts.targetType];return db.prepare(`SELECT company_id,branch_id,NULL::text department_id,version FROM ${table} WHERE id=? AND company_id=?`).bind(facts.targetId,facts.companyId).first<Row>();}
+async function financeOperationsAttachmentOwnerRead(db:SqlDatabase,facts:AttachmentOwnerFacts){const item=target(facts.targetType);return item?nativePosAttachmentOwnerStatement<Row>(db,facts.companyId,item.read,facts.targetId):null;}
 export function FinanceAttachmentPosFacts(db:SqlDatabase){return {
 readOwner2:(facts:AttachmentOwnerFacts)=>financeOperationsAttachmentOwnerRead(db,facts),
 readOwner3:(facts:AttachmentOwnerFacts)=>financeOperationsAttachmentOwnerRead(db,facts),versionGuard:(commandId:string,targetType:string,targetId:string,companyId:string,version:number,index:number)=>financeOperationsAttachmentTargetVersionGuard(db,commandId,targetType,targetId,companyId,version,index),versionStep:(targetType:string,targetId:string,expectedVersion:number,now:number)=>financeOperationsAttachmentRecordVersionStep(db,targetType,targetId,expectedVersion,now)

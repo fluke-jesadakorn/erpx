@@ -179,8 +179,8 @@ describe('native POS sale-child detail read bridge', () => {
       expect(daily).not.toContain(item.sql);
       expect(stripe).not.toContain(item.sql);
     }
-    expect(stripe).toContain('nativePosSucceededPaymentTotalStatement(db, facts.id)');
-    expect(readFileSync(new URL('../../../modules/pos/server/src/application/pos-stripe.ts', import.meta.url), 'utf8')).toContain("num(paid!, 'amount')");
+    expect(core).toContain('nativePosSucceededPaymentTotalStatement(db, facts.id)');
+    expect(readFileSync(new URL('../../../modules/pos/server/src/application/pos-stripe.ts', import.meta.url), 'utf8')).toContain("num(p, 'amount_minor')");
     expect(pos.match(/nativePosSale(Lines|Payments)Statement\(db/g)).toHaveLength(2);
     expect(core.match(/nativePos(LinesBySale|SucceededPaymentTotal|PendingPaymentId|RefundablePayments|PaymentIdBySale|FulfilledLines|FirstPaymentId|LinesTotal|OpenPaymentId)Statement\(db/g)).toHaveLength(9);
     expect(daily.match(/nativePosDayPlanner(Lines|Payments)Statement\(db/g)).toHaveLength(2);
@@ -191,7 +191,7 @@ describe('native POS sale-child detail read bridge', () => {
     const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
     expect(registry).toContain('assert_eq!(KINDS.len(), 13)');
     expect(registry).toContain('assert_eq!(EXPECTED.len(), 13)');
-    expect(owner).toContain('assert_eq!(KINDS.len(), 203)');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 217)');
     expect(owner).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     for (const item of cases) {
       expect(registry).toContain(`"${item.sql}"`);

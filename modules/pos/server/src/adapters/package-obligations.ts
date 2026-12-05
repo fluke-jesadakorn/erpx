@@ -4,15 +4,13 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { packageSettlementSource, type PackageSettlementSourceLock } from "@erpx/commercial-server/public/package-settlement-sources";
 import { nativePosPackageObligationsStatement } from "./native-pos-obligation-statement";
+import { nativePosPackageObligationLock } from "./native-pos-core-statement";
 
 type Input = { companyId: string; packageId: string; packageVersion: number; moduleId: string; now: number };
 const sources = new WeakMap<SqlDatabase, string>();
-const tables = ["pos_sales", "pos_registers", "pos_settings", "pos_shifts", "pos_cash_movements", "pos_lines", "pos_fulfillments",
-  "pos_reservations", "pos_stock_moves", "pos_payments", "pos_refunds", "pos_refund_payments", "pos_jobs", "pos_stripe_events",
-  "pos_settlements", "pos_connections", "pos_day_closes", "pos_room_charge_reversals", "pos_room_charge_reversal_requests", "pos_postings"];
 export async function lockPosPackageObligationSources(owner: PostgresDatabase, lock: PackageSettlementSourceLock) {
   const { database, companyId } = packageSettlementSource(owner, lock);
-  await database.prepare(`LOCK TABLE ${tables.join(",")} IN SHARE MODE`).run();
+  await (await nativePosPackageObligationLock(database, companyId)).run();
   sources.set(database, companyId);
 }
 export function assertPosPackageObligationSources(owner: PostgresDatabase, database: SqlDatabase, companyId: string) {

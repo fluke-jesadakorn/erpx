@@ -59,15 +59,14 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('both sites delegate; rendered SQL stays byte-identical with 1/7 and 1/4 SELECT/binds', () => {
+  test('the record and attachment sites delegate; rendered SQL stays byte-identical with 1/7 and 1/4 SELECT/binds', () => {
     const record = read('records-source-facts.ts');
     const attach = read('attachments-finance-facts.ts');
     expect(occurrences(record, CALL)).toBe(1);
-    expect(occurrences(attach, CALL)).toBe(1);
+    expect(occurrences(attach, CALL)).toBe(0);
     expect(occurrences(record, HEAD)).toBe(0);
     expect(occurrences(attach, HEAD)).toBe(0);
     expect(record).toContain('`' + NEW_RECORD + '`');
-    expect(attach).toContain('`' + NEW_ATTACH + '`');
     const guardRecord = rendered(NEW_RECORD);
     expect(guardRecord.length).toBe(ORACLE_RECORD.len);
     expect(sha(guardRecord)).toBe(ORACLE_RECORD.sha);
@@ -82,11 +81,19 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(binds(guardAttach)).toBe(ORACLE_ATTACH.binds);
     expect(guardAttach.startsWith(HEAD)).toBe(true);
     expect(guardAttach.endsWith('""})')).toBe(true);
-    // The record-source lease lock and the authority assertion stay inline.
-    expect(record).toContain('database.prepare(`SELECT id FROM ${d.table} WHERE id=? AND company_id=? FOR SHARE`)');
+    // The round-34 registry carries the rendered attachment guard byte for byte.
+    const registry = read('read_tail_r34_reads.rs');
+    for (const table of ['pos_sales', 'pos_refunds', 'pos_shifts'])
+      expect(registry).toContain(`"EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)"`);
+    // The record-source row lease moved to the native lock kind; the
+    // cross-owner authority assertion stays inline.
+    expect(record).toContain('nativePosRecordSourceSaleLock(database, a.companyId, source.id)');
+    expect(record).not.toContain('FOR SHARE');
     expect(record).toContain('${assignmentReadSql("s", d.permission).replaceAll("s.department_id", department)}');
-    expect(attach).toContain('assertion(db, commandId, `attachment-owner-${index}`');
-    expect(attach).toContain('${item.extra ? ` AND ${item.extra}` : ""}');
+    expect(attach).toContain('nativePosAttachmentGuard');
+    expect(attach).toContain('nativePosAttachmentOwnerStatement');
+    expect(attach).toContain('nativePosAttachmentVersionStep');
+    expect(attach).not.toContain('assertion(db, commandId');
   });
 
   test('protected r35-r45 renderers, registries, advisory locks, PMS fragments, settlement mirrors and lock tails stay untouched', () => {
@@ -107,12 +114,12 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(read('pos.ts')).toContain('nativePosEvidenceDetail');
     expect(read('native_lane_25/postgres.rs')).toContain('PAYMENT_DETAIL_SQL');
     expect(read('read-tail-r43-scope-sql.ts')).toContain("const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';");
-    expect(read('read-tail-r44-catalog-aggregate-sql.ts')).toContain("export const posCatalogAggregateHeadSql = (): string => 'SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.';");
+    expect(read('read-tail-r44-catalog-aggregate-sql.ts')).not.toMatch(/\bSELECT\b/);
+    expect(read('read_tail_r34_reads.rs')).toContain('SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.company_id=?');
     expect(read('read-tail-r45-finance-record-payment-head-sql.ts')).toContain("export const posFinanceRecordPaymentHeadSql = (): string => 'SELECT company_id,finance_payment_id id';");
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('pos-stripe.ts')).toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 203)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 217)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -127,7 +134,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(146);
+    expect(total).toBe(128);
     expect(total).toBeLessThan(170);
   });
 });

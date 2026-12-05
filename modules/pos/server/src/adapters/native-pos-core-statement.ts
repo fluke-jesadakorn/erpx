@@ -1,7 +1,7 @@
 import 'server-only';
-import type { SqlDatabase, SqlResult } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { SqlValueRow } from '@erpx/platform-runtime-server/public/runtime/sql';
-import { nativePosAll, nativePosOne, nativePosStatement } from './native-owner-write';
+import { nativePosAll, nativePosEffect, nativePosGuard, nativePosLock, nativePosOne, nativePosStatement } from './native-owner-write';
 
 /**
  * Owner-issued POS core workspace reads (shifts family) for caller-owned
@@ -640,4 +640,109 @@ export async function nativePosCommerceAttachmentImageStatement<T = SqlValueRow>
   return nativePosOne<T>(db, company, 'pos_core_keyed_commerce_attachment_image', [
     productId, company, company, productId,
   ]);
+}
+
+/**
+ * Owner-issued attachment target row read. The SQL lives in the native POS
+ * owner registry (`erpx-server-pos::adapters::read_tail_r34_reads`, one kind per
+ * closed POS target) and is byte-identical to the retired descriptor-rendered
+ * literal in `attachments-finance-facts.ts`. Caller-transaction read scoped by
+ * target id and Company; no local SQL, mirror or fallback remains.
+ */
+export async function nativePosAttachmentOwnerStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  company: string,
+  kind: string,
+  targetId: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, kind, [targetId, company]);
+}
+
+/**
+ * Owner-issued attachment target version guard. The `EXISTS(...)` condition
+ * lives in the native POS owner registry and is wrapped by the unchanged
+ * Workflow assertion writer on the caller's command key. No TypeScript SQL,
+ * mirror or fallback remains.
+ */
+export function nativePosAttachmentGuard(
+  db: SqlDatabase,
+  company: string,
+  kind: string,
+  key: string,
+  step: string,
+  targetId: string,
+  version: number,
+): SqlStatement {
+  return nativePosGuard(db, company, kind, key, step, [targetId, company, version]);
+}
+
+/**
+ * Owner-issued attachment target version step. The fixed `UPDATE` lives in the
+ * native POS owner registry and executes on the caller's unit when the effect
+ * runner applies the descriptor. No TypeScript SQL, mirror or fallback remains.
+ */
+export function nativePosAttachmentVersionStep(
+  kind: string,
+  now: number,
+  targetId: string,
+  expectedVersion: number,
+): SqlStatement {
+  return nativePosEffect(kind, [now, targetId, expectedVersion]);
+}
+
+/** Owner-issued POS package obligation source lease. */
+export async function nativePosPackageObligationLock(
+  db: SqlDatabase,
+  company: string,
+): Promise<SqlStatement> {
+  return nativePosLock(db, company, 'pos_lock_package_obligation_sources');
+}
+
+/**
+ * Owner-issued product-image source image. The SQL lives in the native POS
+ * owner registry (`pos_read_product_image`) and is byte-identical to the
+ * retired `product-image-read.ts` literal. Caller-transaction read scoped by
+ * image id and Company; no local SQL, mirror or fallback remains.
+ */
+export async function nativePosProductImageReadStatement(
+  db: SqlDatabase,
+  company: string,
+  imageId: string,
+): Promise<string | null> {
+  return (await nativePosStatement(db, company, 'pos_read_product_image', [imageId, company]))
+    .first<string>('image');
+}
+
+/** Owner-issued product-image source lease. */
+export async function nativePosProductImageLock(
+  db: SqlDatabase,
+  company: string,
+): Promise<SqlStatement> {
+  return nativePosLock(db, company, 'pos_lock_product_image_read');
+}
+
+/**
+ * Owner-issued startup source-state image. The SQL lives in the native POS
+ * owner registry (`pos_read_startup_source_state`) and is byte-identical to the
+ * retired `startup-sources.ts` literal after the shared POS catalog head is
+ * rendered. Caller-transaction read scoped by 13 Company values.
+ */
+export async function nativePosStartupSourceStateStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  company: string,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'pos_read_startup_source_state', Array.from({ length: 13 }, () => company));
+}
+
+/**
+ * Owner-issued POS record-source row lease. The SQL lives in the native POS
+ * owner registry (`pos_lock_record_source_sale`) and keeps the original
+ * `FOR SHARE` lock on the caller's unit. No TypeScript SQL remains.
+ */
+export async function nativePosRecordSourceSaleLock(
+  db: SqlDatabase,
+  company: string,
+  saleId: string,
+): Promise<SqlStatement> {
+  return nativePosLock(db, company, 'pos_lock_record_source_sale', [saleId, company]);
 }
