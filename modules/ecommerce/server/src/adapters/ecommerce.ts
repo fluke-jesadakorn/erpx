@@ -22,6 +22,7 @@ import {listingSchema,cartSchema,lineSchema,checkoutSchema,actionSchema} from '@
 import {requireEcommercePurchasedRead,ecommercePurchaseControls,withEcommercePurchasedCommand,type EcommercePurchaseCommand} from '@erpx/ecommerce-server/adapters/purchase-boundary';
 import {nativeEcommerceOwnerWrite,NativeEcommerceWave2Error,type EcommerceOwnerWriteKind} from '@erpx/ecommerce-server/adapters/native-wave2';
 import { ecommerceOrderedList, ecommerceListingChannelRow } from './read-tail-sql';
+import { LOCK_CART, LOCK_CHECKOUT, RD_CART, ecommerceNativeLock, ecommerceNativeRead } from './ecommerce-read-tail-r3-sources';
 import { nativeWorkspaceLists, nativeWorkspaceRows } from './native-lane-39/client';
 import { nativeDetailLinks } from './native-detail-links/client';
 /** Single fail-closed bridge to the owner axum command router. No SQL, no fallback. */
@@ -46,9 +47,11 @@ function scopeValues(a:WorkContext){return [a.companyId,a.branchId,a.branchId,a.
  *  ecommerceOrderedList frame with '*' columns, byte-identically. */
 const readSource = ecommerceOrderedList.bind(null, '*');
 /** r13: one parameterized checkout-row read; the detail and lock callers
- *  rebuild byte-identically. Text only: projection, binds and locks unchanged. */
-const checkoutRow = (projection: string, lock = '') =>
-  ecommerceOrderedList(projection, `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id`, `x.id=? AND ${cartScope}${lock}`);
+ *  rebuild byte-identically. Text only: projection, binds and locks unchanged.
+ *  r3: the checked-out lock variant is a native lock-plan kind; this frame is
+ *  retained only for the cross-owner detail read. */
+const checkoutRow = (projection: string) =>
+  ecommerceOrderedList(projection, `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id`, `x.id=? AND ${cartScope}`);
 
 function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction: boolean): EcommerceRepository {
  type MoneyFacts = { currencyScale: number; amountUnits: string; usdUnits: string; rateId: string | null; usedLatestFallback: boolean; capturedAt: number };
@@ -102,7 +105,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
    await nativeWrite('cart.create', [id, a.companyId, warehouse.branch_id, a.departmentId, i.channelId, i.partyId, i.warehouseId, i.currency, a.userId, now, now], id, a, key);
    return { id, status: "open", version: 1 };
   },
-  cart: (id, lock) => write.prepare(ecommerceOrderedList('c.*', 'ecommerce_carts c', `c.id=? AND ${cartScope}${lock ? " FOR UPDATE" : ""}`)).bind(id, ...scopeValues(a)).first<Row>(),
+  cart: (id, lock) => (lock ? ecommerceNativeLock(write, LOCK_CART, [id, ...scopeValues(a)]) : ecommerceNativeRead(write, RD_CART, [id, ...scopeValues(a)])).first<Row>(),
   async listing(id) {
   return await write
       .prepare(
@@ -153,13 +156,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
       .first<Row>();
 
    }
-  return await write
-    .prepare(
-      checkoutRow("x.*,c.branch_id,c.department_id,o.version current_order_version,o.state order_state", " FOR UPDATE OF x,c,o"),
-    )
-    .bind(id,...scopeValues(a))
-    .first<Row>();
-
+  return ecommerceNativeLock(write, LOCK_CHECKOUT, [id, ...scopeValues(a)]).first<Row>();
   },
   salesOrder: (actor, id) => getOrder(actor, id, write),
   reserveSalesOrder: (actor, id, input, key) => changeOrderReservation(actor, id, input, key, write),

@@ -62,10 +62,11 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     expect(src).toContain("const readSource = ecommerceOrderedList.bind(null, '*');");
     expect((src.match(/const readSource = /g) ?? []).length).toBe(1);
     // Lane 39 and native detail links retired the channel and fulfillment-link
-    // sites; cart lines remain the one readSource caller. The cart lock moved
-    // to Rust, taking the ordered-list count down one more.
+    // sites; cart lines remain the one readSource caller. The cart and checkout
+    // locks moved to the native r3 plan, leaving readSource, checkout detail and
+    // review as the ordered-list call expressions.
     expect((src.match(/readSource\(/g) ?? []).length).toBe(1);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(2);
     expect(src).not.toContain('const readSource = (table: string, scope: string');
     expect(src).not.toContain('readSource("ecommerce_channels", "company_id=?", "updated_at DESC")');
     expect(src).toContain('readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")');
@@ -121,13 +122,17 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
     expect(src).toContain('nativeWrite(');
-    expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
-    expect(read('adapters/attachment-purchases.ts')).toContain('LOCK TABLE commerce_products IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(po).toContain('LOCK_PACKAGE_SOURCES');
+    expect(read('adapters/attachment-purchases.ts')).toContain('LOCK_COMMERCE_PRODUCTS');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
   });
 });
 

@@ -68,11 +68,12 @@ describe('Ecommerce read-tail r23 bare one-row probe dedupe', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
     expect(src).toContain('nativeWrite(');
     expect(src).not.toContain('ecommerceRowProbe');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
   });
 });
 

@@ -55,12 +55,14 @@ describe('Ecommerce read-tail r12 reviewer-scope read family', () => {
   test('r1-r11 helpers, scope-row call count and checkout locks are untouched', () => {
     for (const token of [
       'ecommerceModuleAssignment', 'ecommerceScopeRow', 'sourceQuery',
-      'LOCK TABLE commerce_products IN SHARE MODE',
+      'LOCK_COMMERCE_PRODUCTS', 'ecommerceNativeLock',
       'ecommerce-file-authority', 'ecommerce-file-module', 'ecommerce-file-source',
     ]) {
       expect(ap).toContain(token);
     }
     expect(ap.match(/ecommerceScopeRow\(/g) ?? []).toHaveLength(5);
+    const plans = readFileSync(resolve(srcRoot, 'adapters/ecommerce-read-tail-r3-sources.json'), 'utf8');
+    expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
   });
 });
 

@@ -53,7 +53,7 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
     expect(src).toContain('returnLinks: async id => (await nativeDetailLinks(id, a)).returnLinks as unknown as Row[]');
     expect(src).not.toContain('ecommerceOrderedList("l.*,r.status current_return_status');
     expect(src).not.toContain('FROM ecommerce_return_links');
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(2);
     const rust = readFileSync(resolve(srcRoot, 'adapters/native_detail_links/postgres.rs'), 'utf8');
     const literal = (name: string) => {
       const match = rust.match(new RegExp(`pub const ${name}: &str =\\s*"((?:[^"\\\\]|\\\\.)*)"`));
@@ -132,14 +132,17 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
     expect(src).toContain('nativeWrite(');
     expect(ao).toContain('ecommerceAttachmentVersionStep(targetType)');
     expect(ao).not.toContain('UPDATE ${table}');
-    expect(ap).toContain('LOCK TABLE commerce_products IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    expect(ap).toContain('LOCK_COMMERCE_PRODUCTS');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
   });
 });
 

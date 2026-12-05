@@ -86,9 +86,13 @@ describe('Ecommerce read-tail r27 source-identity alias fold', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    expect(src).toContain('LOCK_CART');
+    expect(po).toContain('LOCK_PACKAGE_SOURCES');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(read('adapters/package-sources.ts')).toContain("export const ecommerceNativeOrderRoots=ecommerceScalar(`cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart`);");
     expect(ecommerceNativeOrderRoots).toBe("SELECT cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart");
     expect(read('adapters/executive-metric-projections.ts')).toContain('nativeExecutiveMetric');

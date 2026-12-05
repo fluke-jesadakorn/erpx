@@ -85,10 +85,15 @@ describe('Ecommerce read-tail r29 ordered-list fold', () => {
   });
 
   test('protected locks, native source and executive metric port are untouched', () => {
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
+    expect(po).toContain('LOCK_PACKAGE_SOURCES');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('ecommerceCartLock');
+    expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(read('adapters/package-sources.ts')).toContain("export const ecommerceNativeOrderRoots=ecommerceScalar(`cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart`);");
     expect(ecommerceNativeOrderRoots).toBe("SELECT cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart");
     expect(read('adapters/executive-metric-projections.ts')).toContain('nativeExecutiveMetric');

@@ -16,6 +16,7 @@ import {financeDeferredEffectStatements} from '@erpx/finance-server/public/finan
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import {ecommerceCommerceSourceReadLocks} from '@erpx/ecommerce-server/adapters/commerce-source-locks';
+import {LOCK_COMMERCE_PRODUCTS,ecommerceNativeLock} from './ecommerce-read-tail-r3-sources';
 import {ecommerceModuleAssignment,ecommerceScopeRow,ecommerceListingEvidence,ecommerceReleaseGate,ecommerceScalar} from './read-tail-sql';
 
 export type EcommerceAttachmentPurchase={companyId:string;capability:'sales.ecommerce';purpose:CapabilityPurpose;actor:WorkContext;id:string;witness:string;approverRequired:boolean};
@@ -41,7 +42,7 @@ export async function authorizeEcommerceAttachmentPurchase(database:SqlDatabase,
  * import can create a policy initialization cycle. Listing bind is a writer. */
 export async function ecommerceAttachmentSourceReadLocks(database:SqlDatabase,scopes:readonly EcommerceAttachmentPurchase[]){
  if(!scopes.length||await commercePackageEnforcementMode()==='disabled')return [];
- const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(company=>companyPurchaseReadLocks(database,company));return [...locks.map(items=>items[0]),...ecommerceCommerceSourceReadLocks(database),database.prepare('LOCK TABLE commerce_products IN SHARE MODE'),...locks.flatMap(items=>items.slice(1))];
+ const locks=[...new Set(scopes.map(scope=>scope.companyId))].sort().map(company=>companyPurchaseReadLocks(database,company));return [...locks.map(items=>items[0]),...ecommerceCommerceSourceReadLocks(database),ecommerceNativeLock(database,LOCK_COMMERCE_PRODUCTS),...locks.flatMap(items=>items.slice(1))];
 }
 export async function ecommerceAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly EcommerceAttachmentPurchase[]){
  const mode=await commercePackageEnforcementMode();if(mode==='disabled'||!scopes.length)return undefined;

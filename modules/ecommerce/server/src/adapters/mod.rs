@@ -1,6 +1,7 @@
 pub(crate) mod catalog;
 pub(crate) mod command;
 pub(crate) mod ecommerce_http;
+pub(crate) mod ecommerce_read_tail_r3;
 pub(crate) mod ecommerce_read_tail_r32;
 pub(crate) mod ecommerce_listing_http;
 pub(crate) mod listing;

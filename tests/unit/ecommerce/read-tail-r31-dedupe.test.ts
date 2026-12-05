@@ -123,7 +123,8 @@ describe('Ecommerce read-tail r31 head-token retirement', () => {
   });
 
   test('protected FOR UPDATE, LOCK TABLE and aggregate families stay untouched', () => {
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
     // The retired cart lock now lives in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
@@ -131,9 +132,10 @@ describe('Ecommerce read-tail r31 head-token retirement', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
   });
 });
 
@@ -157,11 +159,11 @@ describe('Ecommerce read-tail r32 attachment version-step contract', () => {
     expect(preR32VersionStep).not.toContain(';');
   });
 
-  test('the owner adapter prepares the native statement and no longer owns the SQL', () => {
+  test('the owner adapter plans the native statement and no longer owns the SQL', () => {
     expect(af).not.toContain('UPDATE ${table}');
     expect(af).not.toContain('UPDATE ');
     expect(af).toContain('ecommerceAttachmentVersionStep(targetType)');
-    expect(af).toContain('.prepare(sql)');
+    expect(af).toContain('nativeStatement(db, { sql, values: [now, targetId, expectedVersion] })');
     expect(r32rust).toContain('include_str!("ecommerce-read-tail-r32-sources.json")');
     expect(r32rust).toContain(preR32VersionStep);
     expect(r32rust).toContain('"ecommerce_listing" => {');

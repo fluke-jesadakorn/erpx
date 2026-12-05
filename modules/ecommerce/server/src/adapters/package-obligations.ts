@@ -6,6 +6,7 @@ import {packageSettlementSource,type PackageSettlementSourceLock} from '@erpx/co
 import {salesCommerceSettlementSourceReadLocks} from '@erpx/commerce-server/public/sales-package-sources';
 import {lockEcommerceFilePackageObligationSources,ecommerceFilePackageObligationFacts} from '@erpx/files-server/public/ecommerce-package-obligation-sources';
 import {ecommerceCommerceSourceReadLocks} from '@erpx/ecommerce-server/adapters/commerce-source-locks';
+import {LOCK_PACKAGE_SOURCES,ecommerceNativeLock} from './ecommerce-read-tail-r3-sources';
 import {ecommerceCommerceSettlementSources as commerce} from '@erpx/commerce-server/public/ecommerce-package-sources';
 import {commercialOwnerProjectionSources as finance} from '@erpx/finance-server/public/commercial-owner-projection-sources';
 import {ecommerceExistsGuard} from './read-tail-sql';
@@ -23,7 +24,7 @@ const checkoutReturnGuard=receiptAuditGuard('NOT EXISTS','',`receipt.record_id=c
 /** r21: one parameterized fact-arm frame emits all seven UNION branches
  *  byte-identically. Text only: binds, source locks and emitted SQL unchanged. */
 const factBranch = (union: string, body: string) => `${union}${ecommerceScalar(body)}`;
-export async function lockEcommercePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch([...salesCommerceSettlementSourceReadLocks(database),...ecommerceCommerceSourceReadLocks(database)]);await database.prepare('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE').run();await lockEcommerceFilePackageObligationSources(owner,lock);sources.set(database,companyId);}
+export async function lockEcommercePackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch([...salesCommerceSettlementSourceReadLocks(database),...ecommerceCommerceSourceReadLocks(database)]);await ecommerceNativeLock(database,LOCK_PACKAGE_SOURCES).run();await lockEcommerceFilePackageObligationSources(owner,lock);sources.set(database,companyId);}
 export function assertEcommercePackageObligationSources(owner:PostgresDatabase,database:SqlDatabase,companyId:string){owner.assertActiveTransaction(database);if(sources.get(database)!==companyId)throw Error('ECOMMERCE_PACKAGE_OBLIGATION_SOURCE_REQUIRED');}
 /** Native retained facts are hashed even after closure. No purchased Work
  * projection or unrelated Sales/CRM record can manufacture a zero result. */

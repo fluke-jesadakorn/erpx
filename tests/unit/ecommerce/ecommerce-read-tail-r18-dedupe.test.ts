@@ -46,9 +46,13 @@ describe('Ecommerce read-tail r18 EXISTS-head family', () => {
     }
     expect(ao).not.toMatch(/LOCK\s+TABLE/i);
     expect(shared).not.toMatch(/LOCK\s+TABLE/i);
-    expect(read('adapters/attachment-purchases.ts')).toContain('LOCK TABLE commerce_products IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
-    expect(read('adapters/package-obligations.ts')).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(read('adapters/attachment-purchases.ts')).toContain('LOCK_COMMERCE_PRODUCTS');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    expect(read('adapters/package-obligations.ts')).toContain('LOCK_PACKAGE_SOURCES');
+    expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+    expect(plans).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
   });
 
   test('reachable versionGuard still emits the byte-identical listing guard', () => {

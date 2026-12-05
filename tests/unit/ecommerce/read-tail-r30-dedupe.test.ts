@@ -113,7 +113,8 @@ describe('Ecommerce read-tail r30 scalar fold', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
+    expect(src).toContain('LOCK_CHECKOUT');
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('FOR UPDATE OF x,c,o');
   });
 
   test('listingFrame composes from ecommerceScalar: trailing-newline projection byte and both binds', () => {
@@ -165,8 +166,9 @@ describe('Ecommerce read-tail r30 retirement check', () => {
   });
 
   test('protected locks, native bridge and executive metric port stay untouched', () => {
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    expect(src).toContain('LOCK_CART');
+    expect(po).toContain('LOCK_PACKAGE_SOURCES');
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
     expect(ps).toContain("export const ecommerceNativeOrderRoots=ecommerceScalar(`cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart`);");
     expect(ecommerceNativeOrderRoots).toBe("SELECT cart.company_id,cart.id cart_id,'order-ecommerce-order-'||cart.id order_id FROM ecommerce_carts cart");
     expect(emp).toContain('nativeExecutiveMetric');

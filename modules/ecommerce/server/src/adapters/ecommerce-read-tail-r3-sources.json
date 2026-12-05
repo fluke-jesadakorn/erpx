@@ -1,0 +1,8 @@
+{
+  "ecommerceCartRead": "SELECT c.* FROM ecommerce_carts c WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+  "ecommerceCartLock": "SELECT c.* FROM ecommerce_carts c WHERE c.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) FOR UPDATE",
+  "ecommerceCheckoutLock": "SELECT x.*,c.branch_id,c.department_id,o.version current_order_version,o.state order_state FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"kind\",\"number\",\"party_id\",\"warehouse_id\",\"currency\",\"order_date\",\"due_date\",\"note\",\"state\",\"subtotal_minor\",\"tax_minor\",\"source_id\",\"version\",\"created_by\",\"approved_by\",\"created_at\",\"updated_at\",\"price_list_id\",\"price_list_version\",\"discount_reason\",\"discount_approval_required\",\"discount_approved_by\",\"discount_approved_at\" FROM commerce_orders) o ON o.id=x.sales_order_id WHERE x.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) FOR UPDATE OF x,c,o",
+  "ecommerceCommerceProductsLock": "LOCK TABLE commerce_products IN SHARE MODE",
+  "ecommerceEcommerceSourcesLock": "LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE",
+  "ecommercePackageSourcesLock": "LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE"
+}

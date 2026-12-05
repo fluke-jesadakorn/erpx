@@ -1,0 +1,6 @@
+//! Native-owned Ecommerce read-tail r3 statement contract.
+pub use crate::adapters::ecommerce_read_tail_r3::{
+    ECOMMERCE_READ_TAIL_R3_SOURCES_JSON, LOCK_CART, LOCK_CHECKOUT, LOCK_COMMERCE_PRODUCTS,
+    LOCK_ECOMMERCE_SOURCES, LOCK_PACKAGE_SOURCES, NativePlanStatement, PlanCategory, RD_CART,
+    ecommerce_read_tail_r3_sources, is_lock, is_read, plan,
+};

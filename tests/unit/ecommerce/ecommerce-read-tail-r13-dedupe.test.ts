@@ -3,8 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
 
+import { commercialOwnerProjectionSources } from '../../../modules/commerce/server/src/public/commercial-owner-projection-sources';
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
 const src = readFileSync(resolve(srcRoot, 'adapters/ecommerce.ts'), 'utf8');
+const orders = commercialOwnerProjectionSources.commerce_orders;
 
 // Deterministic stubs: the interpolations are identical in the pre-dedupe
 // source and the shared helper, so byte-identity of the frame is provable.
@@ -18,40 +20,41 @@ const head = {
 };
 
 // Rebuild the r13 shared read exactly as the adapter defines it.
-const checkoutRow = (projection: string, lock = '') =>
-  `SELECT ${projection} FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id WHERE x.id=? AND ${cartScope}${lock}`;
+const checkoutRow = (projection: string) =>
+  `SELECT ${projection} FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id WHERE x.id=? AND ${cartScope}`;
+const plans = readFileSync(resolve(srcRoot, 'adapters/ecommerce-read-tail-r3-sources.json'), 'utf8');
 
 describe('Ecommerce read-tail r13 checkout-row read family', () => {
-  test('one parameterized read rebuilds the detail and lock callers byte-identically', () => {
+  test('the detail read rebuilds byte-identically and the lock moved to the native plan', () => {
     expect(checkoutRow("x.*,c.channel_id,c.party_id,c.warehouse_id,c.branch_id,c.department_id,o.number,o.state order_state")).toBe(head.detail);
-    expect(checkoutRow("x.*,c.branch_id,c.department_id,o.version current_order_version,o.state order_state", " FOR UPDATE OF x,c,o")).toBe(head.lock);
+    const lock = JSON.parse(plans).ecommerceCheckoutLock as string;
+    expect(lock).toBe(`SELECT x.*,c.branch_id,c.department_id,o.version current_order_version,o.state order_state FROM ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${orders}) o ON o.id=x.sales_order_id WHERE x.id=? AND ${cartScope} FOR UPDATE OF x,c,o`);
   });
 
-  test('family is defined once and composed at both call sites; literals are gone', () => {
+  test('the detail helper and native lock are each composed once; literals are gone', () => {
     expect(src.match(/const checkoutRow = /g) ?? []).toHaveLength(1);
-    expect(src.match(/checkoutRow\(/g) ?? []).toHaveLength(2);
+    expect(src.match(/checkoutRow\(/g) ?? []).toHaveLength(1);
     expect(src.match(/checkoutRow\("x\.\*,c\.channel_id,c\.party_id,c\.warehouse_id,c\.branch_id,c\.department_id,o\.number,o\.state order_state"\)/g) ?? []).toHaveLength(1);
-    expect(src.match(/checkoutRow\("x\.\*,c\.branch_id,c\.department_id,o\.version current_order_version,o\.state order_state", " FOR UPDATE OF x,c,o"\)/g) ?? []).toHaveLength(1);
+    expect(src).toContain('ecommerceNativeLock(write, LOCK_CHECKOUT, [id, ...scopeValues(a)])');
     expect(src.includes('c.channel_id,c.party_id,c.warehouse_id,c.branch_id,c.department_id,o.number,o.state order_state FROM ecommerce_checkouts')).toBe(false);
     expect(src.includes('o.version current_order_version,o.state order_state FROM ecommerce_checkouts')).toBe(false);
   });
 
   test('composed reads keep every bind and the lock clause is unchanged', () => {
-    for (const sql of [head.detail, head.lock]) {
+    for (const sql of [head.detail]) {
       expect(sql).toMatch(/^SELECT x\.\*/);
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
     expect((head.detail.match(/\?/g) ?? []).length).toBe(6);
     expect((head.lock.match(/\?/g) ?? []).length).toBe(6);
     expect(head.lock.endsWith('FOR UPDATE OF x,c,o')).toBe(true);
-    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(2);
+    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(0);
   });
 
   test('r1-r12 helpers, scope-row call count and checkout locks are untouched', () => {
     for (const token of [
       'readSource', 'cartScope',
-      'FOR UPDATE OF x,c,o',
-      'lock ? " FOR UPDATE" : ""',
+      'LOCK_CART', 'LOCK_CHECKOUT',
     ]) {
       expect(src).toContain(token);
     }

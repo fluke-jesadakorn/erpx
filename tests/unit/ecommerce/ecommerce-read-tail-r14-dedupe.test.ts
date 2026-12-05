@@ -65,8 +65,9 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     // Checkout, review, cart-line and listing guards moved to the native wave2 SQL.
     expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(0);
     // Lane 39 cut both workspace lists over, native detail links cut the two
-    // checkout link reads over and the cart lock moved to Rust: 8 -> 3.
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
+    // checkout link reads over and the cart/checkout locks moved to the native
+    // r3 plan: 3 -> 2 ordered-list call expressions (readSource remains bound).
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(2);
     // The retired TS guards now live in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
@@ -96,7 +97,7 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     expect((head.checkoutList.match(/\?/g) ?? []).length).toBe(5);
     for (const sql of [head.listingRow, head.attachmentRow]) expect((sql.match(/\?/g) ?? []).length).toBe(2);
     for (const sql of [head.sourceChannel, head.sourceListing]) expect((sql.match(/\?/g) ?? []).length).toBe(1);
-    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(2);
+    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(0);
     expect(pb).not.toMatch(/FOR UPDATE|LOCK TABLE|FOR SHARE/i);
     expect(ao).not.toMatch(/FOR UPDATE|LOCK TABLE|FOR SHARE/i);
     expect(shared).not.toMatch(/FOR UPDATE|LOCK TABLE|FOR SHARE/i);
@@ -105,11 +106,11 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
   test('r1-r13 helpers and conditional FOR UPDATE reads are untouched', () => {
     for (const token of [
       'readSource', 'checkoutRow', 'cartScope',
-      'FOR UPDATE OF x,c,o',
-      'lock ? " FOR UPDATE" : ""',
+      'LOCK_CART', 'LOCK_CHECKOUT',
     ]) {
       expect(src).toContain(token);
     }
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('FOR UPDATE OF x,c,o');
     // The retired open-cart assertion and cart lock now live in the native owner adapter.
     const native = read('adapters/wave2_postgres.rs');
     expect(native).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");

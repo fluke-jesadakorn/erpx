@@ -65,7 +65,7 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     expect((preR26.cartLocked.match(/\?/g) ?? []).length).toBe(6);
     expect((preR26.reviewChannel.match(/\?/g) ?? []).length).toBe(2);
     expect((preR26.reviewListing.match(/\?/g) ?? []).length).toBe(2);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(2);
   });
 
   test('F2: optional WHERE rebuilds both CTE frames byte-identically with zero binds', () => {
@@ -124,15 +124,20 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
+    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(0);
     expect((src.match(/nativeWrite\(/g) ?? []).length).toBeGreaterThan(0);
     expect(src).not.toContain('`SELECT ${projection} FROM ecommerce_checkouts');
     expect(src).not.toContain('`SELECT c.* FROM ecommerce_carts c WHERE c.id=?');
     expect(src).not.toContain('`SELECT x.*${kind === "listing"');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
-    expect(ap).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    expect(ap).toContain('LOCK_COMMERCE_PRODUCTS');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('ecommerceCartLock');
+    expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(ecommerceOrderedList('l.*,r.status current_return_status,r.version current_return_version', `ecommerce_return_links l JOIN (${products}) r ON r.id=l.commerce_return_id`, 'l.checkout_id=?')).toBe(preR26.returnLinks);
   });
 
@@ -144,7 +149,9 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
       }
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
-    expect(src).toContain('.bind(id, ...scopeValues(a)).first<Row>()');
+    expect(src).toContain('.bind(id,...scopeValues(a))');
+    expect(src).toContain('.first<Row>();');
+    expect(src).toContain('ecommerceNativeLock(write, LOCK_CHECKOUT, [id, ...scopeValues(a)]).first<Row>()');
     expect(src).toContain('.bind(id, a.companyId).first<Row>()');
     expect(po).toContain('.bind(input.companyId).all<{kind:string;id:string;fact:unknown;pending:boolean|null}>()');
   });

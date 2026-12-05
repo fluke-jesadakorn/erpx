@@ -76,11 +76,12 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     }
     expect(po).toContain('.bind(input.companyId)');
     expect(ar).toContain('.bind(actor.companyId,actor.branchId,actor.departmentId,...current.args)');
-    expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
+    expect(po).toContain('LOCK_PACKAGE_SOURCES');
     expect(po).toContain('salesCommerceSettlementSourceReadLocks(database)');
     expect(po).toContain('ecommerceCommerceSourceReadLocks(database)');
     expect(po).toContain('lockEcommerceFilePackageObligationSources(owner,lock)');
     expect(ar).toContain('ecommerceCommerceSourceReadLocks(database)');
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
   });
 
   test('both bare probes now compose from the r23 frame, byte-identically', () => {
@@ -104,10 +105,14 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     for (const token of ['ecommerceModuleAssignment', 'ecommerceExistsGuard', 'ecommerceOrderedList', 'ecommerceListingChannelRow', 'ecommerceSourceIdentity', 'ecommerceListingEvidence']) {
       expect(shared).toContain(`export const ${token} =`);
     }
-    expect(read('adapters/attachment-purchases.ts')).toContain('LOCK TABLE commerce_products IN SHARE MODE');
-    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
-    expect(ecommerce).toContain('FOR UPDATE OF x,c,o');
-    expect(ecommerce).toContain('lock ? " FOR UPDATE" : ""');
+    const plans = read('adapters/ecommerce-read-tail-r3-sources.json');
+    expect(read('adapters/attachment-purchases.ts')).toContain('LOCK_COMMERCE_PRODUCTS');
+    expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK_ECOMMERCE_SOURCES');
+    expect(ecommerce).toContain('LOCK_CART');
+    expect(ecommerce).toContain('LOCK_CHECKOUT');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(plans).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
     expect(ecommerce).toContain('nativeWrite(');
     for (const token of ['readSource', 'checkoutRow', 'cartScope']) {
       expect(ecommerce).toContain(token);

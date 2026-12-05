@@ -50,12 +50,15 @@ describe('Ecommerce read-tail r11 source-row read family', () => {
   test('r1-r10 helpers and checkout locks are untouched', () => {
     for (const token of [
       'cartScope',
-      'FOR UPDATE OF x,c,o',
-      'lock ? " FOR UPDATE" : ""',
+      'LOCK_CART',
+      'LOCK_CHECKOUT',
     ]) {
       expect(src).toContain(token);
     }
-    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(2);
+    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(0);
+    const plans = readFileSync(resolve(srcRoot, 'adapters/ecommerce-read-tail-r3-sources.json'), 'utf8');
+    expect(plans).toContain('FOR UPDATE OF x,c,o');
+    expect(plans).toContain('ecommerceCartLock');
     // The retired open-cart assertion and cart lock now live in the native owner adapter.
     const rust = readFileSync(resolve(srcRoot, 'adapters/wave2_postgres.rs'), 'utf8');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");

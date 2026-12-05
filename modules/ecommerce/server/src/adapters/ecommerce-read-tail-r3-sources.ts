@@ -1,0 +1,89 @@
+import "server-only";
+import { nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
+import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
+import contract from "./ecommerce-read-tail-r3-sources.json" with { type: "json" };
+
+/**
+ * Native-owned Ecommerce read-tail r3 plan adapter. The exact fixed statements
+ * live in the owner JSON contract (bound into `erpx-ecommerce-server` with
+ * `include_str!`); this bridge selects a closed kind and prepares the returned
+ * statement on the caller's already-open unit. It emits no SQL and accepts no
+ * caller-supplied statement or relation name.
+ */
+type PlanSource = typeof contract;
+export type EcommerceNativePlanKind = keyof PlanSource;
+
+const binds: Record<EcommerceNativePlanKind, number> = {
+  ecommerceCartRead: 6,
+  ecommerceCartLock: 6,
+  ecommerceCheckoutLock: 6,
+  ecommerceCommerceProductsLock: 0,
+  ecommerceEcommerceSourcesLock: 0,
+  ecommercePackageSourcesLock: 0,
+};
+
+export const RD_CART = "ecommerce_rd_cart" as const;
+export const LOCK_CART = "ecommerce_lock_cart" as const;
+export const LOCK_CHECKOUT = "ecommerce_lock_checkout" as const;
+export const LOCK_COMMERCE_PRODUCTS = "ecommerce_lock_commerce_products" as const;
+export const LOCK_ECOMMERCE_SOURCES = "ecommerce_lock_ecommerce_sources" as const;
+export const LOCK_PACKAGE_SOURCES = "ecommerce_lock_package_sources" as const;
+
+export type EcommerceNativePlanId =
+  | typeof RD_CART
+  | typeof LOCK_CART
+  | typeof LOCK_CHECKOUT
+  | typeof LOCK_COMMERCE_PRODUCTS
+  | typeof LOCK_ECOMMERCE_SOURCES
+  | typeof LOCK_PACKAGE_SOURCES;
+
+const sources: Record<EcommerceNativePlanId, { source: EcommerceNativePlanKind; lock: boolean }> = {
+  [RD_CART]: { source: "ecommerceCartRead", lock: false },
+  [LOCK_CART]: { source: "ecommerceCartLock", lock: true },
+  [LOCK_CHECKOUT]: { source: "ecommerceCheckoutLock", lock: true },
+  [LOCK_COMMERCE_PRODUCTS]: { source: "ecommerceCommerceProductsLock", lock: true },
+  [LOCK_ECOMMERCE_SOURCES]: { source: "ecommerceEcommerceSourcesLock", lock: true },
+  [LOCK_PACKAGE_SOURCES]: { source: "ecommercePackageSourcesLock", lock: true },
+};
+
+function source(kind: EcommerceNativePlanId) {
+  const entry = sources[kind];
+  if (!entry) throw new Error("ECOMMERCE_NATIVE_PLAN_KIND_INVALID");
+  return { sql: contract[entry.source], bindCount: binds[entry.source], lock: entry.lock };
+}
+
+/** The exact owner-authored SQL for one closed kind. */
+export function ecommercePlanSql(kind: EcommerceNativePlanId): string {
+  return source(kind).sql;
+}
+
+/** Prepare one closed owner plan on the caller's open unit. */
+export function ecommerceNativePlan(
+  database: SqlDatabase,
+  kind: EcommerceNativePlanId,
+  values: readonly unknown[],
+): SqlStatement {
+  const planned = source(kind);
+  if (values.length !== planned.bindCount) throw new Error("ECOMMERCE_NATIVE_PLAN_BINDS_INVALID");
+  return nativeStatement(database, { sql: planned.sql, values });
+}
+
+/** Prepare one fixed caller-unit lock on the caller's open unit. */
+export function ecommerceNativeLock(
+  database: SqlDatabase,
+  kind: EcommerceNativePlanId,
+  values: readonly unknown[] = [],
+): SqlStatement {
+  if (!source(kind).lock) throw new Error("ECOMMERCE_NATIVE_LOCK_KIND_REQUIRED");
+  return ecommerceNativePlan(database, kind, values);
+}
+
+/** Prepare one fixed caller-unit read on the caller's open unit. */
+export function ecommerceNativeRead(
+  database: SqlDatabase,
+  kind: EcommerceNativePlanId,
+  values: readonly unknown[],
+): SqlStatement {
+  if (source(kind).lock) throw new Error("ECOMMERCE_NATIVE_READ_KIND_REQUIRED");
+  return ecommerceNativePlan(database, kind, values);
+}

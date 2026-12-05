@@ -45,7 +45,8 @@ describe('Ecommerce read-tail r15 listing-evidence dedupe', () => {
     }
     for (const sql of Object.values(head)) expect((sql.match(/\?/g) ?? []).length).toBe(2);
     expect(ar).toMatch(/ecommerceCommerceSourceReadLocks/);
-    expect(ap).toMatch(/LOCK TABLE commerce_products IN SHARE MODE/);
+    expect(ap).toMatch(/LOCK_COMMERCE_PRODUCTS/);
+    expect(read('adapters/ecommerce-read-tail-r3-sources.json')).toContain('LOCK TABLE commerce_products IN SHARE MODE');
   });
 
   test('r1-r14 helpers, conditional FOR UPDATE and LOCK TABLE reads are untouched', () => {
@@ -66,9 +67,9 @@ describe('Ecommerce read-tail r15 listing-evidence dedupe', () => {
     expect(rust).toContain("ch.status='active'");
     expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
     expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
-    expect(src).toContain('FOR UPDATE OF x,c,o');
-    expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect(ap).toContain('LOCK TABLE commerce_products IN SHARE MODE');
+    expect(src).toContain('LOCK_CART');
+    expect(src).toContain('LOCK_CHECKOUT');
+    expect(ap).toContain('LOCK_COMMERCE_PRODUCTS');
     expect(ao).toContain('attachmentVersionGuardSql(');
   });
 });
