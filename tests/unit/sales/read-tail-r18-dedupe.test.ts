@@ -154,9 +154,9 @@ describe('Sales read-tail r18 native cutover', () => {
   test('guard and lock contracts keep bind order and statement shape', () => {
     const db = { prepare: (sql: string) => ({ bind: (...values: unknown[]) => ({ sql, values }) }) } as never;
     const values = ['list', 'company', 3, '2026-11-01', '2026-11-01'] as const;
-    const guard = nativeSalesGuard(db, 'price-oracle', 'price-list', SALES_GUARD_PRICE_LIST_ACTIVE, values);
+    const guard = nativeSalesGuard(db, 'price-oracle', 'price-list', SALES_GUARD_PRICE_LIST_ACTIVE, values) as unknown as { values: unknown[] };
     expect(guard.values).toEqual(['price-oracle', 'price-list', ...values, guardPlans.sales_guard_price_list_active]);
-    const [lock] = nativeSalesLockContract(SALES_LOCK_PRICE_LIST_SOURCES, db);
+    const [lock] = nativeSalesLockContract(SALES_LOCK_PRICE_LIST_SOURCES, db) as unknown as { sql: string; values: unknown[] }[];
     expect(lock!.sql).toBe(lockPlans.sales_lock_price_list_sources);
     expect(lock!.values).toEqual([]);
     expect(lock!.sql).toBe('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE MODE');
