@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 28330,
+    "revision": 28335,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261205-g5-lead-p",
       "agentId": "g5-lead",
       "startedAt": "2026-12-05T05:08:37.434Z",
-      "heartbeatAt": "2026-12-05T06:39:13.086Z",
-      "expiresAt": "2026-12-05T07:09:13.086Z",
+      "heartbeatAt": "2026-12-05T06:41:18.552Z",
+      "expiresAt": "2026-12-05T07:11:18.552Z",
       "generation": 296,
       "tokenHash": "fcc5a6481ec7c5e6501c25087e886dfd5a61a517867deb1eac3336aaea1b7e84"
     },
@@ -17697,8 +17697,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T05:08:54.308Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "29db97fd6f2bf6dbdca1faf5c9e3b0794daf6b65",
@@ -18381,8 +18381,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:25:56.603Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": null,
@@ -18454,23 +18454,23 @@
         "resources": [
           "surface:forms"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261205-g5-lead-p",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-05T06:20:05.466Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
-          "generation": 296
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Bind forms surface to native Marketing public-form ports at 9c1b6a269bbce134f9827333e8e6ec4debefacfe.",
-        "handoff": null,
+        "blocker": "released with work preserved",
+        "nextAction": "Blocked: real surface is products/forms/ui/src/** + workplace media route; needs migrate.marketing.public-submission native anonymous route first.",
+        "handoff": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "at": "2026-12-05T06:41:03.723Z",
+          "previousStatus": "blocked",
+          "reason": "released with work preserved",
+          "nextAction": "Blocked: real surface is products/forms/ui/src/** + workplace media route; needs migrate.marketing.public-submission native anonymous route first."
+        },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -120503,7 +120503,7 @@
         "owner": "marketing",
         "title": "Marketing TS read tail native cutover",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120515,7 +120515,14 @@
         "resources": [
           "owner:marketing"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261205-g5-lead-p",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-05T06:41:04.203Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
+          "generation": 296
+        },
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
         "implementedCommit": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
         "lastPushedSha": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
@@ -120569,8 +120576,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Marketing residual 11: dynamic candidates/evidence, version writes, CRM sync lock.",
+        "blocker": null,
+        "nextAction": "Marketing dynamic candidates/evidence wave at c1343a59a.",
         "handoff": {
           "runId": "run-20261205-g5-lead-o",
           "agentId": "g5-lead",
@@ -138087,8 +138094,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:35:14.683Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "6346a742155c4e86ba599f8161891cb0803a1bc1",
@@ -205951,8 +205958,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:39:00.255Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "4b9ea87b8f2fad9074a0fec7129f12b6fbca734c",
@@ -233914,8 +233921,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:35.585Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "bd93fefcca0d352e2e86a46d275970a1737d8c04",
@@ -235913,8 +235920,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:15:34.600Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "9e1704330e39338427822dc5777f344896331205",
@@ -240170,8 +240177,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:35:15.805Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "9c73c9d80e626d4e5ea86ac201a06a9970a2673b",
@@ -293341,8 +293348,8 @@
           "runId": "run-20261205-g5-lead-p",
           "agentId": "g5-lead",
           "claimedAt": "2026-12-05T06:35:16.858Z",
-          "heartbeatAt": "2026-12-05T06:39:13.086Z",
-          "expiresAt": "2026-12-05T07:09:13.086Z",
+          "heartbeatAt": "2026-12-05T06:41:18.552Z",
+          "expiresAt": "2026-12-05T07:11:18.552Z",
           "generation": 296
         },
         "baseSha": "68e425ea4f9a885738294568c701ed402e0a16c4",
@@ -293394,16 +293401,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 9,
-        "ready_for_integration": 103,
+        "ready_for_integration": 102,
         "integrating": 0,
         "migrated": 1969,
-        "blocked": 538,
+        "blocked": 539,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 296,
-    "updatedAt": "2026-12-05T06:39:13.093Z",
+    "updatedAt": "2026-12-05T06:41:18.560Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4516ca047dc6f149594d1f0ed5be46680600dbcf",
